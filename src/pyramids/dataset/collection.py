@@ -4204,8 +4204,7 @@ class DatasetCollection:
         out_dir.mkdir(parents=True, exist_ok=True)
 
         targets = [
-            out_dir / pattern.format(name=name, i=i)
-            for i in range(self.time_length)
+            out_dir / pattern.format(name=name, i=i) for i in range(self.time_length)
         ]
         return self._write_stack(
             targets,

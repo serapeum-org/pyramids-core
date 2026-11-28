@@ -578,7 +578,9 @@ class TestExtract:
         warning must not leak to the user on a normal run."""
         out = str(tmp_path / "at_points.csv")
         assert main(["raster", "extract", ramp, out, "--mask", ramp_points]) == 0
-        assert not [w for w in recwarn.list if issubclass(w.category, DeprecationWarning)]
+        assert not [
+            w for w in recwarn.list if issubclass(w.category, DeprecationWarning)
+        ]
 
     def test_overwrite_without_flag_one_line_error(self, ramp, tmp_path, capsys):
         """An existing CSV output without --overwrite exits 1."""
