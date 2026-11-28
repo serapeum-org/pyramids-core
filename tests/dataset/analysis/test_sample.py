@@ -320,7 +320,8 @@ class TestSampleCfPacking:
         pts = GeoDataFrame(geometry=[Point(0.5, -0.5), Point(100, 100)], crs=4326)
         masked = ds.analysis.sample(pts, bands=[0, 1], masked=True)
         assert masked.mask.tolist() == [[False, True], [False, True]]
-        assert masked[0, 0] == 1.0 and masked[1, 0] == 10.0
+        assert masked[0, 0] == 1.0
+        assert masked[1, 0] == 10.0
 
     def test_sample_oob_fill_is_physical_on_a_packed_band(self):
         """An out-of-bounds point's no-data fill is unpacked too (physical), like read_array.

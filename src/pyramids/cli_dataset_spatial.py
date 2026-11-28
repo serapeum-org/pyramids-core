@@ -326,19 +326,18 @@ def _cmd_extract(args: argparse.Namespace) -> int:
     mask = None
     if args.mask is not None:
         mask = FeatureCollection.read_file(args.mask)
-    with map_lookup_errors():
-        with warnings.catch_warnings():
-            # The `extract` CLI command deliberately uses Dataset.extract (it exposes
-            # exclude_value, which sample() does not); silence the library-level point-mask
-            # DeprecationWarning so it does not print to stderr on every CLI invocation.
-            warnings.simplefilter("ignore", DeprecationWarning)
-            values = np.atleast_2d(
-                np.asarray(
-                    ds.analysis.extract(
-                        band=args.band, exclude_value=args.exclude_value, mask=mask
-                    )
+    # The `extract` CLI command deliberately uses Dataset.extract (it exposes exclude_value,
+    # which sample() does not); silence the library-level point-mask DeprecationWarning so it
+    # does not print to stderr on every CLI invocation.
+    with map_lookup_errors(), warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        values = np.atleast_2d(
+            np.asarray(
+                ds.analysis.extract(
+                    band=args.band, exclude_value=args.exclude_value, mask=mask
                 )
             )
+        )
     rows = [
         [None if np.isnan(value) else float(value) for value in row] for row in values
     ]
