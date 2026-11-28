@@ -17,13 +17,15 @@ import pytest
 from pyramids.base import _compute_backend as cb
 from pyramids.base._errors import OptionalPackageDoesNotExist
 
+
 def _called_name(func: ast.expr) -> str | None:
     """Return the simple callable name of an ``ast`` call target (``Name`` or ``Attribute``)."""
+    name: str | None = None
     if isinstance(func, ast.Name):
-        return func.id
-    if isinstance(func, ast.Attribute):
-        return func.attr
-    return None
+        name = func.id
+    elif isinstance(func, ast.Attribute):
+        name = func.attr
+    return name
 
 
 _METHODS = (
@@ -873,7 +875,9 @@ class TestRequireBackendMethod:
         with pytest.raises(OptionalPackageDoesNotExist, match="pyramids-lazy"):
             cb.require_backend_method("delayed", "to_file(compute=False)")
 
-    def test_a_too_old_backend_missing_the_raster_compute_seam_is_diagnosed(self, monkeypatch):
+    def test_a_too_old_backend_missing_the_raster_compute_seam_is_diagnosed(
+        self, monkeypatch
+    ):
         """The pyramids-lazy 0.2.0 shape is diagnosed as a too-old backend, not a stray method gap.
 
         Test scenario:
@@ -884,7 +888,9 @@ class TestRequireBackendMethod:
             and names the missing raster/compute capability, rather than reporting one random
             missing method with an unactionable bare "upgrade".
         """
-        backend = _make_backend()  # conforming + current api_version, but no raster/compute ops
+        backend = (
+            _make_backend()
+        )  # conforming + current api_version, but no raster/compute ops
         assert getattr(backend, "read_raster_array_lazy", None) is None, (
             "fixture precondition: a bare conforming backend has no raster/compute ops"
         )
@@ -892,7 +898,9 @@ class TestRequireBackendMethod:
             cb, "entry_points", lambda group=None: [_FakeEP("lazy", "m:b", backend)]
         )
         with pytest.raises(OptionalPackageDoesNotExist) as exc:
-            cb.require_backend_method("read_raster_array_lazy", "DatasetCollection.data")
+            cb.require_backend_method(
+                "read_raster_array_lazy", "DatasetCollection.data"
+            )
         message = str(exc.value)
         assert "too old" in message, f"message must flag a too-old backend: {message}"
         assert "read_raster_array_lazy" in message, (
@@ -928,12 +936,16 @@ class TestRequireBackendMethod:
         assert "Dataset.focal(compute=False)" in message, (
             f"message must name the operation: {message}"
         )
-        assert "pip install -U pyramids-lazy" in message, f"message must give the fix: {message}"
+        assert "pip install -U pyramids-lazy" in message, (
+            f"message must give the fix: {message}"
+        )
         assert "too old" not in message, (
             f"a single-op gap must not claim a too-old backend: {message}"
         )
 
-    def test_the_too_old_framing_does_not_assert_the_backend_is_pyramids_lazy(self, monkeypatch):
+    def test_the_too_old_framing_does_not_assert_the_backend_is_pyramids_lazy(
+        self, monkeypatch
+    ):
         """The "too old" sentence names the compute backend, not the pyramids-lazy distribution.
 
         Test scenario:
@@ -942,12 +954,16 @@ class TestRequireBackendMethod:
             It should read "the installed compute backend is too old"; only the trailing fix command
             (a separate clause) still points at pyramids-lazy.
         """
-        backend = _make_backend()  # missing every raster/compute op -> wholesale-too-old branch
+        backend = (
+            _make_backend()
+        )  # missing every raster/compute op -> wholesale-too-old branch
         monkeypatch.setattr(
             cb, "entry_points", lambda group=None: [_FakeEP("other", "m:b", backend)]
         )
         with pytest.raises(OptionalPackageDoesNotExist) as exc:
-            cb.require_backend_method("read_raster_array_lazy", "DatasetCollection.data")
+            cb.require_backend_method(
+                "read_raster_array_lazy", "DatasetCollection.data"
+            )
         message = str(exc.value)
         assert "compute backend is too old" in message, (
             f"the too-old sentence must name the compute backend, not a distribution: {message}"
@@ -973,7 +989,15 @@ class TestRequiredRasterComputeOpsStayInSync:
         package_root = Path(cb.__file__).parents[1]
         literal_names: set[str] = set()
         for path in package_root.rglob("*.py"):
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            except (
+                UnicodeDecodeError,
+                SyntaxError,
+            ) as exc:  # pragma: no cover - all files parse today
+                pytest.fail(
+                    f"could not parse {path} while scanning dispatch sites: {exc}"
+                )
             for node in ast.walk(tree):
                 if (
                     isinstance(node, ast.Call)
@@ -983,7 +1007,9 @@ class TestRequiredRasterComputeOpsStayInSync:
                     and isinstance(node.args[0].value, str)
                 ):
                     literal_names.add(node.args[0].value)
-        assert literal_names, "expected at least one literal require_backend_method call site"
+        assert literal_names, (
+            "expected at least one literal require_backend_method call site"
+        )
         missing = literal_names - set(cb._REQUIRED_RASTER_COMPUTE_OPS)
         assert not missing, (
             f"require_backend_method is called with op(s) absent from "

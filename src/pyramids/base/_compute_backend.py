@@ -749,7 +749,9 @@ def require_backend_method(name: str, operation: str) -> Any:
         # -- the pyramids-lazy 0.2.0 shape against core's compute seam (#1655) -- so say so and name
         # the missing capability rather than emitting a bare "upgrade" that reads as a one-off gap.
         absent = tuple(
-            op for op in _REQUIRED_RASTER_COMPUTE_OPS if not callable(getattr(backend, op, None))
+            op
+            for op in _REQUIRED_RASTER_COMPUTE_OPS
+            if not callable(getattr(backend, op, None))
         )
         too_old = (
             f" The installed compute backend is too old: it predates the raster/compute seam this "
