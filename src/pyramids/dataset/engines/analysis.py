@@ -3941,6 +3941,7 @@ class _Analysis(_Engine["Dataset"]):
         bands: int | list[int] | None = None,
         masked: bool = False,
         on_out_of_bounds: str = "nodata",
+        unpack: bool = True,
     ) -> np.typing.NDArray:
         """Sample band values at point coordinates.
 
@@ -3974,6 +3975,12 @@ class _Analysis(_Engine["Dataset"]):
                 - ``"raise"``: raise :class:`OutOfBoundsError`.
                 - ``"snap"``: clamp to the nearest edge pixel (the legacy
                   :meth:`extract` behaviour).
+            unpack (bool):
+                When ``True`` (default) a CF-packed band (``scale_factor`` /
+                ``add_offset``) is returned in **physical units**, so the sampled
+                value matches :meth:`Dataset.read_array` and :meth:`point` at the
+                same cell. ``False`` returns the **raw stored counts** (the legacy
+                behaviour). A band with no packing is unaffected either way.
 
         Returns:
             np.ndarray:
@@ -4074,7 +4081,7 @@ class _Analysis(_Engine["Dataset"]):
 
         in_bounds_idx = np.flatnonzero(~out_of_bounds)
         rows_out = self._read_point_samples(
-            band_list, col, row, in_bounds_idx, n_points
+            band_list, col, row, in_bounds_idx, n_points, unpack
         )
 
         stacked = np.vstack(rows_out) if rows_out else np.empty((0, n_points))
@@ -4352,6 +4359,7 @@ class _Analysis(_Engine["Dataset"]):
         row: np.ndarray,
         in_bounds_idx: np.ndarray,
         n_points: int,
+        unpack: bool = True,
     ) -> list[np.ndarray]:
         """Sample the in-bounds points from each band in ``band_list``.
 
@@ -4390,6 +4398,13 @@ class _Analysis(_Engine["Dataset"]):
                 self._sample_per_point(gdal_band, band_values, col, row, in_bounds_idx)
             else:
                 self._sample_windowed(gdal_band, band_values, in_bounds_idx, plan)
+            if unpack:
+                # Unpack to physical units with the band's own packing recipe, so a packed
+                # band's sampled value matches read_array/point (identity packing is a no-op,
+                # leaving an unpacked band's dtype and values untouched).
+                band_values = np.asarray(
+                    apply_unpack(band_values, *self._ds._effective_packing(b))
+                )
             rows_out.append(band_values)
         return rows_out
 

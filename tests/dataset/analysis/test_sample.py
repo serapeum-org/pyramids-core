@@ -255,6 +255,42 @@ class TestSample:
             two_band.analysis.sample(df, bands=0)
 
 
+class TestSampleCfPacking:
+    """sample() unpacks CF-packed bands by default, agreeing with read_array/point (#1659)."""
+
+    @staticmethod
+    def _packed() -> Dataset:
+        """A 2x2 int16 band packed with scale_factor 0.01 (physical = stored * 0.01)."""
+        ds = Dataset.from_array(
+            np.array([[100, 200], [300, 400]], dtype="int16"),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999,
+        )
+        ds.bands.scale = [0.01]
+        return ds
+
+    def test_sample_unpacks_by_default(self):
+        """A packed band is sampled in physical units, not raw stored counts."""
+        ds = self._packed()
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
+        assert ds.analysis.sample(pts, bands=0).tolist() == [1.0]
+
+    def test_sample_agrees_with_read_array_and_point(self):
+        """Every in-bounds cell: sample == read_array == point, in physical units."""
+        ds = self._packed()
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5), Point(1.5, -1.5)], crs=4326)
+        sampled = ds.analysis.sample(pts, bands=0).tolist()
+        phys = np.asarray(ds.io.read_array())
+        assert sampled == [float(phys[0, 0]), float(phys[1, 1])]
+        assert sampled[0] == float(np.asarray(ds.cog.point(0.5, -0.5))[0])
+
+    def test_sample_raw_still_available(self):
+        """unpack=False keeps the legacy raw stored values."""
+        ds = self._packed()
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
+        assert ds.analysis.sample(pts, bands=0, unpack=False).tolist() == [100]
+
+
 class TestHistogramEdgesAndStatsPrecision:
     """ARC-27: bucket edges must describe the buckets that were counted."""
 
