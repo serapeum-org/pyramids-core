@@ -755,6 +755,17 @@ class TestPreview:
         thumb = ramp_4326.cog.preview(max_size=512, band=0)
         assert thumb.shape == (100, 100), f"unexpected shape {thumb.shape}"
 
+    def test_preview_delegates_to_read_array_all_bands(self):
+        """preview(band=None) equals read_array(out_shape=) on every band (delegation pin)."""
+        ds = Dataset.from_array(
+            np.arange(2 * 8 * 8, dtype="float32").reshape(2, 8, 8),
+            geo_ref=GeoReference(top_left_corner=(0.0, 8.0), cell_size=1.0, epsg=4326),
+        )
+        thumb = ds.cog.preview(max_size=4, resampling="nearest")
+        direct = np.asarray(ds.io.read_array(out_shape=(4, 4), resampling="nearest"))
+        assert thumb.shape == direct.shape == (2, 4, 4), thumb.shape
+        np.testing.assert_array_equal(thumb, direct)
+
 
 class TestPoint:
     """Tests for COG.point."""

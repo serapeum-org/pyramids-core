@@ -1298,25 +1298,18 @@ class _COG(_Engine["Dataset"]):
 
                 ```
         """
-        alg = _resolve_read_resampling(resampling)
         width, height = self._ds.columns, self._ds.rows
         scale = max(width, height) / max_size
         if scale <= 1:
             out_w, out_h = width, height
         else:
             out_w, out_h = max(1, round(width / scale)), max(1, round(height / scale))
-        ds = self._ds._raster
-        source = ds if band is None else ds.GetRasterBand(band + 1)
-        # Physical units, like `read_array`: `preview` is the same band at a coarser
-        # sampling, not a different quantity.
+        # Delegate the decimated read to `read_array`: the same overview-based decimation and
+        # the same physical-unit unpack, rather than a second ReadAsArray + _apply_scale_offset
+        # path. `preview` is the same band(s) at a coarser sampling, not a different quantity.
         return np.asarray(
-            self._ds.io._apply_scale_offset(
-                np.asarray(
-                    source.ReadAsArray(
-                        buf_xsize=out_w, buf_ysize=out_h, resample_alg=alg
-                    )
-                ),
-                band,
+            self._ds.io.read_array(
+                band=band, out_shape=(out_h, out_w), resampling=resampling
             )
         )
 
