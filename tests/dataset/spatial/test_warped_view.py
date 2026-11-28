@@ -12,7 +12,7 @@ import gc
 
 import numpy as np
 import pytest
-from osgeo import osr
+from osgeo import gdal, osr
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
@@ -244,3 +244,41 @@ class TestWarpedViewNetCDF:
         nc = NetCDF.read_file(self.nc_path)
         with pytest.raises(ValueError, match="get_variable"):
             nc.warped_view(3857)
+
+
+class TestWarpedViewToCrsMerge:
+    """warped_view is now a thin wrapper over to_crs(..., bbox=, multithread=True)."""
+
+    def test_warped_view_matches_to_crs_default(self, src_dataset):
+        """warped_view(crs) equals to_crs(crs) pixel-for-pixel (both lazy read-only VRTs)."""
+        view = src_dataset.warped_view(3857)
+        eager = src_dataset.to_crs(3857, multithread=True)
+        assert view.epsg == eager.epsg == 3857
+        assert np.allclose(view.read_array(), eager.read_array())
+
+    def test_to_crs_bbox_with_maintain_alignment_is_refused(self, src_dataset):
+        """bbox cannot combine with maintain_alignment=True (that path keeps the extent)."""
+        with pytest.raises(ValueError, match="bbox is not supported"):
+            src_dataset.to_crs(3857, maintain_alignment=True, bbox=(0.0, 0.0, 1.0, 1.0))
+
+    def test_to_crs_invalid_bbox_is_refused(self, src_dataset):
+        """to_crs validates bbox shape/ordering, like warped_view did before the merge."""
+        with pytest.raises(ValueError, match="min_x < max_x"):
+            src_dataset.to_crs(3857, bbox=(2.0, 0.0, 1.0, 1.0))
+
+    def test_warped_view_on_crs_less_raster_raises(self, tmp_path):
+        """Delegating to to_crs means warped_view now runs the source-CRS guard it skipped.
+
+        A raster with no projection previously reached GDAL from an unknown frame; it now
+        raises the same require_crs_spec ValueError to_crs does.
+        """
+        path = str(tmp_path / "nocrs.tif")
+        raw = gdal.GetDriverByName("GTiff").Create(path, 4, 4, 1, gdal.GDT_Float32)
+        raw.SetGeoTransform((0.0, 1.0, 0.0, 4.0, 0.0, -1.0))
+        raw.GetRasterBand(1).WriteArray(np.ones((4, 4), dtype="float32"))
+        raw.FlushCache()
+        raw = None
+        ds = Dataset.read_file(path)
+        assert ds.epsg in (None, 0), f"expected a CRS-less raster, got epsg={ds.epsg}"
+        with pytest.raises(ValueError, match="reproject to another CRS"):
+            ds.spatial.warped_view(3857)

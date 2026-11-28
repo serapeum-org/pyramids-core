@@ -177,14 +177,7 @@ class _Cell(_Engine["Dataset"]):
             add_value = 0.5
         else:
             add_value = 0
-        (
-            x_init,
-            cell_size_x,
-            xy_span,
-            y_init,
-            yy_span,
-            cell_size_y,
-        ) = self._ds.geotransform
+        _, cell_size_x, _, _, _, cell_size_y = self._ds.geotransform
 
         if cell_size_x != cell_size_y:
             if np.abs(cell_size_x) != np.abs(cell_size_y):
@@ -213,14 +206,11 @@ class _Cell(_Engine["Dataset"]):
 
         rows = np.asarray([i[0] for i in indices], dtype=float) + add_value
         cols = np.asarray([i[1] for i in indices], dtype=float) + add_value
-        # Full affine, not axis-wise scaling. `xy_span` / `yy_span` (geotransform
-        # [2] and [4]) are the rotation/skew terms; dropping them places every cell
-        # of a rotated raster at the wrong location -- silently, because the result
-        # still looks like a well-formed grid. They are zero for a north-up raster,
-        # so this is identical to the previous arithmetic in the common case.
-        # Vectorised over the index arrays rather than per cell (ARC-57).
-        x = x_init + cell_size_x * cols + xy_span * rows
-        y = y_init + yy_span * cols + cell_size_y * rows
+        # Delegate the pixel->map affine to the GeoTransform primitive, which already applies
+        # the full affine including the rotation/skew terms (geotransform [2]/[4]) -- dropping
+        # them would silently mislocate a rotated raster's cells. `cols`/`rows` already carry
+        # the center/corner half-cell shift via `add_value`, so no extra `center=` offset here.
+        x, y = self._ds.transform.apply(cols, rows)
         coords = np.column_stack((x, y))
 
         return coords
@@ -813,27 +803,11 @@ class _Cell(_Engine["Dataset"]):
 
               ```
         """
-        if isinstance(points, FeatureCollection):
-            verts = points.with_coordinates()
-            points = verts.loc[:, ["x", "y"]].values
-        elif isinstance(points, GeoDataFrame):
-            verts = FeatureCollection(points).with_coordinates()
-            points = verts.loc[:, ["x", "y"]].values
-        elif isinstance(points, DataFrame):
-            # `any`, not `all`: a frame carrying only "x" is just as unusable as one
-            # carrying neither, but `all(... not in ...)` only fires when *both* are
-            # missing, so the half-formed case fell through to a KeyError below.
-            if any(elem not in points.columns for elem in ["x", "y"]):
-                raise ValueError(
-                    "If the input is a DataFrame, it should have two columns x, and y"
-                )
-            points = points.loc[:, ["x", "y"]].values
-        else:
-            raise TypeError(
-                "please check points input it should be GeoDataFrame/DataFrame/FeatureCollection - given"
-                f" {type(points)}"
-            )
+        # Shared points->xy extraction: the same FeatureCollection/GeoDataFrame/DataFrame
+        # parsing lives on the analysis engine as `_points_to_xy` (engines reference each
+        # other through `self._ds` already); reuse it rather than keep a second copy.
+        xy = self._ds.analysis._points_to_xy(points)
 
-        indices = locate_values(points, self._ds.x, self._ds.y)
+        indices = locate_values(xy, self._ds.x, self._ds.y)
         indices = indices[:, [1, 0]]
         return np.asarray(indices)

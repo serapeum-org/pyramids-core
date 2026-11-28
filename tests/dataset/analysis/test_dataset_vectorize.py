@@ -1,5 +1,6 @@
 """Integration tests for Dataset vectorization: to_geodataframe, extract, footprint."""
 
+import warnings
 from typing import List
 
 import geopandas as gpd
@@ -518,8 +519,30 @@ class TestExtract:
         indices = np.array([[1, 1], [3, 1], [3, 3], [1, 3]])
         arr_extracted_values = arr[:, indices[:, 0], indices[:, 1]]
 
-        values = dataset.analysis.extract(mask=points)
+        with pytest.warns(DeprecationWarning, match="sample"):
+            values = dataset.analysis.extract(mask=points)
         np.testing.assert_array_equal(values, arr_extracted_values)
+
+    def test_extract_point_mask_is_deprecated(self):
+        """A point mask warns and steers to sample(); a polygon mask still raises, no warning."""
+        arr = np.arange(16, dtype="float32").reshape(1, 4, 4)
+        ds = Dataset.from_array(
+            arr,
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+        )
+        pts = gpd.GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
+        with pytest.warns(DeprecationWarning, match="sample"):
+            ds.analysis.extract(mask=pts)
+        # No mask: no deprecation warning.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            ds.analysis.extract()
+        # Polygon mask raises before (and instead of) the deprecation warning.
+        polys = gpd.GeoDataFrame(
+            geometry=[Polygon([(0, 0), (2, 0), (0, -2)])], crs=4326
+        )
+        with pytest.raises(ValueError, match="Point geometries"):
+            ds.analysis.extract(mask=polys)
 
     def test_xy_from_array_indices(self):
         arr = np.random.default_rng(0).integers(1, 5, size=(15, 15))
@@ -590,7 +613,8 @@ class TestExtract:
         coello_gauges: GeoDataFrame,
     ):
         src = Dataset(src)
-        values = src.analysis.extract(exclude_value=0, mask=coello_gauges)
+        with pytest.warns(DeprecationWarning, match="sample"):
+            values = src.analysis.extract(exclude_value=0, mask=coello_gauges)
         assert len(values) == len(coello_gauges)
         assert np.array_equal(values, [4, 6, 1, 5, 49, 88])
 

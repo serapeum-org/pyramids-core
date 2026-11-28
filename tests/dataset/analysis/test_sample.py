@@ -203,7 +203,8 @@ class TestSample:
             For points inside the extent both APIs return the same band-0 values.
         """
         sampled = two_band.analysis.sample(inside_points, bands=0)
-        extracted = two_band.analysis.extract(band=0, mask=inside_points)
+        with pytest.warns(DeprecationWarning, match="sample"):
+            extracted = two_band.analysis.extract(band=0, mask=inside_points)
         assert sampled.tolist() == extracted.tolist(), (
             f"sample {sampled.tolist()} != extract {extracted.tolist()}"
         )
@@ -253,6 +254,94 @@ class TestSample:
         df = pd.DataFrame({"lon": [0.5], "lat": [4.5]})
         with pytest.raises(ValueError, match="must have 'x' and 'y' columns"):
             two_band.analysis.sample(df, bands=0)
+
+
+class TestSampleCfPacking:
+    """sample() unpacks CF-packed bands by default, agreeing with read_array/point (#1659)."""
+
+    @staticmethod
+    def _packed() -> Dataset:
+        """A 2x2 int16 band packed with scale_factor 0.01 (physical = stored * 0.01)."""
+        ds = Dataset.from_array(
+            np.array([[100, 200], [300, 400]], dtype="int16"),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999,
+        )
+        ds.bands.scale = [0.01]
+        return ds
+
+    def test_sample_unpacks_by_default(self):
+        """A packed band is sampled in physical units, not raw stored counts."""
+        ds = self._packed()
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
+        assert ds.analysis.sample(pts, bands=0).tolist() == [1.0]
+
+    def test_sample_agrees_with_read_array_and_point(self):
+        """Every in-bounds cell: sample == read_array == point, in physical units."""
+        ds = self._packed()
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5), Point(1.5, -1.5)], crs=4326)
+        sampled = ds.analysis.sample(pts, bands=0).tolist()
+        phys = np.asarray(ds.io.read_array())
+        assert sampled == [float(phys[0, 0]), float(phys[1, 1])]
+        assert sampled[0] == float(np.asarray(ds.cog.point(0.5, -0.5))[0])
+
+    def test_sample_raw_still_available(self):
+        """unpack=False keeps the legacy raw stored values."""
+        ds = self._packed()
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
+        assert ds.analysis.sample(pts, bands=0, unpack=False).tolist() == [100]
+
+    def test_sample_multiband_uses_each_bands_own_packing(self):
+        """bands=[0,1] with distinct per-band scales: each band unpacks with its own factor."""
+        ds = Dataset.from_array(
+            np.array(
+                [[[100, 200], [300, 400]], [[100, 200], [300, 400]]], dtype="int16"
+            ),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999,
+        )
+        ds.bands.scale = [0.01, 0.1]  # band 0 -> *0.01, band 1 -> *0.1
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5), Point(1.5, -1.5)], crs=4326)
+        out = ds.analysis.sample(pts, bands=[0, 1])
+        assert out.shape == (2, 2)
+        assert out[0].tolist() == [1.0, 4.0]  # band 0: 100*0.01, 400*0.01
+        assert out[1].tolist() == [10.0, 40.0]  # band 1: 100*0.1, 400*0.1
+
+    def test_sample_multiband_masked_with_oob(self):
+        """masked=True on a multi-band packed read masks the out-of-bounds point per band."""
+        ds = Dataset.from_array(
+            np.array(
+                [[[100, 200], [300, 400]], [[100, 200], [300, 400]]], dtype="int16"
+            ),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999,
+        )
+        ds.bands.scale = [0.01, 0.1]
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5), Point(100, 100)], crs=4326)
+        masked = ds.analysis.sample(pts, bands=[0, 1], masked=True)
+        assert masked.mask.tolist() == [[False, True], [False, True]]
+        assert masked[0, 0] == 1.0
+        assert masked[1, 0] == 10.0
+
+    def test_sample_oob_fill_is_physical_on_a_packed_band(self):
+        """An out-of-bounds point's no-data fill is unpacked too (physical), like read_array.
+
+        So it does NOT equal the stored no_data_value; masked=True and unpack=False are the
+        reliable ways to spot it (pins the documented M1 behaviour).
+        """
+        ds = Dataset.from_array(
+            np.array([[100, 200], [300, 400]], dtype="int16"),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999,
+        )
+        ds.bands.scale = [0.5]
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5), Point(100, 100)], crs=4326)
+        out = ds.analysis.sample(pts, bands=0).tolist()
+        assert out == [50.0, -4999.5]  # OOB fill = -9999 * 0.5, not the stored -9999
+        masked = ds.analysis.sample(pts, bands=0, masked=True)
+        assert masked.mask.tolist() == [False, True]
+        raw = ds.analysis.sample(pts, bands=0, unpack=False).tolist()
+        assert raw == [100, -9999]  # unpack=False keeps the raw no-data fill
 
 
 class TestHistogramEdgesAndStatsPrecision:

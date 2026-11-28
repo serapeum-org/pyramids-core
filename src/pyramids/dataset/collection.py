@@ -4108,23 +4108,21 @@ class DatasetCollection:
             if not parent.exists():
                 parent.mkdir(parents=True, exist_ok=True)
 
-        for i in range(self.time_length):
-            # Stream each timestep straight to disk: Dataset.to_file writes via GDAL
-            # CreateCopy, which makes no extra full copy — a file-backed slice reads
-            # block-by-block (peak ~one block, not a full scene); an in-memory slice is
-            # copied once instead of thrice. reopen=False keeps the borrowed handle from
-            # iloc(i) unmutated. This also drops the old
-            # read_array() + _mem_dataset_from_array() round-trip, which — besides the two
-            # extra full copies — flattened the output through from_array (band-0
-            # nodata only, no color table / per-band nodata / RAT); CreateCopy preserves
-            # them. Mirrors the sibling to_cog_stack.
-            #
-            # No driver= is passed: the per-timestep write infers it from path[i]'s
-            # extension, exactly as before this rewrite. The directory branch already
-            # builds path[i] with `driver`'s extension, so `driver` is still honored there;
-            # an explicit path list keeps its old per-path extension semantics (e.g. a
-            # list of .asc paths writes ASCII even though the default driver is geotiff).
-            self.iloc(i).io.to_file(path[i], band=band, reopen=False)
+        # Stream each timestep straight to disk via the shared per-timestep loop. The
+        # slice's Dataset.to_file writes via GDAL CreateCopy (no extra full copy — a
+        # file-backed slice reads block-by-block, an in-memory slice is copied once),
+        # reopen=False keeps iloc(i)'s borrowed handle unmutated, and no driver= is passed
+        # so each write infers the format from its path's extension (the directory branch
+        # already builds those with `driver`'s extension; an explicit path list keeps its
+        # per-path extension semantics). overwrite=True preserves to_file's always-replace
+        # behaviour; the returned paths are unused (to_file returns None).
+        self._write_stack(
+            path,
+            lambda slice_ds, target: slice_ds.io.to_file(
+                target, band=band, reopen=False
+            ),
+            overwrite=True,
+        )
 
     def to_cog_stack(
         self,
@@ -4205,18 +4203,52 @@ class DatasetCollection:
         out_dir = Path(directory)
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        paths: list[Path] = []
-        for i in range(self.time_length):
-            filename = pattern.format(name=name, i=i)
-            target = out_dir / filename
-            if target.exists() and not overwrite:
+        targets = [
+            out_dir / pattern.format(name=name, i=i) for i in range(self.time_length)
+        ]
+        return self._write_stack(
+            targets,
+            lambda slice_ds, target: slice_ds.cog.to_cog(target, **cog_kwargs),
+            overwrite=overwrite,
+        )
+
+    def _write_stack(
+        self,
+        targets: Sequence[str | Path],
+        writer: Callable[[Any, Path], Any],
+        *,
+        overwrite: bool = False,
+    ) -> list[Path]:
+        """Write each timestep's slice to its target, returning the paths written.
+
+        The shared per-timestep loop behind `to_file` and `to_cog_stack`: for each timestep
+        `i`, hand the slice `iloc(i)` and its target `Path` to `writer`, then collect the
+        target. With `overwrite=False` an existing target raises `FileExistsError` before the
+        write; `to_file` passes `overwrite=True` (it always replaces) and ignores the return,
+        while `to_cog_stack` returns the collected paths.
+
+        Args:
+            targets: One output path per timestep, in order; its length is the cube's
+                `time_length`.
+            writer: Called as `writer(slice_dataset, target_path)` to write one slice.
+            overwrite: When `False` (default), refuse to replace an existing target.
+
+        Returns:
+            list[Path]: The targets written, in timestep order.
+
+        Raises:
+            FileExistsError: `overwrite=False` and a target already exists.
+        """
+        written: list[Path] = []
+        for i, target in enumerate(targets):
+            target = Path(target)
+            if not overwrite and target.exists():
                 raise FileExistsError(
                     f"{target} exists; pass overwrite=True to replace."
                 )
-            slice_ds = self.iloc(i)
-            slice_ds.cog.to_cog(target, **cog_kwargs)
-            paths.append(target)
-        return paths
+            writer(self.iloc(i), target)
+            written.append(target)
+        return written
 
     def to_crs(
         self,

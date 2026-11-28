@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import warnings
 
 import numpy as np
 from shapely.geometry import LineString
@@ -325,7 +326,11 @@ def _cmd_extract(args: argparse.Namespace) -> int:
     mask = None
     if args.mask is not None:
         mask = FeatureCollection.read_file(args.mask)
-    with map_lookup_errors():
+    # The `extract` CLI command deliberately uses Dataset.extract (it exposes exclude_value,
+    # which sample() does not); silence the library-level point-mask DeprecationWarning so it
+    # does not print to stderr on every CLI invocation.
+    with map_lookup_errors(), warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
         values = np.atleast_2d(
             np.asarray(
                 ds.analysis.extract(

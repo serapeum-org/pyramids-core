@@ -831,7 +831,7 @@ class TestCellGeometryOnIrregularGrids:
             through to a bare `KeyError` further down.
         """
         dataset = self._dataset((0.0, 1.0, 0.0, 2.0, 0.0, -1.0))
-        with pytest.raises(ValueError, match="two columns x, and y"):
+        with pytest.raises(ValueError, match="'x' and 'y'"):
             dataset.map_to_array_coordinates(frame)
 
     def test_dataframe_with_both_columns_is_accepted(self):

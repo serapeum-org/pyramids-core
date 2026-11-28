@@ -4,12 +4,15 @@ overviews, coordinate mapping, and longitude wrapping."""
 import numpy as np
 import pandas as pd
 import pytest
+from geopandas import GeoDataFrame
 from osgeo import gdal
+from shapely.geometry import Point
 
 from pyramids.base._errors import AlignmentError
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines import _Analysis, _Spatial, _Vector
+from pyramids.feature import FeatureCollection
 
 pytestmark = pytest.mark.core
 
@@ -1062,8 +1065,46 @@ class TestMapToArrayCoordinates:
     def test_dataframe_missing_xy_raises(self, single_band_dataset):
         """nearest_cell with DataFrame lacking x,y raises ValueError."""
         df = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
-        with pytest.raises(ValueError, match="x, and y"):
+        with pytest.raises(ValueError, match="'x' and 'y'"):
             single_band_dataset.cell.nearest_cell(df)
+
+    def test_get_cell_coords_matches_transform_apply_on_a_rotated_grid(self):
+        """get_cell_coords applies the full affine, so a rotated geotransform matches apply().
+
+        Dropping the rotation terms (geotransform [2]/[4]) would mislocate cells silently; this
+        pins that `get_cell_coords` delegates to `GeoTransform.apply`, which keeps them.
+        """
+        ds = Dataset.from_array(
+            np.ones((2, 2), dtype="float32"),
+            geo_ref=GeoReference(geo=(10.0, 1.0, 0.2, 20.0, 0.3, -1.0), epsg=4326),
+        )
+        coords = ds.cell.get_cell_coords(location="center")
+        got = {(round(x, 6), round(y, 6)) for x, y in coords}
+        # Hand-computed from the full affine x = 10 + (c+.5)*1 + (r+.5)*0.2,
+        # y = 20 + (c+.5)*0.3 + (r+.5)*(-1) over the four cell centres -- independent of
+        # GeoTransform.apply, so this pins the rotation-term arithmetic itself, not just the
+        # delegation. Dropping the rotation terms (0.2 / 0.3) would give a different set.
+        expected = {(10.6, 19.65), (11.6, 19.95), (10.8, 18.65), (11.8, 18.95)}
+        assert got == expected
+
+    def test_all_point_input_types_agree(self):
+        """DataFrame, GeoDataFrame and FeatureCollection inputs resolve to the same cells.
+
+        nearest_cell now shares `_Analysis._points_to_xy` for the extraction, so the three
+        supported point containers must land on identical (row, col) indices.
+        """
+        ds = Dataset.from_array(
+            np.ones((4, 4), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+        )
+        xs, ys = [0.5, 2.5], [-0.5, -2.5]
+        df = pd.DataFrame({"x": xs, "y": ys})
+        gdf = GeoDataFrame(geometry=[Point(x, y) for x, y in zip(xs, ys)], crs=4326)
+        fc = FeatureCollection(gdf)
+        from_df = ds.cell.nearest_cell(df).tolist()
+        from_gdf = ds.cell.nearest_cell(gdf).tolist()
+        from_fc = ds.cell.nearest_cell(fc).tolist()
+        assert from_df == from_gdf == from_fc == [[0, 0], [2, 2]]
 
     def test_map_to_array_nonsquare_roundtrip(self):
         """On a non-square grid the cell centres round-trip back to their indices.
