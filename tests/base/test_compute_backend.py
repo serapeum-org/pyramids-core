@@ -7,13 +7,24 @@ protocol check, and the branded errors directly, with in-memory fakes.
 
 from __future__ import annotations
 
+import ast
 import typing
+from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 import pytest
 
 from pyramids.base import _compute_backend as cb
 from pyramids.base._errors import OptionalPackageDoesNotExist
+
+def _called_name(func: ast.expr) -> str | None:
+    """Return the simple callable name of an ``ast`` call target (``Name`` or ``Attribute``)."""
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return None
+
 
 _METHODS = (
     "read_array_lazy",
@@ -943,4 +954,39 @@ class TestRequireBackendMethod:
         )
         assert "pyramids-lazy is too old" not in message, (
             f"the too-old sentence must not assert the backend is pyramids-lazy: {message}"
+        )
+
+
+class TestRequiredRasterComputeOpsStayInSync:
+    """`_REQUIRED_RASTER_COMPUTE_OPS` must track the real dispatch sites (review L2)."""
+
+    def test_every_literal_dispatch_name_is_listed_in_the_required_set(self):
+        """A string-literal op dispatched via require_backend_method is in the required-op set.
+
+        Test scenario:
+            AST-scan the whole `pyramids` package for `require_backend_method("<name>", ...)` calls
+            and assert every string-literal op name is a member of `_REQUIRED_RASTER_COMPUTE_OPS`.
+            A new dispatch site added without updating the constant would otherwise silently drop
+            that op from the too-old diagnostic's "missing:" inventory. Variable-name dispatch sites
+            cannot be resolved statically and are out of scope for this guard.
+        """
+        package_root = Path(cb.__file__).parents[1]
+        literal_names: set[str] = set()
+        for path in package_root.rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and _called_name(node.func) == "require_backend_method"
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                ):
+                    literal_names.add(node.args[0].value)
+        assert literal_names, "expected at least one literal require_backend_method call site"
+        missing = literal_names - set(cb._REQUIRED_RASTER_COMPUTE_OPS)
+        assert not missing, (
+            f"require_backend_method is called with op(s) absent from "
+            f"_REQUIRED_RASTER_COMPUTE_OPS: {sorted(missing)} — add them so the too-old "
+            f"diagnostic lists them"
         )
