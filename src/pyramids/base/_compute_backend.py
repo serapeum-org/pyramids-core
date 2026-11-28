@@ -122,10 +122,9 @@ class ComputeBackend(Protocol):
     therefore caught at call time by ``require_backend_method``, which names the missing capability
     and reports the backend as *too old* (#1655) rather than letting an ``AttributeError`` escape.
     Bump the api_version only for a breaking change to the Protocol, never for adding a duck-typed
-    op. The op names are kept in :data:`_REQUIRED_RASTER_COMPUTE_OPS`. :meth:`read_array_lazy`
-    itself stays the
-    MDArray *variable* reader, reached from the ``NetCDF`` read and the xarray/UGRID interop readers;
-    the classic-raster read is the separate duck-typed ``read_raster_array_lazy``.
+    op. The op names are kept in :data:`_REQUIRED_RASTER_COMPUTE_OPS`. :meth:`read_array_lazy` itself
+    stays the MDArray *variable* reader, reached from the ``NetCDF`` read and the xarray/UGRID interop
+    readers; the classic-raster read is the separate duck-typed ``read_raster_array_lazy``.
 
     ``MeshDataset``'s own lazy surface (``open_mfdataset`` / ``to_dask_dataframe`` / ``to_zarr`` /
     ``from_zarr``) is **intentionally not part of this Protocol** — mesh lazy parity is deferred to
