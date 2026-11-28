@@ -1368,16 +1368,26 @@ class _COG(_Engine["Dataset"]):
         """
         # `point` is the scalar, reprojecting case of `Analysis.sample`: delegate to the one
         # pixel-sampling core (same inverse-geotransform location, same per-band unpack) rather
-        # than keep a second implementation. `on_out_of_bounds="raise"` preserves point's
-        # always-raise contract; sample reprojects points_crs the same always_xy way.
-        result = np.asarray(
-            self._ds.analysis.sample(
-                pd.DataFrame({"x": [x], "y": [y]}),
-                points_crs=point_crs,
-                bands=band,
-                on_out_of_bounds="raise",
+        # than keep a second implementation. `point` keeps its own singular error wording (the
+        # CRS guard here and the out-of-bounds re-raise below) so a scalar call does not surface
+        # sample's plural "points" messages; the reproject + read still happen in sample.
+        if point_crs is not None:
+            require_crs_spec(
+                self._ds.epsg, self._ds.crs, "sample a point given in another CRS"
             )
-        )
+        try:
+            result = np.asarray(
+                self._ds.analysis.sample(
+                    pd.DataFrame({"x": [x], "y": [y]}),
+                    points_crs=point_crs,
+                    bands=band,
+                    on_out_of_bounds="raise",
+                )
+            )
+        except OutOfBoundsError:
+            raise OutOfBoundsError(
+                f"point ({x}, {y}) in crs {point_crs} is outside the raster extent"
+            ) from None
         # sample gives (n_points,) for an int band and (n_bands, n_points) for all bands;
         # point's contract is a 0-d scalar / a (bands,) vector, with n_points == 1.
         return result.reshape(()) if band is not None else result.reshape(-1)
