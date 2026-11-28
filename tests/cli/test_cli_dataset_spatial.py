@@ -571,6 +571,15 @@ class TestExtract:
         assert rows[0][0] == "band_1", "row must be labelled by band"
         assert [float(value) for value in rows[0][1:]] == pytest.approx([0.0, 1.0])
 
+    def test_mask_does_not_leak_a_deprecation_warning(
+        self, ramp, ramp_points, tmp_path, recwarn
+    ):
+        """The extract CLI deliberately uses Dataset.extract; its point-mask deprecation
+        warning must not leak to the user on a normal run."""
+        out = str(tmp_path / "at_points.csv")
+        assert main(["raster", "extract", ramp, out, "--mask", ramp_points]) == 0
+        assert not [w for w in recwarn.list if issubclass(w.category, DeprecationWarning)]
+
     def test_overwrite_without_flag_one_line_error(self, ramp, tmp_path, capsys):
         """An existing CSV output without --overwrite exits 1."""
         out = str(tmp_path / "exists.csv")
