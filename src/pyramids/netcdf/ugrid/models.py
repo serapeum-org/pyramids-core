@@ -21,6 +21,10 @@ from pyramids.netcdf._mdim import open_mdarray
 #: explicit name (the de-facto convention written by Deltares D-Flow FM and others).
 DEFAULT_MESH_NAME = "mesh2d"
 
+#: Default mesh-topology variable name for a 1D (network) topology, so a 1D dataset is not
+#: mislabelled with the 2D default (issue #1652).
+DEFAULT_MESH1D_NAME = "mesh1d"
+
 #: The ``Conventions`` string a pyramids-written UGRID file declares: CF for the
 #: coordinate/attribute conventions, UGRID for the mesh topology on top of them. One
 #: definition, because the reader, the writer and both bridges have to agree on it.

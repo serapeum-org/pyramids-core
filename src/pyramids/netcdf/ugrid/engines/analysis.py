@@ -118,6 +118,9 @@ class _MeshAnalysis(_MeshEngine):
         Returns:
             New MeshDataset with clipped mesh and data.
         """
+        # Polygon clipping selects the faces inside the mask; geometric subsetting of a 1D
+        # mesh is a planned follow-up to #1652, so refuse a 1D mesh cleanly for now.
+        self._ds._require_mesh2d("cropping to a polygon (clip)")
         mesh, data_variables = clip_mesh(self._ds, mask, touch=touch)
         return self._ds._wrap_subset(mesh, data_variables)
 
@@ -216,9 +219,13 @@ class _MeshAnalysis(_MeshEngine):
         Returns:
             MeshDataset: A new dataset with the gaps filled.
         """
+        # The spatial fill is built around the 2D mesh (face centroids / edge coordinates in
+        # `_location_coords`); 1D node-graph filling is a follow-up to #1652, so refuse a 1D
+        # mesh cleanly for now rather than lean on a path only part of the kernel supports.
+        mesh = self._ds._require_mesh2d("fill_na_spatial")
         var = self._ds._facade_variable("fill_na_spatial", variable_name)
         filled = _fill.fill_na_spatial(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             var.location,
             max_distance=max_distance,
@@ -393,9 +400,11 @@ class _MeshAnalysis(_MeshEngine):
             focal_std: Spread over the same neighbourhood.
             focal_apply: An arbitrary aggregation over the same neighbourhood.
         """
+        # Focal windows walk the face-adjacency graph; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("focal_mean")
         var, values, active = self._ds._focal_inputs("focal_mean", variable_name)
         return _focal.focal_mean(
-            self._ds._mesh,
+            mesh,
             values,
             rings=rings,
             nodata=var.nodata,
@@ -432,9 +441,10 @@ class _MeshAnalysis(_MeshEngine):
         See Also:
             focal_mean: The mean over the same neighbourhood.
         """
+        mesh = self._ds._require_mesh2d("focal_std")
         var, values, active = self._ds._focal_inputs("focal_std", variable_name)
         return _focal.focal_std(
-            self._ds._mesh,
+            mesh,
             values,
             rings=rings,
             nodata=var.nodata,
@@ -476,9 +486,10 @@ class _MeshAnalysis(_MeshEngine):
         See Also:
             focal_mean: The vectorised mean, when that is all you need.
         """
+        mesh = self._ds._require_mesh2d("focal_apply")
         var, values, active = self._ds._focal_inputs("focal_apply", variable_name)
         return _focal.focal_apply(
-            self._ds._mesh,
+            mesh,
             values,
             func,
             rings=rings,
@@ -513,6 +524,8 @@ class _MeshAnalysis(_MeshEngine):
             proximity: Compute graph distances from target faces.
 
         """
+        # Sieve removes small connected face components; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("sieve")
         var = self._ds._facade_variable("sieve", variable_name)
         data = np.asarray(var.data)
         if data.ndim > 1:
@@ -521,7 +534,7 @@ class _MeshAnalysis(_MeshEngine):
                 "step first to reduce temporal data to 1-D."
             )
         result = _graph.sieve(
-            self._ds._mesh,
+            mesh,
             data,
             threshold,
         )
@@ -543,8 +556,10 @@ class _MeshAnalysis(_MeshEngine):
         See Also:
             sieve: Remove small connected regions by area threshold.
         """
+        # Proximity is graph distance over the face adjacency; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("proximity")
         return _graph.proximity(
-            self._ds._mesh,
+            mesh,
             np.atleast_1d(np.asarray(target_faces, dtype=np.intp)),
         )
 
@@ -576,9 +591,11 @@ class _MeshAnalysis(_MeshEngine):
             bounding_polygon: The whole mesh outline, data or not.
             polygonize: One polygon per distinct value.
         """
+        # The footprint dissolves the valid faces into an outline; a 1D mesh has none (#1652).
+        mesh = self._ds._require_mesh2d("footprint")
         var = self._ds._facade_variable("footprint", variable_name)
         return _graph.valid_footprint(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             var.nodata,
         )
@@ -622,6 +639,8 @@ class _MeshAnalysis(_MeshEngine):
             ValueError: The variable is not face-located, or the zones' CRS disagrees with
                 the mesh CRS.
         """
+        # Zonal statistics aggregate the faces whose centroid falls in each zone (#1652).
+        mesh = self._ds._require_mesh2d("zonal_stats")
         var, arr = self._ds._element_values(variable_name, time_index=time_index)
         if var.location != "face":
             raise ValueError(
@@ -637,13 +656,13 @@ class _MeshAnalysis(_MeshEngine):
                     f"(EPSG:{self._ds.epsg}). Reproject the zones to the mesh CRS first."
                 )
         geometries = list(zones.geometry)
-        cx, cy = self._ds._mesh.face_centroids
+        cx, cy = mesh.face_centroids
         centroids = shapely.points(cx, cy)
         tree = shapely.STRtree(geometries)
         # Face centroid within a zone polygon -> that zone. A centroid in more than one
         # (overlapping zones) keeps the first, mirroring a raster pixel landing in one cell.
         centroid_idx, zone_idx = tree.query(centroids, predicate="within")
-        labels = np.full(self._ds._mesh.n_face, -1, dtype=np.intp)
+        labels = np.full(mesh.n_face, -1, dtype=np.intp)
         for face_i, zone_i in zip(centroid_idx, zone_idx):
             if labels[face_i] == -1:
                 labels[face_i] = zone_i
@@ -657,7 +676,7 @@ class _MeshAnalysis(_MeshEngine):
         if weighted and averaging:
             columns.update(
                 reduce_by_label(
-                    arr, labels, n_zones, averaging, weights=self._ds._mesh.face_areas
+                    arr, labels, n_zones, averaging, weights=mesh.face_areas
                 )
             )
             if plain:
@@ -699,10 +718,12 @@ class _MeshAnalysis(_MeshEngine):
             ValueError: An unknown ``method``, ``"contains"`` on a non-face variable, or a
                 variable located on edges (unsupported).
         """
+        # Sampling resolves each point to a face through the spatial index (#1652).
+        mesh = self._ds._require_mesh2d("sample")
         var, arr = self._ds._element_values(variable_name, time_index=time_index)
         xs = np.atleast_1d(np.asarray(x, dtype="float64"))
         ys = np.atleast_1d(np.asarray(y, dtype="float64"))
-        index = MeshSpatialIndex(self._ds._mesh)
+        index = MeshSpatialIndex(mesh)
         if var.location == "face":
             if method == "contains":
                 idx = index.locate_faces(xs, ys)
@@ -755,9 +776,11 @@ class _MeshAnalysis(_MeshEngine):
             ValueError: ``variable_name`` is ``None`` while the dataset holds no variable or
                 more than one, or the variable's last axis does not match ``n_face``.
         """
+        # Sampling along a line crosses the faces the line traverses (#1652).
+        mesh = self._ds._require_mesh2d("sample_line")
         var = self._ds._facade_variable("sample_line", variable_name)
         return _vector_ops.sample_line(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             line,
         )
@@ -783,9 +806,11 @@ class _MeshAnalysis(_MeshEngine):
                 ones.
 
         """
+        # Random sampling draws points inside faces and reads the face values (#1652).
+        mesh = self._ds._require_mesh2d("sample_random")
         var = self._ds._facade_variable("sample_random", variable_name)
         result = _analysis.sample_random(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             n,
             seed,
@@ -818,9 +843,11 @@ class _MeshAnalysis(_MeshEngine):
             sample: Interpolated point sampling (existing method on
                 MeshDataset).
         """
+        # Extraction locates the containing face for each query point (#1652).
+        mesh = self._ds._require_mesh2d("extract")
         var = self._ds._facade_variable("extract", variable_name)
         result = _analysis.extract_points(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             np.atleast_1d(np.asarray(x, dtype=float)),
             np.atleast_1d(np.asarray(y, dtype=float)),
@@ -870,7 +897,8 @@ class _MeshAnalysis(_MeshEngine):
             count_domain_cells: Count of active faces rather than
                 their total area.
         """
-        return float(self._ds._mesh.face_areas.sum())
+        mesh = self._ds._require_mesh2d("domain_area")
+        return float(mesh.face_areas.sum())
 
     def count_domain_cells(self, variable_name: str | None = None) -> int:
         """Number of active (non-masked) mesh faces.
@@ -888,7 +916,9 @@ class _MeshAnalysis(_MeshEngine):
             domain_area: Total area rather than face count.
 
         """
-        result = int(self._ds._mesh.n_face)
+        # Counts the active faces; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("count_domain_cells")
+        result = int(mesh.n_face)
         if variable_name is not None:
             mask = self._ds.topology.active_mask(variable_name)
             if mask is not None:
@@ -958,9 +988,12 @@ class _MeshAnalysis(_MeshEngine):
         Returns:
             MeshDataset: A new dataset with the interior gaps filled.
         """
+        # The Laplace solve runs on the face- or node-adjacency graph the kernel builds from the
+        # 2D connectivity; 1D support is a follow-up to #1652, so refuse a 1D mesh cleanly.
+        mesh = self._ds._require_mesh2d("laplace_interpolate")
         var = self._ds._facade_variable("laplace_interpolate", variable_name)
         filled = _fill.laplace_interpolate(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             var.location,
             use_weights=use_weights,
@@ -1068,6 +1101,9 @@ class _MeshAnalysis(_MeshEngine):
         Raises:
             ValueError: An unknown ``location``, or a remap the kernel does not offer.
         """
+        # Remapping between facets averages over the faces around each node/edge; the kernels
+        # are face-based, so a 1D mesh is refused until a native 1D remap lands (#1652).
+        mesh = self._ds._require_mesh2d("to_location")
         var = self._ds._facade_variable("to_location", variable_name)
         remap = {"node": _graph.to_node, "edge": _graph.to_edge, "face": _graph.to_face}
         if location not in remap:
@@ -1080,7 +1116,7 @@ class _MeshAnalysis(_MeshEngine):
             # 'edge'" -- a confusing answer to a request that is trivially already satisfied.
             return self._ds._rebuild(dict(self._ds._data_variables))
         values = remap[location](
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             source=var.location,
         )

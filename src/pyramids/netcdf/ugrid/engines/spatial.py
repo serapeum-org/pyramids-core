@@ -135,6 +135,10 @@ class _MeshSpatial(_MeshEngine):
                 given.
             pyramids.dataset.Dataset.crop: The raster equivalent on a gridded dataset.
         """
+        # Geometric subsetting of a 1D mesh (selecting nodes/edges inside a region) is a planned
+        # follow-up to #1652, not part of it. Until it lands, refuse a 1D mesh cleanly rather
+        # than crash in the face-based subsetter.
+        self._ds._require_mesh2d("cropping to a region (crop)")
         if bbox is not None:
             if mask is not None:
                 raise ValueError("crop accepts either `mask` or `bbox`, not both")
@@ -190,6 +194,8 @@ class _MeshSpatial(_MeshEngine):
         Returns:
             New MeshDataset with subset mesh and data.
         """
+        # Deferred for 1D meshes alongside `crop` (#1652); the subsetter is face-based.
+        self._ds._require_mesh2d("subsetting by a bounding box (subset_by_bounds)")
         mesh, data_variables = subset_by_bounds(self._ds, xmin, ymin, xmax, ymax)
         return self._ds._wrap_subset(mesh, data_variables)
 
@@ -275,40 +281,10 @@ class _MeshSpatial(_MeshEngine):
             target_crs,
             always_xy=True,
         )
-        new_node_x, new_node_y = transformer.transform(
-            self._ds._mesh.node_x,
-            self._ds._mesh.node_y,
-        )
+        mesh = self._ds._mesh
+        new_node_x, new_node_y = transformer.transform(mesh.node_x, mesh.node_y)
 
-        new_face_x = None
-        new_face_y = None
-        if self._ds._mesh.has_face_coords:
-            new_face_x, new_face_y = transformer.transform(
-                self._ds._mesh.face_x,
-                self._ds._mesh.face_y,
-            )
-
-        new_edge_x = None
-        new_edge_y = None
-        if self._ds._mesh.has_edge_coords:
-            new_edge_x, new_edge_y = transformer.transform(
-                self._ds._mesh.edge_x,
-                self._ds._mesh.edge_y,
-            )
-
-        new_mesh = Mesh2d(
-            node_x=new_node_x,
-            node_y=new_node_y,
-            face_node_connectivity=self._ds._mesh.face_node_connectivity,
-            edge_node_connectivity=self._ds._mesh.edge_node_connectivity,
-            face_edge_connectivity=self._ds._mesh.face_edge_connectivity,
-            face_face_connectivity=self._ds._mesh.face_face_connectivity,
-            edge_face_connectivity=self._ds._mesh.edge_face_connectivity,
-            face_x=new_face_x,
-            face_y=new_face_y,
-            edge_x=new_edge_x,
-            edge_y=new_edge_y,
-        )
+        new_mesh = self._reproject_mesh(mesh, transformer, new_node_x, new_node_y)
 
         # The stored WKT comes from the resolved target. When the target carries an EPSG
         # code, `sr_from_epsg` gives GDAL's authority WKT -- byte-for-byte what this method
@@ -345,6 +321,59 @@ class _MeshSpatial(_MeshEngine):
             file_name=self._ds._file_name,
             volume_topology=self._ds._volume_topology,
         )
+        return result
+
+    @staticmethod
+    def _reproject_mesh(
+        mesh: Any,
+        transformer: Transformer,
+        new_node_x: np.ndarray,
+        new_node_y: np.ndarray,
+    ) -> Any:
+        """Rebuild ``mesh`` with reprojected coordinates, preserving its topology kind.
+
+        A 2D mesh keeps its full face/edge connectivity and reprojects its face- and
+        edge-centre coordinates when present; a 1D mesh (:class:`Mesh1d`) has only nodes and
+        edges, so it reprojects the node coordinates alone and carries the edge connectivity --
+        reaching for face coordinates there raised ``AttributeError`` (issue #1652). The edge
+        midpoints of a 1D mesh are derived from the nodes on demand, so there is nothing else to
+        reproject.
+        """
+        # Local import: `mesh1d` imports from `ugrid.dataset`, so importing it at module scope
+        # here would close a cycle (dataset -> spatial engine -> mesh1d -> dataset).
+        from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
+        if isinstance(mesh, Mesh1d):
+            result: Any = Mesh1d(
+                node_x=new_node_x,
+                node_y=new_node_y,
+                edge_node_connectivity=mesh.edge_node_connectivity,
+                directed=mesh.directed,
+            )
+        else:
+            new_face_x = None
+            new_face_y = None
+            if mesh.has_face_coords:
+                new_face_x, new_face_y = transformer.transform(mesh.face_x, mesh.face_y)
+
+            new_edge_x = None
+            new_edge_y = None
+            if mesh.has_edge_coords:
+                new_edge_x, new_edge_y = transformer.transform(mesh.edge_x, mesh.edge_y)
+
+            result = Mesh2d(
+                node_x=new_node_x,
+                node_y=new_node_y,
+                face_node_connectivity=mesh.face_node_connectivity,
+                edge_node_connectivity=mesh.edge_node_connectivity,
+                face_edge_connectivity=mesh.face_edge_connectivity,
+                face_face_connectivity=mesh.face_face_connectivity,
+                edge_face_connectivity=mesh.edge_face_connectivity,
+                face_x=new_face_x,
+                face_y=new_face_y,
+                edge_x=new_edge_x,
+                edge_y=new_edge_y,
+            )
         return result
 
     def resample(
@@ -401,9 +430,11 @@ class _MeshSpatial(_MeshEngine):
                 ``"face"`` source data is weighted); or ``variable_name`` is ``None`` while the
                 dataset holds no variable or more than one.
         """
+        # Regridding weights source faces onto target faces; a 1D mesh has none (#1652).
+        mesh = self._ds._require_mesh2d("regridding onto another mesh (regrid)")
         var = self._ds._facade_variable("regrid", variable_name)
         regridder = _regrid.Regridder(
-            self._ds._mesh,
+            mesh,
             target.mesh,
             method=method,
             source_location=var.location,

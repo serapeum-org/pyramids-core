@@ -37,8 +37,10 @@ class _MeshInterop(_MeshEngine):
         Raises:
             OptionalPackageDoesNotExist: xarray is not installed.
         """
+        # The UGRID-CF encoding is built around the face topology; refuse a 1D mesh (#1652).
+        mesh = self._ds._require_mesh2d("the xarray export (to_xarray)")
         return _interop.to_xarray(
-            self._ds._mesh,
+            mesh,
             self._ds._data_variables,
             # The dataset's own topology name, not the default: exporting a mesh called
             # anything else wrote its topology as "mesh2d" while the data variables kept

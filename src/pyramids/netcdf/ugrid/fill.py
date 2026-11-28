@@ -21,7 +21,7 @@ input array is never mutated — a filled copy is returned.
 from __future__ import annotations
 
 import warnings
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from scipy import sparse
@@ -33,10 +33,13 @@ from pyramids.netcdf.ugrid import graph
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 
+if TYPE_CHECKING:
+    from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
 __all__ = ["fill_na_spatial", "laplace_interpolate"]
 
 
-def _location_coords(mesh: Mesh2d, location: str) -> np.typing.NDArray:
+def _location_coords(mesh: Mesh2d | Mesh1d, location: str) -> np.typing.NDArray:
     """Return the ``(n_elements, 2)`` coordinate array for a mesh location.
 
     Face elements use their centroids, node elements use the node coordinates,
@@ -59,7 +62,9 @@ def _location_coords(mesh: Mesh2d, location: str) -> np.typing.NDArray:
     elif location == "node":
         cx, cy = mesh.node_x, mesh.node_y
     elif location == "edge":
-        if not mesh.has_edge_coords:
+        # A Mesh1d carries no edge-centre coordinates (no `has_edge_coords`), so getattr
+        # falls through to the ValueError below -- the caller treats that as "unavailable".
+        if not getattr(mesh, "has_edge_coords", False):
             raise ValueError("Edge coordinates are not available on the mesh.")
         cx = cast("np.typing.NDArray", mesh.edge_x)
         cy = cast("np.typing.NDArray", mesh.edge_y)

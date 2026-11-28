@@ -45,8 +45,10 @@ class _MeshTerrain(_MeshEngine):
             aspect: The direction the slope faces.
             hillshade: Shaded relief from the same gradient.
         """
+        # Slope fits a plane through each face's nodes; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("slope")
         return _terrain.slope(
-            self._ds._mesh,
+            mesh,
             self._ds._elevation_nodes("slope", variable_name),
             units=units,
         )
@@ -70,8 +72,9 @@ class _MeshTerrain(_MeshEngine):
         See Also:
             slope: The magnitude of the same gradient.
         """
+        mesh = self._ds._require_mesh2d("aspect")
         return _terrain.aspect(
-            self._ds._mesh,
+            mesh,
             self._ds._elevation_nodes("aspect", variable_name),
         )
 
@@ -99,8 +102,9 @@ class _MeshTerrain(_MeshEngine):
         See Also:
             slope: The slope magnitude the shading is derived from.
         """
+        mesh = self._ds._require_mesh2d("hillshade")
         return _terrain.hillshade(
-            self._ds._mesh,
+            mesh,
             self._ds._elevation_nodes("hillshade", variable_name),
             azimuth=azimuth,
             altitude=altitude,

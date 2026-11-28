@@ -137,6 +137,8 @@ class _MeshGlyph(_MeshEngine):
             ValueError: If the selected variable has no loaded data, or if
                 `basemap` is requested while the dataset has no CRS (`epsg`).
         """
+        # The mesh renderer draws the faces (tripcolor/tricontour); a 1D mesh has none (#1652).
+        self._ds._require_mesh2d("plotting the mesh (plot)")
         if backend != "matplotlib":
             reject_mpl_only_params(
                 backend,
@@ -330,6 +332,8 @@ class _MeshGlyph(_MeshEngine):
 
                 ```
         """
+        # The vector field is drawn on the faces; a 1D mesh has none (#1652).
+        mesh = self._ds._require_mesh2d("plot_vector_field")
         u_values, location = self._ds._vector_component(u, "u", time_index)
         v_values, v_location = self._ds._vector_component(v, "v", time_index)
         if location != v_location:
@@ -343,7 +347,7 @@ class _MeshGlyph(_MeshEngine):
                 f"{v_values.shape}; the two components must match."
             )
         result = _ugrid_plot.plot_vector_field_data(
-            mesh=self._ds._mesh,
+            mesh=mesh,
             u=u_values,
             v=v_values,
             location=location,
@@ -447,10 +451,12 @@ class _MeshGlyph(_MeshEngine):
         # `basemap_epsg` is a documented parameter of `plot_mesh_outline`, so passing it
         # here used to collide with the dataset's own CRS ("got multiple values for keyword
         # argument"). An explicit one wins; otherwise the dataset's CRS supplies it.
+        # The wireframe traces the face edges; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("plot_outline")
         kwargs.setdefault("basemap_epsg", self._ds.epsg)
         kwargs.setdefault("basemap_crs_wkt", self._ds.crs_wkt)
         result = _ugrid_plot.plot_mesh_outline(
-            self._ds._mesh,
+            mesh,
             ax=ax,
             basemap=basemap,
             **kwargs,
