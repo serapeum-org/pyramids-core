@@ -2123,39 +2123,40 @@ def normalize_band_selection(
         ```
     """
     if bands is None:
-        return list(range(band_count))
-    # bool subclasses int, so guard it before the int branch or True/False would silently
-    # select band 1/0; a str is a Sequence, so guard it before the sequence branch or it
-    # would iterate characters -- both are almost certainly a caller mistake.
-    if isinstance(bands, bool):
-        raise TypeError(
-            f"{caller}() got a boolean bands={bands!r}; pass a band index, a "
-            "sequence of indices, or None for every band."
-        )
-    if isinstance(bands, str):
-        raise TypeError(
-            f"{caller}() got a string bands={bands!r}; pass a band index, a "
-            "sequence of indices, or None for every band."
-        )
-    if isinstance(bands, (int, np.integer)):
-        selected = [int(bands)]
+        selected = list(range(band_count))
     else:
-        selected = [int(b) for b in bands]
-    if not selected:
-        raise ValueError(
-            f"{caller}() was given an empty bands= selection; pass bands=None "
-            f"for every band, or indices in 0..{band_count - 1}."
-        )
-    out_of_range = [b for b in selected if not 0 <= b < band_count]
-    if out_of_range:
-        raise ValueError(
-            f"{caller}() got band index/indices {out_of_range} out of range for "
-            f"a {band_count}-band raster (valid 0..{band_count - 1})."
-        )
-    duplicates = sorted({b for b in selected if selected.count(b) > 1})
-    if duplicates:
-        raise ValueError(
-            f"{caller}() got duplicate band index/indices {duplicates}; each band may be "
-            "selected at most once (duplicates would yield duplicate-label columns)."
-        )
+        # bool subclasses int, so guard it before the int branch or True/False would silently
+        # select band 1/0; a str is a Sequence, so guard it before the sequence branch or it
+        # would iterate characters -- both are almost certainly a caller mistake.
+        if isinstance(bands, bool):
+            raise TypeError(
+                f"{caller}() got a boolean bands={bands!r}; pass a band index, a "
+                "sequence of indices, or None for every band."
+            )
+        if isinstance(bands, str):
+            raise TypeError(
+                f"{caller}() got a string bands={bands!r}; pass a band index, a "
+                "sequence of indices, or None for every band."
+            )
+        if isinstance(bands, (int, np.integer)):
+            selected = [int(bands)]
+        else:
+            selected = [int(b) for b in bands]
+        if not selected:
+            raise ValueError(
+                f"{caller}() was given an empty bands= selection; pass bands=None "
+                f"for every band, or indices in 0..{band_count - 1}."
+            )
+        out_of_range = [b for b in selected if not 0 <= b < band_count]
+        if out_of_range:
+            raise ValueError(
+                f"{caller}() got band index/indices {out_of_range} out of range for "
+                f"a {band_count}-band raster (valid 0..{band_count - 1})."
+            )
+        duplicates = sorted({b for b in selected if selected.count(b) > 1})
+        if duplicates:
+            raise ValueError(
+                f"{caller}() got duplicate band index/indices {duplicates}; each band may be "
+                "selected at most once (duplicates would yield duplicate-label columns)."
+            )
     return selected
