@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import warnings
 import geopandas as gpd
 import numpy as np
 from pyproj import CRS as PyProjCRS
@@ -222,18 +223,26 @@ class Mesh1d2d:
         """
         crs_1d = _resolve_contact_crs(self._mesh1d.crs)
         crs_2d = _resolve_contact_crs(self._mesh2d.crs)
+        if crs is not None:
+            # An explicit crs wins -- including resolving a disagreement between the two
+            # meshes -- but a silent override of a declared mesh CRS is a coordinate-system
+            # mismatch worth a warning.
+            resolved = _resolve_contact_crs(crs)
+            if resolved is not None:
+                for label, mesh_crs in (("mesh1d", crs_1d), ("mesh2d", crs_2d)):
+                    if mesh_crs is not None and mesh_crs != resolved:
+                        warnings.warn(
+                            f"explicit crs {resolved.to_string()} overrides {label}'s declared "
+                            f"CRS {mesh_crs.to_string()}",
+                            stacklevel=3,
+                        )
+            return resolved
         if crs_1d is not None and crs_2d is not None and crs_1d != crs_2d:
             raise ValueError(
                 f"mesh1d and mesh2d declare different CRSs ({crs_1d.to_string()} and "
                 f"{crs_2d.to_string()}); a coupled 1D2D model lives in one CRS."
             )
-        if crs is not None:
-            resolved = _resolve_contact_crs(crs)
-        elif crs_1d is not None:
-            resolved = crs_1d
-        else:
-            resolved = crs_2d
-        return resolved
+        return crs_1d if crs_1d is not None else crs_2d
 
     @property
     def mesh1d(self) -> Mesh1d:
