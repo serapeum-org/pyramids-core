@@ -825,8 +825,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     @property
     def n_face(self) -> int:
-        """Number of mesh faces."""
-        return self._mesh.n_face
+        """Number of mesh faces -- ``0`` for a 1D topology, which has none.
+
+        Returning ``0`` (rather than raising) keeps the universal display and metadata
+        surface -- ``repr``, ``str``, ``info`` and ``metadata`` -- working on a 1D dataset,
+        which renders as ``nodes: N  faces: 0  edges: M`` (issue #1652).
+        """
+        return self._mesh.n_face if isinstance(self._mesh, Mesh2d) else 0
 
     @property
     def n_edge(self) -> int:

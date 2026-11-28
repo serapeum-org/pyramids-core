@@ -7,6 +7,7 @@ This widens MeshDataset to accept a Mesh1d and carry node-/edge-located data var
 and over a time axis, the same way the 2D path already does.
 """
 
+import io
 import os
 
 os.environ.setdefault("MPLBACKEND", "Agg")
@@ -117,11 +118,31 @@ class TestFaceOnlyOpsRefuseA1dMesh:
         with pytest.raises(TypeError, match="not available on a 1D mesh"):
             ds.io.to_dataset("s1", cell_size=0.5)
 
-    def test_n_face_is_refused(self):
-        """A 1D mesh has no faces; asking is an error, not a silent wrong answer."""
-        ds = _ds()
-        with pytest.raises((TypeError, AttributeError)):
-            _ = ds.n_face
+    def test_n_face_is_zero(self):
+        """A 1D mesh has no faces, so n_face reports 0 (not a raise) -- keeps display working."""
+        assert _ds().n_face == 0
+
+
+class TestDisplayAndMetadataOnA1dMesh:
+    """repr/str/info/metadata must render a 1D dataset, not crash on the missing face count."""
+
+    def test_repr_renders(self):
+        """repr() works on a 1D dataset and reports zero faces."""
+        assert "n_face=0" in repr(_ds())
+
+    def test_str_renders(self):
+        """str() works on a 1D dataset and reports zero faces."""
+        assert "Faces: 0" in str(_ds())
+
+    def test_info_renders(self):
+        """info() works on a 1D dataset and prints zero faces (used to raise AttributeError)."""
+        buf = io.StringIO()
+        _ds().info(buf=buf)
+        assert "faces: 0" in buf.getvalue()
+
+    def test_metadata_renders(self):
+        """metadata is readable on a 1D dataset and reports zero faces."""
+        assert _ds().metadata.n_faces == 0
 
 
 # Every engine method that is defined over faces (or is deferred geometric subsetting) and so
