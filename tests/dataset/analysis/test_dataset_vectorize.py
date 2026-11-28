@@ -202,6 +202,26 @@ class TestToGeodataframeBands:
         )
         assert untiled["Band_3"].tolist() == tiled["Band_3"].tolist()
 
+    def test_bands_tiled_subset_omitting_band0_with_divergent_gaps(self):
+        """Tiled read + bands= omitting band 0 + per-band gaps stays row-aligned to band 0."""
+        arr = np.array([[[1.0, -9999.0], [3.0, 4.0]], [[10.0, 20.0], [30.0, -9999.0]]])
+        ds = Dataset.from_array(
+            arr,
+            geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
+            no_data_value=-9999.0,
+        )
+        tiled = ds.vector.to_geodataframe(
+            geometry="point", bands=[1], tile=True, tile_size=1
+        )
+        untiled = ds.vector.to_geodataframe(geometry="point", bands=[1], tile=False)
+        assert list(tiled.columns) == ["Band_2", "geometry"]
+        # band 0's gap at (0,1) drops that cell -> 3 survivors; band 1's own gap at (1,1) rides
+        # along as NaN because band 0 is valid there. Tiled and untiled must agree.
+        assert len(tiled) == len(untiled) == 3
+        tiled_vals, untiled_vals = tiled["Band_2"].tolist(), untiled["Band_2"].tolist()
+        assert tiled_vals[:2] == untiled_vals[:2] == [10.0, 30.0]
+        assert np.isnan(tiled_vals[2]) and np.isnan(untiled_vals[2])
+
     def test_bands_selects_a_packed_band_physically(self):
         """A selected CF-packed band is unpacked to physical units, like the whole frame."""
         packed = Dataset.from_array(
