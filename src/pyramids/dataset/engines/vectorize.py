@@ -303,7 +303,7 @@ class _Vector(_Engine["Dataset"]):
                 ...     np.array([[1.0, 2.0], [3.0, 4.0]]),
                 ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
                 ... )
-                >>> gdf = ds.to_geodataframe(geometry="point")
+                >>> gdf = ds.vector.to_geodataframe(geometry="point")
                 >>> gdf["Band_1"].tolist()
                 [1.0, 2.0, 3.0, 4.0]
                 >>> gdf.geometry.iloc[0].wkt
@@ -318,7 +318,7 @@ class _Vector(_Engine["Dataset"]):
                 ...     np.array([[[1.0, 2.0], [3.0, 4.0]], [[10.0, 20.0], [30.0, 40.0]]]),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> gdf = ds.to_geodataframe(geometry="point", bands=[1])
+                >>> gdf = ds.vector.to_geodataframe(geometry="point", bands=[1])
                 >>> list(gdf.columns)
                 ['Band_2', 'geometry']
                 >>> gdf["Band_2"].tolist()
@@ -333,7 +333,7 @@ class _Vector(_Engine["Dataset"]):
                 ...     np.array([[1.0, 2.0], [3.0, 4.0]]),
                 ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
                 ... )
-                >>> gdf = ds.to_geodataframe(geometry="polygon", values=False)
+                >>> gdf = ds.vector.to_geodataframe(geometry="polygon", values=False)
                 >>> list(gdf.columns)
                 ['geometry', 'id']
                 >>> len(gdf)
@@ -350,7 +350,7 @@ class _Vector(_Engine["Dataset"]):
                 ...     no_data_value=-9999,
                 ... )
                 >>> packed.scale = [0.01]
-                >>> packed.to_geodataframe(geometry="point")["Band_1"].tolist()
+                >>> packed.vector.to_geodataframe(geometry="point")["Band_1"].tolist()
                 [1.0, 3.0, 4.0]
 
                 ```
