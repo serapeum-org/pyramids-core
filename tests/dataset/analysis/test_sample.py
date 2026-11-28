@@ -323,6 +323,34 @@ class TestSampleCfPacking:
         assert masked[0, 0] == 1.0
         assert masked[1, 0] == 10.0
 
+    def test_point_equals_sample_same_cell(self):
+        """COG.point returns the same physical value as sample at the same coordinate (#1672)."""
+        ds = self._packed()
+        pt = float(ds.cog.point(1.5, -0.5, band=0))
+        via_sample = float(
+            ds.analysis.sample(pd.DataFrame({"x": [1.5], "y": [-0.5]}), bands=0)[0]
+        )
+        assert pt == via_sample == 2.0
+
+    def test_point_and_sample_agree_under_reprojection(self):
+        """point(point_crs=) and sample(points_crs=) reproject a 4326 coord identically (#1672)."""
+        ds = Dataset.from_array(
+            np.arange(16, dtype="float32").reshape(4, 4),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 400000.0), cell_size=100000.0, epsg=3857
+            ),
+        )
+        lon, lat = 1.0, 1.0  # 4326 -> ~(111319, 111325) in 3857 -> cell (row 2, col 1)
+        pt = float(ds.cog.point(lon, lat, point_crs=4326, band=0))
+        via_sample = float(
+            ds.analysis.sample(
+                pd.DataFrame({"x": [lon], "y": [lat]}), bands=0, points_crs=4326
+            )[0]
+        )
+        # Independent anchor: arr[2, 1] == 2*4 + 1 (not just point == sample, which is now
+        # true by construction) -- pins the 4326->3857 reproject + pixel location.
+        assert pt == via_sample == 9.0
+
     def test_sample_oob_fill_is_physical_on_a_packed_band(self):
         """An out-of-bounds point's no-data fill is unpacked too (physical), like read_array.
 

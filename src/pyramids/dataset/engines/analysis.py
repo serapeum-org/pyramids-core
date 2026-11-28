@@ -88,7 +88,13 @@ if TYPE_CHECKING:
 
     from pyramids.dataset.dataset import Dataset
 
-from pyramids.base.crs import crs_from_user_input, crs_spec, reproject_coordinates
+from pyramids.base.crs import (
+    crs_equal,
+    crs_from_user_input,
+    crs_spec,
+    reproject_coordinates,
+    require_crs_spec,
+)
 from pyramids.base.geodesy import geodesic_distance
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset._calc import eval_calc
@@ -3956,6 +3962,7 @@ class _Analysis(_Engine["Dataset"]):
         self,
         points: FeatureCollection | GeoDataFrame | DataFrame,
         *,
+        points_crs: int | str | None = None,
         bands: int | list[int] | None = None,
         masked: bool = False,
         on_out_of_bounds: str = "nodata",
@@ -3975,8 +3982,13 @@ class _Analysis(_Engine["Dataset"]):
             points (FeatureCollection | GeoDataFrame | DataFrame):
                 Point locations to sample. A ``FeatureCollection`` /
                 ``GeoDataFrame`` with point geometry, or a ``DataFrame`` with
-                ``x`` and ``y`` columns. Coordinates must already be in the
-                raster's CRS (no reprojection is performed).
+                ``x`` and ``y`` columns. Coordinates are in ``points_crs`` (the
+                raster's own CRS when that is ``None``).
+            points_crs (int | str | None):
+                CRS of the input coordinates, reprojected to the raster CRS when
+                it differs. ``None`` (default) means the points are already in
+                the raster's own CRS, so nothing is transformed. Reprojecting
+                when the raster has no CRS raises (``require_crs_spec``).
             bands (int | list[int] | None):
                 Which band(s) to sample, zero-based. ``None`` (default) samples
                 every band and returns a ``(n_bands, n_points)`` array; a single
@@ -4082,6 +4094,23 @@ class _Analysis(_Engine["Dataset"]):
         band_list, squeeze = self._resolve_sample_bands(bands, self._ds.band_count)
 
         xy = self._points_to_xy(points)
+        if points_crs is not None:
+            # Reproject the points into the raster CRS before locating pixels -- the same
+            # always_xy transform COG.point uses (reproject_coordinates and _cached_transformer
+            # both build Transformer.from_crs(..., always_xy=True)); precision=None keeps the
+            # exact transform output so pixel location is unrounded.
+            target = require_crs_spec(
+                self._ds.epsg, self._ds.crs, "sample points given in another CRS"
+            )
+            if not crs_equal(points_crs, target):
+                xs, ys = reproject_coordinates(
+                    xy[:, 0].tolist(),
+                    xy[:, 1].tolist(),
+                    from_crs=points_crs,
+                    to_crs=target,
+                    precision=None,
+                )
+                xy = np.column_stack([xs, ys])
         n_points = xy.shape[0]
 
         x0, dx, rxy, y0, ryx, dy = self._ds.geotransform

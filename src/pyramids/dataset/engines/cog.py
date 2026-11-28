@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import numpy as np
+import pandas as pd
 from osgeo import gdal
 from pyproj import Transformer
 
@@ -1323,6 +1324,10 @@ class _COG(_Engine["Dataset"]):
         sentinel transformed like any other value; compare against
         `no_data_value` on an `unpack=False` read instead.
 
+        This is a convenience for one coordinate and delegates to
+        :meth:`Dataset.sample` per call; to sample many points at once use
+        `sample` directly (one batched read instead of one per point).
+
         Args:
             x: X / longitude / easting in `point_crs`.
             y: Y / latitude / northing in `point_crs`.
@@ -1333,8 +1338,10 @@ class _COG(_Engine["Dataset"]):
 
         Returns:
             numpy.ndarray: A scalar 0-d array for a single band, or a
-            `(bands,)` array when `band` is `None`, `float64` when a band that was read
-            is packed. Pixel values only — no coordinate metadata is attached.
+            `(bands,)` array when `band` is `None`. The band's native dtype is kept,
+            widened to `float64` when the band is CF-packed **or** has no no-data value
+            (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs
+            `NaN`). Pixel values only — no coordinate metadata is attached.
 
         Raises:
             CRSError: An explicit `point_crs` was given but the raster has no
@@ -1365,23 +1372,31 @@ class _COG(_Engine["Dataset"]):
 
                 ```
         """
-        col, row = self._world_to_pixel(x, y, point_crs)
-        if not (0 <= col < self._ds.columns and 0 <= row < self._ds.rows):
+        # `point` is the scalar, reprojecting case of `Analysis.sample`: delegate to the one
+        # pixel-sampling core (equivalent inverse-geotransform location, same per-band unpack)
+        # rather than keep a second implementation. `point` keeps its own singular error wording (the
+        # CRS guard here and the out-of-bounds re-raise below) so a scalar call does not surface
+        # sample's plural "points" messages; the reproject + read still happen in sample.
+        if point_crs is not None:
+            require_crs_spec(
+                self._ds.epsg, self._ds.crs, "sample a point given in another CRS"
+            )
+        try:
+            result = np.asarray(
+                self._ds.analysis.sample(
+                    pd.DataFrame({"x": [x], "y": [y]}),
+                    points_crs=point_crs,
+                    bands=band,
+                    on_out_of_bounds="raise",
+                )
+            )
+        except OutOfBoundsError:
             raise OutOfBoundsError(
                 f"point ({x}, {y}) in crs {point_crs} is outside the raster extent"
-            )
-        ds = self._ds._raster
-        source = ds if band is None else ds.GetRasterBand(band + 1)
-        # Unpacked while the read still has its `(bands, 1, 1)` shape, so the
-        # per-band broadcast works; the reshape to a plain value comes after. A
-        # `point` that answered 100 where `read_array()[row, col]` answered 2.5 was
-        # the same raster sampled two ways.
-        arr = np.asarray(
-            self._ds.io._apply_scale_offset(
-                np.asarray(source.ReadAsArray(col, row, 1, 1)), band
-            )
-        )
-        return arr.reshape(-1) if band is None else arr.reshape(())
+            ) from None
+        # sample gives (n_points,) for an int band and (n_bands, n_points) for all bands;
+        # point's contract is a 0-d scalar / a (bands,) vector, with n_points == 1.
+        return result.reshape(()) if band is not None else result.reshape(-1)
 
     @under_gdal_env
     def read_tile(
@@ -1478,36 +1493,6 @@ class _COG(_Engine["Dataset"]):
                 ys = [c[1] for c in corners]
                 envelope = (min(xs), min(ys), max(xs), max(ys))
         return envelope
-
-    def _world_to_pixel(
-        self, x: float, y: float, point_crs: int | str | None
-    ) -> tuple[int, int]:
-        """Convert a world coordinate to integer `(col, row)` pixel indices.
-
-        Args:
-            x: X / longitude in `point_crs`.
-            y: Y / latitude in `point_crs`.
-            point_crs: CRS of `(x, y)`. `None` (the default) means the point is
-                already in the raster's own coordinates.
-
-        Returns:
-            `(col, row)` integer pixel indices (floored).
-        """
-        # Mirrors the bbox path: `None` means the point is already in the
-        # raster's own coordinates, so there is nothing to transform. Without
-        # this early-out the default builds a transformer FROM None and fails on
-        # every georeferenced raster. Past it the caller HAS named a CRS, so the
-        # raster must have one to transform into -- `require_crs_spec` rather
-        # than a silent skip, which ignored the argument that was passed.
-        if point_crs is not None:
-            target = require_crs_spec(
-                self._ds.epsg, self._ds.crs, "sample a point given in another CRS"
-            )
-            if not crs_equal(point_crs, target):
-                transformer = _cached_transformer(point_crs, target)
-                x, y = transformer.transform(x, y)
-        col, row = world_to_pixel(self._ds._raster.GetGeoTransform(), x, y)
-        return int(math.floor(col)), int(math.floor(row))
 
     def _warn_if_categorical_with_averaging(
         self, overview_resampling: str, band: Any | None = None

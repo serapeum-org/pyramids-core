@@ -93,9 +93,10 @@ class GeoTransform(NamedTuple):
             raise TypeError(
                 f"GeoTransform multiplication expects a (col, row) pair, got {col_row!r}."
             ) from error
-        x = self.x_origin + col * self.pixel_width + row * self.row_rotation
-        y = self.y_origin + col * self.column_rotation + row * self.pixel_height
-        return (x, y)
+        # Delegate the affine to `apply` (the vectorised form of the same formula) so the
+        # transform maths lives in one place; col/row are the already-validated scalars.
+        xs, ys = self.apply(col, row)
+        return (float(xs[0]), float(ys[0]))
 
     def __rmul__(self, other: object) -> tuple[float, float]:  # type: ignore[override]
         """Reject reflected multiplication such as ``2 * transform``.
