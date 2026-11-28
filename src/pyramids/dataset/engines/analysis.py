@@ -3797,6 +3797,15 @@ class _Analysis(_Engine["Dataset"]):
         Raises:
             ValueError: `mask` holds geometries other than single points.
 
+        Warns:
+            DeprecationWarning: a point `mask` is given. Point-mask extraction is superseded
+                by :meth:`sample`, which is memory- and out-of-bounds-safe; `extract` remains
+                for `exclude_value` filtering and whole-raster extraction.
+
+        See Also:
+            sample: Memory- and out-of-bounds-safe point sampling (the replacement for a
+                point `mask`).
+
         Examples:
             - Extract all values from the dataset:
 
@@ -3886,6 +3895,13 @@ class _Analysis(_Engine["Dataset"]):
                     "Dataset.crop(); explode MultiPoint masks into single points "
                     "first."
                 )
+            warnings.warn(
+                "extract(mask=<points>) is deprecated; use Dataset.sample(), the memory- "
+                "and out-of-bounds-safe point sampler. extract() stays for exclude_value "
+                "filtering and whole-raster extraction.",
+                DeprecationWarning,
+                stacklevel=_caller_stacklevel(),
+            )
             indices = self._ds.cell.nearest_cell(mask)
             if arr.ndim > 2:
                 values = arr[:, indices[:, 0], indices[:, 1]]

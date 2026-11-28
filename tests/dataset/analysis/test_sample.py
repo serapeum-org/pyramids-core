@@ -203,7 +203,8 @@ class TestSample:
             For points inside the extent both APIs return the same band-0 values.
         """
         sampled = two_band.analysis.sample(inside_points, bands=0)
-        extracted = two_band.analysis.extract(band=0, mask=inside_points)
+        with pytest.warns(DeprecationWarning, match="sample"):
+            extracted = two_band.analysis.extract(band=0, mask=inside_points)
         assert sampled.tolist() == extracted.tolist(), (
             f"sample {sampled.tolist()} != extract {extracted.tolist()}"
         )
