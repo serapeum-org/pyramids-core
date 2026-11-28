@@ -3855,7 +3855,9 @@ class _Analysis(_Engine["Dataset"]):
 
                 ```
 
-            - Extract values at the location of the given point geometries:
+            - Extract values at the location of the given point geometries (**deprecated** —
+              prefer :meth:`sample`, the memory- and out-of-bounds-safe point sampler; a point
+              `mask` here emits a `DeprecationWarning`):
 
               ```python
               >>> import geopandas as gpd
