@@ -220,7 +220,8 @@ class TestToGeodataframeBands:
         assert len(tiled) == len(untiled) == 3
         tiled_vals, untiled_vals = tiled["Band_2"].tolist(), untiled["Band_2"].tolist()
         assert tiled_vals[:2] == untiled_vals[:2] == [10.0, 30.0]
-        assert np.isnan(tiled_vals[2]) and np.isnan(untiled_vals[2])
+        assert np.isnan(tiled_vals[2])
+        assert np.isnan(untiled_vals[2])
 
     def test_bands_selects_a_packed_band_physically(self):
         """A selected CF-packed band is unpacked to physical units, like the whole frame."""
@@ -235,18 +236,21 @@ class TestToGeodataframeBands:
 
     def test_bands_with_values_false_is_refused(self):
         """`bands=` selects value columns, so it cannot be combined with geometry-only."""
+        ds = self._three_band()
         with pytest.raises(ValueError, match="values=False"):
-            self._three_band().vector.to_geodataframe(values=False, bands=[0])
+            ds.vector.to_geodataframe(values=False, bands=[0])
 
     def test_bands_out_of_range_is_refused(self):
         """An out-of-range index is rejected by the shared band-selection guard."""
+        ds = self._three_band()
         with pytest.raises(ValueError, match="out of range"):
-            self._three_band().vector.to_geodataframe(geometry="point", bands=[9])
+            ds.vector.to_geodataframe(geometry="point", bands=[9])
 
     def test_bands_duplicate_is_refused(self):
         """A repeated band index is rejected rather than yielding duplicate-label columns."""
+        ds = self._three_band()
         with pytest.raises(ValueError, match="duplicate"):
-            self._three_band().vector.to_geodataframe(geometry="point", bands=[1, 1])
+            ds.vector.to_geodataframe(geometry="point", bands=[1, 1])
 
     def test_bands_guards_unexpected_extract_columns(self, monkeypatch):
         """A future non-band column from the extract must fail loudly, not mislabel data."""
