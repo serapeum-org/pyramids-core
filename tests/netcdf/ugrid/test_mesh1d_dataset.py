@@ -404,3 +404,26 @@ def test_from_mesh1d_rejects_a_wrong_length_array():
             data={"s1": np.array([1.0, 2.0])},
             data_locations={"s1": "node"},
         )
+
+
+def test_from_mesh1d_defaults_to_a_1d_topology_name():
+    """A 1D dataset is labelled 'mesh1d' by default, not the 2D 'mesh2d' (review L1)."""
+    assert _ds().mesh_name == "mesh1d"
+    assert "mesh='mesh1d'" in repr(_ds())
+
+
+def test_from_mesh1d_carries_a_temporal_edge_variable():
+    """An edge-located variable with a leading time axis round-trips: last axis = n_edge,
+    has_time is True, and it exports with NaN edge coords (1D has no edge centres) (review L2)."""
+    ds = MeshDataset.from_mesh1d(
+        node_x=np.array([0.0, 1.0, 2.0]),
+        node_y=np.array([0.0, 0.0, 0.0]),
+        edge_node_connectivity=np.array([[0, 1], [1, 2]]),
+        data={"e": np.array([[1.0, 2.0], [3.0, 4.0]])},
+        data_locations={"e": "edge"},
+    )
+    assert ds["e"].data.shape == (2, 2)
+    assert ds["e"].has_time
+    df = ds.interop.to_dataframe(["e"])
+    assert (df["variable"] == "e").all()
+    assert df["x"].isna().all()

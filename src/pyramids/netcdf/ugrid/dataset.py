@@ -115,6 +115,7 @@ from pyramids.netcdf.ugrid.models import (
     ACTIVE_MASK_ATTR,
     ACTIVE_MASK_ROLE,
     ACTIVE_MASK_SUFFIX,
+    DEFAULT_MESH1D_NAME,
     DEFAULT_MESH_NAME,
     UGRID_CONVENTIONS,
     MeshMetadata,
@@ -1683,7 +1684,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         data_locations: dict[str, str] | None = None,
         directed: bool = False,
         epsg: int = 4326,
-        mesh_name: str = DEFAULT_MESH_NAME,
+        mesh_name: str = DEFAULT_MESH1D_NAME,
     ) -> MeshDataset:
         """Build a dataset on a 1D topology (:class:`Mesh1d`) from raw arrays (issue #1652).
 

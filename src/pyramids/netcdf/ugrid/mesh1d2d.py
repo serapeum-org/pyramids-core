@@ -236,13 +236,14 @@ class Mesh1d2d:
                             f"CRS {mesh_crs.to_string()}",
                             stacklevel=3,
                         )
-            return resolved
-        if crs_1d is not None and crs_2d is not None and crs_1d != crs_2d:
+        elif crs_1d is not None and crs_2d is not None and crs_1d != crs_2d:
             raise ValueError(
                 f"mesh1d and mesh2d declare different CRSs ({crs_1d.to_string()} and "
                 f"{crs_2d.to_string()}); a coupled 1D2D model lives in one CRS."
             )
-        return crs_1d if crs_1d is not None else crs_2d
+        else:
+            resolved = crs_1d if crs_1d is not None else crs_2d
+        return resolved
 
     @property
     def mesh1d(self) -> Mesh1d:
