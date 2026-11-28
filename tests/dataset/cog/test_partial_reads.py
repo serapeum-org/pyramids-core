@@ -767,6 +767,38 @@ class TestPreview:
         np.testing.assert_array_equal(thumb, direct)
 
 
+class TestReadPartInsideArmDelegation:
+    """A fully-inside read_part window delegates to read_array (audit F4a)."""
+
+    def test_fully_inside_matches_read_array(self):
+        """read_part on a fully-inside bbox equals the equivalent read_array window read."""
+        ds = Dataset.from_array(
+            np.arange(64, dtype="float64").reshape(8, 8),
+            geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
+        )
+        # bbox (2,2)-(6,6) is fully inside -> pixels cols/rows 2..6.
+        part = np.asarray(ds.cog.read_part((2, 2, 6, 6), band=0))
+        direct = np.asarray(ds.io.read_array(band=0, window=[2, 2, 4, 4]))
+        np.testing.assert_array_equal(part, direct)
+
+    def test_fully_inside_decimated_matches_read_array(self):
+        """A decimated fully-inside read_part equals read_array(window=, out_shape=)."""
+        ds = Dataset.from_array(
+            np.arange(64, dtype="float64").reshape(8, 8),
+            geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
+        )
+        # read_part defaults to bilinear; match it on the read_array side.
+        part = np.asarray(
+            ds.cog.read_part((0, 0, 8, 8), dst_width=4, dst_height=4, band=0)
+        )
+        direct = np.asarray(
+            ds.io.read_array(
+                band=0, window=[0, 0, 8, 8], out_shape=(4, 4), resampling="bilinear"
+            )
+        )
+        np.testing.assert_array_equal(part, direct)
+
+
 class TestPoint:
     """Tests for COG.point."""
 

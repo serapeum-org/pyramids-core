@@ -1044,24 +1044,17 @@ class _COG(_Engine["Dataset"]):
             req_yoff + req_ysize,
         )
         if fully_inside:
-            # Physical units, like `read_array`. These are overview-decimated reads
-            # of the same band, and a raster that renders at one scale through
-            # `plot()` and another through `plot(overview=True)` is a defect a
-            # reader can see.
+            # The whole requested window lies inside the raster, so it is exactly the
+            # window-at-out_shape read `read_array` performs: delegate the decimated read +
+            # physical unpack to it (same overview decimation, same `_apply_scale_offset`),
+            # reading the identical pixel window so `out_gt` stays aligned. The partial-overlap
+            # arm below keeps its own NoData-padding path, which `read_array` does not cover.
             array = np.asarray(
-                self._ds.io._apply_scale_offset(
-                    np.asarray(
-                        source.ReadAsArray(
-                            ix0,
-                            iy0,
-                            ix1 - ix0,
-                            iy1 - iy0,
-                            buf_xsize=out_w,
-                            buf_ysize=out_h,
-                            resample_alg=alg,
-                        )
-                    ),
-                    band,
+                self._ds.io.read_array(
+                    band=band,
+                    window=[ix0, iy0, ix1 - ix0, iy1 - iy0],
+                    out_shape=(out_h, out_w),
+                    resampling=resampling,
                 )
             )
             return (array, out_gt) if return_transform else array
