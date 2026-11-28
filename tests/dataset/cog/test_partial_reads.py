@@ -781,6 +781,25 @@ class TestReadPartInsideArmDelegation:
         direct = np.asarray(ds.io.read_array(band=0, window=[2, 2, 4, 4]))
         np.testing.assert_array_equal(part, direct)
 
+    def test_fully_inside_values_and_transform_are_exact(self):
+        """Independent (not-vs-delegate) pin of the inside-arm pixels AND out_gt.
+
+        Guards against both read_part and read_array drifting together from the pre-refactor
+        output: the expected block and geotransform are hand-computed from the grid.
+        """
+        ds = Dataset.from_array(
+            np.arange(64, dtype="float64").reshape(8, 8),
+            geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
+        )
+        arr, gt = ds.cog.read_part((2, 2, 6, 6), band=0, return_transform=True)
+        assert np.asarray(arr).tolist() == [
+            [18.0, 19.0, 20.0, 21.0],
+            [26.0, 27.0, 28.0, 29.0],
+            [34.0, 35.0, 36.0, 37.0],
+            [42.0, 43.0, 44.0, 45.0],
+        ]
+        assert tuple(gt) == (2.0, 1.0, 0.0, 6.0, 0.0, -1.0)
+
     def test_fully_inside_decimated_matches_read_array(self):
         """A decimated fully-inside read_part equals read_array(window=, out_shape=)."""
         ds = Dataset.from_array(
