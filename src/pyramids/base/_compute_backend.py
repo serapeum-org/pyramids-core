@@ -707,7 +707,11 @@ def require_backend_method(name: str, operation: str) -> Any:
 
     Raises:
         OptionalPackageDoesNotExist: No compute backend is installed, or the installed backend does
-            not provide ``name`` (an upgrade is needed).
+            not provide ``name``. When the backend is also missing other ops in
+            :data:`_REQUIRED_RASTER_COMPUTE_OPS` (the pyramids-lazy 0.2.0 shape against core's
+            compute seam, #1655) the message reports it as *too old* and names the missing
+            capability; a lone gap names just ``name`` and the operation. Both end with the
+            ``pip install -U pyramids-lazy`` fix.
 
     Examples:
         - A backend exposing the method returns it ready to call:
