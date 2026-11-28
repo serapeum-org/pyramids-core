@@ -989,15 +989,10 @@ class TestRequiredRasterComputeOpsStayInSync:
         package_root = Path(cb.__file__).parents[1]
         literal_names: set[str] = set()
         for path in package_root.rglob("*.py"):
-            try:
-                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-            except (
-                UnicodeDecodeError,
-                SyntaxError,
-            ) as exc:  # pragma: no cover - all files parse today
-                pytest.fail(
-                    f"could not parse {path} while scanning dispatch sites: {exc}"
-                )
+            # A parse failure raises SyntaxError/UnicodeDecodeError naming `path` (passed as
+            # `filename`), which is a clear enough failure on its own; wrapping it in try/except
+            # only to re-raise as pytest.fail trips Sonar S8714, so let it propagate.
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in ast.walk(tree):
                 if (
                     isinstance(node, ast.Call)
