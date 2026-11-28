@@ -291,6 +291,26 @@ class TestSampleCfPacking:
         pts = GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
         assert ds.analysis.sample(pts, bands=0, unpack=False).tolist() == [100]
 
+    def test_sample_oob_fill_is_physical_on_a_packed_band(self):
+        """An out-of-bounds point's no-data fill is unpacked too (physical), like read_array.
+
+        So it does NOT equal the stored no_data_value; masked=True and unpack=False are the
+        reliable ways to spot it (pins the documented M1 behaviour).
+        """
+        ds = Dataset.from_array(
+            np.array([[100, 200], [300, 400]], dtype="int16"),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999,
+        )
+        ds.bands.scale = [0.5]
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5), Point(100, 100)], crs=4326)
+        out = ds.analysis.sample(pts, bands=0).tolist()
+        assert out == [50.0, -4999.5]  # OOB fill = -9999 * 0.5, not the stored -9999
+        masked = ds.analysis.sample(pts, bands=0, masked=True)
+        assert masked.mask.tolist() == [False, True]
+        raw = ds.analysis.sample(pts, bands=0, unpack=False).tolist()
+        assert raw == [100, -9999]  # unpack=False keeps the raw no-data fill
+
 
 class TestHistogramEdgesAndStatsPrecision:
     """ARC-27: bucket edges must describe the buckets that were counted."""

@@ -3987,7 +3987,13 @@ class _Analysis(_Engine["Dataset"]):
                 How to treat points outside the raster extent:
 
                 - ``"nodata"`` (default): fill with the band's no-data value
-                  (``NaN`` when the band has none).
+                  (``NaN`` when the band has none). On a CF-packed band read with
+                  ``unpack=True`` (the default) the fill comes back in **physical units**
+                  (``no_data * scale + offset``) -- consistent with how ``read_array``
+                  unpacks a no-data cell -- so it will **not** equal the stored
+                  ``no_data_value``. Detect out-of-bounds points with ``masked=True`` or
+                  ``on_out_of_bounds="raise"`` rather than comparing against
+                  ``no_data_value``; with ``unpack=False`` the fill is the raw no-data value.
                 - ``"raise"``: raise :class:`OutOfBoundsError`.
                 - ``"snap"``: clamp to the nearest edge pixel (the legacy
                   :meth:`extract` behaviour).
