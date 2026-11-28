@@ -362,9 +362,6 @@ class _Vector(_Engine["Dataset"]):
                 "to_geodataframe(values=False) returns geometry only, so bands= selects "
                 "no columns; omit bands= or pass values=True to get the band value columns."
             )
-        selected = normalize_band_selection(
-            bands, self._ds.band_count, caller="Dataset.to_geodataframe"
-        )
 
         # Crop to the mask up front so both the geometry-only and the values path honour it:
         # a masked `values=False` call must return the AOI's cell footprints, not silently the
@@ -388,6 +385,9 @@ class _Vector(_Engine["Dataset"]):
                 gdf = self._relabel_crs(gdf, crs)
             return FeatureCollection(gdf)
 
+        selected = normalize_band_selection(
+            bands, self._ds.band_count, caller="Dataset.to_geodataframe"
+        )
         return self._values_geodataframe(
             src_ds, geom, location, tile, tile_size, crs, selected
         )
@@ -451,8 +451,16 @@ class _Vector(_Engine["Dataset"]):
             df = src_ds.vector._extract_values_full(band_names)
 
         df = df.drop(columns=["burn_value", "geometry"], errors="ignore")
-        # Narrow to the requested bands by position (the columns are in band order), so a
-        # band subset keeps band 0's rows but only its value columns.
+        # The extract methods return exactly one column per band, in band order, so a 0-based
+        # band index is its column position. Assert that invariant here: a future non-band
+        # column surviving into `df` would otherwise make the positional narrow below silently
+        # mislabel values against the geometry instead of failing.
+        assert df.shape[1] == len(band_names), (
+            f"expected {len(band_names)} band columns from the extract, got "
+            f"{list(df.columns)}; bands= positional selection would mislabel data"
+        )
+        # Narrow to the requested bands by position, so a band subset keeps band 0's rows but
+        # only its value columns.
         df = df.iloc[:, selected]
         gdf = self._attach_geometry(src_ds, df, geom, location)
         if crs is not None:

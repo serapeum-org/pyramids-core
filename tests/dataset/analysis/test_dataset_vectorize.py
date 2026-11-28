@@ -228,6 +228,20 @@ class TestToGeodataframeBands:
         with pytest.raises(ValueError, match="duplicate"):
             self._three_band().vector.to_geodataframe(geometry="point", bands=[1, 1])
 
+    def test_bands_guards_unexpected_extract_columns(self, monkeypatch):
+        """A future non-band column from the extract must fail loudly, not mislabel data."""
+        ds = self._three_band()
+        real = _Vector._extract_values_full
+
+        def _with_extra(self, band_names):
+            df = real(self, band_names)
+            df["__bogus__"] = 0
+            return df
+
+        monkeypatch.setattr(_Vector, "_extract_values_full", _with_extra)
+        with pytest.raises(AssertionError, match="band columns"):
+            ds.vector.to_geodataframe(geometry="point", bands=[1], tile=False)
+
 
 class TestToFeatureCollection:
     """Test converting dataset to featurecollection."""
