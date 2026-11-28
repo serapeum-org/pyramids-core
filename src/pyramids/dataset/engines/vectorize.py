@@ -349,7 +349,7 @@ class _Vector(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ...     no_data_value=-9999,
                 ... )
-                >>> packed.scale = [0.01]
+                >>> packed.bands.scale = [0.01]
                 >>> packed.vector.to_geodataframe(geometry="point")["Band_1"].tolist()
                 [1.0, 3.0, 4.0]
 
