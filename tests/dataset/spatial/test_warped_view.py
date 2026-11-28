@@ -244,3 +244,24 @@ class TestWarpedViewNetCDF:
         nc = NetCDF.read_file(self.nc_path)
         with pytest.raises(ValueError, match="get_variable"):
             nc.warped_view(3857)
+
+
+class TestWarpedViewToCrsMerge:
+    """warped_view is now a thin wrapper over to_crs(..., bbox=, multithread=True)."""
+
+    def test_warped_view_matches_to_crs_default(self, src_dataset):
+        """warped_view(crs) equals to_crs(crs) pixel-for-pixel (both lazy read-only VRTs)."""
+        view = src_dataset.warped_view(3857)
+        eager = src_dataset.to_crs(3857, multithread=True)
+        assert view.epsg == eager.epsg == 3857
+        assert np.allclose(view.read_array(), eager.read_array())
+
+    def test_to_crs_bbox_with_maintain_alignment_is_refused(self, src_dataset):
+        """bbox cannot combine with maintain_alignment=True (that path keeps the extent)."""
+        with pytest.raises(ValueError, match="bbox is not supported"):
+            src_dataset.to_crs(3857, maintain_alignment=True, bbox=(0.0, 0.0, 1.0, 1.0))
+
+    def test_to_crs_invalid_bbox_is_refused(self, src_dataset):
+        """to_crs validates bbox shape/ordering, like warped_view did before the merge."""
+        with pytest.raises(ValueError, match="min_x < max_x"):
+            src_dataset.to_crs(3857, bbox=(2.0, 0.0, 1.0, 1.0))

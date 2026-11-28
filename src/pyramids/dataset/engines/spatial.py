@@ -103,6 +103,31 @@ def _resolve_resolution(
     return result
 
 
+def _validate_warp_bbox(
+    bbox: tuple[float, float, float, float] | None,
+) -> None:
+    """Validate a reprojection ``bbox`` -- length 4 and ``min < max`` on both axes.
+
+    ``None`` is allowed (no cropping). Shared by :meth:`Spatial.to_crs` and, through it,
+    :meth:`Spatial.warped_view`.
+
+    Args:
+        bbox: ``(min_x, min_y, max_x, max_y)`` in the target CRS, or ``None``.
+
+    Raises:
+        ValueError: ``bbox`` is not length 4, or ``min_x >= max_x`` / ``min_y >= max_y``.
+    """
+    if bbox is None:
+        return
+    if len(bbox) != 4:
+        raise ValueError(f"bbox must be (min_x, min_y, max_x, max_y), got {bbox!r}.")
+    min_x, min_y, max_x, max_y = bbox
+    if min_x >= max_x or min_y >= max_y:
+        raise ValueError(
+            f"bbox must have min_x < max_x and min_y < max_y, got {bbox!r}."
+        )
+
+
 def _check_lon_halves_concatenable(
     west_part: RasterBase, east_part: RasterBase, seam_offset: float = 360.0
 ) -> None:
@@ -647,6 +672,8 @@ class _Spatial(_Engine["Dataset"]):
         maintain_alignment: bool = False,
         *,
         cell_size: float | tuple[float, float] | None = None,
+        bbox: tuple[float, float, float, float] | None = None,
+        multithread: bool = False,
     ) -> Dataset:
         """Reproject the dataset to any projection.
 
@@ -681,6 +708,13 @@ class _Spatial(_Engine["Dataset"]):
                 Optional output pixel size in target-CRS units. A scalar gives square cells; an
                 ``(x_res, y_res)`` pair gives non-square cells. ``None`` (default) lets GDAL pick the
                 output resolution. Not supported together with ``maintain_alignment=True``.
+            bbox (tuple, keyword-only):
+                Optional ``(min_x, min_y, max_x, max_y)`` output extent in the **target** CRS;
+                ``None`` (default) covers the warped source extent. Not supported together with
+                ``maintain_alignment=True``.
+            multithread (bool, keyword-only):
+                Pass ``multithread=True`` to GDAL's warper. Default ``False``. Ignored on the
+                ``maintain_alignment=True`` path (which does not warp).
 
         Returns:
             Dataset:
@@ -798,17 +832,27 @@ class _Spatial(_Engine["Dataset"]):
         resampling_method: int = resolve_resampling(method)
 
         if maintain_alignment:
-            # Reject cell_size before validating it, so the more specific "not supported with
-            # maintain_alignment" error wins over the generic shape/positivity check.
+            # Reject cell_size/bbox before validating them, so the more specific "not supported
+            # with maintain_alignment" error wins over the generic shape/positivity check. That
+            # path keeps the source row/column count and does not warp, so neither applies.
             if cell_size is not None:
                 raise ValueError(
                     "cell_size is not supported with maintain_alignment=True (that path keeps the "
                     "source row/column count). Use maintain_alignment=False to set the output cell size."
                 )
+            if bbox is not None:
+                raise ValueError(
+                    "bbox is not supported with maintain_alignment=True (that path keeps the source "
+                    "extent). Use maintain_alignment=False to crop the reprojected output."
+                )
             dst_obj = self._reproject_with_ReprojectImage(dst_sr, resampling_method)
         else:
             # cell_size may be a scalar (square) or an (x_res, y_res) pair (non-square output).
             x_res, y_res = _resolve_resolution(cell_size)
+            _validate_warp_bbox(bbox)
+            # format="VRT" + warp_to_dataset's default access="read_only"/pin=True give a lazy,
+            # pinned reprojected view; outputBounds/multithread are the only extras the lazy
+            # warped_view adds on top (it delegates here).
             dst_obj = warp_to_dataset(
                 self._ds,
                 gdal.WarpOptions(
@@ -817,6 +861,8 @@ class _Spatial(_Engine["Dataset"]):
                     resampleAlg=resampling_method,
                     xRes=x_res,
                     yRes=y_res,
+                    outputBounds=bbox,
+                    multithread=multithread,
                 ),
                 error_message="GDAL could not reproject the dataset.",
             )
@@ -910,36 +956,11 @@ class _Spatial(_Engine["Dataset"]):
         See Also:
             Spatial.to_crs: The eager reprojection (materialises the result).
         """
-        dst_sr = sr_from_user_input(crs)
-        resample_alg: int = resolve_resampling(method)
-        dst_srs_arg = _dst_srs_arg(dst_sr)
-        x_res, y_res = _resolve_resolution(cell_size)
-        if bbox is not None:
-            if len(bbox) != 4:
-                raise ValueError(
-                    f"bbox must be (min_x, min_y, max_x, max_y), got {bbox!r}."
-                )
-            min_x, min_y, max_x, max_y = bbox
-            if min_x >= max_x or min_y >= max_y:
-                raise ValueError(
-                    f"bbox must have min_x < max_x and min_y < max_y, got {bbox!r}."
-                )
-        options = gdal.WarpOptions(
-            format="VRT",
-            dstSRS=dst_srs_arg,
-            resampleAlg=resample_alg,
-            xRes=x_res,
-            yRes=y_res,
-            outputBounds=bbox,
-            multithread=True,
-        )
-        # The VRT references the source GDAL handle, so the result has to pin
-        # it; `warp_to_dataset` is the one place that does.
-        return warp_to_dataset(
-            self._ds,
-            options,
-            access="read_only",
-            error_message=f"GDAL could not build a warped VRT onto {dst_srs_arg!r}.",
+        # The lazy, bbox-croppable, multithreaded case of to_crs: its default
+        # (maintain_alignment=False) already builds a pinned read-only warped VRT via
+        # warp_to_dataset(format="VRT"); warped_view only pins outputBounds + multithread.
+        return self.to_crs(
+            crs, method, cell_size=cell_size, bbox=bbox, multithread=True
         )
 
     def _get_epsg(self) -> int | None:
