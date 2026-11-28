@@ -55,6 +55,29 @@ def _resolve_contact_crs(crs: Any) -> PyProjCRS | None:
     return resolved
 
 
+def _warn_on_crs_override(
+    resolved: PyProjCRS | None,
+    crs_1d: PyProjCRS | None,
+    crs_2d: PyProjCRS | None,
+) -> None:
+    """Warn when an explicit CRS silently overrides a mesh's own declared CRS.
+
+    Args:
+        resolved: The explicit CRS that won, or ``None``.
+        crs_1d: The 1D mesh's declared CRS, or ``None``.
+        crs_2d: The 2D mesh's declared CRS, or ``None``.
+    """
+    if resolved is None:
+        return
+    for label, mesh_crs in (("mesh1d", crs_1d), ("mesh2d", crs_2d)):
+        if mesh_crs is not None and mesh_crs != resolved:
+            warnings.warn(
+                f"explicit crs {resolved.to_string()} overrides {label}'s declared "
+                f"CRS {mesh_crs.to_string()}",
+                stacklevel=4,
+            )
+
+
 class Mesh1d2d:
     """A coupled 1D2D model: a :class:`Mesh1d`, a :class:`Mesh2d`, and their 1D-2D contacts.
 
@@ -226,16 +249,9 @@ class Mesh1d2d:
         if crs is not None:
             # An explicit crs wins -- including resolving a disagreement between the two
             # meshes -- but a silent override of a declared mesh CRS is a coordinate-system
-            # mismatch worth a warning.
+            # mismatch worth a warning (raised by the helper).
             resolved = _resolve_contact_crs(crs)
-            if resolved is not None:
-                for label, mesh_crs in (("mesh1d", crs_1d), ("mesh2d", crs_2d)):
-                    if mesh_crs is not None and mesh_crs != resolved:
-                        warnings.warn(
-                            f"explicit crs {resolved.to_string()} overrides {label}'s declared "
-                            f"CRS {mesh_crs.to_string()}",
-                            stacklevel=3,
-                        )
+            _warn_on_crs_override(resolved, crs_1d, crs_2d)
         elif crs_1d is not None and crs_2d is not None and crs_1d != crs_2d:
             raise ValueError(
                 f"mesh1d and mesh2d declare different CRSs ({crs_1d.to_string()} and "
