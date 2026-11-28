@@ -893,3 +893,31 @@ class TestRequireBackendMethod:
         assert "pip install -U pyramids-lazy" in message, (
             f"message must give the fix: {message}"
         )
+
+    def test_a_single_missing_op_is_not_framed_as_a_too_old_backend(self, monkeypatch):
+        """One absent op on an otherwise-complete backend is a plain capability gap, not "too old".
+
+        Test scenario:
+            A backend that provides every required raster/compute op except one makes
+            ``require_backend_method`` raise an error naming the op, the operation and the upgrade
+            command, but WITHOUT the wholesale "too old" framing, which is reserved for a backend
+            missing two or more of the seam's ops (the ``len(absent) > 1`` branch).
+        """
+        backend = _make_backend()
+        for op in cb._REQUIRED_RASTER_COMPUTE_OPS:
+            setattr(backend, op, lambda *a, **k: None)
+        delattr(backend, "focal_lazy")
+        monkeypatch.setattr(
+            cb, "entry_points", lambda group=None: [_FakeEP("lazy", "m:b", backend)]
+        )
+        with pytest.raises(OptionalPackageDoesNotExist) as exc:
+            cb.require_backend_method("focal_lazy", "Dataset.focal(compute=False)")
+        message = str(exc.value)
+        assert "focal_lazy" in message, f"message must name the op: {message}"
+        assert "Dataset.focal(compute=False)" in message, (
+            f"message must name the operation: {message}"
+        )
+        assert "pip install -U pyramids-lazy" in message, f"message must give the fix: {message}"
+        assert "too old" not in message, (
+            f"a single-op gap must not claim a too-old backend: {message}"
+        )
