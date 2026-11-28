@@ -259,7 +259,7 @@ class TestToGeodataframeBands:
             return df
 
         monkeypatch.setattr(_Vector, "_extract_values_full", _with_extra)
-        with pytest.raises(AssertionError, match="band columns"):
+        with pytest.raises(RuntimeError, match="band columns"):
             ds.vector.to_geodataframe(geometry="point", bands=[1], tile=False)
 
 

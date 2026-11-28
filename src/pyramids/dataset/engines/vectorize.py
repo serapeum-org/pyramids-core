@@ -385,8 +385,11 @@ class _Vector(_Engine["Dataset"]):
                 gdf = self._relabel_crs(gdf, crs)
             return FeatureCollection(gdf)
 
+        # Bound by the band-column count actually indexed in `_values_geodataframe` below
+        # (identical to band_count for a raster), so a validated index can never fall outside
+        # the extract frame.
         selected = normalize_band_selection(
-            bands, self._ds.band_count, caller="Dataset.to_geodataframe"
+            bands, len(self._ds.band_names), caller="Dataset.to_geodataframe"
         )
         return self._values_geodataframe(
             src_ds, geom, location, tile, tile_size, crs, selected
@@ -452,13 +455,16 @@ class _Vector(_Engine["Dataset"]):
 
         df = df.drop(columns=["burn_value", "geometry"], errors="ignore")
         # The extract methods return exactly one column per band, in band order, so a 0-based
-        # band index is its column position. Assert that invariant here: a future non-band
-        # column surviving into `df` would otherwise make the positional narrow below silently
-        # mislabel values against the geometry instead of failing.
-        assert df.shape[1] == len(band_names), (
-            f"expected {len(band_names)} band columns from the extract, got "
-            f"{list(df.columns)}; bands= positional selection would mislabel data"
-        )
+        # band index is its column position. Enforce that invariant with a real raise (not an
+        # assert, which `python -O` would strip): a future non-band column surviving into `df`
+        # would otherwise make the positional narrow below silently mislabel values against the
+        # geometry instead of failing.
+        if df.shape[1] != len(band_names):
+            raise RuntimeError(
+                f"_values_geodataframe expected {len(band_names)} band columns from the "
+                f"extract, got {list(df.columns)}; the bands= positional selection would "
+                "mislabel values against the geometry."
+            )
         # Narrow to the requested bands by position, so a band subset keeps band 0's rows but
         # only its value columns.
         df = df.iloc[:, selected]
