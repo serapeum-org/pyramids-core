@@ -47,6 +47,7 @@ from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.linear_referencing import place_nodes_on_network
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
 from pyramids.netcdf.ugrid.models import (
     MeshMetadata,
     MeshTopologyInfo,
@@ -69,6 +70,7 @@ __all__ = [
     "MeshTopologyInfo",
     "MeshVariable",
     "Mesh1d",
+    "Mesh1d2d",
     "Network",
     "NoMeshTopologyError",
     "Regridder",
