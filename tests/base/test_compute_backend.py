@@ -921,3 +921,26 @@ class TestRequireBackendMethod:
         assert "too old" not in message, (
             f"a single-op gap must not claim a too-old backend: {message}"
         )
+
+    def test_the_too_old_framing_does_not_assert_the_backend_is_pyramids_lazy(self, monkeypatch):
+        """The "too old" sentence names the compute backend, not the pyramids-lazy distribution.
+
+        Test scenario:
+            The entry-point seam also accepts a third-party backend, so the wholesale-too-old
+            sentence must not assert that the installed backend *is* pyramids-lazy (it may not be).
+            It should read "the installed compute backend is too old"; only the trailing fix command
+            (a separate clause) still points at pyramids-lazy.
+        """
+        backend = _make_backend()  # missing every raster/compute op -> wholesale-too-old branch
+        monkeypatch.setattr(
+            cb, "entry_points", lambda group=None: [_FakeEP("other", "m:b", backend)]
+        )
+        with pytest.raises(OptionalPackageDoesNotExist) as exc:
+            cb.require_backend_method("read_raster_array_lazy", "DatasetCollection.data")
+        message = str(exc.value)
+        assert "compute backend is too old" in message, (
+            f"the too-old sentence must name the compute backend, not a distribution: {message}"
+        )
+        assert "pyramids-lazy is too old" not in message, (
+            f"the too-old sentence must not assert the backend is pyramids-lazy: {message}"
+        )

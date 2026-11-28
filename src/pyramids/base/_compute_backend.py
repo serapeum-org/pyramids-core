@@ -753,8 +753,8 @@ def require_backend_method(name: str, operation: str) -> Any:
             op for op in _REQUIRED_RASTER_COMPUTE_OPS if not callable(getattr(backend, op, None))
         )
         too_old = (
-            f" The installed pyramids-lazy is too old: it predates the raster/compute backend seam "
-            f"this pyramids needs (missing: {', '.join(absent)})."
+            f" The installed compute backend is too old: it predates the raster/compute seam this "
+            f"pyramids needs (missing: {', '.join(absent)})."
             if len(absent) > 1
             else ""
         )
