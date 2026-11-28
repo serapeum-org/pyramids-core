@@ -9,6 +9,8 @@ from mesh1d, and falling back to mesh2d), and the mesh1d delegator.
 
 from __future__ import annotations
 
+import warnings
+
 import geopandas as gpd
 import numpy as np
 import pytest
@@ -17,7 +19,7 @@ from shapely.geometry import LineString
 
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
-from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d, _warn_on_crs_override
 
 pytestmark = pytest.mark.core
 
@@ -295,3 +297,11 @@ def test_explicit_crs_resolves_a_mesh_conflict():
             crs=32633,
         )
     assert coupled.crs.to_epsg() == 32633
+
+
+def test_warn_on_crs_override_is_a_noop_when_no_crs_resolved():
+    """The override-warning helper does nothing (no warning) when no CRS resolved -- the
+    defensive guard for its mypy-narrowing None case."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert _warn_on_crs_override(None, None, None) is None
