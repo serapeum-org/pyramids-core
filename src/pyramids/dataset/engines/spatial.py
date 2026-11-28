@@ -915,11 +915,12 @@ class _Spatial(_Engine["Dataset"]):
             Dataset: A read-only, VRT-backed reprojected view.
 
         Raises:
-            CRSError: ``crs`` cannot be interpreted as a CRS.
+            CRSError: ``crs`` cannot be interpreted as a CRS, or the **source** raster has no
+                CRS to reproject from (the ``require_crs_spec`` guard shared with
+                :meth:`to_crs`; ``CRSError`` is a :class:`ValueError` subclass).
             TypeError: ``method`` is not a string.
-            ValueError: ``method`` is not a supported resampling method, an invalid ``bbox``
-                was given, or the **source** raster has no CRS to reproject from (the
-                ``require_crs_spec`` guard, shared with :meth:`to_crs`).
+            ValueError: ``method`` is not a supported resampling method, or an invalid ``bbox``
+                was given.
             RuntimeError: GDAL could not build the warped VRT.
 
         Examples:
@@ -956,7 +957,10 @@ class _Spatial(_Engine["Dataset"]):
                 ```
 
         See Also:
-            Spatial.to_crs: The eager reprojection (materialises the result).
+            Spatial.to_crs: The reprojection this delegates to. Its default
+                (``maintain_alignment=False``) also returns a lazy read-only VRT -- the same
+                construction as here, minus ``bbox``/``multithread``; only
+                ``maintain_alignment=True`` materialises the result.
         """
         # The lazy, bbox-croppable, multithreaded case of to_crs: its default
         # (maintain_alignment=False) already builds a pinned read-only warped VRT via
