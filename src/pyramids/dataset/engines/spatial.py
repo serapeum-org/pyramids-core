@@ -917,7 +917,9 @@ class _Spatial(_Engine["Dataset"]):
         Raises:
             CRSError: ``crs`` cannot be interpreted as a CRS.
             TypeError: ``method`` is not a string.
-            ValueError: ``method`` is not a supported resampling method.
+            ValueError: ``method`` is not a supported resampling method, an invalid ``bbox``
+                was given, or the **source** raster has no CRS to reproject from (the
+                ``require_crs_spec`` guard, shared with :meth:`to_crs`).
             RuntimeError: GDAL could not build the warped VRT.
 
         Examples:

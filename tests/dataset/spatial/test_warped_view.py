@@ -12,7 +12,7 @@ import gc
 
 import numpy as np
 import pytest
-from osgeo import osr
+from osgeo import gdal, osr
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
@@ -265,3 +265,20 @@ class TestWarpedViewToCrsMerge:
         """to_crs validates bbox shape/ordering, like warped_view did before the merge."""
         with pytest.raises(ValueError, match="min_x < max_x"):
             src_dataset.to_crs(3857, bbox=(2.0, 0.0, 1.0, 1.0))
+
+    def test_warped_view_on_crs_less_raster_raises(self, tmp_path):
+        """Delegating to to_crs means warped_view now runs the source-CRS guard it skipped.
+
+        A raster with no projection previously reached GDAL from an unknown frame; it now
+        raises the same require_crs_spec ValueError to_crs does.
+        """
+        path = str(tmp_path / "nocrs.tif")
+        raw = gdal.GetDriverByName("GTiff").Create(path, 4, 4, 1, gdal.GDT_Float32)
+        raw.SetGeoTransform((0.0, 1.0, 0.0, 4.0, 0.0, -1.0))
+        raw.GetRasterBand(1).WriteArray(np.ones((4, 4), dtype="float32"))
+        raw.FlushCache()
+        raw = None
+        ds = Dataset.read_file(path)
+        assert ds.epsg in (None, 0), f"expected a CRS-less raster, got epsg={ds.epsg}"
+        with pytest.raises(ValueError, match="reproject to another CRS"):
+            ds.spatial.warped_view(3857)
