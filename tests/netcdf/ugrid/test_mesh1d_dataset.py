@@ -363,3 +363,10 @@ class TestTopologyAgnosticOpsWorkOn1d:
         assert np.asarray(counts).sum() > 0
         assert ds.analysis.masked_values("s1").shape == (4,)
         assert ds.glyph.plot_histogram(variable_name="s1") is not None
+
+
+def test_isel_element_refuses_a_1d_mesh_cleanly():
+    """Element selection is face-based; on a 1D mesh it refuses with the clean TypeError,
+    not a raw AttributeError (review M1)."""
+    with pytest.raises(TypeError, match="not available on a 1D mesh"):
+        _ds().selection.isel(element=[0, 1])

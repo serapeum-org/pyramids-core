@@ -4504,7 +4504,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             IndexError: A face index is out of range for this mesh. A negative index counts
                 from the end, so ``-1`` is the last face.
         """
-        count = self._mesh.n_face
+        count = self._require_mesh2d("element selection (isel(element=...))").n_face
         if isinstance(element, slice):
             faces = [int(i) for i in np.arange(count)[element]]
         else:
