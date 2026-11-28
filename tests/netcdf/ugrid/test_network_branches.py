@@ -261,3 +261,36 @@ def test_from_branches_roundtrip() -> None:
     np.testing.assert_array_equal(net.geom_x, GEOM_X)
     np.testing.assert_array_equal(net.geom_y, GEOM_Y)
     assert list(net.branch_ids) == ["A", "B"]
+
+
+class TestNetworkEdgeCases:
+    """Close the remaining branches: CRS passthrough, property access, bad index, from_branches defaults."""
+
+    def test_an_already_resolved_crs_is_passed_through(self):
+        """A `pyproj.CRS` instance is kept as-is, not re-parsed."""
+        crs = PyProjCRS.from_epsg(4326)
+        net = Network(
+            branch_ids=BRANCH_IDS, geom_x=GEOM_X, geom_y=GEOM_Y,
+            vertices_per_branch=VERTICES_PER_BRANCH, crs=crs,
+        )
+        assert net.crs is crs
+
+    def test_vertices_per_branch_is_exposed(self, network: Network):
+        """The flat vertex-count array round-trips as a property."""
+        assert network.vertices_per_branch.tolist() == VERTICES_PER_BRANCH.tolist()
+
+    def test_a_branch_index_out_of_range_raises(self, network: Network):
+        """`branch_geometry` on a nonexistent branch raises IndexError, not a silent slice."""
+        with pytest.raises(IndexError, match="out of range"):
+            network.branch_geometry(99)
+
+    def test_from_branches_defaults_branch_ids_to_positions(self):
+        """`from_branches` with no ids numbers the branches 0..n-1."""
+        net = Network.from_branches([LineString([(0, 0), (1, 0)]), LineString([(0, 1), (0, 2)])])
+        assert net.n_branch == 2
+        assert net.branch_ids.tolist() == [0, 1]
+
+    def test_from_branches_accepts_an_empty_network(self):
+        """An empty branch list yields a valid zero-branch network."""
+        net = Network.from_branches([])
+        assert net.n_branch == 0 and net.n_vertex == 0

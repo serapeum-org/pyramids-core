@@ -258,3 +258,12 @@ def test_mesh1d_geodataframe_delegator(coupled: Mesh1d2d, chain: Mesh1d) -> None
     expected = chain.to_geodataframe()
     assert isinstance(gdf, gpd.GeoDataFrame)
     assert len(gdf) == len(expected)
+
+
+def test_a_non_mesh2d_as_mesh2d_is_rejected(chain: Mesh1d):
+    """Passing a Mesh1d where a Mesh2d is expected raises TypeError naming the swap."""
+    with pytest.raises(TypeError, match="mesh2d must be a Mesh2d"):
+        Mesh1d2d(
+            mesh1d=chain, mesh2d=chain,
+            contact_1d_node=np.array([0]), contact_2d_face=np.array([0]),
+        )
