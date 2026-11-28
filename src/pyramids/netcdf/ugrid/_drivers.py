@@ -33,11 +33,10 @@ Three properties matter enough to state outright, because each is load-bearing:
 from __future__ import annotations
 
 import threading
-import warnings
-from importlib.metadata import EntryPoint, entry_points
+from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, Protocol
 
-from pyramids.base._driver_discovery import extra_missing
+from pyramids.base._driver_discovery import fill_registry
 from pyramids.base._errors import FileFormatNotSupportedError
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle, types only
@@ -399,56 +398,6 @@ def _validate_methods(
     return problem
 
 
-def _instantiate(entry_point: EntryPoint) -> MeshDriver | None:
-    """Load and construct one driver, or warn and give up.
-
-    A plugin that raises while importing — most often because an optional dependency of its own
-    is absent — costs itself and nothing else.
-
-    Args:
-        entry_point: The entry point to resolve.
-
-    Returns:
-        The constructed driver, or ``None`` when it could not be loaded or is invalid.
-    """
-    driver: MeshDriver | None = None
-    problem: str | None = None
-    # Loading AND validation both sit inside the guard. `_validate` reads attributes a
-    # plugin author controls and has to coerce some of them, so running it outside meant a
-    # `suffixes = (1,)` typo raised `AttributeError` straight out of `read_file` -- breaking
-    # every non-NetCDF read, and contradicting this module's "every failure is a warning"
-    # guarantee.
-    try:
-        loaded = entry_point.load()
-        if extra_missing(getattr(loaded, "extra", None)):
-            # D9: the driver declares an optional backend (`extra = "mikeio"`) that is not
-            # installed. Skip it silently -- read `extra` off the loaded CLASS and return
-            # BEFORE constructing, as the raster hook does, so a driver that imports its
-            # backend in `__init__` is not run (and so not reported as a broken plugin)
-            # when the backend is absent.
-            return None
-        driver = loaded()
-        problem = _validate(driver)
-    except Exception as error:  # noqa: BLE001 - a plugin may fail in any way at all
-        warnings.warn(
-            f"Mesh driver {entry_point.name!r} ({entry_point.value}) could not be loaded and "
-            f"was skipped: {error!r}",
-            RuntimeWarning,
-            stacklevel=2,
-        )
-        driver = None
-    else:
-        if problem is not None:
-            warnings.warn(
-                f"Mesh driver {entry_point.name!r} ({entry_point.value}) {problem}; it was "
-                f"skipped.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            driver = None
-    return driver
-
-
 def mesh_drivers() -> dict[str, MeshDriver]:
     """Return the installed mesh drivers, discovered once and cached.
 
@@ -535,27 +484,21 @@ def _discover() -> dict[str, MeshDriver]:
 
 
 def _fill(resolved: dict[str, MeshDriver]) -> None:
-    """Load each entry point in the group into ``resolved``.
+    """Load each entry point in the group into ``resolved`` via the shared fill loop.
 
-    Split from :func:`_discover` so the thread-local marker is set and cleared in one place,
-    whatever happens in the plugin code this calls.
+    Separated from :func:`_discover` so the thread-local marker is set and cleared in one place,
+    whatever the plugin code this calls does; a re-entrant call may observe ``resolved`` part-built.
 
     Args:
-        resolved: The mapping to fill, which a re-entrant call may observe part-built.
+        resolved: The mapping to fill, keyed by driver name in discovery order.
     """
-    for entry_point in entry_points(group=ENTRY_POINT_GROUP):
-        driver = _instantiate(entry_point)
-        if driver is None:
-            continue
-        if driver.name in resolved:
-            warnings.warn(
-                f"Mesh driver name {driver.name!r} is registered twice; keeping the first "
-                f"and skipping {entry_point.value}.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            continue
-        resolved[driver.name] = driver
+    fill_registry(
+        resolved,
+        entry_points(group=ENTRY_POINT_GROUP),
+        kind="Mesh",
+        validate=_validate,
+        construct=True,
+    )
 
 
 def drivers_for_suffix(suffix: str) -> list[MeshDriver]:

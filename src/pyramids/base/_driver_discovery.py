@@ -9,10 +9,12 @@ decision — so each hook configures the few things that differ (its API version
 capability tokens, which capabilities promise a method, and whether it validates a ``preempts``
 attribute) instead of copying the logic.
 
-Today the **raster** hook (:mod:`pyramids.dataset._drivers`) and the **vector** hook
-(:mod:`pyramids.feature._drivers`) call it. The **mesh** hook
-(:mod:`pyramids.netcdf.ugrid._drivers`) predates this module and still carries its own copy of the
-logic; migrating it onto this core is a candidate follow-up, not done here.
+All three hooks -- **raster** (:mod:`pyramids.dataset._drivers`), **vector**
+(:mod:`pyramids.feature._drivers`) and **mesh** (:mod:`pyramids.netcdf.ugrid._drivers`) -- call it.
+Besides the validation decision, it also owns the two discovery steps that were copied across the
+three hooks: :func:`load_driver` (load one entry point, skip-and-warn on any failure, optionally
+construct) and :func:`fill_registry` (walk a group, first-name-wins, warn on a collision). Each hook
+keeps only its own cache, its re-entrancy marker and its thin routing helpers.
 
 Nothing here imports the rest of pyramids, so it is safe to import from any hook without a cycle.
 Validation normally reports a problem as a message string rather than raising, and the token helpers
@@ -24,7 +26,9 @@ driver is skipped with a warning rather than crashing discovery.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+import warnings
+from collections.abc import Callable, Iterable, Mapping
+from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from typing import Any
 
@@ -34,8 +38,10 @@ __all__ = [
     "declared_route_tokens",
     "extra_missing",
     "extract_tokens",
+    "fill_registry",
     "is_scheme_token",
     "is_suffix_token",
+    "load_driver",
     "lower_string_tokens",
     "validate_driver",
 ]
@@ -549,3 +555,101 @@ def assert_driver_conforms(
             f"{kind} driver does not conform to pyramids.{kind}_drivers:\n- "
             + "\n- ".join(problems)
         )
+
+
+def load_driver(
+    entry_point: EntryPoint,
+    *,
+    kind: str,
+    validate: Callable[[Any], str | None],
+    construct: bool,
+) -> Any | None:
+    """Load one driver from an entry point, skip-and-warn on any failure.
+
+    The per-driver loader shared by every hook. It loads the class -- which must stay light, the
+    heavy backend import belonging in the driver's own read method -- and skips it when its declared
+    ``extra`` dependency is absent. The ``extra`` is read off the loaded class *before* any
+    construction, so a driver that imports its backend in ``__init__`` is never run (and so never
+    reported as broken) when that backend is missing. A hook that caches instances
+    (``construct=True``) validates the constructed driver; one that caches classes validates the
+    class without constructing it. Any failure -- a raising import, a raising constructor, or a
+    contract problem -- is a warning and a skip, never an exception, so one bad plugin cannot break
+    discovery for the rest.
+
+    Args:
+        entry_point: The entry point to resolve.
+        kind: The hook label used in warnings (``"Raster"``, ``"Vector"`` or ``"Mesh"``).
+        validate: The hook's contract check; returns a problem message, or ``None`` when usable.
+        construct: Whether to construct the loaded class before validating and returning it.
+
+    Returns:
+        The usable driver -- the class, or an instance when ``construct`` -- or ``None`` when it was
+        skipped (missing extra, a raising load/construct, or a contract problem).
+    """
+    try:
+        loaded = entry_point.load()
+        if extra_missing(getattr(loaded, "extra", None)):
+            return None
+        candidate = loaded() if construct else loaded
+        problem = validate(candidate)
+    except Exception as error:  # noqa: BLE001 - a plugin may fail in any way at all
+        warnings.warn(
+            f"{kind} driver {entry_point.name!r} ({entry_point.value}) could not be loaded and "
+            f"was skipped: {error!r}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return None
+    if problem is not None:
+        warnings.warn(
+            f"{kind} driver {entry_point.name!r} ({entry_point.value}) {problem}; it was skipped.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return None
+    return candidate
+
+
+def fill_registry(
+    resolved: dict[str, Any],
+    discovered: Iterable[EntryPoint],
+    *,
+    kind: str,
+    validate: Callable[[Any], str | None],
+    construct: bool,
+) -> None:
+    """Load every entry point in ``discovered`` into ``resolved``, keyed by driver name.
+
+    The discovery fill loop shared by every hook. Each entry point is loaded through
+    :func:`load_driver`; one that fails to load is skipped, and a name already present is kept (the
+    first wins) with a warning, so discovery order settles a collision. A hook calls this with its
+    re-entrancy marker already set, so a plugin that re-enters discovery from its own import or
+    constructor observes ``resolved`` part-built rather than recursing.
+
+    The hook passes ``discovered`` (its own ``entry_points(group=...)`` result) rather than a group
+    name, so the ``entry_points`` call stays in the hook module. A test that patches the hook's
+    ``entry_points`` to publish in-memory drivers therefore still drives discovery -- the documented
+    injection seam -- which it would not if this function resolved the group itself.
+
+    Args:
+        resolved: The mapping to fill, in discovery order; a re-entrant call may see it part-built.
+        discovered: The entry points to load, evaluated by the hook (``entry_points(group=...)``).
+        kind: The hook label used in warnings (``"Raster"``, ``"Vector"`` or ``"Mesh"``).
+        validate: The hook's contract check, passed through to :func:`load_driver`.
+        construct: Whether to construct each driver, passed through to :func:`load_driver`.
+    """
+    for entry_point in discovered:
+        driver = load_driver(
+            entry_point, kind=kind, validate=validate, construct=construct
+        )
+        if driver is None:
+            continue
+        if driver.name in resolved:
+            warnings.warn(
+                f"{kind} driver name {driver.name!r} is registered twice; keeping the first and "
+                f"skipping {entry_point.value}.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            continue
+        resolved[driver.name] = driver
