@@ -127,6 +127,17 @@ class TestToXyz:
         with pytest.raises(TypeError, match="string bands="):
             ds.io.to_xyz(bands="invalid")
 
+    def test_to_xyz_duplicate_bands_raises(self):
+        """A repeated band index routes through the shared guard, not duplicate columns."""
+        arr = np.ones((3, 3, 3), dtype=np.float32)
+        ds = Dataset.from_array(
+            arr,
+            no_data_value=-9999.0,
+            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),
+        )
+        with pytest.raises(ValueError, match="duplicate"):
+            ds.io.to_xyz(bands=[0, 0])
+
 
 class TestCreateFromArrayEdgeCases:
     """Tests for from_array edge cases."""
