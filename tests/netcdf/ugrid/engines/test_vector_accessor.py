@@ -16,6 +16,7 @@ from geopandas.testing import assert_geodataframe_equal
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.engines.vector import _MeshVector
+from tests._marks import requires_plot
 
 pytestmark = pytest.mark.core
 
@@ -61,6 +62,7 @@ def test_to_feature_collection_accessor_matches_flat_facade():
     assert accessor.epsg == flat.epsg
 
 
+@requires_plot
 def test_contour_accessor_matches_flat_facade():
     """``mesh.vector.contour()`` equals the deprecated ``mesh.contour()``."""
     mesh = _mesh()
@@ -110,6 +112,7 @@ def test_polygonize_accessor_matches_flat_facade():
     assert_geodataframe_equal(mesh.vector.polygonize("v"), flat)
 
 
+@requires_plot
 def test_accessor_form_does_not_warn():
     """The engine call is the non-deprecated path -- no ``DeprecationWarning``."""
     mesh = _mesh()
