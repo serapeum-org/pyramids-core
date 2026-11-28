@@ -293,7 +293,7 @@ def test_to_xyz():
     # test with one band as integer
     df = dataset.io.to_xyz(bands=[1])
     pd.testing.assert_frame_equal(df, check_df.loc[:, ["lon", "lat", "Band_2"]])
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError, match="string bands="):
         dataset.io.to_xyz(bands="1")
 
 

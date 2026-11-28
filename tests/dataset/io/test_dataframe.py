@@ -142,6 +142,12 @@ class TestBandSelector:
         with pytest.raises(TypeError, match="boolean"):
             ds.io.to_dataframe(bands=True)
 
+    def test_a_duplicate_band_selection_is_refused(self):
+        """A repeated band index routes through the shared guard and raises, not a dup MultiIndex."""
+        ds = _raster(np.arange(8.0).reshape(2, 2, 2))
+        with pytest.raises(ValueError, match="duplicate"):
+            ds.io.to_dataframe(bands=[0, 0])
+
 
 class TestRoundTripReproducesTheRaster:
     """`Dataset.from_dataframe(ds.to_dataframe(), crs=ds.epsg)` reproduces the source."""
