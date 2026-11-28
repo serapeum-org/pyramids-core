@@ -291,6 +291,37 @@ class TestSampleCfPacking:
         pts = GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
         assert ds.analysis.sample(pts, bands=0, unpack=False).tolist() == [100]
 
+    def test_sample_multiband_uses_each_bands_own_packing(self):
+        """bands=[0,1] with distinct per-band scales: each band unpacks with its own factor."""
+        ds = Dataset.from_array(
+            np.array(
+                [[[100, 200], [300, 400]], [[100, 200], [300, 400]]], dtype="int16"
+            ),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999,
+        )
+        ds.bands.scale = [0.01, 0.1]  # band 0 -> *0.01, band 1 -> *0.1
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5), Point(1.5, -1.5)], crs=4326)
+        out = ds.analysis.sample(pts, bands=[0, 1])
+        assert out.shape == (2, 2)
+        assert out[0].tolist() == [1.0, 4.0]  # band 0: 100*0.01, 400*0.01
+        assert out[1].tolist() == [10.0, 40.0]  # band 1: 100*0.1, 400*0.1
+
+    def test_sample_multiband_masked_with_oob(self):
+        """masked=True on a multi-band packed read masks the out-of-bounds point per band."""
+        ds = Dataset.from_array(
+            np.array(
+                [[[100, 200], [300, 400]], [[100, 200], [300, 400]]], dtype="int16"
+            ),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999,
+        )
+        ds.bands.scale = [0.01, 0.1]
+        pts = GeoDataFrame(geometry=[Point(0.5, -0.5), Point(100, 100)], crs=4326)
+        masked = ds.analysis.sample(pts, bands=[0, 1], masked=True)
+        assert masked.mask.tolist() == [[False, True], [False, True]]
+        assert masked[0, 0] == 1.0 and masked[1, 0] == 10.0
+
     def test_sample_oob_fill_is_physical_on_a_packed_band(self):
         """An out-of-bounds point's no-data fill is unpacked too (physical), like read_array.
 
