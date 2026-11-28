@@ -7,13 +7,26 @@ protocol check, and the branded errors directly, with in-memory fakes.
 
 from __future__ import annotations
 
+import ast
 import typing
+from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 import pytest
 
 from pyramids.base import _compute_backend as cb
 from pyramids.base._errors import OptionalPackageDoesNotExist
+
+
+def _called_name(func: ast.expr) -> str | None:
+    """Return the simple callable name of an ``ast`` call target (``Name`` or ``Attribute``)."""
+    name: str | None = None
+    if isinstance(func, ast.Name):
+        name = func.id
+    elif isinstance(func, ast.Attribute):
+        name = func.attr
+    return name
+
 
 _METHODS = (
     "read_array_lazy",
@@ -861,3 +874,140 @@ class TestRequireBackendMethod:
         monkeypatch.setattr(cb, "extra_missing", lambda name: True)
         with pytest.raises(OptionalPackageDoesNotExist, match="pyramids-lazy"):
             cb.require_backend_method("delayed", "to_file(compute=False)")
+
+    def test_a_too_old_backend_missing_the_raster_compute_seam_is_diagnosed(
+        self, monkeypatch
+    ):
+        """The pyramids-lazy 0.2.0 shape is diagnosed as a too-old backend, not a stray method gap.
+
+        Test scenario:
+            A backend that is structurally conforming and declares the current ``api_version`` (so
+            it passes the handshake) but provides none of the duck-typed raster/compute ops — the
+            exact shape of pyramids-lazy 0.2.0 against core 0.82.0 (#1655) — makes
+            ``require_backend_method`` raise an error that says the installed backend is **too old**
+            and names the missing raster/compute capability, rather than reporting one random
+            missing method with an unactionable bare "upgrade".
+        """
+        backend = (
+            _make_backend()
+        )  # conforming + current api_version, but no raster/compute ops
+        assert getattr(backend, "read_raster_array_lazy", None) is None, (
+            "fixture precondition: a bare conforming backend has no raster/compute ops"
+        )
+        monkeypatch.setattr(
+            cb, "entry_points", lambda group=None: [_FakeEP("lazy", "m:b", backend)]
+        )
+        with pytest.raises(OptionalPackageDoesNotExist) as exc:
+            cb.require_backend_method(
+                "read_raster_array_lazy", "DatasetCollection.data"
+            )
+        message = str(exc.value)
+        assert "too old" in message, f"message must flag a too-old backend: {message}"
+        assert "read_raster_array_lazy" in message, (
+            f"message must name the requested op: {message}"
+        )
+        assert "DatasetCollection.data" in message, (
+            f"message must name the operation: {message}"
+        )
+        assert "pip install -U pyramids-lazy" in message, (
+            f"message must give the fix: {message}"
+        )
+
+    def test_a_single_missing_op_is_not_framed_as_a_too_old_backend(self, monkeypatch):
+        """One absent op on an otherwise-complete backend is a plain capability gap, not "too old".
+
+        Test scenario:
+            A backend that provides every required raster/compute op except one makes
+            ``require_backend_method`` raise an error naming the op, the operation and the upgrade
+            command, but WITHOUT the wholesale "too old" framing, which is reserved for a backend
+            missing two or more of the seam's ops (the ``len(absent) > 1`` branch).
+        """
+        backend = _make_backend()
+        for op in cb._REQUIRED_RASTER_COMPUTE_OPS:
+            setattr(backend, op, lambda *a, **k: None)
+        delattr(backend, "focal_lazy")
+        monkeypatch.setattr(
+            cb, "entry_points", lambda group=None: [_FakeEP("lazy", "m:b", backend)]
+        )
+        with pytest.raises(OptionalPackageDoesNotExist) as exc:
+            cb.require_backend_method("focal_lazy", "Dataset.focal(compute=False)")
+        message = str(exc.value)
+        assert "focal_lazy" in message, f"message must name the op: {message}"
+        assert "Dataset.focal(compute=False)" in message, (
+            f"message must name the operation: {message}"
+        )
+        assert "pip install -U pyramids-lazy" in message, (
+            f"message must give the fix: {message}"
+        )
+        assert "too old" not in message, (
+            f"a single-op gap must not claim a too-old backend: {message}"
+        )
+
+    def test_the_too_old_framing_does_not_assert_the_backend_is_pyramids_lazy(
+        self, monkeypatch
+    ):
+        """The "too old" sentence names the compute backend, not the pyramids-lazy distribution.
+
+        Test scenario:
+            The entry-point seam also accepts a third-party backend, so the wholesale-too-old
+            sentence must not assert that the installed backend *is* pyramids-lazy (it may not be).
+            It should read "the installed compute backend is too old"; only the trailing fix command
+            (a separate clause) still points at pyramids-lazy.
+        """
+        backend = (
+            _make_backend()
+        )  # missing every raster/compute op -> wholesale-too-old branch
+        monkeypatch.setattr(
+            cb, "entry_points", lambda group=None: [_FakeEP("other", "m:b", backend)]
+        )
+        with pytest.raises(OptionalPackageDoesNotExist) as exc:
+            cb.require_backend_method(
+                "read_raster_array_lazy", "DatasetCollection.data"
+            )
+        message = str(exc.value)
+        assert "compute backend is too old" in message, (
+            f"the too-old sentence must name the compute backend, not a distribution: {message}"
+        )
+        assert "pyramids-lazy is too old" not in message, (
+            f"the too-old sentence must not assert the backend is pyramids-lazy: {message}"
+        )
+
+
+class TestRequiredRasterComputeOpsStayInSync:
+    """`_REQUIRED_RASTER_COMPUTE_OPS` must track the real dispatch sites (review L2)."""
+
+    def test_every_literal_dispatch_name_is_listed_in_the_required_set(self):
+        """A string-literal op dispatched via require_backend_method is in the required-op set.
+
+        Test scenario:
+            AST-scan the whole `pyramids` package for `require_backend_method("<name>", ...)` calls
+            and assert every string-literal op name is a member of `_REQUIRED_RASTER_COMPUTE_OPS`.
+            A new dispatch site added without updating the constant would otherwise silently drop
+            that op from the too-old diagnostic's "missing:" inventory. Variable-name dispatch sites
+            cannot be resolved statically and are out of scope for this guard.
+        """
+        package_root = Path(cb.__file__).parents[1]
+        literal_names: set[str] = set()
+        for path in package_root.rglob("*.py"):
+            # A parse failure raises SyntaxError/UnicodeDecodeError naming `path` (passed as
+            # `filename`), which is a clear enough failure on its own; wrapping it in try/except
+            # only to re-raise as pytest.fail trips Sonar S8714, so let it propagate.
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and _called_name(node.func) == "require_backend_method"
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                ):
+                    literal_names.add(node.args[0].value)
+        assert literal_names, (
+            "expected at least one literal require_backend_method call site"
+        )
+        missing = literal_names - set(cb._REQUIRED_RASTER_COMPUTE_OPS)
+        assert not missing, (
+            f"require_backend_method is called with op(s) absent from "
+            f"_REQUIRED_RASTER_COMPUTE_OPS: {sorted(missing)} — add them so the too-old "
+            f"diagnostic lists them"
+        )

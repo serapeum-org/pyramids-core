@@ -69,6 +69,27 @@ ENTRY_POINT_GROUP = "pyramids.compute_backend"
 #: up-front "upgrade" message instead of a later structural rejection naming individual members.
 COMPUTE_BACKEND_API_VERSION = 2
 
+#: The duck-typed raster/compute ops core reaches via :func:`require_backend_method` (the
+#: ``Dataset`` lazy surface added in #1590/#1592). They are **additive** capabilities, deliberately
+#: not :class:`ComputeBackend` Protocol members, so by policy they do **not** bump
+#: :data:`COMPUTE_BACKEND_API_VERSION` -- a backend can pass the handshake and still lack all of
+#: them. That is the pyramids-lazy 0.2.0 shape against core's compute seam (#1655). This set lets
+#: :func:`require_backend_method` recognise that case and report a *too old* backend naming the
+#: missing capability, instead of a bare per-method "upgrade" that reads as unactionable. Mirrors
+#: the duck-typed op list in the :class:`ComputeBackend` docstring; they ship as one set (lazy #42).
+_REQUIRED_RASTER_COMPUTE_OPS = (
+    "read_raster_array_lazy",
+    "map_blocks_lazy",
+    "stack_lazy",
+    "from_array_lazy",
+    "read_zarr_cube",
+    "resolve_dask_op",
+    "build_group_reduction",
+    "compute",
+    "delayed",
+    "focal_lazy",
+)
+
 #: The import name of the first-party lazy backend, probed as the optional-import fallback (the
 #: ``digitalearth`` analogue of the plot-backend seam) when no entry point is registered — e.g. an
 #: editable ``pyramids-lazy`` checkout on ``PYTHONPATH`` with no installed metadata.
@@ -96,9 +117,14 @@ class ComputeBackend(Protocol):
     (``read_raster_array_lazy``, ``map_blocks_lazy``, ``stack_lazy`` / ``from_array_lazy`` /
     ``read_zarr_cube``, ``resolve_dask_op`` / ``build_group_reduction`` / ``compute``, ``delayed``,
     ``focal_lazy``) reached via ``getattr`` (see ``require_backend_method``) rather than Protocol
-    members — the same policy as ``classify_zarr_store``. :meth:`read_array_lazy` itself stays the
-    MDArray *variable* reader, reached from the ``NetCDF`` read and the xarray/UGRID interop readers;
-    the classic-raster read is the separate duck-typed ``read_raster_array_lazy``.
+    members — the same policy as ``classify_zarr_store``. Because they are additive they do **not**
+    bump :data:`COMPUTE_BACKEND_API_VERSION`; a backend that passes the handshake but omits them is
+    therefore caught at call time by ``require_backend_method``, which names the missing capability
+    and reports the backend as *too old* (#1655) rather than letting an ``AttributeError`` escape.
+    Bump the api_version only for a breaking change to the Protocol, never for adding a duck-typed
+    op. The op names are kept in :data:`_REQUIRED_RASTER_COMPUTE_OPS`. :meth:`read_array_lazy` itself
+    stays the MDArray *variable* reader, reached from the ``NetCDF`` read and the xarray/UGRID interop
+    readers; the classic-raster read is the separate duck-typed ``read_raster_array_lazy``.
 
     ``MeshDataset``'s own lazy surface (``open_mfdataset`` / ``to_dask_dataframe`` / ``to_zarr`` /
     ``from_zarr``) is **intentionally not part of this Protocol** — mesh lazy parity is deferred to
@@ -680,7 +706,11 @@ def require_backend_method(name: str, operation: str) -> Any:
 
     Raises:
         OptionalPackageDoesNotExist: No compute backend is installed, or the installed backend does
-            not provide ``name`` (an upgrade is needed).
+            not provide ``name``. When the backend is also missing other ops in
+            :data:`_REQUIRED_RASTER_COMPUTE_OPS` (the pyramids-lazy 0.2.0 shape against core's
+            compute seam, #1655) the message reports it as *too old* and names the missing
+            capability; a lone gap names just ``name`` and the operation. Both end with the
+            ``pip install -U pyramids-lazy`` fix.
 
     Examples:
         - A backend exposing the method returns it ready to call:
@@ -713,9 +743,25 @@ def require_backend_method(name: str, operation: str) -> Any:
     backend = require_compute_backend()
     method = getattr(backend, name, None)
     if not callable(method):
+        # The backend passed the api_version handshake but lacks this duck-typed op. These ops are
+        # additive and not Protocol members, so the handshake cannot catch their absence (see
+        # `_REQUIRED_RASTER_COMPUTE_OPS`). When several are absent the backend is wholesale too old
+        # -- the pyramids-lazy 0.2.0 shape against core's compute seam (#1655) -- so say so and name
+        # the missing capability rather than emitting a bare "upgrade" that reads as a one-off gap.
+        absent = tuple(
+            op
+            for op in _REQUIRED_RASTER_COMPUTE_OPS
+            if not callable(getattr(backend, op, None))
+        )
+        too_old = (
+            f" The installed compute backend is too old: it predates the raster/compute seam this "
+            f"pyramids needs (missing: {', '.join(absent)})."
+            if len(absent) > 1
+            else ""
+        )
         raise OptionalPackageDoesNotExist(
             f"{operation} requires a pyramids-lazy backend that provides {name!r}, but the "
-            f"installed backend does not. Upgrade with `pip install -U pyramids-lazy`."
+            f"installed backend does not.{too_old} Upgrade with `pip install -U pyramids-lazy`."
         )
     return method
 
