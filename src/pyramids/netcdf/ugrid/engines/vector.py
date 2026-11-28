@@ -118,6 +118,8 @@ class _MeshVector(_MeshEngine):
                 histogram.
 
         """
+        # Contouring triangulates the faces; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("contour")
         var = self._ds._facade_variable("contour", variable_name)
         data = np.asarray(var.data)
         if data.ndim > 1:
@@ -126,7 +128,7 @@ class _MeshVector(_MeshEngine):
                 "step first to reduce temporal data to 1-D."
             )
         result = _analysis.contour_lines(
-            self._ds._mesh,
+            mesh,
             data,
             levels,
             var.location,
@@ -166,9 +168,11 @@ class _MeshVector(_MeshEngine):
             connected_components: Topology-only labelling, ignoring values.
             footprint: The dissolved outline of the faces carrying valid values.
         """
+        # Clustering restricts the face adjacency to in-range faces; a 1D mesh has none (#1652).
+        mesh = self._ds._require_mesh2d("cluster")
         var = self._ds._facade_variable("cluster", variable_name)
         labels = _graph.value_clusters(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             lower,
             upper,
@@ -182,7 +186,9 @@ class _MeshVector(_MeshEngine):
         Returns:
             scipy.spatial.Voronoi: The tesselation.
         """
-        return _graph.voronoi(self._ds._mesh)
+        # The Voronoi dual is a surface construct; refuse a 1D mesh cleanly (#1652).
+        mesh = self._ds._require_mesh2d("voronoi")
+        return _graph.voronoi(mesh)
 
     def voronoi_polygons(
         self, *, clip: FeatureCollection | None = None
@@ -244,6 +250,8 @@ class _MeshVector(_MeshEngine):
         See Also:
             voronoi: The low-level `scipy.spatial.Voronoi` primitive this builds on.
         """
+        # The Thiessen tessellation is the mesh's surface dual; refuse a 1D mesh cleanly (#1652).
+        self._ds._require_mesh2d("voronoi_polygons")
         node_index = np.arange(self._ds._mesh.node_x.size)
         nodes = gpd.GeoDataFrame(
             {"node": node_index},
@@ -267,9 +275,11 @@ class _MeshVector(_MeshEngine):
         Returns:
             geopandas.GeoDataFrame: One row per merged region, with its value and geometry.
         """
+        # Polygonising dissolves adjacent equal-valued faces; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("polygonize")
         var = self._ds._facade_variable("polygonize", variable_name)
         return _vector_ops.polygonize(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             decimals=decimals,
             crs=self._ds.crs,

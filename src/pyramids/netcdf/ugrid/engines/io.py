@@ -143,8 +143,10 @@ class _MeshIO(_MeshEngine):
         Raises:
             OptionalPackageDoesNotExist: xarray or zarr is not installed.
         """
+        # The zarr/xarray export is built around the face grid; refuse a 1D mesh cleanly (#1652).
+        mesh = self._ds._require_mesh2d("writing a zarr store (to_zarr)")
         return _interop.to_zarr(
-            self._ds._mesh,
+            mesh,
             self._ds._data_variables,
             store,
             mesh_name=self._ds.mesh_name,
@@ -182,9 +184,13 @@ class _MeshIO(_MeshEngine):
             ValueError: An unknown ``method``, or the mesh declares an EPSG while
                 ``reference`` declares no CRS to reproject into.
         """
+        # Rasterising samples the face field onto a grid; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d(
+            "rasterising onto a reference grid (rasterize_like)"
+        )
         var = self._ds._facade_variable("rasterize_like", variable_name)
         return _regrid.rasterize_like(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data),
             reference,
             location=var.location,
@@ -219,8 +225,10 @@ class _MeshIO(_MeshEngine):
         Returns:
             MeshDataset: A new dataset carrying the burned variable.
         """
+        # Burning marks the faces a geometry covers; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("burning geometry onto faces (burn)")
         values = _vector_ops.burn(
-            self._ds._mesh,
+            mesh,
             geometry,
             value,
             fill=fill,

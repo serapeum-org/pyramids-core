@@ -34,7 +34,8 @@ class _MeshTopology(_MeshEngine):
         Raises:
             ValueError: The mesh is not triangular.
         """
-        return _graph.circumcenters(self._ds._mesh)
+        mesh = self._ds._require_mesh2d("circumcenters")
+        return _graph.circumcenters(mesh)
 
     def exterior_edges(self) -> np.ndarray:
         """The indices of the edges on the mesh boundary.
@@ -42,7 +43,9 @@ class _MeshTopology(_MeshEngine):
         Returns:
             numpy.ndarray: Boundary edge indices.
         """
-        return _graph.exterior_edges(self._ds._mesh)
+        # Boundary edges are derived from the face connectivity; a 1D mesh has none (#1652).
+        mesh = self._ds._require_mesh2d("exterior_edges")
+        return _graph.exterior_edges(mesh)
 
     def exterior_faces(self) -> np.ndarray:
         """The indices of the faces touching the mesh boundary.
@@ -50,7 +53,8 @@ class _MeshTopology(_MeshEngine):
         Returns:
             numpy.ndarray: Boundary face indices.
         """
-        return _graph.exterior_faces(self._ds._mesh)
+        mesh = self._ds._require_mesh2d("exterior_faces")
+        return _graph.exterior_faces(mesh)
 
     def bounding_polygon(self) -> Any:
         """The mesh footprint as one dissolved polygon, holes preserved.
@@ -58,7 +62,9 @@ class _MeshTopology(_MeshEngine):
         Returns:
             shapely.geometry.base.BaseGeometry: The (multi)polygon of the mesh outline.
         """
-        return _graph.bounding_polygon(self._ds._mesh)
+        # The footprint dissolves the faces into a polygon; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("bounding_polygon")
+        return _graph.bounding_polygon(mesh)
 
     def connected_components(self) -> np.ndarray:
         """Label the mesh's connected face components.
@@ -66,7 +72,9 @@ class _MeshTopology(_MeshEngine):
         Returns:
             numpy.ndarray: One component label per face.
         """
-        return _graph.connected_components(self._ds._mesh)
+        # Components are labelled over the face-adjacency graph; a 1D mesh has none (#1652).
+        mesh = self._ds._require_mesh2d("connected_components")
+        return _graph.connected_components(mesh)
 
     def binary_dilation(
         self,
@@ -89,9 +97,11 @@ class _MeshTopology(_MeshEngine):
         Returns:
             MeshDataset: A new dataset with the dilated mask.
         """
+        # Morphology grows the mask over the face adjacency; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("binary_dilation")
         var = self._ds._facade_variable("binary_dilation", variable_name)
         grown = _graph.binary_dilation(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data).astype(bool),
             iterations=iterations,
             border_value=border_value,
@@ -121,9 +131,10 @@ class _MeshTopology(_MeshEngine):
         Returns:
             MeshDataset: A new dataset with the eroded mask.
         """
+        mesh = self._ds._require_mesh2d("binary_erosion")
         var = self._ds._facade_variable("binary_erosion", variable_name)
         shrunk = _graph.binary_erosion(
-            self._ds._mesh,
+            mesh,
             np.asarray(var.data).astype(bool),
             iterations=iterations,
             border_value=border_value,
@@ -140,7 +151,10 @@ class _MeshTopology(_MeshEngine):
         Returns:
             scipy.sparse.csr_matrix: The symmetric adjacency.
         """
-        return _graph.sparse_adjacency(self._ds._mesh, kind)
+        # Both the face and node adjacency are read off the face connectivity here; a native
+        # 1D adjacency is a follow-up, so refuse a 1D mesh cleanly for now (#1652).
+        mesh = self._ds._require_mesh2d("sparse_adjacency")
+        return _graph.sparse_adjacency(mesh, kind)
 
     def active_mask(self, variable_name: str) -> np.typing.NDArray | None:
         """The variable's per-element active (wet/dry) mask, or ``None`` when it has none.

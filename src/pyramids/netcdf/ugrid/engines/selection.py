@@ -854,6 +854,8 @@ class _MeshSelection(_MeshEngine):
 
                 ```
         """
+        # Area weights come from face areas; a 1D mesh has no faces (#1652).
+        self._ds._require_mesh2d("area-weighted statistics (weighted)")
         if how not in WEIGHTED_HOWS:
             # Validate up front, mirroring the raster weighted path: the kernel's catch-all
             # else-branch would otherwise return the standard deviation for any unsupported
