@@ -3676,7 +3676,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self.analysis.var(skipna=skipna)
 
     def _transform_time(
-        self, operation: str, fn: Any, active_fn: Any = None
+        self,
+        operation: str,
+        fn: Any,
+        active_fn: Any = None,
+        *,
+        restore_sentinel: bool = False,
     ) -> MeshDataset:
         """Apply a shape-preserving ``fn(float_data, axis)`` to each temporal variable.
 
@@ -3691,6 +3696,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         still describes step ``t``) but wrong for ``shift``, where row ``t`` now holds another
         step's snapshot. When given, ``active_fn(mask)`` is applied to a per-step mask (time on
         axis 0) so it moves with the data; a static mask is step-independent and left unchanged.
+
+        ``restore_sentinel`` writes the variable's declared no-data value back into the
+        cells ``fn`` left as NaN, so the result's data and its ``nodata`` declaration agree
+        -- the contract the datacube rolling keeps (a gap reads as the sentinel, not NaN). A
+        variable that declares no sentinel keeps the NaN, which is itself the gap.
         """
         self._require_temporal(operation)
         new_vars: dict[str, MeshVariable] = {}
@@ -3704,7 +3714,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 raise ValueError(
                     f"Variable {name!r} has no loaded data for {operation}."
                 )
-            transformed = fn(gaps_as_nan(np.asarray(data), var.nodata), axis)
+            transformed = np.asarray(
+                fn(gaps_as_nan(np.asarray(data), var.nodata), axis)
+            )
+            if restore_sentinel and var.nodata is not None:
+                # D10: a gap cell holds the declared sentinel, not a bare NaN, so the
+                # result's data agrees with its `nodata` declaration (datacube parity).
+                transformed = np.where(np.isnan(transformed), var.nodata, transformed)
             if active_fn is not None and var.active_has_time and var.active is not None:
                 moved = var.with_data(
                     np.asarray(transformed),
@@ -4449,7 +4465,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 out[step] = np.where(valid >= needed, reduced, np.nan)
             return np.moveaxis(out, 0, axis)
 
-        return self._transform_time("rolling", _roll)
+        return self._transform_time("rolling", _roll, restore_sentinel=True)
 
     def _time_length(self, operation: str) -> int:
         """The shared time-axis length across all temporal variables.

@@ -284,8 +284,9 @@ class _MeshSelection(_MeshEngine):
 
         Each time step becomes a statistic of the window of steps it owns (ending at it, or
         centred on it), cut where the window runs off the axis. Gaps are skipped; a step whose
-        window holds fewer than ``min_periods`` valid cells is NaN. The time dimension keeps
-        its length.
+        window holds fewer than ``min_periods`` valid cells is no-data -- the variable's
+        declared sentinel, or NaN when it declares none, matching the raster `rolling`. The
+        time dimension keeps its length.
 
         Args:
             window: Steps per window.
@@ -294,8 +295,8 @@ class _MeshSelection(_MeshEngine):
             center: Centre each window on its step rather than ending at it. Defaults to False.
             min_periods: Valid cells a window needs before its step holds a value. ``None``
                 means the full ``window``, matching the raster `rolling`, so a step whose
-                window runs off the axis is NaN rather than a partial statistic. Defaults to
-                ``None``.
+                window runs off the axis is no-data rather than a partial statistic. Defaults
+                to ``None``.
             q: The quantile in ``[0, 1]``, required when ``how="quantile"`` and rejected
                 otherwise. Defaults to ``None``.
             dim: The dimension to roll along. A mesh rolls along ``"time"`` only, so any
