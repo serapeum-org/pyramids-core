@@ -1068,6 +1068,24 @@ class TestMapToArrayCoordinates:
         with pytest.raises(ValueError, match="'x' and 'y'"):
             single_band_dataset.cell.nearest_cell(df)
 
+    def test_get_cell_coords_matches_transform_apply_on_a_rotated_grid(self):
+        """get_cell_coords applies the full affine, so a rotated geotransform matches apply().
+
+        Dropping the rotation terms (geotransform [2]/[4]) would mislocate cells silently; this
+        pins that `get_cell_coords` delegates to `GeoTransform.apply`, which keeps them.
+        """
+        ds = Dataset.from_array(
+            np.ones((2, 2), dtype="float32"),
+            geo_ref=GeoReference(geo=(10.0, 1.0, 0.2, 20.0, 0.3, -1.0), epsg=4326),
+        )
+        coords = ds.cell.get_cell_coords(location="center")
+        rows = np.array([0, 0, 1, 1], dtype=float) + 0.5
+        cols = np.array([0, 1, 0, 1], dtype=float) + 0.5
+        xs, ys = ds.transform.apply(cols, rows)
+        got = {(round(x, 6), round(y, 6)) for x, y in coords}
+        expected = {(round(x, 6), round(y, 6)) for x, y in zip(xs, ys)}
+        assert got == expected
+
     def test_all_point_input_types_agree(self):
         """DataFrame, GeoDataFrame and FeatureCollection inputs resolve to the same cells.
 
