@@ -344,38 +344,37 @@ class _MeshSpatial(_MeshEngine):
         from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
         if isinstance(mesh, Mesh1d):
-            result = Mesh1d(
+            result: Any = Mesh1d(
                 node_x=new_node_x,
                 node_y=new_node_y,
                 edge_node_connectivity=mesh.edge_node_connectivity,
                 directed=mesh.directed,
             )
-            return result
+        else:
+            new_face_x = None
+            new_face_y = None
+            if mesh.has_face_coords:
+                new_face_x, new_face_y = transformer.transform(mesh.face_x, mesh.face_y)
 
-        new_face_x = None
-        new_face_y = None
-        if mesh.has_face_coords:
-            new_face_x, new_face_y = transformer.transform(mesh.face_x, mesh.face_y)
+            new_edge_x = None
+            new_edge_y = None
+            if mesh.has_edge_coords:
+                new_edge_x, new_edge_y = transformer.transform(mesh.edge_x, mesh.edge_y)
 
-        new_edge_x = None
-        new_edge_y = None
-        if mesh.has_edge_coords:
-            new_edge_x, new_edge_y = transformer.transform(mesh.edge_x, mesh.edge_y)
-
-        mesh2d = Mesh2d(
-            node_x=new_node_x,
-            node_y=new_node_y,
-            face_node_connectivity=mesh.face_node_connectivity,
-            edge_node_connectivity=mesh.edge_node_connectivity,
-            face_edge_connectivity=mesh.face_edge_connectivity,
-            face_face_connectivity=mesh.face_face_connectivity,
-            edge_face_connectivity=mesh.edge_face_connectivity,
-            face_x=new_face_x,
-            face_y=new_face_y,
-            edge_x=new_edge_x,
-            edge_y=new_edge_y,
-        )
-        return mesh2d
+            result = Mesh2d(
+                node_x=new_node_x,
+                node_y=new_node_y,
+                face_node_connectivity=mesh.face_node_connectivity,
+                edge_node_connectivity=mesh.edge_node_connectivity,
+                face_edge_connectivity=mesh.face_edge_connectivity,
+                face_face_connectivity=mesh.face_face_connectivity,
+                edge_face_connectivity=mesh.edge_face_connectivity,
+                face_x=new_face_x,
+                face_y=new_face_y,
+                edge_x=new_edge_x,
+                edge_y=new_edge_y,
+            )
+        return result
 
     def resample(
         self,

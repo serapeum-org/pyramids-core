@@ -264,8 +264,10 @@ def test_a_non_mesh2d_as_mesh2d_is_rejected(chain: Mesh1d):
     """Passing a Mesh1d where a Mesh2d is expected raises TypeError naming the swap."""
     with pytest.raises(TypeError, match="mesh2d must be a Mesh2d"):
         Mesh1d2d(
-            mesh1d=chain, mesh2d=chain,
-            contact_1d_node=np.array([0]), contact_2d_face=np.array([0]),
+            mesh1d=chain,
+            mesh2d=chain,
+            contact_1d_node=np.array([0]),
+            contact_2d_face=np.array([0]),
         )
 
 
@@ -273,16 +275,23 @@ def test_explicit_crs_resolves_a_mesh_conflict():
     """An explicit crs wins -- it resolves a disagreement between the two meshes rather than
     raising, and warns that it overrode a declared mesh CRS (review L2)."""
     m1 = Mesh1d.from_arrays(
-        node_x=np.array([0.0, 1.0, 2.0]), node_y=np.array([0.0, 0.0, 0.0]),
-        edge_node_connectivity=np.array([[0, 1], [1, 2]]), epsg=4326,
+        node_x=np.array([0.0, 1.0, 2.0]),
+        node_y=np.array([0.0, 0.0, 0.0]),
+        edge_node_connectivity=np.array([[0, 1], [1, 2]]),
+        epsg=4326,
     )
     m2 = Mesh2d(
-        node_x=np.array([0.0, 1.0, 1.0, 0.0]), node_y=np.array([0.0, 0.0, 1.0, 1.0]),
-        face_node_connectivity=np.array([[0, 1, 2, 3]]), crs=3857,
+        node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+        face_node_connectivity=np.array([[0, 1, 2, 3]]),
+        crs=3857,
     )
     with pytest.warns(UserWarning, match="overrides"):
         coupled = Mesh1d2d(
-            mesh1d=m1, mesh2d=m2,
-            contact_1d_node=np.array([0]), contact_2d_face=np.array([0]), crs=32633,
+            mesh1d=m1,
+            mesh2d=m2,
+            contact_1d_node=np.array([0]),
+            contact_2d_face=np.array([0]),
+            crs=32633,
         )
     assert coupled.crs.to_epsg() == 32633

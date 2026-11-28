@@ -19,9 +19,9 @@ NetCDF group is a driver's job, not this class's.
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
-import warnings
 import geopandas as gpd
 import numpy as np
 from pyproj import CRS as PyProjCRS

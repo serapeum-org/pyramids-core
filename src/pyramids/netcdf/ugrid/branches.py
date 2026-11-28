@@ -19,6 +19,7 @@ reading or writing a ``network1d`` NetCDF group is a driver's job, not this clas
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import geopandas as gpd
@@ -98,7 +99,7 @@ class Network:
 
     def __init__(
         self,
-        branch_ids: np.ndarray,
+        branch_ids: Sequence[str | int] | np.ndarray,
         geom_x: np.ndarray,
         geom_y: np.ndarray,
         vertices_per_branch: np.ndarray,
@@ -372,8 +373,8 @@ class Network:
     @classmethod
     def from_branches(
         cls,
-        branches: list,
-        branch_ids: np.ndarray | None = None,
+        branches: Sequence[LineString | np.ndarray],
+        branch_ids: Sequence[str | int] | np.ndarray | None = None,
         edge_length: np.ndarray | None = None,
         crs: Any = None,
     ) -> Network:

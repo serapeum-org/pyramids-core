@@ -3036,7 +3036,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         # Only face coordinates need a 2D mesh; node and edge coordinates exist on a 1D mesh
         # too, so a 1D node/edge export (e.g. to_dataframe) resolves rather than being refused
         # with a misleading "defined over faces" message (review M2).
-        mesh = self._require_mesh2d("face coordinates") if location == "face" else self._mesh
+        mesh = (
+            self._require_mesh2d("face coordinates")
+            if location == "face"
+            else self._mesh
+        )
         try:
             table = _location_coords(mesh, location)
         except ValueError:

@@ -386,9 +386,11 @@ def test_from_mesh1d_rejects_a_face_location():
     time instead of exploding later in a face op (review L1)."""
     with pytest.raises(ValueError, match="has no faces"):
         MeshDataset.from_mesh1d(
-            node_x=np.array([0.0, 1.0, 2.0]), node_y=np.array([0.0, 0.0, 0.0]),
+            node_x=np.array([0.0, 1.0, 2.0]),
+            node_y=np.array([0.0, 0.0, 0.0]),
             edge_node_connectivity=np.array([[0, 1], [1, 2]]),
-            data={"bad": np.array([1.0])}, data_locations={"bad": "face"},
+            data={"bad": np.array([1.0])},
+            data_locations={"bad": "face"},
         )
 
 
@@ -396,7 +398,9 @@ def test_from_mesh1d_rejects_a_wrong_length_array():
     """A node variable whose length does not match n_node is rejected at build time (review L1)."""
     with pytest.raises(ValueError, match="its last axis must be 3"):
         MeshDataset.from_mesh1d(
-            node_x=np.array([0.0, 1.0, 2.0]), node_y=np.array([0.0, 0.0, 0.0]),
+            node_x=np.array([0.0, 1.0, 2.0]),
+            node_y=np.array([0.0, 0.0, 0.0]),
             edge_node_connectivity=np.array([[0, 1], [1, 2]]),
-            data={"s1": np.array([1.0, 2.0])}, data_locations={"s1": "node"},
+            data={"s1": np.array([1.0, 2.0])},
+            data_locations={"s1": "node"},
         )
