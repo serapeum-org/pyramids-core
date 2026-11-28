@@ -59,6 +59,11 @@ class TestNormalizeBandSelection:
         with pytest.raises(ValueError, match="out of range"):
             normalize_band_selection([-1], 3, caller="Dataset.to_xyz")
 
+    def test_duplicate_indices_are_rejected(self):
+        """A repeated index is a caller mistake -- it would yield duplicate-label columns."""
+        with pytest.raises(ValueError, match="duplicate"):
+            normalize_band_selection([0, 1, 0], 3, caller="Dataset.to_xyz")
+
     def test_caller_name_appears_in_message(self):
         """The `caller` is woven in so the error names the method the user actually called."""
         with pytest.raises(ValueError, match=r"Dataset\.to_geodataframe\(\)"):

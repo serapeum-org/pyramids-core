@@ -223,6 +223,11 @@ class TestToGeodataframeBands:
         with pytest.raises(ValueError, match="out of range"):
             self._three_band().vector.to_geodataframe(geometry="point", bands=[9])
 
+    def test_bands_duplicate_is_refused(self):
+        """A repeated band index is rejected rather than yielding duplicate-label columns."""
+        with pytest.raises(ValueError, match="duplicate"):
+            self._three_band().vector.to_geodataframe(geometry="point", bands=[1, 1])
+
 
 class TestToFeatureCollection:
     """Test converting dataset to featurecollection."""

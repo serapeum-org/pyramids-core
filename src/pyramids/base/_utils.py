@@ -2107,7 +2107,8 @@ def normalize_band_selection(
         TypeError: ``bands`` is a ``bool`` or a ``str``. A ``bool`` subclasses ``int`` and a
             ``str`` is iterable, so both would otherwise silently select band 1/0 or iterate
             characters -- almost always a caller mistake, so they are rejected up front.
-        ValueError: the selection is empty, or any index is outside ``0..band_count - 1``.
+        ValueError: the selection is empty, any index is outside ``0..band_count - 1``, or an
+            index is repeated (duplicates would yield duplicate-label columns).
 
     Examples:
         ```python
@@ -2150,5 +2151,11 @@ def normalize_band_selection(
         raise ValueError(
             f"{caller}() got band index/indices {out_of_range} out of range for "
             f"a {band_count}-band raster (valid 0..{band_count - 1})."
+        )
+    duplicates = sorted({b for b in selected if selected.count(b) > 1})
+    if duplicates:
+        raise ValueError(
+            f"{caller}() got duplicate band index/indices {duplicates}; each band may be "
+            "selected at most once (duplicates would yield duplicate-label columns)."
         )
     return selected

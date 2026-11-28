@@ -290,7 +290,7 @@ class _Vector(_Engine["Dataset"]):
             ValueError: `geometry` is neither `"point"` nor `"polygon"`; `location` is neither
                 `"center"` nor `"corner"`; `values=True` was combined with an explicit
                 `dropna=False`; `bands=` was combined with `values=False`; or a `bands=` index
-                is empty or out of range.
+                is empty, out of range, or duplicated.
             TypeError: `bands=` is a `bool` or a `str` (see
                 :func:`~pyramids.base._utils.normalize_band_selection`).
 
