@@ -285,7 +285,8 @@ class TestTopologyAgnosticOpsWorkOn1d:
         ds = _ds_full()
         out = ds.analysis.where(ds["s1"].data > 2.0, variable_name="s1")
         kept = np.asarray(out["s1"].data)
-        assert np.isnan(kept[0]) and kept[-1] == 4.0, kept
+        assert np.isnan(kept[0]), kept
+        assert kept[-1] == 4.0, kept
 
     def test_variables_add_rename_drop(self):
         """``variables`` add / rename / drop all operate on the data mapping, not faces."""
@@ -295,7 +296,8 @@ class TestTopologyAgnosticOpsWorkOn1d:
         )
         assert "n1" in added.variable_names
         renamed = added.variables.rename_variable("n1", "n2")
-        assert "n2" in renamed.variable_names and "n1" not in renamed.variable_names
+        assert "n2" in renamed.variable_names
+        assert "n1" not in renamed.variable_names
         dropped = renamed.variables.drop_variables("q1")
         assert "q1" not in dropped.variable_names
 
@@ -367,8 +369,9 @@ class TestTopologyAgnosticOpsWorkOn1d:
 def test_isel_element_refuses_a_1d_mesh_cleanly():
     """Element selection is face-based; on a 1D mesh it refuses with the clean TypeError,
     not a raw AttributeError (review M1)."""
+    ds = _ds()
     with pytest.raises(TypeError, match="not available on a 1D mesh"):
-        _ds().selection.isel(element=[0, 1])
+        ds.selection.isel(element=[0, 1])
 
 
 def test_to_dataframe_exports_1d_node_data():

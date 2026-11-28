@@ -270,8 +270,11 @@ class TestNetworkEdgeCases:
         """A `pyproj.CRS` instance is kept as-is, not re-parsed."""
         crs = PyProjCRS.from_epsg(4326)
         net = Network(
-            branch_ids=BRANCH_IDS, geom_x=GEOM_X, geom_y=GEOM_Y,
-            vertices_per_branch=VERTICES_PER_BRANCH, crs=crs,
+            branch_ids=BRANCH_IDS,
+            geom_x=GEOM_X,
+            geom_y=GEOM_Y,
+            vertices_per_branch=VERTICES_PER_BRANCH,
+            crs=crs,
         )
         assert net.crs is crs
 
@@ -286,11 +289,14 @@ class TestNetworkEdgeCases:
 
     def test_from_branches_defaults_branch_ids_to_positions(self):
         """`from_branches` with no ids numbers the branches 0..n-1."""
-        net = Network.from_branches([LineString([(0, 0), (1, 0)]), LineString([(0, 1), (0, 2)])])
+        net = Network.from_branches(
+            [LineString([(0, 0), (1, 0)]), LineString([(0, 1), (0, 2)])]
+        )
         assert net.n_branch == 2
         assert net.branch_ids.tolist() == [0, 1]
 
     def test_from_branches_accepts_an_empty_network(self):
         """An empty branch list yields a valid zero-branch network."""
         net = Network.from_branches([])
-        assert net.n_branch == 0 and net.n_vertex == 0
+        assert net.n_branch == 0
+        assert net.n_vertex == 0
