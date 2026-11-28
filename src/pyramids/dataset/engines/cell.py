@@ -813,27 +813,11 @@ class _Cell(_Engine["Dataset"]):
 
               ```
         """
-        if isinstance(points, FeatureCollection):
-            verts = points.with_coordinates()
-            points = verts.loc[:, ["x", "y"]].values
-        elif isinstance(points, GeoDataFrame):
-            verts = FeatureCollection(points).with_coordinates()
-            points = verts.loc[:, ["x", "y"]].values
-        elif isinstance(points, DataFrame):
-            # `any`, not `all`: a frame carrying only "x" is just as unusable as one
-            # carrying neither, but `all(... not in ...)` only fires when *both* are
-            # missing, so the half-formed case fell through to a KeyError below.
-            if any(elem not in points.columns for elem in ["x", "y"]):
-                raise ValueError(
-                    "If the input is a DataFrame, it should have two columns x, and y"
-                )
-            points = points.loc[:, ["x", "y"]].values
-        else:
-            raise TypeError(
-                "please check points input it should be GeoDataFrame/DataFrame/FeatureCollection - given"
-                f" {type(points)}"
-            )
+        # Shared points->xy extraction: the same FeatureCollection/GeoDataFrame/DataFrame
+        # parsing lives on the analysis engine as `_points_to_xy` (engines reference each
+        # other through `self._ds` already); reuse it rather than keep a second copy.
+        xy = self._ds.analysis._points_to_xy(points)
 
-        indices = locate_values(points, self._ds.x, self._ds.y)
+        indices = locate_values(xy, self._ds.x, self._ds.y)
         indices = indices[:, [1, 0]]
         return np.asarray(indices)

@@ -4,12 +4,15 @@ overviews, coordinate mapping, and longitude wrapping."""
 import numpy as np
 import pandas as pd
 import pytest
+from geopandas import GeoDataFrame
 from osgeo import gdal
+from shapely.geometry import Point
 
 from pyramids.base._errors import AlignmentError
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines import _Analysis, _Spatial, _Vector
+from pyramids.feature import FeatureCollection
 
 pytestmark = pytest.mark.core
 
@@ -1062,8 +1065,27 @@ class TestMapToArrayCoordinates:
     def test_dataframe_missing_xy_raises(self, single_band_dataset):
         """nearest_cell with DataFrame lacking x,y raises ValueError."""
         df = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
-        with pytest.raises(ValueError, match="x, and y"):
+        with pytest.raises(ValueError, match="'x' and 'y'"):
             single_band_dataset.cell.nearest_cell(df)
+
+    def test_all_point_input_types_agree(self):
+        """DataFrame, GeoDataFrame and FeatureCollection inputs resolve to the same cells.
+
+        nearest_cell now shares `_Analysis._points_to_xy` for the extraction, so the three
+        supported point containers must land on identical (row, col) indices.
+        """
+        ds = Dataset.from_array(
+            np.ones((4, 4), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+        )
+        xs, ys = [0.5, 2.5], [-0.5, -2.5]
+        df = pd.DataFrame({"x": xs, "y": ys})
+        gdf = GeoDataFrame(geometry=[Point(x, y) for x, y in zip(xs, ys)], crs=4326)
+        fc = FeatureCollection(gdf)
+        from_df = ds.cell.nearest_cell(df).tolist()
+        from_gdf = ds.cell.nearest_cell(gdf).tolist()
+        from_fc = ds.cell.nearest_cell(fc).tolist()
+        assert from_df == from_gdf == from_fc == [[0, 0], [2, 2]]
 
     def test_map_to_array_nonsquare_roundtrip(self):
         """On a non-square grid the cell centres round-trip back to their indices.
