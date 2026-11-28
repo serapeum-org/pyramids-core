@@ -157,7 +157,6 @@ _FACE_ONLY_OPS = [
     ("io.rasterize_like", lambda d: d.io.rasterize_like(d, "s1")),
     ("io.burn", lambda d: d.io.burn(_POLY, 1.0)),
     ("interop.to_xarray", lambda d: d.interop.to_xarray()),
-    ("interop.to_dataframe", lambda d: d.interop.to_dataframe()),
     ("spatial.crop", lambda d: d.spatial.crop(_POLY)),
     ("spatial.subset_by_bounds", lambda d: d.spatial.subset_by_bounds(-1, -1, 4, 2)),
     ("spatial.regrid", lambda d: d.spatial.regrid(d, variable_name="s1")),
@@ -370,3 +369,13 @@ def test_isel_element_refuses_a_1d_mesh_cleanly():
     not a raw AttributeError (review M1)."""
     with pytest.raises(TypeError, match="not available on a 1D mesh"):
         _ds().selection.isel(element=[0, 1])
+
+
+def test_to_dataframe_exports_1d_node_data():
+    """A 1D node-located variable exports to a tidy frame -- node coords exist, so this is
+    no longer refused with a misleading "defined over faces" message (review M2)."""
+    df = _ds().interop.to_dataframe(["s1"])
+    assert len(df) == 3
+    assert (df["variable"] == "s1").all()
+    assert df["value"].tolist() == [1.0, 2.0, 3.0]
+    assert df["x"].tolist() == [0.0, 1.0, 2.0]

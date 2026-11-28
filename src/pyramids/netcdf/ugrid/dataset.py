@@ -3021,10 +3021,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             coordinates are not available (an edge-located variable on a mesh carrying no edge
             coordinates), which leaves those rows with a NaN coordinate.
         """
+        # Only face coordinates need a 2D mesh; node and edge coordinates exist on a 1D mesh
+        # too, so a 1D node/edge export (e.g. to_dataframe) resolves rather than being refused
+        # with a misleading "defined over faces" message (review M2).
+        mesh = self._require_mesh2d("face coordinates") if location == "face" else self._mesh
         try:
-            table = _location_coords(
-                self._require_mesh2d("location coordinates"), location
-            )
+            table = _location_coords(mesh, location)
         except ValueError:
             table = np.empty((0, 2), dtype="float64")
         return np.asarray(table, dtype="float64")
