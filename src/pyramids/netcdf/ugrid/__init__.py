@@ -41,6 +41,7 @@ from pyramids.netcdf.ugrid._drivers import (
     UnsupportedMeshFormatError,
     mesh_drivers,
 )
+from pyramids.netcdf.ugrid.branches import Network
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.linear_referencing import place_nodes_on_network
@@ -68,6 +69,7 @@ __all__ = [
     "MeshTopologyInfo",
     "MeshVariable",
     "Mesh1d",
+    "Network",
     "NoMeshTopologyError",
     "Regridder",
     "MeshDataset",
