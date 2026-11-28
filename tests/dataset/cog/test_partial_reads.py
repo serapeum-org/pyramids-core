@@ -862,6 +862,28 @@ class TestPoint:
         with pytest.raises(OutOfBoundsError):
             ramp_4326.cog.point(80.0, -10.0, point_crs=4326)
 
+    def test_oob_error_keeps_point_singular_wording(self, ramp_4326):
+        """point's OOB error names the single point, not sample's plural 'N of M points'."""
+        with pytest.raises(
+            OutOfBoundsError, match=r"point \(.*\) in crs 4326 is outside the raster"
+        ):
+            ramp_4326.cog.point(80.0, -10.0, point_crs=4326)
+        with pytest.raises(
+            OutOfBoundsError, match=r"point \(.*\) in crs None is outside the raster"
+        ):
+            ramp_4326.cog.point(80.0, -10.0)
+
+    def test_point_widens_to_float_for_a_no_nodata_int_band(self):
+        """An integer band with no no-data value samples as float64 (the OOB fill is NaN)."""
+        ds = Dataset.from_array(
+            np.arange(16, dtype="int32").reshape(4, 4),
+            no_data_value=None,
+            geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+        )
+        val = ds.cog.point(0.5, 3.5, band=0)
+        assert val.dtype == np.float64
+        assert float(val) == 0.0
+
     def test_reprojects_point_crs(self, tile_3857):
         """point reprojects from point_crs to the dataset CRS.
 
