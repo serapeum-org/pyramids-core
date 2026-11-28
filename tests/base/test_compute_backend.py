@@ -861,3 +861,35 @@ class TestRequireBackendMethod:
         monkeypatch.setattr(cb, "extra_missing", lambda name: True)
         with pytest.raises(OptionalPackageDoesNotExist, match="pyramids-lazy"):
             cb.require_backend_method("delayed", "to_file(compute=False)")
+
+    def test_a_too_old_backend_missing_the_raster_compute_seam_is_diagnosed(self, monkeypatch):
+        """The pyramids-lazy 0.2.0 shape is diagnosed as a too-old backend, not a stray method gap.
+
+        Test scenario:
+            A backend that is structurally conforming and declares the current ``api_version`` (so
+            it passes the handshake) but provides none of the duck-typed raster/compute ops — the
+            exact shape of pyramids-lazy 0.2.0 against core 0.82.0 (#1655) — makes
+            ``require_backend_method`` raise an error that says the installed backend is **too old**
+            and names the missing raster/compute capability, rather than reporting one random
+            missing method with an unactionable bare "upgrade".
+        """
+        backend = _make_backend()  # conforming + current api_version, but no raster/compute ops
+        assert getattr(backend, "read_raster_array_lazy", None) is None, (
+            "fixture precondition: a bare conforming backend has no raster/compute ops"
+        )
+        monkeypatch.setattr(
+            cb, "entry_points", lambda group=None: [_FakeEP("lazy", "m:b", backend)]
+        )
+        with pytest.raises(OptionalPackageDoesNotExist) as exc:
+            cb.require_backend_method("read_raster_array_lazy", "DatasetCollection.data")
+        message = str(exc.value)
+        assert "too old" in message, f"message must flag a too-old backend: {message}"
+        assert "read_raster_array_lazy" in message, (
+            f"message must name the requested op: {message}"
+        )
+        assert "DatasetCollection.data" in message, (
+            f"message must name the operation: {message}"
+        )
+        assert "pip install -U pyramids-lazy" in message, (
+            f"message must give the fix: {message}"
+        )
