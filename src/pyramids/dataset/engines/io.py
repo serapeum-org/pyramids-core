@@ -2255,7 +2255,9 @@ class _IO(_Engine["Dataset"]):
 
         return to_stac_item(self._ds, *args, **kwargs)
 
-    def to_dataframe(self, *, bands=None, dropna: bool = False) -> pd.DataFrame:
+    def to_dataframe(
+        self, *, bands: int | Sequence[int] | None = None, dropna: bool = False
+    ) -> pd.DataFrame:
         """Hand the raster to pandas, one row per cell on a ``(band, y, x)`` MultiIndex.
 
         See :meth:`Dataset.to_dataframe` for the full contract.
