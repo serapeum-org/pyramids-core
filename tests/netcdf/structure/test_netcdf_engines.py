@@ -29,6 +29,7 @@ from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
 from pyramids.netcdf.engines.interop import _Interop
 from pyramids.netcdf.engines.selection import _Selection
 from pyramids.netcdf.engines.variables import _Variables
+from tests._marks import requires_interop
 
 pytestmark = pytest.mark.core
 
@@ -156,8 +157,12 @@ class TestEngineWiring:
             "engine back-ref stale after flush+swap"
         )
 
+    @requires_interop
     def test_facade_delegates_to_engine(self, mdim_container, monkeypatch):
         """The interop export façade forwards to ``self.interop``.
+
+        The façade ``to_xarray()`` requires xarray before it delegates, so this only runs where
+        the interop extra is installed (it fails in the pure-wheel core env otherwise).
 
         Test scenario:
             Patching the engine method makes the façade return the sentinel,

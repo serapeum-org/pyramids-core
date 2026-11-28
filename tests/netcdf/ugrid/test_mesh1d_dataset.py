@@ -17,6 +17,7 @@ import pytest
 import shapely.geometry as sg
 
 from pyramids.netcdf.ugrid import Mesh1d, MeshDataset
+from tests._marks import requires_plot
 
 pytestmark = pytest.mark.core
 
@@ -357,8 +358,13 @@ class TestTopologyAgnosticOpsWorkOn1d:
         )
         assert ds1.analysis.equals(ds2) is False
 
+    @requires_plot
     def test_value_only_analysis_and_glyph_still_work(self):
-        """``get_histogram`` / ``masked_values`` / ``plot_histogram`` are value-only (#1652)."""
+        """``get_histogram`` / ``masked_values`` / ``plot_histogram`` are value-only (#1652).
+
+        Guarded on the [viz] extra because the ``plot_histogram`` assertion reaches cleopatra,
+        which is absent in the pure-wheel core env.
+        """
         ds = _ds_full()
         counts, edges = ds.analysis.get_histogram(variable_name="s1")
         assert np.asarray(counts).sum() > 0
