@@ -1324,6 +1324,10 @@ class _COG(_Engine["Dataset"]):
         sentinel transformed like any other value; compare against
         `no_data_value` on an `unpack=False` read instead.
 
+        This is a convenience for one coordinate and delegates to
+        :meth:`Dataset.sample` per call; to sample many points at once use
+        `sample` directly (one batched read instead of one per point).
+
         Args:
             x: X / longitude / easting in `point_crs`.
             y: Y / latitude / northing in `point_crs`.
@@ -1334,8 +1338,10 @@ class _COG(_Engine["Dataset"]):
 
         Returns:
             numpy.ndarray: A scalar 0-d array for a single band, or a
-            `(bands,)` array when `band` is `None`, `float64` when a band that was read
-            is packed. Pixel values only — no coordinate metadata is attached.
+            `(bands,)` array when `band` is `None`. The band's native dtype is kept,
+            widened to `float64` when the band is CF-packed **or** has no no-data value
+            (sampling shares `Dataset.sample`'s read, whose out-of-bounds fill needs
+            `NaN`). Pixel values only — no coordinate metadata is attached.
 
         Raises:
             CRSError: An explicit `point_crs` was given but the raster has no
@@ -1367,8 +1373,8 @@ class _COG(_Engine["Dataset"]):
                 ```
         """
         # `point` is the scalar, reprojecting case of `Analysis.sample`: delegate to the one
-        # pixel-sampling core (same inverse-geotransform location, same per-band unpack) rather
-        # than keep a second implementation. `point` keeps its own singular error wording (the
+        # pixel-sampling core (equivalent inverse-geotransform location, same per-band unpack)
+        # rather than keep a second implementation. `point` keeps its own singular error wording (the
         # CRS guard here and the out-of-bounds re-raise below) so a scalar call does not surface
         # sample's plural "points" messages; the reproject + read still happen in sample.
         if point_crs is not None:
