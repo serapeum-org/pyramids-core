@@ -44,6 +44,16 @@ class TestApplyAndInvert:
             f"{name}: apply disagreed with the scalar operator"
         )
 
+    def test_scalar_operator_independent_literals(self):
+        """`transform * (col, row)` against hand-computed values (independent of `apply`).
+
+        `__mul__` delegates to `apply`; this pins the rotated affine result directly so the
+        delegation + scalarisation cannot drift together unnoticed. For the rotated affine
+        (0, 1, 0.5, 4, 0.25, -1): x = 0 + 2*1 + 3*0.5, y = 4 + 2*0.25 + 3*(-1).
+        """
+        transform = GeoTransform(*AFFINES["rotated"])
+        assert transform * (2, 3) == (3.5, 1.5)
+
     @pytest.mark.parametrize("name", list(AFFINES), ids=list(AFFINES))
     def test_invert_round_trips_apply(self, name: str):
         """Inverting a mapped pixel returns the pixel, rotation included."""
