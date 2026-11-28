@@ -1746,6 +1746,18 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 data_locations = {}
             for name, arr in data.items():
                 loc = data_locations.get(name, "node")
+                if loc not in ("node", "edge"):
+                    raise ValueError(
+                        f"data variable {name!r} has location {loc!r}; a 1D mesh has only "
+                        f"'node' and 'edge' locations (it has no faces)."
+                    )
+                arr = np.asarray(arr)
+                expected = mesh.n_node if loc == "node" else mesh.n_edge
+                if arr.shape[-1] != expected:
+                    raise ValueError(
+                        f"data variable {name!r} is {loc}-located, so its last axis must be "
+                        f"{expected} (the {loc} count); got shape {arr.shape}."
+                    )
                 topo_data_vars[name] = loc
                 data_variables[name] = MeshVariable(
                     name=name,
