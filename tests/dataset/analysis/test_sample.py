@@ -340,14 +340,16 @@ class TestSampleCfPacking:
                 top_left_corner=(0.0, 400000.0), cell_size=100000.0, epsg=3857
             ),
         )
-        lon, lat = 1.0, 1.0  # 4326 -> ~(111319, 111325) in 3857, inside the extent
+        lon, lat = 1.0, 1.0  # 4326 -> ~(111319, 111325) in 3857 -> cell (row 2, col 1)
         pt = float(ds.cog.point(lon, lat, point_crs=4326, band=0))
         via_sample = float(
             ds.analysis.sample(
                 pd.DataFrame({"x": [lon], "y": [lat]}), bands=0, points_crs=4326
             )[0]
         )
-        assert pt == via_sample
+        # Independent anchor: arr[2, 1] == 2*4 + 1 (not just point == sample, which is now
+        # true by construction) -- pins the 4326->3857 reproject + pixel location.
+        assert pt == via_sample == 9.0
 
     def test_sample_oob_fill_is_physical_on_a_packed_band(self):
         """An out-of-bounds point's no-data fill is unpacked too (physical), like read_array.
