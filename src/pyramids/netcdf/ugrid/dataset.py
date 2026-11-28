@@ -669,16 +669,40 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
         return self.spatial.set_crs(crs=crs, epsg=epsg)
 
+    @staticmethod
+    def _same_topology_connectivity(mine: Any, theirs: Any) -> bool:
+        """True when two meshes share a topology kind and the same defining connectivity.
+
+        A 2D mesh is defined by its face-node connectivity, a 1D mesh (:class:`Mesh1d`) by its
+        edge-node connectivity -- a 1D mesh has no faces, so reaching for ``face_node_connectivity``
+        there raised ``AttributeError`` (issue #1652). Two meshes of different kinds never match,
+        even when their node coordinates happen to coincide.
+        """
+        mine_2d = isinstance(mine, Mesh2d)
+        theirs_2d = isinstance(theirs, Mesh2d)
+        if mine_2d != theirs_2d:
+            return False
+        if mine_2d:
+            return bool(
+                np.array_equal(
+                    np.asarray(mine.face_node_connectivity.data),
+                    np.asarray(theirs.face_node_connectivity.data),
+                )
+            )
+        return bool(
+            np.array_equal(
+                np.asarray(mine.edge_node_connectivity.data),
+                np.asarray(theirs.edge_node_connectivity.data),
+            )
+        )
+
     def _mesh_equals(self, other: MeshDataset) -> bool:
         """Compare mesh topology and coordinate arrays."""
         result = np.array_equal(self._mesh.node_x, other._mesh.node_x)
         if result:
             result = np.array_equal(self._mesh.node_y, other._mesh.node_y)
         if result:
-            result = np.array_equal(
-                self._mesh.face_node_connectivity.data,
-                other._mesh.face_node_connectivity.data,
-            )
+            result = self._same_topology_connectivity(self._mesh, other._mesh)
         return result
 
     @staticmethod
@@ -4856,16 +4880,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         face-node connectivity — combining data across different meshes is meaningless.
         """
         mine, theirs = self._mesh, other._mesh
+        # `n_face` is undefined on a 1D mesh, and the defining connectivity differs by topology
+        # kind (faces for 2D, edges for 1D), so both go through `_same_topology_connectivity`
+        # rather than reaching for `n_face` / `face_node_connectivity` unconditionally (#1652).
         same = (
             mine.n_node == theirs.n_node
-            and mine.n_face == theirs.n_face
             and mine.n_edge == theirs.n_edge
             and np.array_equal(mine.node_x, theirs.node_x)
             and np.array_equal(mine.node_y, theirs.node_y)
-            and np.array_equal(
-                np.asarray(mine.face_node_connectivity.data),
-                np.asarray(theirs.face_node_connectivity.data),
-            )
+            and self._same_topology_connectivity(mine, theirs)
         )
         if not same:
             raise AlignmentError(

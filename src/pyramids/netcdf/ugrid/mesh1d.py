@@ -369,6 +369,22 @@ class Mesh1d:
         """The coordinate reference system object, or None."""
         return self._crs
 
+    @crs.setter
+    def crs(self, value: PyProjCRS | None) -> None:
+        """Assign the CRS in place, mirroring :attr:`Mesh2d.crs`.
+
+        Without a setter, ``mesh.spatial.set_crs`` -- which stamps the resolved CRS back onto
+        the mesh through :func:`~pyramids.netcdf.ugrid.spatial.resolve_crs` -- failed on a 1D
+        mesh with "property 'crs' of 'Mesh1d' object has no setter" (issue #1652). Declaring a
+        CRS is a pure coordinate-system label and has nothing to do with faces, so it must work
+        on a 1D topology exactly as on a 2D one.
+        """
+        if value is not None and not isinstance(value, PyProjCRS):
+            raise TypeError(
+                f"crs must be a pyproj.CRS or None, got {type(value).__name__}"
+            )
+        self._crs = value
+
     @property
     def n_node(self) -> int:
         """Number of nodes in the mesh."""

@@ -17,7 +17,7 @@ Depends on:
 from __future__ import annotations
 
 import warnings
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import shapely
@@ -30,6 +30,9 @@ from pyramids.base.crs import sr_from_epsg
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import _KEEP_ACTIVE, MeshVariable
+
+if TYPE_CHECKING:
+    from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
 
 class MeshSpatialIndex:
@@ -529,7 +532,7 @@ def _subset_mesh_by_face_indices(
 
 
 def resolve_crs(
-    mesh: Mesh2d,
+    mesh: Mesh2d | Mesh1d,
     crs: str | None = None,
     epsg: int | None = None,
 ) -> tuple[str, CRS]:
@@ -537,10 +540,11 @@ def resolve_crs(
 
     Validates the input, converts it to both representations, and assigns
     the CRS to the mesh.  The caller stores the returned ``(wkt, crs_obj)``
-    on the dataset.
+    on the dataset. Declaring a CRS is a pure coordinate-system label, so it works on either a
+    2D (:class:`Mesh2d`) or a 1D (:class:`~pyramids.netcdf.ugrid.mesh1d.Mesh1d`) mesh (#1652).
 
     Args:
-        mesh: The mesh whose :attr:`Mesh2d.crs` is updated in place.
+        mesh: The mesh whose ``crs`` is updated in place.
         crs: WKT string describing the CRS.
         epsg: EPSG code (e.g. ``4326``).
 
