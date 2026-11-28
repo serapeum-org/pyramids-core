@@ -1079,11 +1079,12 @@ class TestMapToArrayCoordinates:
             geo_ref=GeoReference(geo=(10.0, 1.0, 0.2, 20.0, 0.3, -1.0), epsg=4326),
         )
         coords = ds.cell.get_cell_coords(location="center")
-        rows = np.array([0, 0, 1, 1], dtype=float) + 0.5
-        cols = np.array([0, 1, 0, 1], dtype=float) + 0.5
-        xs, ys = ds.transform.apply(cols, rows)
         got = {(round(x, 6), round(y, 6)) for x, y in coords}
-        expected = {(round(x, 6), round(y, 6)) for x, y in zip(xs, ys)}
+        # Hand-computed from the full affine x = 10 + (c+.5)*1 + (r+.5)*0.2,
+        # y = 20 + (c+.5)*0.3 + (r+.5)*(-1) over the four cell centres -- independent of
+        # GeoTransform.apply, so this pins the rotation-term arithmetic itself, not just the
+        # delegation. Dropping the rotation terms (0.2 / 0.3) would give a different set.
+        expected = {(10.6, 19.65), (11.6, 19.95), (10.8, 18.65), (11.8, 18.95)}
         assert got == expected
 
     def test_all_point_input_types_agree(self):
