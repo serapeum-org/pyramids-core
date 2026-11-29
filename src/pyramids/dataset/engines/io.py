@@ -2303,6 +2303,25 @@ class _IO(_Engine["Dataset"]):
                 [(0, 0), (0, 1), (1, 0), (1, 1)]
 
                 ```
+            - Read a window of reordered bands; positions are absolute and columns follow
+              `selected`:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, GeoReference, Window
+                >>> ds = Dataset.from_array(
+                ...     np.array([[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]],
+                ...               [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0], [70.0, 80.0, 90.0]]]),
+                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+                ... )
+                >>> values, rows, cols = ds.io._flatten_cells(
+                ...     [1, 0], unpack=True, window=Window(col_off=1, row_off=1, cols=2, rows=2)
+                ... )
+                >>> values.tolist()
+                [[50.0, 5.0], [60.0, 6.0], [80.0, 8.0], [90.0, 9.0]]
+                >>> list(zip(rows.tolist(), cols.tolist()))
+                [(1, 1), (1, 2), (2, 1), (2, 2)]
+
+                ```
         """
         # Read through the `_IO` engine's own `read_array` (this raster's GDAL handle), NOT
         # the dataset-polymorphic `_read_array`. `to_xyz` is inherited unchanged by `NetCDF`
@@ -3772,7 +3791,6 @@ class _IO(_Engine["Dataset"]):
         # `gdal2xyz` casts every band to; on a hypothetical mixed-dtype handle the two
         # could differ, but pyramids never constructs one.
         values, rows, cols = self._flatten_cells(selected, unpack=False)
-        xs, ys = ds.transform.apply(cols, rows, center=True)
         nodata = [ds.no_data_value[b] for b in selected]
         if None not in nodata:
             # Cast the sentinels to the values' dtype exactly as gdal2xyz does
@@ -3781,7 +3799,11 @@ class _IO(_Engine["Dataset"]):
             # this reconstruction is meant to smooth over.
             sentinels = np.asarray(nodata, dtype=values.dtype)
             keep = ~np.all(values == sentinels, axis=1)
-            values, xs, ys = values[keep], xs[keep], ys[keep]
+            values, rows, cols = values[keep], rows[keep], cols[keep]
+        # Cell-centre lon/lat for the kept cells only — `apply` is element-wise, so this
+        # is identical to masking after, but it never computes or holds coordinates for
+        # dropped nodata cells (matters on a sparse raster).
+        xs, ys = ds.transform.apply(cols, rows, center=True)
         band_names = [ds.band_names[b] for b in selected]
         df = pd.DataFrame(columns=["lon", "lat"] + band_names)
         df["lon"] = xs
