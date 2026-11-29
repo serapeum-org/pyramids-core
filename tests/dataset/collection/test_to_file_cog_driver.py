@@ -51,16 +51,19 @@ class TestToFileCogDriver:
         assert len(paths) == collection.time_length
         assert all(isinstance(p, Path) for p in paths)
 
-    def test_cog_matches_to_cog_stack_values(self, collection, tmp_path):
-        """A COG written via `to_file(driver="cog")` holds the same cells as `to_cog_stack`."""
-        via_to_file = collection.to_file(
-            str(tmp_path / "a"), driver="cog", pattern="{name}_{i:04d}.tif"
-        )
-        with pytest.warns(DeprecationWarning):
-            via_stack = collection.to_cog_stack(str(tmp_path / "b"))
-        for p_file, p_stack in zip(via_to_file, via_stack):
-            a = Dataset.read_file(str(p_file))
-            b = Dataset.read_file(str(p_stack))
+    def test_cog_matches_scalar_cog_write(self, collection, tmp_path):
+        """Each stack COG holds the same cells as an independent per-slice scalar COG write.
+
+        The oracle is the scalar `Dataset.to_file(driver="COG")` on `iloc(i)`, NOT `to_cog_stack`
+        (which now forwards to this very call), so the comparison can actually detect a
+        convergence regression.
+        """
+        via_to_file = collection.to_file(str(tmp_path / "stack"), driver="cog")
+        for i, p in enumerate(via_to_file):
+            ref = tmp_path / f"ref_{i}.tif"
+            collection.iloc(i).to_file(str(ref), driver="COG")
+            a = Dataset.read_file(str(p))
+            b = Dataset.read_file(str(ref))
             np.testing.assert_array_equal(
                 np.asarray(a.io.read_array(squeeze=True)),
                 np.asarray(b.io.read_array(squeeze=True)),
