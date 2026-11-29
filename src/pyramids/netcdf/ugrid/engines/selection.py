@@ -23,6 +23,7 @@ helpers, none of which imports ``ugrid.dataset``.
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -64,7 +65,11 @@ def _cumulative_skipna(data: Any, axis: int, accumulate: Any) -> Any:
     Returns:
         The running total/product, with steps before the first valid cell left as NaN.
     """
-    total = accumulate(data, axis=axis)
+    with warnings.catch_warnings():
+        # Match the datacube `_CumSum.apply`: a float64 overflow in the running product is an
+        # expected `inf`, not a problem to warn about.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        total = accumulate(data, axis=axis)
     seen = np.cumsum(~np.isnan(data), axis=axis) > 0
     return np.where(seen, total, np.nan)
 

@@ -10,6 +10,8 @@ raster/datacube `NetCDF` equivalent cell-for-cell: a surviving gap reads back as
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -86,6 +88,27 @@ class TestTimeopsSentinel:
         m = m.variables.with_variable("d", raw, location="face", nodata=-9999.0)
         col = [row[0] for row in m.selection.cumsum()["d"].data.tolist()]
         assert col == [-9999.0, 2.0, 2.0, 6.0], col
+
+    def test_cumprod_overflow_emits_no_runtimewarning(self):
+        """cumprod over a float64 overflow is silent, matching the datacube's suppressed warning.
+
+        Test scenario:
+            A series that overflows under a running product must still compute (inf) without leaking
+            the numpy overflow RuntimeWarning that the datacube `_CumSum` hides.
+        """
+        raw = np.array([[1e200, 1.0], [1e200, 1.0], [1e200, 1.0]])
+        m = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            data={"d": raw},
+            data_locations={"d": "face"},
+        )
+        m = m.variables.with_variable("d", raw, location="face", nodata=-9999.0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            out = m.selection.cumprod()["d"]
+        assert np.isinf(np.asarray(out.data, dtype="float64")[2, 0]), out.data.tolist()
 
     def test_no_declared_sentinel_keeps_nan(self):
         # With nodata=None there is nothing to stamp; NaN stays the honest gap.
