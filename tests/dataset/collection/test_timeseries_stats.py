@@ -260,3 +260,40 @@ class TestMultiBandOrder:
         assert arr[4][0, 0] == pytest.approx(-1.0), "band 1 tau (band-major slot 4)"
         assert arr[3][0, 0] > 0, "band 0 Sen slope positive (slot 3)"
         assert arr[7][0, 0] < 0, "band 1 Sen slope negative (slot 7)"
+
+
+class TestOutputNoData:
+    """mann_kendall / harmonic declare NaN no-data, matching the gap marker they write (M1)."""
+
+    @staticmethod
+    def _sentinel_collection(length=8):
+        """A -9999-sentinel collection whose pixel (0,0) increases, (0,1) is all-sentinel."""
+        scenes = []
+        for t in range(length):
+            arr = np.array([[float(t), -9999.0]])  # (1, 2): col1 all no-data
+            scenes.append(Dataset.from_array(arr, no_data_value=-9999.0, geo_ref=_GEO))
+        return DatasetCollection(scenes[0], length, datasets=scenes)
+
+    def test_mann_kendall_output_declares_nan_no_data(self):
+        """A numeric-sentinel base yields an output Dataset whose no-data is NaN.
+
+        Test scenario:
+            The all-sentinel pixel comes back NaN, so the Dataset must declare NaN no-data,
+            not the base's -9999 (which never appears in the band).
+        """
+        coll = self._sentinel_collection()
+        ds = coll.mann_kendall(pd.date_range("2000-01-01", periods=8, freq="YS"))
+        assert np.isnan(ds.no_data_value[0]), (
+            f"no-data should be NaN, got {ds.no_data_value}"
+        )
+        assert np.isnan(ds.io.read_array()[0][0, 1]), "the all-sentinel pixel is NaN"
+
+    def test_harmonic_output_declares_nan_no_data(self):
+        """harmonic likewise declares NaN no-data for a numeric-sentinel base."""
+        coll = self._sentinel_collection()
+        ds = coll.harmonic(
+            pd.date_range("2000-01-01", periods=8, freq="YS"), n_harmonics=1
+        )
+        assert np.isnan(ds.no_data_value[0]), (
+            f"no-data should be NaN, got {ds.no_data_value}"
+        )

@@ -1825,17 +1825,18 @@ class DatasetCollection:
                 f"times has {len(time_list)} entries but the collection has "
                 f"{self._time_length} timesteps."
             )
-        cube = self._stacked_cube()
-        ndv = self._cube_nodata()
-        tau, p_value, _s, direction = mann_kendall_axis(
-            cube, axis=0, nodata=ndv, alpha=alpha
-        )
+        # Validate times before the expensive per-pixel pass, matching harmonic's order.
         index = _coerce_time_index(time_list)
         if index.isna().any():
             raise ValueError(
                 "times contains unparseable / NaT entries; every timestep must "
                 "have a valid timestamp."
             )
+        cube = self._stacked_cube()
+        ndv = self._cube_nodata()
+        tau, p_value, _s, direction = mann_kendall_axis(
+            cube, axis=0, nodata=ndv, alpha=alpha
+        )
         day_offsets = np.asarray(
             (index - index[0]) / np.timedelta64(1, "D"), dtype="float64"
         )
@@ -1848,7 +1849,11 @@ class DatasetCollection:
             if bands.ndim == 3
             else np.moveaxis(bands, 0, 1).reshape(-1, *bands.shape[2:])
         )
-        return self._mem_dataset_from_array(arr)
+        # The kernels write gaps as NaN, so declare NaN no-data — not the base's numeric
+        # sentinel, which never appears in a statistic / amplitude / slope band.
+        return Dataset.from_array(
+            arr, no_data_value=np.nan, geo_ref=self._base_geo_ref()
+        )
 
     def harmonic(
         self,
@@ -1922,7 +1927,10 @@ class DatasetCollection:
             if bands.ndim == 3
             else np.moveaxis(bands, 0, 1).reshape(-1, *bands.shape[2:])
         )
-        return self._mem_dataset_from_array(arr)
+        # Gaps are NaN in every amplitude / phase / residual band, so declare NaN no-data.
+        return Dataset.from_array(
+            arr, no_data_value=np.nan, geo_ref=self._base_geo_ref()
+        )
 
     def anomaly(
         self,
@@ -1984,10 +1992,7 @@ class DatasetCollection:
             z=z,
             nodata=self._cube_nodata(),
         )
-        geo_ref = GeoReference(
-            geo=self._base.geotransform,
-            epsg=crs_spec(self._base.epsg, self._base.crs),
-        )
+        geo_ref = self._base_geo_ref()
         scenes = [
             Dataset.from_array(
                 np.asarray(result[step]), no_data_value=np.nan, geo_ref=geo_ref
@@ -1996,6 +2001,17 @@ class DatasetCollection:
         ]
         return DatasetCollection(
             scenes[0], self._time_length, datasets=scenes, time=self.time
+        )
+
+    def _base_geo_ref(self) -> GeoReference:
+        """The base template's geotransform + CRS as a :class:`GeoReference`.
+
+        Shared by the per-pixel analytics (:meth:`mann_kendall`, :meth:`harmonic`,
+        :meth:`anomaly`) when wrapping their float results, which declare ``NaN`` no-data.
+        """
+        return GeoReference(
+            geo=self._base.geotransform,
+            epsg=crs_spec(self._base.epsg, self._base.crs),
         )
 
     def _stacked_cube(self) -> np.typing.NDArray:
