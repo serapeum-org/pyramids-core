@@ -134,30 +134,24 @@ class TestFillRegistry:
             long_name = "Other"
 
         resolved: dict[str, Any] = {}
+        discovered = [
+            FakeEntryPoint("good", "pkg:Good", Good),
+            FakeEntryPoint("good", "pkg:Other", Other),
+        ]
         with pytest.warns(RuntimeWarning, match="registered twice"):
             fill_registry(
-                resolved,
-                [
-                    FakeEntryPoint("good", "pkg:Good", Good),
-                    FakeEntryPoint("good", "pkg:Other", Other),
-                ],
-                kind="Raster",
-                validate=_validate,
-                construct=False,
+                resolved, discovered, kind="Raster", validate=_validate, construct=False
             )
         assert resolved == {"good": Good}  # the first registration wins
 
     def test_a_failing_driver_is_skipped_but_others_still_register(self):
         resolved: dict[str, Any] = {}
+        discovered = [
+            FakeEntryPoint("boom", "pkg:boom", ImportError("no module")),
+            FakeEntryPoint("good", "pkg:Good", Good),
+        ]
         with pytest.warns(RuntimeWarning, match="could not be loaded"):
             fill_registry(
-                resolved,
-                [
-                    FakeEntryPoint("boom", "pkg:boom", ImportError("no module")),
-                    FakeEntryPoint("good", "pkg:Good", Good),
-                ],
-                kind="Raster",
-                validate=_validate,
-                construct=False,
+                resolved, discovered, kind="Raster", validate=_validate, construct=False
             )
         assert resolved == {"good": Good}
