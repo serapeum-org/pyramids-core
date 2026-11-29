@@ -357,21 +357,20 @@ class Mesh2d:
             if 0.9 * candidate <= rng <= candidate + 1e-6:
                 period = candidate
                 break
-        if period is None:
-            return cast("np.typing.NDArray", plain)  # not a global wrapping mesh
 
-        lon = np.ma.array(all_x, mask=mask)
-        span = np.ma.filled(lon.max(axis=1) - lon.min(axis=1), 0.0)
-        wrapping = np.asarray(span) > period / 2.0
-        if not wrapping.any():
-            return cast("np.typing.NDArray", plain)
-
-        scale = two_pi / period
-        ang = all_x * scale
-        cos_sum = np.where(mask, 0.0, np.cos(ang)).sum(axis=1)
-        sin_sum = np.where(mask, 0.0, np.sin(ang)).sum(axis=1)
-        circular = np.arctan2(sin_sum, cos_sum) / scale
-        return cast("np.typing.NDArray", np.where(wrapping, circular, plain))
+        result = plain  # projected / local mesh (or a global one with no seam cell)
+        if period is not None:
+            lon = np.ma.array(all_x, mask=mask)
+            span = np.ma.filled(lon.max(axis=1) - lon.min(axis=1), 0.0)
+            wrapping = np.asarray(span) > period / 2.0
+            if wrapping.any():
+                scale = two_pi / period
+                ang = all_x * scale
+                cos_sum = np.where(mask, 0.0, np.cos(ang)).sum(axis=1)
+                sin_sum = np.where(mask, 0.0, np.sin(ang)).sum(axis=1)
+                circular = np.arctan2(sin_sum, cos_sum) / scale
+                result = np.where(wrapping, circular, plain)
+        return cast("np.typing.NDArray", result)
 
     @property
     def face_areas(self) -> np.typing.NDArray:
