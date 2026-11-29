@@ -255,7 +255,11 @@ def _build(constructor, geo_ref, array_2d):
     elif constructor == "create":
         built = Dataset.create(3, 4, "float32", 1, geo_ref=geo_ref)
     else:
-        built = Dataset.create_empty(3, 4, geo_ref=geo_ref)
+        # create_empty is a deprecated alias (#1691); assert its warning here so these
+        # parametrized cases do not leak an unhandled DeprecationWarning. The warns block
+        # still re-raises a ValueError from a bad geo_ref to the caller's pytest.raises.
+        with pytest.warns(DeprecationWarning):
+            built = Dataset.create_empty(3, 4, geo_ref=geo_ref)
     return built
 
 
