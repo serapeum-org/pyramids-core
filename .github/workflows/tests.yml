@@ -45,7 +45,7 @@ jobs:
           environments: ${{ matrix.environment }}
           activate-environment: ${{ matrix.environment }}
           cache: true
-          version: v0.73.0
+          version: v0.84.2
 
       - name: Run netcdf tests (xdist-isolated — the crash-prone subtree)
         # Only the netcdf subtree runs under pytest-xdist. After the lazy decouple the main envs are
@@ -163,7 +163,7 @@ jobs:
           environments: ${{ matrix.target.env }}
           activate-environment: ${{ matrix.target.env }}
           cache: true
-          version: v0.73.0
+          version: v0.84.2
 
       - name: Run ${{ matrix.target.name }} tests
         # ``--cov-fail-under=0`` overrides the 90% gate from
