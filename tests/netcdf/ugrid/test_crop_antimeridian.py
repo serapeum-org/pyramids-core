@@ -134,3 +134,23 @@ class TestDegreesAndNoSeamBranches:
         cx, _ = m.mesh.face_centroids
         assert float(cx[0]) == pytest.approx((-3.1 - 1.5 + 0.0) / 3.0), cx[0]
         assert float(cx[1]) == pytest.approx((0.0 + 1.5 + 3.1) / 3.0), cx[1]
+
+
+class TestRaggedWrappingFace:
+    def test_padded_triangle_straddling_the_seam(self):
+        """A seam-straddling triangle padded to the quad width wraps correctly (padding masked)."""
+        node_x = np.array([1.0, 1.2, 1.2, 1.0, 3.1, -3.1, -3.1])  # global range ~6.2
+        node_y = np.array([-0.1, -0.1, 0.1, 0.1, -0.1, -0.1, 0.1])
+        fnc = np.array([[0, 1, 2, 3], [4, 5, 6, -1]])  # a quad and a -1-padded triangle
+        m = MeshDataset.from_arrays(
+            node_x=node_x,
+            node_y=node_y,
+            face_node_connectivity=fnc,
+            data={"d": np.array([10.0, 20.0])},
+            data_locations={"d": "face"},
+        )
+        cx, _ = m.mesh.face_centroids
+        assert float(cx[0]) == pytest.approx(1.1, abs=1e-9), cx[0]
+        assert abs(abs(float(cx[1])) - PI) < 0.05, (
+            f"padded seam triangle centroid {cx[1]} should be ~+/-pi"
+        )
