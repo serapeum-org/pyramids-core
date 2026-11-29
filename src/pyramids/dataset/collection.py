@@ -36,6 +36,7 @@ from pyramids.base._plot_backends import (
 )
 from pyramids.base._raster_meta import RasterMeta
 from pyramids.base._reductions import validate_min_count
+from pyramids.base._timeseries import mann_kendall_axis, theil_sen_axis
 from pyramids.base._utils import (
     DEFAULT_RESAMPLING,
     _is_identity_packing,
@@ -1777,6 +1778,85 @@ class DatasetCollection:
             dataset = self._mem_dataset_from_array(np.asarray(reduced[label]))
             result.append((label, dataset))
         return result
+
+    def mann_kendall(self, times: Sequence, *, alpha: float = 0.05) -> Dataset:
+        """Per-pixel Mann-Kendall trend test over the whole stack, grid-attached.
+
+        The standard non-parametric trend test paired with Sen's slope for climate /
+        hydrology / remote-sensing trend mapping. Runs
+        :func:`~pyramids.base._timeseries.mann_kendall_axis` over the time axis of :attr:`data`
+        and surfaces the existing ``reduce_time(op="sens_slope")`` magnitude in one grid-attached
+        :class:`~pyramids.dataset.Dataset`.
+
+        Gaps (``NaN`` and the collection's declared sentinel) are excluded per pixel; a pixel
+        with fewer than 4 valid steps comes back ``NaN`` on every band. The whole stack is read
+        into memory and reduced with numpy — no ``[lazy]`` extra is needed.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`, anything
+                :func:`pandas.to_datetime` accepts. Only Sen's slope uses their spacing; the
+                Mann-Kendall statistic depends on the value order alone.
+            alpha: Two-sided significance level deciding the ``direction`` band.
+
+        Returns:
+            Dataset: A grid-attached dataset whose bands are, in order, ``tau``, ``p_value``,
+            ``direction`` (``-1`` / ``0`` / ``+1`` for a significant decrease / no significant
+            trend / significant increase at ``alpha``), ``sens_slope`` (value-units per day).
+            A multi-band stack yields these four per input band, band-major.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, or ``times`` has an
+                unparseable / ``NaT`` entry.
+
+        Examples:
+            - A strictly increasing stack is a significant upward trend:
+                ```python
+                >>> coll.mann_kendall(times)  # doctest: +SKIP
+                ```
+        """
+        time_list = list(times)
+        if len(time_list) != self._time_length:
+            raise ValueError(
+                f"times has {len(time_list)} entries but the collection has "
+                f"{self._time_length} timesteps."
+            )
+        cube = self._stacked_cube()
+        ndv = self._cube_nodata()
+        tau, p_value, _s, direction = mann_kendall_axis(
+            cube, axis=0, nodata=ndv, alpha=alpha
+        )
+        index = _coerce_time_index(time_list)
+        day_offsets = np.asarray(
+            (index - index[0]) / np.timedelta64(1, "D"), dtype="float64"
+        )
+        sens = theil_sen_axis(cube, day_offsets, axis=0, nodata=ndv)
+        bands = np.stack([tau, p_value, direction, sens], axis=0)
+        arr = bands if bands.ndim == 3 else bands.reshape(-1, *bands.shape[2:])
+        return self._mem_dataset_from_array(arr)
+
+    def _stacked_cube(self) -> np.typing.NDArray:
+        """The whole stack read eagerly into one ``(time, [band,] rows, cols)`` numpy cube.
+
+        Reads each timestep's array through its :class:`~pyramids.dataset.Dataset` (plain GDAL
+        I/O, no dask), so the per-pixel temporal analytics (:meth:`mann_kendall`,
+        :meth:`harmonic`, :meth:`anomaly`) run without the ``[lazy]`` backend that
+        :attr:`data` requires. The band axis is present only for a multi-band stack.
+        """
+        return np.stack(
+            [np.asarray(ds.io.read_array()) for ds in self.datasets], axis=0
+        )
+
+    def _cube_nodata(self) -> Any:
+        """The collection's declared no-data value for :meth:`_stacked_cube`, ``None`` if NaN.
+
+        The analytics already treat ``NaN`` as a gap through ``numpy``'s finiteness checks, so a
+        ``NaN`` sentinel needs no separate masking and is reported as ``None``; a numeric
+        sentinel (e.g. ``-9999``) is returned so the kernels exclude it.
+        """
+        ndv = self._base.no_data_value[0]
+        if ndv is None or (isinstance(ndv, float) and np.isnan(ndv)):
+            return None
+        return ndv
 
     def _reduce(self, op_name: str, *, skipna: bool) -> np.typing.NDArray:
         """Shared reduction dispatcher over the time axis."""

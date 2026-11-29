@@ -19,7 +19,7 @@ import numpy as np
 from scipy.integrate import cumulative_trapezoid
 from scipy.interpolate import interp1d
 from scipy.optimize import curve_fit
-from scipy.stats import rankdata
+from scipy.stats import norm, rankdata
 
 from pyramids.base._array_ops import nodata_mask
 
@@ -29,9 +29,11 @@ __all__ = [
     "differentiate_axis",
     "integrate_axis",
     "interp_axis",
+    "mann_kendall_axis",
     "numeric_coordinate",
     "polyfit_axis",
     "rank_axis",
+    "theil_sen_axis",
 ]
 
 
@@ -164,6 +166,131 @@ def polyfit_axis(
                 continue
             out[:, column] = np.polyfit(x[rows], flat[rows, column], deg)
     return np.moveaxis(out.reshape((deg + 1, *array.shape[1:])), 0, axis)
+
+
+def _mann_kendall_stats(
+    x: np.ndarray, alpha: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Mann-Kendall ``(tau, p, S, direction)`` for every column of a finite ``(k, m)`` block.
+
+    ``S = Σ_{i<j} sign(x_j − x_i)``; the variance is tie-corrected
+    (``[k(k−1)(2k+5) − Σ u(u−1)(2u+5)] / 18`` over tie groups of size ``u``); ``Z`` carries the
+    continuity correction (``(S∓1)/√var``, ``0`` when ``S == 0``); ``p`` is the two-sided normal
+    tail; ``tau = S / (k(k−1)/2)``; ``direction`` is ``sign(S)`` where ``p < alpha`` else ``0``.
+    ``k`` is identical for every column, so the whole block is vectorised.
+    """
+    k, m = x.shape
+    s = np.zeros(m)
+    for i in range(k - 1):
+        s += np.sum(np.sign(x[i + 1 :] - x[i]), axis=0)
+    # Tie correction: per sorted element, the size of its equal-value run, so that summing
+    # (u−1)(2u+5) over elements yields Σ_groups u(u−1)(2u+5) (each group of size u contributes
+    # u copies of (u−1)(2u+5)). k is small (the time length), so the two sweeps are cheap.
+    xs = np.sort(x, axis=0)
+    run = np.ones((k, m))
+    for r in range(1, k):
+        run[r] = np.where(xs[r] == xs[r - 1], run[r - 1] + 1.0, 1.0)
+    for r in range(k - 2, -1, -1):
+        run[r] = np.where(xs[r] == xs[r + 1], run[r + 1], run[r])
+    tie_term = np.sum((run - 1.0) * (2.0 * run + 5.0), axis=0)
+    var = (k * (k - 1) * (2 * k + 5) - tie_term) / 18.0
+    with np.errstate(invalid="ignore", divide="ignore"):
+        z_num = np.where(s > 0, s - 1.0, np.where(s < 0, s + 1.0, 0.0))
+        z = np.where(var > 0, z_num / np.sqrt(np.where(var > 0, var, 1.0)), 0.0)
+        p = 2.0 * norm.sf(np.abs(z))
+        tau = s / (0.5 * k * (k - 1))
+    direction = np.where((p < alpha) & (s != 0), np.sign(s), 0.0)
+    return tau, p, s, direction
+
+
+def mann_kendall_axis(
+    values: np.ndarray,
+    coord: Any = None,
+    *,
+    axis: int = 0,
+    nodata: Any = None,
+    alpha: float = 0.05,
+) -> np.typing.NDArray:
+    """Per-element Mann-Kendall trend test along ``axis``.
+
+    The standard non-parametric test paired with Sen's slope in climate / hydrology / remote
+    sensing. Returns a stack of ``(tau, p_value, S, direction)`` on a new leading axis (the one
+    ``axis`` named), where ``direction`` is ``-1`` / ``0`` / ``+1`` for a decreasing / not-
+    significant-at-``alpha`` / increasing trend. The statistic depends only on the **order** of
+    the values, not on the spacing of the axis, so ``coord`` is accepted for signature parity
+    with the other kernels but is unused (Sen's slope, which does use the spacing, is a separate
+    kernel). Fully-finite elements are tested in one vectorised pass; elements carrying gaps are
+    tested on their remaining finite steps.
+
+    Args:
+        values: The data array.
+        coord: Unused; accepted for parity with the other along-axis kernels.
+        axis: The axis to test along.
+        nodata: Sentinel to exclude alongside ``NaN``, or ``None``. Without it a declared
+            ``-9999`` is tested as though it were a measurement, which also shifts every rank.
+        alpha: Two-sided significance level deciding ``direction``.
+
+    Returns:
+        np.ndarray: ``axis`` replaced by a length-4 axis holding ``(tau, p_value, S,
+        direction)``. An element with fewer than 4 finite steps yields ``NaN`` on every band,
+        since the normal approximation is not meaningful there.
+    """
+    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    flat = array.reshape(array.shape[0], -1).copy()
+    flat[nodata_mask(flat, nodata)] = np.nan
+    n, m = flat.shape
+    bands = np.full((4, m), np.nan, dtype="float64")
+    usable = np.isfinite(flat)
+    whole = usable.all(axis=0)
+    if n >= 4 and whole.any():
+        stats = _mann_kendall_stats(flat[:, whole], alpha)
+        for row, value in enumerate(stats):
+            bands[row, whole] = value
+    for column in np.flatnonzero(~whole):
+        series = flat[usable[:, column], column]
+        if series.size < 4:
+            # The normal approximation needs enough points; too few stays NaN rather than
+            # returning a spuriously confident verdict.
+            continue
+        stats = _mann_kendall_stats(series.reshape(-1, 1), alpha)
+        for row, value in enumerate(stats):
+            bands[row, column] = value[0]
+    return np.moveaxis(bands.reshape((4, *array.shape[1:])), 0, axis)
+
+
+def theil_sen_axis(
+    values: np.ndarray, coord: Any, *, axis: int = 0, nodata: Any = None
+) -> np.typing.NDArray:
+    """Per-element Theil-Sen slope along ``axis`` — the median of pairwise slopes.
+
+    The robust slope estimator paired with the Mann-Kendall test: for each element the median
+    of ``(y_j − y_i) / (x_j − x_i)`` over every pair ``i < j`` of finite steps. A pair touching
+    a gap, or with equal coordinates, is dropped; an element with fewer than two finite steps
+    yields ``NaN``. The slope is in value-units per unit of ``coord`` (per day when ``coord`` is
+    day offsets), matching ``reduce_time(op="sens_slope")``.
+
+    Args:
+        values: The data array.
+        coord: The coordinate along ``axis``, length ``values.shape[axis]``.
+        axis: The axis to fit along.
+        nodata: Sentinel to exclude alongside ``NaN``, or ``None``.
+
+    Returns:
+        np.ndarray: ``values`` with ``axis`` removed, holding the slope (``NaN`` where fewer
+        than two finite steps remain).
+    """
+    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    x = numeric_coordinate(coord)
+    flat = array.reshape(array.shape[0], -1).copy()
+    flat[nodata_mask(flat, nodata)] = np.nan
+    lower, upper = np.triu_indices(array.shape[0], k=1)
+    dx = (x[upper] - x[lower])[:, None]
+    dy = flat[upper] - flat[lower]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        pair_slopes = np.where(dx != 0, dy / dx, np.nan)
+        slope = np.nanmedian(pair_slopes, axis=0)
+    return np.asarray(slope.reshape(array.shape[1:]), dtype="float64")
 
 
 def _fit_parameter_count(func: Any, p0: Any) -> int:

@@ -523,3 +523,102 @@ class TestUnreadableSignature:
         from pyramids.base._timeseries import _fit_parameter_count
 
         assert _fit_parameter_count(range, [1.0, 2.0]) == 2
+
+
+class TestMannKendallAxis:
+    """`mann_kendall_axis` — per-element non-parametric trend test along an axis."""
+
+    def test_strictly_increasing_series(self):
+        """A strictly increasing series is a significant upward trend, tau == 1.
+
+        Test scenario:
+            [1,2,3,4,5] over axis 0 → tau == 1.0, direction == 1, S == 10, p < 0.05.
+        """
+        from scipy.stats import norm
+
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        out = mann_kendall_axis(np.array([1.0, 2.0, 3.0, 4.0, 5.0]), None, axis=0)
+        tau, p, s, direction = out
+        assert s == 10.0, f"S of 5 increasing points is 10, got {s}"
+        assert tau == 1.0, f"tau of a strictly increasing series is 1.0, got {tau}"
+        assert direction == 1.0, (
+            f"a significant up-trend has direction +1, got {direction}"
+        )
+        var = 5 * 4 * 15 / 18
+        p_expected = 2.0 * norm.sf((10 - 1) / np.sqrt(var))
+        assert p == pytest.approx(p_expected, abs=1e-9), f"two-sided p mismatch: {p}"
+        assert p < 0.05, f"the trend should be significant at 0.05, p={p}"
+
+    def test_flat_series_is_no_trend(self):
+        """A flat / all-tied series has tau 0, p 1, direction 0.
+
+        Test scenario:
+            [5,5,5,5] → S == 0, tau == 0.0, p == 1.0, direction == 0 (tie var → 0).
+        """
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        tau, p, s, direction = mann_kendall_axis(np.full(4, 5.0), None, axis=0)
+        assert s == 0.0, f"a tied series has S == 0, got {s}"
+        assert tau == 0.0, f"tau of a flat series is 0, got {tau}"
+        assert p == 1.0, f"a flat series is not a trend, p == 1.0, got {p}"
+        assert direction == 0.0, f"no significant trend → direction 0, got {direction}"
+
+    def test_textbook_fixture_within_1e9(self):
+        """Matches an independently computed S / Z / p within 1e-9.
+
+        Test scenario:
+            A mixed series with one tie; S, tie-corrected var, continuity-corrected
+            Z and two-sided p reproduce the textbook formula to 1e-9.
+        """
+        from scipy.stats import norm
+
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        series = np.array([1.0, 3.0, 2.0, 4.0, 4.0, 6.0])
+        tau, p, s, direction = mann_kendall_axis(series, None, axis=0)
+        # S by hand, Σ_{i<j} sign(x_j - x_i): 5 + 2 + 3 + 1 + 1 = 12 (one 0 at the 4,4 tie).
+        assert s == 12.0, f"hand S is 12, got {s}"
+        n = 6
+        tie_term = 2 * 1 * (2 * 2 + 5)  # one tie group of size 2 (the two 4.0s)
+        var = (n * (n - 1) * (2 * n + 5) - tie_term) / 18.0
+        z = (s - 1) / np.sqrt(var)
+        assert p == pytest.approx(2.0 * norm.sf(abs(z)), abs=1e-9), f"p mismatch: {p}"
+
+    def test_fewer_than_four_steps_is_nan(self):
+        """A series with < 4 finite steps yields all-NaN bands.
+
+        Test scenario:
+            3 finite steps → tau/p/S/direction all NaN.
+        """
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        out = mann_kendall_axis(np.array([1.0, 2.0, 3.0]), None, axis=0)
+        assert np.all(np.isnan(out)), f"< 4 steps must be all-NaN, got {out}"
+
+    def test_sentinel_excluded_and_gappy_fallback(self):
+        """A declared sentinel is excluded; a gappy column still resolves if >= 4 remain.
+
+        Test scenario:
+            A (6, 2) block: column 0 is clean increasing; column 1 has a -9999 sentinel
+            and a NaN but keeps 4 increasing finite steps. Sentinel is not ranked as data.
+        """
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        block = np.array(
+            [
+                [1.0, 1.0],
+                [2.0, -9999.0],
+                [3.0, 2.0],
+                [4.0, np.nan],
+                [5.0, 3.0],
+                [6.0, 4.0],
+            ]
+        )
+        out = mann_kendall_axis(block, None, axis=0, nodata=-9999.0)
+        assert out.shape == (4, 2), f"stack shape (4, cols), got {out.shape}"
+        assert out[0, 0] == 1.0, "clean 6-point increasing column has tau 1"
+        assert out[3, 0] == 1.0, "clean column is significant → direction +1"
+        assert out[0, 1] == 1.0, "gappy but increasing column (4 valid) also tau 1"
+        assert out[2, 1] == 6.0, "the 4 remaining increasing steps give S == 6"
+        assert out[3, 1] == 0.0, "4 points are not significant at 0.05 → direction 0"

@@ -1,0 +1,94 @@
+"""Per-pixel temporal analytics on a DatasetCollection: mann_kendall / harmonic / anomaly.
+
+Builds small in-memory collections (``datasets=`` stacks) so each pixel's time series is known
+by construction, then checks the grid-attached results against the by-construction answer. The
+reductions run through :attr:`DatasetCollection.data` (dask), so the module needs the ``[lazy]``
+extra and is marked accordingly.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from pyramids.base.georeference import GeoReference
+from pyramids.dataset import Dataset, DatasetCollection
+
+_GEO = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
+
+
+def _collection(series_by_pixel: dict[tuple[int, int], list[float]], shape=(2, 2)):
+    """An in-memory collection whose pixel (r, c) carries the given time series.
+
+    Args:
+        series_by_pixel: Map (row, col) -> per-timestep values; missing pixels are 0.
+        shape: Spatial (rows, cols).
+
+    Returns:
+        DatasetCollection: a datasets=-backed collection of ``len(series)`` steps.
+    """
+    length = len(next(iter(series_by_pixel.values())))
+    frames = [np.zeros(shape, dtype="float64") for _ in range(length)]
+    for (r, c), series in series_by_pixel.items():
+        for t, value in enumerate(series):
+            frames[t][r, c] = value
+    scenes = [
+        Dataset.from_array(frames[t], no_data_value=np.nan, geo_ref=_GEO)
+        for t in range(length)
+    ]
+    return DatasetCollection(scenes[0], length, datasets=scenes)
+
+
+class TestMannKendall:
+    """`DatasetCollection.mann_kendall` — whole-record trend test, grid-attached."""
+
+    def test_increasing_pixel_is_significant_up_trend(self):
+        """A strictly increasing pixel has tau 1, direction +1 and a positive Sen slope.
+
+        Test scenario:
+            Pixel (0,0) increases 0..7 over 8 yearly steps; bands are
+            [tau, p_value, direction, sens_slope].
+        """
+        coll = _collection({(0, 0): [float(i) for i in range(8)]})
+        times = pd.date_range("2000-01-01", periods=8, freq="YS")
+        ds = coll.mann_kendall(times)
+        arr = ds.io.read_array()
+        assert arr.shape[0] == 4, f"four bands expected, got {arr.shape}"
+        tau, p_value, direction, sens = arr[0], arr[1], arr[2], arr[3]
+        assert tau[0, 0] == pytest.approx(1.0), (
+            f"tau of an increasing pixel is 1, got {tau[0, 0]}"
+        )
+        assert direction[0, 0] == 1.0, (
+            f"direction +1 for a significant up-trend, got {direction[0, 0]}"
+        )
+        assert p_value[0, 0] < 0.05, (
+            f"an 8-step monotone rise is significant, p={p_value[0, 0]}"
+        )
+        assert sens[0, 0] > 0.0, f"Sen slope is positive, got {sens[0, 0]}"
+
+    def test_flat_pixel_is_no_trend(self):
+        """A flat pixel has tau 0, p 1, direction 0, Sen slope 0.
+
+        Test scenario:
+            Pixel (1,1) holds 5.0 at every step.
+        """
+        coll = _collection({(1, 1): [5.0] * 6})
+        times = pd.date_range("2000-01-01", periods=6, freq="YS")
+        arr = coll.mann_kendall(times).io.read_array()
+        assert arr[0][1, 1] == 0.0, f"tau 0 for a flat pixel, got {arr[0][1, 1]}"
+        assert arr[1][1, 1] == 1.0, f"p 1 for a flat pixel, got {arr[1][1, 1]}"
+        assert arr[2][1, 1] == 0.0, f"direction 0 for a flat pixel, got {arr[2][1, 1]}"
+        assert arr[3][1, 1] == pytest.approx(0.0), (
+            f"Sen slope 0 for a flat pixel, got {arr[3][1, 1]}"
+        )
+
+    def test_times_length_mismatch_raises(self):
+        """A times length that does not match the stack raises ValueError.
+
+        Test scenario:
+            A 6-step collection given 3 timestamps.
+        """
+        coll = _collection({(0, 0): [1.0] * 6})
+        with pytest.raises(ValueError, match="times has 3 entries"):
+            coll.mann_kendall(pd.date_range("2000", periods=3, freq="YS"))
