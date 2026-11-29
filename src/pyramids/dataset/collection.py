@@ -1968,8 +1968,11 @@ class DatasetCollection:
             (anomalies are signed floats whose gaps are ``NaN``).
 
         Raises:
-            ValueError: ``len(times)`` does not match :attr:`time_length`, or ``climatology`` is
-                neither ``"month"`` nor ``"doy"``.
+            ValueError: ``len(times)`` does not match :attr:`time_length`; ``climatology`` is
+                neither ``"month"`` nor ``"doy"``; or an entry of ``times`` cannot be parsed as
+                a date (the calendar grouping parses ``times`` directly, so — unlike
+                :meth:`mann_kendall` / :meth:`harmonic` — an unparseable entry surfaces as
+                numpy's own parse ``ValueError`` rather than the "unparseable / NaT" message).
 
         Examples:
             - Monthly standardised anomalies over a scene stack:
