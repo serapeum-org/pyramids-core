@@ -336,6 +336,13 @@ if [[ "${PYRAMIDS_ICU_STUB:-1}" == "1" ]] && [[ "$(uname -s)" =~ ^(Linux|Darwin)
     # the charset-only lib is ~6 MB, the full one ~33 MB. Override with
     # PYRAMIDS_ICU_MAX_MB if an ICU bump ever legitimately moves the trimmed size.
     _icu_max_mb="${PYRAMIDS_ICU_MAX_MB:-12}"
+    # Guard the override: a non-integer (e.g. "16MB") aborts the `$(( ))` under `set -e`,
+    # and a bare word evaluates to 0 — a 0-byte ceiling that false-fails the gate on every
+    # libicudata. Require a positive integer so a bad value errors clearly instead.
+    if [[ ! "${_icu_max_mb}" =~ ^[1-9][0-9]*$ ]]; then
+        echo "ERROR: PYRAMIDS_ICU_MAX_MB must be a positive integer (MB); got '${_icu_max_mb}'." >&2
+        exit 1
+    fi
     _icu_max_bytes=$(( _icu_max_mb * 1024 * 1024 ))
     shopt -s nullglob
     _icudata=( "${BUILD_PREFIX}"/lib/libicudata.* "${BUILD_PREFIX}"/lib64/libicudata.* )
