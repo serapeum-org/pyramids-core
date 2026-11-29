@@ -462,6 +462,11 @@ class _MeshSelection(_MeshEngine):
             MeshDataset: A new dataset in which each temporal variable holds the running
             sum of its steps along the time axis; static variables are unchanged.
 
+        Note:
+            Gaps are skipped, matching the datacube `NetCDF.cumsum`: a gap adds nothing and holds
+            the total so far, while a step before the first valid cell is itself a gap -- stored as
+            the variable's declared no-data sentinel, or NaN when it declares none.
+
         Raises:
             ValueError: No variable has a time dimension, or a temporal variable has no
                 loaded data.
@@ -495,6 +500,11 @@ class _MeshSelection(_MeshEngine):
         Returns:
             MeshDataset: A new dataset in which each temporal variable holds the running
             product of its steps along the time axis; static variables are unchanged.
+
+        Note:
+            Gaps are skipped like `cumsum`, matching the datacube `NetCDF.cumprod`: a gap multiplies
+            by nothing and holds the product so far, and a step before the first valid cell is a gap
+            stored as the declared no-data sentinel (or NaN when none is declared).
 
         Raises:
             ValueError: No variable has a time dimension, or a temporal variable has no
@@ -632,6 +642,10 @@ class _MeshSelection(_MeshEngine):
             MeshDataset: A new dataset with each temporal variable's gaps carried forward
             from the previous valid step; static variables are unchanged.
 
+        Note:
+            A gap with no earlier valid step to carry (a leading gap) holds the variable's declared
+            no-data sentinel, or NaN when it declares none -- matching the datacube `NetCDF.ffill`.
+
         Raises:
             ValueError: ``dim`` names anything but ``"time"``, no variable has a time
                 dimension, or a temporal variable has no loaded data.
@@ -654,6 +668,10 @@ class _MeshSelection(_MeshEngine):
         Returns:
             MeshDataset: A new dataset with each temporal variable's gaps carried backward
             from the next valid step; static variables are unchanged.
+
+        Note:
+            A gap with no later valid step to carry (a trailing gap) holds the variable's declared
+            no-data sentinel, or NaN when it declares none -- matching the datacube `NetCDF.bfill`.
 
         Raises:
             ValueError: ``dim`` names anything but ``"time"``, no variable has a time
