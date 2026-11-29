@@ -7,7 +7,7 @@ areas, triangulation) for UGRID 2D meshes.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from osgeo import gdal
@@ -298,14 +298,78 @@ class Mesh2d:
                 padded_idx = np.where(masked.mask, 0, masked.data)
                 all_x = self._node_x[padded_idx]
                 all_y = self._node_y[padded_idx]
-                all_x[masked.mask] = 0.0
-                all_y[masked.mask] = 0.0
+                safe_y = np.where(masked.mask, 0.0, all_y)
 
-                cx = all_x.sum(axis=1) / valid_counts
-                cy = all_y.sum(axis=1) / valid_counts
+                # Latitude never wraps, so y is always the plain per-face mean. Longitude (x)
+                # on a global geographic mesh wraps the antimeridian: a face whose nodes
+                # straddle the +/-pi (or +/-180) seam must not have its centroid placed at 0 by
+                # a naive mean -- that mis-sorts a dateline cell as a prime-meridian cell and
+                # breaks crop / regrid / fill / interp / sample (#1591). See `_longitude_centroids`.
+                cy = safe_y.sum(axis=1) / valid_counts
+                cx = self._longitude_centroids(all_x, masked.mask, valid_counts)
                 self._cached_face_centroids = (cx, cy)
 
         return self._cached_face_centroids
+
+    def _longitude_centroids(
+        self,
+        all_x: np.typing.NDArray,
+        mask: Any,
+        valid_counts: np.typing.NDArray,
+    ) -> np.typing.NDArray:
+        """Per-face longitude centroid, antimeridian-aware for a global geographic mesh.
+
+        A normal face gets the plain per-face mean of its node longitudes. A face whose node
+        longitudes span more than half the coordinate period -- i.e. one straddling the
+        +/-pi (radians) or +/-180 (degrees) seam -- gets the circular mean instead, so its
+        centroid lands at the seam rather than at longitude 0.
+
+        The period is inferred from the coordinate range with no CRS/units metadata (the
+        reported mesh carries none): only a *global* mesh wraps, so the total node-longitude
+        range must span nearly a whole period -- ``~2*pi`` (radians) or ``~360`` (degrees). A
+        local or projected mesh (range well under a period, or far wider) keeps the plain mean.
+        The per-face span test is the second guard -- a normal cell never spans half the period,
+        so only the seam-straddling cells of a global mesh are wrapped (#1591).
+
+        Args:
+            all_x: ``(n_face, max_nodes)`` node longitudes gathered per face (padded entries
+                hold a real node's value; ``mask`` marks them).
+            mask: Boolean ``(n_face, max_nodes)`` padding mask (True where a slot is padding).
+            valid_counts: ``(n_face,)`` count of real nodes per face.
+
+        Returns:
+            ``(n_face,)`` longitude centroids.
+        """
+        safe_x = np.where(mask, 0.0, all_x)
+        plain = safe_x.sum(axis=1) / valid_counts
+
+        node_x = self._node_x
+        rng = float(node_x.max() - node_x.min()) if node_x.size else 0.0
+        two_pi = 2.0 * np.pi
+        # Only a *global* longitude mesh wraps: its node range spans nearly a whole period
+        # (~2*pi radians or ~360 degrees). A local or projected mesh whose range merely falls
+        # under 2*pi (e.g. a 0..4 unit mesh) is NOT wrapped -- that is the false positive the
+        # per-face span test alone would hit. The 0.9 floor demands a near-full span.
+        period = None
+        for candidate in (two_pi, 360.0):
+            if 0.9 * candidate <= rng <= candidate + 1e-6:
+                period = candidate
+                break
+        if period is None:
+            return cast("np.typing.NDArray", plain)  # not a global wrapping mesh
+
+        lon = np.ma.array(all_x, mask=mask)
+        span = np.ma.filled(lon.max(axis=1) - lon.min(axis=1), 0.0)
+        wrapping = np.asarray(span) > period / 2.0
+        if not wrapping.any():
+            return cast("np.typing.NDArray", plain)
+
+        scale = two_pi / period
+        ang = all_x * scale
+        cos_sum = np.where(mask, 0.0, np.cos(ang)).sum(axis=1)
+        sin_sum = np.where(mask, 0.0, np.sin(ang)).sum(axis=1)
+        circular = np.arctan2(sin_sum, cos_sum) / scale
+        return cast("np.typing.NDArray", np.where(wrapping, circular, plain))
 
     @property
     def face_areas(self) -> np.typing.NDArray:
