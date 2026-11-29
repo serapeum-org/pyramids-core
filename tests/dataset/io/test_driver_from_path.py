@@ -440,18 +440,21 @@ class TestCollectionToFileNormalisesTheDriver:
             assert Path(path).exists(), f"{path} was not written"
 
     def test_a_driver_with_no_extension_is_refused(self, collection, tmp_path):
-        """A key with no catalogued extension raises instead of writing "0.None".
+        """A non-COG key with no catalogued extension raises instead of writing "0.None".
 
         Args:
             collection: The collection under test.
             tmp_path: Temporary directory fixture.
 
         Test scenario:
-            `cog` is a real catalog key with no `extension`, so filename
-            construction produced files literally named `0.None`.
+            In the directory form, names are built from the driver's catalogued extension, so
+            a non-COG driver that has none (e.g. ``"MEM"`` -> key ``"memory"``) cannot name
+            ``0.None`` and is refused. ``"cog"`` is no longer refused here -- it is a
+            first-class driver that writes GeoTIFF COGs named ``.tif`` (issue #1686; covered in
+            ``tests/dataset/collection/test_to_file_cog_driver.py``).
         """
         with pytest.raises(DriverNotExistError, match="no file extension"):
-            collection.to_file(str(tmp_path / "cogdir"), driver="cog")
+            collection.to_file(str(tmp_path / "memdir"), driver="MEM")
 
 
 class TestTheDtypeCheckAsksTheDriverRatherThanItsMetadata:
