@@ -321,12 +321,18 @@ def _cmd_collection_to_cog(args: argparse.Namespace) -> int:
     # Refuse a non-empty output dir up front for parity with the other collection
     # writers (to_cog_stack still owns per-file overwrite semantics below).
     _guard_output_dir(args.output, args.overwrite)
-    # Validate --pattern up front: to_cog_stack formats it with {name}/{i}, so an
-    # unknown placeholder or a missing {i} would otherwise collide/leak mid-loop.
+    # Validate --pattern up front: to_file formats it with {name}/{i}, so an unknown
+    # placeholder or a missing {i} would otherwise collide/leak mid-loop.
     validate_index_pattern(args.pattern, name=args.name)
     coll = _open_collection(args)
-    written = coll.to_cog_stack(
-        args.output, pattern=args.pattern, name=args.name, overwrite=args.overwrite
+    # Use the unified writer directly (to_cog_stack is a deprecated facade for exactly
+    # this call). COG targets must end in .tif/.tiff, which the default pattern does.
+    written = coll.to_file(
+        args.output,
+        driver="cog",
+        pattern=args.pattern,
+        name=args.name,
+        overwrite=args.overwrite,
     )
     info_print(args, f"wrote {len(written)} COG(s) to {args.output}")
     return 0
@@ -725,7 +731,8 @@ def _add_to_cog(csub: argparse._SubParsersAction) -> None:
     c.add_argument(
         "--pattern",
         default="{name}_{i:04d}.tif",
-        help="per-slice filename template with {name} and {i} placeholders",
+        help="per-slice filename template with {name} and {i} placeholders; "
+        "must end in .tif/.tiff (a COG is a GeoTIFF)",
     )
     c.add_argument(
         "--name", default="slice", help="replacement for the {name} placeholder"
