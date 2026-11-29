@@ -3994,10 +3994,12 @@ class DatasetCollection:
                 (default), `"ascii"`, `"cog"`) or as the GDAL short name for the
                 same entry (`"GTiff"`, `"AAIGrid"`, `"COG"`) — the two spellings
                 are accepted interchangeably, as :meth:`Dataset.to_file` already
-                does. `"cog"`/`"COG"` routes each slice through the COG writer
-                (:meth:`pyramids.dataset.engines.COG.to_cog`), naming the files
-                `.tif` (a COG is a GeoTIFF) — the same first-class driver value
-                the scalar `Dataset.to_file(driver="COG")` accepts. For the
+                does. Both `"cog"` and `"COG"` route each slice through the COG
+                writer (:meth:`pyramids.dataset.engines.COG.to_cog`), naming the
+                files `.tif` (a COG is a GeoTIFF) — making `"cog"` a first-class
+                driver here like `driver="COG"` on the scalar
+                :meth:`Dataset.to_file` (the collection resolves the catalog key
+                first, so it accepts the lower-case spelling too). For the
                 directory form, every other driver must have a catalog file
                 extension (it names the per-timestep files); an extension-less
                 non-COG driver is refused rather than producing files called
@@ -4016,7 +4018,9 @@ class DatasetCollection:
                 `"{i}.{ext}"` naming. The `{t}` placeholder is reserved and
                 raises :class:`ValueError`.
             name (str, optional, keyword-only):
-                Replacement for `{name}` in `pattern`. Default `"slice"`.
+                Replacement for `{name}` in `pattern`. Default `"slice"`. Has no
+                effect when `pattern is None` (the legacy `"{i}.{ext}"` naming
+                carries no `{name}`).
             overwrite (bool, optional, keyword-only):
                 When `False`, refuse to replace an existing target
                 (:class:`FileExistsError`). Default `True` (always replace).
@@ -4127,9 +4131,11 @@ class DatasetCollection:
         # issue #1686 asks for: "cog" is a first-class driver on the stack writer too.
         is_cog = driver == "cog"
         if is_cog and band != 0:
+            # Mirror the scalar Dataset.to_file(driver="COG") wording for a consistent
+            # cross-surface contract.
             raise ValueError(
-                "to_file(driver='cog') writes every band, so band must be 0 (a COG is "
-                f"all-band); got band={band}."
+                "driver='cog' does not support the 'band' argument — a COG always writes all "
+                f"source bands; band must be 0, got band={band}."
             )
         if driver_options and not is_cog:
             raise TypeError(
