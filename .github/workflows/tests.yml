@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-15]
-        environment: [py311, py312, py313, py314, py315]
+        environment: [py311, py312, py313, py314, py315]  # python-matrix
 
     steps:
       # No fetch-depth: the test suite reads the working tree, not git history.
