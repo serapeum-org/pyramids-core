@@ -1,9 +1,10 @@
 """Per-pixel temporal analytics on a DatasetCollection: mann_kendall / harmonic / anomaly.
 
 Builds small in-memory collections (``datasets=`` stacks) so each pixel's time series is known
-by construction, then checks the grid-attached results against the by-construction answer. The
-reductions run through :attr:`DatasetCollection.data` (dask), so the module needs the ``[lazy]``
-extra and is marked accordingly.
+by construction, then checks the grid-attached results against the by-construction answer. These
+analytics read the stack eagerly into one numpy cube (``_stacked_cube``), not through
+:attr:`DatasetCollection.data`, so they need no ``[lazy]`` extra and the module is deliberately
+unmarked — it runs in a dask-free environment.
 """
 
 from __future__ import annotations
