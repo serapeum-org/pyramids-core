@@ -338,6 +338,69 @@ def _validate(
     return problem
 
 
+def _capability_requirement_problem(
+    declared: set,
+    *,
+    required_capability: str | None,
+    exclusive_capabilities: frozenset[str] | None,
+) -> str | None:
+    """Check the driver declares the capability token(s) its hook requires.
+
+    A hook requires either one named token (``required_capability`` -- raster/vector's ``"read"``)
+    or exactly one of a set (``exclusive_capabilities`` -- mesh's ``read_mesh`` / ``needs_mesh``).
+
+    Args:
+        declared: The driver's declared capability tokens.
+        required_capability: A single token that must be declared, or ``None`` to skip.
+        exclusive_capabilities: A set exactly one of which must be declared, or ``None`` to skip.
+
+    Returns:
+        The problem message, or ``None`` when the requirement is met.
+    """
+    if exclusive_capabilities is not None:
+        present = sorted(declared & exclusive_capabilities)
+        wanted = sorted(exclusive_capabilities)
+        if not present:
+            return f"declares none of {wanted}; a driver declares exactly one of them"
+        if len(present) > 1:
+            return f"declares {present}; a driver declares exactly one of {wanted}"
+        return None
+    if required_capability is not None and required_capability not in declared:
+        return f"does not declare the required {required_capability!r} capability"
+    return None
+
+
+def _route_shape_problem(
+    raw_suffixes: Any, raw_schemes: Any, *, require_schemes: bool
+) -> str | None:
+    """Check the ``suffixes`` / ``schemes`` attributes are the right shape and route somewhere.
+
+    Args:
+        raw_suffixes: The driver's ``suffixes`` attribute, unvalidated.
+        raw_schemes: The driver's ``schemes`` attribute, unvalidated (``()`` when the hook has none).
+        require_schemes: Whether the hook has schemes; when False, ``suffixes`` alone must be
+            non-empty.
+
+    Returns:
+        The problem message, or ``None`` when the attributes are usable.
+    """
+    if not isinstance(raw_suffixes, (tuple, list, set, frozenset)):
+        return (
+            f"declares suffixes {raw_suffixes!r}; expected a tuple of lowercase, dot-prefixed "
+            f"strings, e.g. ('.ext',)"
+        )
+    if require_schemes:
+        if not isinstance(raw_schemes, (tuple, list, set, frozenset)):
+            return (
+                f"declares schemes {raw_schemes!r}; expected a tuple, e.g. ('scheme',)"
+            )
+        if not raw_suffixes and not raw_schemes:
+            return "declares neither suffixes nor schemes, so nothing would route to it"
+    elif not raw_suffixes:
+        return "declares no suffixes, so nothing would route to it"
+    return None
+
+
 def _validate_tokens(
     driver: Any,
     declared: set,
@@ -372,37 +435,26 @@ def _validate_tokens(
     unknown = sorted(token for token in declared if token not in capabilities)
     raw_suffixes = getattr(driver, "suffixes", None)
     raw_schemes: Any = getattr(driver, "schemes", None) if require_schemes else ()
-    present = declared & exclusive_capabilities if exclusive_capabilities else set()
+    capability_problem = _capability_requirement_problem(
+        declared,
+        required_capability=required_capability,
+        exclusive_capabilities=exclusive_capabilities,
+    )
+    shape_problem = _route_shape_problem(
+        raw_suffixes, raw_schemes, require_schemes=require_schemes
+    )
 
     if unknown:
         problem = f"declares unknown capability token(s) {unknown}"
-    elif exclusive_capabilities is not None and len(present) != 1:
-        wanted = sorted(exclusive_capabilities)
-        problem = (
-            f"declares none of {wanted}; a driver declares exactly one of them"
-            if not present
-            else f"declares {sorted(present)}; a driver declares exactly one of {wanted}"
-        )
-    elif required_capability is not None and required_capability not in declared:
-        problem = f"does not declare the required {required_capability!r} capability"
-    elif not isinstance(raw_suffixes, (tuple, list, set, frozenset)):
-        problem = (
-            f"declares suffixes {raw_suffixes!r}; expected a tuple of lowercase, dot-prefixed "
-            f"strings, e.g. ('.ext',)"
-        )
-    elif require_schemes and not isinstance(raw_schemes, (tuple, list, set, frozenset)):
-        problem = (
-            f"declares schemes {raw_schemes!r}; expected a tuple, e.g. ('scheme',)"
-        )
-    elif require_schemes and not raw_suffixes and not raw_schemes:
-        problem = "declares neither suffixes nor schemes, so nothing would route to it"
-    elif not require_schemes and not raw_suffixes:
-        problem = "declares no suffixes, so nothing would route to it"
+    elif capability_problem is not None:
+        problem = capability_problem
+    elif shape_problem is not None:
+        problem = shape_problem
     else:
         problem = _validate_claims(
             driver,
             declared,
-            tuple(raw_suffixes),
+            tuple(raw_suffixes or ()),
             tuple(raw_schemes or ()),
             method_capabilities=method_capabilities,
             validate_preempts=validate_preempts,
