@@ -297,9 +297,13 @@ def _climatology_labels(coord: Any, climatology: str) -> np.ndarray:
         )
     days = array.astype("datetime64[D]")
     if climatology == "month":
-        return (days.astype("datetime64[M]").astype("int64") % 12 + 1).astype("int64")
+        return np.asarray(
+            days.astype("datetime64[M]").astype("int64") % 12 + 1, dtype="int64"
+        )
     years = days.astype("datetime64[Y]")
-    return ((days - years).astype("timedelta64[D]").astype("int64") + 1).astype("int64")
+    return np.asarray(
+        (days - years).astype("timedelta64[D]").astype("int64") + 1, dtype="int64"
+    )
 
 
 def anomaly_axis(
