@@ -125,21 +125,23 @@ class TestToXyzMatchesGdal2xyz:
 class TestNetcdfToXyzMatchesHandle:
     """The inherited `NetCDF.to_xyz` reads the same GDAL handle `gdal2xyz` used (M1)."""
 
-    def test_tos_variable_view_matches_gdal2xyz(self):
-        """A multi-band NetCDF variable view exports exactly the old gdal2xyz(raster) rows."""
+    @pytest.mark.parametrize(
+        "fixture, variable",
+        [
+            ("cf__7v__1d3-2d3-3d1__y-asc.nc", "tos"),  # y-ascending, 24 time bands
+            ("cf__5v__1d4-3d1__geog__y-desc.nc", "t2m"),  # y-descending, 12 time bands
+        ],
+    )
+    def test_variable_view_matches_gdal2xyz(self, fixture, variable):
+        """A NetCDF variable view (y-asc and y-desc) exports exactly gdal2xyz(raster)'s rows."""
         from pathlib import Path
 
         from pyramids.netcdf import NetCDF
 
-        fixture = (
-            Path(__file__).resolve().parents[2]
-            / "data"
-            / "netcdf"
-            / "cf__7v__1d3-2d3-3d1__y-asc.nc"
-        )
-        nc = NetCDF.read_file(str(fixture))
+        path = Path(__file__).resolve().parents[2] / "data" / "netcdf" / fixture
+        nc = NetCDF.read_file(str(path))
         try:
-            view = nc.get_variable("tos")
+            view = nc.get_variable(variable)
             got = view.io.to_xyz()
             expected = _gdal2xyz_frame(view, None)
         finally:
