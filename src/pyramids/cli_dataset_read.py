@@ -391,6 +391,8 @@ def _cmd_create_empty(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
+    # create_empty is a deprecated alias of create; call the canonical factory directly
+    # (args.cols maps to create's `columns`).
     kwargs: dict = {"bands": args.bands, "dtype": args.dtype}
     geo_ref = _build_geo_ref(args)
     if geo_ref is not None:
@@ -398,7 +400,7 @@ def _cmd_create_empty(args: argparse.Namespace) -> int:
     if args.no_data_value is not None:
         kwargs["no_data_value"] = _parse_nodata(args.no_data_value)
     with map_lookup_errors():
-        ds = Dataset.create_empty(args.rows, args.cols, **kwargs)
+        ds = Dataset.create(args.rows, args.cols, **kwargs)
     ds.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0

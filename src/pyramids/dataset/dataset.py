@@ -6801,64 +6801,68 @@ class Dataset(RasterBase):
         cls,
         rows: int,
         columns: int,
-        dtype: str,
-        bands: int,
+        dtype: str = "float32",
+        bands: int = 1,
         *,
-        geo_ref: GeoReference,
-        no_data_value: Any | None = None,
+        geo_ref: GeoReference | None = None,
+        no_data_value: Any = DEFAULT_NO_DATA_VALUE,
         path: str | Path | None = None,
+        options: list[str] | None = None,
     ) -> Dataset:
-        """Create a new dataset, optionally filled with the no_data_value.
+        """Allocate a new raster from explicit dimensions.
 
-        With a `no_data_value` the sentinel is stamped on every band and the
-        array is filled with it. The parameter defaults to `None`, which stamps
-        no sentinel and performs no fill -- the bands read back as whatever the
-        driver allocates (0 for GTiff). Pass one explicitly to get a filled
-        raster, as :meth:`create_empty` documents for the same opt-out.
+        The single dimensions-first factory (``create_empty`` is a deprecated alias of this
+        method). A never-written cell reads back as ``no_data_value``: the sentinel is stamped
+        on every band at creation, and with a ``.tif`` path the file is **tiled, sparse, and
+        BigTIFF** (see :data:`OUT_OF_CORE_CREATION_OPTIONS`), so a 50 000 x 50 000 float32
+        raster is allocated in O(1) RAM, never-written blocks cost no disk, and writes past the
+        4 GB classic-TIFF ceiling succeed. Scatter result windows in with
+        ``write_array(array, window=Window(col_off, row_off, cols, rows))``.
 
         Args:
-            rows (int):
-                Number of rows.
-            columns (int):
-                Number of columns.
-            dtype (str):
-                Data type.
-            bands (int):
-                Number of bands to create in the output raster. Required.
-            geo_ref (GeoReference):
-                How the array maps to space — an affine ``geo`` transform, or a
-                ``top_left_corner`` + ``cell_size``, plus the ``epsg``. Required;
-                a raster has to be placed somewhere. Note the CRS is not:
-                ``epsg`` defaults to 4326, so a reference that omits it stamps
-                WGS 84 rather than refusing. This method previously took a
-                **required** ``epsg`` and raised ``TypeError`` when it was
-                missing — pass ``epsg`` explicitly, or ``epsg=None`` for a
-                deliberately CRS-less raster.
-            no_data_value (float|None):
-                No data value.
-            path (str, optional):
-                Destination, which alone decides the driver. `None` (default)
-                builds the raster in memory; otherwise the extension selects the
-                format (``.tif`` -> GTiff, ``.nc`` -> netCDF, …).
+            rows: Number of rows.
+            columns: Number of columns.
+            dtype: NumPy dtype name for the bands (e.g. ``"float32"``, ``"int16"``). Default
+                ``"float32"``.
+            bands: Number of bands. Default 1.
+            geo_ref: How the raster maps to space — an affine ``geo`` transform, or a
+                ``top_left_corner`` + ``cell_size``, plus the ``epsg``. Optional: `None`
+                (default) — or a reference carrying *no* transform at all, such as
+                ``GeoReference(epsg=3857)`` — keeps the identity transform
+                ``(0.0, 1.0, 0.0, 0.0, 0.0, -1.0)``. A **partially** specified reference (a
+                ``top_left_corner`` without a ``cell_size`` or the reverse) raises rather than
+                silently discarding the supplied half. ``epsg`` itself defaults to 4326.
+            no_data_value: No-data sentinel stamped on every band at creation. Default
+                :data:`DEFAULT_NO_DATA_VALUE`, so unwritten blocks read back as no-data rather
+                than 0. Passing ``None`` skips the fill and stamps no sentinel, which opts out
+                of that guarantee (a sparse GTiff's unwritten blocks then read back as **0**);
+                a GTiff target then emits a :class:`NoDataSentinelWarning`.
+            path: Destination, which alone decides the driver. `None` (default) builds an
+                in-memory ``"MEM"`` raster; otherwise the extension selects the format
+                (``.tif`` -> GTiff, ``.nc`` -> netCDF, …). The sparse / tiled / BigTIFF
+                defaults apply only when the path resolves to GTiff.
+            options: GDAL creation options. `None` (default) uses
+                :data:`OUT_OF_CORE_CREATION_OPTIONS` for GTiff. Forwarded to whichever disk
+                driver the extension selects; passing `options` without a `path` raises rather
+                than silently dropping them.
 
         Returns:
-            Dataset: A new dataset
+            Dataset: A new raster whose bands read back as `no_data_value` before any write.
 
         Raises:
-            ValueError: `geo_ref` carries neither a ``geo`` nor a complete
-                ``top_left_corner`` + ``cell_size`` pair.
-            DriverNotExistError: `path` has no extension, or one the driver
-                catalog does not know.
-            FileFormatNotSupportedError: `path`'s extension maps to a
-                write-by-copy-only format such as PNG, which cannot be built
-                with ``Create``.
+            ValueError: ``options`` is given without a ``path``; or `geo_ref` is partially
+                specified (one half of the ``top_left_corner`` / ``cell_size`` pair).
+            DriverNotExistError: `path` has no extension, or one the driver catalog does not
+                know.
+            FileFormatNotSupportedError: `path`'s extension maps to a write-by-copy-only format
+                such as PNG, which cannot be built with ``Create``.
 
         Examples:
-            - Create a filled in-memory raster and read a cell back:
+            - Create a raster and read its stamped no-data back:
                 ```python
                 >>> from pyramids.dataset import Dataset, GeoReference
                 >>> ds = Dataset.create(
-                ...     3, 4, "float32", 1,
+                ...     3, 4,
                 ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 3.0, 0.0, -1.0)),
                 ...     no_data_value=-9999.0,
                 ... )
@@ -6885,14 +6889,42 @@ class Dataset(RasterBase):
                 ```
 
         See Also:
-            - :meth:`create_empty`: Allocate the header only, without filling
-              every cell — the out-of-core sibling of this method.
-            - :meth:`from_array`: Build a raster around an array you already
-              have.
+            - :meth:`empty_like`: Allocate a raster shaped like an existing template.
+            - :meth:`from_array`: Build a raster around an array you already have.
         """
+        # Creation options apply only to a disk driver (path given); the MEM driver takes none.
+        # Reject explicit options that would be dropped rather than silently ignoring them.
+        if options is not None and path is None:
+            raise ValueError(
+                "create received `options` but no `path`: GDAL creation options apply only "
+                "to a disk driver. Pass a `path`, or drop `options` for the in-memory MEM "
+                "raster."
+            )
+        # Only a sparse GTiff reads back 0 (not no-data) for a never-written block, so the
+        # opt-out warning is specific to that target.
+        if no_data_value is None and _resolves_to_gtiff(path):
+            warnings.warn(
+                "create(no_data_value=None) on a GTiff target stamps no no-data sentinel, so "
+                "unwritten sparse blocks read back as 0, not no-data. Pass a no_data_value to "
+                "keep the 'unwritten == no-data' guarantee.",
+                NoDataSentinelWarning,
+                stacklevel=2,
+            )
         gdal_dtype = numpy_to_gdal_dtype(dtype)
+        # A geo_ref carrying no transform at all keeps the identity one rather than raising; a
+        # half-filled pair is left to resolve_geotransform() to reject (see from_array).
+        geo_ref = geo_ref if geo_ref is not None else GeoReference()
+        if (
+            geo_ref.geo is None
+            and geo_ref.top_left_corner is None
+            and geo_ref.cell_size is None
+        ):
+            geo_ref = replace(geo_ref, geo=_IDENTITY_GEO)
         crs_wkt = _crs_wkt_from_epsg(geo_ref.epsg)
         geotransform = geo_ref.resolve_geotransform()
+        # The tiled / sparse / BigTIFF defaults are GTiff-specific.
+        if options is None and _resolves_to_gtiff(path):
+            options = list(OUT_OF_CORE_CREATION_OPTIONS)
         return cls._build_dataset(
             columns,
             rows,
@@ -6902,6 +6934,8 @@ class Dataset(RasterBase):
             crs_wkt,
             no_data_value,
             path=path,
+            options=options,
+            array=None,
         )
 
     @classmethod
@@ -6917,178 +6951,48 @@ class Dataset(RasterBase):
         path: str | Path | None = None,
         options: list[str] | None = None,
     ) -> Dataset:
-        """Allocate an empty, header-only raster without materialising a full array.
+        """Allocate an empty, header-only raster (deprecated).
 
-        Out-of-core algorithms allocate the output once and scatter result
-        windows into it with
-        ``write_array(array, window=Window(col_off, row_off, cols, rows))``
-        (see :class:`~pyramids.dataset.window.Window`).
-        With a ``.tif`` path the file is **tiled, sparse,
-        and BigTIFF** (see :data:`OUT_OF_CORE_CREATION_OPTIONS`), so a
-        50 000 x 50 000 float32 raster is created in O(1) RAM, never-written
-        blocks cost no disk, and writes past the 4 GB classic-TIFF ceiling
-        succeed. A never-written cell reads back as ``no_data_value`` (not 0) —
-        on GTiff because SPARSE_OK + the band no-data sentinel returns no-data
-        for unwritten blocks, and on MEM because the band is filled with the
-        no-data value at allocation — so downstream code must treat unwritten
-        tiles as no-data.
+        .. deprecated::
+            Use :meth:`create` instead — it is now the single dimensions-first factory with
+            the identical behaviour (a stamped no-data sentinel, out-of-core sparse/tiled/
+            BigTIFF GTiff defaults, and an optional ``geo_ref``). This method forwards to it
+            and will be removed in a future release. The only spelling difference is ``cols``
+            here vs ``columns`` on :meth:`create`.
 
         Args:
-            rows: Number of rows of the output raster.
-            cols: Number of columns of the output raster.
+            rows: Number of rows.
+            cols: Number of columns (``create`` spells this ``columns``).
             bands: Number of bands. Default 1.
-            dtype: NumPy dtype name for the bands (e.g. ``"float32"``,
-                ``"int16"``). Default ``"float32"``.
-            geo_ref: How the raster maps to space — an affine ``geo``
-                transform, or a ``top_left_corner`` + ``cell_size``, plus the
-                ``epsg``. Unlike the other constructors this one is optional:
-                a header-only allocation often does not care where it sits, so
-                `None` (default) — or a reference carrying *no* transform at
-                all, such as ``GeoReference(epsg=3857)`` — keeps the identity
-                transform ``(0.0, 1.0, 0.0, 0.0, 0.0, -1.0)``, a unit-pixel
-                grid with the origin at ``(0, 0)``. A **partially** specified
-                reference is not covered by that convenience: a
-                ``top_left_corner`` without a ``cell_size`` (or the reverse)
-                raises, exactly as it does in :meth:`from_array` and
-                :meth:`create`, rather than silently discarding the half that
-                was supplied.
-            no_data_value: No-data sentinel stamped on every band at
-                creation. Default :data:`DEFAULT_NO_DATA_VALUE`. Keep it set
-                so sparse unwritten blocks read back as no-data rather than 0.
-                Passing ``None`` skips the band fill and stamps no sentinel,
-                which opts out of that guarantee — a sparse GTiff's unwritten
-                blocks then read back as **0**, not no-data. A path that
-                resolves to GTiff emits a :class:`NoDataSentinelWarning`;
-                the in-RAM ``"MEM"`` driver is dense, and the other disk
-                drivers are not sparse, so neither warns.
-            path: Destination, which alone decides the driver. `None`
-                (default) builds an in-memory ``"MEM"`` raster; otherwise the
-                extension selects the format (``.tif`` -> GTiff). The sparse /
-                tiled / BigTIFF defaults below apply only when the path
-                resolves to GTiff.
-            options: GDAL creation options. `None` (default) uses
-                :data:`OUT_OF_CORE_CREATION_OPTIONS` for GTiff. Override to
-                align ``BLOCKXSIZE`` / ``BLOCKYSIZE`` to your tile size or to
-                change compression. Forwarded to whichever disk driver the
-                extension selects — only the *default* set is GTiff-specific;
-                passing `options` without a `path` raises rather than silently
-                dropping them.
+            dtype: NumPy dtype name for the bands. Default ``"float32"``.
+            geo_ref: Optional georeferencing; see :meth:`create`.
+            no_data_value: No-data sentinel. Default :data:`DEFAULT_NO_DATA_VALUE`.
+            path: Destination; `None` (default) builds an in-memory raster.
+            options: GDAL creation options (requires a `path`).
 
         Returns:
-            Dataset: An empty raster whose bands read back as `no_data_value`
-            before any write. On GTiff this is sparse — SPARSE_OK keeps
-            never-written blocks unallocated and GDAL returns the no-data
-            sentinel for them; on MEM every band is filled with `no_data_value`
-            at allocation, so unwritten MEM cells read back as no-data too.
-
-        Raises:
-            ValueError: ``options`` is given without a ``path`` — creation
-                options apply only to a disk driver, so accepting them for an
-                in-memory raster would silently drop them; or `geo_ref` is
-                partially specified (one half of the
-                ``top_left_corner`` / ``cell_size`` pair).
-            DriverNotExistError: ``path`` has an extension the driver catalog
-                does not know.
-            FileFormatNotSupportedError: ``path``'s extension maps to a
-                write-by-copy-only format, which cannot be allocated with
-                ``Create``.
-
-        Examples:
-            - Allocate an in-memory empty raster and read its no-data metadata:
-                ```python
-                >>> import numpy as np
-                >>> from pyramids.dataset import Dataset
-                >>> ds = Dataset.create_empty(
-                ...     4, 5, dtype="float32", no_data_value=-9999.0
-                ... )
-                >>> (ds.rows, ds.columns, ds.band_count)
-                (4, 5, 1)
-                >>> float(ds.no_data_value[0])
-                -9999.0
-
-                ```
-            - Allocate, then scatter a window into it and read it back:
-                ```python
-                >>> import numpy as np
-                >>> from pyramids.dataset import Dataset
-                >>> from pyramids.dataset import Window
-                >>> ds = Dataset.create_empty(4, 4, dtype="float32")
-                >>> block = np.arange(4, dtype="float32").reshape(2, 2)
-                >>> ds.write_array(block, window=Window(1, 1, 2, 2))
-                >>> ds.read_array(window=[1, 1, 2, 2]).tolist()
-                [[0.0, 1.0], [2.0, 3.0]]
-
-                ```
+            Dataset: The raster built by :meth:`create`.
 
         See Also:
-            - :meth:`empty_like`: Allocate an empty raster shaped like an
-              existing template instead of from explicit dimensions.
-            - :meth:`create`: Allocate a raster and eagerly fill every cell
-              with the no-data value (no sparse / BigTIFF defaults).
-            - :meth:`write_array`: Scatter a window into the allocated raster
-              (``window=(row_off, col_off, n_rows, n_cols)``).
+            - :meth:`create`: The replacement factory this forwards to.
+            - :meth:`empty_like`: Allocate a raster shaped like an existing template.
         """
-        # The old "GTiff without a path" guard is gone: that combination is now
-        # unrepresentable, because the driver comes from the path.
-        # Creation options apply only to a disk driver (path given); the MEM
-        # driver takes none. Reject explicit options that would be dropped
-        # rather than silently ignoring them.
-        if options is not None and path is None:
-            raise ValueError(
-                "create_empty received `options` but no `path`: GDAL creation "
-                "options apply only to a disk driver. Pass a `path`, or drop "
-                "`options` for the in-memory MEM raster."
-            )
-        # Only a sparse GTiff can read back 0 instead of no-data for a block
-        # that was never written, so the warning is specific to that target.
-        # The MEM driver (path is None) is a dense in-RAM buffer, and the other
-        # disk drivers are not sparse either — warning about unwritten sparse
-        # blocks on a netCDF would state a reason that does not apply to it.
-        if no_data_value is None and _resolves_to_gtiff(path):
-            warnings.warn(
-                "create_empty(no_data_value=None) on a GTiff target stamps no "
-                "no-data sentinel, so unwritten sparse blocks read back as 0, not "
-                "no-data. Pass a no_data_value to keep the 'unwritten == no-data' "
-                "guarantee.",
-                NoDataSentinelWarning,
-                stacklevel=2,
-            )
-        gdal_dtype = numpy_to_gdal_dtype(dtype)
-        # `create_empty` allocates a header; where it sits in space is often
-        # irrelevant to the caller. A geo_ref that carries no transform at all
-        # (e.g. `GeoReference(epsg=3857)`) therefore keeps the identity one
-        # rather than raising, which is what the flat `epsg=`-only form did.
-        geo_ref = geo_ref if geo_ref is not None else GeoReference()
-        # Substitute the identity transform only when the reference carries no
-        # georeferencing at all. A *half*-filled pair (a corner with no cell
-        # size, or the reverse) is a mistake, not a request for the origin:
-        # falling back here would silently discard the half the caller did
-        # supply, and place the raster at (0, 0) with 1-unit pixels. Leaving it
-        # to `resolve_geotransform()` makes it raise, which is what the same
-        # value object already does in `from_array` and `create`.
-        if (
-            geo_ref.geo is None
-            and geo_ref.top_left_corner is None
-            and geo_ref.cell_size is None
-        ):
-            geo_ref = replace(geo_ref, geo=_IDENTITY_GEO)
-        crs_wkt = _crs_wkt_from_epsg(geo_ref.epsg)
-        geo = geo_ref.resolve_geotransform()
-        # The tiled / sparse / BigTIFF defaults are GTiff-specific, so apply them
-        # only when the path actually resolves to GTiff.
-        if options is None and _resolves_to_gtiff(path):
-            options = list(OUT_OF_CORE_CREATION_OPTIONS)
-        return cls._build_dataset(
-            cols,
+        warnings.warn(
+            "Dataset.create_empty is deprecated and will be removed in a future release; use "
+            "Dataset.create(rows, columns, ...) instead (identical behaviour; `cols` is "
+            "spelled `columns` there).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return cls.create(
             rows,
-            bands,
-            gdal_dtype,
-            geo,
-            crs_wkt,
-            no_data_value,
+            cols,
+            bands=bands,
+            dtype=dtype,
+            geo_ref=geo_ref,
+            no_data_value=no_data_value,
             path=path,
             options=options,
-            array=None,
         )
 
     @classmethod
