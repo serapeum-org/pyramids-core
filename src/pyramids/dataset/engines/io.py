@@ -2255,6 +2255,94 @@ class _IO(_Engine["Dataset"]):
 
         return to_stac_item(self._ds, *args, **kwargs)
 
+    def _flatten_cells(
+        self,
+        selected: Sequence[int],
+        *,
+        unpack: bool,
+        window: Window | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Flatten a raster window into a per-cell, per-band value matrix.
+
+        The shared core behind :meth:`to_dataframe`, :meth:`to_xyz` and
+        :meth:`~pyramids.dataset.engines.vectorize._Vector.to_geodataframe`: it performs
+        the one read-and-reshape all three share and leaves every no-data rule,
+        coordinate convention and output shape to the caller.
+
+        Args:
+            selected: 0-based band indices to include, in output-column order. Must be
+                pre-validated (e.g. by `normalize_band_selection`).
+            unpack: `True` returns physical (CF-unpacked) values, as `read_array` does;
+                `False` returns the raw stored counts in the raster's native dtype.
+            window: A pixel :class:`~pyramids.dataset.window.Window` to read, or `None`
+                (default) for the whole raster. A window lets a caller flatten tile by
+                tile without ever allocating the full band stack (the #969
+                memory-bounded path).
+
+        Returns:
+            tuple[np.ndarray, np.ndarray, np.ndarray]:
+                - `values`: `(n_cells, len(selected))`, one column per selected band in
+                  north-up row-major cell order.
+                - `rows`, `cols`: `(n_cells,)` int arrays giving each cell's absolute
+                  0-based `(row, col)` in the full raster (offset by the window),
+                  row-major.
+
+        Examples:
+            - Flatten a single band to its row-major cells and their positions:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> ds = Dataset.from_array(
+                ...     np.array([[1.0, 2.0], [3.0, 4.0]]),
+                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+                ... )
+                >>> values, rows, cols = ds.io._flatten_cells([0], unpack=True)
+                >>> values.ravel().tolist()
+                [1.0, 2.0, 3.0, 4.0]
+                >>> list(zip(rows.tolist(), cols.tolist()))
+                [(0, 0), (0, 1), (1, 0), (1, 1)]
+
+                ```
+            - Read a window of reordered bands; positions are absolute and columns follow
+              `selected`:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, GeoReference, Window
+                >>> ds = Dataset.from_array(
+                ...     np.array([[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]],
+                ...               [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0], [70.0, 80.0, 90.0]]]),
+                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+                ... )
+                >>> values, rows, cols = ds.io._flatten_cells(
+                ...     [1, 0], unpack=True, window=Window(col_off=1, row_off=1, cols=2, rows=2)
+                ... )
+                >>> values.tolist()
+                [[50.0, 5.0], [60.0, 6.0], [80.0, 8.0], [90.0, 9.0]]
+                >>> list(zip(rows.tolist(), cols.tolist()))
+                [(1, 1), (1, 2), (2, 1), (2, 2)]
+
+                ```
+        """
+        # Read through the `_IO` engine's own `read_array` (this raster's GDAL handle), NOT
+        # the dataset-polymorphic `_read_array`. `to_xyz` is inherited unchanged by `NetCDF`
+        # (which does not override it) and historically read `ds.raster` via `gdal2xyz`, so
+        # the flattener must read that same handle rather than `NetCDF._read_array`'s
+        # variable-aware view, keeping the inherited `NetCDF.to_xyz` byte-identical. For a
+        # plain `Dataset` the two are the same method, so this is a no-op there.
+        # `squeeze=True` collapses to the classic `(bands, rows, cols)` / `(rows, cols)`
+        # the flatten expects, not the dimension-preserving default (#1241).
+        array = np.asarray(self.read_array(window=window, unpack=unpack, squeeze=True))
+        if array.ndim == 2:
+            array = array[np.newaxis, ...]
+        array = array[list(selected)]
+        n_bands, height, width = array.shape
+        values = array.reshape(n_bands, height * width).T
+        rows, cols = np.divmod(np.arange(height * width), width)
+        if window is not None:
+            rows = rows + window.row_off
+            cols = cols + window.col_off
+        return values, rows, cols
+
     def to_dataframe(
         self, *, bands: int | Sequence[int] | None = None, dropna: bool = False
     ) -> pd.DataFrame:
@@ -2266,12 +2354,10 @@ class _IO(_Engine["Dataset"]):
         selected = normalize_band_selection(
             bands, ds.band_count, caller="Dataset.to_dataframe"
         )
-        # `squeeze=True` keeps the classic flattened `(bands, rows, cols)` this band-indexed
-        # dataframe build expects, not the dimension-preserving default (#1241).
-        array = np.asarray(ds._read_array(squeeze=True), dtype="float64")
-        if array.ndim == 2:
-            array = array[np.newaxis, ...]
-        array = array[selected]
+        # Cell-major `(n_cells, bands)` physical matrix from the shared flattener; the
+        # long frame below wants band-major order, so transpose at the reshape.
+        values, _, _ = self._flatten_cells(selected, unpack=True)
+        values = values.astype("float64")
         sentinels = ds.no_data_value
         for i, band in enumerate(selected):
             sentinel = sentinels[band]
@@ -2281,7 +2367,7 @@ class _IO(_Engine["Dataset"]):
                 sentinel
             )
             if sentinel is not None and not is_nan_sentinel:
-                array[i] = np.where(array[i] == sentinel, np.nan, array[i])
+                values[:, i] = np.where(values[:, i] == sentinel, np.nan, values[:, i])
         index = pd.MultiIndex.from_product(
             [
                 selected,
@@ -2290,7 +2376,7 @@ class _IO(_Engine["Dataset"]):
             ],
             names=["band", "y", "x"],
         )
-        frame = pd.DataFrame({"values": array.reshape(-1)}, index=index)
+        frame = pd.DataFrame({"values": values.T.reshape(-1)}, index=index)
         if dropna:
             frame = frame.dropna(subset=["values"])
         return frame
@@ -3674,29 +3760,54 @@ class _IO(_Engine["Dataset"]):
 
                 ```
         """
+        ds = self._ds
         selected = normalize_band_selection(
-            bands, self._ds.band_count, caller="Dataset.to_xyz"
+            bands, ds.band_count, caller="Dataset.to_xyz"
         )
-        # `gdal2xyz` numbers bands from 1; the public `bands=` is 0-based like the other
-        # exporters, so shift here at the GDAL boundary.
-        band_nums = [b + 1 for b in selected]
-        arr = gdal2xyz.gdal2xyz(
-            self._ds.raster,
-            str(path) if path is not None else None,
-            skip_nodata=True,
-            return_np_arrays=True,
-            band_nums=band_nums,
-        )
-        if path is None:
-            band_names = [self._ds.band_names[b] for b in selected]
-            df = pd.DataFrame(columns=["lon", "lat"] + band_names)
-            df["lon"] = arr[0]
-            df["lat"] = arr[1]
-            df[band_names] = arr[2].transpose()
-            result = df
-        else:
-            result = None
-        return result
+        if path is not None:
+            # The `.xyz` file-writing side stays on GDAL's `gdal2xyz` verbatim (its ASCII
+            # writer, exponent/precision formatting and streaming are out of scope here).
+            # `gdal2xyz` numbers bands from 1; the public `bands=` is 0-based, so shift.
+            gdal2xyz.gdal2xyz(
+                ds.raster,
+                str(path),
+                skip_nodata=True,
+                return_np_arrays=False,
+                band_nums=[b + 1 for b in selected],
+            )
+            return None
+        # DataFrame path: the shared flattener, reproducing `gdal2xyz` exactly —
+        #   * `unpack=False` keeps the raw stored counts in the native dtype;
+        #   * cell-centre lon/lat via the full (rotation-aware) affine, matching
+        #     `gt[0] + (col + 0.5) * gt[1] + (row + 0.5) * gt[2]`;
+        #   * skip a cell only when EVERY selected band is nodata there (gdal2xyz's
+        #     whole-pixel `array_equal(src_nodata, pixel)` test), and skip nothing at all
+        #     when any selected band lacks a nodata value.
+        # Assumes all selected bands share one storage dtype (always true for a raster
+        # pyramids builds — `from_array` is uniform and GTiff forbids mixed per-band
+        # dtypes). `values.dtype` is then GDAL's single read dtype, matching the one
+        # `gdal2xyz` casts every band to; on a hypothetical mixed-dtype handle the two
+        # could differ, but pyramids never constructs one.
+        values, rows, cols = self._flatten_cells(selected, unpack=False)
+        nodata = [ds.no_data_value[b] for b in selected]
+        if None not in nodata:
+            # Cast the sentinels to the values' dtype exactly as gdal2xyz does
+            # (`np.asarray(src_nodata, dtype=np_dt)`); a NaN sentinel on an integer
+            # raster raises here, matching gdal2xyz — a malformed raster, not a path
+            # this reconstruction is meant to smooth over.
+            sentinels = np.asarray(nodata, dtype=values.dtype)
+            keep = ~np.all(values == sentinels, axis=1)
+            values, rows, cols = values[keep], rows[keep], cols[keep]
+        # Cell-centre lon/lat for the kept cells only — `apply` is element-wise, so this
+        # is identical to masking after, but it never computes or holds coordinates for
+        # dropped nodata cells (matters on a sparse raster).
+        xs, ys = ds.transform.apply(cols, rows, center=True)
+        band_names = [ds.band_names[b] for b in selected]
+        df = pd.DataFrame(columns=["lon", "lat"] + band_names)
+        df["lon"] = xs
+        df["lat"] = ys
+        df[band_names] = values
+        return df
 
     def to_terrain_rgb(
         self,

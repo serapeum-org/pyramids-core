@@ -17,7 +17,6 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 from geopandas.geodataframe import GeoDataFrame
-from hpc.indexing import get_pixels
 from osgeo import gdal, ogr
 from pyproj import CRS
 
@@ -37,6 +36,7 @@ from pyramids.dataset._driver import (
 )
 from pyramids.dataset.engines._base import _Engine, logger
 from pyramids.dataset.engines._validate import validate_band_index
+from pyramids.dataset.window import Window
 
 # Search order for the nearest valid neighbour: the four orthogonals first
 # (right, left, bottom, top), then the diagonals. Matches the order the original
@@ -484,8 +484,9 @@ class _Vector(_Engine["Dataset"]):
         `tile=True` with `add_geometry` silently mismatched values and geometry
         on any raster spanning more than one tile.
 
-        The tiles come from `get_tile`, in physical units, so the no-data rows are
-        dropped by band 0's sentinel in those units (`_Analysis._physical_no_data`).
+        The tiles come from `_IO._flatten_cells` (a windowed read), in physical units,
+        so the no-data rows are dropped by band 0's sentinel in those units
+        (`_Analysis._physical_no_data`).
 
         Args:
             band_names (list): Band names for the DataFrame columns.
@@ -494,24 +495,26 @@ class _Vector(_Engine["Dataset"]):
         Returns:
             pd.DataFrame: Concatenated DataFrame from all tiles, no-data rows removed.
         """
-        # The sentinel in the units the tiles are in: `get_tile` yields physical
+        # The sentinel in the units the tiles are in: the flattener reads physical
         # values, so the stored `-9999` matched nothing and the gap became a row.
         no_data_value = self._ds.analysis._physical_no_data(0)
         columns = self._ds.columns
+        selected = list(range(len(band_names)))
         df_list = []
-        offsets = self._ds.io._tile_offsets(tile_size)
-        for (x_off, y_off, x_size, y_size), arr in zip(
-            offsets, self._ds.io.get_tile(tile_size)
-        ):
-            idx = (1, 2) if arr.ndim > 2 else (0, 1)
-            mask_arr = np.ones((arr.shape[idx[0]], arr.shape[idx[1]]))
-            pixels = get_pixels(arr, mask_arr).transpose()
-            df = pd.DataFrame(pixels, columns=band_names)
+        for x_off, y_off, x_size, y_size in self._ds.io._tile_offsets(tile_size):
+            # One tile's physical cells from the shared flattener; a window keeps the
+            # full band stack from ever being allocated at once (#969).
+            values, rows, cols = self._ds.io._flatten_cells(
+                selected,
+                unpack=True,
+                window=Window(col_off=x_off, row_off=y_off, cols=x_size, rows=y_size),
+            )
+            df = pd.DataFrame(values, columns=band_names)
             # Each cell's index in the full raster, so the concatenated frame
             # can be restored to row-major order. Computed before the no-data
-            # rows are dropped, which is what makes it survive the drop.
-            tile_rows, tile_cols = np.divmod(np.arange(y_size * x_size), x_size)
-            df[_CELL_ORDER] = (y_off + tile_rows) * columns + (x_off + tile_cols)
+            # rows are dropped, which is what makes it survive the drop. The
+            # flattener already offsets rows/cols by the window.
+            df[_CELL_ORDER] = rows * columns + cols
             if no_data_value is not None:
                 df[band_names] = df[band_names].replace(no_data_value, np.nan)
             # Drop on band 0 only: the geometry is built from band 0's domain
@@ -546,19 +549,11 @@ class _Vector(_Engine["Dataset"]):
         Returns:
             pd.DataFrame: DataFrame with one column per band, no-data rows removed.
         """
-        # `squeeze=True` keeps the classic flattened `(bands, rows, cols)` this one-column-per-band
-        # reshape expects, not the dimension-preserving default (#1241).
-        arr = self._ds.io.read_array(squeeze=True)
-
-        if self._ds.band_count == 1:
-            pixels = arr.flatten()
-        else:
-            pixels = (
-                arr.flatten()
-                .reshape(self._ds.band_count, self._ds.columns * self._ds.rows)
-                .transpose()
-            )
-        df = pd.DataFrame(pixels, columns=band_names)
+        # The shared flattener's physical `(n_cells, bands)` matrix in row-major order --
+        # the same one-column-per-band layout this build expects.
+        selected = list(range(self._ds.band_count))
+        values, _, _ = self._ds.io._flatten_cells(selected, unpack=True)
+        df = pd.DataFrame(values, columns=band_names)
         # The sentinel in the units `arr` is in. `read_array` answers physically, so on a
         # packed band the stored `-9999` appears as `-98.49` and replacing the stored
         # value dropped nothing -- every gap became a row of data.
