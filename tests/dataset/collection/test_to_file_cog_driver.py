@@ -80,7 +80,9 @@ class TestToFileGuards:
     def test_driver_options_without_cog_raises(self, collection, tmp_path):
         """Extra keyword options are refused unless the driver is COG."""
         with pytest.raises(TypeError, match="unexpected keyword"):
-            collection.to_file(str(tmp_path / "x"), driver="geotiff", compression="zstd")
+            collection.to_file(
+                str(tmp_path / "x"), driver="geotiff", compression="zstd"
+            )
 
     def test_t_placeholder_in_pattern_raises(self, collection, tmp_path):
         """A `{t}` placeholder in `to_file`'s pattern raises directly, not only via the facade."""
@@ -89,7 +91,9 @@ class TestToFileGuards:
 
     def test_explicit_path_list(self, collection, tmp_path):
         """An explicit per-timestep path list writes each file and returns the paths."""
-        targets = [str(tmp_path / f"explicit_{i}.tif") for i in range(collection.time_length)]
+        targets = [
+            str(tmp_path / f"explicit_{i}.tif") for i in range(collection.time_length)
+        ]
         paths = collection.to_file(targets)
         assert [str(p) for p in paths] == targets
         assert all(Path(t).exists() for t in targets)
