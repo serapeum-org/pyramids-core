@@ -2331,9 +2331,7 @@ class _IO(_Engine["Dataset"]):
         # plain `Dataset` the two are the same method, so this is a no-op there.
         # `squeeze=True` collapses to the classic `(bands, rows, cols)` / `(rows, cols)`
         # the flatten expects, not the dimension-preserving default (#1241).
-        array = np.asarray(
-            self.read_array(window=window, unpack=unpack, squeeze=True)
-        )
+        array = np.asarray(self.read_array(window=window, unpack=unpack, squeeze=True))
         if array.ndim == 2:
             array = array[np.newaxis, ...]
         array = array[list(selected)]

@@ -75,9 +75,7 @@ class TestToXyzMatchesGdal2xyz:
 
     def test_band_subset(self):
         """A `bands=` subset matches gdal2xyz on just the selected band columns."""
-        arr = np.array(
-            [[[1, 2], [3, 4]], [[10, -9999], [30, 40]]], dtype="int16"
-        )
+        arr = np.array([[[1, 2], [3, 4]], [[10, -9999], [30, 40]]], dtype="int16")
         ds = _ds(arr, no_data_value=-9999)
         got = ds.io.to_xyz(bands=1)
         expected = _gdal2xyz_frame(ds, 1)
@@ -226,7 +224,8 @@ class TestToGeodataframeTiledEqualsFull:
         arr = rng.integers(0, 50, size=(2, 7, 9)).astype("float64")
         arr[0, 2, 5] = -9999.0  # a band-0 gap mid-raster, inside an interior tile
         arr[0, 5, 1] = -9999.0
-        arr[1, 0, 8] = -9999.0  # a band-1-only gap: its cell must survive (drop is band 0)
+        # a band-1-only gap: its cell must survive (the drop is keyed on band 0)
+        arr[1, 0, 8] = -9999.0
         ds = _ds(arr, cell_size=1.0, no_data_value=-9999.0)
         full = ds.vector.to_geodataframe(geometry="point", tile=False)
         tiled = ds.vector.to_geodataframe(geometry="point", tile=True, tile_size=3)
