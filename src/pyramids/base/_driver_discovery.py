@@ -202,21 +202,27 @@ def validate_driver(
     exclusive_capabilities: frozenset[str] | None = None,
     base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
-    """Check a driver *class* against a hook's contract, returning the first problem or ``None``.
+    """Check a driver against a hook's contract, returning the first problem or ``None``.
 
     Shared by every driver hook; the hook supplies the parts that differ between raster, vector and
-    mesh. The checks run in a fixed order so the message a caller warns with always names the first
-    thing wrong.
+    mesh via the keyword arguments below, so what is "always required" is per hook, not universal.
+    The checks run in a fixed order so the message a caller warns with always names the first thing
+    wrong.
 
     Args:
-        driver: The loaded driver class to check (never constructed).
+        driver: The driver to check. The raster and vector hooks pass the loaded class (never
+            constructed); the mesh hook caches instances and passes a constructed driver. Only
+            attributes and methods are read, so either works.
         api_version: The contract version this hook speaks; a driver must declare exactly it.
         reserved_names: Lowercased names a plugin may not claim (they name the built-in reader).
         reserved_blurb: What the reserved names identify, for the message (e.g. ``"GDAL reader"``).
-        capabilities: Every capability token this hook accepts; ``"read"`` is always required.
+        capabilities: Every capability token this hook accepts. Which token(s) a driver must
+            declare is set by ``required_capability`` / ``exclusive_capabilities`` below, not fixed
+            to ``"read"``.
         method_capabilities: Maps a capability token to the method it promises, required only when
-            the token is declared (e.g. ``{"read_collection": "read_collection"}``). ``can_open``
-            and ``read`` are always required regardless.
+            the token is declared (e.g. ``{"read_collection": "read_collection"}``). The methods
+            required regardless of capabilities are ``base_methods`` below, not fixed to
+            ``can_open`` / ``read``.
         validate_preempts: When True, also validate an optional ``preempts`` attribute's shape and
             tokens (the raster hook); vector/mesh leave it False.
         require_schemes: When True (raster/vector) a ``schemes`` attribute is required and routes
@@ -272,6 +278,12 @@ def _validate(
         capabilities: Every capability token the hook accepts.
         method_capabilities: Capability-token → promised-method mapping.
         validate_preempts: Whether to validate a ``preempts`` attribute.
+        require_schemes: Whether a ``schemes`` attribute is required and routes (False for mesh).
+        required_capability: A single token every driver must declare, or ``None`` when the
+            requirement is expressed by ``exclusive_capabilities`` instead.
+        exclusive_capabilities: When given, exactly one of these tokens must be declared; ``None``
+            to skip this rule.
+        base_methods: The methods required regardless of capabilities.
 
     Returns:
         The first problem message, or ``None``.
@@ -345,6 +357,12 @@ def _validate_tokens(
         capabilities: Every capability token the hook accepts.
         method_capabilities: Capability-token → promised-method mapping.
         validate_preempts: Whether to validate a ``preempts`` attribute.
+        require_schemes: Whether a ``schemes`` attribute is required and routes (False for mesh).
+        required_capability: A single token every driver must declare, or ``None`` when the
+            requirement is expressed by ``exclusive_capabilities`` instead.
+        exclusive_capabilities: When given, exactly one of these tokens must be declared; ``None``
+            to skip this rule.
+        base_methods: The methods required regardless of capabilities.
 
     Returns:
         The first problem message, or ``None``.
@@ -410,6 +428,8 @@ def _validate_claims(
         schemes: Its schemes, already known to be a sequence.
         method_capabilities: Capability-token → promised-method mapping.
         validate_preempts: Whether to validate a ``preempts`` attribute.
+        base_methods: The methods required regardless of capabilities (prepended to the
+            capability-promised methods before the callable check).
 
     Returns:
         The first problem message, or ``None``.
