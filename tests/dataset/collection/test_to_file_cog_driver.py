@@ -61,7 +61,7 @@ class TestToFileCogDriver:
         via_to_file = collection.to_file(str(tmp_path / "stack"), driver="cog")
         for i, p in enumerate(via_to_file):
             ref = tmp_path / f"ref_{i}.tif"
-            collection.iloc(i).to_file(str(ref), driver="COG")
+            collection.iloc(i).io.to_file(str(ref), driver="COG")
             a = Dataset.read_file(str(p))
             b = Dataset.read_file(str(ref))
             np.testing.assert_array_equal(
