@@ -67,6 +67,26 @@ class TestTimeopsSentinel:
         col = [row[0] for row in sentinel_mesh.selection.cumsum()["d"].data.tolist()]
         assert col == [-9999.0, 3.0, 8.0]
 
+    def test_cumsum_mid_series_gap_carries_the_total(self):
+        """A mid-series gap holds the running total, not the sentinel, matching the datacube.
+
+        Test scenario:
+            Face-0 series ``[-9999, 2, -9999, 4]`` -> cumsum ``[-9999, 2, 2, 6]``: the leading gap
+            stays the sentinel, but the mid-series gap carries the total so far (2), exactly the
+            datacube ``NetCDF.cumsum`` result.
+        """
+        raw = np.array([[-9999.0, 9.0], [2.0, 9.0], [-9999.0, 9.0], [4.0, 9.0]])
+        m = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            data={"d": raw},
+            data_locations={"d": "face"},
+        )
+        m = m.variables.with_variable("d", raw, location="face", nodata=-9999.0)
+        col = [row[0] for row in m.selection.cumsum()["d"].data.tolist()]
+        assert col == [-9999.0, 2.0, 2.0, 6.0], col
+
     def test_no_declared_sentinel_keeps_nan(self):
         # With nodata=None there is nothing to stamp; NaN stays the honest gap.
         raw = np.array([[np.nan, 2.0], [3.0, 4.0], [5.0, 6.0]])
