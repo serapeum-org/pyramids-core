@@ -5,18 +5,24 @@ name: ICU pin drift check
 # ci/build-icu-min-data.sh has no SHA256 pin for the new version, and the wheel size
 # gate fails — today discovered only when a release runs. This job runs the REAL GDAL
 # setup (cibuildwheel before-all -> ci/setup-gdal-from-pixi.sh -> ci/build-icu-min-data.sh
-# -> the libicudata size gate) for a single CPython on the cheapest macOS leg, on a
-# weekly cron and on any PR that touches the pin-bearing scripts. So a stale pin fails
-# here days before a release, with the exact pin line to add printed in the log. It
-# builds one wheel and discards it; nothing is published.
+# -> the libicudata size gate), builds one wheel, and discards it; nothing is published.
+#
+# It targets macOS x86_64 ON PURPOSE. That is the leg that actually breaks: the x86_64
+# cross-build delegates to ci/setup-gdal-micromamba.sh, which RE-RESOLVES the GDAL stack
+# live against conda-forge — so a freshly bumped ICU (e.g. 79.1) enters here and the trim
+# fails if its SHA256 is unpinned. The arm64 leg installs `pixi install --frozen` from
+# pixi.lock, so it only ever sees the locked ICU and can never surface a live conda-forge
+# bump. Watching x86_64 is therefore the whole point; watching arm64 would prove nothing.
 
 permissions:
   contents: read
 
 env:
-  # Mirror bundle-pypi-wheels.yml: the pixi version setup-gdal-from-pixi.sh downloads to
-  # materialize the conda GDAL stack, so this check reproduces the real build faithfully.
+  # Mirror bundle-pypi-wheels.yml's toolchain pins so this check reproduces the real wheel
+  # build: the bare pixi binary setup-gdal-from-pixi.sh downloads, and the micromamba the
+  # x86_64 cross path (setup-gdal-micromamba.sh) uses to re-resolve the stack.
   PIXI_VERSION: "0.68.1"
+  MICROMAMBA_VERSION: "2.6.1"
 
 on:
   schedule:
@@ -25,6 +31,9 @@ on:
     paths:
       - ci/build-icu-min-data.sh
       - ci/setup-gdal-from-pixi.sh
+      - ci/setup-gdal-micromamba.sh
+      - pixi.lock
+      - pyproject.toml
       - .github/workflows/icu-pin-check.yml
   workflow_dispatch:
 
@@ -35,7 +44,7 @@ concurrency:
 jobs:
   icu-pin-check:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       # No fetch-depth: the GDAL setup reads the working tree, not git history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,14 +53,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build one wheel to exercise the GDAL setup + ICU trim + size gate
+      - name: Build one x86_64 wheel to exercise the live GDAL resolve + ICU trim + size gate
         uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
         env:
-          # Native arm64 + a single CPython: the before-all GDAL setup (which runs the ICU
-          # charset-trim and the libicudata size gate) runs once regardless, so one wheel is
-          # enough to catch a stale ICU pin at a fraction of the full matrix's cost.
-          CIBW_ARCHS_MACOS: arm64
+          # x86_64 (cross-built on this arm64 runner) is the live-resolve path that an ICU
+          # bump actually reaches; a single CPython is enough since the before-all GDAL setup
+          # (ICU trim + size gate) runs once per cibuildwheel invocation regardless.
+          CIBW_ARCHS_MACOS: x86_64
           CIBW_BUILD: "cp312-*"
-          # setup-gdal-from-pixi.sh's `gh release download` of pixi needs an authenticated
-          # token to beat the anonymous Actions-IP 429 (#1552).
+          # setup-gdal-from-pixi.sh / setup-gdal-micromamba.sh fetch pixi + micromamba via
+          # authenticated `gh release download` to beat the anonymous Actions-IP 429 (#1552).
           GH_TOKEN: ${{ github.token }}
