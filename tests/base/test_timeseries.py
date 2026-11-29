@@ -793,3 +793,115 @@ class TestAnomalyAxis:
         values[5] = np.nan
         out = anomaly_axis(values, coord, z=False)
         assert np.isnan(out[5]), "a gap stays a gap"
+
+
+class TestTimeseriesStatsEdges:
+    """Edge branches of the new per-pixel temporal kernels."""
+
+    def test_mann_kendall_gappy_column_below_four_is_nan(self):
+        """A gappy column left with < 4 finite steps is NaN while its neighbour resolves.
+
+        Test scenario:
+            A (6, 2) block; column 1 keeps only 3 finite steps (three gaps) → NaN bands.
+        """
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        block = np.array(
+            [
+                [1.0, 1.0],
+                [2.0, np.nan],
+                [3.0, np.nan],
+                [4.0, np.nan],
+                [5.0, 2.0],
+                [6.0, 3.0],
+            ]
+        )
+        out = mann_kendall_axis(block, None, axis=0)
+        assert out[0, 0] == 1.0, "the 6-point column still resolves"
+        assert np.all(np.isnan(out[:, 1])), (
+            f"a 3-point column is all-NaN, got {out[:, 1]}"
+        )
+
+    def test_harmonic_n_harmonics_below_one_raises(self):
+        """n_harmonics < 1 is rejected.
+
+        Test scenario:
+            n_harmonics=0 raises ValueError.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        with pytest.raises(ValueError, match="n_harmonics must be >= 1"):
+            harmonic_axis(np.arange(10.0), np.arange(10.0), n_harmonics=0)
+
+    def test_harmonic_gappy_column_too_few_is_nan(self):
+        """A gappy column with fewer than 2K+2 finite steps is NaN; its neighbour fits.
+
+        Test scenario:
+            n_harmonics=1 needs 4 params; column 1 keeps only 3 finite steps → NaN bands.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        period = 20.0
+        t = np.arange(0.0, 40.0, 2.0)
+        clean = 2.0 * np.cos(2 * np.pi * t / period)
+        gappy = clean.copy()
+        gappy[3:20] = np.nan  # leave 3 finite steps
+        block = np.stack([clean, gappy], axis=1)
+        out = harmonic_axis(block, t, n_harmonics=1, period=period)
+        assert out[0, 0] == pytest.approx(2.0, abs=1e-6), "clean column fits"
+        assert np.all(np.isnan(out[:, 1])), (
+            f"a 3-point column is all-NaN, got {out[:, 1]}"
+        )
+
+    def test_anomaly_doy_on_datetime64_axis(self):
+        """`climatology="doy"` groups a datetime64 axis by day-of-year.
+
+        Test scenario:
+            Month-start datetime64 stamps over two years share a day-of-year per month across
+            years; year-2 = year-1 + 6 → anomalies ∓3.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord = np.arange("2001-01", "2003-01", dtype="datetime64[M]").astype(
+            "datetime64[D]"
+        )
+        base = np.arange(1, 13, dtype="float64")
+        out = anomaly_axis(
+            np.concatenate([base, base + 6.0]), coord, climatology="doy", z=False
+        )
+        assert np.allclose(out[:12], -3.0), f"year-1 doy anomalies -3, got {out[:12]}"
+        assert np.allclose(out[12:], 3.0), f"year-2 doy anomalies +3, got {out[12:]}"
+
+    def test_anomaly_month_on_cftime_axis(self):
+        """`climatology="month"` groups a 360_day cftime axis by calendar month.
+
+        Test scenario:
+            Two 360_day years, one stamp per month; year-2 = year-1 + 6 → monthly anomalies ∓3.
+        """
+        import cftime
+
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord = np.array(
+            [cftime.Datetime360Day(2001, m, 16) for m in range(1, 13)]
+            + [cftime.Datetime360Day(2002, m, 16) for m in range(1, 13)],
+            dtype=object,
+        )
+        base = np.arange(1, 13, dtype="float64")
+        out = anomaly_axis(
+            np.concatenate([base, base + 6.0]), coord, climatology="month", z=False
+        )
+        assert np.allclose(out[:12], -3.0), f"year-1 month anomalies -3, got {out[:12]}"
+        assert np.allclose(out[12:], 3.0), f"year-2 month anomalies +3, got {out[12:]}"
+
+    def test_climatology_unknown_raises(self):
+        """An unknown climatology is rejected.
+
+        Test scenario:
+            climatology='week' raises ValueError.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord = np.arange("2001-01", "2001-05", dtype="datetime64[M]")
+        with pytest.raises(ValueError, match="climatology must be"):
+            anomaly_axis(np.arange(4.0), coord, climatology="week")

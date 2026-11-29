@@ -171,3 +171,44 @@ class TestAnomaly:
         assert result.base.epsg == 4326, (
             f"CRS preserved as EPSG:4326, got {result.base.epsg}"
         )
+
+
+class TestTimeseriesMethodEdges:
+    """Edge branches of the collection methods: length guards and a numeric sentinel."""
+
+    def test_harmonic_times_length_mismatch_raises(self):
+        """harmonic rejects a times length that does not match the stack."""
+        coll = _collection({(0, 0): [1.0] * 6})
+        with pytest.raises(ValueError, match="times has 2 entries"):
+            coll.harmonic(pd.date_range("2000", periods=2, freq="YS"))
+
+    def test_anomaly_times_length_mismatch_raises(self):
+        """anomaly rejects a times length that does not match the stack."""
+        coll = _collection({(0, 0): [1.0] * 6})
+        with pytest.raises(ValueError, match="times has 2 entries"):
+            coll.anomaly(pd.date_range("2000", periods=2, freq="MS"))
+
+    def test_numeric_sentinel_is_excluded_through_the_method(self):
+        """A declared -9999 sentinel is treated as a gap by the analytics (not as data).
+
+        Test scenario:
+            A collection declaring no_data_value=-9999 whose pixel (0,0) is strictly increasing
+            except a -9999 at one step; mann_kendall still reads it as an up-trend (tau 1),
+            which only holds if the sentinel is excluded rather than read as a large value.
+        """
+        length = 8
+        frames = [np.full((1, 1), -9999.0, dtype="float64") for _ in range(length)]
+        for t in range(length):
+            frames[t][0, 0] = float(t)
+        frames[3][0, 0] = -9999.0  # a gap mid-series, encoded as the sentinel
+        scenes = [
+            Dataset.from_array(frames[t], no_data_value=-9999.0, geo_ref=_GEO)
+            for t in range(length)
+        ]
+        coll = DatasetCollection(scenes[0], length, datasets=scenes)
+        arr = coll.mann_kendall(
+            pd.date_range("2000-01-01", periods=length, freq="YS")
+        ).io.read_array()
+        assert arr[0][0, 0] == pytest.approx(1.0), (
+            f"sentinel excluded → still tau 1, got {arr[0][0, 0]}"
+        )
