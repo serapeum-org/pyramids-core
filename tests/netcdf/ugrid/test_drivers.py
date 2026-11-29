@@ -326,6 +326,9 @@ class TestValidation:
             ("suffixes", (), "no suffixes"),
             ("suffixes", ("slf",), "malformed suffix"),
             ("suffixes", (".SLF",), "malformed suffix"),
+            # D9: the shared `is_suffix_token` requires length >= 2, so a bare "." (which the
+            # mesh's old hand-rolled check accepted) is now rejected like any other malformed suffix.
+            ("suffixes", (".",), "malformed suffix"),
             (
                 "capabilities",
                 frozenset({"read_mesh", "teleport"}),
@@ -2061,8 +2064,8 @@ class TestDiscoveryDoesNotDeadlock:
         )
         assert not failures, f"Discovery raised: {failures}"
         # And it must LOAD, not be dropped. Unlocking discovery alone turned the nested call
-        # into infinite recursion, which `_instantiate` caught as "could not be loaded" --
-        # finite, but it silently discarded a plugin for asking a reasonable question.
+        # into infinite recursion, which the shared `load_driver` caught as "could not be loaded"
+        # -- finite, but it silently discarded a plugin for asking a reasonable question.
         assert "nested" in mesh_drivers(), (
             f"The plugin should be registered, not skipped; got {sorted(mesh_drivers())}"
         )
