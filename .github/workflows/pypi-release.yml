@@ -58,8 +58,9 @@ jobs:
 
       - name: Build and publish sdist only (emergency fallback)
         # release/pypi exposes no version/package-manager-version input yet, so the
-        # pixi it installs floats to latest here (every other pixi step in CI is
-        # pinned to v0.84.2). Tracked upstream at serapeum-org/github-actions#41.
+        # pixi it installs floats to latest here (every other setup-pixi step in CI is
+        # pinned to v0.84.2; the wheel-build legs download a bare pixi 0.68.1 separately).
+        # Tracked upstream at serapeum-org/github-actions#41.
         # Low-risk: admin-gated, workflow_dispatch-only, sdist-only — sdist builds
         # are largely pixi-version-insensitive. Wire a version pin in once it ships.
         uses: serapeum-org/github-actions/actions/release/pypi@961524686fb512c05ca8e4c7bfe81ba68eef4dda  # pypi-release/v1.5.1
