@@ -28,12 +28,15 @@ on:
   schedule:
     - cron: "0 5 * * 1"  # Weekly, Monday 05:00 UTC.
   pull_request:
+    # Only the ICU/GDAL-setup machinery itself — this is a 30-min x86_64 cross-build, so it
+    # must not fire on every pixi.lock / pyproject.toml churn. A live conda-forge ICU bump
+    # needs no file change here (the x86_64 leg re-resolves live), so that case is the weekly
+    # cron's job; pixi.lock is deliberately NOT watched (the x86_64 path ignores it).
     paths:
       - ci/build-icu-min-data.sh
       - ci/setup-gdal-from-pixi.sh
       - ci/setup-gdal-micromamba.sh
-      - pixi.lock
-      - pyproject.toml
+      - ci/gdal-pin.py
       - .github/workflows/icu-pin-check.yml
   workflow_dispatch:
 
