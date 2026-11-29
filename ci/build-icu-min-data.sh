@@ -102,6 +102,7 @@ _icu_sha256() {
     local ver="$1"
     case "${ver}" in
         78.3) echo "f06bcab72736ee9d55689033b8198a178562354128cf38edb2afc2e67e3fd931" ;;
+        79.1) echo "195b1dbb083321cc097e8cf88eca73de34fb41418f091748f7b6a829a4d40f1d" ;;
         *)    echo "" ;;
     esac
 }
