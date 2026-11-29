@@ -283,9 +283,11 @@ class Mesh2d:
     def face_centroids(self) -> tuple[np.typing.NDArray, np.typing.NDArray]:
         """Face centroid coordinates (cx, cy).
 
-        If face center coordinates were provided at construction,
-        those are returned. Otherwise, centroids are computed as
-        the mean of each face's node coordinates.
+        If face center coordinates were provided at construction, those are returned. Otherwise
+        the latitude is the plain mean of each face's node latitudes, and the longitude is the
+        mean too -- except that on a global mesh a face straddling the +/-pi (or +/-180) seam
+        gets the circular mean of its node longitudes, so its centroid lands at the seam rather
+        than at longitude 0 (see :meth:`_longitude_centroids`, #1591).
         """
         if self._cached_face_centroids is None:
             if self._face_x is not None and self._face_y is not None:

@@ -98,3 +98,39 @@ class TestProjectedMeshNotWrapped:
         cx, cy = m.mesh.face_centroids
         assert float(cx[0]) == pytest.approx(50.0), cx[0]
         assert float(cy[0]) == pytest.approx(50.0), cy[0]
+
+
+class TestDegreesAndNoSeamBranches:
+    def test_degrees_global_dateline_cell_centroid_at_the_seam(self):
+        """A degrees (~360) global mesh wraps at +/-180, not radians."""
+        node_x = np.array([179.0, -179.0, -179.0, 179.0, -0.5, 0.5, 0.5, -0.5])
+        node_y = np.array([-1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0, 1.0])
+        m = MeshDataset.from_arrays(
+            node_x=node_x,
+            node_y=node_y,
+            face_node_connectivity=np.array([[0, 1, 2, 3], [4, 5, 6, 7]]),
+            data={"d": np.array([1.0, 2.0])},
+            data_locations={"d": "face"},
+        )
+        cx, _ = m.mesh.face_centroids
+        assert abs(abs(float(cx[0])) - 180.0) < 2.0, (
+            f"dateline centroid {cx[0]} should be ~+/-180"
+        )
+        assert float(cx[1]) == pytest.approx(0.0, abs=1e-9), cx[1]
+
+    def test_global_range_but_no_seam_cell_uses_plain_mean(self):
+        """A mesh spanning a full period but with no seam-straddling face keeps the plain mean."""
+        node_x = np.array([-3.1, -1.5, 0.0, 1.5, 3.1])
+        node_y = np.array([0.0, 0.0, 0.0, 0.0, 0.0])
+        tri = np.array([[0, 1, 2], [2, 3, 4]])  # neither cell crosses the +/-pi seam
+        yy = np.array([0.0, 1.0, 0.0, 1.0, 0.0])
+        m = MeshDataset.from_arrays(
+            node_x=node_x,
+            node_y=yy,
+            face_node_connectivity=tri,
+            data={"d": np.array([1.0, 2.0])},
+            data_locations={"d": "face"},
+        )
+        cx, _ = m.mesh.face_centroids
+        assert float(cx[0]) == pytest.approx((-3.1 - 1.5 + 0.0) / 3.0), cx[0]
+        assert float(cx[1]) == pytest.approx((0.0 + 1.5 + 3.1) / 3.0), cx[1]
