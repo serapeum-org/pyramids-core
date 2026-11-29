@@ -161,7 +161,8 @@ class TestToXyzFileWrite:
         out = tmp_path / "grid.xyz"
         result = ds.io.to_xyz(path=out)
         assert result is None
-        assert out.exists() and out.stat().st_size > 0
+        assert out.exists()
+        assert out.stat().st_size > 0
         # The written rows carry the same raw values the DataFrame path yields.
         written = np.loadtxt(out)
         np.testing.assert_allclose(written[:, 2], ds.io.to_xyz()["Band_1"].to_numpy())
