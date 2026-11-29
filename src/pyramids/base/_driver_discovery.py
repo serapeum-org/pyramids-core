@@ -352,7 +352,7 @@ def _validate_tokens(
     problem: str | None = None
     unknown = sorted(token for token in declared if token not in capabilities)
     raw_suffixes = getattr(driver, "suffixes", None)
-    raw_schemes = getattr(driver, "schemes", None) if require_schemes else ()
+    raw_schemes: Any = getattr(driver, "schemes", None) if require_schemes else ()
     present = declared & exclusive_capabilities if exclusive_capabilities else set()
 
     if unknown:
@@ -383,7 +383,7 @@ def _validate_tokens(
             driver,
             declared,
             tuple(raw_suffixes),
-            tuple(raw_schemes),
+            tuple(raw_schemes or ()),
             method_capabilities=method_capabilities,
             validate_preempts=validate_preempts,
             base_methods=base_methods,
