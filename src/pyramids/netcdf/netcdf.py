@@ -5316,6 +5316,11 @@ class NetCDF(Dataset):
         self._check_not_container("sample")
         return self.analysis.sample(*args, **kwargs)
 
+    def to_xyz(self, *args, **kwargs):  # type: ignore[override]
+        """Container-guarded facade for `Dataset.to_xyz`."""
+        self._check_not_container("to_xyz")
+        return self.io.to_xyz(*args, **kwargs)
+
     def _read_array(self, *args, **kwargs):
         """Non-deprecated internal read — routes to NetCDF's variable/dimension/lazy override."""
         return self.read_array(*args, **kwargs)

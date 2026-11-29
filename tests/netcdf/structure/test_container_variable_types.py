@@ -274,6 +274,7 @@ class TestContainerGuard:
             "zonal_stats",
             "sample",
             "write_array",
+            "to_xyz",
         ],
     )
     def test_mdim_container_rejects_raster_only_methods(self, container, method):
