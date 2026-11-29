@@ -4140,7 +4140,7 @@ class DatasetCollection:
                 f"to_file() got unexpected keyword arguments {sorted(driver_options)}; "
                 "extra driver options apply only to driver='cog'."
             )
-        path = self._resolve_stack_targets(
+        targets = self._resolve_stack_targets(
             path, driver, is_cog=is_cog, pattern=pattern, name=name
         )
 
@@ -4161,7 +4161,7 @@ class DatasetCollection:
             def _writer(slice_ds: Any, target: Path) -> Any:
                 return slice_ds.io.to_file(target, band=band, reopen=False)
 
-        return self._write_stack(path, _writer, overwrite=overwrite)
+        return self._write_stack(targets, _writer, overwrite=overwrite)
 
     def _resolve_stack_targets(
         self,
@@ -4196,36 +4196,9 @@ class DatasetCollection:
                 catalog entry has no file extension.
         """
         if isinstance(path, (str, Path)):
-            if pattern is not None and "{t}" in pattern:
-                raise ValueError(
-                    "{t} placeholder not yet supported; DatasetCollection has no time-axis "
-                    "coord. Use {i} for integer index."
-                )
-            out_dir = Path(path)
-            if not out_dir.exists():
-                out_dir.mkdir(parents=True, exist_ok=True)
-            if pattern is None:
-                # Default `<i>.<ext>` naming needs an extension: a COG is a GeoTIFF (`.tif`);
-                # every other driver needs its catalog extension, and an extension-less
-                # non-COG driver is refused (it cannot name `0.None`). With a pattern the name
-                # comes entirely from it, so this guard does not apply there.
-                if is_cog:
-                    ext = "tif"
-                else:
-                    ext = CATALOG.get_extension(driver)
-                    if ext is None:
-                        raise DriverNotExistError(
-                            f"The driver {driver!r} has no file extension in the catalog, so "
-                            "per-timestep file names cannot be built from a directory. Pass "
-                            "an explicit list of paths instead, or use a driver with a known "
-                            "extension."
-                        )
-                targets = [str(out_dir / f"{i}.{ext}") for i in range(self.time_length)]
-            else:
-                targets = [
-                    str(out_dir / pattern.format(name=name, i=i))
-                    for i in range(self.time_length)
-                ]
+            targets = self._directory_target_names(
+                Path(path), driver, is_cog=is_cog, pattern=pattern, name=name
+            )
         else:
             if len(path) != self.time_length:
                 raise ValueError(
@@ -4250,6 +4223,51 @@ class DatasetCollection:
                     "different driver."
                 )
         return targets
+
+    def _directory_target_names(
+        self,
+        out_dir: Path,
+        driver: str,
+        *,
+        is_cog: bool,
+        pattern: str | None,
+        name: str,
+    ) -> list[str]:
+        """Build the directory-form per-timestep file names, creating the directory.
+
+        With a `pattern` the names come entirely from it (the output extension then decides
+        the written format for a non-COG driver). Without one, names are `<i>.<ext>`: a COG
+        is a GeoTIFF (`.tif`); every other driver needs its catalog extension, and an
+        extension-less non-COG driver is refused (it cannot name `0.None`).
+
+        Raises:
+            ValueError: a `{t}` placeholder in `pattern`.
+            DriverNotExistError: no `pattern` and a non-COG driver with no catalog extension.
+        """
+        if pattern is not None and "{t}" in pattern:
+            raise ValueError(
+                "{t} placeholder not yet supported; DatasetCollection has no time-axis "
+                "coord. Use {i} for integer index."
+            )
+        if not out_dir.exists():
+            out_dir.mkdir(parents=True, exist_ok=True)
+        if pattern is not None:
+            return [
+                str(out_dir / pattern.format(name=name, i=i))
+                for i in range(self.time_length)
+            ]
+        if is_cog:
+            ext: str | None = "tif"
+        else:
+            ext = CATALOG.get_extension(driver)
+            if ext is None:
+                raise DriverNotExistError(
+                    f"The driver {driver!r} has no file extension in the catalog, so "
+                    "per-timestep file names cannot be built from a directory. Pass "
+                    "an explicit list of paths instead, or use a driver with a known "
+                    "extension."
+                )
+        return [str(out_dir / f"{i}.{ext}") for i in range(self.time_length)]
 
     def to_cog_stack(
         self,
