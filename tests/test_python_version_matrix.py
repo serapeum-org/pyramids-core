@@ -62,7 +62,9 @@ def test_cibuildwheel_build_matches_source() -> None:
     """The cibuildwheel build table lists exactly the pyproject-declared CPythons."""
     build = _pyproject()["tool"]["cibuildwheel"]["build"]
     got = {int(m.group(1)) for b in build if (m := re.match(r"cp3(\d{2})", b))}
-    assert got == _source_minors(), f"cibuildwheel build {sorted(got)} != pixi envs {sorted(_source_minors())}"
+    assert got == _source_minors(), (
+        f"cibuildwheel build {sorted(got)} != pixi envs {sorted(_source_minors())}"
+    )
 
 
 def test_expected_workflow_matrices_are_tagged() -> None:
@@ -76,7 +78,9 @@ def test_tagged_matrices_match_source() -> None:
     """Every # python-matrix-tagged CI line lists exactly the pyproject-declared CPythons."""
     source = _source_minors()
     drift = [
-        f"{rel}:{lineno} lists {sorted(got)}" for rel, lineno, got in _marked_lines() if got != source
+        f"{rel}:{lineno} lists {sorted(got)}"
+        for rel, lineno, got in _marked_lines()
+        if got != source
     ]
     assert not drift, "python matrix drift vs pixi envs {src}:\n  {rows}".format(
         src=sorted(source), rows="\n  ".join(drift)
