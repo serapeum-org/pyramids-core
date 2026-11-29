@@ -2286,6 +2286,23 @@ class _IO(_Engine["Dataset"]):
                 - `rows`, `cols`: `(n_cells,)` int arrays giving each cell's absolute
                   0-based `(row, col)` in the full raster (offset by the window),
                   row-major.
+
+        Examples:
+            - Flatten a single band to its row-major cells and their positions:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> ds = Dataset.from_array(
+                ...     np.array([[1.0, 2.0], [3.0, 4.0]]),
+                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+                ... )
+                >>> values, rows, cols = ds.io._flatten_cells([0], unpack=True)
+                >>> values.ravel().tolist()
+                [1.0, 2.0, 3.0, 4.0]
+                >>> list(zip(rows.tolist(), cols.tolist()))
+                [(0, 0), (0, 1), (1, 0), (1, 1)]
+
+                ```
         """
         # `squeeze=True` collapses to the classic `(bands, rows, cols)` / `(rows, cols)`
         # the flatten expects, not the dimension-preserving default (#1241).
