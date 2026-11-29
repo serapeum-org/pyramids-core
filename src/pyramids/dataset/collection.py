@@ -4143,25 +4143,25 @@ class DatasetCollection:
                     "{t} placeholder not yet supported; DatasetCollection has no time-axis "
                     "coord. Use {i} for integer index."
                 )
-            # Only this branch derives file names from the driver, so only this branch needs
-            # an extension. A COG names its files `.tif`; every other directory write needs
-            # the driver's catalog extension, and an extension-less non-COG driver is still
-            # refused (it cannot name `0.None`).
-            if is_cog:
-                ext = "tif"
-            else:
-                ext = CATALOG.get_extension(driver)
-                if ext is None:
-                    raise DriverNotExistError(
-                        f"The driver {driver!r} has no file extension in the catalog, so "
-                        "per-timestep file names cannot be built from a directory. Pass "
-                        "an explicit list of paths instead, or use a driver with a known "
-                        "extension."
-                    )
             out_dir = Path(path)
             if not out_dir.exists():
                 out_dir.mkdir(parents=True, exist_ok=True)
             if pattern is None:
+                # Default `<i>.<ext>` naming needs an extension: a COG is a GeoTIFF (`.tif`);
+                # every other driver needs its catalog extension, and an extension-less
+                # non-COG driver is refused (it cannot name `0.None`). With a pattern (below)
+                # the name comes entirely from it, so this guard does not apply there.
+                if is_cog:
+                    ext = "tif"
+                else:
+                    ext = CATALOG.get_extension(driver)
+                    if ext is None:
+                        raise DriverNotExistError(
+                            f"The driver {driver!r} has no file extension in the catalog, so "
+                            "per-timestep file names cannot be built from a directory. Pass "
+                            "an explicit list of paths instead, or use a driver with a known "
+                            "extension."
+                        )
                 path = [str(out_dir / f"{i}.{ext}") for i in range(self.time_length)]
             else:
                 path = [
@@ -4177,6 +4177,22 @@ class DatasetCollection:
             parent = path_list[0].parent
             if not parent.exists():
                 parent.mkdir(parents=True, exist_ok=True)
+
+        # A COG is a GeoTIFF and the COG writer ignores the target's extension, so refuse a
+        # non-.tif/.tiff target rather than silently writing COG bytes into a mislabeled file
+        # (e.g. a `.asc` path or a `{i}.dat` pattern). This keeps the "the extension decides
+        # the format" rule honest for the cog driver too, across both the directory-pattern
+        # and the explicit-list forms.
+        if is_cog:
+            mislabeled = [
+                str(p) for p in path if Path(p).suffix.lower() not in (".tif", ".tiff")
+            ]
+            if mislabeled:
+                raise ValueError(
+                    "driver='cog' writes Cloud-Optimized GeoTIFFs, so every target must end "
+                    f"in .tif or .tiff; got {mislabeled}. Use a .tif path/pattern or a "
+                    "different driver."
+                )
 
         # Stream each timestep straight to disk via the shared per-timestep loop. For the COG
         # driver route each slice through the COG writer (matching the scalar

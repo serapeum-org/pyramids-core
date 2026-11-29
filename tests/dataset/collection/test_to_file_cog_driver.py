@@ -116,6 +116,25 @@ class TestToFileGuards:
         with pytest.raises(DriverNotExistError, match="no file extension"):
             collection.to_file(str(tmp_path / "memdir"), driver="MEM")
 
+    def test_cog_explicit_list_nontif_raises(self, collection, tmp_path):
+        """`driver="cog"` with non-.tif explicit paths refuses rather than mislabeling (M1)."""
+        targets = [str(tmp_path / f"s_{i}.asc") for i in range(collection.time_length)]
+        with pytest.raises(ValueError, match=r"end in \.tif"):
+            collection.to_file(targets, driver="cog")
+
+    def test_cog_pattern_nontif_raises(self, collection, tmp_path):
+        """`driver="cog"` with a non-.tif pattern refuses rather than mislabeling (M1)."""
+        with pytest.raises(ValueError, match=r"end in \.tif"):
+            collection.to_file(str(tmp_path / "d"), driver="cog", pattern="x_{i}.dat")
+
+    def test_pattern_with_extensionless_driver_ok(self, collection, tmp_path):
+        """A pattern supplies the name, so an extension-less non-COG driver is not rejected (L1)."""
+        paths = collection.to_file(
+            str(tmp_path / "mempat"), driver="MEM", pattern="x_{i:04d}.tif"
+        )
+        assert len(paths) == collection.time_length
+        assert all(Path(p).exists() for p in paths)
+
 
 class TestToCogStackDeprecated:
     """`to_cog_stack` is kept as a deprecated facade preserving its exact filenames."""
