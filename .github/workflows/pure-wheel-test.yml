@@ -42,7 +42,7 @@ jobs:
           environments: dev
           activate-environment: dev
           cache: true
-          version: v0.73.0
+          version: v0.84.2
 
       - name: Build wheel
         run: pixi run -e dev python -m build --wheel --outdir dist/
@@ -67,8 +67,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        os: [ubuntu-latest, windows-latest, macos-15]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]  # python-matrix
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

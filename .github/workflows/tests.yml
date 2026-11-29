@@ -32,8 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        environment: [py311, py312, py313, py314, py315]
+        os: [ubuntu-latest, windows-latest, macos-15]
+        environment: [py311, py312, py313, py314, py315]  # python-matrix
 
     steps:
       # No fetch-depth: the test suite reads the working tree, not git history.
@@ -45,7 +45,7 @@ jobs:
           environments: ${{ matrix.environment }}
           activate-environment: ${{ matrix.environment }}
           cache: true
-          version: v0.73.0
+          version: v0.84.2
 
       - name: Run netcdf tests (xdist-isolated — the crash-prone subtree)
         # Only the netcdf subtree runs under pytest-xdist. After the lazy decouple the main envs are
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15]
         target:
           # Each target runs in an env that HAS its extra and selects its tests (by marker, or by a
           # path where env-specific routing is needed), so they EXECUTE here instead of skipping in
@@ -163,7 +163,7 @@ jobs:
           environments: ${{ matrix.target.env }}
           activate-environment: ${{ matrix.target.env }}
           cache: true
-          version: v0.73.0
+          version: v0.84.2
 
       - name: Run ${{ matrix.target.name }} tests
         # ``--cov-fail-under=0`` overrides the 90% gate from

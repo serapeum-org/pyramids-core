@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        environment: [py311, py312, py313, py314, py315]
+        environment: [py311, py312, py313, py314, py315]  # python-matrix
     steps:
       # No fetch-depth: the job only runs `pip freeze` + `pip-audit` and reads no git
       # history, so the default shallow checkout is right. It also avoids `fetch-depth: 0`,
@@ -46,7 +46,7 @@ jobs:
           environments: ${{ matrix.environment }}
           activate-environment: ${{ matrix.environment }}
           cache: true
-          version: v0.73.0
+          version: v0.84.2
 
       - name: Audit dependencies with pip-audit
         # pip-audit checks installed packages against the PyPI/OSV advisory DB. Conda

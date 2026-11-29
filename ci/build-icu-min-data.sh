@@ -130,14 +130,30 @@ elif [[ "${PYRAMIDS_ICU_ALLOW_UNPINNED:-0}" == "1" ]]; then
     echo "build-icu-min-data: WARNING no pinned SHA256 for ICU ${icu_ver}; source unverified" \
         "(PYRAMIDS_ICU_ALLOW_UNPINNED=1)" >&2
 else
-    # No pin for this ICU version (e.g. an ICU bump). Refuse to compile an
-    # unverified source tarball into the shipped wheel. Pin the new hash in
-    # _icu_sha256 (compute it with `sha256sum` on the release-<ver> archive),
-    # or set PYRAMIDS_ICU_ALLOW_UNPINNED=1 to deliberately opt out. The size
-    # gate guards size, not integrity, so a missing pin must fail loudly here.
-    echo "build-icu-min-data: ERROR no pinned SHA256 for ICU ${icu_ver}; refusing to build an" >&2
-    echo "  unverified source tarball into the wheel. Pin its sha256 in _icu_sha256(), or set" >&2
-    echo "  PYRAMIDS_ICU_ALLOW_UNPINNED=1 to opt out." >&2
+    # No pin for this ICU version (e.g. conda-forge bumped ICU). Refuse to compile
+    # an unverified source tarball into the shipped wheel. The size gate guards
+    # size, not integrity, so a missing pin must fail loudly here.
+    #
+    # This is the single recurring cause of a failed bundle run, so make the fix
+    # copy-paste: hash the tarball we just fetched and print the exact
+    # _icu_sha256() line to add. Verify the hash against the upstream release
+    # before trusting it — the fetch itself is unverified, which is the whole
+    # reason this gate exists.
+    if command -v sha256sum >/dev/null 2>&1; then
+        _got_sha=$(sha256sum "${work}/icu.tgz" | awk '{print $1}')
+    else
+        _got_sha=$(shasum -a 256 "${work}/icu.tgz" | awk '{print $1}')
+    fi
+    {
+        echo "build-icu-min-data: ERROR no pinned SHA256 for ICU ${icu_ver} — conda-forge"
+        echo "  most likely bumped ICU. Add this line to _icu_sha256() in"
+        echo "  ci/build-icu-min-data.sh (verify the hash against the upstream release first),"
+        echo "  then re-run:"
+        echo ""
+        echo "        ${icu_ver}) echo \"${_got_sha}\" ;;"
+        echo ""
+        echo "  (or set PYRAMIDS_ICU_ALLOW_UNPINNED=1 to deliberately ship an unverified source.)"
+    } >&2
     exit 1
 fi
 

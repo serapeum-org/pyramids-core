@@ -55,7 +55,7 @@ jobs:
         with:
           environments: dev
           cache: true
-          version: v0.73.0
+          version: v0.84.2
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -99,7 +99,7 @@ jobs:
           environments: e2e
           activate-environment: e2e
           cache: true
-          version: v0.73.0
+          version: v0.84.2
 
       - name: Doctests (src)
         # The same check as the `doctest` pre-commit hook: run the shipped `>>>` examples
