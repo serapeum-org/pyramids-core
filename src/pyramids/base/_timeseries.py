@@ -24,6 +24,7 @@ from scipy.stats import norm, rankdata
 from pyramids.base._array_ops import nodata_mask
 
 __all__ = [
+    "anomaly_axis",
     "cumulative_integrate_axis",
     "curvefit_axis",
     "differentiate_axis",
@@ -257,6 +258,107 @@ def mann_kendall_axis(
         for row, value in enumerate(stats):
             bands[row, column] = value[0]
     return np.moveaxis(bands.reshape((4, *array.shape[1:])), 0, axis)
+
+
+def _climatology_labels(coord: Any, climatology: str) -> np.ndarray:
+    """An integer calendar group per step: month (1..12) or day-of-year.
+
+    Works off the datetime coordinate directly rather than :func:`numeric_coordinate` (which
+    discards the calendar), so it is correct on a ``cftime`` model calendar — a ``360_day`` axis
+    groups day-of-year 1..360 — as well as on a ``datetime64`` / ``Timestamp`` axis.
+
+    Args:
+        coord: The datetime-like coordinate along the axis.
+        climatology: ``"month"`` or ``"doy"``.
+
+    Returns:
+        np.ndarray: One integer group label per step.
+
+    Raises:
+        ValueError: ``climatology`` is neither ``"month"`` nor ``"doy"``.
+    """
+    if climatology not in ("month", "doy"):
+        raise ValueError(
+            f"anomaly: climatology must be 'month' or 'doy', got {climatology!r}."
+        )
+    array = np.asarray(coord)
+    if array.dtype == object and array.size and hasattr(array[0], "month"):
+        # cftime / datetime objects, including non-Gregorian calendars numpy cannot hold.
+        if climatology == "month":
+            return np.array([stamp.month for stamp in array], dtype="int64")
+        # cftime exposes dayofyr; a Timestamp / datetime uses the calendar-correct tm_yday
+        # (Timestamp.dayofyear is deprecated and absent on plain datetime).
+        return np.array(
+            [
+                getattr(stamp, "dayofyr", None)
+                if getattr(stamp, "dayofyr", None) is not None
+                else stamp.timetuple().tm_yday
+                for stamp in array
+            ],
+            dtype="int64",
+        )
+    days = array.astype("datetime64[D]")
+    if climatology == "month":
+        return (days.astype("datetime64[M]").astype("int64") % 12 + 1).astype("int64")
+    years = days.astype("datetime64[Y]")
+    return ((days - years).astype("timedelta64[D]").astype("int64") + 1).astype("int64")
+
+
+def anomaly_axis(
+    values: np.ndarray,
+    coord: Any,
+    *,
+    axis: int = 0,
+    climatology: str = "month",
+    z: bool = True,
+    nodata: Any = None,
+) -> np.typing.NDArray:
+    """Per-element anomaly / z-score against a per-calendar-group climatology, keeping the axis.
+
+    The standard drought / heatwave / departure map: how unusual each step is versus the normal
+    for its calendar period. Unlike the other temporal kernels this one **keeps the axis** — the
+    output has the same length as the input. For each calendar group ``g`` (month or day-of-year)
+    the whole-record mean ``mu_g`` and population std ``sigma_g`` are taken over that group's
+    steps; step ``t`` becomes ``x − mu_{g(t)}`` (``z=False``) or ``(x − mu_{g(t)}) / sigma_{g(t)}``
+    (``z=True``). A gap stays a gap; under ``z=True`` a group with fewer than two valid samples,
+    or zero spread, yields ``NaN`` for its steps.
+
+    Args:
+        values: The data array.
+        coord: The datetime-like coordinate along ``axis`` (used for the calendar grouping, so a
+            ``cftime`` model calendar is honoured — see :func:`_climatology_labels`).
+        axis: The axis to work along.
+        climatology: ``"month"`` (1..12) or ``"doy"`` (day-of-year).
+        z: Standardise by the group std (a z-score) when ``True``; otherwise the plain anomaly.
+        nodata: Sentinel to exclude alongside ``NaN``, or ``None``.
+
+    Returns:
+        np.ndarray: The anomalies, the same shape as ``values``.
+
+    Raises:
+        ValueError: ``climatology`` is neither ``"month"`` nor ``"doy"``.
+    """
+    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    labels = _climatology_labels(coord, climatology)
+    flat = array.reshape(array.shape[0], -1).copy()
+    flat[nodata_mask(flat, nodata)] = np.nan
+    out = np.full_like(flat, np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for group in np.unique(labels):
+            rows = labels == group
+            block = flat[rows]
+            mu = np.nanmean(block, axis=0)
+            if z:
+                count = np.sum(np.isfinite(block), axis=0)
+                sigma = np.nanstd(block, axis=0, ddof=0)
+                good = (count >= 2) & (sigma > 0)
+                out[rows] = np.where(
+                    good, (block - mu) / np.where(good, sigma, 1.0), np.nan
+                )
+            else:
+                out[rows] = block - mu
+    return np.moveaxis(out.reshape(array.shape), 0, axis)
 
 
 def _harmonic_design(x: np.ndarray, n_harmonics: int, period: float) -> np.ndarray:

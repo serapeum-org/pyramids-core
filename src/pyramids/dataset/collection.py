@@ -37,6 +37,7 @@ from pyramids.base._plot_backends import (
 from pyramids.base._raster_meta import RasterMeta
 from pyramids.base._reductions import validate_min_count
 from pyramids.base._timeseries import (
+    anomaly_axis,
     harmonic_axis,
     mann_kendall_axis,
     theil_sen_axis,
@@ -1900,6 +1901,80 @@ class DatasetCollection:
         )
         arr = bands if bands.ndim == 3 else bands.reshape(-1, *bands.shape[2:])
         return self._mem_dataset_from_array(arr)
+
+    def anomaly(
+        self,
+        times: Sequence,
+        *,
+        climatology: str = "month",
+        z: bool = True,
+    ) -> DatasetCollection:
+        """Per-pixel anomaly / z-score against a per-calendar-group climatology.
+
+        How unusual each step is versus the normal for its calendar period — the standard
+        drought / heatwave / departure map. Runs
+        :func:`~pyramids.base._timeseries.anomaly_axis` per pixel and, because the operation
+        **keeps the time axis**, returns a new :class:`DatasetCollection` of the same length
+        (hence a method, not a windowed :meth:`reduce_time` op).
+
+        The whole stack is read into memory and reduced with numpy — no ``[lazy]`` extra is
+        needed. Gaps (``NaN`` and the declared sentinel) stay gaps; under ``z=True`` a calendar
+        group with fewer than two valid samples, or zero spread, yields ``NaN`` for its steps.
+        The grouping reads the calendar off ``times`` directly, so a ``cftime`` model calendar
+        (e.g. ``360_day``) groups day-of-year correctly.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`. Datetime-like
+                (``datetime64``, :class:`pandas.Timestamp`, or ``cftime``); the calendar fields
+                drive the grouping, so unlike the other methods these are **not** reduced to day
+                offsets.
+            climatology: ``"month"`` (group by calendar month) or ``"doy"`` (day-of-year).
+            z: Standardise by each group's standard deviation (a z-score) when ``True``;
+                otherwise the plain anomaly ``x − mu``.
+
+        Returns:
+            DatasetCollection: A collection of the same length, each timestep the anomaly of the
+            input step, carrying the collection's geotransform / CRS and a ``NaN`` no-data value
+            (anomalies are signed floats whose gaps are ``NaN``).
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, or ``climatology`` is
+                neither ``"month"`` nor ``"doy"``.
+
+        Examples:
+            - Monthly standardised anomalies over a scene stack:
+                ```python
+                >>> coll.anomaly(times, climatology="month", z=True)  # doctest: +SKIP
+                ```
+        """
+        time_list = list(times)
+        if len(time_list) != self._time_length:
+            raise ValueError(
+                f"times has {len(time_list)} entries but the collection has "
+                f"{self._time_length} timesteps."
+            )
+        cube = self._stacked_cube()
+        result = anomaly_axis(
+            cube,
+            time_list,
+            axis=0,
+            climatology=climatology,
+            z=z,
+            nodata=self._cube_nodata(),
+        )
+        geo_ref = GeoReference(
+            geo=self._base.geotransform,
+            epsg=crs_spec(self._base.epsg, self._base.crs),
+        )
+        scenes = [
+            Dataset.from_array(
+                np.asarray(result[step]), no_data_value=np.nan, geo_ref=geo_ref
+            )
+            for step in range(self._time_length)
+        ]
+        return DatasetCollection(
+            scenes[0], self._time_length, datasets=scenes, time=self.time
+        )
 
     def _stacked_cube(self) -> np.typing.NDArray:
         """The whole stack read eagerly into one ``(time, [band,] rows, cols)`` numpy cube.

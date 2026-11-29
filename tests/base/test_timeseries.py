@@ -696,3 +696,100 @@ class TestHarmonicAxis:
         assert out[0, 1] == pytest.approx(4.0, abs=1e-6), (
             "gappy column recovers amplitude"
         )
+
+
+class TestAnomalyAxis:
+    """`anomaly_axis` — per-element anomaly / z-score vs a per-calendar-group climatology."""
+
+    @staticmethod
+    def _two_years_monthly():
+        """24 month-start stamps over 2001-2002 and a base value per month (1..12)."""
+        coord = np.arange("2001-01", "2003-01", dtype="datetime64[M]").astype(
+            "datetime64[D]"
+        )
+        base = np.arange(1, 13, dtype="float64")
+        return coord, base
+
+    def test_zfalse_recovers_year_over_year_constant(self):
+        """year-2 = year-1 + C → each month's anomaly is ±C/2, year-over-year difference C.
+
+        Test scenario:
+            Whole-record (2-year) monthly climatology; z=False. Every year-1 step is -C/2 and
+            every year-2 step +C/2, so the recovered year-over-year change is C.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord, base = self._two_years_monthly()
+        values = np.concatenate([base, base + 7.0])
+        out = anomaly_axis(values, coord, climatology="month", z=False)
+        assert np.allclose(out[:12], -3.5), f"year-1 anomalies are -C/2, got {out[:12]}"
+        assert np.allclose(out[12:], 3.5), f"year-2 anomalies are +C/2, got {out[12:]}"
+        assert np.allclose(out[12:] - out[:12], 7.0), (
+            "recovered year-over-year change is C"
+        )
+
+    def test_ztrue_two_sample_group_is_pm1(self):
+        """A two-sample group gives z-scores ±1 regardless of the constant.
+
+        Test scenario:
+            Same construction, z=True; sigma per month is C/2, so year-1 == -1, year-2 == +1.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord, base = self._two_years_monthly()
+        out = anomaly_axis(np.concatenate([base, base + 7.0]), coord, z=True)
+        assert np.allclose(out[:12], -1.0), f"year-1 z-scores are -1, got {out[:12]}"
+        assert np.allclose(out[12:], 1.0), f"year-2 z-scores are +1, got {out[12:]}"
+
+    def test_single_sample_and_constant_group_are_nan_under_z(self):
+        """A group with < 2 valid, or zero spread, yields NaN under z=True.
+
+        Test scenario:
+            Month 1's year-2 step is a gap (one valid → NaN); month 2 is constant across both
+            years (sigma 0 → NaN); the rest resolve.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord, base = self._two_years_monthly()
+        values = np.concatenate([base, base + 7.0])
+        values[13] = base[1]  # month 2, year 2 equal to year 1 → sigma 0 for that group
+        values[12] = np.nan  # month 1, year 2 missing → one valid in that group
+        out = anomaly_axis(values, coord, z=True)
+        assert np.isnan(out[0]) and np.isnan(out[12]), "single-sample month → NaN"
+        assert np.isnan(out[1]) and np.isnan(out[13]), "constant month (sigma 0) → NaN"
+        assert out[2] == pytest.approx(-1.0), "a healthy 2-sample month still resolves"
+
+    def test_doy_on_360_day_cftime_axis(self):
+        """`climatology="doy"` groups a 360_day cftime axis by day-of-year.
+
+        Test scenario:
+            Two 360_day years at doy 16/166/346; year-2 = year-1 + 7 → each doy group's
+            anomalies are ∓3.5, proving day-of-year grouping on a non-Gregorian calendar.
+        """
+        import cftime
+
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord = np.array(
+            [cftime.Datetime360Day(2001, m, 16) for m in (1, 6, 12)]
+            + [cftime.Datetime360Day(2002, m, 16) for m in (1, 6, 12)],
+            dtype=object,
+        )
+        values = np.array([10.0, 20.0, 30.0, 17.0, 27.0, 37.0])
+        out = anomaly_axis(values, coord, climatology="doy", z=False)
+        assert np.allclose(out[:3], -3.5), f"year-1 doy anomalies -3.5, got {out[:3]}"
+        assert np.allclose(out[3:], 3.5), f"year-2 doy anomalies +3.5, got {out[3:]}"
+
+    def test_gaps_stay_gaps(self):
+        """A NaN input stays NaN in the output.
+
+        Test scenario:
+            One gap in an otherwise healthy group is left NaN.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord, base = self._two_years_monthly()
+        values = np.concatenate([base, base + 7.0])
+        values[5] = np.nan
+        out = anomaly_axis(values, coord, z=False)
+        assert np.isnan(out[5]), "a gap stays a gap"

@@ -128,3 +128,46 @@ class TestHarmonic:
         times = pd.to_datetime("2001-01-01") + pd.to_timedelta(t, unit="D")
         arr = coll.harmonic(times, n_harmonics=2).io.read_array()
         assert arr.shape[0] == 5, f"2*2+1 == 5 bands, got {arr.shape[0]}"
+
+
+class TestAnomaly:
+    """`DatasetCollection.anomaly` — per-pixel departure map, returns a collection."""
+
+    def test_returns_same_length_collection_with_year_over_year_signal(self):
+        """year-2 = year-1 + C → a same-length collection with ±C/2 monthly anomalies.
+
+        Test scenario:
+            Pixel (0,0) over 24 months (2 years), year-2 raised by 8; z=False monthly anomaly
+            is -4 for year-1 steps and +4 for year-2 steps.
+        """
+        base = np.arange(1, 13, dtype="float64")
+        series = np.concatenate([base, base + 8.0]).tolist()
+        coll = _collection({(0, 0): series})
+        times = pd.date_range("2001-01-01", periods=24, freq="MS")
+        result = coll.anomaly(times, climatology="month", z=False)
+        assert isinstance(result, DatasetCollection), "anomaly returns a collection"
+        assert result.time_length == 24, (
+            f"same length as input, got {result.time_length}"
+        )
+        first = result.datasets[0].io.read_array()
+        last = result.datasets[12].io.read_array()
+        assert first[0, 0] == pytest.approx(-4.0), (
+            f"year-1 Jan anomaly -C/2, got {first[0, 0]}"
+        )
+        assert last[0, 0] == pytest.approx(4.0), (
+            f"year-2 Jan anomaly +C/2, got {last[0, 0]}"
+        )
+
+    def test_preserves_crs(self):
+        """The anomaly collection keeps the source grid's CRS.
+
+        Test scenario:
+            An EPSG:4326 input yields an EPSG:4326 anomaly collection.
+        """
+        base = np.arange(1, 13, dtype="float64")
+        coll = _collection({(0, 0): np.concatenate([base, base + 1.0]).tolist()})
+        times = pd.date_range("2001-01-01", periods=24, freq="MS")
+        result = coll.anomaly(times)
+        assert result.base.epsg == 4326, (
+            f"CRS preserved as EPSG:4326, got {result.base.epsg}"
+        )
