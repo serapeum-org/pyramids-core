@@ -905,3 +905,60 @@ class TestTimeseriesStatsEdges:
         coord = np.arange("2001-01", "2001-05", dtype="datetime64[M]")
         with pytest.raises(ValueError, match="climatology must be"):
             anomaly_axis(np.arange(4.0), coord, climatology="week")
+
+
+class TestTheilSenAxis:
+    """`theil_sen_axis` — median-of-pairwise-slopes, tested directly (not only via MK)."""
+
+    def test_exact_slope(self):
+        """A clean linear series recovers its exact slope.
+
+        Test scenario:
+            y = 3t + 5 over t = 0..4 → slope 3.0 (value-units per coord unit).
+        """
+        from pyramids.base._timeseries import theil_sen_axis
+
+        t = np.arange(5.0)
+        slope = theil_sen_axis(3.0 * t + 5.0, t, axis=0)
+        assert slope == pytest.approx(3.0), f"slope should be 3.0, got {slope}"
+
+    def test_fewer_than_two_finite_is_nan(self):
+        """A column with fewer than two finite steps is NaN (no pair to take a slope from).
+
+        Test scenario:
+            One finite value amid NaN → NaN.
+        """
+        from pyramids.base._timeseries import theil_sen_axis
+
+        slope = theil_sen_axis(np.array([np.nan, 5.0, np.nan]), np.arange(3.0), axis=0)
+        assert np.isnan(slope), f"a single finite point gives NaN, got {slope}"
+
+    def test_equal_coordinate_pairs_dropped(self):
+        """Pairs sharing a coordinate (dx == 0) are dropped from the median.
+
+        Test scenario:
+            coord [0, 0, 2], y [10, 20, 14]: the (0,0) pair is dropped; median of the two
+            remaining slopes (2 and -3) is -0.5.
+        """
+        from pyramids.base._timeseries import theil_sen_axis
+
+        slope = theil_sen_axis(
+            np.array([10.0, 20.0, 14.0]), np.array([0.0, 0.0, 2.0]), axis=0
+        )
+        assert slope == pytest.approx(-0.5), f"dx==0 pair dropped → -0.5, got {slope}"
+
+    def test_sentinel_excluded(self):
+        """A declared sentinel is excluded from the slope.
+
+        Test scenario:
+            y = 2t with a -9999 at t=1; the slope is still 2 from the remaining points.
+        """
+        from pyramids.base._timeseries import theil_sen_axis
+
+        t = np.arange(5.0)
+        y = 2.0 * t
+        y[1] = -9999.0
+        slope = theil_sen_axis(y, t, axis=0, nodata=-9999.0)
+        assert slope == pytest.approx(2.0), (
+            f"sentinel excluded → slope 2.0, got {slope}"
+        )
