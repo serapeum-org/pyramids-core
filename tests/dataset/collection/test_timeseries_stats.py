@@ -1,0 +1,299 @@
+"""Per-pixel temporal analytics on a DatasetCollection: mann_kendall / harmonic / anomaly.
+
+Builds small in-memory collections (``datasets=`` stacks) so each pixel's time series is known
+by construction, then checks the grid-attached results against the by-construction answer. These
+analytics read the stack eagerly into one numpy cube (``_stacked_cube``), not through
+:attr:`DatasetCollection.data`, so they need no ``[lazy]`` extra and the module is deliberately
+unmarked — it runs in a dask-free environment.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from pyramids.base.georeference import GeoReference
+from pyramids.dataset import Dataset, DatasetCollection
+
+_GEO = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
+
+
+def _collection(series_by_pixel: dict[tuple[int, int], list[float]], shape=(2, 2)):
+    """An in-memory collection whose pixel (r, c) carries the given time series.
+
+    Args:
+        series_by_pixel: Map (row, col) -> per-timestep values; missing pixels are 0.
+        shape: Spatial (rows, cols).
+
+    Returns:
+        DatasetCollection: a datasets=-backed collection of ``len(series)`` steps.
+    """
+    length = len(next(iter(series_by_pixel.values())))
+    frames = [np.zeros(shape, dtype="float64") for _ in range(length)]
+    for (r, c), series in series_by_pixel.items():
+        for t, value in enumerate(series):
+            frames[t][r, c] = value
+    scenes = [
+        Dataset.from_array(frames[t], no_data_value=np.nan, geo_ref=_GEO)
+        for t in range(length)
+    ]
+    return DatasetCollection(scenes[0], length, datasets=scenes)
+
+
+class TestMannKendall:
+    """`DatasetCollection.mann_kendall` — whole-record trend test, grid-attached."""
+
+    def test_increasing_pixel_is_significant_up_trend(self):
+        """A strictly increasing pixel has tau 1, direction +1 and a positive Sen slope.
+
+        Test scenario:
+            Pixel (0,0) increases 0..7 over 8 yearly steps; bands are
+            [tau, p_value, direction, sens_slope].
+        """
+        coll = _collection({(0, 0): [float(i) for i in range(8)]})
+        times = pd.date_range("2000-01-01", periods=8, freq="YS")
+        ds = coll.mann_kendall(times)
+        arr = ds.io.read_array()
+        assert arr.shape[0] == 4, f"four bands expected, got {arr.shape}"
+        tau, p_value, direction, sens = arr[0], arr[1], arr[2], arr[3]
+        assert tau[0, 0] == pytest.approx(1.0), (
+            f"tau of an increasing pixel is 1, got {tau[0, 0]}"
+        )
+        assert direction[0, 0] == 1.0, (
+            f"direction +1 for a significant up-trend, got {direction[0, 0]}"
+        )
+        assert p_value[0, 0] < 0.05, (
+            f"an 8-step monotone rise is significant, p={p_value[0, 0]}"
+        )
+        assert sens[0, 0] > 0.0, f"Sen slope is positive, got {sens[0, 0]}"
+
+    def test_flat_pixel_is_no_trend(self):
+        """A flat pixel has tau 0, p 1, direction 0, Sen slope 0.
+
+        Test scenario:
+            Pixel (1,1) holds 5.0 at every step.
+        """
+        coll = _collection({(1, 1): [5.0] * 6})
+        times = pd.date_range("2000-01-01", periods=6, freq="YS")
+        arr = coll.mann_kendall(times).io.read_array()
+        assert arr[0][1, 1] == 0.0, f"tau 0 for a flat pixel, got {arr[0][1, 1]}"
+        assert arr[1][1, 1] == 1.0, f"p 1 for a flat pixel, got {arr[1][1, 1]}"
+        assert arr[2][1, 1] == 0.0, f"direction 0 for a flat pixel, got {arr[2][1, 1]}"
+        assert arr[3][1, 1] == pytest.approx(0.0), (
+            f"Sen slope 0 for a flat pixel, got {arr[3][1, 1]}"
+        )
+
+    def test_times_length_mismatch_raises(self):
+        """A times length that does not match the stack raises ValueError.
+
+        Test scenario:
+            A 6-step collection given 3 timestamps.
+        """
+        coll = _collection({(0, 0): [1.0] * 6})
+        with pytest.raises(ValueError, match="times has 3 entries"):
+            coll.mann_kendall(pd.date_range("2000", periods=3, freq="YS"))
+
+
+class TestHarmonic:
+    """`DatasetCollection.harmonic` — per-pixel seasonal decomposition, grid-attached."""
+
+    def test_recovers_annual_amplitude_and_phase(self):
+        """A pixel carrying one annual harmonic recovers its amplitude and phase.
+
+        Test scenario:
+            Pixel (0,0) = 5·cos(2πt/365.25 − 0.9) sampled every 10 days for two years;
+            n_harmonics=1 → bands [amp_1, phase_1, resid_sigma].
+        """
+        period, amp, phase = 365.25, 5.0, 0.9
+        t = np.arange(0.0, 2 * period, 10.0)
+        series = (amp * np.cos(2 * np.pi * t / period - phase)).tolist()
+        coll = _collection({(0, 0): series})
+        times = pd.to_datetime("2001-01-01") + pd.to_timedelta(t, unit="D")
+        arr = coll.harmonic(times, n_harmonics=1, period=period).io.read_array()
+        assert arr.shape[0] == 3, f"2K+1 == 3 bands, got {arr.shape}"
+        assert arr[0][0, 0] == pytest.approx(amp, abs=1e-4), f"amp_1: {arr[0][0, 0]}"
+        assert arr[1][0, 0] == pytest.approx(phase, abs=1e-4), (
+            f"phase_1: {arr[1][0, 0]}"
+        )
+
+    def test_band_count_matches_n_harmonics(self):
+        """Two harmonics give 5 bands (amp/phase per harmonic + resid_sigma).
+
+        Test scenario:
+            n_harmonics=2 over a short daily stack → 5 output bands.
+        """
+        t = np.arange(0.0, 400.0, 5.0)
+        series = np.cos(2 * np.pi * t / 365.25).tolist()
+        coll = _collection({(0, 0): series})
+        times = pd.to_datetime("2001-01-01") + pd.to_timedelta(t, unit="D")
+        arr = coll.harmonic(times, n_harmonics=2).io.read_array()
+        assert arr.shape[0] == 5, f"2*2+1 == 5 bands, got {arr.shape[0]}"
+
+
+class TestAnomaly:
+    """`DatasetCollection.anomaly` — per-pixel departure map, returns a collection."""
+
+    def test_returns_same_length_collection_with_year_over_year_signal(self):
+        """year-2 = year-1 + C → a same-length collection with ±C/2 monthly anomalies.
+
+        Test scenario:
+            Pixel (0,0) over 24 months (2 years), year-2 raised by 8; z=False monthly anomaly
+            is -4 for year-1 steps and +4 for year-2 steps.
+        """
+        base = np.arange(1, 13, dtype="float64")
+        series = np.concatenate([base, base + 8.0]).tolist()
+        coll = _collection({(0, 0): series})
+        times = pd.date_range("2001-01-01", periods=24, freq="MS")
+        result = coll.anomaly(times, climatology="month", z=False)
+        assert isinstance(result, DatasetCollection), "anomaly returns a collection"
+        assert result.time_length == 24, (
+            f"same length as input, got {result.time_length}"
+        )
+        first = result.datasets[0].io.read_array()
+        last = result.datasets[12].io.read_array()
+        assert first[0, 0] == pytest.approx(-4.0), (
+            f"year-1 Jan anomaly -C/2, got {first[0, 0]}"
+        )
+        assert last[0, 0] == pytest.approx(4.0), (
+            f"year-2 Jan anomaly +C/2, got {last[0, 0]}"
+        )
+
+    def test_preserves_crs(self):
+        """The anomaly collection keeps the source grid's CRS.
+
+        Test scenario:
+            An EPSG:4326 input yields an EPSG:4326 anomaly collection.
+        """
+        base = np.arange(1, 13, dtype="float64")
+        coll = _collection({(0, 0): np.concatenate([base, base + 1.0]).tolist()})
+        times = pd.date_range("2001-01-01", periods=24, freq="MS")
+        result = coll.anomaly(times)
+        assert result.base.epsg == 4326, (
+            f"CRS preserved as EPSG:4326, got {result.base.epsg}"
+        )
+
+
+class TestTimeseriesMethodEdges:
+    """Edge branches of the collection methods: length guards and a numeric sentinel."""
+
+    def test_harmonic_times_length_mismatch_raises(self):
+        """harmonic rejects a times length that does not match the stack."""
+        coll = _collection({(0, 0): [1.0] * 6})
+        with pytest.raises(ValueError, match="times has 2 entries"):
+            coll.harmonic(pd.date_range("2000", periods=2, freq="YS"))
+
+    def test_anomaly_times_length_mismatch_raises(self):
+        """anomaly rejects a times length that does not match the stack."""
+        coll = _collection({(0, 0): [1.0] * 6})
+        with pytest.raises(ValueError, match="times has 2 entries"):
+            coll.anomaly(pd.date_range("2000", periods=2, freq="MS"))
+
+    def test_numeric_sentinel_is_excluded_through_the_method(self):
+        """A declared -9999 sentinel is treated as a gap by the analytics (not as data).
+
+        Test scenario:
+            A collection declaring no_data_value=-9999 whose pixel (0,0) is strictly increasing
+            except a -9999 at one step; mann_kendall still reads it as an up-trend (tau 1),
+            which only holds if the sentinel is excluded rather than read as a large value.
+        """
+        length = 8
+        frames = [np.full((1, 1), -9999.0, dtype="float64") for _ in range(length)]
+        for t in range(length):
+            frames[t][0, 0] = float(t)
+        frames[3][0, 0] = -9999.0  # a gap mid-series, encoded as the sentinel
+        scenes = [
+            Dataset.from_array(frames[t], no_data_value=-9999.0, geo_ref=_GEO)
+            for t in range(length)
+        ]
+        coll = DatasetCollection(scenes[0], length, datasets=scenes)
+        arr = coll.mann_kendall(
+            pd.date_range("2000-01-01", periods=length, freq="YS")
+        ).io.read_array()
+        assert arr[0][0, 0] == pytest.approx(1.0), (
+            f"sentinel excluded → still tau 1, got {arr[0][0, 0]}"
+        )
+
+
+class TestTimeseriesNaTGuard:
+    """mann_kendall / harmonic reject NaT / unparseable `times` (reduce_time parity, M1)."""
+
+    def test_mann_kendall_rejects_nat_times(self):
+        """An unparseable timestamp raises the documented ValueError, not a silent partial."""
+        coll = _collection({(0, 0): [float(i) for i in range(6)]})
+        times = ["2000", "nope", "2002", "2003", "2004", "2005"]
+        with pytest.raises(ValueError, match="unparseable / NaT"):
+            coll.mann_kendall(times)
+
+    def test_harmonic_rejects_nat_times(self):
+        """An unparseable timestamp raises ValueError, not an undocumented LinAlgError."""
+        coll = _collection({(0, 0): [float(i) for i in range(6)]})
+        times = ["2000", "nope", "2002", "2003", "2004", "2005"]
+        with pytest.raises(ValueError, match="unparseable / NaT"):
+            coll.harmonic(times, n_harmonics=1)
+
+
+class TestMultiBandOrder:
+    """Multi-band stacks emit band-major output (M2): all stats of band 0, then band 1."""
+
+    @staticmethod
+    def _two_band_collection(length=8):
+        """A stack whose band 0 rises (0..length-1) and band 1 falls (0..-(length-1))."""
+        scenes = []
+        for t in range(length):
+            arr = np.array([[[float(t)]], [[float(-t)]]])  # (2 bands, 1, 1)
+            scenes.append(Dataset.from_array(arr, no_data_value=np.nan, geo_ref=_GEO))
+        return DatasetCollection(scenes[0], length, datasets=scenes)
+
+    def test_mann_kendall_is_band_major(self):
+        """mann_kendall of a 2-band stack is [b0: tau,p,dir,sens, b1: tau,p,dir,sens].
+
+        Test scenario:
+            band 0 increasing (tau +1), band 1 decreasing (tau -1); band-major means arr[0] is
+            band 0's tau and arr[4] is band 1's tau — not stat-major arr[1] == band 1's tau.
+        """
+        coll = self._two_band_collection()
+        times = pd.date_range("2000-01-01", periods=8, freq="YS")
+        arr = coll.mann_kendall(times).io.read_array()
+        assert arr.shape[0] == 8, f"2 bands x 4 stats == 8, got {arr.shape[0]}"
+        assert arr[0][0, 0] == pytest.approx(1.0), "band 0 tau (band-major slot 0)"
+        assert arr[4][0, 0] == pytest.approx(-1.0), "band 1 tau (band-major slot 4)"
+        assert arr[3][0, 0] > 0, "band 0 Sen slope positive (slot 3)"
+        assert arr[7][0, 0] < 0, "band 1 Sen slope negative (slot 7)"
+
+
+class TestOutputNoData:
+    """mann_kendall / harmonic declare NaN no-data, matching the gap marker they write (M1)."""
+
+    @staticmethod
+    def _sentinel_collection(length=8):
+        """A -9999-sentinel collection whose pixel (0,0) increases, (0,1) is all-sentinel."""
+        scenes = []
+        for t in range(length):
+            arr = np.array([[float(t), -9999.0]])  # (1, 2): col1 all no-data
+            scenes.append(Dataset.from_array(arr, no_data_value=-9999.0, geo_ref=_GEO))
+        return DatasetCollection(scenes[0], length, datasets=scenes)
+
+    def test_mann_kendall_output_declares_nan_no_data(self):
+        """A numeric-sentinel base yields an output Dataset whose no-data is NaN.
+
+        Test scenario:
+            The all-sentinel pixel comes back NaN, so the Dataset must declare NaN no-data,
+            not the base's -9999 (which never appears in the band).
+        """
+        coll = self._sentinel_collection()
+        ds = coll.mann_kendall(pd.date_range("2000-01-01", periods=8, freq="YS"))
+        assert np.isnan(ds.no_data_value[0]), (
+            f"no-data should be NaN, got {ds.no_data_value}"
+        )
+        assert np.isnan(ds.io.read_array()[0][0, 1]), "the all-sentinel pixel is NaN"
+
+    def test_harmonic_output_declares_nan_no_data(self):
+        """harmonic likewise declares NaN no-data for a numeric-sentinel base."""
+        coll = self._sentinel_collection()
+        ds = coll.harmonic(
+            pd.date_range("2000-01-01", periods=8, freq="YS"), n_harmonics=1
+        )
+        assert np.isnan(ds.no_data_value[0]), (
+            f"no-data should be NaN, got {ds.no_data_value}"
+        )

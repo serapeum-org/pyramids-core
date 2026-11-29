@@ -523,3 +523,444 @@ class TestUnreadableSignature:
         from pyramids.base._timeseries import _fit_parameter_count
 
         assert _fit_parameter_count(range, [1.0, 2.0]) == 2
+
+
+class TestMannKendallAxis:
+    """`mann_kendall_axis` — per-element non-parametric trend test along an axis."""
+
+    def test_strictly_increasing_series(self):
+        """A strictly increasing series is a significant upward trend, tau == 1.
+
+        Test scenario:
+            [1,2,3,4,5] over axis 0 → tau == 1.0, direction == 1, S == 10, p < 0.05.
+        """
+        from scipy.stats import norm
+
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        out = mann_kendall_axis(np.array([1.0, 2.0, 3.0, 4.0, 5.0]), axis=0)
+        tau, p, s, direction = out
+        assert s == 10.0, f"S of 5 increasing points is 10, got {s}"
+        assert tau == 1.0, f"tau of a strictly increasing series is 1.0, got {tau}"
+        assert direction == 1.0, (
+            f"a significant up-trend has direction +1, got {direction}"
+        )
+        var = 5 * 4 * 15 / 18
+        p_expected = 2.0 * norm.sf((10 - 1) / np.sqrt(var))
+        assert p == pytest.approx(p_expected, abs=1e-9), f"two-sided p mismatch: {p}"
+        assert p < 0.05, f"the trend should be significant at 0.05, p={p}"
+
+    def test_flat_series_is_no_trend(self):
+        """A flat / all-tied series has tau 0, p 1, direction 0.
+
+        Test scenario:
+            [5,5,5,5] → S == 0, tau == 0.0, p == 1.0, direction == 0 (tie var → 0).
+        """
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        tau, p, s, direction = mann_kendall_axis(np.full(4, 5.0), axis=0)
+        assert s == 0.0, f"a tied series has S == 0, got {s}"
+        assert tau == 0.0, f"tau of a flat series is 0, got {tau}"
+        assert p == 1.0, f"a flat series is not a trend, p == 1.0, got {p}"
+        assert direction == 0.0, f"no significant trend → direction 0, got {direction}"
+
+    def test_textbook_fixture_within_1e9(self):
+        """Matches an independently computed S / Z / p within 1e-9.
+
+        Test scenario:
+            A mixed series with one tie; S, tie-corrected var, continuity-corrected
+            Z and two-sided p reproduce the textbook formula to 1e-9.
+        """
+        from scipy.stats import norm
+
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        series = np.array([1.0, 3.0, 2.0, 4.0, 4.0, 6.0])
+        tau, p, s, direction = mann_kendall_axis(series, axis=0)
+        # S by hand, Σ_{i<j} sign(x_j - x_i): 5 + 2 + 3 + 1 + 1 = 12 (one 0 at the 4,4 tie).
+        assert s == 12.0, f"hand S is 12, got {s}"
+        n = 6
+        tie_term = 2 * 1 * (2 * 2 + 5)  # one tie group of size 2 (the two 4.0s)
+        var = (n * (n - 1) * (2 * n + 5) - tie_term) / 18.0
+        z = (s - 1) / np.sqrt(var)
+        assert p == pytest.approx(2.0 * norm.sf(abs(z)), abs=1e-9), f"p mismatch: {p}"
+
+    def test_fewer_than_four_steps_is_nan(self):
+        """A series with < 4 finite steps yields all-NaN bands.
+
+        Test scenario:
+            3 finite steps → tau/p/S/direction all NaN.
+        """
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        out = mann_kendall_axis(np.array([1.0, 2.0, 3.0]), axis=0)
+        assert np.all(np.isnan(out)), f"< 4 steps must be all-NaN, got {out}"
+
+    def test_sentinel_excluded_and_gappy_fallback(self):
+        """A declared sentinel is excluded; a gappy column still resolves if >= 4 remain.
+
+        Test scenario:
+            A (6, 2) block: column 0 is clean increasing; column 1 has a -9999 sentinel
+            and a NaN but keeps 4 increasing finite steps. Sentinel is not ranked as data.
+        """
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        block = np.array(
+            [
+                [1.0, 1.0],
+                [2.0, -9999.0],
+                [3.0, 2.0],
+                [4.0, np.nan],
+                [5.0, 3.0],
+                [6.0, 4.0],
+            ]
+        )
+        out = mann_kendall_axis(block, axis=0, nodata=-9999.0)
+        assert out.shape == (4, 2), f"stack shape (4, cols), got {out.shape}"
+        assert out[0, 0] == 1.0, "clean 6-point increasing column has tau 1"
+        assert out[3, 0] == 1.0, "clean column is significant → direction +1"
+        assert out[0, 1] == 1.0, "gappy but increasing column (4 valid) also tau 1"
+        assert out[2, 1] == 6.0, "the 4 remaining increasing steps give S == 6"
+        assert out[3, 1] == 0.0, "4 points are not significant at 0.05 → direction 0"
+
+
+class TestHarmonicAxis:
+    """`harmonic_axis` — per-element mean + linear + K-harmonic least-squares fit."""
+
+    def test_single_harmonic_recovers_amplitude_and_phase(self):
+        """A pure A·cos(2πt/period − φ) is recovered to 1e-6.
+
+        Test scenario:
+            73 ten-day steps over two years; amp_1 == A, phase_1 == φ, resid_sigma ~ 0.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        period, amp, phase = 365.25, 3.0, 0.7
+        t = np.arange(0.0, 2 * period, 10.0)
+        y = amp * np.cos(2 * np.pi * t / period - phase)
+        amp_1, phase_1, resid = harmonic_axis(y, t, n_harmonics=1, period=period)
+        assert amp_1 == pytest.approx(amp, abs=1e-6), f"amplitude: {amp_1}"
+        assert phase_1 == pytest.approx(phase, abs=1e-6), f"phase: {phase_1}"
+        assert resid == pytest.approx(0.0, abs=1e-6), f"residual sigma: {resid}"
+
+    def test_two_harmonics_recovered(self):
+        """A sum of two harmonics recovers both amplitudes and phases.
+
+        Test scenario:
+            y = 2·cos(2πt/P − 0.4) + 1·cos(4πt/P − 1.1); band order amp_1, phase_1,
+            amp_2, phase_2, resid_sigma.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        period = 365.25
+        t = np.arange(0.0, 3 * period, 5.0)
+        y = 2.0 * np.cos(2 * np.pi * t / period - 0.4) + 1.0 * np.cos(
+            4 * np.pi * t / period - 1.1
+        )
+        bands = harmonic_axis(y, t, n_harmonics=2, period=period)
+        assert bands.shape == (5,), f"2K+1 == 5 bands, got {bands.shape}"
+        assert bands[0] == pytest.approx(2.0, abs=1e-6), f"amp_1: {bands[0]}"
+        assert bands[1] == pytest.approx(0.4, abs=1e-6), f"phase_1: {bands[1]}"
+        assert bands[2] == pytest.approx(1.0, abs=1e-6), f"amp_2: {bands[2]}"
+        assert bands[3] == pytest.approx(1.1, abs=1e-6), f"phase_2: {bands[3]}"
+
+    def test_too_few_steps_is_nan(self):
+        """A pixel with < 2*K+2 finite steps yields NaN bands.
+
+        Test scenario:
+            n_harmonics=2 needs 6 params; 5 finite steps → all-NaN.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        out = harmonic_axis(np.arange(5.0), np.arange(5.0), n_harmonics=2, period=10.0)
+        assert np.all(np.isnan(out)), f"5 steps < 6 params must be all-NaN, got {out}"
+
+    def test_sentinel_excluded_gappy_column(self):
+        """A declared sentinel is excluded; a gappy column still fits if enough remain.
+
+        Test scenario:
+            A (n,2) block; column 1 has a -9999 sentinel but keeps > 2K+2 finite steps and
+            recovers the same amplitude as the clean column 0.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        period = 50.0
+        t = np.arange(0.0, 100.0, 2.0)
+        clean = 4.0 * np.cos(2 * np.pi * t / period - 0.3)
+        gappy = clean.copy()
+        gappy[3] = -9999.0
+        block = np.stack([clean, gappy], axis=1)
+        out = harmonic_axis(block, t, n_harmonics=1, period=period, nodata=-9999.0)
+        assert out.shape == (3, 2), f"(2K+1, cols) == (3, 2), got {out.shape}"
+        assert out[0, 0] == pytest.approx(4.0, abs=1e-6), "clean amplitude"
+        assert out[0, 1] == pytest.approx(4.0, abs=1e-6), (
+            "gappy column recovers amplitude"
+        )
+
+
+class TestAnomalyAxis:
+    """`anomaly_axis` — per-element anomaly / z-score vs a per-calendar-group climatology."""
+
+    @staticmethod
+    def _two_years_monthly():
+        """24 month-start stamps over 2001-2002 and a base value per month (1..12)."""
+        coord = np.arange("2001-01", "2003-01", dtype="datetime64[M]").astype(
+            "datetime64[D]"
+        )
+        base = np.arange(1, 13, dtype="float64")
+        return coord, base
+
+    def test_zfalse_recovers_year_over_year_constant(self):
+        """year-2 = year-1 + C → each month's anomaly is ±C/2, year-over-year difference C.
+
+        Test scenario:
+            Whole-record (2-year) monthly climatology; z=False. Every year-1 step is -C/2 and
+            every year-2 step +C/2, so the recovered year-over-year change is C.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord, base = self._two_years_monthly()
+        values = np.concatenate([base, base + 7.0])
+        out = anomaly_axis(values, coord, climatology="month", z=False)
+        assert np.allclose(out[:12], -3.5), f"year-1 anomalies are -C/2, got {out[:12]}"
+        assert np.allclose(out[12:], 3.5), f"year-2 anomalies are +C/2, got {out[12:]}"
+        assert np.allclose(out[12:] - out[:12], 7.0), (
+            "recovered year-over-year change is C"
+        )
+
+    def test_ztrue_two_sample_group_is_pm1(self):
+        """A two-sample group gives z-scores ±1 regardless of the constant.
+
+        Test scenario:
+            Same construction, z=True; sigma per month is C/2, so year-1 == -1, year-2 == +1.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord, base = self._two_years_monthly()
+        out = anomaly_axis(np.concatenate([base, base + 7.0]), coord, z=True)
+        assert np.allclose(out[:12], -1.0), f"year-1 z-scores are -1, got {out[:12]}"
+        assert np.allclose(out[12:], 1.0), f"year-2 z-scores are +1, got {out[12:]}"
+
+    def test_single_sample_and_constant_group_are_nan_under_z(self):
+        """A group with < 2 valid, or zero spread, yields NaN under z=True.
+
+        Test scenario:
+            Month 1's year-2 step is a gap (one valid → NaN); month 2 is constant across both
+            years (sigma 0 → NaN); the rest resolve.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord, base = self._two_years_monthly()
+        values = np.concatenate([base, base + 7.0])
+        values[13] = base[1]  # month 2, year 2 equal to year 1 → sigma 0 for that group
+        values[12] = np.nan  # month 1, year 2 missing → one valid in that group
+        out = anomaly_axis(values, coord, z=True)
+        assert np.isnan(out[0]), "single-sample month, year-1 step → NaN"
+        assert np.isnan(out[12]), "single-sample month, year-2 step → NaN"
+        assert np.isnan(out[1]), "constant month (sigma 0), year-1 step → NaN"
+        assert np.isnan(out[13]), "constant month (sigma 0), year-2 step → NaN"
+        assert out[2] == pytest.approx(-1.0), "a healthy 2-sample month still resolves"
+
+    def test_doy_on_360_day_cftime_axis(self):
+        """`climatology="doy"` groups a 360_day cftime axis by day-of-year.
+
+        Test scenario:
+            Two 360_day years at doy 16/166/346; year-2 = year-1 + 7 → each doy group's
+            anomalies are ∓3.5, proving day-of-year grouping on a non-Gregorian calendar.
+        """
+        import cftime
+
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord = np.array(
+            [cftime.Datetime360Day(2001, m, 16) for m in (1, 6, 12)]
+            + [cftime.Datetime360Day(2002, m, 16) for m in (1, 6, 12)],
+            dtype=object,
+        )
+        values = np.array([10.0, 20.0, 30.0, 17.0, 27.0, 37.0])
+        out = anomaly_axis(values, coord, climatology="doy", z=False)
+        assert np.allclose(out[:3], -3.5), f"year-1 doy anomalies -3.5, got {out[:3]}"
+        assert np.allclose(out[3:], 3.5), f"year-2 doy anomalies +3.5, got {out[3:]}"
+
+    def test_gaps_stay_gaps(self):
+        """A NaN input stays NaN in the output.
+
+        Test scenario:
+            One gap in an otherwise healthy group is left NaN.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord, base = self._two_years_monthly()
+        values = np.concatenate([base, base + 7.0])
+        values[5] = np.nan
+        out = anomaly_axis(values, coord, z=False)
+        assert np.isnan(out[5]), "a gap stays a gap"
+
+
+class TestTimeseriesStatsEdges:
+    """Edge branches of the new per-pixel temporal kernels."""
+
+    def test_mann_kendall_gappy_column_below_four_is_nan(self):
+        """A gappy column left with < 4 finite steps is NaN while its neighbour resolves.
+
+        Test scenario:
+            A (6, 2) block; column 1 keeps only 3 finite steps (three gaps) → NaN bands.
+        """
+        from pyramids.base._timeseries import mann_kendall_axis
+
+        block = np.array(
+            [
+                [1.0, 1.0],
+                [2.0, np.nan],
+                [3.0, np.nan],
+                [4.0, np.nan],
+                [5.0, 2.0],
+                [6.0, 3.0],
+            ]
+        )
+        out = mann_kendall_axis(block, axis=0)
+        assert out[0, 0] == 1.0, "the 6-point column still resolves"
+        assert np.all(np.isnan(out[:, 1])), (
+            f"a 3-point column is all-NaN, got {out[:, 1]}"
+        )
+
+    def test_harmonic_n_harmonics_below_one_raises(self):
+        """n_harmonics < 1 is rejected.
+
+        Test scenario:
+            n_harmonics=0 raises ValueError.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        with pytest.raises(ValueError, match="n_harmonics must be >= 1"):
+            harmonic_axis(np.arange(10.0), np.arange(10.0), n_harmonics=0)
+
+    def test_harmonic_gappy_column_too_few_is_nan(self):
+        """A gappy column with fewer than 2K+2 finite steps is NaN; its neighbour fits.
+
+        Test scenario:
+            n_harmonics=1 needs 4 params; column 1 keeps only 3 finite steps → NaN bands.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        period = 20.0
+        t = np.arange(0.0, 40.0, 2.0)
+        clean = 2.0 * np.cos(2 * np.pi * t / period)
+        gappy = clean.copy()
+        gappy[3:20] = np.nan  # leave 3 finite steps
+        block = np.stack([clean, gappy], axis=1)
+        out = harmonic_axis(block, t, n_harmonics=1, period=period)
+        assert out[0, 0] == pytest.approx(2.0, abs=1e-6), "clean column fits"
+        assert np.all(np.isnan(out[:, 1])), (
+            f"a 3-point column is all-NaN, got {out[:, 1]}"
+        )
+
+    def test_anomaly_doy_on_datetime64_axis(self):
+        """`climatology="doy"` groups a datetime64 axis by day-of-year.
+
+        Test scenario:
+            Month-start datetime64 stamps over two years share a day-of-year per month across
+            years; year-2 = year-1 + 6 → anomalies ∓3.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord = np.arange("2001-01", "2003-01", dtype="datetime64[M]").astype(
+            "datetime64[D]"
+        )
+        base = np.arange(1, 13, dtype="float64")
+        out = anomaly_axis(
+            np.concatenate([base, base + 6.0]), coord, climatology="doy", z=False
+        )
+        assert np.allclose(out[:12], -3.0), f"year-1 doy anomalies -3, got {out[:12]}"
+        assert np.allclose(out[12:], 3.0), f"year-2 doy anomalies +3, got {out[12:]}"
+
+    def test_anomaly_month_on_cftime_axis(self):
+        """`climatology="month"` groups a 360_day cftime axis by calendar month.
+
+        Test scenario:
+            Two 360_day years, one stamp per month; year-2 = year-1 + 6 → monthly anomalies ∓3.
+        """
+        import cftime
+
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord = np.array(
+            [cftime.Datetime360Day(2001, m, 16) for m in range(1, 13)]
+            + [cftime.Datetime360Day(2002, m, 16) for m in range(1, 13)],
+            dtype=object,
+        )
+        base = np.arange(1, 13, dtype="float64")
+        out = anomaly_axis(
+            np.concatenate([base, base + 6.0]), coord, climatology="month", z=False
+        )
+        assert np.allclose(out[:12], -3.0), f"year-1 month anomalies -3, got {out[:12]}"
+        assert np.allclose(out[12:], 3.0), f"year-2 month anomalies +3, got {out[12:]}"
+
+    def test_climatology_unknown_raises(self):
+        """An unknown climatology is rejected.
+
+        Test scenario:
+            climatology='week' raises ValueError.
+        """
+        from pyramids.base._timeseries import anomaly_axis
+
+        coord = np.arange("2001-01", "2001-05", dtype="datetime64[M]")
+        with pytest.raises(ValueError, match="climatology must be"):
+            anomaly_axis(np.arange(4.0), coord, climatology="week")
+
+
+class TestTheilSenAxis:
+    """`theil_sen_axis` — median-of-pairwise-slopes, tested directly (not only via MK)."""
+
+    def test_exact_slope(self):
+        """A clean linear series recovers its exact slope.
+
+        Test scenario:
+            y = 3t + 5 over t = 0..4 → slope 3.0 (value-units per coord unit).
+        """
+        from pyramids.base._timeseries import theil_sen_axis
+
+        t = np.arange(5.0)
+        slope = theil_sen_axis(3.0 * t + 5.0, t, axis=0)
+        assert slope == pytest.approx(3.0), f"slope should be 3.0, got {slope}"
+
+    def test_fewer_than_two_finite_is_nan(self):
+        """A column with fewer than two finite steps is NaN (no pair to take a slope from).
+
+        Test scenario:
+            One finite value amid NaN → NaN.
+        """
+        from pyramids.base._timeseries import theil_sen_axis
+
+        slope = theil_sen_axis(np.array([np.nan, 5.0, np.nan]), np.arange(3.0), axis=0)
+        assert np.isnan(slope), f"a single finite point gives NaN, got {slope}"
+
+    def test_equal_coordinate_pairs_dropped(self):
+        """Pairs sharing a coordinate (dx == 0) are dropped from the median.
+
+        Test scenario:
+            coord [0, 0, 2], y [10, 20, 14]: the (0,0) pair is dropped; median of the two
+            remaining slopes (2 and -3) is -0.5.
+        """
+        from pyramids.base._timeseries import theil_sen_axis
+
+        slope = theil_sen_axis(
+            np.array([10.0, 20.0, 14.0]), np.array([0.0, 0.0, 2.0]), axis=0
+        )
+        assert slope == pytest.approx(-0.5), f"dx==0 pair dropped → -0.5, got {slope}"
+
+    def test_sentinel_excluded(self):
+        """A declared sentinel is excluded from the slope.
+
+        Test scenario:
+            y = 2t with a -9999 at t=1; the slope is still 2 from the remaining points.
+        """
+        from pyramids.base._timeseries import theil_sen_axis
+
+        t = np.arange(5.0)
+        y = 2.0 * t
+        y[1] = -9999.0
+        slope = theil_sen_axis(y, t, axis=0, nodata=-9999.0)
+        assert slope == pytest.approx(2.0), (
+            f"sentinel excluded → slope 2.0, got {slope}"
+        )

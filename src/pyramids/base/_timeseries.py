@@ -19,19 +19,23 @@ import numpy as np
 from scipy.integrate import cumulative_trapezoid
 from scipy.interpolate import interp1d
 from scipy.optimize import curve_fit
-from scipy.stats import rankdata
+from scipy.stats import norm, rankdata
 
 from pyramids.base._array_ops import nodata_mask
 
 __all__ = [
+    "anomaly_axis",
     "cumulative_integrate_axis",
     "curvefit_axis",
     "differentiate_axis",
+    "harmonic_axis",
     "integrate_axis",
     "interp_axis",
+    "mann_kendall_axis",
     "numeric_coordinate",
     "polyfit_axis",
     "rank_axis",
+    "theil_sen_axis",
 ]
 
 
@@ -164,6 +168,332 @@ def polyfit_axis(
                 continue
             out[:, column] = np.polyfit(x[rows], flat[rows, column], deg)
     return np.moveaxis(out.reshape((deg + 1, *array.shape[1:])), 0, axis)
+
+
+def _mann_kendall_stats(
+    x: np.ndarray, alpha: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Mann-Kendall ``(tau, p, S, direction)`` for every column of a finite ``(k, m)`` block.
+
+    ``S = Σ_{i<j} sign(x_j − x_i)``; the variance is tie-corrected
+    (``[k(k−1)(2k+5) − Σ u(u−1)(2u+5)] / 18`` over tie groups of size ``u``); ``Z`` carries the
+    continuity correction (``(S∓1)/√var``, ``0`` when ``S == 0``); ``p`` is the two-sided normal
+    tail; ``tau = S / (k(k−1)/2)``; ``direction`` is ``sign(S)`` where ``p < alpha`` else ``0``.
+    ``k`` is identical for every column, so the whole block is vectorised.
+    """
+    k, m = x.shape
+    s = np.zeros(m)
+    for i in range(k - 1):
+        s += np.sum(np.sign(x[i + 1 :] - x[i]), axis=0)
+    # Tie correction: per sorted element, the size of its equal-value run, so that summing
+    # (u−1)(2u+5) over elements yields Σ_groups u(u−1)(2u+5) (each group of size u contributes
+    # u copies of (u−1)(2u+5)). k is small (the time length), so the two sweeps are cheap.
+    xs = np.sort(x, axis=0)
+    run = np.ones((k, m))
+    for r in range(1, k):
+        run[r] = np.where(xs[r] == xs[r - 1], run[r - 1] + 1.0, 1.0)
+    for r in range(k - 2, -1, -1):
+        run[r] = np.where(xs[r] == xs[r + 1], run[r + 1], run[r])
+    tie_term = np.sum((run - 1.0) * (2.0 * run + 5.0), axis=0)
+    var = (k * (k - 1) * (2 * k + 5) - tie_term) / 18.0
+    with np.errstate(invalid="ignore", divide="ignore"):
+        z_num = np.where(s > 0, s - 1.0, np.where(s < 0, s + 1.0, 0.0))
+        z = np.where(var > 0, z_num / np.sqrt(np.where(var > 0, var, 1.0)), 0.0)
+        p = 2.0 * norm.sf(np.abs(z))
+        tau = s / (0.5 * k * (k - 1))
+    direction = np.where((p < alpha) & (s != 0), np.sign(s), 0.0)
+    return tau, p, s, direction
+
+
+def mann_kendall_axis(
+    values: np.ndarray,
+    *,
+    axis: int = 0,
+    nodata: Any = None,
+    alpha: float = 0.05,
+) -> np.typing.NDArray:
+    """Per-element Mann-Kendall trend test along ``axis``.
+
+    The standard non-parametric test paired with Sen's slope in climate / hydrology / remote
+    sensing. Returns a stack of ``(tau, p_value, S, direction)`` on a new leading axis (the one
+    ``axis`` named), where ``direction`` is ``-1`` / ``0`` / ``+1`` for a decreasing / not-
+    significant-at-``alpha`` / increasing trend. The statistic depends only on the **order** of
+    the values, not on the spacing of the axis, so it takes no coordinate (Sen's slope, which
+    does use the spacing, is the separate :func:`theil_sen_axis`). Fully-finite elements are
+    tested in one vectorised pass; elements carrying gaps are tested on their remaining finite
+    steps.
+
+    Args:
+        values: The data array.
+        axis: The axis to test along.
+        nodata: Sentinel to exclude alongside ``NaN``, or ``None``. Without it a declared
+            ``-9999`` is tested as though it were a measurement, which also shifts every rank.
+        alpha: Two-sided significance level deciding ``direction``.
+
+    Returns:
+        np.ndarray: ``axis`` replaced by a length-4 axis holding ``(tau, p_value, S,
+        direction)``. An element with fewer than 4 finite steps yields ``NaN`` on every band,
+        since the normal approximation is not meaningful there.
+    """
+    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    flat = array.reshape(array.shape[0], -1).copy()
+    flat[nodata_mask(flat, nodata)] = np.nan
+    n, m = flat.shape
+    bands = np.full((4, m), np.nan, dtype="float64")
+    usable = np.isfinite(flat)
+    whole = usable.all(axis=0)
+    if n >= 4 and whole.any():
+        stats = _mann_kendall_stats(flat[:, whole], alpha)
+        for row, value in enumerate(stats):
+            bands[row, whole] = value
+    for column in np.flatnonzero(~whole):
+        series = flat[usable[:, column], column]
+        if series.size < 4:
+            # The normal approximation needs enough points; too few stays NaN rather than
+            # returning a spuriously confident verdict.
+            continue
+        stats = _mann_kendall_stats(series.reshape(-1, 1), alpha)
+        for row, value in enumerate(stats):
+            bands[row, column] = value[0]
+    return np.moveaxis(bands.reshape((4, *array.shape[1:])), 0, axis)
+
+
+def _climatology_labels(coord: Any, climatology: str) -> np.ndarray:
+    """An integer calendar group per step: month (1..12) or day-of-year.
+
+    Works off the datetime coordinate directly rather than :func:`numeric_coordinate` (which
+    discards the calendar), so it is correct on a ``cftime`` model calendar — a ``360_day`` axis
+    groups day-of-year 1..360 — as well as on a ``datetime64`` / ``Timestamp`` axis.
+
+    Args:
+        coord: The datetime-like coordinate along the axis.
+        climatology: ``"month"`` or ``"doy"``.
+
+    Returns:
+        np.ndarray: One integer group label per step.
+
+    Raises:
+        ValueError: ``climatology`` is neither ``"month"`` nor ``"doy"``.
+    """
+    if climatology not in ("month", "doy"):
+        raise ValueError(
+            f"anomaly: climatology must be 'month' or 'doy', got {climatology!r}."
+        )
+    array = np.asarray(coord)
+    if array.dtype == object and array.size and hasattr(array[0], "month"):
+        # cftime / datetime objects, including non-Gregorian calendars numpy cannot hold.
+        if climatology == "month":
+            return np.array([stamp.month for stamp in array], dtype="int64")
+        # cftime exposes dayofyr; a Timestamp / datetime uses the calendar-correct tm_yday
+        # (Timestamp.dayofyear is deprecated and absent on plain datetime).
+        return np.array(
+            [
+                getattr(stamp, "dayofyr", None)
+                if getattr(stamp, "dayofyr", None) is not None
+                else stamp.timetuple().tm_yday
+                for stamp in array
+            ],
+            dtype="int64",
+        )
+    days = array.astype("datetime64[D]")
+    if climatology == "month":
+        return np.asarray(
+            days.astype("datetime64[M]").astype("int64") % 12 + 1, dtype="int64"
+        )
+    years = days.astype("datetime64[Y]")
+    return np.asarray(
+        (days - years).astype("timedelta64[D]").astype("int64") + 1, dtype="int64"
+    )
+
+
+def anomaly_axis(
+    values: np.ndarray,
+    coord: Any,
+    *,
+    axis: int = 0,
+    climatology: str = "month",
+    z: bool = True,
+    nodata: Any = None,
+) -> np.typing.NDArray:
+    """Per-element anomaly / z-score against a per-calendar-group climatology, keeping the axis.
+
+    The standard drought / heatwave / departure map: how unusual each step is versus the normal
+    for its calendar period. Unlike the other temporal kernels this one **keeps the axis** — the
+    output has the same length as the input. For each calendar group ``g`` (month or day-of-year)
+    the whole-record mean ``mu_g`` and population std ``sigma_g`` are taken over that group's
+    steps; step ``t`` becomes ``x − mu_{g(t)}`` (``z=False``) or ``(x − mu_{g(t)}) / sigma_{g(t)}``
+    (``z=True``). A gap stays a gap; under ``z=True`` a group with fewer than two valid samples,
+    or zero spread, yields ``NaN`` for its steps.
+
+    Args:
+        values: The data array.
+        coord: The datetime-like coordinate along ``axis`` (used for the calendar grouping, so a
+            ``cftime`` model calendar is honoured — see :func:`_climatology_labels`).
+        axis: The axis to work along.
+        climatology: ``"month"`` (1..12) or ``"doy"`` (day-of-year).
+        z: Standardise by the group std (a z-score) when ``True``; otherwise the plain anomaly.
+        nodata: Sentinel to exclude alongside ``NaN``, or ``None``.
+
+    Returns:
+        np.ndarray: The anomalies, the same shape as ``values``.
+
+    Raises:
+        ValueError: ``climatology`` is neither ``"month"`` nor ``"doy"``.
+    """
+    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    labels = _climatology_labels(coord, climatology)
+    flat = array.reshape(array.shape[0], -1).copy()
+    flat[nodata_mask(flat, nodata)] = np.nan
+    out = np.full_like(flat, np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for group in np.unique(labels):
+            rows = labels == group
+            block = flat[rows]
+            mu = np.nanmean(block, axis=0)
+            if z:
+                count = np.sum(np.isfinite(block), axis=0)
+                sigma = np.nanstd(block, axis=0, ddof=0)
+                good = (count >= 2) & (sigma > 0)
+                out[rows] = np.where(
+                    good, (block - mu) / np.where(good, sigma, 1.0), np.nan
+                )
+            else:
+                out[rows] = block - mu
+    return np.moveaxis(out.reshape(array.shape), 0, axis)
+
+
+def _harmonic_design(x: np.ndarray, n_harmonics: int, period: float) -> np.ndarray:
+    """The ``(n, 2K+2)`` design matrix: mean, linear, then ``cos``/``sin`` per harmonic."""
+    columns = [np.ones_like(x), x]
+    for k in range(1, n_harmonics + 1):
+        angle = 2.0 * np.pi * k * x / period
+        columns.extend((np.cos(angle), np.sin(angle)))
+    return np.stack(columns, axis=1)
+
+
+def _harmonic_bands(
+    coef: np.ndarray, resid_sigma: np.ndarray, n_harmonics: int
+) -> np.ndarray:
+    """Map least-squares coefficients to ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)``.
+
+    The coefficient layout is ``[mean, linear, a_1, b_1, …, a_K, b_K]`` for the model term
+    ``a_k·cos + b_k·sin``; ``amp_k = hypot(a_k, b_k)`` and ``phase_k = atan2(b_k, a_k)`` so that
+    ``a_k·cos + b_k·sin == amp_k·cos(angle − phase_k)``.
+    """
+    rows = []
+    for k in range(1, n_harmonics + 1):
+        a, b = coef[2 * k], coef[2 * k + 1]
+        rows.append(np.hypot(a, b))
+        rows.append(np.arctan2(b, a))
+    rows.append(resid_sigma)
+    return np.stack(rows, axis=0)
+
+
+def harmonic_axis(
+    values: np.ndarray,
+    coord: Any,
+    *,
+    axis: int = 0,
+    n_harmonics: int = 2,
+    period: float = 365.25,
+    nodata: Any = None,
+) -> np.typing.NDArray:
+    """Fit mean + linear trend + ``K`` harmonics per element along ``axis``.
+
+    The seasonal-cycle decomposition underlying phenology, de-seasonalising and seasonal
+    gap-filling. Each element is fitted by least squares to
+    ``mean + slope·t + Σ_k [a_k·cos(2πk t/period) + b_k·sin(2πk t/period)]`` and reported as a
+    stack of ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)`` on a new leading axis, where
+    ``amp_k = hypot(a_k, b_k)`` and ``phase_k = atan2(b_k, a_k)`` in radians (so
+    ``amp_k·cos(2πk t/period − phase_k)`` is the fitted harmonic). ``resid_sigma`` is the RMS of
+    the fit residual over the element's fitted steps. Fully-finite elements are solved in one
+    batched least squares; gappy ones are solved individually.
+
+    ``coord`` is read through :func:`numeric_coordinate` (so a datetime axis becomes seconds)
+    and must share units with ``period``; the :class:`DatasetCollection` method passes day
+    offsets with ``period`` in days.
+
+    Args:
+        values: The data array.
+        coord: The coordinate along ``axis``, same units as ``period``.
+        axis: The axis to fit along.
+        n_harmonics: Number of harmonics ``K`` (``>= 1``).
+        period: The fundamental period, in ``coord``'s units (days by default).
+        nodata: Sentinel to exclude alongside ``NaN``, or ``None``.
+
+    Returns:
+        np.ndarray: ``axis`` replaced by a length ``2*K + 1`` axis holding
+        ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)``. An element with fewer than
+        ``2*K + 2`` finite steps yields ``NaN`` on every band.
+
+    Raises:
+        ValueError: ``n_harmonics`` is below 1.
+    """
+    if n_harmonics < 1:
+        raise ValueError(f"harmonic: n_harmonics must be >= 1, got {n_harmonics}.")
+    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    x = numeric_coordinate(coord)
+    n = array.shape[0]
+    n_params = 2 * n_harmonics + 2
+    n_bands = 2 * n_harmonics + 1
+    design = _harmonic_design(x, n_harmonics, period)
+    flat = array.reshape(n, -1).copy()
+    flat[nodata_mask(flat, nodata)] = np.nan
+    usable = np.isfinite(flat)
+    out = np.full((n_bands, flat.shape[1]), np.nan, dtype="float64")
+    whole = usable.all(axis=0)
+    if n >= n_params and whole.any():
+        coef, *_ = np.linalg.lstsq(design, flat[:, whole], rcond=None)
+        resid = flat[:, whole] - design @ coef
+        sigma = np.sqrt(np.mean(resid**2, axis=0))
+        out[:, whole] = _harmonic_bands(coef, sigma, n_harmonics)
+    for column in np.flatnonzero(~whole):
+        rows = usable[:, column]
+        if rows.sum() < n_params:
+            # Fewer finite steps than free parameters: the fit is underdetermined, so this
+            # element stays NaN rather than returning an arbitrary one.
+            continue
+        coef, *_ = np.linalg.lstsq(design[rows], flat[rows, column], rcond=None)
+        resid = flat[rows, column] - design[rows] @ coef
+        sigma = np.sqrt(np.mean(resid**2))
+        out[:, column] = _harmonic_bands(coef, np.asarray(sigma), n_harmonics)
+    return np.moveaxis(out.reshape((n_bands, *array.shape[1:])), 0, axis)
+
+
+def theil_sen_axis(
+    values: np.ndarray, coord: Any, *, axis: int = 0, nodata: Any = None
+) -> np.typing.NDArray:
+    """Per-element Theil-Sen slope along ``axis`` — the median of pairwise slopes.
+
+    The robust slope estimator paired with the Mann-Kendall test: for each element the median
+    of ``(y_j − y_i) / (x_j − x_i)`` over every pair ``i < j`` of finite steps. A pair touching
+    a gap, or with equal coordinates, is dropped; an element with fewer than two finite steps
+    yields ``NaN``. The slope is in value-units per unit of ``coord`` (per day when ``coord`` is
+    day offsets), matching ``reduce_time(op="sens_slope")``.
+
+    Args:
+        values: The data array.
+        coord: The coordinate along ``axis``, length ``values.shape[axis]``.
+        axis: The axis to fit along.
+        nodata: Sentinel to exclude alongside ``NaN``, or ``None``.
+
+    Returns:
+        np.ndarray: ``values`` with ``axis`` removed, holding the slope (``NaN`` where fewer
+        than two finite steps remain).
+    """
+    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    x = numeric_coordinate(coord)
+    flat = array.reshape(array.shape[0], -1).copy()
+    flat[nodata_mask(flat, nodata)] = np.nan
+    lower, upper = np.triu_indices(array.shape[0], k=1)
+    dx = (x[upper] - x[lower])[:, None]
+    dy = flat[upper] - flat[lower]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        pair_slopes = np.where(dx != 0, dy / dx, np.nan)
+        slope = np.nanmedian(pair_slopes, axis=0)
+    return np.asarray(slope.reshape(array.shape[1:]), dtype="float64")
 
 
 def _fit_parameter_count(func: Any, p0: Any) -> int:

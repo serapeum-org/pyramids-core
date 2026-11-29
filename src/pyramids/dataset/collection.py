@@ -36,6 +36,12 @@ from pyramids.base._plot_backends import (
 )
 from pyramids.base._raster_meta import RasterMeta
 from pyramids.base._reductions import validate_min_count
+from pyramids.base._timeseries import (
+    anomaly_axis,
+    harmonic_axis,
+    mann_kendall_axis,
+    theil_sen_axis,
+)
 from pyramids.base._utils import (
     DEFAULT_RESAMPLING,
     _is_identity_packing,
@@ -245,6 +251,11 @@ class _GroupedCollection:
             dict: Mapping of ``{label: ndarray}`` with one reduced array per group.
         """
         return self._reduce_per_label("var", skipna=skipna)
+
+
+#: The error for a ``times`` argument carrying an unparseable / ``NaT`` entry, shared by
+#: ``reduce_time``, ``mann_kendall`` and ``harmonic`` so the three agree verbatim.
+_UNPARSEABLE_TIMES_MSG = "times contains unparseable / NaT entries; every timestep must have a valid timestamp."
 
 
 def _coerce_time_index(time_list: list[Any]) -> pd.DatetimeIndex:
@@ -1731,10 +1742,7 @@ class DatasetCollection:
 
         index = _coerce_time_index(time_list)
         if index.isna().any():
-            raise ValueError(
-                "times contains unparseable / NaT entries; every timestep must "
-                "have a valid timestamp."
-            )
+            raise ValueError(_UNPARSEABLE_TIMES_MSG)
         # When an anchor is requested on a tz-aware index we bucket on a UTC-naive
         # copy of the index — and a matching UTC-naive origin — for all frequencies,
         # then map each window label back to the index timezone. This is motivated
@@ -1777,6 +1785,257 @@ class DatasetCollection:
             dataset = self._mem_dataset_from_array(np.asarray(reduced[label]))
             result.append((label, dataset))
         return result
+
+    def mann_kendall(self, times: Sequence, *, alpha: float = 0.05) -> Dataset:
+        """Per-pixel Mann-Kendall trend test over the whole stack, grid-attached.
+
+        The standard non-parametric trend test paired with Sen's slope for climate /
+        hydrology / remote-sensing trend mapping. Runs
+        :func:`~pyramids.base._timeseries.mann_kendall_axis` over the time axis of :attr:`data`
+        and surfaces the existing ``reduce_time(op="sens_slope")`` magnitude in one grid-attached
+        :class:`~pyramids.dataset.Dataset`.
+
+        Gaps (``NaN`` and the collection's declared sentinel) are excluded per pixel; a pixel
+        with fewer than 4 valid steps comes back ``NaN`` on every band. The whole stack is read
+        into memory and reduced with numpy — no ``[lazy]`` extra is needed.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`, anything
+                :func:`pandas.to_datetime` accepts. Only Sen's slope uses their spacing; the
+                Mann-Kendall statistic depends on the value order alone.
+            alpha: Two-sided significance level deciding the ``direction`` band.
+
+        Returns:
+            Dataset: A grid-attached dataset whose bands are, in order, ``tau``, ``p_value``,
+            ``direction`` (``-1`` / ``0`` / ``+1`` for a significant decrease / no significant
+            trend / significant increase at ``alpha``), ``sens_slope`` (value-units per day).
+            A multi-band stack yields these four per input band, band-major.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, or ``times`` has an
+                unparseable / ``NaT`` entry.
+
+        Examples:
+            - A strictly increasing stack is a significant upward trend:
+                ```python
+                >>> coll.mann_kendall(times)  # doctest: +SKIP
+                ```
+        """
+        time_list = list(times)
+        if len(time_list) != self._time_length:
+            raise ValueError(
+                f"times has {len(time_list)} entries but the collection has "
+                f"{self._time_length} timesteps."
+            )
+        # Validate times before the expensive per-pixel pass, matching harmonic's order.
+        index = _coerce_time_index(time_list)
+        if index.isna().any():
+            raise ValueError(_UNPARSEABLE_TIMES_MSG)
+        cube = self._stacked_cube()
+        ndv = self._cube_nodata()
+        tau, p_value, _s, direction = mann_kendall_axis(
+            cube, axis=0, nodata=ndv, alpha=alpha
+        )
+        day_offsets = np.asarray(
+            (index - index[0]) / np.timedelta64(1, "D"), dtype="float64"
+        )
+        sens = theil_sen_axis(cube, day_offsets, axis=0, nodata=ndv)
+        bands = np.stack([tau, p_value, direction, sens], axis=0)
+        # Band-major for a multi-band stack: all stats of band 0, then band 1, ... —
+        # moveaxis puts the band axis outermost before flattening it with the stat axis.
+        arr = (
+            bands
+            if bands.ndim == 3
+            else np.moveaxis(bands, 0, 1).reshape(-1, *bands.shape[2:])
+        )
+        # The kernels write gaps as NaN, so declare NaN no-data — not the base's numeric
+        # sentinel, which never appears in a statistic / amplitude / slope band.
+        return Dataset.from_array(
+            arr, no_data_value=np.nan, geo_ref=self._base_geo_ref()
+        )
+
+    def harmonic(
+        self,
+        times: Sequence,
+        *,
+        n_harmonics: int = 2,
+        period: float = 365.25,
+    ) -> Dataset:
+        """Per-pixel harmonic (seasonal) decomposition over the stack, grid-attached.
+
+        Fits ``mean + linear trend + K`` harmonics per pixel through
+        :func:`~pyramids.base._timeseries.harmonic_axis` and returns their amplitude / phase
+        plus the residual spread in one grid-attached :class:`~pyramids.dataset.Dataset`.
+        Underlies phenology (green-up timing), de-seasonalising and seasonal gap-filling.
+
+        The whole stack is read into memory and fitted with numpy — no ``[lazy]`` extra is
+        needed. Gaps (``NaN`` and the declared sentinel) are excluded per pixel; a pixel with
+        fewer than ``2*n_harmonics + 2`` valid steps comes back ``NaN`` on every band.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`, anything
+                :func:`pandas.to_datetime` accepts; converted to day offsets so ``period`` is
+                read in days.
+            n_harmonics: Number of harmonics ``K`` (``>= 1``).
+            period: The fundamental period in days (``365.25`` = the annual cycle).
+
+        Returns:
+            Dataset: A grid-attached dataset of ``2*n_harmonics + 1`` bands in order
+            ``amp_1, phase_1, …, amp_K, phase_K, resid_sigma`` — amplitudes in the data's units,
+            phases in radians (``amp_k·cos(2πk t/period − phase_k)``), ``resid_sigma`` the RMS
+            residual. A multi-band stack yields these per input band, band-major.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, ``times`` has an
+                unparseable / ``NaT`` entry, or ``n_harmonics`` is below 1.
+
+        Examples:
+            - Fit the annual and semiannual cycle per pixel:
+                ```python
+                >>> coll.harmonic(times, n_harmonics=2)  # doctest: +SKIP
+                ```
+        """
+        time_list = list(times)
+        if len(time_list) != self._time_length:
+            raise ValueError(
+                f"times has {len(time_list)} entries but the collection has "
+                f"{self._time_length} timesteps."
+            )
+        cube = self._stacked_cube()
+        index = _coerce_time_index(time_list)
+        if index.isna().any():
+            raise ValueError(_UNPARSEABLE_TIMES_MSG)
+        day_offsets = np.asarray(
+            (index - index[0]) / np.timedelta64(1, "D"), dtype="float64"
+        )
+        bands = harmonic_axis(
+            cube,
+            day_offsets,
+            axis=0,
+            n_harmonics=n_harmonics,
+            period=period,
+            nodata=self._cube_nodata(),
+        )
+        # Band-major for a multi-band stack: all stats of band 0, then band 1, ... —
+        # moveaxis puts the band axis outermost before flattening it with the stat axis.
+        arr = (
+            bands
+            if bands.ndim == 3
+            else np.moveaxis(bands, 0, 1).reshape(-1, *bands.shape[2:])
+        )
+        # Gaps are NaN in every amplitude / phase / residual band, so declare NaN no-data.
+        return Dataset.from_array(
+            arr, no_data_value=np.nan, geo_ref=self._base_geo_ref()
+        )
+
+    def anomaly(
+        self,
+        times: Sequence,
+        *,
+        climatology: str = "month",
+        z: bool = True,
+    ) -> DatasetCollection:
+        """Per-pixel anomaly / z-score against a per-calendar-group climatology.
+
+        How unusual each step is versus the normal for its calendar period — the standard
+        drought / heatwave / departure map. Runs
+        :func:`~pyramids.base._timeseries.anomaly_axis` per pixel and, because the operation
+        **keeps the time axis**, returns a new :class:`DatasetCollection` of the same length
+        (hence a method, not a windowed :meth:`reduce_time` op).
+
+        The whole stack is read into memory and reduced with numpy — no ``[lazy]`` extra is
+        needed. Gaps (``NaN`` and the declared sentinel) stay gaps; under ``z=True`` a calendar
+        group with fewer than two valid samples, or zero spread, yields ``NaN`` for its steps.
+        The grouping reads the calendar off ``times`` directly, so a ``cftime`` model calendar
+        (e.g. ``360_day``) groups day-of-year correctly.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`. Datetime-like
+                (``datetime64``, :class:`pandas.Timestamp`, or ``cftime``); the calendar fields
+                drive the grouping, so unlike the other methods these are **not** reduced to day
+                offsets.
+            climatology: ``"month"`` (group by calendar month) or ``"doy"`` (day-of-year).
+            z: Standardise by each group's standard deviation (a z-score) when ``True``;
+                otherwise the plain anomaly ``x − mu``.
+
+        Returns:
+            DatasetCollection: A collection of the same length, each timestep the anomaly of the
+            input step, carrying the collection's geotransform / CRS and a ``NaN`` no-data value
+            (anomalies are signed floats whose gaps are ``NaN``).
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`; ``climatology`` is
+                neither ``"month"`` nor ``"doy"``; or an entry of ``times`` cannot be parsed as
+                a date (the calendar grouping parses ``times`` directly, so — unlike
+                :meth:`mann_kendall` / :meth:`harmonic` — an unparseable entry surfaces as
+                numpy's own parse ``ValueError`` rather than the "unparseable / NaT" message).
+
+        Examples:
+            - Monthly standardised anomalies over a scene stack:
+                ```python
+                >>> coll.anomaly(times, climatology="month", z=True)  # doctest: +SKIP
+                ```
+        """
+        time_list = list(times)
+        if len(time_list) != self._time_length:
+            raise ValueError(
+                f"times has {len(time_list)} entries but the collection has "
+                f"{self._time_length} timesteps."
+            )
+        cube = self._stacked_cube()
+        result = anomaly_axis(
+            cube,
+            time_list,
+            axis=0,
+            climatology=climatology,
+            z=z,
+            nodata=self._cube_nodata(),
+        )
+        geo_ref = self._base_geo_ref()
+        scenes = [
+            Dataset.from_array(
+                np.asarray(result[step]), no_data_value=np.nan, geo_ref=geo_ref
+            )
+            for step in range(self._time_length)
+        ]
+        return DatasetCollection(
+            scenes[0], self._time_length, datasets=scenes, time=self.time
+        )
+
+    def _base_geo_ref(self) -> GeoReference:
+        """The base template's geotransform + CRS as a :class:`GeoReference`.
+
+        Shared by the per-pixel analytics (:meth:`mann_kendall`, :meth:`harmonic`,
+        :meth:`anomaly`) when wrapping their float results, which declare ``NaN`` no-data.
+        """
+        return GeoReference(
+            geo=self._base.geotransform,
+            epsg=crs_spec(self._base.epsg, self._base.crs),
+        )
+
+    def _stacked_cube(self) -> np.typing.NDArray:
+        """The whole stack read eagerly into one ``(time, [band,] rows, cols)`` numpy cube.
+
+        Reads each timestep's array through its :class:`~pyramids.dataset.Dataset` (plain GDAL
+        I/O, no dask), so the per-pixel temporal analytics (:meth:`mann_kendall`,
+        :meth:`harmonic`, :meth:`anomaly`) run without the ``[lazy]`` backend that
+        :attr:`data` requires. The band axis is present only for a multi-band stack.
+        """
+        return np.stack(
+            [np.asarray(ds.io.read_array()) for ds in self.datasets], axis=0
+        )
+
+    def _cube_nodata(self) -> Any:
+        """The collection's declared no-data value for :meth:`_stacked_cube`, ``None`` if NaN.
+
+        The analytics already treat ``NaN`` as a gap through ``numpy``'s finiteness checks, so a
+        ``NaN`` sentinel needs no separate masking and is reported as ``None``; a numeric
+        sentinel (e.g. ``-9999``) is returned so the kernels exclude it.
+        """
+        ndv = self._base.no_data_value[0]
+        if ndv is None or (isinstance(ndv, float) and np.isnan(ndv)):
+            return None
+        return ndv
 
     def _reduce(self, op_name: str, *, skipna: bool) -> np.typing.NDArray:
         """Shared reduction dispatcher over the time axis."""
