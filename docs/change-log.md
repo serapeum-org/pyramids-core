@@ -1,5 +1,35 @@
 ﻿# Change log
 
+## 0.83.0 (2026-11-29)
+
+### BREAKING CHANGE
+
+- sample() on a CF-packed band now returns physical units
+by default instead of raw stored counts; pass unpack=False for the old
+behaviour (unpacked rasters are unchanged). warped_view now raises when the
+source raster has no CRS (the require_crs_spec guard it previously skipped).
+nearest_cell's DataFrame-missing-column message changed to "must have 'x'
+and 'y' columns".
+
+### Feat
+
+- **ugrid**: add a 1D unstructured-mesh data model (#1657)
+- **dataset**: add a shared bands= selector across the raster-to-table exporters (#1656)
+
+### Fix
+
+- **compute-backend**: diagnose a too-old lazy backend by naming the missing capability (#1669)
+- **ci**: check every built wheel against one declared native stack (#1629)
+
+### Refactor
+
+- **dataset**: converge point and the mul operator onto shared primitives (#1674)
+- **dataset**: de-duplicate raster API paths onto shared primitives (#1668)
+- **ugrid**: group the MeshDataset public API onto engine accessors (#1651)
+- **engine-accessor**: make the engine accessors the sole public API (#1647)
+- **engines**: make the engine collaborator classes private (#1626)
+- **netcdf**: collapse the _AlongDim calculus onto the shared base/_timeseries kernels (#1628)
+
 ## 0.82.0 (2026-11-23)
 
 ### Feat
