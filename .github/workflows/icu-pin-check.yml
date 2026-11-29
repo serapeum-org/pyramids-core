@@ -1,0 +1,52 @@
+name: ICU pin drift check
+
+# Early-warning for the single recurring cause of a failed Bundle PyPI Wheels run:
+# conda-forge bumps the macOS GDAL stack's ICU, the libicudata charset-trim in
+# ci/build-icu-min-data.sh has no SHA256 pin for the new version, and the wheel size
+# gate fails — today discovered only when a release runs. This job runs the REAL GDAL
+# setup (cibuildwheel before-all -> ci/setup-gdal-from-pixi.sh -> ci/build-icu-min-data.sh
+# -> the libicudata size gate) for a single CPython on the cheapest macOS leg, on a
+# weekly cron and on any PR that touches the pin-bearing scripts. So a stale pin fails
+# here days before a release, with the exact pin line to add printed in the log. It
+# builds one wheel and discards it; nothing is published.
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"  # Weekly, Monday 05:00 UTC.
+  pull_request:
+    paths:
+      - ci/build-icu-min-data.sh
+      - ci/setup-gdal-from-pixi.sh
+      - .github/workflows/icu-pin-check.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  icu-pin-check:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      # No fetch-depth: the GDAL setup reads the working tree, not git history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Build one wheel to exercise the GDAL setup + ICU trim + size gate
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        env:
+          # Native arm64 + a single CPython: the before-all GDAL setup (which runs the ICU
+          # charset-trim and the libicudata size gate) runs once regardless, so one wheel is
+          # enough to catch a stale ICU pin at a fraction of the full matrix's cost.
+          CIBW_ARCHS_MACOS: arm64
+          CIBW_BUILD: "cp312-*"
+          # setup-gdal-from-pixi.sh's `gh release download` of pixi needs an authenticated
+          # token to beat the anonymous Actions-IP 429 (#1552).
+          GH_TOKEN: ${{ github.token }}
