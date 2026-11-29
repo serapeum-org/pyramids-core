@@ -3766,10 +3766,19 @@ class _IO(_Engine["Dataset"]):
         #   * skip a cell only when EVERY selected band is nodata there (gdal2xyz's
         #     whole-pixel `array_equal(src_nodata, pixel)` test), and skip nothing at all
         #     when any selected band lacks a nodata value.
+        # Assumes all selected bands share one storage dtype (always true for a raster
+        # pyramids builds — `from_array` is uniform and GTiff forbids mixed per-band
+        # dtypes). `values.dtype` is then GDAL's single read dtype, matching the one
+        # `gdal2xyz` casts every band to; on a hypothetical mixed-dtype handle the two
+        # could differ, but pyramids never constructs one.
         values, rows, cols = self._flatten_cells(selected, unpack=False)
         xs, ys = ds.transform.apply(cols, rows, center=True)
         nodata = [ds.no_data_value[b] for b in selected]
         if None not in nodata:
+            # Cast the sentinels to the values' dtype exactly as gdal2xyz does
+            # (`np.asarray(src_nodata, dtype=np_dt)`); a NaN sentinel on an integer
+            # raster raises here, matching gdal2xyz — a malformed raster, not a path
+            # this reconstruction is meant to smooth over.
             sentinels = np.asarray(nodata, dtype=values.dtype)
             keep = ~np.all(values == sentinels, axis=1)
             values, xs, ys = values[keep], xs[keep], ys[keep]
