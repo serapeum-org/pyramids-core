@@ -111,6 +111,21 @@ class TestToXyzMatchesGdal2xyz:
         pd.testing.assert_frame_equal(got, expected)
 
 
+class TestToXyzFileWrite:
+    """`to_xyz(path=...)` still delegates to gdal2xyz's `.xyz` writer and returns None."""
+
+    def test_writes_file_and_returns_none(self, tmp_path):
+        """A path argument writes the .xyz file and returns None, not a DataFrame."""
+        ds = _ds(np.array([[1, -9999], [3, 4]], dtype="int16"), no_data_value=-9999)
+        out = tmp_path / "grid.xyz"
+        result = ds.io.to_xyz(path=out)
+        assert result is None
+        assert out.exists() and out.stat().st_size > 0
+        # The written rows carry the same raw values the DataFrame path yields.
+        written = np.loadtxt(out)
+        np.testing.assert_allclose(written[:, 2], ds.io.to_xyz()["Band_1"].to_numpy())
+
+
 class TestToDataframeRoundTrip:
     """`from_dataframe(to_dataframe(ds))` round-trips the raster byte-for-byte."""
 
