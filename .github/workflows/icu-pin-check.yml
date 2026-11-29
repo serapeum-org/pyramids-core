@@ -13,6 +13,11 @@ name: ICU pin drift check
 permissions:
   contents: read
 
+env:
+  # Mirror bundle-pypi-wheels.yml: the pixi version setup-gdal-from-pixi.sh downloads to
+  # materialize the conda GDAL stack, so this check reproduces the real build faithfully.
+  PIXI_VERSION: "0.68.1"
+
 on:
   schedule:
     - cron: "0 5 * * 1"  # Weekly, Monday 05:00 UTC.
