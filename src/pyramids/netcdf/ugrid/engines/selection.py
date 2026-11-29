@@ -23,6 +23,7 @@ helpers, none of which imports ``ugrid.dataset``.
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -43,6 +44,34 @@ from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
     from pyramids.netcdf.ugrid.models import MeshVariable
+
+
+def _cumulative_skipna(data: Any, axis: int, accumulate: Any) -> Any:
+    """Running total/product along ``axis`` with gaps skipped, matching the datacube `_CumSum`.
+
+    ``data`` arrives gap-blanked to NaN (``_transform_time`` applies ``gaps_as_nan`` first). A gap
+    adds/multiplies nothing (``np.nancumsum`` / ``np.nancumprod``) and holds the running value, but a
+    step **before the first valid cell** is a gap -- where xarray invents ``0.0`` / ``1.0``, this does
+    not. Left as NaN here, a declared sentinel is then stamped back by ``_transform_time``'s
+    ``restore_sentinel``. The ``seen`` mask and the leading-gap rule mirror
+    :class:`pyramids.netcdf.engines._along_dim._CumSum` so the mesh result equals the datacube's
+    cell for cell.
+
+    Args:
+        data: The values along ``axis``, gaps already NaN.
+        axis: The axis to accumulate along.
+        accumulate: ``np.nancumsum`` (sum) or ``np.nancumprod`` (product).
+
+    Returns:
+        The running total/product, with steps before the first valid cell left as NaN.
+    """
+    with warnings.catch_warnings():
+        # Match the datacube `_CumSum.apply`: a float64 overflow in the running product is an
+        # expected `inf`, not a problem to warn about.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        total = accumulate(data, axis=axis)
+    seen = np.cumsum(~np.isnan(data), axis=axis) > 0
+    return np.where(seen, total, np.nan)
 
 
 class _MeshSelection(_MeshEngine):
@@ -438,6 +467,11 @@ class _MeshSelection(_MeshEngine):
             MeshDataset: A new dataset in which each temporal variable holds the running
             sum of its steps along the time axis; static variables are unchanged.
 
+        Note:
+            Gaps are skipped, matching the datacube `NetCDF.cumsum`: a gap adds nothing and holds
+            the total so far, while a step before the first valid cell is itself a gap -- stored as
+            the variable's declared no-data sentinel, or NaN when it declares none.
+
         Raises:
             ValueError: No variable has a time dimension, or a temporal variable has no
                 loaded data.
@@ -460,7 +494,9 @@ class _MeshSelection(_MeshEngine):
                 ```
         """
         return self._ds._transform_time(
-            "cumsum", lambda d, axis: np.cumsum(d, axis=axis)
+            "cumsum",
+            lambda d, axis: _cumulative_skipna(d, axis, np.nancumsum),
+            restore_sentinel=True,
         )
 
     def cumprod(self) -> MeshDataset:
@@ -470,12 +506,19 @@ class _MeshSelection(_MeshEngine):
             MeshDataset: A new dataset in which each temporal variable holds the running
             product of its steps along the time axis; static variables are unchanged.
 
+        Note:
+            Gaps are skipped like `cumsum`, matching the datacube `NetCDF.cumprod`: a gap multiplies
+            by nothing and holds the product so far, and a step before the first valid cell is a gap
+            stored as the declared no-data sentinel (or NaN when none is declared).
+
         Raises:
             ValueError: No variable has a time dimension, or a temporal variable has no
                 loaded data.
         """
         return self._ds._transform_time(
-            "cumprod", lambda d, axis: np.cumprod(d, axis=axis)
+            "cumprod",
+            lambda d, axis: _cumulative_skipna(d, axis, np.nancumprod),
+            restore_sentinel=True,
         )
 
     def argmax(self) -> MeshDataset:
@@ -604,13 +647,19 @@ class _MeshSelection(_MeshEngine):
             MeshDataset: A new dataset with each temporal variable's gaps carried forward
             from the previous valid step; static variables are unchanged.
 
+        Note:
+            A gap with no earlier valid step to carry (a leading gap) holds the variable's declared
+            no-data sentinel, or NaN when it declares none -- matching the datacube `NetCDF.ffill`.
+
         Raises:
             ValueError: ``dim`` names anything but ``"time"``, no variable has a time
                 dimension, or a temporal variable has no loaded data.
         """
         self._ds._check_time_dim("ffill", dim)
         return self._ds._transform_time(
-            "ffill", lambda d, axis: pushed(d, axis, limit, False)
+            "ffill",
+            lambda d, axis: pushed(d, axis, limit, False),
+            restore_sentinel=True,
         )
 
     def bfill(self, *, limit: int | None = None, dim: str | None = None) -> MeshDataset:
@@ -625,13 +674,19 @@ class _MeshSelection(_MeshEngine):
             MeshDataset: A new dataset with each temporal variable's gaps carried backward
             from the next valid step; static variables are unchanged.
 
+        Note:
+            A gap with no later valid step to carry (a trailing gap) holds the variable's declared
+            no-data sentinel, or NaN when it declares none -- matching the datacube `NetCDF.bfill`.
+
         Raises:
             ValueError: ``dim`` names anything but ``"time"``, no variable has a time
                 dimension, or a temporal variable has no loaded data.
         """
         self._ds._check_time_dim("bfill", dim)
         return self._ds._transform_time(
-            "bfill", lambda d, axis: pushed(d, axis, limit, True)
+            "bfill",
+            lambda d, axis: pushed(d, axis, limit, True),
+            restore_sentinel=True,
         )
 
     def interpolate_na(

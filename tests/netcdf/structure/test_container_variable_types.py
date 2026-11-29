@@ -274,6 +274,7 @@ class TestContainerGuard:
             "zonal_stats",
             "sample",
             "write_array",
+            "to_xyz",
         ],
     )
     def test_mdim_container_rejects_raster_only_methods(self, container, method):
@@ -301,6 +302,16 @@ class TestContainerGuard:
         assert arr is not None and arr.size > 0, (
             "variable read_array should return data"
         )
+
+    def test_variable_allows_to_xyz(self, variable):
+        """A Variable passes the to_xyz container guard and returns a table.
+
+        Test scenario:
+            ``to_xyz`` on the extracted variable (band_count > 0) is a guard no-op and delegates
+            to the io engine, returning a non-empty DataFrame -- the #1679 facade's happy path.
+        """
+        df = variable.to_xyz()
+        assert len(df) > 0, f"variable.to_xyz should return rows, got {len(df)}"
 
     def test_variable_check_not_container_is_noop(self, variable):
         """``Variable._check_not_container`` returns None and never raises.
