@@ -3997,9 +3997,9 @@ class DatasetCollection:
                 does. Both `"cog"` and `"COG"` route each slice through the COG
                 writer (:meth:`pyramids.dataset.engines.COG.to_cog`), naming the
                 files `.tif` (a COG is a GeoTIFF) — making `"cog"` a first-class
-                driver here like `driver="COG"` on the scalar
-                :meth:`Dataset.to_file` (the collection resolves the catalog key
-                first, so it accepts the lower-case spelling too). For the
+                driver here like `driver="COG"` on the scalar `ds.io.to_file`
+                (the collection resolves the catalog key first, so it accepts
+                the lower-case spelling too). For the
                 directory form, every other driver must have a catalog file
                 extension (it names the per-timestep files); an extension-less
                 non-COG driver is refused rather than producing files called
@@ -4012,15 +4012,21 @@ class DatasetCollection:
                 Must be 0 with `driver="cog"` (a COG writes all bands).
                 Default is 0.
             pattern (str, optional, keyword-only):
-                Filename template for the directory form, with `{name}` and
+                Filename template for the **directory** form, with `{name}` and
                 `{i}` (zero-paddable, e.g. `{i:04d}`) placeholders — e.g.
                 `"{name}_{i:04d}.tif"`. `None` (default) keeps the legacy
                 `"{i}.{ext}"` naming. The `{t}` placeholder is reserved and
-                raises :class:`ValueError`.
+                raises :class:`ValueError`. The name carries the output
+                extension, and for a **non-COG** driver that extension decides
+                the written format (the `driver` then only selects the default
+                extension used when `pattern is None`); a non-COG pattern must
+                therefore carry a usable extension. For `driver="cog"` the
+                extension must be `.tif`/`.tiff`. Ignored (with `name`) when
+                `path` is an explicit list of paths.
             name (str, optional, keyword-only):
                 Replacement for `{name}` in `pattern`. Default `"slice"`. Has no
                 effect when `pattern is None` (the legacy `"{i}.{ext}"` naming
-                carries no `{name}`).
+                carries no `{name}`) or when `path` is an explicit list.
             overwrite (bool, optional, keyword-only):
                 When `False`, refuse to replace an existing target
                 (:class:`FileExistsError`). Default `True` (always replace).
@@ -4293,7 +4299,9 @@ class DatasetCollection:
             "DatasetCollection.to_cog_stack is deprecated and will be removed in a future "
             "release; use to_file(directory, driver='cog', pattern=..., name=..., "
             "overwrite=...) instead — to_file now accepts the COG driver like "
-            "Dataset.to_file(driver='COG').",
+            "ds.io.to_file(driver='COG'). Note: to_file requires every COG target to end "
+            "in .tif/.tiff (a COG is a GeoTIFF), so a non-.tif pattern that this method "
+            "previously accepted now raises ValueError.",
             DeprecationWarning,
             stacklevel=2,
         )
