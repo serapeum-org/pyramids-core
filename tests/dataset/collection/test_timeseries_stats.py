@@ -230,3 +230,32 @@ class TestTimeseriesNaTGuard:
         times = ["2000", "nope", "2002", "2003", "2004", "2005"]
         with pytest.raises(ValueError, match="unparseable / NaT"):
             coll.harmonic(times, n_harmonics=1)
+
+
+class TestMultiBandOrder:
+    """Multi-band stacks emit band-major output (M2): all stats of band 0, then band 1."""
+
+    @staticmethod
+    def _two_band_collection(length=8):
+        """A stack whose band 0 rises (0..length-1) and band 1 falls (0..-(length-1))."""
+        scenes = []
+        for t in range(length):
+            arr = np.array([[[float(t)]], [[float(-t)]]])  # (2 bands, 1, 1)
+            scenes.append(Dataset.from_array(arr, no_data_value=np.nan, geo_ref=_GEO))
+        return DatasetCollection(scenes[0], length, datasets=scenes)
+
+    def test_mann_kendall_is_band_major(self):
+        """mann_kendall of a 2-band stack is [b0: tau,p,dir,sens, b1: tau,p,dir,sens].
+
+        Test scenario:
+            band 0 increasing (tau +1), band 1 decreasing (tau -1); band-major means arr[0] is
+            band 0's tau and arr[4] is band 1's tau — not stat-major arr[1] == band 1's tau.
+        """
+        coll = self._two_band_collection()
+        times = pd.date_range("2000-01-01", periods=8, freq="YS")
+        arr = coll.mann_kendall(times).io.read_array()
+        assert arr.shape[0] == 8, f"2 bands x 4 stats == 8, got {arr.shape[0]}"
+        assert arr[0][0, 0] == pytest.approx(1.0), "band 0 tau (band-major slot 0)"
+        assert arr[4][0, 0] == pytest.approx(-1.0), "band 1 tau (band-major slot 4)"
+        assert arr[3][0, 0] > 0, "band 0 Sen slope positive (slot 3)"
+        assert arr[7][0, 0] < 0, "band 1 Sen slope negative (slot 7)"

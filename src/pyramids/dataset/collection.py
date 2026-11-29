@@ -1841,7 +1841,13 @@ class DatasetCollection:
         )
         sens = theil_sen_axis(cube, day_offsets, axis=0, nodata=ndv)
         bands = np.stack([tau, p_value, direction, sens], axis=0)
-        arr = bands if bands.ndim == 3 else bands.reshape(-1, *bands.shape[2:])
+        # Band-major for a multi-band stack: all stats of band 0, then band 1, ... —
+        # moveaxis puts the band axis outermost before flattening it with the stat axis.
+        arr = (
+            bands
+            if bands.ndim == 3
+            else np.moveaxis(bands, 0, 1).reshape(-1, *bands.shape[2:])
+        )
         return self._mem_dataset_from_array(arr)
 
     def harmonic(
@@ -1909,7 +1915,13 @@ class DatasetCollection:
             period=period,
             nodata=self._cube_nodata(),
         )
-        arr = bands if bands.ndim == 3 else bands.reshape(-1, *bands.shape[2:])
+        # Band-major for a multi-band stack: all stats of band 0, then band 1, ... —
+        # moveaxis puts the band axis outermost before flattening it with the stat axis.
+        arr = (
+            bands
+            if bands.ndim == 3
+            else np.moveaxis(bands, 0, 1).reshape(-1, *bands.shape[2:])
+        )
         return self._mem_dataset_from_array(arr)
 
     def anomaly(
