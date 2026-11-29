@@ -13,7 +13,8 @@ All three hooks -- **raster** (:mod:`pyramids.dataset._drivers`), **vector**
 (:mod:`pyramids.feature._drivers`) and **mesh** (:mod:`pyramids.netcdf.ugrid._drivers`) -- call it.
 Besides the validation decision, it also owns the two discovery steps that were copied across the
 three hooks: :func:`load_driver` (load one entry point, skip-and-warn on any failure, optionally
-construct) and :func:`fill_registry` (walk a group, first-name-wins, warn on a collision). Each hook
+construct) and :func:`fill_registry` (walk a hook's discovered entry points, first-name-wins, warn on a
+collision). Each hook
 keeps only its own cache, its re-entrancy marker and its thin routing helpers.
 
 Nothing here imports the rest of pyramids, so it is safe to import from any hook without a cycle.
@@ -386,7 +387,8 @@ def _validate_tokens(
         problem = f"does not declare the required {required_capability!r} capability"
     elif not isinstance(raw_suffixes, (tuple, list, set, frozenset)):
         problem = (
-            f"declares suffixes {raw_suffixes!r}; expected a tuple, e.g. ('.ext',)"
+            f"declares suffixes {raw_suffixes!r}; expected a tuple of lowercase, dot-prefixed "
+            f"strings, e.g. ('.ext',)"
         )
     elif require_schemes and not isinstance(raw_schemes, (tuple, list, set, frozenset)):
         problem = (
