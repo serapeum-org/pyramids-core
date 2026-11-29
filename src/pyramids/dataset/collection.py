@@ -3991,32 +3991,52 @@ class DatasetCollection:
                 explicit list of one path per timestep.
             driver (str):
                 Output driver, given either as a catalog key (`"geotiff"`
-                (default), `"ascii"`) or as the GDAL short name for the same
-                entry (`"GTiff"`, `"AAIGrid"`) — the two spellings are
-                accepted interchangeably, as :meth:`Dataset.to_file` already
-                does. It must be a driver the catalog associates with a file
-                extension, since that extension is what names the per-timestep
-                files; a key with none (e.g. `"cog"`) is refused rather than
-                producing files literally called `0.None`.
-
-                Its only effect is that extension, so it applies when `path`
-                is a directory. With an explicit list of paths each file's own
-                extension decides its format (a list of `.asc` paths writes
-                ASCII even at the default `driver="geotiff"`), and a driver the
-                catalog lists no extension for is accepted there, where it has
-                nothing to name.
+                (default), `"ascii"`, `"cog"`) or as the GDAL short name for the
+                same entry (`"GTiff"`, `"AAIGrid"`, `"COG"`) — the two spellings
+                are accepted interchangeably, as :meth:`Dataset.to_file` already
+                does. `"cog"`/`"COG"` routes each slice through the COG writer
+                (:meth:`pyramids.dataset.engines.COG.to_cog`), naming the files
+                `.tif` (a COG is a GeoTIFF) — the same first-class driver value
+                the scalar `Dataset.to_file(driver="COG")` accepts. For the
+                directory form, every other driver must have a catalog file
+                extension (it names the per-timestep files); an extension-less
+                non-COG driver is refused rather than producing files called
+                `0.None`. With an explicit list of paths each file's own
+                extension decides its format, and an extension-less driver is
+                accepted there, where it has nothing to name.
             band (int):
                 Band index to write; used only by single-band drivers such as
                 ``"ascii"`` and ignored by GeoTIFF (which writes every band).
+                Must be 0 with `driver="cog"` (a COG writes all bands).
                 Default is 0.
+            pattern (str, optional, keyword-only):
+                Filename template for the directory form, with `{name}` and
+                `{i}` (zero-paddable, e.g. `{i:04d}`) placeholders — e.g.
+                `"{name}_{i:04d}.tif"`. `None` (default) keeps the legacy
+                `"{i}.{ext}"` naming. The `{t}` placeholder is reserved and
+                raises :class:`ValueError`.
+            name (str, optional, keyword-only):
+                Replacement for `{name}` in `pattern`. Default `"slice"`.
+            overwrite (bool, optional, keyword-only):
+                When `False`, refuse to replace an existing target
+                (:class:`FileExistsError`). Default `True` (always replace).
+            **driver_options:
+                Extra options forwarded to the COG writer; valid only with
+                `driver="cog"` (passing them with any other driver raises
+                :class:`TypeError`).
+
+        Returns:
+            list[Path]: The written file paths, in timestep order.
 
         Raises:
             ValueError: ``path`` is a list whose length differs from
-                :attr:`time_length`.
+                :attr:`time_length`; `driver="cog"` with a non-zero `band`;
+                or a `{t}` placeholder in `pattern`.
+            TypeError: `**driver_options` were passed with a non-COG driver.
             DriverNotExistError: `driver` is neither a catalog key nor a GDAL
                 short name in the catalog; or `path` is a directory and
-                `driver` is a known driver the catalog lists no extension for,
-                leaving nothing to build file names from.
+                `driver` is a known, non-COG driver the catalog lists no
+                extension for, leaving nothing to build file names from.
 
         Examples:
             - Save to a directory — one file per timestep:
@@ -4031,7 +4051,9 @@ class DatasetCollection:
               ... )
               >>> collection = DatasetCollection.from_dataset(src, 3)
               >>> out_dir = tempfile.mkdtemp()
-              >>> collection.to_file(out_dir)
+              >>> paths = collection.to_file(out_dir)
+              >>> len(paths)
+              3
               >>> sorted(os.listdir(out_dir))
               ['0.tif', '1.tif', '2.tif']
 
@@ -4049,7 +4071,7 @@ class DatasetCollection:
               >>> collection = DatasetCollection.from_dataset(src, 2)
               >>> out_dir = tempfile.mkdtemp()
               >>> paths = [os.path.join(out_dir, f"slice_{i}.tif") for i in range(2)]
-              >>> collection.to_file(paths)
+              >>> written = collection.to_file(paths)
               >>> arr = Dataset.read_file(paths[0]).read_array()
               >>> float(arr.max())
               7.0
@@ -4067,15 +4089,30 @@ class DatasetCollection:
               ... )
               >>> collection = DatasetCollection.from_dataset(src, 2)
               >>> out_dir = tempfile.mkdtemp()
-              >>> collection.to_file(out_dir, driver="GTiff")
+              >>> paths = collection.to_file(out_dir, driver="GTiff")
               >>> sorted(os.listdir(out_dir))
+              ['0.tif', '1.tif']
+
+              ```
+            - Write each timestep as a Cloud Optimized GeoTIFF with ``driver="cog"``:
+
+              ```python
+              >>> import tempfile
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+              >>> src = Dataset.from_array(
+              ...     np.ones((3, 3), dtype="float32"),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 3), cell_size=1.0, epsg=4326),
+              ... )
+              >>> collection = DatasetCollection.from_dataset(src, 2)
+              >>> paths = collection.to_file(tempfile.mkdtemp(), driver="cog")
+              >>> [p.name for p in paths]
               ['0.tif', '1.tif']
 
               ```
 
         See Also:
-            DatasetCollection.to_cog_stack: Write each timestep as a Cloud
-            Optimized GeoTIFF.
+            DatasetCollection.to_cog_stack: Deprecated; use ``to_file(..., driver="cog")``.
         """
         # Accept a GDAL short name ("GTiff") as well as a catalog key
         # ("geotiff"), which is what `Dataset.to_file` already does -- this
