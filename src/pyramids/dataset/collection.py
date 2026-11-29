@@ -4124,17 +4124,9 @@ class DatasetCollection:
         See Also:
             DatasetCollection.to_cog_stack: Deprecated; use ``to_file(..., driver="cog")``.
         """
-        # Accept a GDAL short name ("GTiff") as well as a catalog key
-        # ("geotiff"), which is what `Dataset.to_file` already does -- this
-        # sibling crashed with an unhandled AttributeError on the former,
-        # because `get_driver` returned None and was then dereferenced. A key
-        # with no extension (e.g. "cog") is refused rather than building
-        # filenames literally named "0.None".
+        # Accept a GDAL short name ("GTiff") as well as a catalog key ("geotiff"), as the
+        # scalar writer does; "cog"/"COG" resolve to the COG route via `_resolve_stack_targets`.
         driver = CATALOG.resolve_key(driver)
-        # "cog" resolves to a catalog key with no extension of its own (a COG is a GeoTIFF),
-        # so route it through the COG writer and name the per-timestep files `.tif`, exactly
-        # as the scalar `Dataset.to_file(driver="COG")` accepts it. This is the convergence
-        # issue #1686 asks for: "cog" is a first-class driver on the stack writer too.
         is_cog = driver == "cog"
         if is_cog and band != 0:
             # Mirror the scalar Dataset.to_file(driver="COG") wording for a consistent
@@ -4148,63 +4140,9 @@ class DatasetCollection:
                 f"to_file() got unexpected keyword arguments {sorted(driver_options)}; "
                 "extra driver options apply only to driver='cog'."
             )
-
-        if isinstance(path, (str, Path)):
-            if pattern is not None and "{t}" in pattern:
-                raise ValueError(
-                    "{t} placeholder not yet supported; DatasetCollection has no time-axis "
-                    "coord. Use {i} for integer index."
-                )
-            out_dir = Path(path)
-            if not out_dir.exists():
-                out_dir.mkdir(parents=True, exist_ok=True)
-            if pattern is None:
-                # Default `<i>.<ext>` naming needs an extension: a COG is a GeoTIFF (`.tif`);
-                # every other driver needs its catalog extension, and an extension-less
-                # non-COG driver is refused (it cannot name `0.None`). With a pattern (below)
-                # the name comes entirely from it, so this guard does not apply there.
-                if is_cog:
-                    ext = "tif"
-                else:
-                    ext = CATALOG.get_extension(driver)
-                    if ext is None:
-                        raise DriverNotExistError(
-                            f"The driver {driver!r} has no file extension in the catalog, so "
-                            "per-timestep file names cannot be built from a directory. Pass "
-                            "an explicit list of paths instead, or use a driver with a known "
-                            "extension."
-                        )
-                path = [str(out_dir / f"{i}.{ext}") for i in range(self.time_length)]
-            else:
-                path = [
-                    str(out_dir / pattern.format(name=name, i=i))
-                    for i in range(self.time_length)
-                ]
-        else:
-            if len(path) != self.time_length:
-                raise ValueError(
-                    f"Length of the given paths: {len(path)} does not equal number of rasters in the data cube: {self.time_length}"
-                )
-            path_list = [Path(p) for p in path]
-            parent = path_list[0].parent
-            if not parent.exists():
-                parent.mkdir(parents=True, exist_ok=True)
-
-        # A COG is a GeoTIFF and the COG writer ignores the target's extension, so refuse a
-        # non-.tif/.tiff target rather than silently writing COG bytes into a mislabeled file
-        # (e.g. a `.asc` path or a `{i}.dat` pattern). This keeps the "the extension decides
-        # the format" rule honest for the cog driver too, across both the directory-pattern
-        # and the explicit-list forms.
-        if is_cog:
-            mislabeled = [
-                str(p) for p in path if Path(p).suffix.lower() not in (".tif", ".tiff")
-            ]
-            if mislabeled:
-                raise ValueError(
-                    "driver='cog' writes Cloud-Optimized GeoTIFFs, so every target must end "
-                    f"in .tif or .tiff; got {mislabeled}. Use a .tif path/pattern or a "
-                    "different driver."
-                )
+        path = self._resolve_stack_targets(
+            path, driver, is_cog=is_cog, pattern=pattern, name=name
+        )
 
         # Stream each timestep straight to disk via the shared per-timestep loop. For the COG
         # driver route each slice through the COG writer (matching the scalar
@@ -4224,6 +4162,94 @@ class DatasetCollection:
                 return slice_ds.io.to_file(target, band=band, reopen=False)
 
         return self._write_stack(path, _writer, overwrite=overwrite)
+
+    def _resolve_stack_targets(
+        self,
+        path: str | Path | list[str | Path],
+        driver: str,
+        *,
+        is_cog: bool,
+        pattern: str | None,
+        name: str,
+    ) -> list[str]:
+        """Resolve the one-per-timestep output paths for :meth:`to_file`.
+
+        Builds the target list from either a directory (deriving `<i>.<ext>` names, or a
+        `pattern` template) or an explicit per-timestep list, creating the output directory,
+        and validates that COG targets carry a `.tif`/`.tiff` extension. Factored out of
+        `to_file` to keep that method's branching (and cognitive complexity) low.
+
+        Args:
+            path: A directory, or an explicit list of one path per timestep.
+            driver: The already-resolved catalog key.
+            is_cog: Whether the COG route was selected.
+            pattern: Directory-form filename template, or `None` for `<i>.<ext>` naming.
+            name: Replacement for `{name}` in `pattern`.
+
+        Returns:
+            list[str]: One output path per timestep, in order.
+
+        Raises:
+            ValueError: `path` is a list whose length differs from `time_length`; a `{t}`
+                placeholder in `pattern`; or a COG target not ending in `.tif`/`.tiff`.
+            DriverNotExistError: directory form with no `pattern` and a non-COG driver whose
+                catalog entry has no file extension.
+        """
+        if isinstance(path, (str, Path)):
+            if pattern is not None and "{t}" in pattern:
+                raise ValueError(
+                    "{t} placeholder not yet supported; DatasetCollection has no time-axis "
+                    "coord. Use {i} for integer index."
+                )
+            out_dir = Path(path)
+            if not out_dir.exists():
+                out_dir.mkdir(parents=True, exist_ok=True)
+            if pattern is None:
+                # Default `<i>.<ext>` naming needs an extension: a COG is a GeoTIFF (`.tif`);
+                # every other driver needs its catalog extension, and an extension-less
+                # non-COG driver is refused (it cannot name `0.None`). With a pattern the name
+                # comes entirely from it, so this guard does not apply there.
+                if is_cog:
+                    ext = "tif"
+                else:
+                    ext = CATALOG.get_extension(driver)
+                    if ext is None:
+                        raise DriverNotExistError(
+                            f"The driver {driver!r} has no file extension in the catalog, so "
+                            "per-timestep file names cannot be built from a directory. Pass "
+                            "an explicit list of paths instead, or use a driver with a known "
+                            "extension."
+                        )
+                targets = [str(out_dir / f"{i}.{ext}") for i in range(self.time_length)]
+            else:
+                targets = [
+                    str(out_dir / pattern.format(name=name, i=i))
+                    for i in range(self.time_length)
+                ]
+        else:
+            if len(path) != self.time_length:
+                raise ValueError(
+                    f"Length of the given paths: {len(path)} does not equal number of rasters in the data cube: {self.time_length}"
+                )
+            targets = [str(Path(p)) for p in path]
+            parent = Path(targets[0]).parent
+            if not parent.exists():
+                parent.mkdir(parents=True, exist_ok=True)
+
+        # A COG is a GeoTIFF and the COG writer ignores the target's extension, so refuse a
+        # non-.tif/.tiff target rather than silently writing COG bytes into a mislabeled file
+        # (e.g. a `.asc` path or a `{i}.dat` pattern), across both the directory and list forms.
+        if is_cog:
+            mislabeled = [
+                t for t in targets if Path(t).suffix.lower() not in (".tif", ".tiff")
+            ]
+            if mislabeled:
+                raise ValueError(
+                    "driver='cog' writes Cloud-Optimized GeoTIFFs, so every target must end "
+                    f"in .tif or .tiff; got {mislabeled}. Use a .tif path/pattern or a "
+                    "different driver."
+                )
+        return targets
 
     def to_cog_stack(
         self,
