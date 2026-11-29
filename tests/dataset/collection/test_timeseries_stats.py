@@ -212,3 +212,21 @@ class TestTimeseriesMethodEdges:
         assert arr[0][0, 0] == pytest.approx(1.0), (
             f"sentinel excluded → still tau 1, got {arr[0][0, 0]}"
         )
+
+
+class TestTimeseriesNaTGuard:
+    """mann_kendall / harmonic reject NaT / unparseable `times` (reduce_time parity, M1)."""
+
+    def test_mann_kendall_rejects_nat_times(self):
+        """An unparseable timestamp raises the documented ValueError, not a silent partial."""
+        coll = _collection({(0, 0): [float(i) for i in range(6)]})
+        times = ["2000", "nope", "2002", "2003", "2004", "2005"]
+        with pytest.raises(ValueError, match="unparseable / NaT"):
+            coll.mann_kendall(times)
+
+    def test_harmonic_rejects_nat_times(self):
+        """An unparseable timestamp raises ValueError, not an undocumented LinAlgError."""
+        coll = _collection({(0, 0): [float(i) for i in range(6)]})
+        times = ["2000", "nope", "2002", "2003", "2004", "2005"]
+        with pytest.raises(ValueError, match="unparseable / NaT"):
+            coll.harmonic(times, n_harmonics=1)

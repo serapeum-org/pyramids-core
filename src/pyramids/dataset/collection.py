@@ -1831,6 +1831,11 @@ class DatasetCollection:
             cube, axis=0, nodata=ndv, alpha=alpha
         )
         index = _coerce_time_index(time_list)
+        if index.isna().any():
+            raise ValueError(
+                "times contains unparseable / NaT entries; every timestep must "
+                "have a valid timestamp."
+            )
         day_offsets = np.asarray(
             (index - index[0]) / np.timedelta64(1, "D"), dtype="float64"
         )
@@ -1888,6 +1893,11 @@ class DatasetCollection:
             )
         cube = self._stacked_cube()
         index = _coerce_time_index(time_list)
+        if index.isna().any():
+            raise ValueError(
+                "times contains unparseable / NaT entries; every timestep must "
+                "have a valid timestamp."
+            )
         day_offsets = np.asarray(
             (index - index[0]) / np.timedelta64(1, "D"), dtype="float64"
         )
