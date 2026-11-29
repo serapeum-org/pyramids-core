@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from pyramids.base._errors import DriverNotExistError
 from pyramids.dataset import Dataset, DatasetCollection
 
 pytestmark = pytest.mark.core
@@ -66,6 +67,50 @@ class TestToFileCogDriver:
             )
             a.close()
             b.close()
+
+
+class TestToFileGuards:
+    """The new guards on `to_file` raise clearly instead of writing nonsense."""
+
+    def test_cog_with_nonzero_band_raises(self, collection, tmp_path):
+        """`driver="cog"` with a non-zero band raises ValueError (a COG writes every band)."""
+        with pytest.raises(ValueError, match="band must be 0"):
+            collection.to_file(str(tmp_path / "x"), driver="cog", band=1)
+
+    def test_driver_options_without_cog_raises(self, collection, tmp_path):
+        """Extra keyword options are refused unless the driver is COG."""
+        with pytest.raises(TypeError, match="unexpected keyword"):
+            collection.to_file(str(tmp_path / "x"), driver="geotiff", compression="zstd")
+
+    def test_t_placeholder_in_pattern_raises(self, collection, tmp_path):
+        """A `{t}` placeholder in `to_file`'s pattern raises directly, not only via the facade."""
+        with pytest.raises(ValueError, match=r"\{t\}"):
+            collection.to_file(str(tmp_path / "x"), driver="cog", pattern="s_{t}.tif")
+
+    def test_explicit_path_list(self, collection, tmp_path):
+        """An explicit per-timestep path list writes each file and returns the paths."""
+        targets = [str(tmp_path / f"explicit_{i}.tif") for i in range(collection.time_length)]
+        paths = collection.to_file(targets)
+        assert [str(p) for p in paths] == targets
+        assert all(Path(t).exists() for t in targets)
+
+    def test_explicit_list_creates_missing_parent(self, collection, tmp_path):
+        """An explicit path list whose parent directory is absent creates it before writing."""
+        parent = tmp_path / "missing" / "deep"
+        targets = [str(parent / f"e_{i}.tif") for i in range(collection.time_length)]
+        paths = collection.to_file(targets)
+        assert parent.exists()
+        assert all(Path(p).exists() for p in paths)
+
+    def test_wrong_length_path_list_raises(self, collection, tmp_path):
+        """A path list whose length differs from the cube's time length raises ValueError."""
+        with pytest.raises(ValueError, match="does not equal number of rasters"):
+            collection.to_file([str(tmp_path / "only_one.tif")])
+
+    def test_extensionless_noncog_driver_raises(self, collection, tmp_path):
+        """A non-COG driver with no catalog extension still refuses the directory form."""
+        with pytest.raises(DriverNotExistError, match="no file extension"):
+            collection.to_file(str(tmp_path / "memdir"), driver="MEM")
 
 
 class TestToCogStackDeprecated:
