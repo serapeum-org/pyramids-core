@@ -110,9 +110,18 @@ class TestTimeopsSentinel:
             out = m.selection.cumprod()["d"]
         assert np.isinf(np.asarray(out.data, dtype="float64")[2, 0]), out.data.tolist()
 
-    def test_no_declared_sentinel_keeps_nan(self):
-        # With nodata=None there is nothing to stamp; NaN stays the honest gap.
-        raw = np.array([[np.nan, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    @pytest.mark.parametrize("op", ["cumsum", "cumprod", "ffill", "bfill"])
+    def test_no_declared_sentinel_keeps_nan(self, op):
+        """With nodata=None there is nothing to stamp, so an unfilled gap stays NaN (every op).
+
+        Test scenario:
+            Face-0 series ``[nan, 2, nan]`` has a leading and a trailing gap, so every op leaves at
+            least one gap unfilled; with no declared sentinel the result keeps it as NaN and
+            declares ``nodata is None``. (The datacube declares ``nan`` as its no-data value for the
+            same case; the cell *values* agree -- a gap is NaN either way -- only the declared
+            no-data representation differs, which is the mesh's own convention.)
+        """
+        raw = np.array([[np.nan, 9.0], [2.0, 9.0], [np.nan, 9.0]])
         m = MeshDataset.from_arrays(
             node_x=np.array([0.0, 1.0, 1.0, 0.0]),
             node_y=np.array([0.0, 0.0, 1.0, 1.0]),
@@ -120,6 +129,9 @@ class TestTimeopsSentinel:
             data={"d": raw},
             data_locations={"d": "face"},
         )
-        out = m.selection.ffill()["d"]
-        assert out.nodata is None
-        assert np.isnan(out.data[0, 0])
+        out = getattr(m.selection, op)()["d"]
+        assert out.nodata is None, (op, out.nodata)
+        assert np.isnan(np.asarray(out.data, dtype="float64")).any(), (
+            op,
+            out.data.tolist(),
+        )
