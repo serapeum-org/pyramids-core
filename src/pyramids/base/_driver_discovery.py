@@ -197,6 +197,10 @@ def validate_driver(
     capabilities: frozenset[str],
     method_capabilities: Mapping[str, str] | None = None,
     validate_preempts: bool = False,
+    require_schemes: bool = True,
+    required_capability: str | None = "read",
+    exclusive_capabilities: frozenset[str] | None = None,
+    base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
     """Check a driver *class* against a hook's contract, returning the first problem or ``None``.
 
@@ -215,6 +219,16 @@ def validate_driver(
             and ``read`` are always required regardless.
         validate_preempts: When True, also validate an optional ``preempts`` attribute's shape and
             tokens (the raster hook); vector/mesh leave it False.
+        require_schemes: When True (raster/vector) a ``schemes`` attribute is required and routes
+            alongside ``suffixes``; when False (mesh) there are no schemes and ``suffixes`` alone
+            must be non-empty.
+        required_capability: A single capability token every driver must declare (``"read"`` for
+            raster/vector); ``None`` when the requirement is expressed by ``exclusive_capabilities``
+            instead (mesh).
+        exclusive_capabilities: When given, the driver must declare exactly one of these tokens
+            (mesh's ``read_mesh`` / ``needs_mesh``); ``None`` to skip this rule.
+        base_methods: The methods required regardless of capabilities (``("can_open", "read")`` for
+            raster/vector, ``("can_open", "mesh_names")`` for mesh).
 
     Returns:
         A message naming the first problem found, or ``None`` when the driver is usable.
@@ -227,6 +241,10 @@ def validate_driver(
         capabilities=capabilities,
         method_capabilities=method_capabilities or {},
         validate_preempts=validate_preempts,
+        require_schemes=require_schemes,
+        required_capability=required_capability,
+        exclusive_capabilities=exclusive_capabilities,
+        base_methods=base_methods,
     )
 
 
@@ -239,6 +257,10 @@ def _validate(
     capabilities: frozenset[str],
     method_capabilities: Mapping[str, str],
     validate_preempts: bool,
+    require_schemes: bool = True,
+    required_capability: str | None = "read",
+    exclusive_capabilities: frozenset[str] | None = None,
+    base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
     """Check the class-level claims, then defer to :func:`_validate_tokens`.
 
@@ -255,14 +277,14 @@ def _validate(
         The first problem message, or ``None``.
     """
     problem: str | None = None
-    required = (
+    required = [
         "name",
         "long_name",
         "api_version",
         "suffixes",
-        "schemes",
+        *(["schemes"] if require_schemes else []),
         "capabilities",
-    )
+    ]
     missing = [attribute for attribute in required if not hasattr(driver, attribute)]
     name = getattr(driver, "name", None)
     raw_capabilities = getattr(driver, "capabilities", None)
@@ -295,6 +317,10 @@ def _validate(
             capabilities=capabilities,
             method_capabilities=method_capabilities,
             validate_preempts=validate_preempts,
+            require_schemes=require_schemes,
+            required_capability=required_capability,
+            exclusive_capabilities=exclusive_capabilities,
+            base_methods=base_methods,
         )
     return problem
 
@@ -306,6 +332,10 @@ def _validate_tokens(
     capabilities: frozenset[str],
     method_capabilities: Mapping[str, str],
     validate_preempts: bool,
+    require_schemes: bool = True,
+    required_capability: str | None = "read",
+    exclusive_capabilities: frozenset[str] | None = None,
+    base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
     """Check the capability tokens and the suffix/scheme shapes, then defer to :func:`_validate_claims`.
 
@@ -322,22 +352,32 @@ def _validate_tokens(
     problem: str | None = None
     unknown = sorted(token for token in declared if token not in capabilities)
     raw_suffixes = getattr(driver, "suffixes", None)
-    raw_schemes = getattr(driver, "schemes", None)
+    raw_schemes = getattr(driver, "schemes", None) if require_schemes else ()
+    present = declared & exclusive_capabilities if exclusive_capabilities else set()
 
     if unknown:
         problem = f"declares unknown capability token(s) {unknown}"
-    elif "read" not in declared:
-        problem = "does not declare the required 'read' capability"
+    elif exclusive_capabilities is not None and len(present) != 1:
+        wanted = sorted(exclusive_capabilities)
+        problem = (
+            f"declares none of {wanted}; a driver declares exactly one of them"
+            if not present
+            else f"declares {sorted(present)}; a driver declares exactly one of {wanted}"
+        )
+    elif required_capability is not None and required_capability not in declared:
+        problem = f"does not declare the required {required_capability!r} capability"
     elif not isinstance(raw_suffixes, (tuple, list, set, frozenset)):
         problem = (
             f"declares suffixes {raw_suffixes!r}; expected a tuple, e.g. ('.ext',)"
         )
-    elif not isinstance(raw_schemes, (tuple, list, set, frozenset)):
+    elif require_schemes and not isinstance(raw_schemes, (tuple, list, set, frozenset)):
         problem = (
             f"declares schemes {raw_schemes!r}; expected a tuple, e.g. ('scheme',)"
         )
-    elif not raw_suffixes and not raw_schemes:
+    elif require_schemes and not raw_suffixes and not raw_schemes:
         problem = "declares neither suffixes nor schemes, so nothing would route to it"
+    elif not require_schemes and not raw_suffixes:
+        problem = "declares no suffixes, so nothing would route to it"
     else:
         problem = _validate_claims(
             driver,
@@ -346,6 +386,7 @@ def _validate_tokens(
             tuple(raw_schemes),
             method_capabilities=method_capabilities,
             validate_preempts=validate_preempts,
+            base_methods=base_methods,
         )
     return problem
 
@@ -358,6 +399,7 @@ def _validate_claims(
     *,
     method_capabilities: Mapping[str, str],
     validate_preempts: bool,
+    base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
     """Check suffix/scheme (and optional preempts) token validity and the promised methods.
 
@@ -374,9 +416,11 @@ def _validate_claims(
     """
     bad_suffix = [suffix for suffix in suffixes if not is_suffix_token(suffix)]
     bad_scheme = [scheme for scheme in schemes if not is_scheme_token(scheme)]
-    expected = ["can_open", "read"]
+    expected = list(base_methods)
     expected.extend(
-        method for token, method in method_capabilities.items() if token in declared
+        method
+        for token, method in method_capabilities.items()
+        if token in declared and method not in expected
     )
     absent = [
         method for method in expected if not callable(getattr(driver, method, None))
