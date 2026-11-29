@@ -9,10 +9,13 @@ decision — so each hook configures the few things that differ (its API version
 capability tokens, which capabilities promise a method, and whether it validates a ``preempts``
 attribute) instead of copying the logic.
 
-Today the **raster** hook (:mod:`pyramids.dataset._drivers`) and the **vector** hook
-(:mod:`pyramids.feature._drivers`) call it. The **mesh** hook
-(:mod:`pyramids.netcdf.ugrid._drivers`) predates this module and still carries its own copy of the
-logic; migrating it onto this core is a candidate follow-up, not done here.
+All three hooks -- **raster** (:mod:`pyramids.dataset._drivers`), **vector**
+(:mod:`pyramids.feature._drivers`) and **mesh** (:mod:`pyramids.netcdf.ugrid._drivers`) -- call it.
+Besides the validation decision, it also owns the two discovery steps that were copied across the
+three hooks: :func:`load_driver` (load one entry point, skip-and-warn on any failure, optionally
+construct) and :func:`fill_registry` (walk a hook's discovered entry points, first-name-wins, warn on a
+collision). Each hook
+keeps only its own cache, its re-entrancy marker and its thin routing helpers.
 
 Nothing here imports the rest of pyramids, so it is safe to import from any hook without a cycle.
 Validation normally reports a problem as a message string rather than raising, and the token helpers
@@ -24,7 +27,9 @@ driver is skipped with a warning rather than crashing discovery.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+import warnings
+from collections.abc import Callable, Iterable, Mapping
+from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from typing import Any
 
@@ -34,8 +39,10 @@ __all__ = [
     "declared_route_tokens",
     "extra_missing",
     "extract_tokens",
+    "fill_registry",
     "is_scheme_token",
     "is_suffix_token",
+    "load_driver",
     "lower_string_tokens",
     "validate_driver",
 ]
@@ -191,24 +198,44 @@ def validate_driver(
     capabilities: frozenset[str],
     method_capabilities: Mapping[str, str] | None = None,
     validate_preempts: bool = False,
+    require_schemes: bool = True,
+    required_capability: str | None = "read",
+    exclusive_capabilities: frozenset[str] | None = None,
+    base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
-    """Check a driver *class* against a hook's contract, returning the first problem or ``None``.
+    """Check a driver against a hook's contract, returning the first problem or ``None``.
 
     Shared by every driver hook; the hook supplies the parts that differ between raster, vector and
-    mesh. The checks run in a fixed order so the message a caller warns with always names the first
-    thing wrong.
+    mesh via the keyword arguments below, so what is "always required" is per hook, not universal.
+    The checks run in a fixed order so the message a caller warns with always names the first thing
+    wrong.
 
     Args:
-        driver: The loaded driver class to check (never constructed).
+        driver: The driver to check. The raster and vector hooks pass the loaded class (never
+            constructed); the mesh hook caches instances and passes a constructed driver. Only
+            attributes and methods are read, so either works.
         api_version: The contract version this hook speaks; a driver must declare exactly it.
         reserved_names: Lowercased names a plugin may not claim (they name the built-in reader).
         reserved_blurb: What the reserved names identify, for the message (e.g. ``"GDAL reader"``).
-        capabilities: Every capability token this hook accepts; ``"read"`` is always required.
+        capabilities: Every capability token this hook accepts. Which token(s) a driver must
+            declare is set by ``required_capability`` / ``exclusive_capabilities`` below, not fixed
+            to ``"read"``.
         method_capabilities: Maps a capability token to the method it promises, required only when
-            the token is declared (e.g. ``{"read_collection": "read_collection"}``). ``can_open``
-            and ``read`` are always required regardless.
+            the token is declared (e.g. ``{"read_collection": "read_collection"}``). The methods
+            required regardless of capabilities are ``base_methods`` below, not fixed to
+            ``can_open`` / ``read``.
         validate_preempts: When True, also validate an optional ``preempts`` attribute's shape and
             tokens (the raster hook); vector/mesh leave it False.
+        require_schemes: When True (raster/vector) a ``schemes`` attribute is required and routes
+            alongside ``suffixes``; when False (mesh) there are no schemes and ``suffixes`` alone
+            must be non-empty.
+        required_capability: A single capability token every driver must declare (``"read"`` for
+            raster/vector); ``None`` when the requirement is expressed by ``exclusive_capabilities``
+            instead (mesh).
+        exclusive_capabilities: When given, the driver must declare exactly one of these tokens
+            (mesh's ``read_mesh`` / ``needs_mesh``); ``None`` to skip this rule.
+        base_methods: The methods required regardless of capabilities (``("can_open", "read")`` for
+            raster/vector, ``("can_open", "mesh_names")`` for mesh).
 
     Returns:
         A message naming the first problem found, or ``None`` when the driver is usable.
@@ -221,6 +248,10 @@ def validate_driver(
         capabilities=capabilities,
         method_capabilities=method_capabilities or {},
         validate_preempts=validate_preempts,
+        require_schemes=require_schemes,
+        required_capability=required_capability,
+        exclusive_capabilities=exclusive_capabilities,
+        base_methods=base_methods,
     )
 
 
@@ -233,6 +264,10 @@ def _validate(
     capabilities: frozenset[str],
     method_capabilities: Mapping[str, str],
     validate_preempts: bool,
+    require_schemes: bool = True,
+    required_capability: str | None = "read",
+    exclusive_capabilities: frozenset[str] | None = None,
+    base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
     """Check the class-level claims, then defer to :func:`_validate_tokens`.
 
@@ -244,19 +279,25 @@ def _validate(
         capabilities: Every capability token the hook accepts.
         method_capabilities: Capability-token → promised-method mapping.
         validate_preempts: Whether to validate a ``preempts`` attribute.
+        require_schemes: Whether a ``schemes`` attribute is required and routes (False for mesh).
+        required_capability: A single token every driver must declare, or ``None`` when the
+            requirement is expressed by ``exclusive_capabilities`` instead.
+        exclusive_capabilities: When given, exactly one of these tokens must be declared; ``None``
+            to skip this rule.
+        base_methods: The methods required regardless of capabilities.
 
     Returns:
         The first problem message, or ``None``.
     """
     problem: str | None = None
-    required = (
+    required = [
         "name",
         "long_name",
         "api_version",
         "suffixes",
-        "schemes",
+        *(["schemes"] if require_schemes else []),
         "capabilities",
-    )
+    ]
     missing = [attribute for attribute in required if not hasattr(driver, attribute)]
     name = getattr(driver, "name", None)
     raw_capabilities = getattr(driver, "capabilities", None)
@@ -289,8 +330,75 @@ def _validate(
             capabilities=capabilities,
             method_capabilities=method_capabilities,
             validate_preempts=validate_preempts,
+            require_schemes=require_schemes,
+            required_capability=required_capability,
+            exclusive_capabilities=exclusive_capabilities,
+            base_methods=base_methods,
         )
     return problem
+
+
+def _capability_requirement_problem(
+    declared: set,
+    *,
+    required_capability: str | None,
+    exclusive_capabilities: frozenset[str] | None,
+) -> str | None:
+    """Check the driver declares the capability token(s) its hook requires.
+
+    A hook requires either one named token (``required_capability`` -- raster/vector's ``"read"``)
+    or exactly one of a set (``exclusive_capabilities`` -- mesh's ``read_mesh`` / ``needs_mesh``).
+
+    Args:
+        declared: The driver's declared capability tokens.
+        required_capability: A single token that must be declared, or ``None`` to skip.
+        exclusive_capabilities: A set exactly one of which must be declared, or ``None`` to skip.
+
+    Returns:
+        The problem message, or ``None`` when the requirement is met.
+    """
+    if exclusive_capabilities is not None:
+        present = sorted(declared & exclusive_capabilities)
+        wanted = sorted(exclusive_capabilities)
+        if not present:
+            return f"declares none of {wanted}; a driver declares exactly one of them"
+        if len(present) > 1:
+            return f"declares {present}; a driver declares exactly one of {wanted}"
+        return None
+    if required_capability is not None and required_capability not in declared:
+        return f"does not declare the required {required_capability!r} capability"
+    return None
+
+
+def _route_shape_problem(
+    raw_suffixes: Any, raw_schemes: Any, *, require_schemes: bool
+) -> str | None:
+    """Check the ``suffixes`` / ``schemes`` attributes are the right shape and route somewhere.
+
+    Args:
+        raw_suffixes: The driver's ``suffixes`` attribute, unvalidated.
+        raw_schemes: The driver's ``schemes`` attribute, unvalidated (``()`` when the hook has none).
+        require_schemes: Whether the hook has schemes; when False, ``suffixes`` alone must be
+            non-empty.
+
+    Returns:
+        The problem message, or ``None`` when the attributes are usable.
+    """
+    if not isinstance(raw_suffixes, (tuple, list, set, frozenset)):
+        return (
+            f"declares suffixes {raw_suffixes!r}; expected a tuple of lowercase, dot-prefixed "
+            f"strings, e.g. ('.ext',)"
+        )
+    if require_schemes:
+        if not isinstance(raw_schemes, (tuple, list, set, frozenset)):
+            return (
+                f"declares schemes {raw_schemes!r}; expected a tuple, e.g. ('scheme',)"
+            )
+        if not raw_suffixes and not raw_schemes:
+            return "declares neither suffixes nor schemes, so nothing would route to it"
+    elif not raw_suffixes:
+        return "declares no suffixes, so nothing would route to it"
+    return None
 
 
 def _validate_tokens(
@@ -300,6 +408,10 @@ def _validate_tokens(
     capabilities: frozenset[str],
     method_capabilities: Mapping[str, str],
     validate_preempts: bool,
+    require_schemes: bool = True,
+    required_capability: str | None = "read",
+    exclusive_capabilities: frozenset[str] | None = None,
+    base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
     """Check the capability tokens and the suffix/scheme shapes, then defer to :func:`_validate_claims`.
 
@@ -309,6 +421,12 @@ def _validate_tokens(
         capabilities: Every capability token the hook accepts.
         method_capabilities: Capability-token → promised-method mapping.
         validate_preempts: Whether to validate a ``preempts`` attribute.
+        require_schemes: Whether a ``schemes`` attribute is required and routes (False for mesh).
+        required_capability: A single token every driver must declare, or ``None`` when the
+            requirement is expressed by ``exclusive_capabilities`` instead.
+        exclusive_capabilities: When given, exactly one of these tokens must be declared; ``None``
+            to skip this rule.
+        base_methods: The methods required regardless of capabilities.
 
     Returns:
         The first problem message, or ``None``.
@@ -316,30 +434,31 @@ def _validate_tokens(
     problem: str | None = None
     unknown = sorted(token for token in declared if token not in capabilities)
     raw_suffixes = getattr(driver, "suffixes", None)
-    raw_schemes = getattr(driver, "schemes", None)
+    raw_schemes: Any = getattr(driver, "schemes", None) if require_schemes else ()
+    capability_problem = _capability_requirement_problem(
+        declared,
+        required_capability=required_capability,
+        exclusive_capabilities=exclusive_capabilities,
+    )
+    shape_problem = _route_shape_problem(
+        raw_suffixes, raw_schemes, require_schemes=require_schemes
+    )
 
     if unknown:
         problem = f"declares unknown capability token(s) {unknown}"
-    elif "read" not in declared:
-        problem = "does not declare the required 'read' capability"
-    elif not isinstance(raw_suffixes, (tuple, list, set, frozenset)):
-        problem = (
-            f"declares suffixes {raw_suffixes!r}; expected a tuple, e.g. ('.ext',)"
-        )
-    elif not isinstance(raw_schemes, (tuple, list, set, frozenset)):
-        problem = (
-            f"declares schemes {raw_schemes!r}; expected a tuple, e.g. ('scheme',)"
-        )
-    elif not raw_suffixes and not raw_schemes:
-        problem = "declares neither suffixes nor schemes, so nothing would route to it"
+    elif capability_problem is not None:
+        problem = capability_problem
+    elif shape_problem is not None:
+        problem = shape_problem
     else:
         problem = _validate_claims(
             driver,
             declared,
-            tuple(raw_suffixes),
-            tuple(raw_schemes),
+            tuple(raw_suffixes or ()),
+            tuple(raw_schemes or ()),
             method_capabilities=method_capabilities,
             validate_preempts=validate_preempts,
+            base_methods=base_methods,
         )
     return problem
 
@@ -352,6 +471,7 @@ def _validate_claims(
     *,
     method_capabilities: Mapping[str, str],
     validate_preempts: bool,
+    base_methods: tuple[str, ...] = ("can_open", "read"),
 ) -> str | None:
     """Check suffix/scheme (and optional preempts) token validity and the promised methods.
 
@@ -362,15 +482,19 @@ def _validate_claims(
         schemes: Its schemes, already known to be a sequence.
         method_capabilities: Capability-token → promised-method mapping.
         validate_preempts: Whether to validate a ``preempts`` attribute.
+        base_methods: The methods required regardless of capabilities (prepended to the
+            capability-promised methods before the callable check).
 
     Returns:
         The first problem message, or ``None``.
     """
     bad_suffix = [suffix for suffix in suffixes if not is_suffix_token(suffix)]
     bad_scheme = [scheme for scheme in schemes if not is_scheme_token(scheme)]
-    expected = ["can_open", "read"]
+    expected = list(base_methods)
     expected.extend(
-        method for token, method in method_capabilities.items() if token in declared
+        method
+        for token, method in method_capabilities.items()
+        if token in declared and method not in expected
     )
     absent = [
         method for method in expected if not callable(getattr(driver, method, None))
@@ -549,3 +673,101 @@ def assert_driver_conforms(
             f"{kind} driver does not conform to pyramids.{kind}_drivers:\n- "
             + "\n- ".join(problems)
         )
+
+
+def load_driver(
+    entry_point: EntryPoint,
+    *,
+    kind: str,
+    validate: Callable[[Any], str | None],
+    construct: bool,
+) -> Any | None:
+    """Load one driver from an entry point, skip-and-warn on any failure.
+
+    The per-driver loader shared by every hook. It loads the class -- which must stay light, the
+    heavy backend import belonging in the driver's own read method -- and skips it when its declared
+    ``extra`` dependency is absent. The ``extra`` is read off the loaded class *before* any
+    construction, so a driver that imports its backend in ``__init__`` is never run (and so never
+    reported as broken) when that backend is missing. A hook that caches instances
+    (``construct=True``) validates the constructed driver; one that caches classes validates the
+    class without constructing it. Any failure -- a raising import, a raising constructor, or a
+    contract problem -- is a warning and a skip, never an exception, so one bad plugin cannot break
+    discovery for the rest.
+
+    Args:
+        entry_point: The entry point to resolve.
+        kind: The hook label used in warnings (``"Raster"``, ``"Vector"`` or ``"Mesh"``).
+        validate: The hook's contract check; returns a problem message, or ``None`` when usable.
+        construct: Whether to construct the loaded class before validating and returning it.
+
+    Returns:
+        The usable driver -- the class, or an instance when ``construct`` -- or ``None`` when it was
+        skipped (missing extra, a raising load/construct, or a contract problem).
+    """
+    try:
+        loaded = entry_point.load()
+        if extra_missing(getattr(loaded, "extra", None)):
+            return None
+        candidate = loaded() if construct else loaded
+        problem = validate(candidate)
+    except Exception as error:  # noqa: BLE001 - a plugin may fail in any way at all
+        warnings.warn(
+            f"{kind} driver {entry_point.name!r} ({entry_point.value}) could not be loaded and "
+            f"was skipped: {error!r}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return None
+    if problem is not None:
+        warnings.warn(
+            f"{kind} driver {entry_point.name!r} ({entry_point.value}) {problem}; it was skipped.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return None
+    return candidate
+
+
+def fill_registry(
+    resolved: dict[str, Any],
+    discovered: Iterable[EntryPoint],
+    *,
+    kind: str,
+    validate: Callable[[Any], str | None],
+    construct: bool,
+) -> None:
+    """Load every entry point in ``discovered`` into ``resolved``, keyed by driver name.
+
+    The discovery fill loop shared by every hook. Each entry point is loaded through
+    :func:`load_driver`; one that fails to load is skipped, and a name already present is kept (the
+    first wins) with a warning, so discovery order settles a collision. A hook calls this with its
+    re-entrancy marker already set, so a plugin that re-enters discovery from its own import or
+    constructor observes ``resolved`` part-built rather than recursing.
+
+    The hook passes ``discovered`` (its own ``entry_points(group=...)`` result) rather than a group
+    name, so the ``entry_points`` call stays in the hook module. A test that patches the hook's
+    ``entry_points`` to publish in-memory drivers therefore still drives discovery -- the documented
+    injection seam -- which it would not if this function resolved the group itself.
+
+    Args:
+        resolved: The mapping to fill, in discovery order; a re-entrant call may see it part-built.
+        discovered: The entry points to load, evaluated by the hook (``entry_points(group=...)``).
+        kind: The hook label used in warnings (``"Raster"``, ``"Vector"`` or ``"Mesh"``).
+        validate: The hook's contract check, passed through to :func:`load_driver`.
+        construct: Whether to construct each driver, passed through to :func:`load_driver`.
+    """
+    for entry_point in discovered:
+        driver = load_driver(
+            entry_point, kind=kind, validate=validate, construct=construct
+        )
+        if driver is None:
+            continue
+        if driver.name in resolved:
+            warnings.warn(
+                f"{kind} driver name {driver.name!r} is registered twice; keeping the first and "
+                f"skipping {entry_point.value}.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            continue
+        resolved[driver.name] = driver

@@ -33,11 +33,10 @@ Three properties matter enough to state outright, because each is load-bearing:
 from __future__ import annotations
 
 import threading
-import warnings
-from importlib.metadata import EntryPoint, entry_points
+from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, Protocol
 
-from pyramids.base._driver_discovery import extra_missing
+from pyramids.base._driver_discovery import fill_registry, validate_driver
 from pyramids.base._errors import FileFormatNotSupportedError
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle, types only
@@ -262,7 +261,14 @@ _IN_PROGRESS = threading.local()
 
 
 def _validate(driver: Any) -> str | None:
-    """Check a driver against the contract.
+    """Check a mesh driver *instance* against the contract; a thin wrapper over the shared core.
+
+    Delegates to :func:`pyramids.base._driver_discovery.validate_driver`, pinning the mesh hook's
+    contract: its API version, reserved names, capability tokens, the no-schemes shape (``suffixes``
+    alone must be non-empty), the exactly-one-of ``read_mesh`` / ``needs_mesh`` rule, the always-
+    required ``can_open`` / ``mesh_names`` methods, and the method each remaining capability
+    promises. The mesh hook caches instances, so this validates the constructed driver rather than
+    the class, but the shared core reads attributes and methods the same way on either.
 
     Args:
         driver: The instantiated driver to check.
@@ -270,183 +276,22 @@ def _validate(driver: Any) -> str | None:
     Returns:
         A message naming the first problem found, or ``None`` when the driver is usable.
     """
-    problem: str | None = None
-    required = ("name", "long_name", "suffixes", "api_version", "capabilities")
-    missing = [attribute for attribute in required if not hasattr(driver, attribute)]
-    name = getattr(driver, "name", None)
-    raw_capabilities = getattr(driver, "capabilities", None)
-    raw_suffixes = getattr(driver, "suffixes", None)
-
-    # Every attribute below belongs to a third party, so each is type-checked before it is
-    # used. `_validate` runs inside `_instantiate`'s guarded block as well, but a message
-    # naming the offending attribute is far more useful to a plugin author than the
-    # `AttributeError` that coercing it would produce.
-    if missing:
-        problem = f"missing attribute(s) {missing}"
-    elif not isinstance(name, str) or not name.strip():
-        problem = f"declares name {name!r}; a driver needs a non-blank string name"
-    elif name.strip().lower() in RESERVED_NAMES:
-        problem = (
-            f"declares the reserved name {name!r}; {sorted(RESERVED_NAMES)} identify "
-            f"pyramids' built-in reader in listings and in `driver=`"
-        )
-    elif not isinstance(getattr(driver, "long_name", None), str):
-        problem = "declares a non-string long_name"
-    elif getattr(driver, "api_version", None) != MESH_DRIVER_API_VERSION:
-        problem = (
-            f"declares api_version {getattr(driver, 'api_version', None)!r}, but this pyramids "
-            f"speaks version {MESH_DRIVER_API_VERSION}"
-        )
-    elif not isinstance(raw_capabilities, (set, frozenset, tuple, list)):
-        problem = (
-            f"declares capabilities {raw_capabilities!r}; expected a set of tokens from "
-            f"{sorted(CAPABILITIES)}"
-        )
-    elif not isinstance(raw_suffixes, (tuple, list, set, frozenset)):
-        problem = (
-            f"declares suffixes {raw_suffixes!r}; expected a tuple of lowercase, "
-            f"dot-prefixed strings, e.g. ('.slf',)"
-        )
-    else:
-        problem = _validate_tokens(driver, set(raw_capabilities), tuple(raw_suffixes))
-    return problem
-
-
-def _validate_tokens(driver: Any, capabilities: set, suffixes: tuple) -> str | None:
-    """Check the capability and suffix values, and the methods they promise.
-
-    Split from :func:`_validate` so each function stays within the project's complexity
-    budget; it runs only once the two collections are known to be the right shape.
-
-    Args:
-        driver: The instantiated driver to check.
-        capabilities: Its capability tokens, already known to be a collection.
-        suffixes: Its suffixes, already known to be a sequence.
-
-    Returns:
-        A message naming the first problem found, or ``None`` when the driver is usable.
-    """
-    problem: str | None = None
-    unknown = sorted(token for token in capabilities if token not in CAPABILITIES)
-    owns_topology = "read_mesh" in capabilities
-    needs_mesh = "needs_mesh" in capabilities
-
-    if unknown:
-        problem = f"declares unknown capability token(s) {unknown}"
-    elif owns_topology and needs_mesh:
-        problem = (
-            "declares both 'read_mesh' and 'needs_mesh'; a driver declares exactly one"
-        )
-    elif not owns_topology and not needs_mesh:
-        problem = "declares neither 'read_mesh' nor 'needs_mesh'; a driver declares exactly one"
-    elif not suffixes:
-        problem = "declares no suffixes"
-    else:
-        malformed = [
-            suffix
-            for suffix in suffixes
-            if not isinstance(suffix, str)
-            or not suffix.startswith(".")
-            or suffix != suffix.lower()
-        ]
-        if malformed:
-            problem = (
-                f"declares malformed suffix(es) {malformed}; each must be a lowercase, "
-                f"dot-prefixed string, e.g. '.slf'"
-            )
-        else:
-            problem = _validate_methods(driver, owns_topology, needs_mesh, capabilities)
-    return problem
-
-
-def _validate_methods(
-    driver: Any, owns_topology: bool, needs_mesh: bool, capabilities: set
-) -> str | None:
-    """Check that a driver implements the methods its capabilities promise.
-
-    Catching this at registration rather than at first use matters for the error the user
-    sees: a missing method surfacing later is reported by the dispatch wrapper as a *format*
-    failure, which sends them to inspect their file instead of the plugin.
-
-    Args:
-        driver: The instantiated driver to check.
-        owns_topology: Whether it declares ``read_mesh``.
-        needs_mesh: Whether it declares ``needs_mesh``.
-        capabilities: Its capability tokens.
-
-    Returns:
-        A message naming the first missing method, or ``None`` when all are present.
-    """
-    # `can_open` and `mesh_names` are both called on every driver whatever it declares --
-    # the latter by `mesh_names` and `read_all` -- so neither is tied to a capability.
-    expected = ["can_open", "mesh_names"]
-    if owns_topology:
-        expected.append("read")
-    if needs_mesh:
-        expected.append("read_data")
-    if "write_mesh" in capabilities:
-        expected.append("write")
-
-    absent = [
-        method for method in expected if not callable(getattr(driver, method, None))
-    ]
-    problem: str | None = None
-    if absent:
-        problem = (
-            f"does not implement {absent}, which its capabilities "
-            f"{sorted(capabilities)} promise"
-        )
-    return problem
-
-
-def _instantiate(entry_point: EntryPoint) -> MeshDriver | None:
-    """Load and construct one driver, or warn and give up.
-
-    A plugin that raises while importing — most often because an optional dependency of its own
-    is absent — costs itself and nothing else.
-
-    Args:
-        entry_point: The entry point to resolve.
-
-    Returns:
-        The constructed driver, or ``None`` when it could not be loaded or is invalid.
-    """
-    driver: MeshDriver | None = None
-    problem: str | None = None
-    # Loading AND validation both sit inside the guard. `_validate` reads attributes a
-    # plugin author controls and has to coerce some of them, so running it outside meant a
-    # `suffixes = (1,)` typo raised `AttributeError` straight out of `read_file` -- breaking
-    # every non-NetCDF read, and contradicting this module's "every failure is a warning"
-    # guarantee.
-    try:
-        loaded = entry_point.load()
-        if extra_missing(getattr(loaded, "extra", None)):
-            # D9: the driver declares an optional backend (`extra = "mikeio"`) that is not
-            # installed. Skip it silently -- read `extra` off the loaded CLASS and return
-            # BEFORE constructing, as the raster hook does, so a driver that imports its
-            # backend in `__init__` is not run (and so not reported as a broken plugin)
-            # when the backend is absent.
-            return None
-        driver = loaded()
-        problem = _validate(driver)
-    except Exception as error:  # noqa: BLE001 - a plugin may fail in any way at all
-        warnings.warn(
-            f"Mesh driver {entry_point.name!r} ({entry_point.value}) could not be loaded and "
-            f"was skipped: {error!r}",
-            RuntimeWarning,
-            stacklevel=2,
-        )
-        driver = None
-    else:
-        if problem is not None:
-            warnings.warn(
-                f"Mesh driver {entry_point.name!r} ({entry_point.value}) {problem}; it was "
-                f"skipped.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            driver = None
-    return driver
+    return validate_driver(
+        driver,
+        api_version=MESH_DRIVER_API_VERSION,
+        reserved_names=RESERVED_NAMES,
+        reserved_blurb="reader",
+        capabilities=CAPABILITIES,
+        method_capabilities={
+            "read_mesh": "read",
+            "needs_mesh": "read_data",
+            "write_mesh": "write",
+        },
+        require_schemes=False,
+        required_capability=None,
+        exclusive_capabilities=frozenset({"read_mesh", "needs_mesh"}),
+        base_methods=("can_open", "mesh_names"),
+    )
 
 
 def mesh_drivers() -> dict[str, MeshDriver]:
@@ -535,27 +380,21 @@ def _discover() -> dict[str, MeshDriver]:
 
 
 def _fill(resolved: dict[str, MeshDriver]) -> None:
-    """Load each entry point in the group into ``resolved``.
+    """Load each entry point in the group into ``resolved`` via the shared fill loop.
 
-    Split from :func:`_discover` so the thread-local marker is set and cleared in one place,
-    whatever happens in the plugin code this calls.
+    Separated from :func:`_discover` so the thread-local marker is set and cleared in one place,
+    whatever the plugin code this calls does; a re-entrant call may observe ``resolved`` part-built.
 
     Args:
-        resolved: The mapping to fill, which a re-entrant call may observe part-built.
+        resolved: The mapping to fill, keyed by driver name in discovery order.
     """
-    for entry_point in entry_points(group=ENTRY_POINT_GROUP):
-        driver = _instantiate(entry_point)
-        if driver is None:
-            continue
-        if driver.name in resolved:
-            warnings.warn(
-                f"Mesh driver name {driver.name!r} is registered twice; keeping the first "
-                f"and skipping {entry_point.value}.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            continue
-        resolved[driver.name] = driver
+    fill_registry(
+        resolved,
+        entry_points(group=ENTRY_POINT_GROUP),
+        kind="Mesh",
+        validate=_validate,
+        construct=True,
+    )
 
 
 def drivers_for_suffix(suffix: str) -> list[MeshDriver]:

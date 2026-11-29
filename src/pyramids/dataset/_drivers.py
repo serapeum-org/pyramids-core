@@ -41,12 +41,12 @@ from __future__ import annotations
 
 import threading
 import warnings
-from importlib.metadata import EntryPoint, entry_points
+from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, Protocol
 
 from pyramids.base._driver_discovery import (
-    extra_missing,
     extract_tokens,
+    fill_registry,
     lower_string_tokens,
     validate_driver,
 )
@@ -237,46 +237,6 @@ def _validate(driver: Any) -> str | None:
     )
 
 
-def _load(entry_point: EntryPoint) -> type[RasterDriver] | None:
-    """Load one driver class, or warn and give up.
-
-    Loads the class (importing its module, which must stay light — the heavy backend import belongs
-    inside :meth:`RasterDriver.read`, not at module top) but never constructs it. Skips a driver
-    whose declared ``extra`` dependency is absent, so its backend is never imported.
-
-    Args:
-        entry_point: The entry point to resolve.
-
-    Returns:
-        The loaded driver class, or ``None`` when it could not be loaded, is gated out by a missing
-        extra, or is invalid.
-    """
-    driver: type[RasterDriver] | None = None
-    try:
-        loaded = entry_point.load()
-        if extra_missing(getattr(loaded, "extra", None)):
-            return None
-        problem = _validate(loaded)
-    except Exception as error:  # noqa: BLE001 - a plugin may fail in any way at all
-        warnings.warn(
-            f"Raster driver {entry_point.name!r} ({entry_point.value}) could not be loaded and "
-            f"was skipped: {error!r}",
-            RuntimeWarning,
-            stacklevel=2,
-        )
-    else:
-        if problem is not None:
-            warnings.warn(
-                f"Raster driver {entry_point.name!r} ({entry_point.value}) {problem}; it was "
-                f"skipped.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-        else:
-            driver = loaded
-    return driver
-
-
 def raster_drivers() -> dict[str, type[RasterDriver]]:
     """Return the installed raster-source driver classes, discovered once and cached.
 
@@ -350,7 +310,7 @@ def _discover() -> dict[str, type[RasterDriver]]:
 
 
 def _fill(resolved: dict[str, type[RasterDriver]]) -> None:
-    """Load each entry point in the group into ``resolved``.
+    """Load each entry point in the group into ``resolved`` via the shared fill loop.
 
     Separated from :func:`_discover` so the thread-local marker is set and cleared in one place,
     whatever the plugin code this calls does; a re-entrant call may observe ``resolved`` part-built.
@@ -358,19 +318,13 @@ def _fill(resolved: dict[str, type[RasterDriver]]) -> None:
     Args:
         resolved: The mapping to fill, keyed by driver name in discovery order.
     """
-    for entry_point in entry_points(group=ENTRY_POINT_GROUP):
-        driver = _load(entry_point)
-        if driver is None:
-            continue
-        if driver.name in resolved:
-            warnings.warn(
-                f"Raster driver name {driver.name!r} is registered twice; keeping the first and "
-                f"skipping {entry_point.value}.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            continue
-        resolved[driver.name] = driver
+    fill_registry(
+        resolved,
+        entry_points(group=ENTRY_POINT_GROUP),
+        kind="Raster",
+        validate=_validate,
+        construct=False,
+    )
 
 
 def drivers_for_suffix(suffix: str) -> list[type[RasterDriver]]:
