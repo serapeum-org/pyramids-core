@@ -69,10 +69,11 @@ class TestCropAcrossLongitudeZero:
         """A bbox crossing longitude 0 keeps only the near-0 face, not the dateline cell."""
         c = wrapping_mesh.spatial.crop(bbox=(-0.1, -0.1, 0.1, 0.1))
         assert c.mesh.n_face == 1, f"expected 1 face, got {c.mesh.n_face}"
-        assert (
-            float(c.mesh.node_x.min()) >= -0.1 and float(c.mesh.node_x.max()) <= 0.1
-        ), (
-            f"node_x {float(c.mesh.node_x.min())}..{float(c.mesh.node_x.max())} escaped the bbox"
+        assert float(c.mesh.node_x.min()) >= -0.1, (
+            f"node_x min {float(c.mesh.node_x.min())} escaped the bbox"
+        )
+        assert float(c.mesh.node_x.max()) <= 0.1, (
+            f"node_x max {float(c.mesh.node_x.max())} escaped the bbox"
         )
 
     def test_one_sided_bbox_still_correct(self, wrapping_mesh):
