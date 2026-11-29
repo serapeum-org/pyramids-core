@@ -538,7 +538,7 @@ class TestMannKendallAxis:
 
         from pyramids.base._timeseries import mann_kendall_axis
 
-        out = mann_kendall_axis(np.array([1.0, 2.0, 3.0, 4.0, 5.0]), None, axis=0)
+        out = mann_kendall_axis(np.array([1.0, 2.0, 3.0, 4.0, 5.0]), axis=0)
         tau, p, s, direction = out
         assert s == 10.0, f"S of 5 increasing points is 10, got {s}"
         assert tau == 1.0, f"tau of a strictly increasing series is 1.0, got {tau}"
@@ -558,7 +558,7 @@ class TestMannKendallAxis:
         """
         from pyramids.base._timeseries import mann_kendall_axis
 
-        tau, p, s, direction = mann_kendall_axis(np.full(4, 5.0), None, axis=0)
+        tau, p, s, direction = mann_kendall_axis(np.full(4, 5.0), axis=0)
         assert s == 0.0, f"a tied series has S == 0, got {s}"
         assert tau == 0.0, f"tau of a flat series is 0, got {tau}"
         assert p == 1.0, f"a flat series is not a trend, p == 1.0, got {p}"
@@ -576,7 +576,7 @@ class TestMannKendallAxis:
         from pyramids.base._timeseries import mann_kendall_axis
 
         series = np.array([1.0, 3.0, 2.0, 4.0, 4.0, 6.0])
-        tau, p, s, direction = mann_kendall_axis(series, None, axis=0)
+        tau, p, s, direction = mann_kendall_axis(series, axis=0)
         # S by hand, Σ_{i<j} sign(x_j - x_i): 5 + 2 + 3 + 1 + 1 = 12 (one 0 at the 4,4 tie).
         assert s == 12.0, f"hand S is 12, got {s}"
         n = 6
@@ -593,7 +593,7 @@ class TestMannKendallAxis:
         """
         from pyramids.base._timeseries import mann_kendall_axis
 
-        out = mann_kendall_axis(np.array([1.0, 2.0, 3.0]), None, axis=0)
+        out = mann_kendall_axis(np.array([1.0, 2.0, 3.0]), axis=0)
         assert np.all(np.isnan(out)), f"< 4 steps must be all-NaN, got {out}"
 
     def test_sentinel_excluded_and_gappy_fallback(self):
@@ -615,7 +615,7 @@ class TestMannKendallAxis:
                 [6.0, 4.0],
             ]
         )
-        out = mann_kendall_axis(block, None, axis=0, nodata=-9999.0)
+        out = mann_kendall_axis(block, axis=0, nodata=-9999.0)
         assert out.shape == (4, 2), f"stack shape (4, cols), got {out.shape}"
         assert out[0, 0] == 1.0, "clean 6-point increasing column has tau 1"
         assert out[3, 0] == 1.0, "clean column is significant → direction +1"
@@ -755,8 +755,10 @@ class TestAnomalyAxis:
         values[13] = base[1]  # month 2, year 2 equal to year 1 → sigma 0 for that group
         values[12] = np.nan  # month 1, year 2 missing → one valid in that group
         out = anomaly_axis(values, coord, z=True)
-        assert np.isnan(out[0]) and np.isnan(out[12]), "single-sample month → NaN"
-        assert np.isnan(out[1]) and np.isnan(out[13]), "constant month (sigma 0) → NaN"
+        assert np.isnan(out[0]), "single-sample month, year-1 step → NaN"
+        assert np.isnan(out[12]), "single-sample month, year-2 step → NaN"
+        assert np.isnan(out[1]), "constant month (sigma 0), year-1 step → NaN"
+        assert np.isnan(out[13]), "constant month (sigma 0), year-2 step → NaN"
         assert out[2] == pytest.approx(-1.0), "a healthy 2-sample month still resolves"
 
     def test_doy_on_360_day_cftime_axis(self):
@@ -816,7 +818,7 @@ class TestTimeseriesStatsEdges:
                 [6.0, 3.0],
             ]
         )
-        out = mann_kendall_axis(block, None, axis=0)
+        out = mann_kendall_axis(block, axis=0)
         assert out[0, 0] == 1.0, "the 6-point column still resolves"
         assert np.all(np.isnan(out[:, 1])), (
             f"a 3-point column is all-NaN, got {out[:, 1]}"

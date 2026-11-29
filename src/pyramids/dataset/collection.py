@@ -253,6 +253,11 @@ class _GroupedCollection:
         return self._reduce_per_label("var", skipna=skipna)
 
 
+#: The error for a ``times`` argument carrying an unparseable / ``NaT`` entry, shared by
+#: ``reduce_time``, ``mann_kendall`` and ``harmonic`` so the three agree verbatim.
+_UNPARSEABLE_TIMES_MSG = "times contains unparseable / NaT entries; every timestep must have a valid timestamp."
+
+
 def _coerce_time_index(time_list: list[Any]) -> pd.DatetimeIndex:
     """Parse per-timestep timestamps into a ``DatetimeIndex``, tolerant of mixed formats.
 
@@ -1737,10 +1742,7 @@ class DatasetCollection:
 
         index = _coerce_time_index(time_list)
         if index.isna().any():
-            raise ValueError(
-                "times contains unparseable / NaT entries; every timestep must "
-                "have a valid timestamp."
-            )
+            raise ValueError(_UNPARSEABLE_TIMES_MSG)
         # When an anchor is requested on a tz-aware index we bucket on a UTC-naive
         # copy of the index — and a matching UTC-naive origin — for all frequencies,
         # then map each window label back to the index timezone. This is motivated
@@ -1828,10 +1830,7 @@ class DatasetCollection:
         # Validate times before the expensive per-pixel pass, matching harmonic's order.
         index = _coerce_time_index(time_list)
         if index.isna().any():
-            raise ValueError(
-                "times contains unparseable / NaT entries; every timestep must "
-                "have a valid timestamp."
-            )
+            raise ValueError(_UNPARSEABLE_TIMES_MSG)
         cube = self._stacked_cube()
         ndv = self._cube_nodata()
         tau, p_value, _s, direction = mann_kendall_axis(
@@ -1905,10 +1904,7 @@ class DatasetCollection:
         cube = self._stacked_cube()
         index = _coerce_time_index(time_list)
         if index.isna().any():
-            raise ValueError(
-                "times contains unparseable / NaT entries; every timestep must "
-                "have a valid timestamp."
-            )
+            raise ValueError(_UNPARSEABLE_TIMES_MSG)
         day_offsets = np.asarray(
             (index - index[0]) / np.timedelta64(1, "D"), dtype="float64"
         )

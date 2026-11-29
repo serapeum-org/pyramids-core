@@ -207,7 +207,6 @@ def _mann_kendall_stats(
 
 def mann_kendall_axis(
     values: np.ndarray,
-    coord: Any = None,
     *,
     axis: int = 0,
     nodata: Any = None,
@@ -219,14 +218,13 @@ def mann_kendall_axis(
     sensing. Returns a stack of ``(tau, p_value, S, direction)`` on a new leading axis (the one
     ``axis`` named), where ``direction`` is ``-1`` / ``0`` / ``+1`` for a decreasing / not-
     significant-at-``alpha`` / increasing trend. The statistic depends only on the **order** of
-    the values, not on the spacing of the axis, so ``coord`` is accepted for signature parity
-    with the other kernels but is unused (Sen's slope, which does use the spacing, is a separate
-    kernel). Fully-finite elements are tested in one vectorised pass; elements carrying gaps are
-    tested on their remaining finite steps.
+    the values, not on the spacing of the axis, so it takes no coordinate (Sen's slope, which
+    does use the spacing, is the separate :func:`theil_sen_axis`). Fully-finite elements are
+    tested in one vectorised pass; elements carrying gaps are tested on their remaining finite
+    steps.
 
     Args:
         values: The data array.
-        coord: Unused; accepted for parity with the other along-axis kernels.
         axis: The axis to test along.
         nodata: Sentinel to exclude alongside ``NaN``, or ``None``. Without it a declared
             ``-9999`` is tested as though it were a measurement, which also shifts every rank.
