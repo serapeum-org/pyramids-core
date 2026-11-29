@@ -89,6 +89,49 @@ def _job_matrix_python_versions() -> dict[str, list[str]]:
     return out
 
 
+_PY_MATRIX_MARKER = "# python-matrix"
+_MINOR_TOKEN = re.compile(r"(?:py3|cp3|3\.)(\d{2})")
+
+
+def _tagged_matrix_minors() -> dict[str, set[int]]:
+    """Map ``file:line`` to the CPython minors on each ``# python-matrix``-tagged workflow line.
+
+    These are the full-support matrices in workflows OTHER than the bundle (``tests.yml``,
+    ``pip-audit.yml``, ``pure-wheel-test.yml``), tagged inline so this guard finds them without
+    hard-coding line numbers. YAML parsing drops comments, so the lines are read as raw text; the
+    ``py3NN`` / ``cpNNN`` / ``3.NN`` spellings all normalise to the integer minor version.
+    """
+    out: dict[str, set[int]] = {}
+    for wf in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml")):
+        for lineno, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1):
+            if _PY_MATRIX_MARKER in line:
+                before = line.split(_PY_MATRIX_MARKER)[0]
+                out[f"{wf.name}:{lineno}"] = {
+                    int(m) for m in _MINOR_TOKEN.findall(before)
+                }
+    return out
+
+
+def test_tagged_workflow_matrices_match_built_set():
+    """Every ``# python-matrix``-tagged CI matrix lists exactly the CPython set the wheels build for.
+
+    The bundle workflow's own matrices are guarded above; this covers the full-support matrices in
+    the sibling workflows that would otherwise drift silently — a Python added to the build but
+    missed in one of them stops being tested or audited there with no other backstop.
+    """
+    expected = {minor for _, minor in _built_versions()}
+    tagged = _tagged_matrix_minors()
+    tagged_files = {loc.split(":")[0] for loc in tagged}
+    missing_files = {"tests.yml", "pip-audit.yml", "pure-wheel-test.yml"} - tagged_files
+    assert not missing_files, (
+        f"missing a # python-matrix-tagged matrix in: {sorted(missing_files)}"
+    )
+    drift = {loc: sorted(got) for loc, got in tagged.items() if got != expected}
+    assert not drift, (
+        f"tagged matrices differ from the built CPython set {sorted(expected)}: {drift}"
+    )
+
+
 def test_known_versions_are_detected():
     """The build list must still parse to the expected 3.11-3.15 set (guards the parser itself)."""
     assert _built_versions() == [(3, 11), (3, 12), (3, 13), (3, 14), (3, 15)], (
