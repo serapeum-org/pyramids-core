@@ -2304,10 +2304,16 @@ class _IO(_Engine["Dataset"]):
 
                 ```
         """
+        # Read through the `_IO` engine's own `read_array` (this raster's GDAL handle), NOT
+        # the dataset-polymorphic `_read_array`. `to_xyz` is inherited unchanged by `NetCDF`
+        # (which does not override it) and historically read `ds.raster` via `gdal2xyz`, so
+        # the flattener must read that same handle rather than `NetCDF._read_array`'s
+        # variable-aware view, keeping the inherited `NetCDF.to_xyz` byte-identical. For a
+        # plain `Dataset` the two are the same method, so this is a no-op there.
         # `squeeze=True` collapses to the classic `(bands, rows, cols)` / `(rows, cols)`
         # the flatten expects, not the dimension-preserving default (#1241).
         array = np.asarray(
-            self._ds._read_array(window=window, unpack=unpack, squeeze=True)
+            self.read_array(window=window, unpack=unpack, squeeze=True)
         )
         if array.ndim == 2:
             array = array[np.newaxis, ...]

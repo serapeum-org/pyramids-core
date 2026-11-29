@@ -111,6 +111,34 @@ class TestToXyzMatchesGdal2xyz:
         pd.testing.assert_frame_equal(got, expected)
 
 
+class TestNetcdfToXyzMatchesHandle:
+    """The inherited `NetCDF.to_xyz` reads the same GDAL handle `gdal2xyz` used (M1)."""
+
+    def test_tos_variable_view_matches_gdal2xyz(self):
+        """A multi-band NetCDF variable view exports exactly the old gdal2xyz(raster) rows."""
+        from pathlib import Path
+
+        from pyramids.netcdf import NetCDF
+
+        fixture = (
+            Path(__file__).resolve().parents[2]
+            / "data"
+            / "netcdf"
+            / "cf__7v__1d3-2d3-3d1__y-asc.nc"
+        )
+        nc = NetCDF.read_file(str(fixture))
+        try:
+            view = nc.get_variable("tos")
+            got = view.io.to_xyz()
+            expected = _gdal2xyz_frame(view, None)
+        finally:
+            nc.close()
+        assert list(got.columns) == list(expected.columns)
+        pd.testing.assert_frame_equal(
+            got.reset_index(drop=True), expected.reset_index(drop=True)
+        )
+
+
 class TestToXyzFileWrite:
     """`to_xyz(path=...)` still delegates to gdal2xyz's `.xyz` writer and returns None."""
 
