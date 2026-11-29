@@ -3963,7 +3963,12 @@ class DatasetCollection:
         path: str | Path | list[str | Path],
         driver: str = "geotiff",
         band: int = 0,
-    ):
+        *,
+        pattern: str | None = None,
+        name: str = "slice",
+        overwrite: bool = True,
+        **driver_options: Any,
+    ) -> list[Path]:
         """Write every timestep of the collection to disk, one file per step.
 
         Each timestep is streamed straight to its output file via
@@ -4079,25 +4084,53 @@ class DatasetCollection:
         # with no extension (e.g. "cog") is refused rather than building
         # filenames literally named "0.None".
         driver = CATALOG.resolve_key(driver)
+        # "cog" resolves to a catalog key with no extension of its own (a COG is a GeoTIFF),
+        # so route it through the COG writer and name the per-timestep files `.tif`, exactly
+        # as the scalar `Dataset.to_file(driver="COG")` accepts it. This is the convergence
+        # issue #1686 asks for: "cog" is a first-class driver on the stack writer too.
+        is_cog = driver == "cog"
+        if is_cog and band != 0:
+            raise ValueError(
+                "to_file(driver='cog') writes every band, so band must be 0 (a COG is "
+                f"all-band); got band={band}."
+            )
+        if driver_options and not is_cog:
+            raise TypeError(
+                f"to_file() got unexpected keyword arguments {sorted(driver_options)}; "
+                "extra driver options apply only to driver='cog'."
+            )
 
         if isinstance(path, (str, Path)):
-            # Only this branch derives file names from the driver, so only this
-            # branch needs an extension. Checking it earlier refused a driver
-            # like "cog" even when the caller had supplied explicit paths --
-            # while advising them to "pass an explicit list of paths", which is
-            # exactly what they had done.
-            ext = CATALOG.get_extension(driver)
-            if ext is None:
-                raise DriverNotExistError(
-                    f"The driver {driver!r} has no file extension in the catalog, so "
-                    "per-timestep file names cannot be built from a directory. Pass "
-                    "an explicit list of paths instead, or use a driver with a known "
-                    "extension."
+            if pattern is not None and "{t}" in pattern:
+                raise ValueError(
+                    "{t} placeholder not yet supported; DatasetCollection has no time-axis "
+                    "coord. Use {i} for integer index."
                 )
-            path = Path(path)
-            if not path.exists():
-                path.mkdir(parents=True, exist_ok=True)
-            path = [str(path / f"{i}.{ext}") for i in range(self.time_length)]
+            # Only this branch derives file names from the driver, so only this branch needs
+            # an extension. A COG names its files `.tif`; every other directory write needs
+            # the driver's catalog extension, and an extension-less non-COG driver is still
+            # refused (it cannot name `0.None`).
+            if is_cog:
+                ext = "tif"
+            else:
+                ext = CATALOG.get_extension(driver)
+                if ext is None:
+                    raise DriverNotExistError(
+                        f"The driver {driver!r} has no file extension in the catalog, so "
+                        "per-timestep file names cannot be built from a directory. Pass "
+                        "an explicit list of paths instead, or use a driver with a known "
+                        "extension."
+                    )
+            out_dir = Path(path)
+            if not out_dir.exists():
+                out_dir.mkdir(parents=True, exist_ok=True)
+            if pattern is None:
+                path = [str(out_dir / f"{i}.{ext}") for i in range(self.time_length)]
+            else:
+                path = [
+                    str(out_dir / pattern.format(name=name, i=i))
+                    for i in range(self.time_length)
+                ]
         else:
             if len(path) != self.time_length:
                 raise ValueError(
@@ -4108,21 +4141,24 @@ class DatasetCollection:
             if not parent.exists():
                 parent.mkdir(parents=True, exist_ok=True)
 
-        # Stream each timestep straight to disk via the shared per-timestep loop. The
-        # slice's Dataset.to_file writes via GDAL CreateCopy (no extra full copy — a
-        # file-backed slice reads block-by-block, an in-memory slice is copied once),
-        # reopen=False keeps iloc(i)'s borrowed handle unmutated, and no driver= is passed
-        # so each write infers the format from its path's extension (the directory branch
-        # already builds those with `driver`'s extension; an explicit path list keeps its
-        # per-path extension semantics). overwrite=True preserves to_file's always-replace
-        # behaviour; the returned paths are unused (to_file returns None).
-        self._write_stack(
-            path,
-            lambda slice_ds, target: slice_ds.io.to_file(
-                target, band=band, reopen=False
-            ),
-            overwrite=True,
-        )
+        # Stream each timestep straight to disk via the shared per-timestep loop. For the COG
+        # driver route each slice through the COG writer (matching the scalar
+        # `Dataset.to_file(driver="COG")`); every other driver writes via `Dataset.to_file`,
+        # whose GDAL CreateCopy makes no extra full copy and infers the format from the
+        # per-path extension. reopen=False keeps iloc(i)'s borrowed handle unmutated. The
+        # written paths are the useful result for a stack, so return them (a strict superset
+        # of the old `None`).
+        if is_cog:
+
+            def _writer(slice_ds: Any, target: Path) -> Any:
+                return slice_ds.cog.to_cog(target, **driver_options)
+
+        else:
+
+            def _writer(slice_ds: Any, target: Path) -> Any:
+                return slice_ds.io.to_file(target, band=band, reopen=False)
+
+        return self._write_stack(path, _writer, overwrite=overwrite)
 
     def to_cog_stack(
         self,
@@ -4134,6 +4170,10 @@ class DatasetCollection:
         **cog_kwargs: Any,
     ) -> list[Path]:
         """Export each time slice of the collection as an individual COG.
+
+        .. deprecated::
+            Use :meth:`to_file` with ``driver="cog"`` instead; this method now forwards to it
+            and will be removed in a future release.
 
         Args:
             directory: Output directory; created if missing.
@@ -4190,26 +4230,31 @@ class DatasetCollection:
 
                 ```
         """
-        # Check the backing attribute directly rather than going through
-        # the `values` property: the property getter raises AttributeError
-        # on unpopulated collections, which hasattr catches silently, but
-        # a future refactor that changes the exception type would break
+        warnings.warn(
+            "DatasetCollection.to_cog_stack is deprecated and will be removed in a future "
+            "release; use to_file(directory, driver='cog', pattern=..., name=..., "
+            "overwrite=...) instead — to_file now accepts the COG driver like "
+            "Dataset.to_file(driver='COG').",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        # Guard the reserved {t} placeholder before forwarding so the message is identical
+        # whether to_cog_stack or to_file raises it.
         if "{t}" in pattern:
             raise ValueError(
                 "{t} placeholder not yet supported; DatasetCollection has "
                 "no time-axis coord. Use {i} for integer index."
             )
-
-        out_dir = Path(directory)
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        targets = [
-            out_dir / pattern.format(name=name, i=i) for i in range(self.time_length)
-        ]
-        return self._write_stack(
-            targets,
-            lambda slice_ds, target: slice_ds.cog.to_cog(target, **cog_kwargs),
+        # Forward with to_cog_stack's own defaults (pattern="{name}_{i:04d}.tif",
+        # overwrite=False) passed explicitly, so its exact filenames and collision-safety are
+        # reproduced through the unified writer.
+        return self.to_file(
+            directory,
+            driver="cog",
+            pattern=pattern,
+            name=name,
             overwrite=overwrite,
+            **cog_kwargs,
         )
 
     def _write_stack(
