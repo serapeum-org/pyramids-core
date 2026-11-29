@@ -110,6 +110,17 @@ class TestToXyzMatchesGdal2xyz:
         expected = _gdal2xyz_frame(ds, None)
         pd.testing.assert_frame_equal(got, expected)
 
+    def test_all_nodata_returns_empty_frame(self):
+        """A raster that is entirely nodata exports an empty frame with the right columns."""
+        ds = _ds(
+            np.array([[-9999, -9999], [-9999, -9999]], dtype="int16"),
+            no_data_value=-9999,
+        )
+        got = ds.io.to_xyz()
+        assert len(got) == 0
+        assert list(got.columns) == ["lon", "lat", "Band_1"]
+        pd.testing.assert_frame_equal(got, _gdal2xyz_frame(ds, None))
+
 
 class TestNetcdfToXyzMatchesHandle:
     """The inherited `NetCDF.to_xyz` reads the same GDAL handle `gdal2xyz` used (M1)."""
@@ -201,3 +212,22 @@ class TestToGeodataframeTiledEqualsFull:
         ds.bands.scale = [0.01]
         got = ds.vector.to_geodataframe(geometry="point")["Band_1"].tolist()
         assert got == [1.0, 3.0, 4.0]  # physical, gap dropped
+
+    def test_tiled_matches_full_with_nodata_gaps_across_tiles(self):
+        """Multi-tile reads with per-band nodata gaps still match the whole-array result.
+
+        This is the real #969 property: `_CELL_ORDER` is computed before the band-0
+        drop, so rows survive the drop in the right order across several tiles.
+        """
+        rng = np.random.default_rng(1)
+        arr = rng.integers(0, 50, size=(2, 7, 9)).astype("float64")
+        arr[0, 2, 5] = -9999.0  # a band-0 gap mid-raster, inside an interior tile
+        arr[0, 5, 1] = -9999.0
+        arr[1, 0, 8] = -9999.0  # a band-1-only gap: its cell must survive (drop is band 0)
+        ds = _ds(arr, cell_size=1.0, no_data_value=-9999.0)
+        full = ds.vector.to_geodataframe(geometry="point", tile=False)
+        tiled = ds.vector.to_geodataframe(geometry="point", tile=True, tile_size=3)
+        pd.testing.assert_frame_equal(
+            full.reset_index(drop=True), tiled.reset_index(drop=True)
+        )
+        assert len(full) == 7 * 9 - 2  # the two band-0 gaps dropped, band-1 gap kept
