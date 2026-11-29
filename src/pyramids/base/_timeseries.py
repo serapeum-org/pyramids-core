@@ -27,6 +27,7 @@ __all__ = [
     "cumulative_integrate_axis",
     "curvefit_axis",
     "differentiate_axis",
+    "harmonic_axis",
     "integrate_axis",
     "interp_axis",
     "mann_kendall_axis",
@@ -256,6 +257,104 @@ def mann_kendall_axis(
         for row, value in enumerate(stats):
             bands[row, column] = value[0]
     return np.moveaxis(bands.reshape((4, *array.shape[1:])), 0, axis)
+
+
+def _harmonic_design(x: np.ndarray, n_harmonics: int, period: float) -> np.ndarray:
+    """The ``(n, 2K+2)`` design matrix: mean, linear, then ``cos``/``sin`` per harmonic."""
+    columns = [np.ones_like(x), x]
+    for k in range(1, n_harmonics + 1):
+        angle = 2.0 * np.pi * k * x / period
+        columns.extend((np.cos(angle), np.sin(angle)))
+    return np.stack(columns, axis=1)
+
+
+def _harmonic_bands(
+    coef: np.ndarray, resid_sigma: np.ndarray, n_harmonics: int
+) -> np.ndarray:
+    """Map least-squares coefficients to ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)``.
+
+    The coefficient layout is ``[mean, linear, a_1, b_1, …, a_K, b_K]`` for the model term
+    ``a_k·cos + b_k·sin``; ``amp_k = hypot(a_k, b_k)`` and ``phase_k = atan2(b_k, a_k)`` so that
+    ``a_k·cos + b_k·sin == amp_k·cos(angle − phase_k)``.
+    """
+    rows = []
+    for k in range(1, n_harmonics + 1):
+        a, b = coef[2 * k], coef[2 * k + 1]
+        rows.append(np.hypot(a, b))
+        rows.append(np.arctan2(b, a))
+    rows.append(resid_sigma)
+    return np.stack(rows, axis=0)
+
+
+def harmonic_axis(
+    values: np.ndarray,
+    coord: Any,
+    *,
+    axis: int = 0,
+    n_harmonics: int = 2,
+    period: float = 365.25,
+    nodata: Any = None,
+) -> np.typing.NDArray:
+    """Fit mean + linear trend + ``K`` harmonics per element along ``axis``.
+
+    The seasonal-cycle decomposition underlying phenology, de-seasonalising and seasonal
+    gap-filling. Each element is fitted by least squares to
+    ``mean + slope·t + Σ_k [a_k·cos(2πk t/period) + b_k·sin(2πk t/period)]`` and reported as a
+    stack of ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)`` on a new leading axis, where
+    ``amp_k = hypot(a_k, b_k)`` and ``phase_k = atan2(b_k, a_k)`` in radians (so
+    ``amp_k·cos(2πk t/period − phase_k)`` is the fitted harmonic). ``resid_sigma`` is the RMS of
+    the fit residual over the element's fitted steps. Fully-finite elements are solved in one
+    batched least squares; gappy ones are solved individually.
+
+    ``coord`` is read through :func:`numeric_coordinate` (so a datetime axis becomes seconds)
+    and must share units with ``period``; the :class:`DatasetCollection` method passes day
+    offsets with ``period`` in days.
+
+    Args:
+        values: The data array.
+        coord: The coordinate along ``axis``, same units as ``period``.
+        axis: The axis to fit along.
+        n_harmonics: Number of harmonics ``K`` (``>= 1``).
+        period: The fundamental period, in ``coord``'s units (days by default).
+        nodata: Sentinel to exclude alongside ``NaN``, or ``None``.
+
+    Returns:
+        np.ndarray: ``axis`` replaced by a length ``2*K + 1`` axis holding
+        ``(amp_1, phase_1, …, amp_K, phase_K, resid_sigma)``. An element with fewer than
+        ``2*K + 2`` finite steps yields ``NaN`` on every band.
+
+    Raises:
+        ValueError: ``n_harmonics`` is below 1.
+    """
+    if n_harmonics < 1:
+        raise ValueError(f"harmonic: n_harmonics must be >= 1, got {n_harmonics}.")
+    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    x = numeric_coordinate(coord)
+    n = array.shape[0]
+    n_params = 2 * n_harmonics + 2
+    n_bands = 2 * n_harmonics + 1
+    design = _harmonic_design(x, n_harmonics, period)
+    flat = array.reshape(n, -1).copy()
+    flat[nodata_mask(flat, nodata)] = np.nan
+    usable = np.isfinite(flat)
+    out = np.full((n_bands, flat.shape[1]), np.nan, dtype="float64")
+    whole = usable.all(axis=0)
+    if n >= n_params and whole.any():
+        coef, *_ = np.linalg.lstsq(design, flat[:, whole], rcond=None)
+        resid = flat[:, whole] - design @ coef
+        sigma = np.sqrt(np.mean(resid**2, axis=0))
+        out[:, whole] = _harmonic_bands(coef, sigma, n_harmonics)
+    for column in np.flatnonzero(~whole):
+        rows = usable[:, column]
+        if rows.sum() < n_params:
+            # Fewer finite steps than free parameters: the fit is underdetermined, so this
+            # element stays NaN rather than returning an arbitrary one.
+            continue
+        coef, *_ = np.linalg.lstsq(design[rows], flat[rows, column], rcond=None)
+        resid = flat[rows, column] - design[rows] @ coef
+        sigma = np.sqrt(np.mean(resid**2))
+        out[:, column] = _harmonic_bands(coef, np.asarray(sigma), n_harmonics)
+    return np.moveaxis(out.reshape((n_bands, *array.shape[1:])), 0, axis)
 
 
 def theil_sen_axis(

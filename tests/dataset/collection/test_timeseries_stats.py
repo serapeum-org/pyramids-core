@@ -92,3 +92,39 @@ class TestMannKendall:
         coll = _collection({(0, 0): [1.0] * 6})
         with pytest.raises(ValueError, match="times has 3 entries"):
             coll.mann_kendall(pd.date_range("2000", periods=3, freq="YS"))
+
+
+class TestHarmonic:
+    """`DatasetCollection.harmonic` — per-pixel seasonal decomposition, grid-attached."""
+
+    def test_recovers_annual_amplitude_and_phase(self):
+        """A pixel carrying one annual harmonic recovers its amplitude and phase.
+
+        Test scenario:
+            Pixel (0,0) = 5·cos(2πt/365.25 − 0.9) sampled every 10 days for two years;
+            n_harmonics=1 → bands [amp_1, phase_1, resid_sigma].
+        """
+        period, amp, phase = 365.25, 5.0, 0.9
+        t = np.arange(0.0, 2 * period, 10.0)
+        series = (amp * np.cos(2 * np.pi * t / period - phase)).tolist()
+        coll = _collection({(0, 0): series})
+        times = pd.to_datetime("2001-01-01") + pd.to_timedelta(t, unit="D")
+        arr = coll.harmonic(times, n_harmonics=1, period=period).io.read_array()
+        assert arr.shape[0] == 3, f"2K+1 == 3 bands, got {arr.shape}"
+        assert arr[0][0, 0] == pytest.approx(amp, abs=1e-4), f"amp_1: {arr[0][0, 0]}"
+        assert arr[1][0, 0] == pytest.approx(phase, abs=1e-4), (
+            f"phase_1: {arr[1][0, 0]}"
+        )
+
+    def test_band_count_matches_n_harmonics(self):
+        """Two harmonics give 5 bands (amp/phase per harmonic + resid_sigma).
+
+        Test scenario:
+            n_harmonics=2 over a short daily stack → 5 output bands.
+        """
+        t = np.arange(0.0, 400.0, 5.0)
+        series = np.cos(2 * np.pi * t / 365.25).tolist()
+        coll = _collection({(0, 0): series})
+        times = pd.to_datetime("2001-01-01") + pd.to_timedelta(t, unit="D")
+        arr = coll.harmonic(times, n_harmonics=2).io.read_array()
+        assert arr.shape[0] == 5, f"2*2+1 == 5 bands, got {arr.shape[0]}"

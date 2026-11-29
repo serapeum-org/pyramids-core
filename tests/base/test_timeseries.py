@@ -622,3 +622,77 @@ class TestMannKendallAxis:
         assert out[0, 1] == 1.0, "gappy but increasing column (4 valid) also tau 1"
         assert out[2, 1] == 6.0, "the 4 remaining increasing steps give S == 6"
         assert out[3, 1] == 0.0, "4 points are not significant at 0.05 → direction 0"
+
+
+class TestHarmonicAxis:
+    """`harmonic_axis` — per-element mean + linear + K-harmonic least-squares fit."""
+
+    def test_single_harmonic_recovers_amplitude_and_phase(self):
+        """A pure A·cos(2πt/period − φ) is recovered to 1e-6.
+
+        Test scenario:
+            73 ten-day steps over two years; amp_1 == A, phase_1 == φ, resid_sigma ~ 0.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        period, amp, phase = 365.25, 3.0, 0.7
+        t = np.arange(0.0, 2 * period, 10.0)
+        y = amp * np.cos(2 * np.pi * t / period - phase)
+        amp_1, phase_1, resid = harmonic_axis(y, t, n_harmonics=1, period=period)
+        assert amp_1 == pytest.approx(amp, abs=1e-6), f"amplitude: {amp_1}"
+        assert phase_1 == pytest.approx(phase, abs=1e-6), f"phase: {phase_1}"
+        assert resid == pytest.approx(0.0, abs=1e-6), f"residual sigma: {resid}"
+
+    def test_two_harmonics_recovered(self):
+        """A sum of two harmonics recovers both amplitudes and phases.
+
+        Test scenario:
+            y = 2·cos(2πt/P − 0.4) + 1·cos(4πt/P − 1.1); band order amp_1, phase_1,
+            amp_2, phase_2, resid_sigma.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        period = 365.25
+        t = np.arange(0.0, 3 * period, 5.0)
+        y = 2.0 * np.cos(2 * np.pi * t / period - 0.4) + 1.0 * np.cos(
+            4 * np.pi * t / period - 1.1
+        )
+        bands = harmonic_axis(y, t, n_harmonics=2, period=period)
+        assert bands.shape == (5,), f"2K+1 == 5 bands, got {bands.shape}"
+        assert bands[0] == pytest.approx(2.0, abs=1e-6), f"amp_1: {bands[0]}"
+        assert bands[1] == pytest.approx(0.4, abs=1e-6), f"phase_1: {bands[1]}"
+        assert bands[2] == pytest.approx(1.0, abs=1e-6), f"amp_2: {bands[2]}"
+        assert bands[3] == pytest.approx(1.1, abs=1e-6), f"phase_2: {bands[3]}"
+
+    def test_too_few_steps_is_nan(self):
+        """A pixel with < 2*K+2 finite steps yields NaN bands.
+
+        Test scenario:
+            n_harmonics=2 needs 6 params; 5 finite steps → all-NaN.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        out = harmonic_axis(np.arange(5.0), np.arange(5.0), n_harmonics=2, period=10.0)
+        assert np.all(np.isnan(out)), f"5 steps < 6 params must be all-NaN, got {out}"
+
+    def test_sentinel_excluded_gappy_column(self):
+        """A declared sentinel is excluded; a gappy column still fits if enough remain.
+
+        Test scenario:
+            A (n,2) block; column 1 has a -9999 sentinel but keeps > 2K+2 finite steps and
+            recovers the same amplitude as the clean column 0.
+        """
+        from pyramids.base._timeseries import harmonic_axis
+
+        period = 50.0
+        t = np.arange(0.0, 100.0, 2.0)
+        clean = 4.0 * np.cos(2 * np.pi * t / period - 0.3)
+        gappy = clean.copy()
+        gappy[3] = -9999.0
+        block = np.stack([clean, gappy], axis=1)
+        out = harmonic_axis(block, t, n_harmonics=1, period=period, nodata=-9999.0)
+        assert out.shape == (3, 2), f"(2K+1, cols) == (3, 2), got {out.shape}"
+        assert out[0, 0] == pytest.approx(4.0, abs=1e-6), "clean amplitude"
+        assert out[0, 1] == pytest.approx(4.0, abs=1e-6), (
+            "gappy column recovers amplitude"
+        )

@@ -36,7 +36,11 @@ from pyramids.base._plot_backends import (
 )
 from pyramids.base._raster_meta import RasterMeta
 from pyramids.base._reductions import validate_min_count
-from pyramids.base._timeseries import mann_kendall_axis, theil_sen_axis
+from pyramids.base._timeseries import (
+    harmonic_axis,
+    mann_kendall_axis,
+    theil_sen_axis,
+)
 from pyramids.base._utils import (
     DEFAULT_RESAMPLING,
     _is_identity_packing,
@@ -1831,6 +1835,69 @@ class DatasetCollection:
         )
         sens = theil_sen_axis(cube, day_offsets, axis=0, nodata=ndv)
         bands = np.stack([tau, p_value, direction, sens], axis=0)
+        arr = bands if bands.ndim == 3 else bands.reshape(-1, *bands.shape[2:])
+        return self._mem_dataset_from_array(arr)
+
+    def harmonic(
+        self,
+        times: Sequence,
+        *,
+        n_harmonics: int = 2,
+        period: float = 365.25,
+    ) -> Dataset:
+        """Per-pixel harmonic (seasonal) decomposition over the stack, grid-attached.
+
+        Fits ``mean + linear trend + K`` harmonics per pixel through
+        :func:`~pyramids.base._timeseries.harmonic_axis` and returns their amplitude / phase
+        plus the residual spread in one grid-attached :class:`~pyramids.dataset.Dataset`.
+        Underlies phenology (green-up timing), de-seasonalising and seasonal gap-filling.
+
+        The whole stack is read into memory and fitted with numpy — no ``[lazy]`` extra is
+        needed. Gaps (``NaN`` and the declared sentinel) are excluded per pixel; a pixel with
+        fewer than ``2*n_harmonics + 2`` valid steps comes back ``NaN`` on every band.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`, anything
+                :func:`pandas.to_datetime` accepts; converted to day offsets so ``period`` is
+                read in days.
+            n_harmonics: Number of harmonics ``K`` (``>= 1``).
+            period: The fundamental period in days (``365.25`` = the annual cycle).
+
+        Returns:
+            Dataset: A grid-attached dataset of ``2*n_harmonics + 1`` bands in order
+            ``amp_1, phase_1, …, amp_K, phase_K, resid_sigma`` — amplitudes in the data's units,
+            phases in radians (``amp_k·cos(2πk t/period − phase_k)``), ``resid_sigma`` the RMS
+            residual. A multi-band stack yields these per input band, band-major.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, ``times`` has an
+                unparseable / ``NaT`` entry, or ``n_harmonics`` is below 1.
+
+        Examples:
+            - Fit the annual and semiannual cycle per pixel:
+                ```python
+                >>> coll.harmonic(times, n_harmonics=2)  # doctest: +SKIP
+                ```
+        """
+        time_list = list(times)
+        if len(time_list) != self._time_length:
+            raise ValueError(
+                f"times has {len(time_list)} entries but the collection has "
+                f"{self._time_length} timesteps."
+            )
+        cube = self._stacked_cube()
+        index = _coerce_time_index(time_list)
+        day_offsets = np.asarray(
+            (index - index[0]) / np.timedelta64(1, "D"), dtype="float64"
+        )
+        bands = harmonic_axis(
+            cube,
+            day_offsets,
+            axis=0,
+            n_harmonics=n_harmonics,
+            period=period,
+            nodata=self._cube_nodata(),
+        )
         arr = bands if bands.ndim == 3 else bands.reshape(-1, *bands.shape[2:])
         return self._mem_dataset_from_array(arr)
 
