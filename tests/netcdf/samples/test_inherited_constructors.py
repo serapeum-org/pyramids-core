@@ -28,7 +28,9 @@ def test_create():
     assert ds.shape[-2:] == (5, 5)
 
 
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
 def test_create_empty(tmp_path):
+    # create_empty is a deprecated alias of create (#1691); it still forwards for NetCDF too.
     ds = NetCDF.create_empty(5, 5, path=str(tmp_path / "empty.tif"))
     assert ds.shape[-2:] == (5, 5)
 
