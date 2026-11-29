@@ -67,7 +67,7 @@ class TestAntimeridianCentroid:
 class TestCropAcrossLongitudeZero:
     def test_bbox_crossing_zero_excludes_the_dateline_cell(self, wrapping_mesh):
         """A bbox crossing longitude 0 keeps only the near-0 face, not the dateline cell."""
-        c = wrapping_mesh.crop(bbox=(-0.1, -0.1, 0.1, 0.1))
+        c = wrapping_mesh.spatial.crop(bbox=(-0.1, -0.1, 0.1, 0.1))
         assert c.mesh.n_face == 1, f"expected 1 face, got {c.mesh.n_face}"
         assert (
             float(c.mesh.node_x.min()) >= -0.1 and float(c.mesh.node_x.max()) <= 0.1
@@ -77,7 +77,7 @@ class TestCropAcrossLongitudeZero:
 
     def test_one_sided_bbox_still_correct(self, wrapping_mesh):
         """A bbox entirely on one side of 0 is unaffected (regression guard)."""
-        c = wrapping_mesh.crop(bbox=(1.8, -0.2, 2.2, 0.2))
+        c = wrapping_mesh.spatial.crop(bbox=(1.8, -0.2, 2.2, 0.2))
         assert c.mesh.n_face == 1
         assert float(c.mesh.node_x.min()) == pytest.approx(1.9)
         assert float(c.mesh.node_x.max()) == pytest.approx(2.1)
