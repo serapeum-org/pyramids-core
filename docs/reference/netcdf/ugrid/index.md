@@ -24,7 +24,7 @@ classDiagram
       +get_data(name)
       +to_dataset(var, cell_size)
       +to_geodataframe(var, location)
-      +clip(mask) · crop() · subset_by_bounds()
+      +crop(mask, bbox)
       +to_crs(epsg) · to_file(path)
       +plot(var) · plot_outline()
     }
@@ -88,8 +88,8 @@ raster.io.to_file("water_level.tif")
 # Convert to GeoDataFrame
 gdf = ds.vector.to_geodataframe("water_level", location="face")
 
-# Clip to a polygon
-clipped = ds.analysis.clip(polygon_mask)
+# Crop to a polygon
+clipped = ds.spatial.crop(polygon_mask)
 
 # Reproject
 reprojected = ds.spatial.to_crs(4326)
