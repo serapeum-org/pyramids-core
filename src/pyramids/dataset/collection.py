@@ -3543,7 +3543,7 @@ class DatasetCollection:
 
     @staticmethod
     def _parse_number(name: str, regex: str) -> int:
-        """Return the integer in ``name`` — the ``regex`` match (legacy numeric order)."""
+        """Return the integer in ``name`` — the ``regex`` match (from_files ``order_regex``)."""
         match = re.search(regex, name)
         if match is None:
             raise ValueError(f"regex {regex!r} matched no number in {name!r}")
