@@ -15,7 +15,7 @@ pytestmark = pytest.mark.core
 @pytest.fixture(scope="module")
 def small_collection(rasters_folder_path: str) -> DatasetCollection:
     """A 6-slice DatasetCollection read from the existing test fixture dir."""
-    dc = DatasetCollection.read_multiple_files(rasters_folder_path, with_order=False)
+    dc = DatasetCollection.from_files(rasters_folder_path)
     return dc
 
 
@@ -109,25 +109,23 @@ class TestToCogStackKwargs:
 # to_cog_stack must be preceded by open_multi_dataset / .values
 # assignment is gone. After L-3, per-timestep Datasets open lazily
 # on first access, so to_cog_stack works directly out of
-# read_multiple_files without any explicit "load values" step.
+# from_files without any explicit "load values" step.
 # The TestToCogStackPrecondition / TestToCogStackPreconditionDirectSetter
 # test classes that asserted those preconditions have been removed.
 
 
-class TestToCogStackWorksAfterReadMultipleFiles:
-    """to_cog_stack works directly after read_multiple_files (post-L-3)."""
+class TestToCogStackWorksAfterFromFiles:
+    """to_cog_stack works directly after from_files (post-L-3)."""
 
     def test_succeeds_without_explicit_load(self, rasters_folder_path: str, tmp_path):
-        """read_multiple_files + to_cog_stack with no extra step.
+        """from_files + to_cog_stack with no extra step.
 
         Test scenario:
             After the L-3 refactor, per-timestep ``Dataset`` handles
             open lazily inside ``to_cog_stack``'s loop. No explicit
             ``.values =`` setup is needed.
         """
-        dc = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        dc = DatasetCollection.from_files(rasters_folder_path)
         paths = dc.to_cog_stack(tmp_path / "out")
         assert len(paths) == dc.time_length, (
             f"Expected {dc.time_length} outputs, got {len(paths)}"

@@ -1,5 +1,6 @@
 """Tests for the DatasetCollection class."""
 
+import datetime as dt
 import shutil
 from pathlib import Path
 from typing import List
@@ -22,9 +23,7 @@ class TestCreateDatasetCollection:
         rasters_folder_rasters_number: int,
         rasters_folder_dim: tuple,
     ):
-        dataset = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        dataset = DatasetCollection.from_files(rasters_folder_path)
         assert isinstance(dataset.base, Dataset)
         assert dataset.base.no_data_value[0] == pytest.approx(2147483648.0)
         assert isinstance(dataset.files, list)
@@ -38,10 +37,8 @@ class TestCreateDatasetCollection:
         rasters_folder_rasters_number: int,
         rasters_folder_dim: tuple,
     ):
-        dataset = DatasetCollection.read_multiple_files(
-            rasters_folder_path,
-            with_order=True,
-            file_name_data_fmt="%Y.%m.%d",
+        dataset = DatasetCollection.from_files(
+            rasters_folder_path, date_format="%Y.%m.%d"
         )
         assert isinstance(dataset.base, Dataset)
         assert dataset.base.no_data_value[0] == pytest.approx(2147483648.0)
@@ -59,13 +56,13 @@ class TestCreateDatasetCollection:
         rasters_folder_dim: tuple,
         rasters_folder_between_dates_raster_number: int,
     ):
-        dataset = DatasetCollection.read_multiple_files(
+        dataset = DatasetCollection.from_files(
             rasters_folder_path,
-            with_order=True,
-            file_name_data_fmt="%Y.%m.%d",
-            start=rasters_folder_start_date,
-            end=rasters_folder_end_date,
-            fmt=rasters_folder_date_fmt,
+            date_format="%Y.%m.%d",
+            start=dt.datetime.strptime(
+                rasters_folder_start_date, rasters_folder_date_fmt
+            ),
+            end=dt.datetime.strptime(rasters_folder_end_date, rasters_folder_date_fmt),
         )
         assert isinstance(dataset.base, Dataset)
         assert dataset.base.no_data_value[0] == pytest.approx(2147483648.0)
@@ -80,11 +77,8 @@ class TestCreateDatasetCollection:
         rasters_folder_rasters_number: int,
         rasters_folder_dim: tuple,
     ):
-        dataset = DatasetCollection.read_multiple_files(
-            "tests/data/geotiff/rhine",
-            with_order=True,
-            regex_string=r"\d+",
-            date=False,
+        dataset = DatasetCollection.from_files(
+            "tests/data/geotiff/rhine", order_regex=r"\d+"
         )
         assert isinstance(dataset.base, Dataset)
         assert dataset.base.no_data_value[0] == pytest.approx(2147483648.0)
@@ -101,9 +95,7 @@ class TestAscii:
         rasters_folder_rasters_number: int,
         rasters_folder_dim: tuple,
     ):
-        dataset = DatasetCollection.read_multiple_files(
-            ascii_folder_path, with_order=False, glob="*.asc"
-        )
+        dataset = DatasetCollection.from_files(ascii_folder_path, glob="*.asc")
         assert isinstance(dataset.base, Dataset)
         assert dataset.base.no_data_value[0] == pytest.approx(2147483648.0)
         assert isinstance(dataset.files, list)
@@ -119,9 +111,7 @@ class TestOpenDatasetCollection:
         rasters_folder_rasters_number: int,
         rasters_folder_dim: tuple,
     ):
-        dataset = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        dataset = DatasetCollection.from_files(rasters_folder_path)
         assert dataset.values.shape == (
             rasters_folder_rasters_number,
             rasters_folder_dim[0],
@@ -134,9 +124,7 @@ class TestOpenDatasetCollection:
         rasters_folder_rasters_number: int,
         rasters_folder_dim: tuple,
     ):
-        dataset = DatasetCollection.read_multiple_files(
-            ascii_folder_path, with_order=False, glob="*.asc"
-        )
+        dataset = DatasetCollection.from_files(ascii_folder_path, glob="*.asc")
         assert dataset.values.shape == (
             rasters_folder_rasters_number,
             rasters_folder_dim[0],
@@ -151,9 +139,7 @@ class TestAccessDataset:
         rasters_folder_rasters_number: int,
         rasters_folder_dim: tuple,
     ):
-        dataset = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        dataset = DatasetCollection.from_files(rasters_folder_path)
         src = dataset.iloc(2)
         assert isinstance(src, Dataset)
         arr = src.io.read_array()
@@ -166,9 +152,7 @@ class TestReproject:
         rasters_folder_path: str,
     ):
         to_epsg = 4326
-        dataset = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        dataset = DatasetCollection.from_files(rasters_folder_path)
         dataset.to_crs(to_epsg, inplace=True)
         assert dataset.base.epsg == to_epsg
         arr = dataset.values
@@ -184,9 +168,7 @@ class TestAlign:
         match_alignment_multi_dataset,
         src: DatasetCollection,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            match_alignment_multi_dataset, with_order=False
-        )
+        cube = DatasetCollection.from_files(match_alignment_multi_dataset)
         mask_obj = Dataset(src)
         cube.align(mask_obj, inplace=True)
         assert cube.base.rows == mask_obj.rows
@@ -271,9 +253,7 @@ class TestSaveDatasetCollection:
         if path.exists():
             shutil.rmtree(path)
 
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         cube.to_file(path)
         files = list(path.iterdir())
         assert len(files) == 6
@@ -289,9 +269,7 @@ class TestSaveDatasetCollection:
         if rpath.exists():
             shutil.rmtree(rpath)
 
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         file_paths = [f"{rpath}/{i}.tif" for i in range(cube.time_length)]
         cube.to_file(file_paths)
         files = list(rpath.iterdir())
@@ -308,9 +286,7 @@ class TestSaveDatasetCollection:
         if path.exists():
             shutil.rmtree(path)
 
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         cube.to_file(path, driver="ascii", band=0)
         files = list(path.iterdir())
         assert len(files) == 6
@@ -325,9 +301,7 @@ class TestSaveDatasetCollection:
         ``i.tif`` and compares it to the source handle at index ``i`` — proving the
         streaming CreateCopy rewrite reproduces each scene exactly.
         """
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         out_dir = tmp_path / "stack"
         cube.to_file(out_dir)
 
@@ -347,9 +321,7 @@ class TestSaveDatasetCollection:
         the save the handles still point at their original input files, not at the
         freshly written outputs.
         """
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         before = [Path(cube.iloc(i).file_name) for i in range(cube.time_length)]
 
         cube.to_file(tmp_path / "stack")
@@ -368,9 +340,7 @@ class TestCrop:
         rasters_folder_path: str,
     ):
         mask = Dataset(raster_mask)
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         cube.crop(mask, inplace=True)
         arr = cube.values[0, :, :]
         no_data_value = cube.base.no_data_value[0]
@@ -383,9 +353,7 @@ class TestCrop:
         rasters_folder_path: str,
     ):
         mask = Dataset(raster_mask)
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         cropped_dataset = cube.crop(mask, inplace=False)
         arr = cropped_dataset.values[0, :, :]
         no_data_value = cropped_dataset.base.no_data_value[0]
@@ -397,9 +365,7 @@ class TestCrop:
         polygon_mask: gpd.GeoDataFrame,
         rasters_folder_path: str,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         cube.crop(polygon_mask, inplace=True, touch=False)
         arr = cube.values[0, :, :]
         no_data_value = cube.base.no_data_value[0]
@@ -480,7 +446,7 @@ def test_merge_instance_method_in_memory_collection(tmp_path: Path):
 def test_zonal_stats_merged_over_collection(
     rasters_folder_path: str, germany_classes: Path
 ):
-    cube = DatasetCollection.read_multiple_files(rasters_folder_path, with_order=False)
+    cube = DatasetCollection.from_files(rasters_folder_path)
 
     classes_src = Dataset.read_file(germany_classes)
     class_dict: dict = {}
@@ -503,9 +469,7 @@ class TestProperties:
         rasters_folder_path: str,
         rasters_folder_dim: tuple,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         arr = cube[2]
         assert arr.shape == (
             rasters_folder_dim[0],
@@ -516,9 +480,7 @@ class TestProperties:
         self,
         rasters_folder_path: str,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         no_data_value = cube.base.no_data_value[0]
         arr = cube[2]
         arr[~np.isclose(arr, no_data_value, rtol=0.00001)] = (
@@ -533,9 +495,7 @@ class TestProperties:
         rasters_folder_path: str,
         rasters_folder_rasters_number: int,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         assert len(cube) == rasters_folder_rasters_number
 
     def test_iter(
@@ -543,18 +503,14 @@ class TestProperties:
         rasters_folder_path: str,
         rasters_folder_rasters_number: int,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         assert len(list(cube)) == rasters_folder_rasters_number
 
     def test_head_tail(
         self,
         rasters_folder_path: str,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         head = cube.head()
         tail = cube.tail()
         assert head.shape[0] == 5
@@ -565,9 +521,7 @@ class TestProperties:
         rasters_folder_path: str,
         rasters_folder_dim: tuple,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         first = cube.first()
         last = cube.last()
         assert first.io.read_array(band=0).shape == rasters_folder_dim
@@ -579,9 +533,7 @@ class TestProperties:
         rasters_folder_dim: tuple,
         rasters_folder_rasters_number: int,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
 
         assert cube.rows == rasters_folder_dim[0]
         assert cube.columns == rasters_folder_dim[1]
@@ -596,9 +548,7 @@ class TestProperties:
         rasters_folder_path: str,
         rasters_folder_dim: tuple,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         arr = cube.values
         assert isinstance(arr, np.ndarray)
         assert arr.shape == (6, 125, 93)
@@ -608,9 +558,7 @@ class TestProperties:
         rasters_folder_path: str,
         rasters_folder_dim: tuple,
     ):
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
 
         arr = cube.values
         arr = arr * 0

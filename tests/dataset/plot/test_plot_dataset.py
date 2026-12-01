@@ -794,9 +794,7 @@ class TestPlotDatasetCollection:
     ):
         from cleopatra.glyphs.gridded.array_glyph import ArrayGlyph
 
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
+        cube = DatasetCollection.from_files(rasters_folder_path)
         cleo = cube.plot()
         assert isinstance(cleo, ArrayGlyph)
 
