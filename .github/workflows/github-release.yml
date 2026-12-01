@@ -182,7 +182,7 @@ jobs:
           ref: ${{ needs.prepare.outputs.branch }}
 
       - name: Create GitHub Release with Commitizen
-        uses: serapeum-org/github-actions/actions/release/github@961524686fb512c05ca8e4c7bfe81ba68eef4dda  # github-release/v1.5.1
+        uses: serapeum-org/github-actions/actions/release/github@e65132ca10fc27245cfd787c2148ddac3b44e668  # github-release/v1.6.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           increment: ${{ inputs.increment }}
