@@ -18,12 +18,10 @@ import pytest
 from osgeo import gdal
 
 from pyramids.netcdf.ugrid import _drivers
-from pyramids.netcdf.ugrid._drivers import (
-    MESH_DRIVER_API_VERSION,
-    UnsupportedMeshFormatError,
-)
+from pyramids.netcdf.ugrid._drivers import UnsupportedMeshFormatError
 from pyramids.netcdf.ugrid.branches import Network
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+from tests.netcdf.ugrid.conftest import RecordingMeshDriver
 
 pytestmark = pytest.mark.core
 
@@ -60,24 +58,10 @@ def _topology_attrs(path, mesh_name: str) -> dict:
     return attrs
 
 
-class _NetworkDriver:
+class _NetworkDriver(RecordingMeshDriver):
     """A driver returning a standalone Network, like a Deltares network1d reader."""
 
     name = "net1d"
-    long_name = "Deltares network1d (fake)"
-    suffixes = (".nc",)
-    api_version = MESH_DRIVER_API_VERSION
-    capabilities = frozenset({"read_mesh"})
-
-    def __init__(self) -> None:
-        """Start with empty call logs."""
-        self.sniffed: list[str] = []
-        self.read_calls: list[tuple[str, str | None]] = []
-
-    def can_open(self, path: str) -> bool:
-        """Claim any file offered, recording the path."""
-        self.sniffed.append(path)
-        return True
 
     def read(self, path: str, mesh_name: str | None = None, lazy: bool = True):
         """Return a fixed two-branch network, recording the call."""
@@ -85,18 +69,10 @@ class _NetworkDriver:
         return _network()
 
 
-class _Mesh1dDriver:
+class _Mesh1dDriver(RecordingMeshDriver):
     """A driver returning a Mesh1d — the wrong type for ``Network.read_file``."""
 
     name = "wrong"
-    long_name = "1D network as Mesh1d (fake)"
-    suffixes = (".nc",)
-    api_version = MESH_DRIVER_API_VERSION
-    capabilities = frozenset({"read_mesh"})
-
-    def can_open(self, path: str) -> bool:
-        """Claim any file offered."""
-        return True
 
     def read(self, path: str, mesh_name: str | None = None, lazy: bool = True):
         """Return a Mesh1d, not a Network."""
@@ -109,43 +85,14 @@ class _NotAMesh:
     """A non-mesh object with no ``read_file`` — an off-contract driver return."""
 
 
-class _OffContractDriver:
+class _OffContractDriver(RecordingMeshDriver):
     """A driver returning an object that is not a mesh type (no ``read_file``)."""
 
     name = "offcontract"
-    long_name = "returns a non-mesh object (fake)"
-    suffixes = (".nc",)
-    api_version = MESH_DRIVER_API_VERSION
-    capabilities = frozenset({"read_mesh"})
-
-    def can_open(self, path: str) -> bool:
-        """Claim any file offered."""
-        return True
 
     def read(self, path: str, mesh_name: str | None = None, lazy: bool = True):
         """Return a non-mesh object, violating the driver contract."""
         return _NotAMesh()
-
-
-@pytest.fixture
-def registered(monkeypatch):
-    """Inject drivers into the registry cache; returns the first instance."""
-
-    def _register(*drivers):
-        monkeypatch.setattr(
-            _drivers, "_CACHE", {driver.name: driver for driver in drivers}
-        )
-        return drivers[0] if len(drivers) == 1 else drivers
-
-    return _register
-
-
-@pytest.fixture
-def netcdf_path(tmp_path):
-    """An empty ``.nc`` file the fake driver claims."""
-    target = tmp_path / "branches_net.nc"
-    target.write_bytes(b"")
-    return target
 
 
 class TestNetworkReadFile:

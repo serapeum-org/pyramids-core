@@ -13,14 +13,12 @@ import numpy as np
 import pytest
 
 from pyramids.netcdf.ugrid import _drivers
-from pyramids.netcdf.ugrid._drivers import (
-    MESH_DRIVER_API_VERSION,
-    UnsupportedMeshFormatError,
-)
+from pyramids.netcdf.ugrid._drivers import UnsupportedMeshFormatError
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+from tests.netcdf.ugrid.conftest import RecordingMeshDriver
 
 pytestmark = pytest.mark.core
 
@@ -50,24 +48,10 @@ def _coupled() -> Mesh1d2d:
     )
 
 
-class _Coupled1d2dDriver:
+class _Coupled1d2dDriver(RecordingMeshDriver):
     """A driver reading a coupled 1D2D model out of a ``.nc``, like a FM ``_net.nc``."""
 
     name = "fm1d2d"
-    long_name = "D-Flow FM 1D2D (fake)"
-    suffixes = (".nc",)
-    api_version = MESH_DRIVER_API_VERSION
-    capabilities = frozenset({"read_mesh"})
-
-    def __init__(self) -> None:
-        """Start with empty call logs."""
-        self.sniffed: list[str] = []
-        self.read_calls: list[tuple[str, str | None]] = []
-
-    def can_open(self, path: str) -> bool:
-        """Claim any file offered, recording the path."""
-        self.sniffed.append(path)
-        return True
 
     def read(self, path: str, mesh_name: str | None = None, lazy: bool = True):
         """Return a fixed coupled 1D2D model, recording the call."""
@@ -75,45 +59,16 @@ class _Coupled1d2dDriver:
         return _coupled()
 
 
-class _Mesh1dDriver:
+class _Mesh1dDriver(RecordingMeshDriver):
     """A driver returning a bare :class:`Mesh1d` — the wrong type for this entry point."""
 
     name = "net1d"
-    long_name = "1D network (fake)"
-    suffixes = (".nc",)
-    api_version = MESH_DRIVER_API_VERSION
-    capabilities = frozenset({"read_mesh"})
-
-    def can_open(self, path: str) -> bool:
-        """Claim any file offered."""
-        return True
 
     def read(self, path: str, mesh_name: str | None = None, lazy: bool = True):
         """Return a 1D network, which is not a Mesh1d2d."""
         return Mesh1d.from_arrays(
             np.array([0.0, 1.0]), np.array([0.0, 0.0]), np.array([[0, 1]])
         )
-
-
-@pytest.fixture
-def registered(monkeypatch):
-    """Inject drivers straight into the registry cache; returns the first instance."""
-
-    def _register(*drivers):
-        monkeypatch.setattr(
-            _drivers, "_CACHE", {driver.name: driver for driver in drivers}
-        )
-        return drivers[0] if len(drivers) == 1 else drivers
-
-    return _register
-
-
-@pytest.fixture
-def netcdf_path(tmp_path):
-    """An empty ``.nc`` file the fake driver claims."""
-    target = tmp_path / "model_1d2d_net.nc"
-    target.write_bytes(b"")
-    return target
 
 
 class TestMesh1d2dReadFile:
