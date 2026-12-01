@@ -731,3 +731,50 @@ class TestShiftCumprod:
         assert series[1:] == pytest.approx([2.0, 2.0, 6.0]), (
             f"holds then multiplies, got {series}"
         )
+
+
+class TestWeightedPadDropna:
+    """`DatasetCollection.weighted` / `pad` / `dropna`."""
+
+    def test_weighted_mean(self):
+        """Equal weights give the plain mean; zero weights drop those steps.
+
+        Test scenario:
+            Pixel (0,0) is 1,2,3,4. Equal weights -> mean 2.5; weights 0,0,1,1 -> mean 3.5.
+        """
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        assert coll.weighted([1.0, 1.0, 1.0, 1.0]).io.read_array()[
+            0, 0
+        ] == pytest.approx(2.5)
+        assert coll.weighted([0.0, 0.0, 1.0, 1.0]).io.read_array()[
+            0, 0
+        ] == pytest.approx(3.5)
+
+    def test_pad_extends_with_nan(self):
+        """`pad` adds NaN steps before and after; the stack grows."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0]})
+        out = coll.pad(before=1, after=1)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert len(out.datasets) == 5, f"3 + 1 + 1 == 5 steps, got {len(out.datasets)}"
+        assert np.isnan(series[0]) and np.isnan(series[4]), (
+            f"edges padded NaN, got {series}"
+        )
+        assert series[1:4] == pytest.approx([1.0, 2.0, 3.0]), (
+            f"middle unchanged, got {series}"
+        )
+
+    def test_dropna_removes_all_gap_steps(self):
+        """`dropna(how='all')` drops a timestep whose whole grid is a gap."""
+        scenes_vals = [1.0, np.nan, 3.0]
+        frames = [np.full((2, 2), v, dtype="float64") for v in scenes_vals]
+        scenes = [
+            Dataset.from_array(f, no_data_value=np.nan, geo_ref=_GEO) for f in frames
+        ]
+        coll = DatasetCollection(scenes[0], 3, datasets=scenes, time=[0, 1, 2])
+        out = coll.dropna(how="all")
+        assert len(out.datasets) == 2, (
+            f"the all-NaN step dropped, got {len(out.datasets)}"
+        )
+        assert list(out.time) == [0, 2], (
+            f"time sliced to the kept steps, got {list(out.time)}"
+        )

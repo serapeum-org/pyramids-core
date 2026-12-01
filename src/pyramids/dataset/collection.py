@@ -45,6 +45,7 @@ from pyramids.base._reductions import (
     rolling_axis,
     shifted,
     validate_min_count,
+    weighted_statistic,
 )
 from pyramids.base._timeseries import (
     anomaly_axis,
@@ -2546,6 +2547,135 @@ class DatasetCollection:
             self._stacked_cube(), axis=0, nodata=self._cube_nodata(), skipna=skipna
         )
         return self._wrap_same_length(product)
+
+    def weighted(self, weights: Sequence, how: str = "mean") -> Dataset:
+        """Per-pixel weighted reduction over the whole stack, grid-attached.
+
+        Reduces each pixel's series with per-timestep ``weights`` through
+        :func:`~pyramids.base._reductions.weighted_statistic` — the collection sibling of
+        :meth:`NetCDF.weighted <pyramids.netcdf.NetCDF.weighted>`. The time axis is consumed, so
+        the result is one grid-attached :class:`~pyramids.dataset.Dataset` (e.g. a weighted mean
+        for unequal time spacing).
+
+        The whole stack is read into memory and reduced with numpy — no ``[lazy]`` extra is
+        needed. Gaps are excluded (they leave both weighted sums), so a weighted mean is the mean
+        of the steps a pixel actually has.
+
+        Args:
+            weights: One weight per timestep, length :attr:`time_length`.
+            how: The weighted statistic — ``"mean"`` (default), ``"sum"``, ``"std"``, ``"var"``,
+                or ``"sum_of_weights"``.
+
+        Returns:
+            Dataset: One grid of the weighted statistic, carrying the base geotransform / CRS and
+            a ``NaN`` no-data value. A multi-band stack reduces each band.
+
+        Raises:
+            ValueError: ``len(weights)`` does not match :attr:`time_length`.
+
+        Examples:
+            - A time-spacing-weighted mean:
+                ```python
+                >>> coll.weighted(weights)  # doctest: +SKIP
+                ```
+        """
+        weight_array = np.asarray(weights, dtype="float64")
+        if weight_array.shape != (self._time_length,):
+            raise ValueError(
+                f"weights has {weight_array.shape} entries but the collection has "
+                f"{self._time_length} timesteps; pass one weight per timestep."
+            )
+        cube = self._stacked_cube()
+        spread = weight_array.reshape((self._time_length,) + (1,) * (cube.ndim - 1))
+        result = weighted_statistic(
+            cube, spread, axes=(0,), how=how, ndv=self._cube_nodata(), skipna=True
+        )
+        # `weighted_statistic` keeps the reduced time axis as length 1; drop it to one grid.
+        return Dataset.from_array(
+            np.asarray(result)[0], no_data_value=np.nan, geo_ref=self._base_geo_ref()
+        )
+
+    def pad(
+        self,
+        before: int = 0,
+        after: int = 0,
+        *,
+        constant_values: float = np.nan,
+    ) -> DatasetCollection:
+        """Pad the time axis with constant steps, a longer collection.
+
+        Adds ``before`` steps at the start and ``after`` at the end, each filled with
+        ``constant_values`` — the collection sibling of
+        :meth:`NetCDF.pad <pyramids.netcdf.NetCDF.pad>`. The padded steps have no timestamp, so
+        the returned collection carries **no** time axis (``time=None``); re-stamp it with
+        :attr:`time` if the caller knows the new coordinates.
+
+        Args:
+            before: Steps to add before the first timestep.
+            after: Steps to add after the last timestep.
+            constant_values: What the padded steps hold; ``NaN`` by default (the result declares
+                NaN no-data).
+
+        Returns:
+            DatasetCollection: A collection of ``time_length + before + after`` steps, carrying
+            the base geotransform / CRS, a ``NaN`` no-data value and no time axis.
+
+        Examples:
+            - Pad a stack so a rolling window has edge context:
+                ```python
+                >>> coll.pad(before=1, after=1)  # doctest: +SKIP
+                ```
+        """
+        cube = gaps_as_nan(self._stacked_cube(), self._cube_nodata())
+        pad_width = [(before, after)] + [(0, 0)] * (cube.ndim - 1)
+        padded = np.pad(
+            cube, pad_width, mode="constant", constant_values=constant_values
+        )
+        return self._wrap_series(padded, time=None)
+
+    def dropna(self, *, how: str = "any") -> DatasetCollection:
+        """Drop the timesteps whose grid is missing, a shorter collection.
+
+        Removes timesteps along the stack through a per-step gap test — the collection sibling of
+        :meth:`NetCDF.dropna <pyramids.netcdf.NetCDF.dropna>`. The surviving steps keep their
+        place and their :attr:`time` label.
+
+        Args:
+            how: ``"any"`` (default) drops a step whose grid holds **any** gap; ``"all"`` drops
+                only a step whose grid is **entirely** gap.
+
+        Returns:
+            DatasetCollection: A collection of the surviving steps, carrying the base geotransform
+            / CRS and a ``NaN`` no-data value; :attr:`time` is sliced to the kept steps (or stays
+            ``None``).
+
+        Raises:
+            ValueError: ``how`` is neither ``"any"`` nor ``"all"``, or every step was dropped.
+
+        Examples:
+            - Drop fully-missing scenes from a stack:
+                ```python
+                >>> coll.dropna(how="all")  # doctest: +SKIP
+                ```
+        """
+        if how not in ("any", "all"):
+            raise ValueError(f"dropna: how must be 'any' or 'all', got {how!r}.")
+        cube = self._stacked_cube()
+        gaps = np.isnan(gaps_as_nan(cube, self._cube_nodata()))
+        per_step = gaps.reshape(self._time_length, -1)
+        drop = per_step.any(axis=1) if how == "any" else per_step.all(axis=1)
+        keep = ~drop
+        if not keep.any():
+            raise ValueError(
+                f"dropna(how={how!r}) would drop every timestep — nothing would remain."
+            )
+        kept = cube[keep]
+        time = (
+            [stamp for stamp, k in zip(self.time, keep) if k]
+            if self.time is not None
+            else None
+        )
+        return self._wrap_series(kept, time=time)
 
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.
