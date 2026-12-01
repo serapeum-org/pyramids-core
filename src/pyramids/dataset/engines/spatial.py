@@ -8,6 +8,7 @@ Owns the Spatial family of operations on a Dataset. Accessed as
 from __future__ import annotations
 
 import math
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, overload
 from xml.sax.saxutils import escape  # nosec B406 - output escaping only
@@ -667,20 +668,21 @@ class _Spatial(_Engine["Dataset"]):
 
     def to_crs(
         self,
-        to_epsg: int | str | Any,
+        crs: int | str | Any = None,
         method: str = DEFAULT_RESAMPLING,
         maintain_alignment: bool = False,
         *,
         cell_size: float | tuple[float, float] | None = None,
         bbox: tuple[float, float, float, float] | None = None,
         multithread: bool = False,
+        to_epsg: int | str | Any = None,
     ) -> Dataset:
         """Reproject the dataset to any projection.
 
             (default the WGS84 web mercator projection, without resampling)
 
         Args:
-            to_epsg (int | str | pyproj.CRS):
+            crs (int | str | pyproj.CRS):
                 The target CRS. Accepts any form :meth:`pyproj.CRS.from_user_input`
                 understands: an EPSG reference number (``3857``), an authority string
                 (``"EPSG:3857"``, ``"ESRI:54030"`` for Robinson, ``"ESRI:54009"`` for
@@ -715,6 +717,9 @@ class _Spatial(_Engine["Dataset"]):
             multithread (bool, keyword-only):
                 Pass ``multithread=True`` to GDAL's warper. Default ``False``. Ignored on the
                 ``maintain_alignment=True`` path (which does not warp).
+            to_epsg (int | str | pyproj.CRS, keyword-only):
+                Deprecated alias of ``crs`` (removed in 0.90.0) — ``crs`` is the right name
+                since it accepts any CRS form, not just an EPSG code. Passing both raises.
 
         Returns:
             Dataset:
@@ -722,7 +727,7 @@ class _Spatial(_Engine["Dataset"]):
 
         Raises:
             CRSError:
-                ``to_epsg`` cannot be interpreted as a CRS.
+                ``crs`` cannot be interpreted as a CRS.
             TypeError:
                 ``method`` is not a string.
             ValueError:
@@ -802,10 +807,10 @@ class _Spatial(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=(10.0, 60.5), cell_size=0.1, epsg=4326),
               ... )
-              >>> default_warp = dataset.to_crs(to_epsg=3857)
+              >>> default_warp = dataset.to_crs(3857)
               >>> (default_warp.rows, default_warp.columns)
               (13, 6)
-              >>> aligned = dataset.to_crs(to_epsg=3857, maintain_alignment=True)
+              >>> aligned = dataset.to_crs(3857, maintain_alignment=True)
               >>> (aligned.rows, aligned.columns)
               (10, 10)
 
@@ -827,8 +832,20 @@ class _Spatial(_Engine["Dataset"]):
         # claim, with the geotransform untouched. This is the operation
         # `require_crs_spec` exists for, so guard it here rather than only at the
         # callers (ARC-26).
+        if to_epsg is not None:
+            if crs is not None:
+                raise ValueError("to_crs: pass either `crs` or `to_epsg`, not both")
+            warnings.warn(
+                "`to_epsg=` is deprecated and will be removed in 0.90.0; use `crs=` "
+                "(it takes any CRS form, not just an EPSG code).",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            crs = to_epsg
+        if crs is None:
+            raise TypeError("to_crs() missing the required CRS argument `crs`")
         require_crs_spec(self._ds.epsg, self._ds.crs, "reproject to another CRS")
-        dst_sr = sr_from_user_input(to_epsg)
+        dst_sr = sr_from_user_input(crs)
         resampling_method: int = resolve_resampling(method)
 
         if maintain_alignment:

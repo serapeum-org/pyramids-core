@@ -36,6 +36,26 @@ def src_dataset() -> Dataset:
     )
 
 
+class TestToCrsCrsArg:
+    """to_crs takes the CRS as `crs=`; `to_epsg=` is a deprecated alias (#1689)."""
+
+    def test_crs_positional_and_keyword(self, src_dataset):
+        """The CRS is accepted positionally and as `crs=`."""
+        assert src_dataset.spatial.to_crs(3857).epsg == 3857
+        assert src_dataset.spatial.to_crs(crs=3857).epsg == 3857
+
+    def test_to_epsg_keyword_is_deprecated_alias(self, src_dataset):
+        """`to_epsg=` still reprojects but warns, naming the 0.90.0 removal."""
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            out = src_dataset.spatial.to_crs(to_epsg=3857)
+        assert out.epsg == 3857
+
+    def test_crs_and_to_epsg_together_raises(self, src_dataset):
+        """Passing both `crs=` and `to_epsg=` raises ValueError before warping."""
+        with pytest.raises(ValueError, match="either"):
+            src_dataset.spatial.to_crs(crs=3857, to_epsg=3857)
+
+
 class TestWarpedView:
     """Tests for the warped_view engine method + facade."""
 
