@@ -1064,5 +1064,6 @@ class TestAnomalyRefusesPositionalAxis:
 
     def test_unstamped_mesh_raises(self):
         """Without decoded datetime stamps the calendar grouping is meaningless, so it raises."""
+        mesh = _temporal(_RAMP5)
         with pytest.raises(ValueError, match="numeric / positional"):
-            _temporal(_RAMP5).selection.anomaly(climatology="month")
+            mesh.selection.anomaly(climatology="month")
