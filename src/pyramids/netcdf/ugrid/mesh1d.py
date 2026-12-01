@@ -42,10 +42,16 @@ from pyramids.netcdf.ugrid.connectivity import (
     _normalised_connectivity,
 )
 from pyramids.netcdf.ugrid.dataset import (
+    MeshDataset,
     _netcdf_fallback_driver,
     _read_through_driver,
     _require_existing_file,
     _resolve_read_driver,
+)
+from pyramids.netcdf.ugrid.models import (
+    DEFAULT_MESH1D_NAME,
+    UGRID_CONVENTIONS,
+    MeshTopologyInfo,
 )
 
 #: Distance marker for a node a breadth-first sweep from the outlet never reached. Shared by
@@ -138,8 +144,9 @@ class Mesh1d:
     ``pyramids.mesh_drivers`` plugin -- including for a `.nc` network such as a D-Flow FM
     `_net.nc` file. There is no built-in route, because the UGRID topology parser builds a
     :class:`Mesh2d` whatever ``topology_dimension`` a file declares, so a network always
-    comes from a plugin. Writing a network is still unimplemented, so it does not travel
-    through ``to_file``.
+    comes from a plugin. Writing, by contrast, has a built-in route: :meth:`to_file`
+    serialises the network to UGRID NetCDF (``topology_dimension: 1``) through the same
+    writer the dataset path uses.
 
     Attributes:
         _node_x: Node x-coordinates (n_node,), float64.
@@ -308,6 +315,66 @@ class Mesh1d:
             raise UnsupportedMeshFormatError(_no_network_driver_message(path))
         result = _read_through_driver(selected, path, mesh_name, cls, lazy)
         return result
+
+    def to_file(
+        self,
+        path: str | Path,
+        mesh_name: str = DEFAULT_MESH1D_NAME,
+        driver: str | None = None,
+        **options: Any,
+    ) -> None:
+        """Write this 1D network to UGRID NetCDF (issue #1700).
+
+        The 1D counterpart of :meth:`MeshDataset.to_file`. A :class:`Mesh1d` holds a
+        topology with no data variables, so this writes the nodes, the edge-node
+        connectivity (``topology_dimension: 1``) and the CRS. It wraps the mesh in a
+        topology-only :class:`MeshDataset` and delegates, so the serialisation is the same
+        single writer the dataset path uses -- a driver that reads a network and wants to
+        re-serialise it does not hand-roll the UGRID layout.
+
+        Args:
+            path: Output file path.
+            mesh_name: Name for the topology variable. Defaults to the package 1D default.
+            driver: Name of a registered mesh driver to write with, or ``None`` (the
+                default) for the built-in UGRID writer.
+            **options: Format-specific settings forwarded to a named ``driver`` uninterpreted.
+
+        Examples:
+            - Write a 3-node chain and confirm the file exists:
+                ```python
+                >>> import numpy as np, tempfile, os
+                >>> from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+                >>> mesh = Mesh1d.from_arrays(
+                ...     np.array([0.0, 1.0, 2.0]),
+                ...     np.array([0.0, 0.0, 0.0]),
+                ...     np.array([[0, 1], [1, 2]]),
+                ...     epsg=4326,
+                ... )
+                >>> out = os.path.join(tempfile.mkdtemp(), "chain.nc")
+                >>> mesh.to_file(out)
+                >>> os.path.exists(out)
+                True
+
+                ```
+        """
+        crs_wkt = self._crs.to_wkt() if self._crs is not None else None
+        topo_info = MeshTopologyInfo(
+            mesh_name=mesh_name,
+            topology_dimension=1,
+            node_x_var=f"{mesh_name}_node_x",
+            node_y_var=f"{mesh_name}_node_y",
+            edge_node_var=f"{mesh_name}_edge_nodes",
+            data_variables={},
+            crs_wkt=crs_wkt,
+        )
+        dataset = MeshDataset(
+            mesh=self,
+            data_variables={},
+            global_attributes={"Conventions": UGRID_CONVENTIONS},
+            topology_info=topo_info,
+            crs_wkt=crs_wkt,
+        )
+        dataset.io.to_file(path, driver=driver, **options)
 
     def __getattr__(self, name: str) -> Any:
         """Explain `n_face`, and stay out of the way of every other failed lookup.

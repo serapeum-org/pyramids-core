@@ -10,10 +10,13 @@ Depends on:
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from osgeo import gdal
+
+if TYPE_CHECKING:
+    from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
 from pyramids.netcdf._mdim import open_mdarray
 from pyramids.netcdf.cf import (
@@ -527,6 +530,91 @@ def write_ugrid_topology(
             axis="y",
             is_geographic=is_geographic,
         )
+
+    if crs_wkt is not None:
+        _write_crs_variable(rg, crs_wkt, topo_dim)
+
+    return dims
+
+
+def write_ugrid_1d_topology(
+    rg: gdal.Group,
+    mesh: Mesh1d,
+    mesh_name: str = DEFAULT_MESH_NAME,
+    crs_wkt: str | None = None,
+) -> dict[str, Any]:
+    """Write a 1D UGRID topology (nodes + edges, no faces) to a GDAL root group.
+
+    The 1D counterpart of :func:`write_ugrid_topology`. A :class:`Mesh1d` has no faces, so
+    this writes ``topology_dimension: 1`` with an ``edge_node_connectivity`` and no
+    ``face_node_connectivity`` / ``nFaces`` dimension (issue #1700). The edge table is
+    written through the shared :func:`_write_connectivity_array`, which honours the
+    connectivity's ``original_start_index`` exactly as the 2D path does, and the coordinate
+    arrays gain the same CF ``axis`` / ``standard_name`` / ``units`` so a 1D mesh is as
+    CF-discoverable as a 2D one.
+
+    Args:
+        rg: GDAL root group to write into.
+        mesh: The 1D mesh (:class:`Mesh1d`) to serialise.
+        mesh_name: Name for the topology variable.
+        crs_wkt: WKT CRS string (optional); when given, a ``crs`` grid-mapping variable is
+            written and the node coordinates gain CF geographic/projected metadata.
+
+    Returns:
+        Dict mapping the ``{mesh_name}_nNodes`` and ``{mesh_name}_nEdges`` dimension names to
+        their GDAL dimension objects, for use when writing node/edge data variables.
+    """
+    dims: dict[str, Any] = {}
+
+    n_node_dim = rg.CreateDimension(f"{mesh_name}_nNodes", None, None, mesh.n_node)
+    dims[f"{mesh_name}_nNodes"] = n_node_dim
+
+    enc = mesh.edge_node_connectivity
+    n_edge_dim = rg.CreateDimension(f"{mesh_name}_nEdges", None, None, enc.n_elements)
+    dims[f"{mesh_name}_nEdges"] = n_edge_dim
+    two_dim = rg.CreateDimension("Two", None, None, 2)
+
+    topo_dim = rg.CreateDimension(f"{mesh_name}_scalar", None, None, 1)
+    topo_arr = rg.CreateMDArray(
+        mesh_name,
+        [topo_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Int32),
+    )
+    topo_attrs = {
+        "cf_role": "mesh_topology",
+        "topology_dimension": 1,
+        "node_coordinates": f"{mesh_name}_node_x {mesh_name}_node_y",
+        "edge_node_connectivity": f"{mesh_name}_edge_nodes",
+    }
+    write_attributes_to_md_array(topo_arr, topo_attrs)
+    topo_arr.Write(np.array([0], dtype=np.int32))
+
+    _srs = srs_from_wkt(crs_wkt)
+    is_geographic: bool | None = None if _srs is None else bool(_srs.IsGeographic())
+
+    _write_coord_array(
+        rg,
+        f"{mesh_name}_node_x",
+        [n_node_dim],
+        mesh.node_x,
+        axis="x",
+        is_geographic=is_geographic,
+    )
+    _write_coord_array(
+        rg,
+        f"{mesh_name}_node_y",
+        [n_node_dim],
+        mesh.node_y,
+        axis="y",
+        is_geographic=is_geographic,
+    )
+
+    _write_connectivity_array(
+        rg,
+        f"{mesh_name}_edge_nodes",
+        [n_edge_dim, two_dim],
+        enc,
+    )
 
     if crs_wkt is not None:
         _write_crs_variable(rg, crs_wkt, topo_dim)

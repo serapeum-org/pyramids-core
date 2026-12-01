@@ -104,6 +104,7 @@ from pyramids.netcdf.ugrid.interpolation import mesh_to_grid
 from pyramids.netcdf.ugrid.io import (
     parse_ugrid_topology,
     parse_volume_topology,
+    write_ugrid_1d_topology,
     write_ugrid_data_variable,
     write_ugrid_topology,
     write_volume_topology,
@@ -1366,7 +1367,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def _write_ugrid_netcdf(self, path: Path) -> None:
         """Write UGRID-compliant NetCDF through GDAL's multidimensional API.
 
-        The built-in writer, unchanged from before driver dispatch existed.
+        The built-in writer. It routes on the mesh's topology dimension: a 2D mesh goes
+        through :func:`write_ugrid_topology` (faces), a 1D mesh (:class:`Mesh1d`) through
+        :func:`write_ugrid_1d_topology` (edges, ``topology_dimension: 1``; issue #1700). The
+        data-variable, time-coordinate and global-attribute passes are shared.
 
         Args:
             path: Output file path.
@@ -1376,9 +1380,17 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         rg = ds.GetRootGroup()
 
         mesh_name = self.mesh_name
-        dims = write_ugrid_topology(
-            rg, self._require_mesh2d("writing a UGRID file"), mesh_name, self._crs_wkt
-        )
+        # Local import: `mesh1d` imports from this module, so a module-level import is a cycle.
+        from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
+        if isinstance(self._mesh, Mesh1d):
+            # A 1D mesh has no faces: write `topology_dimension: 1` with an edge-node table
+            # rather than routing through the face-only `_require_mesh2d` writer (issue #1700).
+            dims = write_ugrid_1d_topology(rg, self._mesh, mesh_name, self._crs_wkt)
+        else:
+            dims = write_ugrid_topology(
+                rg, self._require_mesh2d("writing a UGRID file"), mesh_name, self._crs_wkt
+            )
         if self._volume_topology is not None:
             # Before the data variables, so the `nVolumes` dimension exists when a
             # `location="volume"` variable is written against it (issue #1330).
