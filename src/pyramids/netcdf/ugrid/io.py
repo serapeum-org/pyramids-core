@@ -626,13 +626,16 @@ def write_ugrid_1d_topology(
 def _write_branch_ids(
     rg: gdal.Group, name: str, branch_dim: Any, branch_ids: np.ndarray
 ) -> None:
-    """Write per-branch identifiers, as an integer array when numeric else a string array."""
+    """Write per-branch identifiers, as an integer array when integer-typed else a string array."""
     ids = np.asarray(branch_ids)
-    if np.issubdtype(ids.dtype, np.number):
+    if np.issubdtype(ids.dtype, np.integer):
+        # 64-bit, not 32-bit: `np.asarray` of a Python int list is int64 on a 64-bit platform,
+        # and narrowing to int32 would silently wrap any id >= 2**31 (review L1). Non-integer
+        # ids (strings, or anything else) take the string path below.
         arr = rg.CreateMDArray(
-            name, [branch_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+            name, [branch_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int64)
         )
-        arr.Write(ids.astype(np.int32))
+        arr.Write(ids.astype(np.int64))
     else:
         arr = rg.CreateMDArray(name, [branch_dim], gdal.ExtendedDataType.CreateString())
         arr.Write([str(value) for value in ids.tolist()])

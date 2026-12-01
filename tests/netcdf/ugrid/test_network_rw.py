@@ -268,8 +268,8 @@ class TestNetworkToFile:
         """Integer branch identifiers write through the numeric ``MDArray`` path.
 
         Test scenario:
-            ``_write_branch_ids`` branches on ``np.issubdtype(ids.dtype, np.number)``: integer
-            ids go to a ``GDT_Int32`` array (not the string path the ``["A", "B"]`` fixture
+            ``_write_branch_ids`` branches on ``np.issubdtype(ids.dtype, np.integer)``: integer
+            ids go to a ``GDT_Int64`` array (not the string path the ``["A", "B"]`` fixture
             exercises), and read back with the SWIG ``ReadAsArray`` that only works for numerics.
         """
         out = tmp_path / "int_ids.nc"
@@ -282,6 +282,27 @@ class TestNetworkToFile:
         ).to_file(out)
         np.testing.assert_array_equal(
             _array(out, f"{NETWORK}_branch_id"), np.array([10, 20])
+        )
+
+    def test_large_integer_branch_ids_are_not_narrowed(self, tmp_path):
+        """An integer branch id beyond int32 range round-trips without silent narrowing.
+
+        Test scenario:
+            A 64-bit numpy array holding ``2**31 + 5`` must write and read back intact.
+            Narrowing it to int32 (the former behaviour) wraps it to a negative value, so
+            this fails unless the numeric branch keeps 64-bit width.
+        """
+        out = tmp_path / "big_ids.nc"
+        big = 2**31 + 5
+        Network(
+            branch_ids=np.array([big, 1], dtype=np.int64),
+            geom_x=np.array([0.0, 1.0, 2.0, 0.0, 0.0]),
+            geom_y=np.array([0.0, 0.0, 0.0, 1.0, 3.0]),
+            vertices_per_branch=np.array([3, 2]),
+            crs=4326,
+        ).to_file(out)
+        np.testing.assert_array_equal(
+            _array(out, f"{NETWORK}_branch_id"), np.array([big, 1], dtype=np.int64)
         )
 
     def test_to_file_without_crs_omits_the_crs_variable(self, tmp_path):
