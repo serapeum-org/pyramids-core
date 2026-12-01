@@ -19602,7 +19602,7 @@ to construct one.")``.
 <a id="__codelineno-0-5593" name="__codelineno-0-5593"></a><span class="sd">        .. deprecated::</span>
 <a id="__codelineno-0-5594" name="__codelineno-0-5594"></a><span class="sd">            Superseded by :meth:`Dataset.zonal_stats`, which accepts a categorical raster as its zones. Call</span>
 <a id="__codelineno-0-5595" name="__codelineno-0-5595"></a><span class="sd">            ``ds.zonal_stats(classes_map, raw_values=True)`` per dataset instead. This alias still returns the</span>
-<a id="__codelineno-0-5596" name="__codelineno-0-5596"></a><span class="sd">            merged ``dict[class, list]`` and will be removed in a future release.</span>
+<a id="__codelineno-0-5596" name="__codelineno-0-5596"></a><span class="sd">            merged ``dict[class, list]`` and will be removed in 0.90.0.</span>
 <a id="__codelineno-0-5597" name="__codelineno-0-5597"></a>
 <a id="__codelineno-0-5598" name="__codelineno-0-5598"></a><span class="sd">        Args:</span>
 <a id="__codelineno-0-5599" name="__codelineno-0-5599"></a><span class="sd">            classes_map (Dataset):</span>
@@ -19615,7 +19615,7 @@ to construct one.")``.
 <a id="__codelineno-0-5606" name="__codelineno-0-5606"></a><span class="sd">                Each class value mapped to the list of values across the collection that fall inside it.</span>
 <a id="__codelineno-0-5607" name="__codelineno-0-5607"></a><span class="sd">        """</span>
 <a id="__codelineno-0-5608" name="__codelineno-0-5608"></a>        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-<a id="__codelineno-0-5609" name="__codelineno-0-5609"></a>            <span class="s2">"`overlay` is deprecated and will be removed in a future release; use "</span>
+<a id="__codelineno-0-5609" name="__codelineno-0-5609"></a>            <span class="s2">"`overlay` is deprecated and will be removed in 0.90.0; use "</span>
 <a id="__codelineno-0-5610" name="__codelineno-0-5610"></a>            <span class="s2">"`Dataset.zonal_stats(classes_map, raw_values=True)` per dataset."</span><span class="p">,</span>
 <a id="__codelineno-0-5611" name="__codelineno-0-5611"></a>            <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-5612" name="__codelineno-0-5612"></a>            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
@@ -34906,7 +34906,7 @@ operations can be chained and run once; it needs the
 <p>.. deprecated::
     Superseded by :meth:<code>Dataset.zonal_stats</code>, which accepts a categorical raster as its zones. Call
     <code>ds.zonal_stats(classes_map, raw_values=True)</code> per dataset instead. This alias still returns the
-    merged <code>dict[class, list]</code> and will be removed in a future release.</p>
+    merged <code>dict[class, list]</code> and will be removed in 0.90.0.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -35032,7 +35032,7 @@ Each class value mapped to the list of values across the collection that fall in
 <a id="__codelineno-0-5593" name="__codelineno-0-5593"></a><span class="sd">    .. deprecated::</span>
 <a id="__codelineno-0-5594" name="__codelineno-0-5594"></a><span class="sd">        Superseded by :meth:`Dataset.zonal_stats`, which accepts a categorical raster as its zones. Call</span>
 <a id="__codelineno-0-5595" name="__codelineno-0-5595"></a><span class="sd">        ``ds.zonal_stats(classes_map, raw_values=True)`` per dataset instead. This alias still returns the</span>
-<a id="__codelineno-0-5596" name="__codelineno-0-5596"></a><span class="sd">        merged ``dict[class, list]`` and will be removed in a future release.</span>
+<a id="__codelineno-0-5596" name="__codelineno-0-5596"></a><span class="sd">        merged ``dict[class, list]`` and will be removed in 0.90.0.</span>
 <a id="__codelineno-0-5597" name="__codelineno-0-5597"></a>
 <a id="__codelineno-0-5598" name="__codelineno-0-5598"></a><span class="sd">    Args:</span>
 <a id="__codelineno-0-5599" name="__codelineno-0-5599"></a><span class="sd">        classes_map (Dataset):</span>
@@ -35045,7 +35045,7 @@ Each class value mapped to the list of values across the collection that fall in
 <a id="__codelineno-0-5606" name="__codelineno-0-5606"></a><span class="sd">            Each class value mapped to the list of values across the collection that fall inside it.</span>
 <a id="__codelineno-0-5607" name="__codelineno-0-5607"></a><span class="sd">    """</span>
 <a id="__codelineno-0-5608" name="__codelineno-0-5608"></a>    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-<a id="__codelineno-0-5609" name="__codelineno-0-5609"></a>        <span class="s2">"`overlay` is deprecated and will be removed in a future release; use "</span>
+<a id="__codelineno-0-5609" name="__codelineno-0-5609"></a>        <span class="s2">"`overlay` is deprecated and will be removed in 0.90.0; use "</span>
 <a id="__codelineno-0-5610" name="__codelineno-0-5610"></a>        <span class="s2">"`Dataset.zonal_stats(classes_map, raw_values=True)` per dataset."</span><span class="p">,</span>
 <a id="__codelineno-0-5611" name="__codelineno-0-5611"></a>        <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-5612" name="__codelineno-0-5612"></a>        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>

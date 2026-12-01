@@ -20973,7 +20973,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-5003" name="__codelineno-0-5003"></a><span class="sd">            `overlay` is superseded by :meth:`zonal_stats`, which accepts a categorical raster as its zones and</span>
 <a id="__codelineno-0-5004" name="__codelineno-0-5004"></a><span class="sd">            returns a :class:`geopandas.GeoDataFrame`. Use</span>
 <a id="__codelineno-0-5005" name="__codelineno-0-5005"></a><span class="sd">            ``ds.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This</span>
-<a id="__codelineno-0-5006" name="__codelineno-0-5006"></a><span class="sd">            alias still returns the old ``dict[class, list]`` and will be removed in a future release.</span>
+<a id="__codelineno-0-5006" name="__codelineno-0-5006"></a><span class="sd">            alias still returns the old ``dict[class, list]`` and will be removed in 0.90.0.</span>
 <a id="__codelineno-0-5007" name="__codelineno-0-5007"></a>
 <a id="__codelineno-0-5008" name="__codelineno-0-5008"></a><span class="sd">        Args:</span>
 <a id="__codelineno-0-5009" name="__codelineno-0-5009"></a><span class="sd">            classes_map (Dataset):</span>
@@ -20991,7 +20991,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-5021" name="__codelineno-0-5021"></a><span class="sd">            AlignmentError: `classes_map` is not aligned with this dataset.</span>
 <a id="__codelineno-0-5022" name="__codelineno-0-5022"></a><span class="sd">        """</span>
 <a id="__codelineno-0-5023" name="__codelineno-0-5023"></a>        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-<a id="__codelineno-0-5024" name="__codelineno-0-5024"></a>            <span class="s2">"`overlay` is deprecated and will be removed in a future release; use "</span>
+<a id="__codelineno-0-5024" name="__codelineno-0-5024"></a>            <span class="s2">"`overlay` is deprecated and will be removed in 0.90.0; use "</span>
 <a id="__codelineno-0-5025" name="__codelineno-0-5025"></a>            <span class="s2">"`zonal_stats(classes_map, raw_values=True)` and read its `raw_values` column."</span><span class="p">,</span>
 <a id="__codelineno-0-5026" name="__codelineno-0-5026"></a>            <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-5027" name="__codelineno-0-5027"></a>            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
@@ -33163,7 +33163,7 @@ not overlap its extent.</p>
     <code>overlay</code> is superseded by :meth:<code>zonal_stats</code>, which accepts a categorical raster as its zones and
     returns a :class:<code>geopandas.GeoDataFrame</code>. Use
     <code>ds.zonal_stats(classes_map, raw_values=True)</code> and read its <code>raw_values</code> column instead. This
-    alias still returns the old <code>dict[class, list]</code> and will be removed in a future release.</p>
+    alias still returns the old <code>dict[class, list]</code> and will be removed in 0.90.0.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -33335,7 +33335,7 @@ not overlap its extent.</p>
 <a id="__codelineno-0-5003" name="__codelineno-0-5003"></a><span class="sd">        `overlay` is superseded by :meth:`zonal_stats`, which accepts a categorical raster as its zones and</span>
 <a id="__codelineno-0-5004" name="__codelineno-0-5004"></a><span class="sd">        returns a :class:`geopandas.GeoDataFrame`. Use</span>
 <a id="__codelineno-0-5005" name="__codelineno-0-5005"></a><span class="sd">        ``ds.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This</span>
-<a id="__codelineno-0-5006" name="__codelineno-0-5006"></a><span class="sd">        alias still returns the old ``dict[class, list]`` and will be removed in a future release.</span>
+<a id="__codelineno-0-5006" name="__codelineno-0-5006"></a><span class="sd">        alias still returns the old ``dict[class, list]`` and will be removed in 0.90.0.</span>
 <a id="__codelineno-0-5007" name="__codelineno-0-5007"></a>
 <a id="__codelineno-0-5008" name="__codelineno-0-5008"></a><span class="sd">    Args:</span>
 <a id="__codelineno-0-5009" name="__codelineno-0-5009"></a><span class="sd">        classes_map (Dataset):</span>
@@ -33353,7 +33353,7 @@ not overlap its extent.</p>
 <a id="__codelineno-0-5021" name="__codelineno-0-5021"></a><span class="sd">        AlignmentError: `classes_map` is not aligned with this dataset.</span>
 <a id="__codelineno-0-5022" name="__codelineno-0-5022"></a><span class="sd">    """</span>
 <a id="__codelineno-0-5023" name="__codelineno-0-5023"></a>    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-<a id="__codelineno-0-5024" name="__codelineno-0-5024"></a>        <span class="s2">"`overlay` is deprecated and will be removed in a future release; use "</span>
+<a id="__codelineno-0-5024" name="__codelineno-0-5024"></a>        <span class="s2">"`overlay` is deprecated and will be removed in 0.90.0; use "</span>
 <a id="__codelineno-0-5025" name="__codelineno-0-5025"></a>        <span class="s2">"`zonal_stats(classes_map, raw_values=True)` and read its `raw_values` column."</span><span class="p">,</span>
 <a id="__codelineno-0-5026" name="__codelineno-0-5026"></a>        <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-5027" name="__codelineno-0-5027"></a>        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
