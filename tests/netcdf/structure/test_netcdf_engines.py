@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
+from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.dataset.engines.io import _IO
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
@@ -597,3 +598,22 @@ class TestVariableIOAccessorLazyRouting:
             eager = np.asarray(var.io.read_array())
         spy.assert_not_called()
         assert eager.shape == (3, 13, 14), "eager accessor read shape must be unchanged"
+
+    def test_lazy_accessor_on_a_file_backed_view_stays_on_the_io_raster_path(
+        self, mdim_container, monkeypatch
+    ):
+        """A lazy read whose owner has a file path is NOT routed to the variable reader.
+
+        Test scenario:
+            The route is gated on an empty ``_file_name`` (a path-less variable view).
+            With a non-empty path the guard's false branch keeps the base ``_IO`` arm —
+            which needs the absent lazy backend and raises ``OptionalPackageDoesNotExist``
+            — so the variable-aware lazy reader is never reached. Pins the discriminator
+            against a future regression that would route every lazy read to the override.
+        """
+        var = mdim_container.get_variable("values")
+        monkeypatch.setattr(var, "_file_name", "fake.nc")
+        with mock.patch.object(NetCDF, "_read_array_lazy_processed") as spy:
+            with pytest.raises(OptionalPackageDoesNotExist):
+                var.io.read_array(chunks="auto")
+        spy.assert_not_called()
