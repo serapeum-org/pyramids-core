@@ -286,6 +286,82 @@ def shifted(arr: Any, axis: int, periods: int, fill: Any) -> Any:
     return result
 
 
+def diff_axis(values: Any, n: int, axis: int = 0, nodata: Any = None) -> Any:
+    """The discrete ``n``-th difference along ``axis``, gaps excluded; the axis shortens by ``n``.
+
+    The shared home for the along-axis difference. The declared sentinel and ``NaN`` are mapped
+    to ``NaN`` first (:func:`gaps_as_nan`), so a difference that touches a gap is itself ``NaN``
+    rather than a number computed against a sentinel; the caller restores its own sentinel into
+    those gaps if it declares one. ``np.diff`` dispatches on a dask array, so a lazy cube stays
+    deferred.
+
+    A follow-up converges the NetCDF ``_Diff`` op's float path onto this kernel; today it is the
+    :class:`~pyramids.dataset.DatasetCollection` path.
+
+    Args:
+        values: The data array.
+        n: The order — how many times the difference is taken. ``0`` returns the gaps-as-NaN
+            values unchanged.
+        axis: The axis to difference along.
+        nodata: Sentinel to treat as a gap alongside ``NaN``, or ``None``.
+
+    Returns:
+        The differences, with ``axis`` shortened by ``n``; gaps are ``NaN``.
+
+    Raises:
+        ValueError: ``n`` is negative, or not below ``values.shape[axis]`` (which would leave
+            nothing of the axis).
+    """
+    if n < 0:
+        raise ValueError(f"diff: n must be non-negative, got {n}.")
+    size = values.shape[axis]
+    if n >= size:
+        raise ValueError(
+            f"diff: order {n} would leave nothing of an axis of length {size}; pass n below "
+            f"{size}."
+        )
+    data = gaps_as_nan(values, nodata)
+    if n == 0:
+        return data
+    return np.diff(data, n=n, axis=axis)
+
+
+def cumsum_axis(
+    values: Any, axis: int = 0, nodata: Any = None, skipna: bool = True
+) -> Any:
+    """The running total along ``axis``, which keeps the axis length.
+
+    The shared home for the along-axis cumulative sum. With ``skipna`` (the default) a gap adds
+    nothing and holds the total so far, and a step **before the first valid cell stays a gap**
+    (``NaN``) — a total of nothing this does not invent as ``0``. Without it the stored values
+    add up as numpy adds them, sentinel and ``NaN`` included. ``np.cumsum`` / ``np.nancumsum``
+    dispatch on a dask array, so a lazy cube stays deferred.
+
+    A follow-up converges the NetCDF ``_CumSum`` op's skip-gaps path onto this kernel; today it
+    is the :class:`~pyramids.dataset.DatasetCollection` path.
+
+    Args:
+        values: The data array.
+        axis: The axis to total along.
+        nodata: Sentinel to treat as a gap alongside ``NaN``, or ``None``. Ignored when
+            ``skipna`` is ``False``.
+        skipna: Skip gaps (``True``) or add the stored values as they are (``False``).
+
+    Returns:
+        The running total. With ``skipna`` it is float with gaps as ``NaN``; without it, numpy's
+        own type for the sum.
+    """
+    if not skipna:
+        return np.cumsum(values, axis=axis)
+    data = gaps_as_nan(values, nodata)
+    with warnings.catch_warnings():
+        # nancumsum warns on an all-NaN slice; the seen-mask below turns that into a NaN anyway.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        total = np.nancumsum(data, axis=axis)
+    seen = np.cumsum(~np.isnan(data), axis=axis) > 0
+    return np.where(seen, total, np.nan)
+
+
 def window_members(position: int, size: int, window: int, center: bool) -> list[int]:
     """The steps the window at ``position`` covers, cut to the axis.
 

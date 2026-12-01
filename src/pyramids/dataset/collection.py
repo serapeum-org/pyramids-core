@@ -35,7 +35,7 @@ from pyramids.base._plot_backends import (
     render_via_backend,
 )
 from pyramids.base._raster_meta import RasterMeta
-from pyramids.base._reductions import validate_min_count
+from pyramids.base._reductions import cumsum_axis, diff_axis, validate_min_count
 from pyramids.base._timeseries import (
     anomaly_axis,
     harmonic_axis,
@@ -2018,6 +2018,75 @@ class DatasetCollection:
         )
         return self._wrap_same_length(ranks)
 
+    def diff(self, n: int = 1, *, times: Sequence | None = None) -> DatasetCollection:
+        """Per-pixel discrete difference along time — the collection shortens by ``n``.
+
+        The step-to-step change over the stack (``x[t] - x[t-1]`` for ``n=1``), via
+        :func:`~pyramids.base._reductions.diff_axis` — the collection sibling of
+        :meth:`NetCDF.diff <pyramids.netcdf.NetCDF.diff>`. The returned collection has ``n``
+        fewer steps, each labelled with the **later** step of the pair it was built from
+        (``times[n:]``), matching xarray's ``diff`` labelling.
+
+        The whole stack is read into memory and differenced with numpy — no ``[lazy]`` extra is
+        needed. A difference that touches a gap (``NaN`` or the declared sentinel) is a gap.
+
+        Args:
+            n: The order — how many times the difference is taken (``>= 0``). ``0`` returns the
+                stack unchanged.
+            times: Optional per-timestep timestamps, length :attr:`time_length`. When given, the
+                result carries ``times[n:]`` as its time axis; otherwise :attr:`time` is sliced
+                the same way (or stays ``None``).
+
+        Returns:
+            DatasetCollection: A collection of ``time_length - n`` steps carrying the base
+            geotransform / CRS and a ``NaN`` no-data value.
+
+        Raises:
+            ValueError: ``n`` is negative, ``n >= time_length`` (nothing would remain), or
+                ``times`` is given with the wrong length.
+
+        Examples:
+            - The year-on-year change of each pixel:
+                ```python
+                >>> coll.diff(1)  # doctest: +SKIP
+                ```
+        """
+        labels = self._check_times_length(times) if times is not None else self.time
+        diffs = diff_axis(self._stacked_cube(), n, axis=0, nodata=self._cube_nodata())
+        sliced = list(labels)[n:] if labels is not None else None
+        return self._wrap_series(diffs, time=sliced)
+
+    def cumsum(self, *, skipna: bool = True) -> DatasetCollection:
+        """Per-pixel running total along time, a same-length collection.
+
+        The cumulative sum of each pixel's series through
+        :func:`~pyramids.base._reductions.cumsum_axis` — the collection sibling of
+        :meth:`NetCDF.cumsum <pyramids.netcdf.NetCDF.cumsum>`. Because the running total **keeps
+        the time axis**, the result is a :class:`DatasetCollection` of the same length.
+
+        The whole stack is read into memory and totalled with numpy — no ``[lazy]`` extra is
+        needed.
+
+        Args:
+            skipna: Skip gaps (``True``, the default): a gap adds nothing and holds the total so
+                far, and a step before a pixel's first valid cell stays ``NaN`` rather than
+                becoming ``0``. ``False`` adds the stored values as numpy does, gaps included.
+
+        Returns:
+            DatasetCollection: A same-length collection carrying the base geotransform / CRS; a
+            ``NaN`` no-data value when ``skipna`` is ``True`` (its gaps are ``NaN``).
+
+        Examples:
+            - The accumulated total of each pixel over time:
+                ```python
+                >>> coll.cumsum()  # doctest: +SKIP
+                ```
+        """
+        totals = cumsum_axis(
+            self._stacked_cube(), axis=0, nodata=self._cube_nodata(), skipna=skipna
+        )
+        return self._wrap_same_length(totals)
+
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.
 
@@ -2065,23 +2134,34 @@ class DatasetCollection:
             arr, no_data_value=np.nan, geo_ref=self._base_geo_ref()
         )
 
-    def _wrap_same_length(self, cube: np.typing.NDArray) -> DatasetCollection:
-        """A time-major kernel result as a same-length :class:`DatasetCollection`.
+    def _wrap_series(
+        self, cube: np.typing.NDArray, *, time: Sequence | None
+    ) -> DatasetCollection:
+        """A time-major kernel result as a :class:`DatasetCollection` of ``cube``'s own length.
 
-        The shared tail of the axis-preserving analytics (:meth:`anomaly`, :meth:`rank`): each
-        step of a ``(time, [band,] rows, cols)`` cube becomes one scene, carrying the base
-        geotransform / CRS and a ``NaN`` no-data value, and the collection keeps :attr:`time`.
+        Each step of a ``(steps, [band,] rows, cols)`` cube becomes one scene, carrying the base
+        geotransform / CRS and a ``NaN`` no-data value; the returned collection's length is read
+        from the cube, so a length-changing op (:meth:`diff`) passes a shorter cube and the
+        matching ``time``.
         """
         geo_ref = self._base_geo_ref()
+        length = int(cube.shape[0])
         scenes = [
             Dataset.from_array(
                 np.asarray(cube[step]), no_data_value=np.nan, geo_ref=geo_ref
             )
-            for step in range(self._time_length)
+            for step in range(length)
         ]
-        return DatasetCollection(
-            scenes[0], self._time_length, datasets=scenes, time=self.time
-        )
+        return DatasetCollection(scenes[0], length, datasets=scenes, time=time)
+
+    def _wrap_same_length(self, cube: np.typing.NDArray) -> DatasetCollection:
+        """A time-major kernel result as a same-length :class:`DatasetCollection`.
+
+        The shared tail of the axis-preserving analytics (:meth:`anomaly`, :meth:`rank`,
+        :meth:`cumsum`): each step of a ``(time, [band,] rows, cols)`` cube becomes one scene and
+        the collection keeps :attr:`time`.
+        """
+        return self._wrap_series(cube, time=self.time)
 
     def _base_geo_ref(self) -> GeoReference:
         """The base template's geotransform + CRS as a :class:`GeoReference`.

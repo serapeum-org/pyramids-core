@@ -351,3 +351,54 @@ class TestRank:
         assert series == pytest.approx([0.25, 0.5, 0.75, 1.0]), (
             f"pct ranks, got {series}"
         )
+
+
+class TestDiff:
+    """`DatasetCollection.diff` — discrete difference along time, the stack shortens by n."""
+
+    def test_first_difference_shortens_and_labels_upper(self):
+        """``diff(1)`` of ``1,3,6,10`` is ``2,3,4`` over three steps labelled times[1:].
+
+        Test scenario:
+            Pixel (0,0) is 1,3,6,10; the first difference is 2,3,4 and the result carries the
+            later timestamp of each pair.
+        """
+        coll = _collection({(0, 0): [1.0, 3.0, 6.0, 10.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        out = coll.diff(1, times=times)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert series == pytest.approx([2.0, 3.0, 4.0]), (
+            f"first difference, got {series}"
+        )
+        assert list(out.time) == list(times[1:]), (
+            f"labelled upper, got {list(out.time)}"
+        )
+
+    def test_gap_touching_difference_is_nan(self):
+        """A difference built across a gap is NaN."""
+        coll = _collection({(0, 0): [1.0, np.nan, 6.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.diff(1).datasets]
+        assert np.isnan(series[0]) and np.isnan(series[1]), (
+            f"gap-touching NaN, got {series}"
+        )
+
+
+class TestCumsum:
+    """`DatasetCollection.cumsum` — running total along time, a same-length collection."""
+
+    def test_running_total(self):
+        """``cumsum`` of ``1,2,3,4`` is ``1,3,6,10`` over the same four steps."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.cumsum().datasets]
+        assert series == pytest.approx([1.0, 3.0, 6.0, 10.0]), (
+            f"running total, got {series}"
+        )
+
+    def test_skipna_holds_total_over_a_gap_and_nans_the_lead(self):
+        """A gap adds nothing and holds the total; a leading gap stays NaN, not 0."""
+        coll = _collection({(0, 0): [np.nan, 2.0, np.nan, 3.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.cumsum().datasets]
+        assert np.isnan(series[0]), f"leading gap stays NaN, got {series[0]}"
+        assert series[1:] == pytest.approx([2.0, 2.0, 5.0]), (
+            f"holds then adds, got {series}"
+        )
