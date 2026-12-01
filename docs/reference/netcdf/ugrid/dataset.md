@@ -10,7 +10,7 @@ sibling modules of the subpackage (spatial ops, interpolation, I/O, plotting):
 ```mermaid
 flowchart LR
     U["MeshDataset"]
-    U -->|"clip · subset_by_bounds"| SP["spatial.clip_mesh<br/>spatial.subset_by_bounds"]
+    U -->|"crop"| SP["spatial.clip_mesh<br/>spatial.subset_by_bounds"]
     U -->|"to_dataset"| IN["interpolation.mesh_to_grid"]
     U -->|"read_file · to_file"| IO["io.parse_ugrid_topology<br/>io.write_ugrid_topology"]
     U -->|"plot · plot_outline"| PL["plot.plot_mesh_data<br/>plot.plot_mesh_outline"]

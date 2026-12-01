@@ -1140,14 +1140,18 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
 
     def clip(self, mask: Any, touch: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshAnalysis.clip`."""
+        """Facade -- deprecated alias of :meth:`_MeshSpatial.crop`.
+
+        Points straight at ``mesh.spatial.crop`` (not the also-deprecated
+        ``mesh.analysis.clip``) so only one DeprecationWarning fires per call (#1688).
+        """
         warnings.warn(
             "`mesh.clip` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.clip`.",
+            "`mesh.spatial.crop(mask)`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.analysis.clip(mask, touch=touch)
+        return self.spatial.crop(mask, touch=touch)
 
     def subset_by_bounds(
         self,
@@ -1156,14 +1160,18 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         xmax: float,
         ymax: float,
     ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSpatial.subset_by_bounds`."""
+        """Facade -- deprecated alias of :meth:`_MeshSpatial.crop`.
+
+        Points straight at ``mesh.spatial.crop`` (not the also-deprecated
+        ``mesh.spatial.subset_by_bounds``) so only one DeprecationWarning fires per call (#1688).
+        """
         warnings.warn(
             "`mesh.subset_by_bounds` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.spatial.subset_by_bounds`.",
+            "`mesh.spatial.crop(bbox=(xmin, ymin, xmax, ymax))`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.spatial.subset_by_bounds(xmin, ymin, xmax, ymax)
+        return self.spatial.crop(bbox=(xmin, ymin, xmax, ymax))
 
     def to_crs(self, to_epsg: int | str | Any) -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSpatial.to_crs`."""

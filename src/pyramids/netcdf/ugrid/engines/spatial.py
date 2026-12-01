@@ -11,6 +11,7 @@ the import graph stays acyclic.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -30,7 +31,7 @@ from pyramids.base.crs import (
 from pyramids.netcdf.ugrid import regrid as _regrid
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 from pyramids.netcdf.ugrid.mesh import Mesh2d
-from pyramids.netcdf.ugrid.spatial import resolve_crs, subset_by_bounds
+from pyramids.netcdf.ugrid.spatial import clip_mesh, resolve_crs, subset_by_bounds
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -82,8 +83,10 @@ class _MeshSpatial(_MeshEngine):
         The mesh equivalent of :meth:`pyramids.dataset.Dataset.crop` / :meth:`NetCDF.crop`. Rather
         than warping a raster, it selects the **faces** that fall inside the region (renumbering the
         node connectivity for the resulting sub-mesh) and keeps the data on the surviving elements.
-        Delegates to :meth:`clip` for a polygon and :meth:`subset_by_bounds` for a bbox; this method
-        exists so the spatial-subset call is named ``crop`` across the raster and mesh classes alike.
+        This is THE mesh spatial-subset method, named ``crop`` to match the raster
+        ``Dataset.crop`` / ``NetCDF.crop``. It selects faces through the shared ``clip_mesh``
+        (polygon) and ``subset_by_bounds`` (bbox) helpers directly; :meth:`clip` (on the
+        analysis engine) and :meth:`subset_by_bounds` are deprecated aliases of it (#1688).
 
         Args:
             mask (Any):
@@ -130,9 +133,8 @@ class _MeshSpatial(_MeshEngine):
                 ```
 
         See Also:
-            clip: Polygon-mask subsetting that ``crop`` delegates to when ``mask`` is given.
-            subset_by_bounds: Bounding-box subsetting that ``crop`` delegates to when ``bbox`` is
-                given.
+            clip: Deprecated polygon-mask alias of ``crop(mask)`` on the analysis engine.
+            subset_by_bounds: Deprecated bbox alias of ``crop(bbox=...)``.
             pyramids.dataset.Dataset.crop: The raster equivalent on a gridded dataset.
         """
         # Geometric subsetting of a 1D mesh (selecting nodes/edges inside a region) is a planned
@@ -163,13 +165,15 @@ class _MeshSpatial(_MeshEngine):
                     .to_crs(self._ds.epsg)
                     .total_bounds
                 )
-            # Call the engine sibling, not the deprecated flat facade, so a bbox crop does
-            # not emit the `subset_by_bounds` deprecation warning from inside `crop`.
-            result = self.subset_by_bounds(west, south, east, north)
+            # Call the private subsetter directly, not the now-deprecated `subset_by_bounds`
+            # alias, so a bbox crop does not emit a deprecation warning from inside `crop`.
+            mesh, data_variables = subset_by_bounds(self._ds, west, south, east, north)
+            result = self._ds._wrap_subset(mesh, data_variables)
         elif mask is not None:
-            # Call the engine sibling, not the deprecated flat facade, so a mask crop does
-            # not emit the `clip` deprecation warning from inside `crop`.
-            result = self._ds.analysis.clip(mask, touch=touch)
+            # Call the private clipper directly, not the now-deprecated `analysis.clip`
+            # alias, so a mask crop does not emit a deprecation warning from inside `crop`.
+            mesh, data_variables = clip_mesh(self._ds, mask, touch=touch)
+            result = self._ds._wrap_subset(mesh, data_variables)
         else:
             raise TypeError(
                 "crop requires a `mask` (polygon) or a `bbox` (west, south, east, north) tuple"
@@ -193,7 +197,17 @@ class _MeshSpatial(_MeshEngine):
 
         Returns:
             New MeshDataset with subset mesh and data.
+
+        .. deprecated::
+            Use :meth:`crop` with ``bbox=(xmin, ymin, xmax, ymax)`` instead; removed at
+            0.90.0 with the flat facades (#1688).
         """
+        warnings.warn(
+            "`mesh.spatial.subset_by_bounds(xmin, ymin, xmax, ymax)` is deprecated and will "
+            "be removed in 0.90.0; use `mesh.spatial.crop(bbox=(xmin, ymin, xmax, ymax))`.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         # Deferred for 1D meshes alongside `crop` (#1652); the subsetter is face-based.
         self._ds._require_mesh2d("subsetting by a bounding box (subset_by_bounds)")
         mesh, data_variables = subset_by_bounds(self._ds, xmin, ymin, xmax, ymax)

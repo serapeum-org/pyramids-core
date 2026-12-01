@@ -294,7 +294,7 @@ def clip_mesh(
 
     Returns:
         tuple: ``(mesh, data_variables)`` for the clipped faces — wrap with
-        :meth:`MeshDataset.clip`, which is the public entry point.
+        ``mesh.spatial.crop(mask)``, the public entry point (``clip`` is a deprecated alias).
     """
     mesh = dataset.mesh
 
@@ -341,7 +341,8 @@ def subset_by_bounds(
 
     Returns:
         tuple: ``(mesh, data_variables)`` for the faces whose centroids fall in the box —
-        wrap with :meth:`MeshDataset.subset_by_bounds`, the public entry point.
+        wrap with ``mesh.spatial.crop(bbox=...)``, the public entry point
+        (``subset_by_bounds`` is a deprecated alias).
     """
     mesh = dataset.mesh
     cx, cy = mesh.face_centroids
@@ -382,7 +383,7 @@ def _subset_mesh_by_face_indices(
     slicing. Shared by :func:`clip_mesh` and :func:`subset_by_bounds`. Returns the rebuilt
     ``(mesh, data_variables)`` rather than a ``MeshDataset`` so this module stays
     independent of ``ugrid.dataset`` (STR-3 — breaks the import cycle); the caller
-    (``MeshDataset.clip`` / ``.subset_by_bounds``) wraps the parts back into a dataset.
+    (``mesh.spatial.crop``) wraps the parts back into a dataset.
 
     Args:
         dataset: Source MeshDataset (read-only; its mesh / data variables are sliced).

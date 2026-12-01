@@ -110,7 +110,7 @@ graph LR
     subgraph MeshDataset
         UG_props["<b>Properties</b><br/>mesh · epsg · n_face<br/>variable_names"]
         UG_create["<b>Create</b><br/>read_file<br/>from_arrays"]
-        UG_spatial["<b>Spatial</b><br/>subset_by_bounds<br/>clip"]
+        UG_spatial["<b>Spatial</b><br/>crop<br/>to_crs"]
         UG_convert["<b>Convert</b><br/>to_dataset<br/>to_geodataframe"]
         UG_io["<b>I/O</b><br/>plot · plot_outline<br/>sel_time"]
     end

@@ -123,7 +123,8 @@ def test_accessor_form_does_not_warn():
         warnings.simplefilter("error", DeprecationWarning)
         _mesh().spatial.set_crs(epsg=4326)
         _crs_mesh().spatial.to_crs(3857)
-        _mesh().spatial.subset_by_bounds(-0.5, -0.5, 1.5, 1.5)
+        # `spatial.subset_by_bounds` is now a deprecating alias of `crop` (#1688), so it is
+        # intentionally excluded here; its warning is asserted in test_spatial_crop_aliases.py.
         _mesh().spatial.crop(bbox=(-0.5, -0.5, 1.5, 1.5))
         _dated_mesh().spatial.resample("1MS")
 
