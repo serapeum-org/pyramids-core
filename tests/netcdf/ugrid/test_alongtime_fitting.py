@@ -6,6 +6,7 @@ called. That is what makes these tests able to catch a plausible-looking wrong a
 """
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from pyramids.netcdf.ugrid import MeshDataset
@@ -995,3 +996,64 @@ class TestStaticMaskSurvivesInterpolation:
             [[True, True], [False, False], [True, True]], dtype=bool
         )
         assert ds.selection.interp_like(ds)["d"].active is None
+
+
+# A strictly increasing 5-step ramp per face: 2*t on face 0, 3*t on face 1. Five steps so the
+# Mann-Kendall test has enough points to reach significance (the kernel NaNs a <4-step series).
+_RAMP5 = np.array([[0.0, 0.0], [2.0, 3.0], [4.0, 6.0], [6.0, 9.0], [8.0, 12.0]])
+
+
+class TestMannKendall:
+    """Per-face Mann-Kendall trend test with Sen's slope (#1712)."""
+
+    def test_increasing_face_is_a_significant_up_trend(self):
+        """A strictly increasing face has tau 1, direction +1 and a positive Sen slope.
+
+        Test scenario:
+            Face 0 rises 0,2,4,6,8 over five steps; the `statistic` axis is
+            [tau, p_value, direction, sens_slope].
+        """
+        mk = _temporal(_RAMP5, time_values=[0.0, 1.0, 2.0, 3.0, 4.0]).selection
+        fitted = mk.mann_kendall()["v"]
+        assert "statistic" in fitted.dimensions, fitted.dimensions
+        assert fitted.data.shape == (4, 2), "4 statistics, 2 faces"
+        assert not fitted.has_time, "a trend test is no longer a time series"
+        tau, _p, direction, sens = fitted.data[:, 0]
+        assert tau == pytest.approx(1.0), f"tau 1, got {tau}"
+        assert direction == 1.0, f"direction +1, got {direction}"
+        assert sens == pytest.approx(2.0), f"Sen slope 2/step, got {sens}"
+
+
+class TestHarmonic:
+    """Per-face harmonic decomposition (#1712)."""
+
+    def test_recovers_unit_amplitude(self):
+        """A pure cosine of period 12 recovers amplitude 1 on its first harmonic."""
+        wave = np.cos(2 * np.pi * np.arange(12) / 12.0)
+        values = np.stack([wave, wave], axis=1)  # (12, 2)
+        fitted = _temporal(values).selection.harmonic(n_harmonics=1, period=12.0)["v"]
+        assert "harmonic" in fitted.dimensions, fitted.dimensions
+        assert fitted.data.shape == (3, 2), "2K+1 == 3 bands, 2 faces"
+        assert fitted.data[0, 0] == pytest.approx(1.0), "amp_1 == 1"
+
+
+class TestAnomaly:
+    """Per-face climatology departure, keeping the time axis (#1712)."""
+
+    def test_two_identical_years_give_zero_anomaly(self):
+        """Each month equals its own climatology, so every anomaly is 0 and length is kept.
+
+        Test scenario:
+            24 monthly steps whose value is the calendar month, identical across the two years.
+        """
+        months = np.array([float(i % 12) for i in range(24)])
+        values = np.stack([months, months], axis=1)  # (24, 2)
+        stamps = list(pd.date_range("2000-01-01", periods=24, freq="MS"))
+        out = _temporal(values, time_values=stamps).selection.anomaly(
+            climatology="month", z=False
+        )["v"]
+        assert out.data.shape == (24, 2), "time axis kept"
+        assert out.has_time, "an anomaly stays a time series"
+        assert np.allclose(out.data, 0.0), (
+            f"identical years -> zero, got {out.data[:, 0]}"
+        )

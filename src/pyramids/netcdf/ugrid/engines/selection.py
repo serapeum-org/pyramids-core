@@ -1053,6 +1053,140 @@ class _MeshSelection(_MeshEngine):
             ),
         )
 
+    def mann_kendall(
+        self, variable_name: str | None = None, *, alpha: float = 0.05
+    ) -> MeshDataset:
+        """Mann-Kendall trend test with Sen's slope per element along time (#1712).
+
+        The mesh counterpart of :meth:`NetCDF.mann_kendall <pyramids.netcdf.NetCDF.mann_kendall>`
+        and :meth:`DatasetCollection.mann_kendall
+        <pyramids.dataset.DatasetCollection.mann_kendall>`, over the same ``base/_timeseries``
+        kernels. The time axis is replaced by a ``statistic`` axis of length 4, in the order
+        ``tau, p_value, direction, sens_slope`` — the same band order the raster and collection
+        results use — so the result is static and the time coordinate is dropped with it.
+
+        Gaps (the declared sentinel and ``NaN``) are excluded per element; an element with fewer
+        than four valid steps is all-``NaN``.
+
+        Args:
+            variable_name: Variable to test (default: every temporal variable).
+            alpha: Two-sided significance level deciding the ``direction`` band (-1 / 0 / +1).
+
+        Returns:
+            MeshDataset: A new dataset whose variables carry the four statistics along a
+            ``statistic`` axis.
+
+        Raises:
+            ValueError: No variable has a time dimension.
+
+        See Also:
+            polyfit: A least-squares trend rather than the non-parametric test.
+        """
+        self._ds._require_variable_name("mann_kendall", variable_name)
+        self._ds._alongtime_coord("mann_kendall")
+
+        def _kernel(values: Any, axis: int, nodata: Any, coord: Any) -> Any:
+            tau, p_value, _s, direction = _timeseries.mann_kendall_axis(
+                values, axis=axis, nodata=nodata, alpha=alpha
+            )
+            sens = _timeseries.theil_sen_axis(values, coord, axis=axis, nodata=nodata)
+            return np.stack([tau, p_value, direction, sens], axis=axis)
+
+        return self._ds._fit_alongtime(variable_name, _kernel, "statistic")
+
+    def harmonic(
+        self,
+        variable_name: str | None = None,
+        *,
+        n_harmonics: int = 2,
+        period: float = 365.25,
+    ) -> MeshDataset:
+        """Harmonic (seasonal) decomposition per element along time (#1712).
+
+        The mesh counterpart of :meth:`NetCDF.harmonic <pyramids.netcdf.NetCDF.harmonic>` and
+        :meth:`DatasetCollection.harmonic <pyramids.dataset.DatasetCollection.harmonic>`, over
+        the same kernel. The time axis is replaced by a ``harmonic`` axis of length
+        ``2 * n_harmonics + 1``, in the order ``amp_1, phase_1, …, amp_K, phase_K,
+        resid_sigma``, so the result is static.
+
+        ``period`` is read in the time coordinate's own numeric units — seconds elapsed from the
+        first stamp when the axis carries datetimes (as :func:`numeric_coordinate` measures a
+        decoded axis), so pass the cycle length in those units.
+
+        Args:
+            variable_name: Variable to decompose (default: every temporal variable).
+            n_harmonics: Number of harmonics K (>= 1).
+            period: The fundamental period in the time coordinate's numeric units.
+
+        Returns:
+            MeshDataset: A new dataset whose variables carry the ``2 * n_harmonics + 1`` bands
+            along a ``harmonic`` axis.
+
+        Raises:
+            ValueError: No variable has a time dimension.
+        """
+        self._ds._require_variable_name("harmonic", variable_name)
+        self._ds._alongtime_coord("harmonic")
+        return self._ds._fit_alongtime(
+            variable_name,
+            lambda values, axis, nodata, coord: _timeseries.harmonic_axis(
+                values,
+                coord,
+                axis=axis,
+                n_harmonics=n_harmonics,
+                period=period,
+                nodata=nodata,
+            ),
+            "harmonic",
+        )
+
+    def anomaly(
+        self,
+        variable_name: str | None = None,
+        *,
+        climatology: str = "month",
+        z: bool = True,
+    ) -> MeshDataset:
+        """Per-element departure from a per-calendar-group climatology (#1712).
+
+        The mesh counterpart of :meth:`NetCDF.anomaly <pyramids.netcdf.NetCDF.anomaly>` and
+        :meth:`DatasetCollection.anomaly <pyramids.dataset.DatasetCollection.anomaly>`, over the
+        same kernel. Keeps the time axis: each step becomes its anomaly (or z-score) against the
+        normal for its calendar group. The grouping reads each variable's decoded time stamps,
+        so a model calendar groups day-of-year correctly.
+
+        Gaps stay gaps; under ``z=True`` a calendar group with fewer than two valid samples, or
+        zero spread, yields ``NaN`` for its steps.
+
+        Args:
+            variable_name: Variable to de-seasonalise (default: every temporal variable).
+            climatology: ``"month"`` (group by calendar month) or ``"doy"`` (day-of-year).
+            z: Standardise by each group's standard deviation (a z-score) when ``True``;
+                otherwise the plain anomaly ``x - mu``.
+
+        Returns:
+            MeshDataset: A new dataset of the same shape, each step the anomaly of the input
+            step.
+
+        Raises:
+            ValueError: No variable has a time dimension, or ``climatology`` is neither
+                ``"month"`` nor ``"doy"``.
+        """
+        self._ds._require_variable_name("anomaly", variable_name)
+        self._ds._alongtime_coord("anomaly")
+        return self._ds._map_alongtime(
+            "anomaly",
+            variable_name,
+            lambda values, axis, nodata, coord: _timeseries.anomaly_axis(
+                values,
+                coord,
+                axis=axis,
+                climatology=climatology,
+                z=z,
+                nodata=nodata,
+            ),
+        )
+
     def convert_calendar(self, calendar: str, *, align_on: str = "date") -> MeshDataset:
         """Restamp the time axis onto another CF calendar (issue #1381).
 
