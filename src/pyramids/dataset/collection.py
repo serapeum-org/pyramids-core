@@ -2417,8 +2417,10 @@ class DatasetCollection:
         Puts each pixel's series onto new timestamps through
         :func:`~pyramids.base._timeseries.interp_axis` — the collection sibling of
         :meth:`NetCDF.interp <pyramids.netcdf.NetCDF.interp>`. **Linear and non-extrapolating**: a
-        target outside the span of ``times`` comes back ``NaN``. The result is a new
-        :class:`DatasetCollection` of ``len(new_times)`` steps labelled with ``new_times``.
+        target outside the span of ``times`` comes back ``NaN``. Gaps (``NaN`` and the declared
+        sentinel) are masked first, so a target next to a gap is ``NaN`` too rather than blended
+        with the gap. The result is a new :class:`DatasetCollection` of ``len(new_times)`` steps
+        labelled with ``new_times``.
 
         The whole stack is read into memory and interpolated with numpy / scipy — no ``[lazy]``
         extra is needed.
@@ -2433,8 +2435,9 @@ class DatasetCollection:
             base geotransform / CRS, a ``NaN`` no-data value, and ``new_times`` as its time axis.
 
         Raises:
-            ValueError: ``len(times)`` does not match :attr:`time_length`, or the stack has fewer
-                than two steps to interpolate between.
+            ValueError: ``len(times)`` does not match :attr:`time_length`, ``times`` has an
+                unparseable / ``NaT`` entry, or the stack has fewer than two steps to interpolate
+                between.
 
         Examples:
             - Resample a monthly stack onto a regular 10-day cadence:
@@ -2442,10 +2445,16 @@ class DatasetCollection:
                 >>> coll.interp(times, new_times)  # doctest: +SKIP
                 ```
         """
-        self._check_times_length(times)
-        resampled = interp_axis(
-            self._stacked_cube(), list(times), list(new_times), axis=0
-        )
+        time_list = self._check_times_length(times)
+        index = _coerce_time_index(time_list)
+        if index.isna().any():
+            raise ValueError(_UNPARSEABLE_TIMES_MSG)
+        # Mask the declared sentinel to NaN first, as every peer method does (and the NetCDF
+        # `interp` sibling): otherwise `interp_axis` blends a `-9999` into the output as if it
+        # were a measurement. A masked step is a gap, so `interp_axis` propagates NaN around it
+        # rather than interpolating across it.
+        data = gaps_as_nan(self._stacked_cube(), self._cube_nodata())
+        resampled = interp_axis(data, time_list, list(new_times), axis=0)
         return self._wrap_series(resampled, time=list(new_times))
 
     def interp_like(

@@ -836,3 +836,34 @@ class TestRollingExp:
         coll = _collection({(0, 0): [1.0, 2.0, 3.0]})
         with pytest.raises(ValueError, match="alpha must be in"):
             coll.rolling_exp(1.5)
+
+
+class TestInterpSentinel:
+    """`interp` must mask the numeric no-data sentinel, not blend it (review R1 H1)."""
+
+    def test_sentinel_is_masked_not_blended(self):
+        """A -9999 sentinel is a gap: interp returns NaN near it, not a value blended with it.
+
+        Test scenario:
+            Pixel (0,0) is 0, -9999(sentinel), 2, 4 on days 0..3. Interpolating onto 0.5 (next
+            to the gap) must be NaN — not -4999.5, which blending the sentinel as data would give
+            — while 2.5 (in the gap-free tail, between 2 and 4) still interpolates to 3.0.
+        """
+        frames = [np.full((1, 1), v, dtype="float64") for v in (0.0, -9999.0, 2.0, 4.0)]
+        scenes = [
+            Dataset.from_array(f, no_data_value=-9999.0, geo_ref=_GEO) for f in frames
+        ]
+        coll = DatasetCollection(scenes[0], 4, datasets=scenes)
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        new_times = pd.to_datetime(
+            ["2000-01-01 12:00", "2000-01-03 12:00"]
+        )  # days 0.5, 2.5
+        series = [
+            ds.io.read_array()[0, 0] for ds in coll.interp(times, new_times).datasets
+        ]
+        assert np.isnan(series[0]), (
+            f"gap next to the sentinel is NaN, not blended, got {series[0]}"
+        )
+        assert series[1] == pytest.approx(3.0), (
+            f"gap-free tail still interpolates, got {series[1]}"
+        )
