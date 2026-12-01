@@ -5593,7 +5593,7 @@ class DatasetCollection:
         .. deprecated::
             Superseded by :meth:`Dataset.zonal_stats`, which accepts a categorical raster as its zones. Call
             ``ds.zonal_stats(classes_map, raw_values=True)`` per dataset instead. This alias still returns the
-            merged ``dict[class, list]`` and will be removed in a future release.
+            merged ``dict[class, list]`` and will be removed in 0.90.0.
 
         Args:
             classes_map (Dataset):
@@ -5606,7 +5606,7 @@ class DatasetCollection:
                 Each class value mapped to the list of values across the collection that fall inside it.
         """
         warnings.warn(
-            "`overlay` is deprecated and will be removed in a future release; use "
+            "`overlay` is deprecated and will be removed in 0.90.0; use "
             "`Dataset.zonal_stats(classes_map, raw_values=True)` per dataset.",
             DeprecationWarning,
             stacklevel=2,

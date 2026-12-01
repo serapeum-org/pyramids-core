@@ -1221,11 +1221,11 @@ class TestArrayToMapCoordinates:
         assert y == pytest.approx([-0.05, -0.15, -0.25]), f"square y changed: {y}"
 
 
-class TestOverlay:
-    """Tests for overlay method error path."""
+class TestZonalStatsErrorPath:
+    """Tests for the zonal_stats raster-zones error path."""
 
-    def test_overlay_unaligned_raises(self):
-        """overlay with unaligned dataset raises AlignmentError."""
+    def test_zonal_stats_unaligned_raises(self):
+        """zonal_stats with an unaligned class raster raises AlignmentError."""
         src = Dataset.from_array(
             np.ones((3, 3), dtype=np.float32),
             no_data_value=-9999.0,
@@ -1237,7 +1237,7 @@ class TestOverlay:
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),
         )
         with pytest.raises(AlignmentError):
-            src.overlay(classes)
+            src.analysis.zonal_stats(classes, stats=("count",), raw_values=True)
 
 
 class TestNormalizeRescale:

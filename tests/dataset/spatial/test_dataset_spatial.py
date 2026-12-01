@@ -1109,11 +1109,18 @@ class TestCluster2:
         assert all(gdf.geometry.geom_type == "Polygon")
 
 
-class TestOverlay:
+class TestZonalStatsClassDict:
     def test_single_band(self, rhine_raster: gdal.Dataset, germany_classes: Path):
         src_obj = Dataset(rhine_raster)
         classes_src = Dataset.read_file(germany_classes)
-        class_dict = src_obj.overlay(classes_src)
+        gdf = src_obj.analysis.zonal_stats(
+            classes_src, stats=("count",), raw_values=True
+        )
+        class_dict = {
+            key: list(vals)
+            for key, vals in zip(gdf.index, gdf["raw_values"])
+            if len(vals)
+        }
         arr = classes_src.io.read_array()
         class_values = np.unique(arr)
         assert len(class_dict.keys()) == len(class_values) - 1
@@ -1126,7 +1133,14 @@ class TestOverlay:
     ):
         dataset = Dataset(sentinel_raster)
         classes_src = Dataset(sentinel_classes)
-        class_dict = dataset.overlay(classes_src, band=1)
+        gdf = dataset.analysis.zonal_stats(
+            classes_src, stats=("count",), band=1, raw_values=True
+        )
+        class_dict = {
+            key: list(vals)
+            for key, vals in zip(gdf.index, gdf["raw_values"])
+            if len(vals)
+        }
         arr = classes_src.io.read_array()
         class_values = np.unique(arr)
         assert len(class_dict.keys()) == len(class_values)

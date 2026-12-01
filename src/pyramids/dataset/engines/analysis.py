@@ -5003,7 +5003,7 @@ class _Analysis(_Engine["Dataset"]):
             `overlay` is superseded by :meth:`zonal_stats`, which accepts a categorical raster as its zones and
             returns a :class:`geopandas.GeoDataFrame`. Use
             ``ds.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This
-            alias still returns the old ``dict[class, list]`` and will be removed in a future release.
+            alias still returns the old ``dict[class, list]`` and will be removed in 0.90.0.
 
         Args:
             classes_map (Dataset):
@@ -5021,7 +5021,7 @@ class _Analysis(_Engine["Dataset"]):
             AlignmentError: `classes_map` is not aligned with this dataset.
         """
         warnings.warn(
-            "`overlay` is deprecated and will be removed in a future release; use "
+            "`overlay` is deprecated and will be removed in 0.90.0; use "
             "`zonal_stats(classes_map, raw_values=True)` and read its `raw_values` column.",
             DeprecationWarning,
             stacklevel=2,

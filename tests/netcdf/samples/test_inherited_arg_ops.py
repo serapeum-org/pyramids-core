@@ -144,8 +144,11 @@ def _classes(v):
     )
 
 
-def test_overlay_with_classes(tos):
-    assert tos.overlay(_classes(tos)) is not None
+def test_zonal_stats_with_classes(tos):
+    assert (
+        tos.analysis.zonal_stats(_classes(tos), stats=("count",), raw_values=True)
+        is not None
+    )
 
 
 def test_read_tile(tos):

@@ -1731,10 +1731,10 @@ class Dataset(RasterBase):
 
         .. deprecated::
             Use ``ds.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column. This alias
-            still returns the old ``dict[class, list]`` and will be removed in a future release.
+            still returns the old ``dict[class, list]`` and will be removed in 0.90.0.
         """
         warnings.warn(
-            "`overlay` is deprecated and will be removed in a future release; use "
+            "`overlay` is deprecated and will be removed in 0.90.0; use "
             "`zonal_stats(classes_map, raw_values=True)` and read its `raw_values` column.",
             DeprecationWarning,
             stacklevel=2,
