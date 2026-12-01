@@ -51,6 +51,7 @@ from pyramids.base._timeseries import (
     differentiate_axis,
     harmonic_axis,
     integrate_axis,
+    interp_axis,
     mann_kendall_axis,
     polyfit_axis,
     rank_axis,
@@ -2404,6 +2405,76 @@ class DatasetCollection:
             self._stacked_cube(), offsets, func, p0, axis=0, nodata=self._cube_nodata()
         )
         return self._wrap_reduced(bands)
+
+    def interp(self, times: Sequence, new_times: Sequence) -> DatasetCollection:
+        """Resample the stack onto ``new_times`` by per-pixel linear interpolation.
+
+        Puts each pixel's series onto new timestamps through
+        :func:`~pyramids.base._timeseries.interp_axis` — the collection sibling of
+        :meth:`NetCDF.interp <pyramids.netcdf.NetCDF.interp>`. **Linear and non-extrapolating**: a
+        target outside the span of ``times`` comes back ``NaN``. The result is a new
+        :class:`DatasetCollection` of ``len(new_times)`` steps labelled with ``new_times``.
+
+        The whole stack is read into memory and interpolated with numpy / scipy — no ``[lazy]``
+        extra is needed.
+
+        Args:
+            times: The stack's current per-timestep timestamps, length :attr:`time_length`.
+            new_times: The timestamps to interpolate onto (any length). Put on the same numeric
+                scale as ``times``, so two datetime axes line up even when their units differ.
+
+        Returns:
+            DatasetCollection: A collection of ``len(new_times)`` resampled steps, carrying the
+            base geotransform / CRS, a ``NaN`` no-data value, and ``new_times`` as its time axis.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, or the stack has fewer
+                than two steps to interpolate between.
+
+        Examples:
+            - Resample a monthly stack onto a regular 10-day cadence:
+                ```python
+                >>> coll.interp(times, new_times)  # doctest: +SKIP
+                ```
+        """
+        self._check_times_length(times)
+        resampled = interp_axis(
+            self._stacked_cube(), list(times), list(new_times), axis=0
+        )
+        return self._wrap_series(resampled, time=list(new_times))
+
+    def interp_like(
+        self, times: Sequence, other: DatasetCollection
+    ) -> DatasetCollection:
+        """Resample the stack onto another collection's time axis (linear).
+
+        :meth:`interp` with ``new_times`` taken from ``other``'s :attr:`time` — the collection
+        sibling of :meth:`NetCDF.interp_like <pyramids.netcdf.NetCDF.interp_like>`. Useful to put
+        two collections on a common time axis before combining them.
+
+        Args:
+            times: The stack's current per-timestep timestamps, length :attr:`time_length`.
+            other: The collection whose :attr:`time` axis to interpolate onto; it must carry one.
+
+        Returns:
+            DatasetCollection: A collection on ``other``'s time axis (see :meth:`interp`).
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, the stack has fewer
+                than two steps, or ``other`` carries no :attr:`time` axis.
+
+        Examples:
+            - Align this collection's cadence to another's:
+                ```python
+                >>> coll.interp_like(times, other)  # doctest: +SKIP
+                ```
+        """
+        if other.time is None:
+            raise ValueError(
+                "interp_like: `other` carries no time axis to interpolate onto; set its "
+                "`time` or use interp(times, new_times) with explicit timestamps."
+            )
+        return self.interp(times, other.time)
 
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.

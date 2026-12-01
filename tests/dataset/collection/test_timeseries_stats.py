@@ -656,3 +656,39 @@ class TestCurvefit:
         assert arr.shape[0] == 2, f"two param bands, got {arr.shape}"
         assert arr[0][0, 0] == pytest.approx(2.0), f"a == 2, got {arr[0][0, 0]}"
         assert arr[1][0, 0] == pytest.approx(1.0), f"b == 1, got {arr[1][0, 0]}"
+
+
+class TestInterp:
+    """`DatasetCollection.interp` / `interp_like` — resample the stack onto new times."""
+
+    def test_interp_onto_half_steps(self):
+        """Linear interpolation onto mid-points of a ramp.
+
+        Test scenario:
+            Pixel (0,0) is 0,2,4,6 on days 0..3; interpolating onto the half-days 0.5,1.5,2.5
+            gives 1,3,5. Returns a 3-step collection labelled with the new times.
+        """
+        coll = _collection({(0, 0): [0.0, 2.0, 4.0, 6.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        new_times = pd.to_datetime(
+            ["2000-01-01 12:00", "2000-01-02 12:00", "2000-01-03 12:00"]
+        )
+        out = coll.interp(times, new_times)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert len(out.datasets) == 3, f"3 new steps, got {len(out.datasets)}"
+        assert series == pytest.approx([1.0, 3.0, 5.0]), f"linear interp, got {series}"
+        assert list(out.time) == list(new_times), "labelled with the new times"
+
+    def test_interp_like_uses_other_time(self):
+        """`interp_like` interpolates onto another collection's time axis."""
+        coll = _collection({(0, 0): [0.0, 2.0, 4.0, 6.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        target_times = pd.to_datetime(["2000-01-01 12:00", "2000-01-02 12:00"])
+        other = _collection({(0, 0): [0.0, 0.0]})
+        other.time = list(target_times)
+        series = [
+            ds.io.read_array()[0, 0] for ds in coll.interp_like(times, other).datasets
+        ]
+        assert series == pytest.approx([1.0, 3.0]), (
+            f"interp onto other's time, got {series}"
+        )
