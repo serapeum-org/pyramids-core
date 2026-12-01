@@ -63,9 +63,13 @@ from pyramids.base._reductions import (
     window_members as _window_members,
 )
 from pyramids.base._timeseries import (
+    anomaly_axis,
     cumulative_integrate_axis,
     differentiate_axis,
+    harmonic_axis,
     integrate_axis,
+    mann_kendall_axis,
+    theil_sen_axis,
 )
 from pyramids.base.crs import crs_spec
 from pyramids.dataset.transform import GeoTransform
@@ -1714,6 +1718,165 @@ class _CurveFit(_AlongDim):
         # ascending.
         kept[self.coord_name] = ([-1] if self.full else []) + list(range(count))
         return _Applied(np.asarray(values), names, kept, np.nan)
+
+
+@dataclass
+class _MannKendall(_AlongDim):
+    """`mann_kendall`: the non-parametric trend test per cell, with Sen's slope.
+
+    The fitted dimension is **replaced** by a `statistic` dimension of length 4, stamped
+    positionally `0, 1, 2, 3` for `tau`, `p_value`, `direction` and `sens_slope` — integer
+    stamps, not a text axis, for the same reason `polyfit`/`curvefit` stamp integers: a text
+    axis is inert to `differentiate`/`integrate`/`interp`, which refuse a non-numeric band
+    dimension. The band order matches `DatasetCollection.mann_kendall`, so a result compares
+    cell-for-cell between the two.
+
+    Attributes:
+        alpha: Two-sided significance level deciding the `direction` band (-1 / 0 / +1).
+        coord_name: The dimension the four statistics land on.
+    """
+
+    alpha: float = 0.05
+    coord_name: str = "statistic"
+    caller: str = "mann_kendall"
+    verb: ClassVar[str] = "trend-test"
+    keeps_length: ClassVar[bool] = False
+
+    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+        """Trend-test one variable along `dim`.
+
+        Args:
+            nc: The object `mann_kendall` was called on.
+            var: The variable.
+            dim: The dimension to test along.
+
+        Returns:
+            _Applied: The four statistics, `dim` replaced by `statistic` of length 4. Float64
+            declaring NaN — a cell with fewer than four valid steps is all-NaN.
+        """
+        arr, band_names, values_map, ndv = _materialize_inputs(nc, var)
+        axis = band_names.index(dim)
+        positions = _required_axis_positions(values_map, dim, self.caller)
+        # Materialised like `_PolyFit`: the per-cell pairwise sums have no dask form, so a lazy
+        # array would only compute eagerly a slice at a time.
+        data = np.asarray(_gaps_as_nan(arr, ndv))
+        # `mann_kendall_axis` returns one array with the length-4 stat axis AT `axis` (bands
+        # tau, p, S, direction), not a 4-tuple — so take the three bands wanted along `axis`
+        # rather than iterating the leading axis, which would only be the stat axis when
+        # `axis == 0`. `np.take` drops `axis`, and `np.stack(..., axis=axis)` puts the rebuilt
+        # length-4 axis back where `dim` was. S (band 2) is replaced by the Theil-Sen slope.
+        mk = mann_kendall_axis(data, axis=axis, nodata=None, alpha=self.alpha)
+        tau = np.take(mk, 0, axis=axis)
+        p_value = np.take(mk, 1, axis=axis)
+        direction = np.take(mk, 3, axis=axis)
+        sens = theil_sen_axis(data, positions, axis=axis, nodata=None)
+        values = np.stack([tau, p_value, direction, sens], axis=axis)
+        names = list(band_names)
+        names[axis] = self.coord_name
+        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept[self.coord_name] = list(range(4))
+        return _Applied(np.asarray(values), names, kept, np.nan)
+
+
+@dataclass
+class _Harmonic(_AlongDim):
+    """`harmonic`: the harmonic (seasonal) decomposition per cell.
+
+    Fits `mean + linear trend + K` harmonics and keeps their amplitude/phase plus the residual
+    spread. The fitted dimension is **replaced** by a `harmonic` dimension of length
+    `2 * n_harmonics + 1`, stamped positionally `0 .. 2K` for
+    `amp_1, phase_1, …, amp_K, phase_K, resid_sigma` — integer stamps, as `polyfit`/`curvefit`
+    use, so the axis stays numeric. The band order matches `DatasetCollection.harmonic`.
+
+    Attributes:
+        n_harmonics: Number of harmonics K (>= 1).
+        period: The fundamental period, in the dimension's own coordinate units.
+        coord_name: The dimension the amplitude/phase/residual bands land on.
+    """
+
+    n_harmonics: int = 2
+    period: float = 365.25
+    coord_name: str = "harmonic"
+    caller: str = "harmonic"
+    verb: ClassVar[str] = "decompose"
+    keeps_length: ClassVar[bool] = False
+
+    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+        """Decompose one variable along `dim`.
+
+        Args:
+            nc: The object `harmonic` was called on.
+            var: The variable.
+            dim: The dimension to decompose along.
+
+        Returns:
+            _Applied: The `2 * n_harmonics + 1` bands, `dim` replaced by `harmonic`. Float64
+            declaring NaN — a cell with too few valid steps is all-NaN.
+        """
+        arr, band_names, values_map, ndv = _materialize_inputs(nc, var)
+        axis = band_names.index(dim)
+        positions = _required_axis_positions(values_map, dim, self.caller)
+        data = np.asarray(_gaps_as_nan(arr, ndv))
+        bands = harmonic_axis(
+            data,
+            positions,
+            axis=axis,
+            n_harmonics=self.n_harmonics,
+            period=self.period,
+            nodata=None,
+        )
+        names = list(band_names)
+        names[axis] = self.coord_name
+        kept = {name: values_map[name] for name in band_names if name != dim}
+        kept[self.coord_name] = list(range(2 * self.n_harmonics + 1))
+        return _Applied(np.asarray(bands), names, kept, np.nan)
+
+
+@dataclass
+class _Anomaly(_AlongDim):
+    """`anomaly`: the per-cell departure from a per-calendar-group climatology.
+
+    Keeps the dimension and its stamps: each step becomes its anomaly (or z-score) against the
+    normal for its calendar group. The grouping reads decoded `cftime` instants passed in by the
+    facade, so a model calendar (e.g. `360_day`) groups day-of-year correctly.
+
+    Attributes:
+        instants: The dimension's offsets decoded to calendar-aware `cftime` objects, one per
+            step (the facade decodes them once, via `_decoded_instants`).
+        climatology: `"month"` (group by calendar month) or `"doy"` (day-of-year).
+        z: Standardise by each group's standard deviation (a z-score) when True.
+    """
+
+    instants: Any = None
+    climatology: str = "month"
+    z: bool = True
+    caller: str = "anomaly"
+    verb: ClassVar[str] = "de-seasonalise"
+    keeps_length: ClassVar[bool] = True
+
+    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+        """De-seasonalise one variable along `dim`.
+
+        Args:
+            nc: The object `anomaly` was called on.
+            var: The variable.
+            dim: The dimension to de-seasonalise along.
+
+        Returns:
+            _Applied: The anomalies, the band layout unchanged. Float64 declaring NaN.
+        """
+        arr, band_names, values_map, ndv = _materialize_inputs(nc, var)
+        axis = band_names.index(dim)
+        data = np.asarray(_gaps_as_nan(arr, ndv))
+        values = anomaly_axis(
+            data,
+            self.instants,
+            axis=axis,
+            climatology=self.climatology,
+            z=self.z,
+            nodata=None,
+        )
+        return _Applied(np.asarray(values), band_names, values_map, np.nan)
 
 
 @dataclass

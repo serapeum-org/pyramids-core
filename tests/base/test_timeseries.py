@@ -964,3 +964,26 @@ class TestTheilSenAxis:
         assert slope == pytest.approx(2.0), (
             f"sentinel excluded → slope 2.0, got {slope}"
         )
+
+
+class TestNumericCoordinateUnit:
+    """`numeric_coordinate`'s `unit` argument (added for the days-scaled fitting kernels)."""
+
+    def test_rejects_an_unknown_unit(self):
+        """A unit other than seconds/days is refused rather than silently ignored."""
+        with pytest.raises(ValueError, match="unit must be 'seconds' or 'days'"):
+            numeric_coordinate([0.0, 1.0], unit="fortnights")
+
+    def test_days_is_seconds_over_86400_for_a_datetime_axis(self):
+        """A datetime axis in days is its seconds elapsed divided by 86400."""
+        import numpy as np
+
+        coord = np.array(
+            ["2000-01-01", "2000-01-02", "2000-01-03"], dtype="datetime64[D]"
+        )
+        assert numeric_coordinate(coord, unit="days").tolist() == pytest.approx(
+            [0.0, 1.0, 2.0]
+        )
+        assert numeric_coordinate(coord).tolist() == pytest.approx(
+            [0.0, 86400.0, 172800.0]
+        ), "default stays seconds"

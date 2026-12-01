@@ -1,6 +1,6 @@
 # `NetCDF` — public API
 
-A one-line map of every public member the `NetCDF` class itself defines — 142 in all: 102 methods, 31 properties,
+A one-line map of every public member the `NetCDF` class itself defines — 145 in all: 105 methods, 31 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (`__getitem__`, `__contains__`, `__iter__`,
 `__len__`). `concat` and `merge` are counted among the methods: each is callable on the class
 (`NetCDF.concat([a, b], dim)`) and on a cube (`a.concat([b], dim)`, which joins the
@@ -139,6 +139,9 @@ A variable with no raster plane is the exception — see each member's docstring
 | `cumulative_integrate()` | Running trapezoidal integral along `dim`.                                             |
 | `polyfit()`              | Per-cell least-squares coefficients along `dim`.                                      |
 | `curvefit()`             | Per-cell least-squares fit of an arbitrary model along `dim` — `p0`/`bounds`/`full`.  |
+| `mann_kendall()`         | Per-cell Mann-Kendall trend test with Sen's slope along `dim` — `alpha`.              |
+| `harmonic()`             | Per-cell harmonic (seasonal) decomposition along `dim` — `n_harmonics`, `period`.     |
+| `anomaly()`              | Per-cell departure from a per-calendar-group climatology along `dim` — `climatology`. |
 | `shift()`                | Moves the values along `dim`, filling the vacated steps — `periods`, `fill_value`.    |
 | `ffill()`                | Carries the last valid value along `dim` into the gaps after it — `limit`.            |
 | `bfill()`                | Carries the next valid value along `dim` back into the gaps before it — `limit`.      |

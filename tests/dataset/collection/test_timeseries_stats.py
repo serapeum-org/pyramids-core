@@ -297,3 +297,296 @@ class TestOutputNoData:
         assert np.isnan(ds.no_data_value[0]), (
             f"no-data should be NaN, got {ds.no_data_value}"
         )
+
+
+class TestPolyfit:
+    """`DatasetCollection.polyfit` — per-pixel least-squares fit, grid-attached."""
+
+    def test_linear_fit_recovers_slope_and_intercept(self):
+        """A straight line recovers its slope and intercept, highest power first.
+
+        Test scenario:
+            Pixel (0,0) holds ``1,3,5,7`` on day offsets ``0,1,2,3`` — a line of slope ``2``
+            and intercept ``1``. ``polyfit(times, 1)`` returns two bands, ``[slope, intercept]``.
+        """
+        coll = _collection({(0, 0): [1.0, 3.0, 5.0, 7.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        ds = coll.polyfit(times, 1)
+        arr = ds.io.read_array()
+        assert arr.shape[0] == 2, f"deg+1 == 2 bands expected, got {arr.shape}"
+        assert arr[0][0, 0] == pytest.approx(2.0), f"slope 2.0, got {arr[0][0, 0]}"
+        assert arr[1][0, 0] == pytest.approx(1.0), f"intercept 1.0, got {arr[1][0, 0]}"
+
+    def test_output_declares_nan_no_data(self):
+        """Coefficient bands are floats whose gaps are NaN, so no-data is NaN."""
+        coll = _collection({(0, 0): [1.0, 3.0, 5.0, 7.0]})
+        ds = coll.polyfit(pd.date_range("2000-01-01", periods=4, freq="D"), 1)
+        assert np.isnan(ds.no_data_value[0]), f"no-data NaN, got {ds.no_data_value}"
+
+
+class TestRank:
+    """`DatasetCollection.rank` — per-pixel rank over time, a same-length collection."""
+
+    def test_increasing_pixel_ranks_one_to_n(self):
+        """A strictly increasing pixel ranks ``1..n`` across the returned steps.
+
+        Test scenario:
+            Pixel (0,0) holds ``10,20,30,40``; its rank series is ``1,2,3,4``.
+        """
+        coll = _collection({(0, 0): [10.0, 20.0, 30.0, 40.0]})
+        ranked = coll.rank()
+        assert len(ranked.datasets) == 4, (
+            f"same length expected, got {len(ranked.datasets)}"
+        )
+        series = [ds.io.read_array()[0, 0] for ds in ranked.datasets]
+        assert series == pytest.approx([1.0, 2.0, 3.0, 4.0]), (
+            f"ranks 1..4, got {series}"
+        )
+
+    def test_pct_scales_ranks_into_zero_one(self):
+        """`pct=True` divides each rank by the count of valid steps."""
+        coll = _collection({(0, 0): [10.0, 20.0, 30.0, 40.0]})
+        ranked = coll.rank(pct=True)
+        series = [ds.io.read_array()[0, 0] for ds in ranked.datasets]
+        assert series == pytest.approx([0.25, 0.5, 0.75, 1.0]), (
+            f"pct ranks, got {series}"
+        )
+
+
+class TestDiff:
+    """`DatasetCollection.diff` — discrete difference along time, the stack shortens by n."""
+
+    def test_first_difference_shortens_and_labels_upper(self):
+        """``diff(1)`` of ``1,3,6,10`` is ``2,3,4`` over three steps labelled times[1:].
+
+        Test scenario:
+            Pixel (0,0) is 1,3,6,10; the first difference is 2,3,4 and the result carries the
+            later timestamp of each pair.
+        """
+        coll = _collection({(0, 0): [1.0, 3.0, 6.0, 10.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        out = coll.diff(1, times=times)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert series == pytest.approx([2.0, 3.0, 4.0]), (
+            f"first difference, got {series}"
+        )
+        assert list(out.time) == list(times[1:]), (
+            f"labelled upper, got {list(out.time)}"
+        )
+
+    def test_gap_touching_difference_is_nan(self):
+        """A difference built across a gap is NaN."""
+        coll = _collection({(0, 0): [1.0, np.nan, 6.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.diff(1).datasets]
+        assert np.isnan(series[0]), f"gap-touching NaN at step 0, got {series}"
+        assert np.isnan(series[1]), f"gap-touching NaN at step 1, got {series}"
+
+
+class TestCumsum:
+    """`DatasetCollection.cumsum` — running total along time, a same-length collection."""
+
+    def test_running_total(self):
+        """``cumsum`` of ``1,2,3,4`` is ``1,3,6,10`` over the same four steps."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.cumsum().datasets]
+        assert series == pytest.approx([1.0, 3.0, 6.0, 10.0]), (
+            f"running total, got {series}"
+        )
+
+    def test_skipna_holds_total_over_a_gap_and_nans_the_lead(self):
+        """A gap adds nothing and holds the total; a leading gap stays NaN, not 0."""
+        coll = _collection({(0, 0): [np.nan, 2.0, np.nan, 3.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.cumsum().datasets]
+        assert np.isnan(series[0]), f"leading gap stays NaN, got {series[0]}"
+        assert series[1:] == pytest.approx([2.0, 2.0, 5.0]), (
+            f"holds then adds, got {series}"
+        )
+
+
+class TestGapFill:
+    """`DatasetCollection.ffill` / `bfill` / `interpolate_na` — gap filling along time."""
+
+    def test_ffill_carries_forward_and_leaves_leading_gap(self):
+        """``ffill`` carries the last valid value forward; a leading gap stays NaN.
+
+        Test scenario:
+            Pixel (0,0) is NaN,2,NaN,NaN -> NaN,2,2,2 (the leading gap has nothing to take).
+        """
+        coll = _collection({(0, 0): [np.nan, 2.0, np.nan, np.nan]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.ffill().datasets]
+        assert np.isnan(series[0]), f"leading gap stays NaN, got {series[0]}"
+        assert series[1:] == pytest.approx([2.0, 2.0, 2.0]), (
+            f"carried forward, got {series}"
+        )
+
+    def test_bfill_carries_backward_and_leaves_trailing_gap(self):
+        """``bfill`` carries the next valid value backward; a trailing gap stays NaN."""
+        coll = _collection({(0, 0): [np.nan, 2.0, np.nan, np.nan]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.bfill().datasets]
+        assert series[:2] == pytest.approx([2.0, 2.0]), (
+            f"carried backward, got {series}"
+        )
+        assert np.isnan(series[2]), f"trailing gap NaN at step 2, got {series}"
+        assert np.isnan(series[3]), f"trailing gap NaN at step 3, got {series}"
+
+    def test_interpolate_na_fills_interior_linearly(self):
+        """A single interior gap is filled by linear interpolation of its neighbours.
+
+        Test scenario:
+            Pixel (0,0) is 0,NaN,4,6 on day offsets 0,1,2,3 -> the gap at t=1 fills to 2.0.
+        """
+        coll = _collection({(0, 0): [0.0, np.nan, 4.0, 6.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        series = [
+            ds.io.read_array()[0, 0] for ds in coll.interpolate_na(times).datasets
+        ]
+        assert series == pytest.approx([0.0, 2.0, 4.0, 6.0]), (
+            f"interior filled, got {series}"
+        )
+
+
+class TestRolling:
+    """`DatasetCollection.rolling` — moving-window statistic along time, same length."""
+
+    def test_trailing_mean_window_three(self):
+        """A trailing 3-step mean: edges own fewer cells, so steps 0..1 are short.
+
+        Test scenario:
+            Pixel (0,0) is 1,2,3,4,5; trailing window=3 means -> [1, 1.5, 2, 3, 4] when a short
+            edge window still reports (min_periods defaults to the window, so edges are NaN).
+        """
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0, 5.0]})
+        out = coll.rolling(3)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert np.isnan(series[0]), f"short edge NaN at step 0, got {series}"
+        assert np.isnan(series[1]), f"short edge NaN at step 1, got {series}"
+        assert series[2:] == pytest.approx([2.0, 3.0, 4.0]), (
+            f"3-step means, got {series}"
+        )
+
+    def test_min_periods_one_reports_short_edges(self):
+        """With ``min_periods=1`` the short edge windows report their partial mean."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0, 5.0]})
+        out = coll.rolling(3, min_periods=1)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert series == pytest.approx([1.0, 1.5, 2.0, 3.0, 4.0]), (
+            f"edges report, got {series}"
+        )
+
+
+def _multiband_collection(series_by_band, shape=(1, 1)):
+    """A collection whose scenes are multi-band; band b, pixel (0,0) carries series_by_band[b]."""
+    length = len(next(iter(series_by_band.values())))
+    n_bands = len(series_by_band)
+    scenes = []
+    for t in range(length):
+        cube = np.zeros((n_bands, *shape), dtype="float64")
+        for b, series in series_by_band.items():
+            cube[b, 0, 0] = series[t]
+        scenes.append(Dataset.from_array(cube, no_data_value=np.nan, geo_ref=_GEO))
+    return DatasetCollection(scenes[0], length, datasets=scenes)
+
+
+class TestMultiBand:
+    """The band-major reshape in `_wrap_reduced` and the multi-band `_wrap_series` path."""
+
+    def test_polyfit_is_band_major(self):
+        """A 2-band stack yields all coefficients of band 0, then band 1.
+
+        Test scenario:
+            Band 0 is 1,3,5,7 (slope 2, intercept 1); band 1 is 0,10,20,30 (slope 10, intercept
+            0); on day offsets 0..3. polyfit(times,1) is band-major: [b0_slope, b0_int, b1_slope,
+            b1_int].
+        """
+        coll = _multiband_collection(
+            {0: [1.0, 3.0, 5.0, 7.0], 1: [0.0, 10.0, 20.0, 30.0]}
+        )
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        arr = coll.polyfit(times, 1).io.read_array()
+        assert arr.shape[0] == 4, f"2 bands * (deg+1) == 4, got {arr.shape}"
+        got = [arr[i][0, 0] for i in range(4)]
+        assert got == pytest.approx([2.0, 1.0, 10.0, 0.0]), (
+            f"band-major coeffs, got {got}"
+        )
+
+    def test_rank_preserves_bands_per_step(self):
+        """A multi-band same-length result keeps every band through `_wrap_series`."""
+        coll = _multiband_collection({0: [10.0, 20.0, 30.0], 1: [30.0, 20.0, 10.0]})
+        ranked = coll.rank()
+        assert len(ranked.datasets) == 3, "same length"
+        first = ranked.datasets[0].io.read_array()
+        assert first.shape[0] == 2, f"two bands kept, got {first.shape}"
+        assert first[0, 0, 0] == pytest.approx(1.0), "band 0 rises -> rank 1 at step 0"
+        assert first[1, 0, 0] == pytest.approx(3.0), "band 1 falls -> rank 3 at step 0"
+
+
+class TestDiffEdges:
+    """`diff` order validation and higher orders."""
+
+    def test_negative_order_raises(self):
+        """A negative order is refused by the kernel."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0]})
+        with pytest.raises(ValueError, match="non-negative"):
+            coll.diff(-1)
+
+    def test_order_at_or_above_length_raises(self):
+        """An order that would leave nothing of the axis is refused."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0]})
+        with pytest.raises(ValueError, match="leave nothing"):
+            coll.diff(3)
+
+    def test_second_difference(self):
+        """``diff(2)`` of 1,3,6,10 is the second difference 1,1 over two steps."""
+        coll = _collection({(0, 0): [1.0, 3.0, 6.0, 10.0]})
+        out = coll.diff(2)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert series == pytest.approx([1.0, 1.0]), f"second difference, got {series}"
+
+
+class TestKernelBranches:
+    """Branches of the new kernels reachable from the collection surface."""
+
+    def test_diff_zero_returns_the_stack_unchanged(self):
+        """`diff(0)` differences nothing, so the values come back as they are."""
+        coll = _collection({(0, 0): [1.0, 3.0, 6.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.diff(0).datasets]
+        assert series == pytest.approx([1.0, 3.0, 6.0]), f"n=0 is a no-op, got {series}"
+
+    def test_cumsum_without_skipna_adds_gaps_as_stored(self):
+        """`skipna=False` adds the stored values as numpy does, so a gap poisons the rest."""
+        coll = _collection({(0, 0): [1.0, np.nan, 3.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.cumsum(skipna=False).datasets]
+        assert series[0] == pytest.approx(1.0), f"first stays 1, got {series[0]}"
+        assert np.isnan(series[1]), f"NaN enters the total, got {series[1]}"
+        assert np.isnan(series[2]), f"and stays, got {series[2]}"
+
+    def test_rolling_centered_window(self):
+        """A centred window averages the step and its neighbours on both sides."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0, 5.0]})
+        series = [
+            ds.io.read_array()[0, 0]
+            for ds in coll.rolling(3, center=True, min_periods=1).datasets
+        ]
+        assert series == pytest.approx([1.5, 2.0, 3.0, 4.0, 4.5]), (
+            f"centred mean, got {series}"
+        )
+
+    def test_rolling_non_mean_statistic(self):
+        """A non-mean `how` reduces each window with that statistic."""
+        coll = _collection({(0, 0): [1.0, 5.0, 2.0, 8.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.rolling(2, "max").datasets]
+        assert np.isnan(series[0]), f"short edge NaN, got {series[0]}"
+        assert series[1:] == pytest.approx([5.0, 5.0, 8.0]), (
+            f"trailing max, got {series}"
+        )
+
+    def test_rolling_quantile(self):
+        """`how='quantile'` with `q` reduces each window to that quantile."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        series = [
+            ds.io.read_array()[0, 0]
+            for ds in coll.rolling(3, "quantile", q=0.5, min_periods=1).datasets
+        ]
+        assert series == pytest.approx([1.0, 1.5, 2.0, 3.0]), (
+            f"rolling median, got {series}"
+        )
