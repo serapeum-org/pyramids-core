@@ -168,6 +168,37 @@ class TestNetworkReadFile:
         with pytest.raises(FileNotFoundError):
             Network.read_file(tmp_path / "absent_net.nc")
 
+    @pytest.mark.parametrize("reserved", ["ugrid", "netcdf", "NetCDF", " ugrid "])
+    def test_reserved_driver_name_is_refused(self, netcdf_path, registered, reserved):
+        """Naming the built-in reader is refused: it cannot build a ``Network``.
+
+        Args:
+            reserved: A reserved driver name, including case and whitespace variants, since the
+                guard normalises with ``strip().lower()``.
+
+        Test scenario:
+            ``ugrid`` / ``netcdf`` identify pyramids' built-in 2D reader, so asking for one on
+            the driver-only ``Network.read_file`` path must raise ``UnsupportedMeshFormatError``
+            before any driver is consulted.
+        """
+        registered(_NetworkDriver())
+        with pytest.raises(UnsupportedMeshFormatError, match="reserved name"):
+            Network.read_file(netcdf_path, driver=reserved)
+
+    def test_directory_path_is_reported_as_a_directory(self, tmp_path, monkeypatch):
+        """An unclaimed directory is reported as a directory, not an unsupported format.
+
+        Test scenario:
+            With no driver installed and ``path`` a real directory (which passes the existence
+            check), the fallback must raise ``IsADirectoryError`` rather than the generic
+            unsupported-format message.
+        """
+        monkeypatch.setattr(_drivers, "_CACHE", {})
+        a_dir = tmp_path / "a_directory"
+        a_dir.mkdir()
+        with pytest.raises(IsADirectoryError):
+            Network.read_file(a_dir)
+
 
 class TestNetworkToFile:
     """Tests for ``Network.to_file`` serialising the branch layer (#1702)."""
@@ -232,6 +263,48 @@ class TestNetworkToFile:
         names = {a.GetName() for a in crs.GetAttributes()}
         ds = None
         assert "grid_mapping_name" in names, names
+
+    def test_integer_branch_ids_round_trip(self, tmp_path):
+        """Integer branch identifiers write through the numeric ``MDArray`` path.
+
+        Test scenario:
+            ``_write_branch_ids`` branches on ``np.issubdtype(ids.dtype, np.number)``: integer
+            ids go to a ``GDT_Int32`` array (not the string path the ``["A", "B"]`` fixture
+            exercises), and read back with the SWIG ``ReadAsArray`` that only works for numerics.
+        """
+        out = tmp_path / "int_ids.nc"
+        Network(
+            branch_ids=[10, 20],
+            geom_x=np.array([0.0, 1.0, 2.0, 0.0, 0.0]),
+            geom_y=np.array([0.0, 0.0, 0.0, 1.0, 3.0]),
+            vertices_per_branch=np.array([3, 2]),
+            crs=4326,
+        ).to_file(out)
+        np.testing.assert_array_equal(
+            _array(out, f"{NETWORK}_branch_id"), np.array([10, 20])
+        )
+
+    def test_to_file_without_crs_omits_the_crs_variable(self, tmp_path):
+        """A CRS-less network writes its topology but no ``crs`` grid-mapping variable.
+
+        Test scenario:
+            ``crs=None`` leaves ``crs_wkt`` ``None``, so ``write_ugrid_network1d`` must skip the
+            ``crs`` variable while still writing a ``topology_dimension: 1`` network topology.
+        """
+        out = tmp_path / "no_crs_net.nc"
+        Network(
+            branch_ids=["A", "B"],
+            geom_x=np.array([0.0, 1.0, 2.0, 0.0, 0.0]),
+            geom_y=np.array([0.0, 0.0, 0.0, 1.0, 3.0]),
+            vertices_per_branch=np.array([3, 2]),
+        ).to_file(out)
+        assert out.exists(), "a CRS-less network must still write"
+        attrs = _topology_attrs(out, NETWORK)
+        assert int(attrs["topology_dimension"]) == 1, attrs
+        ds = gdal.OpenEx(str(out), gdal.OF_MULTIDIM_RASTER)
+        names = set(ds.GetRootGroup().GetMDArrayNames() or [])
+        ds = None
+        assert "crs" not in names, names
 
     def test_to_file_without_edge_length_omits_it(self, tmp_path):
         """A network with no declared lengths writes no ``edge_length`` variable."""

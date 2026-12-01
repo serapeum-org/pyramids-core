@@ -17,6 +17,8 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
+from pyramids.netcdf.ugrid import _drivers
+from pyramids.netcdf.ugrid._drivers import MESH_DRIVER_API_VERSION
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
@@ -50,6 +52,32 @@ def _dim_names(path) -> set[str]:
     names = {d.GetName() for d in rg.GetDimensions()}
     ds = None
     return names
+
+
+def _array_names(path) -> set[str]:
+    """Return the set of MDArray names declared at the root group."""
+    ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    names = set(ds.GetRootGroup().GetMDArrayNames() or [])
+    ds = None
+    return names
+
+
+class _Mesh1dWriteDriver:
+    """A fake driver that writes a mesh, recording what ``to_file(driver=...)`` hands it."""
+
+    name = "fakewrite1d"
+    long_name = "1D mesh writer (fake)"
+    suffixes = (".nc",)
+    api_version = MESH_DRIVER_API_VERSION
+    capabilities = frozenset({"write_mesh"})
+
+    def __init__(self) -> None:
+        """Start with an empty write log."""
+        self.write_calls: list[tuple[object, str, dict]] = []
+
+    def write(self, mesh, path: str, **options) -> None:
+        """Record the dataset, path and options, writing nothing to disk."""
+        self.write_calls.append((mesh, path, options))
 
 
 @pytest.fixture
@@ -191,3 +219,50 @@ class TestMesh1dToFile:
         attrs = _topology_attrs(out, "mesh1d")
         assert int(attrs["topology_dimension"]) == 1, attrs
         assert "edge_node_connectivity" in attrs, attrs
+
+    def test_mesh1d_to_file_without_crs_omits_the_crs_variable(self, tmp_path):
+        """A CRS-less ``Mesh1d`` writes a 1D topology but no ``crs`` grid-mapping variable.
+
+        Test scenario:
+            ``Mesh1d.from_arrays`` with no ``epsg`` has ``_crs is None``, so ``crs_wkt`` is
+            ``None`` and ``write_ugrid_1d_topology`` must skip the ``crs`` variable while still
+            writing a ``topology_dimension: 1`` mesh with an edge-node connectivity.
+        """
+        mesh = Mesh1d.from_arrays(
+            node_x=np.array([0.0, 1.0, 2.0]),
+            node_y=np.array([0.0, 0.0, 0.0]),
+            edge_node_connectivity=np.array([[0, 1], [1, 2]]),
+        )
+        out = tmp_path / "no_crs.nc"
+        mesh.to_file(out)
+        assert out.exists(), "a CRS-less 1D mesh must still write"
+        attrs = _topology_attrs(out, "mesh1d")
+        assert int(attrs["topology_dimension"]) == 1, attrs
+        assert "crs" not in _array_names(out), "no crs variable must be written"
+
+    def test_mesh1d_to_file_through_a_named_write_driver(self, tmp_path, monkeypatch):
+        """A named ``driver=`` forwards the mesh to that driver instead of the built-in writer.
+
+        Test scenario:
+            A fake ``write_mesh`` driver is injected into the registry; ``to_file(path,
+            driver="fakewrite1d", binary=True)`` must hand the driver a ``MeshDataset`` wrapping
+            this ``Mesh1d``, the path as a string, and the format option, writing nothing
+            through the built-in path.
+        """
+        driver = _Mesh1dWriteDriver()
+        monkeypatch.setattr(_drivers, "_CACHE", {driver.name: driver})
+        mesh = Mesh1d.from_arrays(
+            node_x=np.array([0.0, 1.0, 2.0]),
+            node_y=np.array([0.0, 0.0, 0.0]),
+            edge_node_connectivity=np.array([[0, 1], [1, 2]]),
+            epsg=4326,
+        )
+        out = tmp_path / "via_driver.nc"
+        mesh.to_file(out, driver="fakewrite1d", binary=True)
+        assert len(driver.write_calls) == 1, driver.write_calls
+        wrapped, path_arg, options = driver.write_calls[0]
+        assert isinstance(wrapped, MeshDataset), type(wrapped).__name__
+        assert wrapped.mesh is mesh, "the driver must receive this Mesh1d"
+        assert path_arg == str(out), path_arg
+        assert options == {"binary": True}, options
+        assert not out.exists(), "the built-in writer must not run on the driver path"
