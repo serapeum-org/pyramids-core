@@ -798,10 +798,6 @@ class _ColIO(_CollectionEngine):
         """Release the stack's GDAL handles. See :meth:`DatasetCollection.close`."""
         return self._dc.close(*args, **kwargs)
 
-    def open_multi_dataset(self, *args: Any, **kwargs: Any) -> Any:
-        """Open the stack's datasets. See :meth:`DatasetCollection.open_multi_dataset`."""
-        return self._dc.open_multi_dataset(*args, **kwargs)
-
 
 class _ColGlyph(_CollectionEngine):
     """Visualization of the stack (via cleopatra). Accessed as ``dc.glyph``."""
@@ -1012,7 +1008,7 @@ class DatasetCollection:
                 :class:`~pyramids.dataset.Dataset` on first access.
             time: Optional per-timestep time coordinate, length
                 ``time_length`` (e.g. the dates parsed from the file
-                names by :meth:`read_multiple_files`). Exposed via the
+                names by :meth:`from_files`). Exposed via the
                 :attr:`time` property and used by :meth:`plot` as the
                 default animation frame labels. ``None`` (the default)
                 leaves the collection without a time axis, so ``plot``
@@ -1389,7 +1385,7 @@ class DatasetCollection:
     def time(self) -> list | None:
         """Per-timestep time coordinate, or ``None`` when unset.
 
-        Populated by :meth:`read_multiple_files` from the dates parsed out of
+        Populated by :meth:`from_files` from the dates parsed out of
         the file names, or assigned directly (any sequence of length
         :attr:`time_length` — dates, years, labels). :meth:`plot` uses it as the
         default animation frame labels, so an animated collection is labelled by
@@ -2824,7 +2820,7 @@ class DatasetCollection:
                 time axis values (e.g. ``pd.date_range(...)``). ``None``
                 (default) falls back to the collection's own :attr:`time`
                 axis when it has one (a dated stack read by
-                :meth:`read_multiple_files`), otherwise emits a 0..T-1
+                :meth:`from_files`), otherwise emits a 0..T-1
                 integer index with a ``note`` attr explaining it is
                 positional, not calendar.
             var_per_band: When ``True`` (default), each band becomes its
@@ -3262,8 +3258,9 @@ class DatasetCollection:
         glob: str = _DEFAULT_GLOB,
         date_format: str | None = None,
         date_regex: str = r"\d{4}.\d{2}.\d{2}",
-        start: datetime | None = None,
-        end: datetime | None = None,
+        order_regex: str | None = None,
+        start: datetime | int | None = None,
+        end: datetime | int | None = None,
         meta: RasterMeta | None = None,
         gdal_env: dict[str, str] | None = None,
         open_options: dict[str, str] | list[str] | tuple[str, ...] | None = None,
@@ -3306,8 +3303,15 @@ class DatasetCollection:
             date_regex: Where the date sits in each file name. Default
                 ``r"\d{4}.\d{2}.\d{2}"`` matches ``1979.01.02`` / ``1979-01-02`` /
                 ``1979_01_02`` (``.`` is any separator). Only used with ``date_format``.
-            start: Inclusive lower bound on the parsed date to keep a subset. Needs
-                ``date_format``.
+            order_regex: Numeric-order mode (mutually exclusive with ``date_format``).
+                When given, an **integer** is parsed from each file *name* with this
+                regex, the timesteps are sorted ascending by it, and those integers
+                become the collection's axis — the faithful equivalent of the deprecated
+                ``read_multiple_files(date=False, with_order=True)``. ``None`` (default)
+                leaves numeric ordering off.
+            start: Inclusive lower bound to keep a subset — a :class:`~datetime.datetime`
+                with ``date_format``, or an ``int`` with ``order_regex``. Needs one of
+                those two; a bare ``start`` / ``end`` with neither raises.
             end: Inclusive upper bound; see ``start``.
             meta: Optional pre-computed :class:`RasterMeta`; derived from the first
                 file when omitted.
@@ -3330,8 +3334,9 @@ class DatasetCollection:
         Raises:
             FileNotFoundError: ``files`` is a folder that does not exist or matched no
                 file, or ``start`` / ``end`` exclude every file.
-            ValueError: ``files`` is an empty list; ``start`` / ``end`` given without
-                ``date_format``; or ``date_regex`` matches no date in a file name.
+            ValueError: ``files`` is an empty list; ``date_format`` and ``order_regex``
+                are both given; ``start`` / ``end`` given with neither; or the
+                ``date_regex`` / ``order_regex`` matches no key in a file name.
             AlignmentError: ``validate=True`` and a file's header does not match.
 
         Examples:
@@ -3371,28 +3376,27 @@ class DatasetCollection:
             {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR"} if scan_safe else {}
         )
         effective_env.update(gdal_env or {})
-        time_axis: list[datetime] | None = None
+        if date_format is not None and order_regex is not None:
+            raise ValueError(
+                "from_files received both date_format and order_regex; they are "
+                "mutually exclusive — date_format sorts by a parsed date, order_regex "
+                "sorts by a parsed integer."
+            )
+        time_axis: list[datetime] | list[int] | None = None
         if date_format is not None:
-            dates = [
+            keys: list[Any] = [
                 cls._parse_date(Path(f).name, date_regex, date_format) for f in resolved
             ]
-            order = sorted(range(len(resolved)), key=dates.__getitem__)
-            resolved = [resolved[i] for i in order]
-            dates = [dates[i] for i in order]
-            if start is not None or end is not None:
-                kept = [
-                    (f, d)
-                    for f, d in zip(resolved, dates)
-                    if (start is None or d >= start) and (end is None or d <= end)
-                ]
-                if not kept:
-                    raise FileNotFoundError(_EMPTY_RANGE_MSG)
-                resolved = [f for f, _ in kept]
-                dates = [d for _, d in kept]
-            time_axis = dates
+            resolved, time_axis = cls._sort_and_range_filter(resolved, keys, start, end)
+        elif order_regex is not None:
+            # Numeric-order mode: order by an integer parsed from each file name — the
+            # faithful equivalent of the deprecated read_multiple_files(date=False).
+            keys = [cls._parse_number(Path(f).name, order_regex) for f in resolved]
+            resolved, time_axis = cls._sort_and_range_filter(resolved, keys, start, end)
         elif start is not None or end is not None:
             raise ValueError(
-                "start/end filtering needs date_format to parse the file-name dates"
+                "start/end filtering needs date_format or order_regex to parse the "
+                "file-name key"
             )
         return cls._build(
             resolved,
@@ -3511,11 +3515,52 @@ class DatasetCollection:
 
     @staticmethod
     def _parse_number(name: str, regex: str) -> int:
-        """Return the integer in ``name`` — the ``regex`` match (legacy numeric order)."""
+        """Return the integer in ``name`` — the ``regex`` match (from_files ``order_regex``)."""
         match = re.search(regex, name)
         if match is None:
             raise ValueError(f"regex {regex!r} matched no number in {name!r}")
         return int(match.group())
+
+    @staticmethod
+    def _sort_and_range_filter(
+        files: list[str],
+        keys: list[Any],
+        start: Any,
+        end: Any,
+    ) -> tuple[list[str], list[Any]]:
+        """Sort ``files`` by ``keys`` ascending, then keep the inclusive ``[start, end]`` range.
+
+        Shared by :meth:`from_files`' date (``date_format``) and numeric (``order_regex``)
+        ordering: ``keys`` are the per-file sort keys (``datetime`` for dates, ``int`` for the
+        order mode) and ``start`` / ``end`` are inclusive bounds of the same type — either may
+        be ``None`` for an open bound.
+
+        Args:
+            files: The resolved file paths, parallel to ``keys``.
+            keys: One sort key per file.
+            start: Inclusive lower bound, or ``None``.
+            end: Inclusive upper bound, or ``None``.
+
+        Returns:
+            tuple: ``(files, keys)`` sorted ascending by key and filtered to the range.
+
+        Raises:
+            FileNotFoundError: a ``start`` / ``end`` range that excludes every file.
+        """
+        order = sorted(range(len(files)), key=keys.__getitem__)
+        files = [files[i] for i in order]
+        keys = [keys[i] for i in order]
+        if start is not None or end is not None:
+            kept = [
+                (f, k)
+                for f, k in zip(files, keys)
+                if (start is None or k >= start) and (end is None or k <= end)
+            ]
+            if not kept:
+                raise FileNotFoundError(_EMPTY_RANGE_MSG)
+            files = [f for f, _ in kept]
+            keys = [k for _, k in kept]
+        return files, keys
 
     @staticmethod
     def _validate_headers(
@@ -3678,7 +3723,7 @@ class DatasetCollection:
         fmt: str = "%Y-%m-%d",
         glob: str = _DEFAULT_GLOB,
     ) -> DatasetCollection:
-        r"""Deprecated — use :meth:`from_files`.
+        r"""Deprecated (to be removed in 0.90.0) — use :meth:`from_files`.
 
         A thin, behaviour-preserving shim. The old date knobs map onto
         :meth:`from_files`' ``date_format`` / ``date_regex`` / ``start`` / ``end``;
@@ -3709,8 +3754,8 @@ class DatasetCollection:
                 ``start`` / ``end`` range that excludes every file.
         """
         warnings.warn(
-            "DatasetCollection.read_multiple_files is deprecated; use "
-            "from_files(path, glob=..., date_format=...) instead.",
+            "DatasetCollection.read_multiple_files is deprecated and will be removed in "
+            "0.90.0; use from_files(path, glob=..., date_format=...) instead.",
             DeprecationWarning,
             stacklevel=2,
         )
@@ -3834,27 +3879,6 @@ class DatasetCollection:
         self._datasets = new_datasets
         self._time_length = val.shape[0]
         self._files = None
-
-    def open_multi_dataset(self, band: int = 0) -> None:
-        """Deprecated no-op (legacy API).
-
-        The eager ``_values`` cube this method used to populate is
-        gone. Per-timestep ``Dataset`` handles open lazily via
-        :attr:`datasets` on first access; the legacy ``values`` /
-        ``__getitem__`` / ``head`` / ``first`` views materialise on
-        demand from those handles. There is nothing for this method
-        to do.
-
-        Kept as a callable shim so legacy code that does
-        ``dc.open_multi_dataset()`` before reading ``.values`` still
-        runs without modification. New code should not call it.
-
-        Args:
-            band: Ignored. The full per-timestep band selection
-                happens inside :meth:`Dataset.read_array(band=...)`.
-        """
-        del band  # unused
-        return None
 
     def __getitem__(self, key: int | slice) -> np.typing.NDArray:
         """Return one or more timestep arrays, indexed along the time axis.
@@ -4312,7 +4336,7 @@ class DatasetCollection:
             animation_axis_values (sequence, optional):
                 Per-frame labels for the animation, one per timestep. Defaults to the
                 collection's ``time`` axis when set (e.g. dates parsed by
-                ``read_multiple_files``), else ``range(time_length)`` (index labels).
+                ``from_files``), else ``range(time_length)`` (index labels).
                 Pass a sequence to override (e.g. ``range(2000, 2024)``); it must carry
                 exactly one label per timestep or a :class:`ValueError` is raised.
                 Default ``None``.
@@ -4365,7 +4389,7 @@ class DatasetCollection:
 
                 ```python
                 >>> from pyramids.dataset import DatasetCollection
-                >>> cube = DatasetCollection.read_multiple_files(  # doctest: +SKIP
+                >>> cube = DatasetCollection.from_files(  # doctest: +SKIP
                 ...     "tests/data/geotiff/rhine"
                 ... )
                 >>> glyph = cube.plot(band=0)  # doctest: +SKIP
@@ -4380,7 +4404,7 @@ class DatasetCollection:
 
                 ```python
                 >>> from pyramids.dataset import DatasetCollection
-                >>> cube = DatasetCollection.read_multiple_files(  # doctest: +SKIP
+                >>> cube = DatasetCollection.from_files(  # doctest: +SKIP
                 ...     "tests/data/geotiff/sentinel"
                 ... )
                 >>> glyph = cube.plot(  # doctest: +SKIP
@@ -4434,7 +4458,7 @@ class DatasetCollection:
         )
         # Frame labels for the animation. Default to the collection's time axis
         # when it has one (e.g. dates parsed from the file names by
-        # read_multiple_files), else a plain index axis. An explicit
+        # from_files), else a plain index axis. An explicit
         # ``animation_axis_values`` in ``**kwargs`` overrides both — popped once
         # here so it can't collide with the value the render_array call sites
         # below pass positionally. (issue #693)
@@ -4886,8 +4910,6 @@ class DatasetCollection:
             List of written file paths, in temporal (index) order.
 
         Raises:
-            DatasetNotFoundError: :meth:`open_multi_dataset` has not been
-                called, so per-slice arrays are not loaded.
             ValueError: `{t}` placeholder used but no time coord is
                 available.
             FileExistsError: `overwrite=False` and a target path exists.

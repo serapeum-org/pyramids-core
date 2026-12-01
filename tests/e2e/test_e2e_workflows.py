@@ -119,7 +119,7 @@ class TestDatasetCollectionRoundTrip:
             md.to_file(out_dir)
 
             # Reload
-            reloaded = DatasetCollection.read_multiple_files(out_dir, with_order=False)
+            reloaded = DatasetCollection.from_files(out_dir)
             assert reloaded.time_length == time_steps, (
                 f"Expected {time_steps} files, got {reloaded.time_length}"
             )

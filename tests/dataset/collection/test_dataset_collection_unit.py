@@ -11,7 +11,7 @@ Targets untested / low-coverage code paths in
 - ``values`` deleter
 - ``__str__`` / ``__repr__``
 - ``shape`` property
-- Error paths for ``__getitem__``, ``__setitem__``, ``open_multi_dataset``
+- Error paths for ``__getitem__``, ``__setitem__``
 """
 
 import datetime as dt
@@ -382,6 +382,53 @@ class TestFromFilesDateOrdering:
         assert cube.time == [dt.datetime(1979, 1, 1), dt.datetime(1979, 1, 2)]
 
 
+class TestFromFilesOrderOrdering:
+    """order_regex numeric ordering / subsetting on from_files (#1692)."""
+
+    @staticmethod
+    def _write_numbered(folder: Path, numbers) -> None:
+        """Write one GeoTIFF per number (fill == number), named with a zero-padded index."""
+        for n in numbers:
+            p = folder / f"band_{n:03d}.tif"
+            _make_mem_dataset(fill_value=float(n)).io.to_file(str(p))
+
+    def test_order_regex_sorts_and_sets_int_axis(self, tmp_path: Path):
+        """order_regex parses an int from each name, sorts ascending, sets the int axis."""
+        self._write_numbered(tmp_path, (3, 1, 2))
+        cube = DatasetCollection.from_files(tmp_path, order_regex=r"\d+")
+        assert cube.time == [1, 2, 3]
+        np.testing.assert_allclose(cube[0], 1.0)  # lowest index comes first
+
+    def test_order_regex_start_end_int_subset(self, tmp_path: Path):
+        """start/end are inclusive integer bounds in order mode."""
+        self._write_numbered(tmp_path, (1, 2, 3, 4))
+        cube = DatasetCollection.from_files(
+            tmp_path, order_regex=r"\d+", start=2, end=3
+        )
+        assert cube.time == [2, 3]
+
+    def test_order_regex_on_an_explicit_list(self, tmp_path: Path):
+        """order_regex works on an explicit list too, not just a folder."""
+        self._write_numbered(tmp_path, (2, 1))
+        files = [str(p) for p in tmp_path.glob("*.tif")]
+        cube = DatasetCollection.from_files(files, order_regex=r"\d+")
+        assert cube.time == [1, 2]
+
+    def test_order_regex_and_date_format_are_mutually_exclusive(self, tmp_path: Path):
+        """Giving both order_regex and date_format raises ValueError."""
+        self._write_numbered(tmp_path, (1,))
+        with pytest.raises(ValueError, match="mutually exclusive"):
+            DatasetCollection.from_files(
+                tmp_path, order_regex=r"\d+", date_format="%Y.%m.%d"
+            )
+
+    def test_order_regex_no_match_raises(self, tmp_path: Path):
+        """A name with no integer for order_regex raises ValueError."""
+        _make_mem_dataset().io.to_file(str(tmp_path / "no_number_here.tif"))
+        with pytest.raises(ValueError, match="matched no number"):
+            DatasetCollection.from_files(tmp_path, order_regex=r"\d+")
+
+
 class TestFromFilesConstruction:
     """Construction paths of from_files: single file, validate, explicit meta."""
 
@@ -424,6 +471,11 @@ class TestReadMultipleFilesDeprecated:
         with pytest.warns(DeprecationWarning, match="deprecated"):
             cube = DatasetCollection.read_multiple_files(rasters_folder_path)
         assert cube.time_length == 6
+
+    def test_deprecation_names_0_90_0_removal(self, rasters_folder_path: str):
+        """The deprecation warning pins the removal to 0.90.0, not a vague release."""
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            DatasetCollection.read_multiple_files(rasters_folder_path)
 
     def test_numeric_ordering_empty_range_raises(self, tmp_path: Path):
         """The legacy numeric mode with an out-of-range start/end raises."""
@@ -974,6 +1026,17 @@ class TestReadMultipleFilesErrors:
 # access, so iloc/__getitem__/__setitem__ no longer need an upfront
 # `open_multi_dataset()` call. The error path those tests asserted
 # no longer exists.
+
+
+class TestOpenMultiDatasetRemoved:
+    """The legacy ``open_multi_dataset`` no-op is deleted, not a shim (#1692)."""
+
+    def test_open_multi_dataset_is_removed(self, three_files):
+        """The collection no longer exposes the deleted no-op at all."""
+        cube = DatasetCollection.from_files(three_files)
+        assert not hasattr(cube, "open_multi_dataset"), (
+            "open_multi_dataset should be removed outright, not kept as a no-op"
+        )
 
 
 class TestAlignErrors:

@@ -379,8 +379,7 @@ One COG per time slice — the typical static-STAC pattern:
 ```python
 from pyramids.dataset import DatasetCollection, cog
 
-dc = DatasetCollection.read_multiple_files("path/to/folder")
-dc.open_multi_dataset(band=0)
+dc = DatasetCollection.from_files("path/to/folder")
 
 paths = dc.to_cog_stack(
     "out_cogs/",

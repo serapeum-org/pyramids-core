@@ -108,10 +108,7 @@ class TestPlotPhase3CrossCutting:
             (cleopatra ArrayGlyph) is preserved. Uses the same fixture
             chain as :class:`TestPlotDatasetCollection`.
         """
-        cube = DatasetCollection.read_multiple_files(
-            rasters_folder_path, with_order=False
-        )
-        cube.open_multi_dataset()
+        cube = DatasetCollection.from_files(rasters_folder_path)
         result = cube.plot()
         assert isinstance(result, ArrayGlyph), (
             f"DatasetCollection.plot() must return ArrayGlyph after D-2, "

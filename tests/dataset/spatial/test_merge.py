@@ -1995,9 +1995,7 @@ class TestDatasetCollectionMergeMethod:
             method='sum' yields 30 in the overlap.
         """
         pa, pb = overlapping_pair
-        collection = DatasetCollection.read_multiple_files(
-            [pa, pb], with_order=False, date=False
-        )
+        collection = DatasetCollection.from_files([pa, pb])
         out = tmp_path / "coll_sum.tif"
         collection.merge(out, no_data_value=-9999.0, method="sum")
         arr = Dataset.read_file(str(out)).io.read_array()
