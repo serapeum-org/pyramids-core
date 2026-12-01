@@ -867,3 +867,19 @@ class TestInterpSentinel:
         assert series[1] == pytest.approx(3.0), (
             f"gap-free tail still interpolates, got {series[1]}"
         )
+
+
+class TestHowValidation:
+    """`weighted` / `rolling_exp` reject an unsupported `how` cleanly (review R1 M1/L1)."""
+
+    def test_weighted_rejects_unknown_how(self):
+        """An unsupported `how` raises instead of silently returning the std."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        with pytest.raises(ValueError, match="how must be one of"):
+            coll.weighted([1.0, 1.0, 1.0, 1.0], how="median")
+
+    def test_rolling_exp_rejects_unknown_how(self):
+        """An unsupported `how` raises a clean ValueError, not a leaky pandas AttributeError."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        with pytest.raises(ValueError, match="how must be one of"):
+            coll.rolling_exp(0.5, how="median")

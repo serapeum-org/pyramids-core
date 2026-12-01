@@ -2590,6 +2590,9 @@ class DatasetCollection:
                 >>> coll.weighted(weights)  # doctest: +SKIP
                 ```
         """
+        allowed = ("mean", "sum", "std", "var", "sum_of_weights")
+        if how not in allowed:
+            raise ValueError(f"weighted: how must be one of {allowed}, got {how!r}.")
         weight_array = np.asarray(weights, dtype="float64")
         if weight_array.shape != (self._time_length,):
             raise ValueError(
@@ -2825,6 +2828,9 @@ class DatasetCollection:
         """
         if not 0 < alpha <= 1:
             raise ValueError(f"rolling_exp: alpha must be in (0, 1], got {alpha}.")
+        allowed = ("mean", "sum", "std", "var")
+        if how not in allowed:
+            raise ValueError(f"rolling_exp: how must be one of {allowed}, got {how!r}.")
         smoothed = rolling_exp_axis(
             self._stacked_cube(), alpha, how, axis=0, nodata=self._cube_nodata()
         )
