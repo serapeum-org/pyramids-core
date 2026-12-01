@@ -541,3 +541,52 @@ class TestDiffEdges:
         out = coll.diff(2)
         series = [ds.io.read_array()[0, 0] for ds in out.datasets]
         assert series == pytest.approx([1.0, 1.0]), f"second difference, got {series}"
+
+
+class TestKernelBranches:
+    """Branches of the new kernels reachable from the collection surface."""
+
+    def test_diff_zero_returns_the_stack_unchanged(self):
+        """`diff(0)` differences nothing, so the values come back as they are."""
+        coll = _collection({(0, 0): [1.0, 3.0, 6.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.diff(0).datasets]
+        assert series == pytest.approx([1.0, 3.0, 6.0]), f"n=0 is a no-op, got {series}"
+
+    def test_cumsum_without_skipna_adds_gaps_as_stored(self):
+        """`skipna=False` adds the stored values as numpy does, so a gap poisons the rest."""
+        coll = _collection({(0, 0): [1.0, np.nan, 3.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.cumsum(skipna=False).datasets]
+        assert series[0] == pytest.approx(1.0), f"first stays 1, got {series[0]}"
+        assert np.isnan(series[1]), f"NaN enters the total, got {series[1]}"
+        assert np.isnan(series[2]), f"and stays, got {series[2]}"
+
+    def test_rolling_centered_window(self):
+        """A centred window averages the step and its neighbours on both sides."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0, 5.0]})
+        series = [
+            ds.io.read_array()[0, 0]
+            for ds in coll.rolling(3, center=True, min_periods=1).datasets
+        ]
+        assert series == pytest.approx([1.5, 2.0, 3.0, 4.0, 4.5]), (
+            f"centred mean, got {series}"
+        )
+
+    def test_rolling_non_mean_statistic(self):
+        """A non-mean `how` reduces each window with that statistic."""
+        coll = _collection({(0, 0): [1.0, 5.0, 2.0, 8.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.rolling(2, "max").datasets]
+        assert np.isnan(series[0]), f"short edge NaN, got {series[0]}"
+        assert series[1:] == pytest.approx([5.0, 5.0, 8.0]), (
+            f"trailing max, got {series}"
+        )
+
+    def test_rolling_quantile(self):
+        """`how='quantile'` with `q` reduces each window to that quantile."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        series = [
+            ds.io.read_array()[0, 0]
+            for ds in coll.rolling(3, "quantile", q=0.5, min_periods=1).datasets
+        ]
+        assert series == pytest.approx([1.0, 1.5, 2.0, 3.0]), (
+            f"rolling median, got {series}"
+        )
