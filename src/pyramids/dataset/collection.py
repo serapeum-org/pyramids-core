@@ -3262,8 +3262,9 @@ class DatasetCollection:
         glob: str = _DEFAULT_GLOB,
         date_format: str | None = None,
         date_regex: str = r"\d{4}.\d{2}.\d{2}",
-        start: datetime | None = None,
-        end: datetime | None = None,
+        order_regex: str | None = None,
+        start: datetime | int | None = None,
+        end: datetime | int | None = None,
         meta: RasterMeta | None = None,
         gdal_env: dict[str, str] | None = None,
         open_options: dict[str, str] | list[str] | tuple[str, ...] | None = None,
@@ -3306,8 +3307,15 @@ class DatasetCollection:
             date_regex: Where the date sits in each file name. Default
                 ``r"\d{4}.\d{2}.\d{2}"`` matches ``1979.01.02`` / ``1979-01-02`` /
                 ``1979_01_02`` (``.`` is any separator). Only used with ``date_format``.
-            start: Inclusive lower bound on the parsed date to keep a subset. Needs
-                ``date_format``.
+            order_regex: Numeric-order mode (mutually exclusive with ``date_format``).
+                When given, an **integer** is parsed from each file *name* with this
+                regex, the timesteps are sorted ascending by it, and those integers
+                become the collection's axis — the faithful equivalent of the deprecated
+                ``read_multiple_files(date=False, with_order=True)``. ``None`` (default)
+                leaves numeric ordering off.
+            start: Inclusive lower bound to keep a subset — a :class:`~datetime.datetime`
+                with ``date_format``, or an ``int`` with ``order_regex``. Needs one of
+                those two; a bare ``start`` / ``end`` with neither raises.
             end: Inclusive upper bound; see ``start``.
             meta: Optional pre-computed :class:`RasterMeta`; derived from the first
                 file when omitted.
@@ -3330,8 +3338,9 @@ class DatasetCollection:
         Raises:
             FileNotFoundError: ``files`` is a folder that does not exist or matched no
                 file, or ``start`` / ``end`` exclude every file.
-            ValueError: ``files`` is an empty list; ``start`` / ``end`` given without
-                ``date_format``; or ``date_regex`` matches no date in a file name.
+            ValueError: ``files`` is an empty list; ``date_format`` and ``order_regex``
+                are both given; ``start`` / ``end`` given with neither; or the
+                ``date_regex`` / ``order_regex`` matches no key in a file name.
             AlignmentError: ``validate=True`` and a file's header does not match.
 
         Examples:
@@ -3371,7 +3380,13 @@ class DatasetCollection:
             {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR"} if scan_safe else {}
         )
         effective_env.update(gdal_env or {})
-        time_axis: list[datetime] | None = None
+        if date_format is not None and order_regex is not None:
+            raise ValueError(
+                "from_files received both date_format and order_regex; they are "
+                "mutually exclusive — date_format sorts by a parsed date, order_regex "
+                "sorts by a parsed integer."
+            )
+        time_axis: list[datetime] | list[int] | None = None
         if date_format is not None:
             dates = [
                 cls._parse_date(Path(f).name, date_regex, date_format) for f in resolved
@@ -3390,9 +3405,30 @@ class DatasetCollection:
                 resolved = [f for f, _ in kept]
                 dates = [d for _, d in kept]
             time_axis = dates
+        elif order_regex is not None:
+            # Numeric-order mode: order by an integer parsed from each file name — the
+            # faithful equivalent of the deprecated read_multiple_files(date=False).
+            nums = [cls._parse_number(Path(f).name, order_regex) for f in resolved]
+            order = sorted(range(len(resolved)), key=nums.__getitem__)
+            resolved = [resolved[i] for i in order]
+            nums = [nums[i] for i in order]
+            if start is not None or end is not None:
+                lo = int(start) if start is not None else None
+                hi = int(end) if end is not None else None
+                kept_nums = [
+                    (f, n)
+                    for f, n in zip(resolved, nums)
+                    if (lo is None or n >= lo) and (hi is None or n <= hi)
+                ]
+                if not kept_nums:
+                    raise FileNotFoundError(_EMPTY_RANGE_MSG)
+                resolved = [f for f, _ in kept_nums]
+                nums = [n for _, n in kept_nums]
+            time_axis = nums
         elif start is not None or end is not None:
             raise ValueError(
-                "start/end filtering needs date_format to parse the file-name dates"
+                "start/end filtering needs date_format or order_regex to parse the "
+                "file-name key"
             )
         return cls._build(
             resolved,
