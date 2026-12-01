@@ -56,6 +56,17 @@ class TestToCrsCrsArg:
             src_dataset.spatial.to_crs(crs=3857, to_epsg=3857)
 
 
+class TestWarpedViewDeprecation:
+    """warped_view is a deprecated alias of to_crs (#1689)."""
+
+    def test_warped_view_warns_naming_0_90_0(self, src_dataset):
+        """warped_view still returns the lazy reprojected view but warns, naming 0.90.0."""
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            view = src_dataset.spatial.warped_view(3857)
+        assert view.epsg == 3857
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
 class TestWarpedView:
     """Tests for the warped_view engine method + facade."""
 

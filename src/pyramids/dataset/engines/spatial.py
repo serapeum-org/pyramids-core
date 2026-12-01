@@ -979,6 +979,13 @@ class _Spatial(_Engine["Dataset"]):
                 construction as here, minus ``bbox``/``multithread``; only
                 ``maintain_alignment=True`` materialises the result.
         """
+        warnings.warn(
+            "`warped_view` is deprecated and will be removed in 0.90.0; use "
+            "`to_crs(crs, ..., multithread=True)` — its default (maintain_alignment=False) "
+            "already returns the same lazy read-only warped VRT.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         # The lazy, bbox-croppable, multithreaded case of to_crs: its default
         # (maintain_alignment=False) already builds a pinned read-only warped VRT via
         # warp_to_dataset(format="VRT"); warped_view only pins outputBounds + multithread.
