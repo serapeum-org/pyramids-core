@@ -37,6 +37,7 @@ from pyramids.base._reductions import (
 )
 from pyramids.base._reductions import (
     count_axis,
+    diff_axis,
     reduce_axis,
     reduce_variable_array,
     rolling_exp_axis,
@@ -492,8 +493,11 @@ def _diffed_array(
         values = np.diff(arr, n=n, axis=axis)
         result_ndv = None
     else:
+        # Shared kernel (#1724): `diff_axis` is `np.diff(gaps_as_nan(arr, ndv), n, axis)` — the
+        # gaps-as-NaN difference. The op keeps its own fill restore (NetCDF declares a sentinel,
+        # the kernel leaves gaps as NaN) and coord relabelling below.
         fill = np.nan if ndv is None else ndv
-        differences = np.diff(_gaps_as_nan(arr, ndv), n=n, axis=axis)
+        differences = diff_axis(arr, n, axis=axis, nodata=ndv)
         values = np.where(np.isnan(differences), fill, differences)
         result_ndv = fill
     coords = values_map.get(dim)
