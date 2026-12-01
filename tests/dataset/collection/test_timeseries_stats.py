@@ -378,9 +378,8 @@ class TestDiff:
         """A difference built across a gap is NaN."""
         coll = _collection({(0, 0): [1.0, np.nan, 6.0]})
         series = [ds.io.read_array()[0, 0] for ds in coll.diff(1).datasets]
-        assert np.isnan(series[0]) and np.isnan(series[1]), (
-            f"gap-touching NaN, got {series}"
-        )
+        assert np.isnan(series[0]), f"gap-touching NaN at step 0, got {series}"
+        assert np.isnan(series[1]), f"gap-touching NaN at step 1, got {series}"
 
 
 class TestCumsum:
@@ -427,9 +426,8 @@ class TestGapFill:
         assert series[:2] == pytest.approx([2.0, 2.0]), (
             f"carried backward, got {series}"
         )
-        assert np.isnan(series[2]) and np.isnan(series[3]), (
-            f"trailing gaps NaN, got {series}"
-        )
+        assert np.isnan(series[2]), f"trailing gap NaN at step 2, got {series}"
+        assert np.isnan(series[3]), f"trailing gap NaN at step 3, got {series}"
 
     def test_interpolate_na_fills_interior_linearly(self):
         """A single interior gap is filled by linear interpolation of its neighbours.
@@ -460,9 +458,8 @@ class TestRolling:
         coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0, 5.0]})
         out = coll.rolling(3)
         series = [ds.io.read_array()[0, 0] for ds in out.datasets]
-        assert np.isnan(series[0]) and np.isnan(series[1]), (
-            f"short edges NaN, got {series}"
-        )
+        assert np.isnan(series[0]), f"short edge NaN at step 0, got {series}"
+        assert np.isnan(series[1]), f"short edge NaN at step 1, got {series}"
         assert series[2:] == pytest.approx([2.0, 3.0, 4.0]), (
             f"3-step means, got {series}"
         )

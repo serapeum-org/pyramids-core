@@ -112,8 +112,9 @@ class TestAnomaly:
 
     def test_refuses_a_time_axis_without_cf_units(self):
         """Without CF units the offsets cannot be decoded, so anomaly refuses."""
+        var = _variable([1.0, 2.0, 3.0, 4.0])
         with pytest.raises(ValueError, match="CF time units"):
-            _variable([1.0, 2.0, 3.0, 4.0]).anomaly("time")
+            var.anomaly("time")
 
 
 class TestMannKendallAxisPlacement:
