@@ -8276,6 +8276,22 @@ class NetCDF(Dataset):
         """Facade — :meth:`Selection.curvefit <pyramids.netcdf.engines.selection.Selection.curvefit>`."""
         return self.selection.curvefit(dim, func, p0, bounds=bounds, full=full)
 
+    def mann_kendall(self, dim: str, *, alpha: float = 0.05) -> NetCDF:
+        """Facade — :meth:`Selection.mann_kendall <pyramids.netcdf.engines.selection.Selection.mann_kendall>`."""
+        return self.selection.mann_kendall(dim, alpha=alpha)
+
+    def harmonic(
+        self, dim: str, *, n_harmonics: int = 2, period: float = 365.25
+    ) -> NetCDF:
+        """Facade — :meth:`Selection.harmonic <pyramids.netcdf.engines.selection.Selection.harmonic>`."""
+        return self.selection.harmonic(dim, n_harmonics=n_harmonics, period=period)
+
+    def anomaly(
+        self, dim: str, *, climatology: str = "month", z: bool = True
+    ) -> NetCDF:
+        """Facade — :meth:`Selection.anomaly <pyramids.netcdf.engines.selection.Selection.anomaly>`."""
+        return self.selection.anomaly(dim, climatology=climatology, z=z)
+
     def rolling_exp(self, dim: str, alpha: float, *, how: str = "mean") -> NetCDF:
         """Facade — :meth:`Selection.rolling_exp <pyramids.netcdf.engines.selection.Selection.rolling_exp>`."""
         return self.selection.rolling_exp(dim, alpha, how=how)

@@ -68,6 +68,7 @@ from pyramids.netcdf._plot import NetCDFPlot
 from pyramids.netcdf.array_options import GeoReference
 from pyramids.netcdf.engines._along_dim import (
     _AlongDim,
+    _Anomaly,
     _apply_per_variable,
     _apply_to_container,
     _apply_to_variable,
@@ -80,9 +81,11 @@ from pyramids.netcdf.engines._along_dim import (
     _Differentiate,
     _DropNa,
     _Extremum,
+    _Harmonic,
     _Integrate,
     _Interpolate,
     _InterpTo,
+    _MannKendall,
     _Pad,
     _PolyFit,
     _Push,
@@ -5073,6 +5076,165 @@ class _Selection(_Engine["NetCDF"]):
             minimum=count,
             monotonic=False,
         )
+
+    def mann_kendall(self, dim: str, *, alpha: float = 0.05) -> NetCDF:
+        """The non-parametric Mann-Kendall trend test per cell, with Sen's slope.
+
+        The standard trend test paired with Sen's slope for climate / hydrology / remote-sensing
+        trend mapping. Runs :func:`~pyramids.base._timeseries.mann_kendall_axis` and
+        :func:`~pyramids.base._timeseries.theil_sen_axis` over `dim`, replacing it with a
+        `statistic` dimension of length 4 stamped `0, 1, 2, 3` for `tau`, `p_value`, `direction`
+        and `sens_slope`. The collection counterpart,
+        :meth:`DatasetCollection.mann_kendall <pyramids.dataset.DatasetCollection.mann_kendall>`,
+        returns the same four bands in the same order over the same kernels.
+
+        The test depends on the value order alone; only Sen's slope uses `dim`'s spacing, so the
+        axis need not be monotonic. Gaps (NaN and the declared no-data value) are excluded per
+        cell; a cell with fewer than four valid steps is all-NaN. Works on a container (every
+        variable spanning `dim`) and on a single variable.
+
+        Args:
+            dim: The non-spatial dimension to test along.
+            alpha: Two-sided significance level deciding the `direction` band (-1 / 0 / +1).
+
+        Returns:
+            NetCDF: `dim` replaced by `statistic` of length 4. Float64 declaring NaN.
+
+        Raises:
+            ValueError: `dim` is a spatial axis, is not a band dimension, carries no coordinate
+                values, or is shorter than 4 steps.
+
+        Examples:
+            - A strictly increasing cell tests as a significant up-trend (`tau == 1`):
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> var = NetCDF.from_array(
+              ...     np.arange(8.0).reshape(8, 1, 1),
+              ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
+              ...     variable_name="t",
+              ...     dims=ExtraDimensions(name="time", values=list(range(8))),
+              ... ).get_variable("t")
+              >>> mk = var.mann_kendall("time")
+              >>> mk._band_dim_names, mk._band_dim_sizes
+              (('statistic',), (4,))
+              >>> float(mk.read_array()[0, 0, 0])  # tau
+              1.0
+
+              ```
+        """
+        return _run_numerical(
+            self._ds,
+            dim,
+            _MannKendall(alpha=alpha),
+            caller="mann_kendall",
+            verb="trend-tests",
+            minimum=4,
+            monotonic=False,
+        )
+
+    def harmonic(
+        self, dim: str, *, n_harmonics: int = 2, period: float = 365.25
+    ) -> NetCDF:
+        """The harmonic (seasonal) decomposition per cell along a non-spatial dimension.
+
+        Fits `mean + linear trend + K` harmonics per cell through
+        :func:`~pyramids.base._timeseries.harmonic_axis` and keeps their amplitude / phase plus
+        the residual spread. `dim` is replaced by a `harmonic` dimension of length
+        `2 * n_harmonics + 1` stamped `0 .. 2K` for `amp_1, phase_1, …, amp_K, phase_K,
+        resid_sigma`. The collection counterpart,
+        :meth:`DatasetCollection.harmonic <pyramids.dataset.DatasetCollection.harmonic>`,
+        returns the same bands over the same kernel.
+
+        `period` is read in `dim`'s own coordinate units. Gaps are excluded per cell; a cell
+        with fewer than `2 * n_harmonics + 2` valid steps is all-NaN. Works on a container and on
+        a single variable.
+
+        Args:
+            dim: The non-spatial dimension to decompose along.
+            n_harmonics: Number of harmonics K (>= 1).
+            period: The fundamental period in `dim`'s units (e.g. 365.25 for an annual cycle on a
+                day-counted axis).
+
+        Returns:
+            NetCDF: `dim` replaced by `harmonic` of length `2 * n_harmonics + 1`. Float64
+            declaring NaN.
+
+        Raises:
+            ValueError: `dim` is a spatial axis, is not a band dimension, carries no coordinate
+                values, or is shorter than `2 * n_harmonics + 2` steps.
+
+        Examples:
+            - One harmonic answers three bands, `amp_1, phase_1, resid_sigma`:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> values = np.cos(2 * np.pi * np.arange(12) / 12.0).reshape(12, 1, 1)
+              >>> var = NetCDF.from_array(
+              ...     values,
+              ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
+              ...     variable_name="t",
+              ...     dims=ExtraDimensions(name="time", values=list(range(12))),
+              ... ).get_variable("t")
+              >>> fit = var.harmonic("time", n_harmonics=1, period=12.0)
+              >>> fit._band_dim_names, fit._band_dim_sizes
+              (('harmonic',), (3,))
+              >>> round(float(fit.read_array()[0, 0, 0]), 6)  # amp_1
+              1.0
+
+              ```
+        """
+        return _run_numerical(
+            self._ds,
+            dim,
+            _Harmonic(n_harmonics=n_harmonics, period=period),
+            caller="harmonic",
+            verb="decomposes",
+            minimum=2 * n_harmonics + 2,
+            monotonic=False,
+        )
+
+    def anomaly(
+        self, dim: str, *, climatology: str = "month", z: bool = True
+    ) -> NetCDF:
+        """The per-cell departure from a per-calendar-group climatology, along a time dimension.
+
+        How unusual each step is versus the normal for its calendar period — the standard
+        drought / heatwave / departure map. Runs
+        :func:`~pyramids.base._timeseries.anomaly_axis` per cell and, because the operation
+        **keeps the dimension**, returns a cube of the same length. The collection counterpart is
+        :meth:`DatasetCollection.anomaly <pyramids.dataset.DatasetCollection.anomaly>`.
+
+        Unlike :meth:`mann_kendall` / :meth:`harmonic`, this reads `dim`'s **decoded** calendar
+        (its CF `units` / `calendar` via `cftime`), so a model calendar (e.g. `360_day`) groups
+        day-of-year correctly. Gaps stay gaps; under `z=True` a calendar group with fewer than
+        two valid samples, or zero spread, yields NaN for its steps. Works on a container and on
+        a single variable.
+
+        Args:
+            dim: The time dimension to de-seasonalise along; it must carry CF `units` /
+                `calendar` so its offsets can be decoded to dates.
+            climatology: `"month"` (group by calendar month) or `"doy"` (day-of-year).
+            z: Standardise by each group's standard deviation (a z-score) when True; otherwise
+                the plain anomaly `x - mu`.
+
+        Returns:
+            NetCDF: A cube of the same length, each step the anomaly of the input step, with
+            `dim` and its stamps preserved. Float64 declaring NaN.
+
+        Raises:
+            ValueError: `dim` is a spatial axis, is not a band dimension, carries no coordinates
+                or no CF units, `cftime` refuses the units / calendar pair, or `climatology` is
+                neither `"month"` nor `"doy"`.
+        """
+        _refuse_spatial_band_op(self._ds, dim, caller="anomaly", verb="de-seasonalises")
+        instants, _units, _calendar = _decoded_instants(self._ds, dim, caller="anomaly")
+        op = _Anomaly(instants=instants, climatology=climatology, z=z)
+        if _reduces_as_a_variable(self._ds):
+            return _apply_to_variable(self._ds, dim, op)
+        return _apply_to_container(self._ds, dim, op)
 
     def rolling_exp(self, dim: str, alpha: float, *, how: str = "mean") -> NetCDF:
         """Smooth along a non-spatial dimension with exponentially decaying weights.
