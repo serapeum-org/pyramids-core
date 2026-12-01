@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import warnings
 
+import geopandas as gpd
 import numpy as np
 import pytest
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
 
 from pyramids.netcdf.ugrid import MeshDataset
 
@@ -91,6 +92,25 @@ class TestCropItselfDoesNotWarn:
         with warnings.catch_warnings():
             warnings.simplefilter("error", DeprecationWarning)
             ds.spatial.crop(_MASK)
+
+
+class TestCropBboxReprojectsWithEpsg:
+    """``crop`` reprojects a foreign-``epsg`` bbox into the mesh CRS before subsetting."""
+
+    def test_foreign_epsg_bbox_matches_native_and_is_silent(self):
+        """A 3857 bbox over a 4326 mesh crops to the same faces as the native bbox, silently."""
+        ds = _mesh()
+        ds.spatial.set_crs(epsg=4326)
+        expected = ds.spatial.crop(bbox=_BBOX)
+        foreign = tuple(
+            gpd.GeoSeries([box(*_BBOX)], crs=4326).to_crs(3857).total_bounds
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            via_epsg = ds.spatial.crop(bbox=foreign, epsg=3857)
+        assert via_epsg.n_face == expected.n_face, (
+            f"{via_epsg.n_face} vs {expected.n_face}"
+        )
 
 
 class TestFlatFacadesWarnExactlyOnce:
