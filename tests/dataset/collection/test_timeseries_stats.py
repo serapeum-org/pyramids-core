@@ -475,3 +475,72 @@ class TestRolling:
         assert series == pytest.approx([1.0, 1.5, 2.0, 3.0, 4.0]), (
             f"edges report, got {series}"
         )
+
+
+def _multiband_collection(series_by_band, shape=(1, 1)):
+    """A collection whose scenes are multi-band; band b, pixel (0,0) carries series_by_band[b]."""
+    length = len(next(iter(series_by_band.values())))
+    n_bands = len(series_by_band)
+    scenes = []
+    for t in range(length):
+        cube = np.zeros((n_bands, *shape), dtype="float64")
+        for b, series in series_by_band.items():
+            cube[b, 0, 0] = series[t]
+        scenes.append(Dataset.from_array(cube, no_data_value=np.nan, geo_ref=_GEO))
+    return DatasetCollection(scenes[0], length, datasets=scenes)
+
+
+class TestMultiBand:
+    """The band-major reshape in `_wrap_reduced` and the multi-band `_wrap_series` path."""
+
+    def test_polyfit_is_band_major(self):
+        """A 2-band stack yields all coefficients of band 0, then band 1.
+
+        Test scenario:
+            Band 0 is 1,3,5,7 (slope 2, intercept 1); band 1 is 0,10,20,30 (slope 10, intercept
+            0); on day offsets 0..3. polyfit(times,1) is band-major: [b0_slope, b0_int, b1_slope,
+            b1_int].
+        """
+        coll = _multiband_collection(
+            {0: [1.0, 3.0, 5.0, 7.0], 1: [0.0, 10.0, 20.0, 30.0]}
+        )
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        arr = coll.polyfit(times, 1).io.read_array()
+        assert arr.shape[0] == 4, f"2 bands * (deg+1) == 4, got {arr.shape}"
+        got = [arr[i][0, 0] for i in range(4)]
+        assert got == pytest.approx([2.0, 1.0, 10.0, 0.0]), (
+            f"band-major coeffs, got {got}"
+        )
+
+    def test_rank_preserves_bands_per_step(self):
+        """A multi-band same-length result keeps every band through `_wrap_series`."""
+        coll = _multiband_collection({0: [10.0, 20.0, 30.0], 1: [30.0, 20.0, 10.0]})
+        ranked = coll.rank()
+        assert len(ranked.datasets) == 3, "same length"
+        first = ranked.datasets[0].io.read_array()
+        assert first.shape[0] == 2, f"two bands kept, got {first.shape}"
+        assert first[0, 0, 0] == pytest.approx(1.0), "band 0 rises -> rank 1 at step 0"
+        assert first[1, 0, 0] == pytest.approx(3.0), "band 1 falls -> rank 3 at step 0"
+
+
+class TestDiffEdges:
+    """`diff` order validation and higher orders."""
+
+    def test_negative_order_raises(self):
+        """A negative order is refused by the kernel."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0]})
+        with pytest.raises(ValueError, match="non-negative"):
+            coll.diff(-1)
+
+    def test_order_at_or_above_length_raises(self):
+        """An order that would leave nothing of the axis is refused."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0]})
+        with pytest.raises(ValueError, match="leave nothing"):
+            coll.diff(3)
+
+    def test_second_difference(self):
+        """``diff(2)`` of 1,3,6,10 is the second difference 1,1 over two steps."""
+        coll = _collection({(0, 0): [1.0, 3.0, 6.0, 10.0]})
+        out = coll.diff(2)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert series == pytest.approx([1.0, 1.0]), f"second difference, got {series}"
