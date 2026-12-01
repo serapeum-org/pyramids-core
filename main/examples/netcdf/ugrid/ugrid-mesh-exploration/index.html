@@ -9804,7 +9804,7 @@ print(f"Faces in box [40k-60k, 375k-385k]: {len(faces_in_box)}")</div>
 </clipboard-copy>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="c1"># Subset to the central part of the estuary</span>
-<span class="n">subset</span> <span class="o">=</span> <span class="n">synth_ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">subset_by_bounds</span><span class="p">(</span><span class="mi">35000</span><span class="p">,</span> <span class="mi">370000</span><span class="p">,</span> <span class="mi">65000</span><span class="p">,</span> <span class="mi">390000</span><span class="p">)</span>
+<span class="n">subset</span> <span class="o">=</span> <span class="n">synth_ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="p">(</span><span class="mi">35000</span><span class="p">,</span> <span class="mi">370000</span><span class="p">,</span> <span class="mi">65000</span><span class="p">,</span> <span class="mi">390000</span><span class="p">))</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Original: </span><span class="si">{</span><span class="n">synth_ds</span><span class="o">.</span><span class="n">n_face</span><span class="si">}</span><span class="s2"> faces, </span><span class="si">{</span><span class="n">synth_ds</span><span class="o">.</span><span class="n">n_node</span><span class="si">}</span><span class="s2"> nodes"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Subset:   </span><span class="si">{</span><span class="n">subset</span><span class="o">.</span><span class="n">n_face</span><span class="si">}</span><span class="s2"> faces, </span><span class="si">{</span><span class="n">subset</span><span class="o">.</span><span class="n">n_node</span><span class="si">}</span><span class="s2"> nodes"</span><span class="p">)</span>
 
@@ -9816,7 +9816,7 @@ print(f"Faces in box [40k-60k, 375k-385k]: {len(faces_in_box)}")</div>
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-17"># Subset to the central part of the estuary
-subset = synth_ds.spatial.subset_by_bounds(35000, 370000, 65000, 390000)
+subset = synth_ds.spatial.crop(bbox=(35000, 370000, 65000, 390000))
 print(f"Original: {synth_ds.n_face} faces, {synth_ds.n_node} nodes")
 print(f"Subset:   {subset.n_face} faces, {subset.n_node} nodes")
 
@@ -9863,7 +9863,7 @@ plt.show()</div>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">shapely.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">Polygon</span>
 
-<span class="c1"># Clip to a custom polygon (diamond shape in the estuary)</span>
+<span class="c1"># Crop to a custom polygon (diamond shape in the estuary)</span>
 <span class="n">clip_poly</span> <span class="o">=</span> <span class="n">Polygon</span><span class="p">(</span>
     <span class="p">[</span>
         <span class="p">(</span><span class="mi">45000</span><span class="p">,</span> <span class="mi">377000</span><span class="p">),</span>
@@ -9873,7 +9873,7 @@ plt.show()</div>
     <span class="p">]</span>
 <span class="p">)</span>
 
-<span class="n">clipped</span> <span class="o">=</span> <span class="n">synth_ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">clip_poly</span><span class="p">,</span> <span class="n">touch</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">clipped</span> <span class="o">=</span> <span class="n">synth_ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">clip_poly</span><span class="p">,</span> <span class="n">touch</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Clipped: </span><span class="si">{</span><span class="n">clipped</span><span class="o">.</span><span class="n">n_face</span><span class="si">}</span><span class="s2"> faces, </span><span class="si">{</span><span class="n">clipped</span><span class="o">.</span><span class="n">n_node</span><span class="si">}</span><span class="s2"> nodes"</span><span class="p">)</span>
 
 <span class="n">glyph</span> <span class="o">=</span> <span class="n">clipped</span><span class="o">.</span><span class="n">glyph</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
@@ -9885,7 +9885,7 @@ plt.show()</div>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-18">from shapely.geometry import Polygon
 
-# Clip to a custom polygon (diamond shape in the estuary)
+# Crop to a custom polygon (diamond shape in the estuary)
 clip_poly = Polygon(
     [
         (45000, 377000),
@@ -9895,7 +9895,7 @@ clip_poly = Polygon(
     ]
 )
 
-clipped = synth_ds.analysis.clip(clip_poly, touch=True)
+clipped = synth_ds.spatial.crop(clip_poly, touch=True)
 print(f"Clipped: {clipped.n_face} faces, {clipped.n_node} nodes")
 
 glyph = clipped.glyph.plot(
@@ -10677,13 +10677,13 @@ HTML(anim.to_jshtml())</div>
 <td>Via cleopatra MeshGlyph</td>
 </tr>
 <tr>
-<td>Clip</td>
-<td><code>.clip(polygon)</code></td>
+<td>Crop (polygon)</td>
+<td><code>.spatial.crop(mask=polygon)</code></td>
 <td>STRtree-accelerated</td>
 </tr>
 <tr>
-<td>Subset</td>
-<td><code>.subset_by_bounds()</code></td>
+<td>Crop (bbox)</td>
+<td><code>.spatial.crop(bbox=...)</code></td>
 <td>Centroid-based, vectorized</td>
 </tr>
 <tr>

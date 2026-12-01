@@ -8159,7 +8159,7 @@
 clipping by polygon, and bounding box subsetting.</p>
 <p><code>MeshSpatialIndex</code> wraps a <code>Mesh2d</code> and builds its KD-trees / STRtree lazily on first query. The
 module-level <code>clip_mesh</code> / <code>subset_by_bounds</code> functions use it to return a new <code>(Mesh2d, data)</code> pair —
-they back <code>MeshDataset.clip</code> and <code>MeshDataset.subset_by_bounds</code>:</p>
+they back <code>mesh.spatial.crop</code> (<code>clip</code> / <code>subset_by_bounds</code> are deprecated aliases of it):</p>
 <div class="panzoom-box" data-key="ctrl" id="panzoom0" oncontextmenu="return false;">
     <div class="panzoom-info-box panzoom-info-box-top panzoom-hidden">
 Hold "Ctrl" to enable pan &amp; zoom
@@ -9912,7 +9912,7 @@ If False, only include faces fully inside.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>meth:<code>MeshDataset.clip</code>, which is the public entry point.</p>
+                <p><code>mesh.spatial.crop(mask)</code>, the public entry point (<code>clip</code> is a deprecated alias).</p>
               </div>
             </td>
           </tr>
@@ -9982,7 +9982,7 @@ If False, only include faces fully inside.</p>
 <a id="__codelineno-0-294" name="__codelineno-0-294"></a>
 <a id="__codelineno-0-295" name="__codelineno-0-295"></a><span class="sd">    Returns:</span>
 <a id="__codelineno-0-296" name="__codelineno-0-296"></a><span class="sd">        tuple: ``(mesh, data_variables)`` for the clipped faces — wrap with</span>
-<a id="__codelineno-0-297" name="__codelineno-0-297"></a><span class="sd">        :meth:`MeshDataset.clip`, which is the public entry point.</span>
+<a id="__codelineno-0-297" name="__codelineno-0-297"></a><span class="sd">        ``mesh.spatial.crop(mask)``, the public entry point (``clip`` is a deprecated alias).</span>
 <a id="__codelineno-0-298" name="__codelineno-0-298"></a><span class="sd">    """</span>
 <a id="__codelineno-0-299" name="__codelineno-0-299"></a>    <span class="n">mesh</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">mesh</span>
 <a id="__codelineno-0-300" name="__codelineno-0-300"></a>
@@ -10153,7 +10153,22 @@ intersection tests. Uses vectorized numpy comparisons.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>wrap with :meth:<code>MeshDataset.subset_by_bounds</code>, the public entry point.</p>
+                <p>wrap with <code>mesh.spatial.crop(bbox=...)</code>, the public entry point</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+<td></td>            <td>
+                  <code><span title="tuple">tuple</span>[<a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.ugrid.Mesh2d&lt;/code&gt; (&lt;code&gt;pyramids.netcdf.ugrid.mesh.Mesh2d&lt;/code&gt;)" href="../mesh/#pyramids.netcdf.ugrid.Mesh2d">Mesh2d</a>, <span title="dict">dict</span>[<span title="str">str</span>, <a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.ugrid.MeshVariable&lt;/code&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt; (&lt;code&gt;pyramids.netcdf.ugrid.models.MeshVariable&lt;/code&gt;)" href="../models/#pyramids.netcdf.ugrid.MeshVariable">MeshVariable</a>]]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>(<code>subset_by_bounds</code> is a deprecated alias).</p>
               </div>
             </td>
           </tr>
@@ -10193,7 +10208,8 @@ intersection tests. Uses vectorized numpy comparisons.</p>
 <span class="normal"><a href="#__codelineno-0-349">349</a></span>
 <span class="normal"><a href="#__codelineno-0-350">350</a></span>
 <span class="normal"><a href="#__codelineno-0-351">351</a></span>
-<span class="normal"><a href="#__codelineno-0-352">352</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-322" name="__codelineno-0-322"></a><span class="k">def</span><span class="w"> </span><span class="nf">subset_by_bounds</span><span class="p">(</span>
+<span class="normal"><a href="#__codelineno-0-352">352</a></span>
+<span class="normal"><a href="#__codelineno-0-353">353</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-322" name="__codelineno-0-322"></a><span class="k">def</span><span class="w"> </span><span class="nf">subset_by_bounds</span><span class="p">(</span>
 <a id="__codelineno-0-323" name="__codelineno-0-323"></a>    <span class="n">dataset</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
 <a id="__codelineno-0-324" name="__codelineno-0-324"></a>    <span class="n">xmin</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
 <a id="__codelineno-0-325" name="__codelineno-0-325"></a>    <span class="n">ymin</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -10215,15 +10231,16 @@ intersection tests. Uses vectorized numpy comparisons.</p>
 <a id="__codelineno-0-341" name="__codelineno-0-341"></a>
 <a id="__codelineno-0-342" name="__codelineno-0-342"></a><span class="sd">    Returns:</span>
 <a id="__codelineno-0-343" name="__codelineno-0-343"></a><span class="sd">        tuple: ``(mesh, data_variables)`` for the faces whose centroids fall in the box —</span>
-<a id="__codelineno-0-344" name="__codelineno-0-344"></a><span class="sd">        wrap with :meth:`MeshDataset.subset_by_bounds`, the public entry point.</span>
-<a id="__codelineno-0-345" name="__codelineno-0-345"></a><span class="sd">    """</span>
-<a id="__codelineno-0-346" name="__codelineno-0-346"></a>    <span class="n">mesh</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">mesh</span>
-<a id="__codelineno-0-347" name="__codelineno-0-347"></a>    <span class="n">cx</span><span class="p">,</span> <span class="n">cy</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">face_centroids</span>
-<a id="__codelineno-0-348" name="__codelineno-0-348"></a>    <span class="n">mask</span> <span class="o">=</span> <span class="p">(</span><span class="n">cx</span> <span class="o">&gt;=</span> <span class="n">xmin</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">cx</span> <span class="o">&lt;=</span> <span class="n">xmax</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">cy</span> <span class="o">&gt;=</span> <span class="n">ymin</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">cy</span> <span class="o">&lt;=</span> <span class="n">ymax</span><span class="p">)</span>
-<a id="__codelineno-0-349" name="__codelineno-0-349"></a>    <span class="n">selected_faces</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">mask</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
-<a id="__codelineno-0-350" name="__codelineno-0-350"></a>
-<a id="__codelineno-0-351" name="__codelineno-0-351"></a>    <span class="n">result</span> <span class="o">=</span> <span class="n">_subset_mesh_by_face_indices</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">selected_faces</span><span class="p">)</span>
-<a id="__codelineno-0-352" name="__codelineno-0-352"></a>    <span class="k">return</span> <span class="n">result</span>
+<a id="__codelineno-0-344" name="__codelineno-0-344"></a><span class="sd">        wrap with ``mesh.spatial.crop(bbox=...)``, the public entry point</span>
+<a id="__codelineno-0-345" name="__codelineno-0-345"></a><span class="sd">        (``subset_by_bounds`` is a deprecated alias).</span>
+<a id="__codelineno-0-346" name="__codelineno-0-346"></a><span class="sd">    """</span>
+<a id="__codelineno-0-347" name="__codelineno-0-347"></a>    <span class="n">mesh</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">mesh</span>
+<a id="__codelineno-0-348" name="__codelineno-0-348"></a>    <span class="n">cx</span><span class="p">,</span> <span class="n">cy</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">face_centroids</span>
+<a id="__codelineno-0-349" name="__codelineno-0-349"></a>    <span class="n">mask</span> <span class="o">=</span> <span class="p">(</span><span class="n">cx</span> <span class="o">&gt;=</span> <span class="n">xmin</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">cx</span> <span class="o">&lt;=</span> <span class="n">xmax</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">cy</span> <span class="o">&gt;=</span> <span class="n">ymin</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">cy</span> <span class="o">&lt;=</span> <span class="n">ymax</span><span class="p">)</span>
+<a id="__codelineno-0-350" name="__codelineno-0-350"></a>    <span class="n">selected_faces</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">mask</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<a id="__codelineno-0-351" name="__codelineno-0-351"></a>
+<a id="__codelineno-0-352" name="__codelineno-0-352"></a>    <span class="n">result</span> <span class="o">=</span> <span class="n">_subset_mesh_by_face_indices</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">selected_faces</span><span class="p">)</span>
+<a id="__codelineno-0-353" name="__codelineno-0-353"></a>    <span class="k">return</span> <span class="n">result</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

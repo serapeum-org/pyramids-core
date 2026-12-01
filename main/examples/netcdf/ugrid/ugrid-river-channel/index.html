@@ -9563,7 +9563,7 @@ plt.show()</div>
 </clipboard-copy>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="c1"># Bounding box subset: extract the meander bend (roughly x=1000-3500)</span>
-<span class="n">bend</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">subset_by_bounds</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="o">-</span><span class="mi">500</span><span class="p">,</span> <span class="mi">3500</span><span class="p">,</span> <span class="mi">500</span><span class="p">)</span>
+<span class="n">bend</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="o">-</span><span class="mi">500</span><span class="p">,</span> <span class="mi">3500</span><span class="p">,</span> <span class="mi">500</span><span class="p">))</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Original: </span><span class="si">{</span><span class="n">ds</span><span class="o">.</span><span class="n">n_face</span><span class="si">}</span><span class="s2"> faces"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Bend:     </span><span class="si">{</span><span class="n">bend</span><span class="o">.</span><span class="n">n_face</span><span class="si">}</span><span class="s2"> faces"</span><span class="p">)</span>
 
@@ -9576,7 +9576,7 @@ plt.show()</div>
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-13"># Bounding box subset: extract the meander bend (roughly x=1000-3500)
-bend = ds.spatial.subset_by_bounds(1000, -500, 3500, 500)
+bend = ds.spatial.crop(bbox=(1000, -500, 3500, 500))
 print(f"Original: {ds.n_face} faces")
 print(f"Bend:     {bend.n_face} faces")
 
@@ -9638,7 +9638,7 @@ Bend:     133 faces
 <span class="n">deep_x</span><span class="p">,</span> <span class="n">deep_y</span> <span class="o">=</span> <span class="n">cx</span><span class="p">[</span><span class="n">deepest_face</span><span class="p">],</span> <span class="n">cy</span><span class="p">[</span><span class="n">deepest_face</span><span class="p">]</span>
 <span class="n">clip_region</span> <span class="o">=</span> <span class="n">Point</span><span class="p">(</span><span class="n">deep_x</span><span class="p">,</span> <span class="n">deep_y</span><span class="p">)</span><span class="o">.</span><span class="n">buffer</span><span class="p">(</span><span class="mi">800</span><span class="p">)</span>  <span class="c1"># 800m radius circle</span>
 
-<span class="n">clipped</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">clip_region</span><span class="p">,</span> <span class="n">touch</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">clipped</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">clip_region</span><span class="p">,</span> <span class="n">touch</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Clipped to circle: </span><span class="si">{</span><span class="n">clipped</span><span class="o">.</span><span class="n">n_face</span><span class="si">}</span><span class="s2"> faces around deepest point"</span><span class="p">)</span>
 
 <span class="n">glyph</span> <span class="o">=</span> <span class="n">clipped</span><span class="o">.</span><span class="n">glyph</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
@@ -9655,7 +9655,7 @@ deepest_face = np.argmin(ds["bathymetry"].data)
 deep_x, deep_y = cx[deepest_face], cy[deepest_face]
 clip_region = Point(deep_x, deep_y).buffer(800)  # 800m radius circle
 
-clipped = ds.analysis.clip(clip_region, touch=True)
+clipped = ds.spatial.crop(clip_region, touch=True)
 print(f"Clipped to circle: {clipped.n_face} faces around deepest point")
 
 glyph = clipped.glyph.plot(
@@ -9802,7 +9802,7 @@ plt.show()</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="application/vnd.jupyter.stderr" tabindex="0">
-<pre>/tmp/ipykernel_3689/618950163.py:6: UserWarning: This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.
+<pre>/tmp/ipykernel_3731/618950163.py:6: UserWarning: This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.
   plt.tight_layout()
 </pre>
 </div>
@@ -10383,36 +10383,36 @@ input[type=range].anim-slider {
 }
 </style>
 <div class="animation">
-<img alt="No description has been provided for this image" id="_anim_img64db5f1a22c34b28bf48afb948cd42af"/>
+<img alt="No description has been provided for this image" id="_anim_img626b47c8701f45d3bc8e7e0e57f88369"/>
 <div class="anim-controls">
-<input class="anim-slider" id="_anim_slider64db5f1a22c34b28bf48afb948cd42af" max="1" min="0" name="points" oninput="anim64db5f1a22c34b28bf48afb948cd42af.set_frame(parseInt(this.value));" step="1" type="range" value="0"/>
+<input class="anim-slider" id="_anim_slider626b47c8701f45d3bc8e7e0e57f88369" max="1" min="0" name="points" oninput="anim626b47c8701f45d3bc8e7e0e57f88369.set_frame(parseInt(this.value));" step="1" type="range" value="0"/>
 <div class="anim-buttons">
-<button aria-label="Decrease speed" onclick="anim64db5f1a22c34b28bf48afb948cd42af.slower()" title="Decrease speed">
+<button aria-label="Decrease speed" onclick="anim626b47c8701f45d3bc8e7e0e57f88369.slower()" title="Decrease speed">
 <i class="fa fa-minus"></i></button>
-<button aria-label="First frame" onclick="anim64db5f1a22c34b28bf48afb948cd42af.first_frame()" title="First frame">
+<button aria-label="First frame" onclick="anim626b47c8701f45d3bc8e7e0e57f88369.first_frame()" title="First frame">
 <i class="fa fa-fast-backward"></i></button>
-<button aria-label="Previous frame" onclick="anim64db5f1a22c34b28bf48afb948cd42af.previous_frame()" title="Previous frame">
+<button aria-label="Previous frame" onclick="anim626b47c8701f45d3bc8e7e0e57f88369.previous_frame()" title="Previous frame">
 <i class="fa fa-step-backward"></i></button>
-<button aria-label="Play backwards" onclick="anim64db5f1a22c34b28bf48afb948cd42af.reverse_animation()" title="Play backwards">
+<button aria-label="Play backwards" onclick="anim626b47c8701f45d3bc8e7e0e57f88369.reverse_animation()" title="Play backwards">
 <i class="fa fa-play fa-flip-horizontal"></i></button>
-<button aria-label="Pause" onclick="anim64db5f1a22c34b28bf48afb948cd42af.pause_animation()" title="Pause">
+<button aria-label="Pause" onclick="anim626b47c8701f45d3bc8e7e0e57f88369.pause_animation()" title="Pause">
 <i class="fa fa-pause"></i></button>
-<button aria-label="Play" onclick="anim64db5f1a22c34b28bf48afb948cd42af.play_animation()" title="Play">
+<button aria-label="Play" onclick="anim626b47c8701f45d3bc8e7e0e57f88369.play_animation()" title="Play">
 <i class="fa fa-play"></i></button>
-<button aria-label="Next frame" onclick="anim64db5f1a22c34b28bf48afb948cd42af.next_frame()" title="Next frame">
+<button aria-label="Next frame" onclick="anim626b47c8701f45d3bc8e7e0e57f88369.next_frame()" title="Next frame">
 <i class="fa fa-step-forward"></i></button>
-<button aria-label="Last frame" onclick="anim64db5f1a22c34b28bf48afb948cd42af.last_frame()" title="Last frame">
+<button aria-label="Last frame" onclick="anim626b47c8701f45d3bc8e7e0e57f88369.last_frame()" title="Last frame">
 <i class="fa fa-fast-forward"></i></button>
-<button aria-label="Increase speed" onclick="anim64db5f1a22c34b28bf48afb948cd42af.faster()" title="Increase speed">
+<button aria-label="Increase speed" onclick="anim626b47c8701f45d3bc8e7e0e57f88369.faster()" title="Increase speed">
 <i class="fa fa-plus"></i></button>
 </div>
-<form action="#n" aria-label="Repetition mode" class="anim-state" name="_anim_loop_select64db5f1a22c34b28bf48afb948cd42af" title="Repetition mode">
-<input id="_anim_radio1_64db5f1a22c34b28bf48afb948cd42af" name="state" type="radio" value="once"/>
-<label for="_anim_radio1_64db5f1a22c34b28bf48afb948cd42af">Once</label>
-<input checked="" id="_anim_radio2_64db5f1a22c34b28bf48afb948cd42af" name="state" type="radio" value="loop"/>
-<label for="_anim_radio2_64db5f1a22c34b28bf48afb948cd42af">Loop</label>
-<input id="_anim_radio3_64db5f1a22c34b28bf48afb948cd42af" name="state" type="radio" value="reflect"/>
-<label for="_anim_radio3_64db5f1a22c34b28bf48afb948cd42af">Reflect</label>
+<form action="#n" aria-label="Repetition mode" class="anim-state" name="_anim_loop_select626b47c8701f45d3bc8e7e0e57f88369" title="Repetition mode">
+<input id="_anim_radio1_626b47c8701f45d3bc8e7e0e57f88369" name="state" type="radio" value="once"/>
+<label for="_anim_radio1_626b47c8701f45d3bc8e7e0e57f88369">Once</label>
+<input checked="" id="_anim_radio2_626b47c8701f45d3bc8e7e0e57f88369" name="state" type="radio" value="loop"/>
+<label for="_anim_radio2_626b47c8701f45d3bc8e7e0e57f88369">Loop</label>
+<input id="_anim_radio3_626b47c8701f45d3bc8e7e0e57f88369" name="state" type="radio" value="reflect"/>
+<label for="_anim_radio3_626b47c8701f45d3bc8e7e0e57f88369">Reflect</label>
 </form>
 </div>
 </div>
@@ -10420,9 +10420,9 @@ input[type=range].anim-slider {
   /* Instantiate the Animation class. */
   /* The IDs given should match those used in the template above. */
   (function() {
-    var img_id = "_anim_img64db5f1a22c34b28bf48afb948cd42af";
-    var slider_id = "_anim_slider64db5f1a22c34b28bf48afb948cd42af";
-    var loop_select_id = "_anim_loop_select64db5f1a22c34b28bf48afb948cd42af";
+    var img_id = "_anim_img626b47c8701f45d3bc8e7e0e57f88369";
+    var slider_id = "_anim_slider626b47c8701f45d3bc8e7e0e57f88369";
+    var loop_select_id = "_anim_loop_select626b47c8701f45d3bc8e7e0e57f88369";
     var frames = new Array(6);
     
   frames[0] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAyAAAAMgCAYAAADbcAZoAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
@@ -13959,7 +13959,7 @@ GEMAAQAAAGAMAQQAAACAMQQQAAAAAMb8P9BW0P8DADqbAAAAAElFTkSuQmCC\
     /* set a timeout to make sure all the above elements are created before
        the object is initialized. */
     setTimeout(function() {
-        anim64db5f1a22c34b28bf48afb948cd42af = new Animation(frames, img_id, slider_id, 800.0,
+        anim626b47c8701f45d3bc8e7e0e57f88369 = new Animation(frames, img_id, slider_id, 800.0,
                                  loop_select_id);
     }, 0);
   })()
