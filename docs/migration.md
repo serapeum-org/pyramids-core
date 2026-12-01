@@ -225,7 +225,8 @@ cube.first().read_array(band=0)   # the 2-D array, as before
 accepts **either** a polygon `FeatureCollection` **or** an aligned categorical raster `Dataset` as its zones (each
 distinct pixel value is a zone), and returns a `geopandas.GeoDataFrame` — one row per zone, carrying the zone
 `geometry` plus one column per stat. The old `overlay` (`dict[class, list]`) is a `DeprecationWarning`-emitting
-alias; use `zonal_stats(class_raster, raw_values=True)` and read its `raw_values` column instead:
+alias **scheduled for removal in 0.90.0**; use `zonal_stats(class_raster, raw_values=True)` and read its
+`raw_values` column instead:
 
 ```python
 # before
