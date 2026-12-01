@@ -197,6 +197,23 @@ class TestOverlayDeprecation:
             merged = cube.overlay(classes)
         assert sorted(int(key) for key in merged) == [1, 2, 3]
 
+    def test_overlay_warnings_name_the_0_90_0_removal(self):
+        """All three `overlay` aliases name 0.90.0 as the removal version (#1694).
+
+        Test scenario:
+            The deprecation warning on `Dataset.overlay`, `Analysis.overlay` and
+            `DatasetCollection.overlay` must pin the removal to `0.90.0`, not the vague
+            "a future release", so callers know exactly when the alias disappears.
+        """
+        values, classes = _values(), _classes()
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            values.overlay(classes)
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            values.analysis.overlay(classes)
+        cube = DatasetCollection.from_dataset(_values(), time_length=1)
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            cube.overlay(classes)
+
 
 class TestZonalStatsEdgeCases:
     """Boundary and error branches of `zonal_stats`."""
