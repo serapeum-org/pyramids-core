@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           # Tag the image with the version of the code we actually built — the
-          # nearest release tag reachable from the checked-out head_branch tip —
+          # nearest release tag reachable from the checked-out release-ref tip —
           # not `gh release list --limit 1`. The newest release can differ from
           # this run's commit under back-to-back releases and mislabel the image.
           # --match constrains git describe to X.Y.Z(prerelease) tags: the repo
