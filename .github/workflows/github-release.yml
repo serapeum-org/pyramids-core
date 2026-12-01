@@ -3,6 +3,13 @@ name: github-release
 permissions:
   contents: read
 
+# Serialize releases so two admin dispatches cannot race on the version bump and tag push: a second
+# dispatch queues rather than cancelling the one in flight. Releases are rare and admin-only, so
+# queue rather than cancel.
+concurrency:
+  group: github-release
+  cancel-in-progress: false
+
 on:
   workflow_dispatch:
     inputs:
@@ -52,15 +59,23 @@ jobs:
           ref: ${{ inputs.release-branch }}
 
       - name: Check actor is a repository admin
+        # Every ${{ }} below reaches the shell through `env`, never through the script body: GitHub
+        # expands an expression into the script *before* bash parses it, so an interpolated value
+        # would be read as shell source rather than as data.
         run: |
-          PERMISSION=$(gh api repos/${{ github.repository }}/collaborators/${{ github.actor }}/permission --jq '.permission')
-          echo "Permission level for ${{ github.actor }}: $PERMISSION"
+          set -euo pipefail
+          # Without `set -e` a failing `gh api` left PERMISSION empty and the check below reported
+          # "not a repository admin", sending the operator after a permissions problem they do not have.
+          PERMISSION=$(gh api "repos/$REPOSITORY/collaborators/$ACTOR/permission" --jq '.permission')
+          echo "Permission level for $ACTOR: $PERMISSION"
           if [ "$PERMISSION" != "admin" ]; then
-            echo "::error::${{ github.actor }} is not a repository admin. Only admins can trigger releases."
+            echo "::error::$ACTOR is not a repository admin. Only admins can trigger releases."
             exit 1
           fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
 
       - name: Create GitHub Release with Commitizen
         uses: serapeum-org/github-actions/actions/release/github@961524686fb512c05ca8e4c7bfe81ba68eef4dda  # github-release/v1.5.1
@@ -72,6 +87,43 @@ jobs:
           package-manager: pixi
           package-manager-version: v0.84.2
           install-groups: "dev"
+
+      # Assert the bump actually landed before the lockfile step trusts HEAD. The shared action has a
+      # recovery path that retries the bump with `cz bump --files-only`, which writes the version
+      # files and changelog but creates NO commit and NO tag, warns, and still exits 0. On that path
+      # HEAD is the PRE-BUMP tip, so the lockfile commit below would be pushed onto an unbumped,
+      # untagged tree and the release would silently ship nothing. Fail here instead.
+      - name: Verify the bump commit and tag landed
+        run: |
+          set -euo pipefail
+          # No emptiness check on rev-parse: under `set -e` a failure aborts the step, so a guard
+          # here could never print.
+          HEAD_SHA="$(git rev-parse HEAD)"
+
+          # Read the version the tree now declares. Accept either quote style, and fail loudly rather
+          # than carrying an empty value into the comparison below.
+          VERSION="$(grep -m1 -E '^[[:space:]]*version[[:space:]]*=' pyproject.toml \
+            | sed -E 's/^[^=]*=[[:space:]]*//; s/^["'"'"']//; s/["'"'"'].*$//')"
+          if [ -z "$VERSION" ]; then
+            echo "::error::could not read the version from pyproject.toml; refusing to continue"
+            exit 1
+          fi
+
+          # `git tag --points-at`, not `git describe --exact-match`: describe returns ONE arbitrary
+          # tag when several point at HEAD. tag_format is bare "$version" in this repo, so the tag
+          # name is the version itself.
+          TAGS="$(git tag --points-at HEAD)"
+          if [ -z "$TAGS" ]; then
+            echo "::error::HEAD ($HEAD_SHA) carries no tag: the version bump did not land."
+            echo "::error::See the action's --files-only recovery path."
+            exit 1
+          fi
+          if ! printf '%s\n' "$TAGS" | grep -qx -- "$VERSION"; then
+            echo "tags on HEAD: $(printf '%s' "$TAGS" | tr '\n' ' ')"
+            echo "::error::no tag matching version $VERSION points at HEAD"
+            exit 1
+          fi
+          echo "verified: HEAD $HEAD_SHA is tagged $VERSION"
 
       - name: Update lockfile after version bump
         run: pixi lock
