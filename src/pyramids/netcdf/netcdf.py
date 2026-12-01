@@ -8995,10 +8995,12 @@ class NetCDF(Dataset):
 
     def to_crs(
         self,
-        to_epsg: int,
+        crs: int | str | Any = None,
         method: str = DEFAULT_RESAMPLING,
         maintain_alignment: bool = False,
         path: str | Path | None = None,
+        *,
+        to_epsg: int | str | Any = None,
     ) -> NetCDF:
         """Reproject the dataset to a different CRS.
 
@@ -9008,7 +9010,8 @@ class NetCDF(Dataset):
         `NetCDF` to preserve variable metadata.
 
         Args:
-            to_epsg: Target EPSG code (e.g., 4326, 32637).
+            crs: Target CRS in any form (EPSG int, authority string, WKT, PROJ4, pyproj CRS).
+            to_epsg: Deprecated alias of `crs` (removed in 0.90.0); passing both raises.
             method: Resampling method. Defaults to `"nearest neighbor"`.
             maintain_alignment: If True, keep the same number of rows
                 and columns. Defaults to False.
@@ -9050,11 +9053,23 @@ class NetCDF(Dataset):
             after coordinates they no longer hold, so the rename is deliberate. It is the
             same for `resample` and `crop`.
         """
+        if to_epsg is not None:
+            if crs is not None:
+                raise ValueError("to_crs: pass either `crs` or `to_epsg`, not both")
+            warnings.warn(
+                "`to_epsg=` is deprecated and will be removed in 0.90.0; use `crs=` "
+                "(it takes any CRS form, not just an EPSG code).",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            crs = to_epsg
+        if crs is None:
+            raise TypeError("to_crs() missing the required CRS argument `crs`")
         if self._is_root_container:
             result = self._apply_to_all_variables(
                 "to_crs",
                 {
-                    "to_epsg": to_epsg,
+                    "crs": crs,
                     "method": method,
                     "maintain_alignment": maintain_alignment,
                 },
@@ -9065,7 +9080,7 @@ class NetCDF(Dataset):
             # so materialize it first (mirrors resample).
             self._materialize_md_view()
             result = self.spatial.to_crs(
-                to_epsg=to_epsg,
+                crs=crs,
                 method=method,
                 maintain_alignment=maintain_alignment,
             )

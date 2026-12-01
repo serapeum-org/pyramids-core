@@ -1479,18 +1479,22 @@ class RasterBase(ABC):
     @abstractmethod
     def to_crs(
         self,
-        to_epsg: int,
+        crs: int | str | Any = None,
         method: str = DEFAULT_RESAMPLING,
         maintain_alignment: bool = False,
+        *,
+        to_epsg: int | str | Any = None,
     ) -> RasterBase:
-        """To EPSG.
+        """Reproject a raster to another CRS.
 
-        to_epsg reprojects a raster to any projection
+        Reprojects a raster to any projection
         (default the WGS84 web mercator projection, without resampling)
 
         Args:
-            to_epsg (int):
-                Reference number to the new projection (https://epsg.io/) (default 3857 the reference no of WGS84 web mercator).
+            crs (int | str | pyproj.CRS):
+                The target CRS in any form (EPSG int, authority string, WKT, PROJ4, pyproj CRS).
+            to_epsg:
+                Deprecated alias of `crs` (removed in 0.90.0); passing both raises.
             method (str):
                 Resampling method, case-insensitive. Default is "nearest neighbor". Allowed values: "nearest"
                 (alias "nearest neighbor"), "bilinear", "cubic", "cubic_spline", "lanczos", "average",
@@ -1511,7 +1515,7 @@ class RasterBase(ABC):
               ```python
               >>> from pyramids.dataset import Dataset
               >>> dataset = Dataset.read_file("examples/data/acc4000.tif")
-              >>> reprojected_dataset = dataset.to_crs(to_epsg=3857)
+              >>> reprojected_dataset = dataset.to_crs(3857)
               >>> reprojected_dataset.epsg
               3857
 
