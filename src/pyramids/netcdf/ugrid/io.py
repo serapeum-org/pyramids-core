@@ -409,6 +409,64 @@ def _detect_crs(scan: _MeshArrayScan, node_x_var: str) -> str | None:
     return None
 
 
+def _write_mesh_topology_variable(
+    rg: gdal.Group, mesh_name: str, attrs: dict[str, Any]
+) -> Any:
+    """Create the scalar ``mesh_topology`` variable carrying ``attrs``; return its dimension.
+
+    The UGRID topology variable is a scalar ``Int32`` whose attributes (``cf_role``,
+    ``topology_dimension``, the connectivity/coordinate/geometry variable names) describe the
+    mesh. Shared by the 2D, 1D and network writers so the scalar-variable boilerplate -- the
+    ``{mesh_name}_scalar`` dimension, the array, the attribute write, the ``[0]`` fill -- lives
+    in one place.
+
+    Args:
+        rg: GDAL root group to write into.
+        mesh_name: Name for the topology variable.
+        attrs: The UGRID attributes to attach to it.
+
+    Returns:
+        The scalar GDAL dimension the topology variable sits on (needed by
+        :func:`_write_crs_variable`).
+    """
+    topo_dim = rg.CreateDimension(f"{mesh_name}_scalar", None, None, 1)
+    topo_arr = rg.CreateMDArray(
+        mesh_name, [topo_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+    )
+    write_attributes_to_md_array(topo_arr, attrs)
+    topo_arr.Write(np.array([0], dtype=np.int32))
+    return topo_dim
+
+
+def _write_coordinate_pair(
+    rg: gdal.Group,
+    x_name: str,
+    y_name: str,
+    dim: Any,
+    x: np.ndarray,
+    y: np.ndarray,
+    crs_wkt: str | None,
+) -> None:
+    """Write an x/y coordinate-array pair with CF ``axis`` metadata derived from ``crs_wkt``.
+
+    Shared by every UGRID writer for its node (and, in 2D, face) and network-geometry
+    coordinates, so the geographic-vs-projected axis handling is defined once.
+
+    Args:
+        rg: GDAL root group to write into.
+        x_name: Name of the x-coordinate array.
+        y_name: Name of the y-coordinate array.
+        dim: The GDAL dimension the pair is indexed by.
+        x: The x-coordinate values.
+        y: The y-coordinate values.
+        crs_wkt: WKT CRS string, or ``None``; decides the CF ``units`` / ``standard_name``.
+    """
+    srs = srs_from_wkt(crs_wkt)
+    is_geographic: bool | None = None if srs is None else bool(srs.IsGeographic())
+    _write_coord_array(rg, x_name, [dim], x, axis="x", is_geographic=is_geographic)
+    _write_coord_array(rg, y_name, [dim], y, axis="y", is_geographic=is_geographic)
+
+
 def write_ugrid_topology(
     rg: gdal.Group,
     mesh: Mesh2d,
@@ -452,12 +510,6 @@ def write_ugrid_topology(
     )
     two_dim = rg.CreateDimension("Two", None, None, 2)
 
-    topo_dim = rg.CreateDimension(f"{mesh_name}_scalar", None, None, 1)
-    topo_arr = rg.CreateMDArray(
-        mesh_name,
-        [topo_dim],
-        gdal.ExtendedDataType.Create(gdal.GDT_Int32),
-    )
     topo_attrs = {
         "cf_role": "mesh_topology",
         "topology_dimension": 2,
@@ -468,27 +520,16 @@ def write_ugrid_topology(
         topo_attrs["edge_node_connectivity"] = f"{mesh_name}_edge_nodes"
     if mesh.has_face_coords:
         topo_attrs["face_coordinates"] = f"{mesh_name}_face_x {mesh_name}_face_y"
-    write_attributes_to_md_array(topo_arr, topo_attrs)
-    topo_arr.Write(np.array([0], dtype=np.int32))
+    topo_dim = _write_mesh_topology_variable(rg, mesh_name, topo_attrs)
 
-    _srs = srs_from_wkt(crs_wkt)
-    is_geographic: bool | None = None if _srs is None else bool(_srs.IsGeographic())
-
-    _write_coord_array(
+    _write_coordinate_pair(
         rg,
         f"{mesh_name}_node_x",
-        [n_node_dim],
-        mesh.node_x,
-        axis="x",
-        is_geographic=is_geographic,
-    )
-    _write_coord_array(
-        rg,
         f"{mesh_name}_node_y",
-        [n_node_dim],
+        n_node_dim,
+        mesh.node_x,
         mesh.node_y,
-        axis="y",
-        is_geographic=is_geographic,
+        crs_wkt,
     )
 
     _write_connectivity_array(
@@ -515,21 +556,14 @@ def write_ugrid_topology(
         )
 
     if mesh.has_face_coords:
-        _write_coord_array(
+        _write_coordinate_pair(
             rg,
             f"{mesh_name}_face_x",
-            [n_face_dim],
-            cast("np.typing.NDArray", mesh.face_x),
-            axis="x",
-            is_geographic=is_geographic,
-        )
-        _write_coord_array(
-            rg,
             f"{mesh_name}_face_y",
-            [n_face_dim],
+            n_face_dim,
+            cast("np.typing.NDArray", mesh.face_x),
             cast("np.typing.NDArray", mesh.face_y),
-            axis="y",
-            is_geographic=is_geographic,
+            crs_wkt,
         )
 
     if crs_wkt is not None:
@@ -575,39 +609,24 @@ def write_ugrid_1d_topology(
     dims[f"{mesh_name}_nEdges"] = n_edge_dim
     two_dim = rg.CreateDimension("Two", None, None, 2)
 
-    topo_dim = rg.CreateDimension(f"{mesh_name}_scalar", None, None, 1)
-    topo_arr = rg.CreateMDArray(
+    topo_dim = _write_mesh_topology_variable(
+        rg,
         mesh_name,
-        [topo_dim],
-        gdal.ExtendedDataType.Create(gdal.GDT_Int32),
+        {
+            "cf_role": "mesh_topology",
+            "topology_dimension": 1,
+            "node_coordinates": f"{mesh_name}_node_x {mesh_name}_node_y",
+            "edge_node_connectivity": f"{mesh_name}_edge_nodes",
+        },
     )
-    topo_attrs = {
-        "cf_role": "mesh_topology",
-        "topology_dimension": 1,
-        "node_coordinates": f"{mesh_name}_node_x {mesh_name}_node_y",
-        "edge_node_connectivity": f"{mesh_name}_edge_nodes",
-    }
-    write_attributes_to_md_array(topo_arr, topo_attrs)
-    topo_arr.Write(np.array([0], dtype=np.int32))
-
-    _srs = srs_from_wkt(crs_wkt)
-    is_geographic: bool | None = None if _srs is None else bool(_srs.IsGeographic())
-
-    _write_coord_array(
+    _write_coordinate_pair(
         rg,
         f"{mesh_name}_node_x",
-        [n_node_dim],
-        mesh.node_x,
-        axis="x",
-        is_geographic=is_geographic,
-    )
-    _write_coord_array(
-        rg,
         f"{mesh_name}_node_y",
-        [n_node_dim],
+        n_node_dim,
+        mesh.node_x,
         mesh.node_y,
-        axis="y",
-        is_geographic=is_geographic,
+        crs_wkt,
     )
 
     _write_connectivity_array(
@@ -683,12 +702,9 @@ def write_ugrid_network1d(
     dims[f"{mesh_name}_nBranches"] = n_branch_dim
     dims[f"{mesh_name}_nGeometryNodes"] = n_geom_dim
 
-    topo_dim = rg.CreateDimension(f"{mesh_name}_scalar", None, None, 1)
-    topo_arr = rg.CreateMDArray(
-        mesh_name, [topo_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
-    )
-    write_attributes_to_md_array(
-        topo_arr,
+    topo_dim = _write_mesh_topology_variable(
+        rg,
+        mesh_name,
         {
             "cf_role": "mesh_topology",
             "topology_dimension": 1,
@@ -697,7 +713,6 @@ def write_ugrid_network1d(
             "node_coordinates": f"{mesh_name}_geom_x {mesh_name}_geom_y",
         },
     )
-    topo_arr.Write(np.array([0], dtype=np.int32))
 
     geom_arr = rg.CreateMDArray(
         f"{mesh_name}_geometry",
@@ -714,23 +729,14 @@ def write_ugrid_network1d(
     )
     geom_arr.Write(np.array([0], dtype=np.int32))
 
-    _srs = srs_from_wkt(crs_wkt)
-    is_geographic: bool | None = None if _srs is None else bool(_srs.IsGeographic())
-    _write_coord_array(
+    _write_coordinate_pair(
         rg,
         f"{mesh_name}_geom_x",
-        [n_geom_dim],
-        network.geom_x,
-        axis="x",
-        is_geographic=is_geographic,
-    )
-    _write_coord_array(
-        rg,
         f"{mesh_name}_geom_y",
-        [n_geom_dim],
+        n_geom_dim,
+        network.geom_x,
         network.geom_y,
-        axis="y",
-        is_geographic=is_geographic,
+        crs_wkt,
     )
 
     count_arr = rg.CreateMDArray(
