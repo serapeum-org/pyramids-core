@@ -177,7 +177,8 @@ class TestWrite1dMeshDataset:
             raised on a 1D mesh; it must now return a non-empty NetCDF byte string.
         """
         raw = chain_1d.io.to_bytes()
-        assert isinstance(raw, bytes) and len(raw) > 0, type(raw)
+        assert isinstance(raw, bytes), type(raw)
+        assert len(raw) > 0, "to_bytes must return a non-empty NetCDF byte string"
 
     def test_crs_variable_is_written(self, chain_1d, tmp_path):
         """A grid-mapping / CRS variable is written for the dataset's EPSG.
