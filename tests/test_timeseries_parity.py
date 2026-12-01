@@ -131,6 +131,39 @@ class TestHarmonicParity:
         assert nc == pytest.approx(coll), f"netcdf {nc} vs collection {coll}"
         assert mesh == pytest.approx(coll), f"mesh {mesh} vs collection {coll}"
 
+    def test_datetime_axis_annual_cycle_is_days_in_all_three(self):
+        """On a real datetime axis, `period=365.25` recovers a unit annual cycle everywhere.
+
+        Test scenario:
+            36 monthly steps carrying cos(2*pi * day_offset / 365.25) — a true annual cycle of
+            amplitude 1. The mesh decodes its stamps to datetimes (where the fitting kernels now
+            measure in days, not seconds), so `harmonic(period=365.25)` must land amp_1 ≈ 1.0 and
+            agree with the collection and NetCDF siblings. Before the days fix the mesh returned
+            amp_1 ≈ 0.096.
+        """
+        dates = pd.date_range("2000-01-01", periods=36, freq="MS")
+        day_offsets = [int((d - dates[0]).days) for d in dates]
+        wave = np.cos(2 * np.pi * np.array(day_offsets) / 365.25).tolist()
+        coll = _collection(wave, dates).harmonic(dates, n_harmonics=1, period=365.25)
+        coll_amp = float(coll.io.read_array()[0, 0, 0])
+        nc_amp = float(
+            _netcdf(wave, day_offsets)
+            .harmonic("time", n_harmonics=1, period=365.25)
+            .read_array()[0, 0, 0]
+        )
+        mesh_amp = float(
+            _mesh(wave, list(dates))
+            .selection.harmonic(n_harmonics=1, period=365.25)["v"]
+            .data[0, 0]
+        )
+        assert coll_amp == pytest.approx(1.0, abs=1e-3), f"collection amp {coll_amp}"
+        assert nc_amp == pytest.approx(coll_amp, abs=1e-6), (
+            f"netcdf {nc_amp} vs {coll_amp}"
+        )
+        assert mesh_amp == pytest.approx(coll_amp, abs=1e-6), (
+            f"mesh {mesh_amp} vs {coll_amp}"
+        )
+
 
 class TestAnomalyParity:
     """The monthly anomalies agree across the three families."""

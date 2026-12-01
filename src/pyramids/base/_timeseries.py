@@ -39,14 +39,23 @@ __all__ = [
 ]
 
 
-def numeric_coordinate(values: Any) -> np.typing.NDArray:
+def numeric_coordinate(values: Any, *, unit: str = "seconds") -> np.typing.NDArray:
     """A float coordinate from anything an axis coordinate may be.
 
     Fitting and calculus need numbers, but a decoded time axis carries datetimes (issue
-    #1381). A datetime-like coordinate is converted to **seconds elapsed from its first
-    stamp**, so a derivative comes out per second and an integral in value-seconds, both of
-    which are the physically meaningful units for a simulation. A numeric coordinate is
-    returned as float unchanged.
+    #1381). A datetime-like coordinate is converted to **elapsed time from its first stamp**,
+    in the requested ``unit``; a numeric coordinate is returned as float unchanged (it is
+    already in whatever unit its own values are — ``unit`` does not rescale a number).
+
+    ``unit`` exists because two families of member measure time in different natural units.
+    Calculus (``differentiate`` / ``integrate``) wants **seconds**, so a derivative comes out
+    per second and an integral in value-seconds — the physically meaningful units for a
+    simulation, and the default. The per-pixel **fitting** members (:func:`harmonic_axis`,
+    :func:`theil_sen_axis`) want **days**, because their human-facing parameters are day-scaled
+    (``harmonic``'s ``period=365.25`` is the annual cycle; a Sen slope is reported per day) and
+    a day coordinate is what the ``DatasetCollection`` siblings already pass, so asking for days
+    here makes the decoded-datetime axis of a mesh agree with them rather than coming out
+    ``86400`` times off.
 
     A ``cftime`` stamp is converted through cftime's own subtraction rather than through
     ``datetime64``, because a model calendar has dates the proleptic Gregorian one does not —
@@ -56,14 +65,19 @@ def numeric_coordinate(values: Any) -> np.typing.NDArray:
 
     Args:
         values: The coordinate values — datetimes, numbers, or anything numpy can read as one.
+        unit: ``"seconds"`` (default) or ``"days"`` — the unit a datetime-like coordinate's
+            elapsed time is measured in. Ignored for a numeric coordinate.
 
     Returns:
         np.ndarray: A 1-D float64 coordinate.
 
     Raises:
-        ValueError: The coordinate cannot be read as numbers or datetimes, or it mixes
-            calendars that have no common scale.
+        ValueError: ``unit`` is neither ``"seconds"`` nor ``"days"``, the coordinate cannot be
+            read as numbers or datetimes, or it mixes calendars that have no common scale.
     """
+    if unit not in ("seconds", "days"):
+        raise ValueError(f"coordinate: unit must be 'seconds' or 'days', got {unit!r}.")
+    divisor = 86400.0 if unit == "days" else 1.0
     # Ravelled once here so the `A 1-D float64 coordinate` this function promises is actually
     # true, and so both branches below measure from the same single origin. Previously the
     # datetime64 branch subtracted `array[0]` - a whole row of a 2-D coordinate - while the
@@ -71,9 +85,8 @@ def numeric_coordinate(values: Any) -> np.typing.NDArray:
     array = np.asarray(values).ravel()
     if np.issubdtype(array.dtype, np.datetime64):
         deltas = array - array[0]
-        return np.asarray(
-            deltas.astype("timedelta64[ns]").astype("float64") / 1e9, dtype="float64"
-        )
+        seconds = deltas.astype("timedelta64[ns]").astype("float64") / 1e9
+        return np.asarray(seconds / divisor, dtype="float64")
     if array.dtype == object:
         if array.size and hasattr(array[0], "calendar"):
             # A cftime stamp is NOT routed through datetime64: a model calendar has dates the
@@ -95,11 +108,15 @@ def numeric_coordinate(values: Any) -> np.typing.NDArray:
                     f"common scale to measure elapsed time on. Put both on one calendar with "
                     f"convert_calendar() first."
                 ) from error
-            return np.asarray(elapsed, dtype="float64")
+            return np.asarray(
+                np.asarray(elapsed, dtype="float64") / divisor, dtype="float64"
+            )
         # A list of datetimes arrives as object dtype; let numpy try the datetime reading
         # first, then fall back to plain numbers.
         try:
-            return numeric_coordinate(np.asarray(array, dtype="datetime64[ns]"))
+            return numeric_coordinate(
+                np.asarray(array, dtype="datetime64[ns]"), unit=unit
+            )
         except (TypeError, ValueError, SystemError):
             try:
                 return np.asarray(array, dtype="float64")
@@ -433,7 +450,11 @@ def harmonic_axis(
     if n_harmonics < 1:
         raise ValueError(f"harmonic: n_harmonics must be >= 1, got {n_harmonics}.")
     array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
-    x = numeric_coordinate(coord)
+    # Days, not seconds: `period` is day-scaled (365.25 is the annual cycle), and a day
+    # coordinate is what the DatasetCollection sibling passes, so a decoded-datetime axis (a
+    # mesh's) agrees with it rather than coming out 86400x off. A numeric coordinate is taken
+    # as-is, so the collection (day offsets) and NetCDF (raw offsets) paths are unaffected.
+    x = numeric_coordinate(coord, unit="days")
     n = array.shape[0]
     n_params = 2 * n_harmonics + 2
     n_bands = 2 * n_harmonics + 1
@@ -483,7 +504,9 @@ def theil_sen_axis(
         than two finite steps remain).
     """
     array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
-    x = numeric_coordinate(coord)
+    # Days (see `harmonic_axis`): the slope is documented per day, so a decoded-datetime axis
+    # (a mesh's) must measure in days to match the day-offset coordinate the collection passes.
+    x = numeric_coordinate(coord, unit="days")
     flat = array.reshape(array.shape[0], -1).copy()
     flat[nodata_mask(flat, nodata)] = np.nan
     lower, upper = np.triu_indices(array.shape[0], k=1)

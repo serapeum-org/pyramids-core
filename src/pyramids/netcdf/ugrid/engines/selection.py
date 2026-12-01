@@ -1109,14 +1109,16 @@ class _MeshSelection(_MeshEngine):
         ``2 * n_harmonics + 1``, in the order ``amp_1, phase_1, …, amp_K, phase_K,
         resid_sigma``, so the result is static.
 
-        ``period`` is read in the time coordinate's own numeric units — seconds elapsed from the
-        first stamp when the axis carries datetimes (as :func:`numeric_coordinate` measures a
-        decoded axis), so pass the cycle length in those units.
+        ``period`` is read in **days** — a decoded datetime axis is measured in days elapsed from
+        the first stamp, so ``period=365.25`` is the annual cycle, agreeing with the
+        ``DatasetCollection`` and ``NetCDF`` siblings (a positional / numeric axis is taken in its
+        own units, where ``period`` is a step count).
 
         Args:
             variable_name: Variable to decompose (default: every temporal variable).
             n_harmonics: Number of harmonics K (>= 1).
-            period: The fundamental period in the time coordinate's numeric units.
+            period: The fundamental period in days (``365.25`` = an annual cycle) for a datetime
+                axis, or in the axis's own units for a positional one.
 
         Returns:
             MeshDataset: A new dataset whose variables carry the ``2 * n_harmonics + 1`` bands
