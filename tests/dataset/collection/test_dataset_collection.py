@@ -488,12 +488,19 @@ def test_merge_instance_method_in_memory_collection(tmp_path: Path):
     )
 
 
-def test_overlay(rasters_folder_path: str, germany_classes: Path):
+def test_zonal_stats_merged_over_collection(
+    rasters_folder_path: str, germany_classes: Path
+):
     cube = DatasetCollection.read_multiple_files(rasters_folder_path, with_order=False)
     cube.open_multi_dataset()
 
     classes_src = Dataset.read_file(germany_classes)
-    class_dict = cube.overlay(classes_src)
+    class_dict: dict = {}
+    for ds in cube.datasets:
+        gdf = ds.analysis.zonal_stats(classes_src, stats=("count",), raw_values=True)
+        for class_i, vals in zip(gdf.index, gdf["raw_values"]):
+            if len(vals):
+                class_dict.setdefault(class_i, []).extend(vals)
     arr = classes_src.io.read_array()
     class_values = np.unique(arr)
     assert len(class_dict.keys()) == len(class_values) - 1

@@ -104,13 +104,13 @@ def _zones() -> gpd.GeoDataFrame:
 
 
 def _overlaid(dataset: Dataset) -> np.ndarray:
-    """Overlay the raster with a two-class map, flattened class by class.
+    """Group the raster's values by a two-class map, flattened class by class.
 
     The left two columns are class 1 and the right two class 2, so the gap in the
     top-left corner falls inside class 1.
 
     Args:
-        dataset: The raster to overlay.
+        dataset: The raster whose values are grouped by class.
 
     Returns:
         np.ndarray: Class 1's values sorted, then class 2's.
@@ -118,7 +118,13 @@ def _overlaid(dataset: Dataset) -> np.ndarray:
     classes = Dataset.from_array(
         np.tile(np.array([1, 1, 2, 2], dtype="int32"), (4, 1)), geo_ref=GEO
     )
-    groups = sorted(dataset.overlay(classes).items())
+    gdf = dataset.analysis.zonal_stats(classes, stats=("count",), raw_values=True)
+    per_class = {
+        key: list(vals)
+        for key, vals in zip(gdf.index, gdf["raw_values"])
+        if len(vals)
+    }
+    groups = sorted(per_class.items())
     return np.concatenate(
         [np.sort(np.asarray(values, dtype="float64")) for _, values in groups]
     )

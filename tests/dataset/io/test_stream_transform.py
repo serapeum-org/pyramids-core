@@ -380,8 +380,8 @@ class TestStreamedConsumers:
 
         monkeypatch.setattr(_IO, "stream_reduce", small)
 
-    def test_overlay_multi_strip_class_lists_are_byte_identical(self, tiny_strips):
-        """`overlay` groups values by class byte-identically across multiple strips.
+    def test_zonal_stats_multi_strip_class_lists_are_byte_identical(self, tiny_strips):
+        """`zonal_stats` raw values group by class byte-identically across strips.
 
         Test scenario:
             With `stream_reduce` forced to 2-row strips, a 7x5 raster spans four strips;
@@ -398,7 +398,12 @@ class TestStreamedConsumers:
             class_arr,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),
         )
-        result = base.overlay(classes)
+        gdf = base.analysis.zonal_stats(classes, stats=("count",), raw_values=True)
+        result = {
+            key: list(vals)
+            for key, vals in zip(gdf.index, gdf["raw_values"])
+            if len(vals)
+        }
         reference: dict[int, list[float]] = {}
         base_arr = base.io.read_array()
         for r in range(7):
@@ -409,7 +414,7 @@ class TestStreamedConsumers:
         assert {
             int(k): [float(v) for v in vs] for k, vs in result.items()
         } == reference, (
-            "overlay class lists diverged from the whole-array row-major reference"
+            "zonal_stats class lists diverged from the whole-array row-major reference"
         )
 
     def test_extract_single_band_matches_the_eager_whole_array(self, tiny_strips):
