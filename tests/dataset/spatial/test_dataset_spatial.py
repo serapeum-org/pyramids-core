@@ -1113,7 +1113,9 @@ class TestZonalStatsClassDict:
     def test_single_band(self, rhine_raster: gdal.Dataset, germany_classes: Path):
         src_obj = Dataset(rhine_raster)
         classes_src = Dataset.read_file(germany_classes)
-        gdf = src_obj.analysis.zonal_stats(classes_src, stats=("count",), raw_values=True)
+        gdf = src_obj.analysis.zonal_stats(
+            classes_src, stats=("count",), raw_values=True
+        )
         class_dict = {
             key: list(vals)
             for key, vals in zip(gdf.index, gdf["raw_values"])
@@ -1131,7 +1133,9 @@ class TestZonalStatsClassDict:
     ):
         dataset = Dataset(sentinel_raster)
         classes_src = Dataset(sentinel_classes)
-        gdf = dataset.analysis.zonal_stats(classes_src, stats=("count",), band=1, raw_values=True)
+        gdf = dataset.analysis.zonal_stats(
+            classes_src, stats=("count",), band=1, raw_values=True
+        )
         class_dict = {
             key: list(vals)
             for key, vals in zip(gdf.index, gdf["raw_values"])

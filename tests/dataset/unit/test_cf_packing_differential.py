@@ -120,9 +120,7 @@ def _overlaid(dataset: Dataset) -> np.ndarray:
     )
     gdf = dataset.analysis.zonal_stats(classes, stats=("count",), raw_values=True)
     per_class = {
-        key: list(vals)
-        for key, vals in zip(gdf.index, gdf["raw_values"])
-        if len(vals)
+        key: list(vals) for key, vals in zip(gdf.index, gdf["raw_values"]) if len(vals)
     }
     groups = sorted(per_class.items())
     return np.concatenate(
