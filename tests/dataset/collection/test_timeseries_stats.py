@@ -445,3 +445,33 @@ class TestGapFill:
         assert series == pytest.approx([0.0, 2.0, 4.0, 6.0]), (
             f"interior filled, got {series}"
         )
+
+
+class TestRolling:
+    """`DatasetCollection.rolling` — moving-window statistic along time, same length."""
+
+    def test_trailing_mean_window_three(self):
+        """A trailing 3-step mean: edges own fewer cells, so steps 0..1 are short.
+
+        Test scenario:
+            Pixel (0,0) is 1,2,3,4,5; trailing window=3 means -> [1, 1.5, 2, 3, 4] when a short
+            edge window still reports (min_periods defaults to the window, so edges are NaN).
+        """
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0, 5.0]})
+        out = coll.rolling(3)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert np.isnan(series[0]) and np.isnan(series[1]), (
+            f"short edges NaN, got {series}"
+        )
+        assert series[2:] == pytest.approx([2.0, 3.0, 4.0]), (
+            f"3-step means, got {series}"
+        )
+
+    def test_min_periods_one_reports_short_edges(self):
+        """With ``min_periods=1`` the short edge windows report their partial mean."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0, 5.0]})
+        out = coll.rolling(3, min_periods=1)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert series == pytest.approx([1.0, 1.5, 2.0, 3.0, 4.0]), (
+            f"edges report, got {series}"
+        )

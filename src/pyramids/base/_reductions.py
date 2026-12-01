@@ -1151,6 +1151,65 @@ def count_axis(arr: Any, axis: int, how: str, skipna: bool, ndv: Any) -> Any:
     return result
 
 
+def rolling_axis(
+    values: Any,
+    window: Any,
+    how: str = "mean",
+    *,
+    axis: int = 0,
+    center: bool = False,
+    min_periods: int | None = None,
+    nodata: Any = None,
+    q: float | None = None,
+) -> Any:
+    """A moving-window statistic along ``axis``, which keeps the axis length.
+
+    Each step becomes the ``how`` statistic of the window of steps it owns — the window ends at
+    the step, or is centred on it, cut where it would run off the axis, so the steps at an edge
+    own fewer cells. Gaps (``NaN`` and the declared sentinel) are skipped, and a step whose
+    window holds fewer than ``min_periods`` valid cells is ``NaN``. ``np.take`` / :func:`reduce_axis`
+    / :func:`count_axis` / ``np.stack`` all dispatch on a dask array, so a lazy cube stays deferred.
+
+    The shared home for the statistic path of the along-axis rolling reduction. A follow-up
+    converges the NetCDF ``_Rolling`` op's statistic path onto this kernel; today it is the
+    :class:`~pyramids.dataset.DatasetCollection` path. The ``count`` / ``all`` / ``any`` window
+    reducers are NetCDF-container-specific (their no-data is an integer / flag sentinel, not
+    ``NaN``) and are deliberately **not** handled here.
+
+    Args:
+        values: The data array.
+        window: Steps per window (a positive integer).
+        how: The per-window statistic — a key of :data:`REDUCERS` (``mean``/``sum``/``min``/
+            ``max``/``std``/``var``/``median``/``prod``/``quantile``).
+        axis: The axis to roll along.
+        center: Centre each window on its step rather than ending it there.
+        min_periods: Valid cells a window needs before its step holds a value; defaults to
+            ``window`` (so an edge window with any gap is ``NaN``).
+        nodata: Sentinel to skip alongside ``NaN``, or ``None``.
+        q: The quantile for ``how="quantile"``.
+
+    Returns:
+        The rolled statistic, the axis length unchanged; a short / too-gappy window is ``NaN``.
+
+    Raises:
+        ValueError: ``window`` or ``min_periods`` is not a valid positive window size.
+        KeyError: ``how`` is not a statistic in :data:`REDUCERS`.
+    """
+    window = _check_window(window, caller="rolling")
+    min_periods = _check_min_periods(min_periods, window)
+    size = values.shape[axis]
+    steps = []
+    for position in range(size):
+        members = window_members(position, size, window, center)
+        block = np.take(values, members, axis=axis)
+        value = reduce_axis(block, axis, how, True, nodata, q)
+        valid = count_axis(block, axis, "count", True, nodata)
+        steps.append(np.where(valid >= min_periods, value, np.nan))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.stack(steps, axis=axis)
+
+
 def reduce_groups(
     arr: Any,
     axis: int,

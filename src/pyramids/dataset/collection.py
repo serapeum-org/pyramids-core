@@ -41,6 +41,7 @@ from pyramids.base._reductions import (
     gaps_as_nan,
     interpolated,
     pushed,
+    rolling_axis,
     validate_min_count,
 )
 from pyramids.base._timeseries import (
@@ -2190,6 +2191,63 @@ class DatasetCollection:
             data, axis=0, positions=positions, method=method, limit=limit
         )
         return self._wrap_same_length(filled)
+
+    def rolling(
+        self,
+        window: int,
+        how: str = "mean",
+        *,
+        center: bool = False,
+        min_periods: int | None = None,
+        q: float | None = None,
+    ) -> DatasetCollection:
+        """Per-pixel moving-window statistic along time, a same-length collection.
+
+        Each step becomes the ``how`` statistic of the window of steps it owns, through
+        :func:`~pyramids.base._reductions.rolling_axis` — the collection sibling of
+        :meth:`NetCDF.rolling <pyramids.netcdf.NetCDF.rolling>`. The window is counted in steps
+        (not time distance), ends at its step (or is centred on it), and is cut at the edges, so
+        the first steps own fewer cells. Because the operation **keeps the time axis**, the
+        result is a :class:`DatasetCollection` of the same length.
+
+        The whole stack is read into memory and reduced with numpy — no ``[lazy]`` extra is
+        needed. Gaps (``NaN`` and the declared sentinel) are skipped; a step whose window holds
+        fewer than ``min_periods`` valid cells is ``NaN``.
+
+        Args:
+            window: Steps per window (a positive integer).
+            how: The per-window statistic — ``mean`` (default), ``sum``, ``min``, ``max``,
+                ``std``, ``var``, ``median``, ``prod`` or ``quantile``.
+            center: Centre each window on its step rather than ending it there.
+            min_periods: Valid cells a window needs before its step holds a value; defaults to
+                ``window`` (so an edge window with any gap is ``NaN``).
+            q: The quantile in ``[0, 1]`` for ``how="quantile"``.
+
+        Returns:
+            DatasetCollection: A same-length collection carrying the base geotransform / CRS and
+            a ``NaN`` no-data value (short / too-gappy windows are ``NaN``).
+
+        Raises:
+            ValueError: ``window`` or ``min_periods`` is not a valid positive window size.
+            KeyError: ``how`` is not a supported statistic.
+
+        Examples:
+            - A trailing 3-step moving mean:
+                ```python
+                >>> coll.rolling(3)  # doctest: +SKIP
+                ```
+        """
+        rolled = rolling_axis(
+            self._stacked_cube(),
+            window,
+            how,
+            axis=0,
+            center=center,
+            min_periods=min_periods,
+            nodata=self._cube_nodata(),
+            q=q,
+        )
+        return self._wrap_same_length(rolled)
 
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.
