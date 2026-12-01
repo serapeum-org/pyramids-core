@@ -472,6 +472,11 @@ class TestReadMultipleFilesDeprecated:
             cube = DatasetCollection.read_multiple_files(rasters_folder_path)
         assert cube.time_length == 6
 
+    def test_deprecation_names_0_90_0_removal(self, rasters_folder_path: str):
+        """The deprecation warning pins the removal to 0.90.0, not a vague release."""
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            DatasetCollection.read_multiple_files(rasters_folder_path)
+
     def test_numeric_ordering_empty_range_raises(self, tmp_path: Path):
         """The legacy numeric mode with an out-of-range start/end raises."""
         for name in ("1_r.tif", "2_r.tif"):

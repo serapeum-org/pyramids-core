@@ -3710,7 +3710,7 @@ class DatasetCollection:
         fmt: str = "%Y-%m-%d",
         glob: str = _DEFAULT_GLOB,
     ) -> DatasetCollection:
-        r"""Deprecated — use :meth:`from_files`.
+        r"""Deprecated (to be removed in 0.90.0) — use :meth:`from_files`.
 
         A thin, behaviour-preserving shim. The old date knobs map onto
         :meth:`from_files`' ``date_format`` / ``date_regex`` / ``start`` / ``end``;
@@ -3741,8 +3741,8 @@ class DatasetCollection:
                 ``start`` / ``end`` range that excludes every file.
         """
         warnings.warn(
-            "DatasetCollection.read_multiple_files is deprecated; use "
-            "from_files(path, glob=..., date_format=...) instead.",
+            "DatasetCollection.read_multiple_files is deprecated and will be removed in "
+            "0.90.0; use from_files(path, glob=..., date_format=...) instead.",
             DeprecationWarning,
             stacklevel=2,
         )
