@@ -297,3 +297,57 @@ class TestOutputNoData:
         assert np.isnan(ds.no_data_value[0]), (
             f"no-data should be NaN, got {ds.no_data_value}"
         )
+
+
+class TestPolyfit:
+    """`DatasetCollection.polyfit` — per-pixel least-squares fit, grid-attached."""
+
+    def test_linear_fit_recovers_slope_and_intercept(self):
+        """A straight line recovers its slope and intercept, highest power first.
+
+        Test scenario:
+            Pixel (0,0) holds ``1,3,5,7`` on day offsets ``0,1,2,3`` — a line of slope ``2``
+            and intercept ``1``. ``polyfit(times, 1)`` returns two bands, ``[slope, intercept]``.
+        """
+        coll = _collection({(0, 0): [1.0, 3.0, 5.0, 7.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        ds = coll.polyfit(times, 1)
+        arr = ds.io.read_array()
+        assert arr.shape[0] == 2, f"deg+1 == 2 bands expected, got {arr.shape}"
+        assert arr[0][0, 0] == pytest.approx(2.0), f"slope 2.0, got {arr[0][0, 0]}"
+        assert arr[1][0, 0] == pytest.approx(1.0), f"intercept 1.0, got {arr[1][0, 0]}"
+
+    def test_output_declares_nan_no_data(self):
+        """Coefficient bands are floats whose gaps are NaN, so no-data is NaN."""
+        coll = _collection({(0, 0): [1.0, 3.0, 5.0, 7.0]})
+        ds = coll.polyfit(pd.date_range("2000-01-01", periods=4, freq="D"), 1)
+        assert np.isnan(ds.no_data_value[0]), f"no-data NaN, got {ds.no_data_value}"
+
+
+class TestRank:
+    """`DatasetCollection.rank` — per-pixel rank over time, a same-length collection."""
+
+    def test_increasing_pixel_ranks_one_to_n(self):
+        """A strictly increasing pixel ranks ``1..n`` across the returned steps.
+
+        Test scenario:
+            Pixel (0,0) holds ``10,20,30,40``; its rank series is ``1,2,3,4``.
+        """
+        coll = _collection({(0, 0): [10.0, 20.0, 30.0, 40.0]})
+        ranked = coll.rank()
+        assert len(ranked.datasets) == 4, (
+            f"same length expected, got {len(ranked.datasets)}"
+        )
+        series = [ds.io.read_array()[0, 0] for ds in ranked.datasets]
+        assert series == pytest.approx([1.0, 2.0, 3.0, 4.0]), (
+            f"ranks 1..4, got {series}"
+        )
+
+    def test_pct_scales_ranks_into_zero_one(self):
+        """`pct=True` divides each rank by the count of valid steps."""
+        coll = _collection({(0, 0): [10.0, 20.0, 30.0, 40.0]})
+        ranked = coll.rank(pct=True)
+        series = [ds.io.read_array()[0, 0] for ds in ranked.datasets]
+        assert series == pytest.approx([0.25, 0.5, 0.75, 1.0]), (
+            f"pct ranks, got {series}"
+        )
