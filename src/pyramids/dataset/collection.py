@@ -3384,43 +3384,15 @@ class DatasetCollection:
             )
         time_axis: list[datetime] | list[int] | None = None
         if date_format is not None:
-            dates = [
+            keys: list[Any] = [
                 cls._parse_date(Path(f).name, date_regex, date_format) for f in resolved
             ]
-            order = sorted(range(len(resolved)), key=dates.__getitem__)
-            resolved = [resolved[i] for i in order]
-            dates = [dates[i] for i in order]
-            if start is not None or end is not None:
-                kept = [
-                    (f, d)
-                    for f, d in zip(resolved, dates)
-                    if (start is None or d >= start) and (end is None or d <= end)
-                ]
-                if not kept:
-                    raise FileNotFoundError(_EMPTY_RANGE_MSG)
-                resolved = [f for f, _ in kept]
-                dates = [d for _, d in kept]
-            time_axis = dates
+            resolved, time_axis = cls._sort_and_range_filter(resolved, keys, start, end)
         elif order_regex is not None:
             # Numeric-order mode: order by an integer parsed from each file name — the
             # faithful equivalent of the deprecated read_multiple_files(date=False).
-            nums = [cls._parse_number(Path(f).name, order_regex) for f in resolved]
-            order = sorted(range(len(resolved)), key=nums.__getitem__)
-            resolved = [resolved[i] for i in order]
-            nums = [nums[i] for i in order]
-            if start is not None or end is not None:
-                lo = int(start) if start is not None else None
-                hi = int(end) if end is not None else None
-                kept_nums = [
-                    (f, n)
-                    for f, n in zip(resolved, nums)
-                    if (lo is None or n >= lo) and (hi is None or n <= hi)
-                ]
-                if not kept_nums:
-                    raise FileNotFoundError(_EMPTY_RANGE_MSG)
-                resolved = [f for f, _ in kept_nums]
-                nums = [n for _, n in kept_nums]
-            time_axis = nums
+            keys = [cls._parse_number(Path(f).name, order_regex) for f in resolved]
+            resolved, time_axis = cls._sort_and_range_filter(resolved, keys, start, end)
         elif start is not None or end is not None:
             raise ValueError(
                 "start/end filtering needs date_format or order_regex to parse the "
@@ -3548,6 +3520,47 @@ class DatasetCollection:
         if match is None:
             raise ValueError(f"regex {regex!r} matched no number in {name!r}")
         return int(match.group())
+
+    @staticmethod
+    def _sort_and_range_filter(
+        files: list[str],
+        keys: list[Any],
+        start: Any,
+        end: Any,
+    ) -> tuple[list[str], list[Any]]:
+        """Sort ``files`` by ``keys`` ascending, then keep the inclusive ``[start, end]`` range.
+
+        Shared by :meth:`from_files`' date (``date_format``) and numeric (``order_regex``)
+        ordering: ``keys`` are the per-file sort keys (``datetime`` for dates, ``int`` for the
+        order mode) and ``start`` / ``end`` are inclusive bounds of the same type — either may
+        be ``None`` for an open bound.
+
+        Args:
+            files: The resolved file paths, parallel to ``keys``.
+            keys: One sort key per file.
+            start: Inclusive lower bound, or ``None``.
+            end: Inclusive upper bound, or ``None``.
+
+        Returns:
+            tuple: ``(files, keys)`` sorted ascending by key and filtered to the range.
+
+        Raises:
+            FileNotFoundError: a ``start`` / ``end`` range that excludes every file.
+        """
+        order = sorted(range(len(files)), key=keys.__getitem__)
+        files = [files[i] for i in order]
+        keys = [keys[i] for i in order]
+        if start is not None or end is not None:
+            kept = [
+                (f, k)
+                for f, k in zip(files, keys)
+                if (start is None or k >= start) and (end is None or k <= end)
+            ]
+            if not kept:
+                raise FileNotFoundError(_EMPTY_RANGE_MSG)
+            files = [f for f, _ in kept]
+            keys = [k for _, k in kept]
+        return files, keys
 
     @staticmethod
     def _validate_headers(
