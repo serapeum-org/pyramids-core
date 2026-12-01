@@ -6836,16 +6836,23 @@ def _read_through_driver(
     if not isinstance(result, expected):
         produced = type(result).__name__
         # Decided by an isinstance check on what the driver produced, not by matching on a
-        # class name: a subclass called `MyMesh1d` would fail an `endswith` test. The advice
-        # names the entry point for the type the driver actually built -- the class name is
-        # its owner, so `{produced}.read_file` is right for a surface mesh, a 1D network, a
-        # standalone Network, or a coupled Mesh1d2d alike. The driver is named in the call so
-        # this message and the one each entry point raises do not point at each other without
-        # either naming `driver=` as the way through.
+        # class name: a subclass called `MyMesh1d` would fail an `endswith` test. When the
+        # produced type owns a `read_file` -- every contract type (MeshDataset, Mesh1d,
+        # Network, Mesh1d2d) does -- name it, so the advice points at the entry that would
+        # accept it; the driver is named in the call so this message and the one each entry
+        # point raises do not point at each other without naming `driver=`. For an
+        # off-contract return with no `read_file` (a driver protocol violation), don't invent
+        # a `{produced}.read_file` that does not exist (review N1) -- report the violation.
+        if hasattr(type(result), "read_file"):
+            advice = f" Read it with {produced}.read_file(path, driver={driver.name!r}) instead."
+        else:
+            advice = (
+                f" The {driver.name!r} driver returned a {produced}, which is not a mesh type "
+                f"this reader can hand back -- a driver contract violation."
+            )
         raise UnsupportedMeshFormatError(
             f"The {driver.name!r} driver read {str(path)!r} as a {produced}, not a "
-            f"{expected.__name__}. Read it with "
-            f"{produced}.read_file(path, driver={driver.name!r}) instead."
+            f"{expected.__name__}.{advice}"
         )
     return result
 

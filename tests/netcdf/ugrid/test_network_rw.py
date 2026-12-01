@@ -105,6 +105,28 @@ class _Mesh1dDriver:
         )
 
 
+class _NotAMesh:
+    """A non-mesh object with no ``read_file`` — an off-contract driver return."""
+
+
+class _OffContractDriver:
+    """A driver returning an object that is not a mesh type (no ``read_file``)."""
+
+    name = "offcontract"
+    long_name = "returns a non-mesh object (fake)"
+    suffixes = (".nc",)
+    api_version = MESH_DRIVER_API_VERSION
+    capabilities = frozenset({"read_mesh"})
+
+    def can_open(self, path: str) -> bool:
+        """Claim any file offered."""
+        return True
+
+    def read(self, path: str, mesh_name: str | None = None, lazy: bool = True):
+        """Return a non-mesh object, violating the driver contract."""
+        return _NotAMesh()
+
+
 @pytest.fixture
 def registered(monkeypatch):
     """Inject drivers into the registry cache; returns the first instance."""
@@ -167,6 +189,23 @@ class TestNetworkReadFile:
         registered(_NetworkDriver())
         with pytest.raises(FileNotFoundError):
             Network.read_file(tmp_path / "absent_net.nc")
+
+    def test_off_contract_return_does_not_suggest_a_missing_read_file(
+        self, netcdf_path, registered
+    ):
+        """An off-contract driver return is refused without naming a nonexistent read_file.
+
+        Test scenario:
+            A driver returning a non-mesh object (no ``read_file``) trips the type-mismatch
+            branch. The advice must NOT point at ``{produced}.read_file`` for a type that has
+            no such method (review N1); it still names the expected type.
+        """
+        registered(_OffContractDriver())
+        with pytest.raises(UnsupportedMeshFormatError) as caught:
+            Network.read_file(netcdf_path)
+        message = str(caught.value)
+        assert "_NotAMesh.read_file" not in message, message
+        assert "not a Network" in message, message
 
     @pytest.mark.parametrize("reserved", ["ugrid", "netcdf", "NetCDF", " ugrid "])
     def test_reserved_driver_name_is_refused(self, netcdf_path, registered, reserved):
