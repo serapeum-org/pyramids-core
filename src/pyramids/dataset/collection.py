@@ -49,6 +49,7 @@ from pyramids.base._reductions import (
 )
 from pyramids.base._timeseries import (
     anomaly_axis,
+    argextremum_axis,
     cumulative_integrate_axis,
     curvefit_axis,
     differentiate_axis,
@@ -2676,6 +2677,109 @@ class DatasetCollection:
             else None
         )
         return self._wrap_series(kept, time=time)
+
+    def _argextremum(self, extreme: str, times: Sequence | None) -> Dataset:
+        """Shared body of :meth:`argmax` / :meth:`argmin` / :meth:`idxmax` / :meth:`idxmin`.
+
+        Finds the per-pixel extremum position with
+        :func:`~pyramids.base._timeseries.argextremum_axis`. ``times is None`` answers the step
+        **index** (``arg*``, int grid declaring ``-1`` for an all-gap pixel); a ``times`` answers
+        the **day offset** at the extremum (``idx*``, float grid declaring ``NaN``).
+        """
+        positions, missing = argextremum_axis(
+            self._stacked_cube(),
+            axis=0,
+            extreme=extreme,
+            nodata=self._cube_nodata(),
+            skipna=True,
+        )
+        if times is None:
+            grid = np.where(missing, -1, positions).astype("int64")
+            return Dataset.from_array(
+                grid, no_data_value=-1, geo_ref=self._base_geo_ref()
+            )
+        offsets = self._time_offsets(times)
+        grid = np.where(missing, np.nan, offsets[positions])
+        return Dataset.from_array(
+            np.asarray(grid, dtype="float64"),
+            no_data_value=np.nan,
+            geo_ref=self._base_geo_ref(),
+        )
+
+    def argmax(self) -> Dataset:
+        """Per-pixel step index of the maximum over the stack, grid-attached.
+
+        The collection sibling of :meth:`NetCDF.argmax <pyramids.netcdf.NetCDF.argmax>`: the
+        integer step at which each pixel is largest, gaps excluded. Needs no timestamps (the
+        answer is a position); use :meth:`idxmax` for the timestamp.
+
+        Returns:
+            Dataset: An ``int64`` grid of step indices, carrying the base geotransform / CRS and
+            declaring ``-1`` (the value of an all-gap pixel, which has no maximum).
+
+        Examples:
+            - Which step each pixel peaks at:
+                ```python
+                >>> coll.argmax()  # doctest: +SKIP
+                ```
+        """
+        return self._argextremum("max", None)
+
+    def argmin(self) -> Dataset:
+        """Per-pixel step index of the minimum over the stack, grid-attached.
+
+        The collection sibling of :meth:`NetCDF.argmin <pyramids.netcdf.NetCDF.argmin>`; the
+        minimum counterpart of :meth:`argmax`.
+
+        Returns:
+            Dataset: An ``int64`` grid of step indices declaring ``-1`` for an all-gap pixel.
+        """
+        return self._argextremum("min", None)
+
+    def idxmax(self, times: Sequence) -> Dataset:
+        """Per-pixel day offset at which the maximum occurs, grid-attached.
+
+        The collection sibling of :meth:`NetCDF.idxmax <pyramids.netcdf.NetCDF.idxmax>` and the
+        standard phenology map ("when does each pixel peak"). Reports the day offset from
+        ``times[0]`` at each pixel's maximum, gaps excluded.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`; the result is the day
+                offset of the peak.
+
+        Returns:
+            Dataset: A float grid of day offsets, carrying the base geotransform / CRS and
+            declaring ``NaN`` for an all-gap pixel (which has no maximum).
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, or ``times`` has an
+                unparseable / ``NaT`` entry.
+
+        Examples:
+            - The green-up timing map of a stack:
+                ```python
+                >>> coll.idxmax(times)  # doctest: +SKIP
+                ```
+        """
+        return self._argextremum("max", times)
+
+    def idxmin(self, times: Sequence) -> Dataset:
+        """Per-pixel day offset at which the minimum occurs, grid-attached.
+
+        The collection sibling of :meth:`NetCDF.idxmin <pyramids.netcdf.NetCDF.idxmin>`; the
+        minimum counterpart of :meth:`idxmax`.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`.
+
+        Returns:
+            Dataset: A float grid of day offsets declaring ``NaN`` for an all-gap pixel.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, or ``times`` has an
+                unparseable / ``NaT`` entry.
+        """
+        return self._argextremum("min", times)
 
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.

@@ -778,3 +778,31 @@ class TestWeightedPadDropna:
         assert list(out.time) == [0, 2], (
             f"time sliced to the kept steps, got {list(out.time)}"
         )
+
+
+class TestArgExtremum:
+    """`DatasetCollection.argmax` / `argmin` / `idxmax` / `idxmin` — peak timing."""
+
+    def test_argmax_argmin_indices(self):
+        """The index of each pixel's peak / trough; an all-gap pixel is -1.
+
+        Test scenario:
+            Pixel (0,0) is 1,5,2,8 -> argmax 3, argmin 0; pixel (0,1) is all-NaN -> -1.
+        """
+        coll = _collection({(0, 0): [1.0, 5.0, 2.0, 8.0], (0, 1): [np.nan] * 4})
+        amax = coll.argmax().io.read_array()
+        amin = coll.argmin().io.read_array()
+        assert amax[0, 0] == 3, f"argmax index, got {amax[0, 0]}"
+        assert amin[0, 0] == 0, f"argmin index, got {amin[0, 0]}"
+        assert amax[0, 1] == -1, f"all-gap pixel -1, got {amax[0, 1]}"
+        assert coll.argmax().no_data_value[0] == -1, "arg* declares -1 no-data"
+
+    def test_idxmax_idxmin_day_offsets(self):
+        """`idx*` returns the day offset at the extremum; an all-gap pixel is NaN."""
+        coll = _collection({(0, 0): [1.0, 5.0, 2.0, 8.0], (0, 1): [np.nan] * 4})
+        times = pd.to_datetime(["2000-01-01", "2000-01-11", "2000-01-21", "2000-01-31"])
+        imax = coll.idxmax(times).io.read_array()
+        imin = coll.idxmin(times).io.read_array()
+        assert imax[0, 0] == pytest.approx(30.0), f"peak at day 30, got {imax[0, 0]}"
+        assert imin[0, 0] == pytest.approx(0.0), f"trough at day 0, got {imin[0, 0]}"
+        assert np.isnan(imax[0, 1]), f"all-gap pixel NaN, got {imax[0, 1]}"

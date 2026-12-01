@@ -25,6 +25,7 @@ from pyramids.base._array_ops import nodata_mask
 
 __all__ = [
     "anomaly_axis",
+    "argextremum_axis",
     "cumulative_integrate_axis",
     "curvefit_axis",
     "differentiate_axis",
@@ -779,6 +780,66 @@ def rank_axis(
                 usable > 0, ranks / np.where(usable > 0, usable, 1.0), np.nan
             )
     return ranks
+
+
+def argextremum_axis(
+    values: np.ndarray,
+    *,
+    axis: int = 0,
+    extreme: str = "max",
+    nodata: Any = None,
+    skipna: bool = True,
+) -> tuple[np.typing.NDArray, np.typing.NDArray]:
+    """The index of the min/max along ``axis``, with a mask of the all-gap slices.
+
+    The shared home for ``argmin`` / ``argmax`` / ``idxmin`` / ``idxmax`` — the position of the
+    extremum, from which a caller reads either the position itself (``arg*``) or the coordinate
+    value at it (``idx*``). ``axis`` is removed, as a collapsing reduction removes it.
+
+    Under ``skipna`` (the default) the declared sentinel and ``NaN`` are excluded by searching a
+    copy with the gaps pushed to ``+inf`` (for ``"min"``) or ``-inf`` (for ``"max"``), so a gap
+    never wins; a slice that is entirely gap has no extremum and is flagged in the returned
+    ``missing`` mask (its position is a meaningless ``0`` the caller overwrites with its own
+    no-data). Without ``skipna`` the stored values are searched as numpy searches them, where a
+    ``NaN`` wins and ``missing`` is all ``False``.
+
+    Args:
+        values: The data array.
+        axis: The axis to search along.
+        extreme: ``"min"`` or ``"max"``.
+        nodata: Sentinel to exclude alongside ``NaN`` (only under ``skipna``), or ``None``.
+        skipna: Whether gaps are skipped.
+
+    Returns:
+        tuple: ``(positions, missing)`` — ``positions`` the ``int64`` index of the extremum with
+        ``axis`` removed, and ``missing`` a bool mask (same shape) marking the all-gap slices.
+
+    Raises:
+        ValueError: ``extreme`` is neither ``"min"`` nor ``"max"``.
+    """
+    if extreme not in ("min", "max"):
+        raise ValueError(
+            f"argextremum: extreme must be 'min' or 'max', got {extreme!r}."
+        )
+    search = np.argmin if extreme == "min" else np.argmax
+    if skipna:
+        # Mask the sentinel in the SOURCE dtype, then cast — not the other way round. An int64
+        # value next to the sentinel (`2**53 + 1` beside a `2**53` no-data) rounds onto it under
+        # float64, so masking after the cast would drop the real extremum (the near-sentinel-int
+        # guard in the NetCDF edge tests).
+        source = np.asarray(values)
+        gap = nodata_mask(source, nodata)
+        data = source.astype("float64")
+        data[gap] = np.nan
+        beyond = np.inf if extreme == "min" else -np.inf
+        positions = np.asarray(
+            search(np.where(np.isnan(data), beyond, data), axis=axis)
+        )
+        missing = np.asarray(np.all(np.isnan(data), axis=axis))
+    else:
+        positions = np.asarray(search(np.asarray(values), axis=axis))
+        missing = np.zeros(positions.shape, dtype=bool)
+    return np.asarray(positions, dtype="int64"), missing
 
 
 def interp_axis(

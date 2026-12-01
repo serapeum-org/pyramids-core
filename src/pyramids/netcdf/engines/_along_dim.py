@@ -64,6 +64,7 @@ from pyramids.base._reductions import (
 )
 from pyramids.base._timeseries import (
     anomaly_axis,
+    argextremum_axis,
     cumulative_integrate_axis,
     differentiate_axis,
     harmonic_axis,
@@ -764,17 +765,12 @@ class _Extremum(_AlongDim):
         )
         axis = band_names.index(dim)
         labels = self._labels(values_map.get(dim), dim) if self.coordinate else None
-        search = np.argmin if self.extreme == "min" else np.argmax
-        if self.skipna:
-            data = _gaps_as_nan(arr, ndv)
-            beyond = np.inf if self.extreme == "min" else -np.inf
-            positions = np.asarray(
-                search(np.where(np.isnan(data), beyond, data), axis=axis)
-            )
-            missing = np.asarray(np.all(np.isnan(data), axis=axis))
-        else:
-            positions = np.asarray(search(arr, axis=axis))
-            missing = np.zeros(positions.shape, dtype=bool)
+        # Shared kernel (extracted for the DatasetCollection siblings, #1719): the gap-aware
+        # argmin/argmax and the all-gap mask. The label / `_INDEX_NO_DATA` mapping below stays
+        # here, since it is NetCDF's own coordinate and no-data convention.
+        positions, missing = argextremum_axis(
+            arr, axis=axis, extreme=self.extreme, nodata=ndv, skipna=self.skipna
+        )
         if labels is None:
             values: Any = np.where(missing, _INDEX_NO_DATA, positions).astype(np.int64)
             result_ndv: Any = _INDEX_NO_DATA
