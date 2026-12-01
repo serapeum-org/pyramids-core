@@ -27,6 +27,7 @@ do not re-emit the selection family's deprecation warning.
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -117,7 +118,17 @@ class _MeshAnalysis(_MeshEngine):
 
         Returns:
             New MeshDataset with clipped mesh and data.
+
+        .. deprecated::
+            Use :meth:`mesh.spatial.crop` with the polygon ``mask`` instead; removed at
+            0.90.0 with the flat facades (#1688).
         """
+        warnings.warn(
+            "`mesh.analysis.clip(mask)` is deprecated and will be removed in 0.90.0; use "
+            "`mesh.spatial.crop(mask)` (same polygon-subset, CRS-aware).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         # Polygon clipping selects the faces inside the mask; geometric subsetting of a 1D
         # mesh is a planned follow-up to #1652, so refuse a 1D mesh cleanly for now.
         self._ds._require_mesh2d("cropping to a polygon (clip)")

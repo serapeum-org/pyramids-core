@@ -273,7 +273,7 @@ def _cmd_mesh_subset_by_bounds(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     minx, miny, maxx, maxy = args.bbox
     with map_lookup_errors():
-        result = mesh.spatial.subset_by_bounds(minx, miny, maxx, maxy)
+        result = mesh.spatial.crop(bbox=(minx, miny, maxx, maxy))
     return _write(args, result)
 
 
@@ -311,7 +311,7 @@ def _cmd_mesh_clip(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     mask = FeatureCollection.read_file(args.mask)
     with map_lookup_errors():
-        result = mesh.analysis.clip(mask, touch=args.touch)
+        result = mesh.spatial.crop(mask, touch=args.touch)
     return _write(args, result)
 
 
