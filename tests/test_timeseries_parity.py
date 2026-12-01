@@ -18,9 +18,8 @@ import pytest
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
-from pyramids.netcdf import ExtraDimensions
+from pyramids.netcdf import ExtraDimensions, NetCDF
 from pyramids.netcdf import GeoReference as NcGeoReference
-from pyramids.netcdf import NetCDF
 from pyramids.netcdf.ugrid import MeshDataset
 
 _COLL_GEO = GeoReference(top_left_corner=(0.0, 1.0), cell_size=1.0, epsg=4326)
