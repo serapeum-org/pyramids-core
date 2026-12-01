@@ -692,3 +692,42 @@ class TestInterp:
         assert series == pytest.approx([1.0, 3.0]), (
             f"interp onto other's time, got {series}"
         )
+
+
+class TestShiftCumprod:
+    """`DatasetCollection.shift` / `cumprod`."""
+
+    def test_shift_forward_fills_vacated_with_nan(self):
+        """`shift(1)` moves values one step later; the first step is NaN."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.shift(1).datasets]
+        assert np.isnan(series[0]), f"vacated step NaN, got {series[0]}"
+        assert series[1:] == pytest.approx([1.0, 2.0, 3.0]), (
+            f"moved later, got {series}"
+        )
+
+    def test_shift_backward(self):
+        """`shift(-1)` moves values one step earlier; the last step is NaN."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.shift(-1).datasets]
+        assert series[:3] == pytest.approx([2.0, 3.0, 4.0]), (
+            f"moved earlier, got {series}"
+        )
+        assert np.isnan(series[3]), f"vacated step NaN, got {series[3]}"
+
+    def test_cumprod_running_product(self):
+        """`cumprod` of 1,2,3,4 is 1,2,6,24, same length."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.cumprod().datasets]
+        assert series == pytest.approx([1.0, 2.0, 6.0, 24.0]), (
+            f"running product, got {series}"
+        )
+
+    def test_cumprod_skipna_holds_over_gap_and_nans_lead(self):
+        """A gap multiplies by nothing and a leading gap stays NaN."""
+        coll = _collection({(0, 0): [np.nan, 2.0, np.nan, 3.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.cumprod().datasets]
+        assert np.isnan(series[0]), f"leading gap NaN, got {series[0]}"
+        assert series[1:] == pytest.approx([2.0, 2.0, 6.0]), (
+            f"holds then multiplies, got {series}"
+        )

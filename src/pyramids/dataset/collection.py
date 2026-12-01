@@ -36,12 +36,14 @@ from pyramids.base._plot_backends import (
 )
 from pyramids.base._raster_meta import RasterMeta
 from pyramids.base._reductions import (
+    cumprod_axis,
     cumsum_axis,
     diff_axis,
     gaps_as_nan,
     interpolated,
     pushed,
     rolling_axis,
+    shifted,
     validate_min_count,
 )
 from pyramids.base._timeseries import (
@@ -2475,6 +2477,75 @@ class DatasetCollection:
                 "`time` or use interp(times, new_times) with explicit timestamps."
             )
         return self.interp(times, other.time)
+
+    def shift(
+        self, periods: int = 1, *, fill_value: float = np.nan
+    ) -> DatasetCollection:
+        """Move each pixel's values along time, a same-length collection.
+
+        Shifts every pixel's series ``periods`` steps through
+        :func:`~pyramids.base._reductions.shifted` — the collection sibling of
+        :meth:`NetCDF.shift <pyramids.netcdf.NetCDF.shift>`. The stack keeps its length and its
+        time axis; the vacated steps at the start (positive ``periods``) or end (negative) hold
+        ``fill_value``.
+
+        The whole stack is read into memory and shifted with numpy — no ``[lazy]`` extra is
+        needed.
+
+        Args:
+            periods: Steps to move; positive moves values later (vacates the start), negative
+                earlier (vacates the end).
+            fill_value: What the vacated steps hold; ``NaN`` by default (the result declares NaN
+                no-data).
+
+        Returns:
+            DatasetCollection: A same-length collection of the shifted values, carrying the base
+            geotransform / CRS and a ``NaN`` no-data value.
+
+        Examples:
+            - Compare each step with the previous one via ``coll - coll.shift(1)``:
+                ```python
+                >>> coll.shift(1)  # doctest: +SKIP
+                ```
+        """
+        shifted_cube = shifted(
+            gaps_as_nan(self._stacked_cube(), self._cube_nodata()),
+            axis=0,
+            periods=periods,
+            fill=fill_value,
+        )
+        return self._wrap_same_length(shifted_cube)
+
+    def cumprod(self, *, skipna: bool = True) -> DatasetCollection:
+        """Per-pixel running product along time, a same-length collection.
+
+        The cumulative product of each pixel's series through
+        :func:`~pyramids.base._reductions.cumprod_axis` — the collection sibling of
+        :meth:`NetCDF.cumprod <pyramids.netcdf.NetCDF.cumprod>` and the multiplicative twin of
+        :meth:`cumsum`. Keeps the time axis.
+
+        The whole stack is read into memory and multiplied with numpy — no ``[lazy]`` extra is
+        needed.
+
+        Args:
+            skipna: Skip gaps (``True``, the default): a gap multiplies by nothing and holds the
+                product so far, and a step before a pixel's first valid cell stays ``NaN`` rather
+                than becoming ``1``. ``False`` multiplies the stored values as numpy does.
+
+        Returns:
+            DatasetCollection: A same-length collection carrying the base geotransform / CRS; a
+            ``NaN`` no-data value when ``skipna`` is ``True``.
+
+        Examples:
+            - The accumulated product of each pixel over time:
+                ```python
+                >>> coll.cumprod()  # doctest: +SKIP
+                ```
+        """
+        product = cumprod_axis(
+            self._stacked_cube(), axis=0, nodata=self._cube_nodata(), skipna=skipna
+        )
+        return self._wrap_same_length(product)
 
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.

@@ -362,6 +362,39 @@ def cumsum_axis(
     return np.where(seen, total, np.nan)
 
 
+def cumprod_axis(
+    values: Any, axis: int = 0, nodata: Any = None, skipna: bool = True
+) -> Any:
+    """The running product along ``axis``, which keeps the axis length — ``cumsum_axis``'s twin.
+
+    With ``skipna`` (the default) a gap multiplies by nothing and holds the product so far, and a
+    step **before the first valid cell stays a gap** (``NaN``) — a product of nothing this does
+    not invent as ``1``. Without it the stored values multiply as numpy does, sentinel and
+    ``NaN`` included. ``np.cumprod`` / ``np.nancumprod`` dispatch on a dask array, so a lazy cube
+    stays deferred.
+
+    Args:
+        values: The data array.
+        axis: The axis to multiply along.
+        nodata: Sentinel to treat as a gap alongside ``NaN``, or ``None``. Ignored when
+            ``skipna`` is ``False``.
+        skipna: Skip gaps (``True``) or multiply the stored values as they are (``False``).
+
+    Returns:
+        The running product. With ``skipna`` it is float with gaps as ``NaN``; without it,
+        numpy's own type for the product.
+    """
+    if not skipna:
+        return np.cumprod(values, axis=axis)
+    data = gaps_as_nan(values, nodata)
+    with warnings.catch_warnings():
+        # nancumprod warns on an all-NaN slice; the seen-mask below turns that into a NaN anyway.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        product = np.nancumprod(data, axis=axis)
+    seen = np.cumsum(~np.isnan(data), axis=axis) > 0
+    return np.where(seen, product, np.nan)
+
+
 def window_members(position: int, size: int, window: int, center: bool) -> list[int]:
     """The steps the window at ``position`` covers, cut to the axis.
 
