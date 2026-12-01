@@ -43,6 +43,7 @@ from pyramids.base._reductions import (
     interpolated,
     pushed,
     rolling_axis,
+    rolling_exp_axis,
     shifted,
     validate_min_count,
     weighted_statistic,
@@ -2780,6 +2781,45 @@ class DatasetCollection:
                 unparseable / ``NaT`` entry.
         """
         return self._argextremum("min", times)
+
+    def rolling_exp(self, alpha: float, how: str = "mean") -> DatasetCollection:
+        """Per-pixel exponentially-weighted moving reduction along time, a same-length collection.
+
+        Smooths each pixel's series with an EWM through
+        :func:`~pyramids.base._reductions.rolling_exp_axis` — the collection sibling of
+        :meth:`NetCDF.rolling_exp <pyramids.netcdf.NetCDF.rolling_exp>` and :meth:`rolling`'s
+        infinite-window counterpart. Every earlier step is weighted, decaying geometrically
+        (pandas' adjusted EWM), so unlike :meth:`rolling` it never fully forgets and loses no
+        edge steps. Keeps the time axis.
+
+        The whole stack is read into memory and smoothed with pandas — no ``[lazy]`` extra is
+        needed. A gap contributes nothing and the decay carries through it, but the gap step
+        itself stays ``NaN`` (an unobserved scene is not fabricated); ``std`` / ``var`` are
+        ``NaN`` at the first step.
+
+        Args:
+            alpha: The smoothing factor, ``0 < alpha <= 1``; larger forgets faster.
+            how: The reduction — ``"mean"`` (default), ``"sum"``, ``"std"`` or ``"var"``.
+
+        Returns:
+            DatasetCollection: A same-length collection of the smoothed values, carrying the base
+            geotransform / CRS and a ``NaN`` no-data value.
+
+        Raises:
+            ValueError: ``alpha`` is not in ``(0, 1]``.
+
+        Examples:
+            - Exponentially smooth a noisy stack:
+                ```python
+                >>> coll.rolling_exp(0.5)  # doctest: +SKIP
+                ```
+        """
+        if not 0 < alpha <= 1:
+            raise ValueError(f"rolling_exp: alpha must be in (0, 1], got {alpha}.")
+        smoothed = rolling_exp_axis(
+            self._stacked_cube(), alpha, how, axis=0, nodata=self._cube_nodata()
+        )
+        return self._wrap_same_length(smoothed)
 
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.

@@ -806,3 +806,33 @@ class TestArgExtremum:
         assert imax[0, 0] == pytest.approx(30.0), f"peak at day 30, got {imax[0, 0]}"
         assert imin[0, 0] == pytest.approx(0.0), f"trough at day 0, got {imin[0, 0]}"
         assert np.isnan(imax[0, 1]), f"all-gap pixel NaN, got {imax[0, 1]}"
+
+
+class TestRollingExp:
+    """`DatasetCollection.rolling_exp` — exponentially-weighted moving reduction."""
+
+    def test_adjusted_ewm_mean(self):
+        """pandas' adjusted EWM: 10,10,10,20 at alpha=0.5 ends at 15.333, not 15.0.
+
+        Test scenario:
+            The normalised weighted sum over the steps so far; step 0 is the input, the last step
+            is 28.75 / 1.875.
+        """
+        coll = _collection({(0, 0): [10.0, 10.0, 10.0, 20.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.rolling_exp(0.5).datasets]
+        assert series[0] == pytest.approx(10.0), f"step 0 is the input, got {series[0]}"
+        assert series[3] == pytest.approx(28.75 / 1.875), (
+            f"adjusted EWM, got {series[3]}"
+        )
+
+    def test_gap_step_stays_nan(self):
+        """A gap step comes back NaN rather than the carried value."""
+        coll = _collection({(0, 0): [10.0, np.nan, 10.0]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.rolling_exp(0.5).datasets]
+        assert np.isnan(series[1]), f"gap step stays NaN, got {series[1]}"
+
+    def test_alpha_out_of_range_raises(self):
+        """alpha must be in (0, 1]."""
+        coll = _collection({(0, 0): [1.0, 2.0, 3.0]})
+        with pytest.raises(ValueError, match="alpha must be in"):
+            coll.rolling_exp(1.5)

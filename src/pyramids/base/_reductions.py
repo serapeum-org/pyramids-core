@@ -22,6 +22,7 @@ from numbers import Real
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from scipy.interpolate import interp1d
 
 #: The interpolations filled by the vectorised two-point pass: a distance-weighted blend of
@@ -1246,6 +1247,46 @@ def rolling_axis(
             valid = count_axis(block, axis, "count", True, nodata)
             steps.append(np.where(valid >= min_periods, value, np.nan))
         return np.stack(steps, axis=axis)
+
+
+def rolling_exp_axis(
+    values: Any, alpha: float, how: str = "mean", *, axis: int = 0, nodata: Any = None
+) -> Any:
+    """An exponentially-weighted moving reduction along ``axis``, which keeps the axis length.
+
+    The shared home for the along-axis EWM. ``rolling_axis``'s infinite-window counterpart:
+    every earlier step is weighted, decaying geometrically, as pandas' **adjusted** EWM —
+    ``y[i] = Σ_k (1-alpha)^k x[i-k] / Σ_k (1-alpha)^k`` over ``k = 0..i`` — not the bare
+    recursion (``adjust=False``). The cube's cells are reshaped to columns and run through one
+    ``pandas.DataFrame.ewm`` call, no per-cell loop.
+
+    A gap (``NaN`` or the declared sentinel) contributes nothing and the decay carries through
+    it, so every later step still answers; but **the gap step itself stays a gap** (``NaN``),
+    not the value ``ewm`` would carry into it — an unobserved scene must not become fabricated
+    data. ``std`` / ``var`` are ``NaN`` at the first step (one step has no spread).
+
+    A follow-up converges the NetCDF ``_RollingExp`` op onto this kernel; today it is both that
+    op and the :class:`~pyramids.dataset.DatasetCollection` path.
+
+    Args:
+        values: The data array.
+        alpha: The smoothing factor, ``0 < alpha <= 1``; larger forgets faster.
+        how: The reduction — ``"mean"`` (default), ``"sum"``, ``"std"`` or ``"var"``.
+        axis: The axis to smooth along.
+        nodata: Sentinel to treat as a gap alongside ``NaN``, or ``None``.
+
+    Returns:
+        The smoothed values, the same shape as ``values``; a step that was a gap stays ``NaN``.
+    """
+    data = np.asarray(gaps_as_nan(values, nodata))
+    moved = np.moveaxis(data, axis, 0)
+    columns = moved.reshape(moved.shape[0], -1).astype("float64")
+    window = pd.DataFrame(columns).ewm(alpha=alpha)
+    reduced = np.asarray(getattr(window, how)(), dtype="float64")
+    smoothed = np.moveaxis(reduced.reshape(moved.shape), 0, axis)
+    # Re-mask the steps that were gaps: ewm carries the previous value through one, and leaving
+    # that finite would blank the gap marker the result still declares.
+    return np.where(np.isnan(data), np.nan, smoothed)
 
 
 def reduce_groups(

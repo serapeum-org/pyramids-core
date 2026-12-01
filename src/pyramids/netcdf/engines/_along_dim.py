@@ -25,7 +25,6 @@ from numbers import Real
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, cast
 
 import numpy as np
-import pandas as pd
 from scipy.interpolate import interp1d
 from scipy.optimize import OptimizeWarning, curve_fit
 from scipy.stats import rankdata
@@ -40,6 +39,7 @@ from pyramids.base._reductions import (
     count_axis,
     reduce_axis,
     reduce_variable_array,
+    rolling_exp_axis,
 )
 from pyramids.base._reductions import (
     gaps_as_nan as _gaps_as_nan,
@@ -1939,22 +1939,10 @@ class _RollingExp(_AlongDim):
         """
         arr, band_names, values_map, ndv = _materialize_inputs(nc, var)
         axis = band_names.index(dim)
-        # Materialised because `pandas.ewm` is not implemented by dask and a lazy array would
-        # compute eagerly anyway, as `_Integrate` does before its trapezoidal kernel.
-        data = np.asarray(_gaps_as_nan(arr, ndv))
-        moved = np.moveaxis(data, axis, 0)
-        columns = moved.reshape(moved.shape[0], -1).astype("float64")
-        window = pd.DataFrame(columns).ewm(alpha=self.alpha)
-        reduced = np.asarray(getattr(window, self.how)(), dtype="float64")
-        values = np.moveaxis(reduced.reshape(moved.shape), 0, axis)
-        # Re-mask the steps that were gaps. `ewm` carries the previous value through one, so
-        # without this a masked step comes back finite and plausible while the result declares a
-        # sentinel that appears nowhere in the array — the mask silently lost.
-        #
-        # `isnan`, not `isfinite`: after `_gaps_as_nan` a gap is already NaN, while `±inf` is a
-        # value the array holds. Masking on `isfinite` made an infinite cell indistinguishable
-        # from an unobserved one.
-        values = np.where(np.isnan(data), np.nan, values)
+        # Shared kernel (extracted for the DatasetCollection sibling, #1719): the adjusted EWM
+        # with the gap steps re-masked. Materialised there because `pandas.ewm` is not
+        # implemented by dask and a lazy array would compute eagerly anyway.
+        values = rolling_exp_axis(arr, self.alpha, self.how, axis=axis, nodata=ndv)
         return _Applied(np.asarray(values), list(band_names), dict(values_map), np.nan)
 
 
