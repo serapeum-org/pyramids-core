@@ -1391,7 +1391,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             dims = write_ugrid_1d_topology(rg, self._mesh, mesh_name, self._crs_wkt)
         else:
             dims = write_ugrid_topology(
-                rg, self._require_mesh2d("writing a UGRID file"), mesh_name, self._crs_wkt
+                rg,
+                self._require_mesh2d("writing a UGRID file"),
+                mesh_name,
+                self._crs_wkt,
             )
         if self._volume_topology is not None:
             # Before the data variables, so the `nVolumes` dimension exists when a

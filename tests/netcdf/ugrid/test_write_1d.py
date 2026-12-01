@@ -79,7 +79,9 @@ class TestWrite1dMeshDataset:
         chain_1d.io.to_file(out)
         assert out.exists(), "the 1D write must produce a file"
 
-    def test_topology_declares_dimension_1_with_edges_not_faces(self, chain_1d, tmp_path):
+    def test_topology_declares_dimension_1_with_edges_not_faces(
+        self, chain_1d, tmp_path
+    ):
         """The written topology variable is a 1D UGRID mesh, not a 2D one.
 
         Test scenario:
@@ -138,6 +140,16 @@ class TestWrite1dMeshDataset:
         chain_1d.io.to_file(out)
         np.testing.assert_allclose(_read_array(out, "depth"), np.array([3.0, 4.0, 5.0]))
         np.testing.assert_allclose(_read_array(out, "q"), np.array([7.0, 8.0]))
+
+    def test_to_bytes_works_on_1d(self, chain_1d):
+        """``io.to_bytes`` serialises a 1D mesh in-memory instead of refusing it.
+
+        Test scenario:
+            Before #1700 ``io.to_bytes`` shared the face-only ``_require_mesh2d`` gate and
+            raised on a 1D mesh; it must now return a non-empty NetCDF byte string.
+        """
+        raw = chain_1d.io.to_bytes()
+        assert isinstance(raw, bytes) and len(raw) > 0, type(raw)
 
     def test_crs_variable_is_written(self, chain_1d, tmp_path):
         """A grid-mapping / CRS variable is written for the dataset's EPSG.
