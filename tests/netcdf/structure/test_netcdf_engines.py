@@ -561,7 +561,9 @@ class TestVariableIOAccessorLazyRouting:
         ) as spy:
             result = var.io.read_array(chunks="auto")
         spy.assert_called_once()
-        assert result is sentinel, "the accessor must return the variable reader's result"
+        assert result is sentinel, (
+            "the accessor must return the variable reader's result"
+        )
 
     def test_lazy_accessor_and_override_issue_the_same_underlying_read(
         self, mdim_container
