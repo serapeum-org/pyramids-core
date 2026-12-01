@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8513,8 +8513,8 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h1 id="reading-a-stack-of-rasters-with-datasetcollection">Reading a stack of rasters with <code>DatasetCollection</code><a class="anchor-link" href="#reading-a-stack-of-rasters-with-datasetcollection">¶</a></h1><p>A <code>DatasetCollection</code> is a time-series of co-registered rasters (same grid, CRS and cell size) stacked into a
-single object you can index, summarise and animate. This tutorial walks through the two-step read workflow on ten
-daily discharge (<code>Qtot</code>) GeoTIFFs of the Rhine basin, and then animates the resulting stack.</p>
+single object you can index, summarise and animate. This tutorial walks through reading ten daily discharge
+(<code>Qtot</code>) GeoTIFFs of the Rhine basin with <code>from_files</code>, and then animates the resulting stack.</p>
 <p>The cell below imports <code>DatasetCollection</code> together with the <code>HTML</code> helper used to embed the final animation in the
 notebook.</p>
 </div>
@@ -8566,7 +8566,7 @@ from pyramids.plot import ColorScaling, FrameLabel
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="read-multiple-files">Read multiple files<a class="anchor-link" href="#read-multiple-files">¶</a></h1>
+<h1 id="read-a-folder-of-rasters">Read a folder of rasters<a class="anchor-link" href="#read-a-folder-of-rasters">¶</a></h1>
 </div>
 </div>
 </div>
@@ -8577,12 +8577,9 @@ from pyramids.plot import ColorScaling, FrameLabel
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Reading multiple files is being done on two steps</p>
-<ul>
-<li>First use the <code>read_multiple_files</code> method to parse files names and construct the array that will later have the
-values</li>
-<li>Second use the <code>open_multi_dataset</code> method to open all the raster files and read a specific band from each file</li>
-</ul>
+<p><code>from_files</code> reads a whole folder in one step: it parses a date (or an integer order key) out of each file name,
+orders the timesteps by it, and builds the collection. The per-timestep rasters open lazily — pixel values are
+read only when you access them.</p>
 </div>
 </div>
 </div>
@@ -8593,7 +8590,7 @@ values</li>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="read_multiple_files">read_multiple_files<a class="anchor-link" href="#read_multiple_files">¶</a></h1>
+<h1 id="from_files">from_files<a class="anchor-link" href="#from_files">¶</a></h1>
 </div>
 </div>
 </div>
@@ -8696,20 +8693,19 @@ the right location in the array based on their date</p>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>the parameter <code>regex_string</code> accepts any regex string and apply it to all file names to extract the string that is
-needed to order the files, this string can be an integer or a date
-here are some examples for how the <code>regex_string</code> should look like for different file names</p>
+<p><code>from_files</code> locates the ordering key in each file name with a regex: <code>date_regex</code> for a date (parsed with
+<code>date_format</code>), or <code>order_regex</code> for an integer order key. Here are some examples for different file names:</p>
 <ul>
 <li>or</li>
 </ul>
 <ul>
-<li>if there is a number at the beginning of the name</li>
+<li>if there is a number at the beginning of the name, order by it with <code>order_regex</code></li>
 </ul>
 <blockquote>
 <blockquote>
 <blockquote>
 <p>fname = "MSWEP_YYYY_M_D.tif"
-regex_string = r"\d{4}<em>\d{1}</em>\d{1}"</p>
+date_regex = r"\d{4}<em>\d{1}</em>\d{1}"</p>
 </blockquote>
 </blockquote>
 </blockquote>
@@ -8717,7 +8713,7 @@ regex_string = r"\d{4}<em>\d{1}</em>\d{1}"</p>
 <blockquote>
 <blockquote>
 <p>fname = "MSWEP_YYYY.MM.DD.tif"
-regex_string = r"\d{4}.\d{2}.\d{2}"</p>
+date_regex = r"\d{4}.\d{2}.\d{2}"</p>
 </blockquote>
 </blockquote>
 </blockquote>
@@ -8725,15 +8721,15 @@ regex_string = r"\d{4}.\d{2}.\d{2}"</p>
 <blockquote>
 <blockquote>
 <p>fname = "1_MSWEP_YYYY_M_D.tif"
-regex_string = r"\d+"</p>
+order_regex = r"\d+"</p>
 </blockquote>
 </blockquote>
 </blockquote>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=83976d0bf3b9c4a1">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=83976d0bf3b9c4a1">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8751,35 +8747,17 @@ regex_string = r"\d+"</p>
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">m_dataset</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">read_multiple_files</span><span class="p">(</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">m_dataset</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span>
     <span class="n">path</span><span class="p">,</span>
-    <span class="n">with_order</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">regex_string</span><span class="o">=</span><span class="sa">r</span><span class="s2">"\d</span><span class="si">{4}</span><span class="s2">-\d</span><span class="si">{2}</span><span class="s2">-\d</span><span class="si">{2}</span><span class="s2">"</span><span class="p">,</span>
-    <span class="n">date</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">file_name_data_fmt</span><span class="o">=</span><span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2">"</span><span class="p">,</span>
+    <span class="n">date_regex</span><span class="o">=</span><span class="sa">r</span><span class="s2">"\d</span><span class="si">{4}</span><span class="s2">-\d</span><span class="si">{2}</span><span class="s2">-\d</span><span class="si">{2}</span><span class="s2">"</span><span class="p">,</span>
+    <span class="n">date_format</span><span class="o">=</span><span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2">"</span><span class="p">,</span>
 <span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-3">m_dataset = DatasetCollection.read_multiple_files(
+<div class="clipboard-copy-txt" id="cell-3">m_dataset = DatasetCollection.from_files(
     path,
-    with_order=True,
-    regex_string=r"\d{4}-\d{2}-\d{2}",
-    date=True,
-    file_name_data_fmt="%Y-%m-%d",
+    date_regex=r"\d{4}-\d{2}-\d{2}",
+    date_format="%Y-%m-%d",
 )</div>
-</div>
-</div>
-</div>
-</div>
-<div class="jp-Cell-outputWrapper">
-<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
-</div>
-<div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="application/vnd.jupyter.stderr" tabindex="0">
-<pre>/tmp/ipykernel_2908/2162660079.py:1: DeprecationWarning: DatasetCollection.read_multiple_files is deprecated; use from_files(path, glob=..., date_format=...) instead.
-  m_dataset = DatasetCollection.read_multiple_files(
-</pre>
 </div>
 </div>
 </div>
@@ -8851,7 +8829,8 @@ regex_string = r"\d+"</p>
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <p>The summary confirms the stack: <strong>10</strong> files were parsed into a single collection over a <code>125 x 93</code> grid at a
 <code>5000 m</code> cell size in EPSG:4647, sharing a no-data (<code>Mask</code>) value of <code>2147483647</code>. So far only the file names have
-been parsed and ordered by date - no pixel values have been read into memory yet. That happens in the next step.</p>
+been parsed and ordered by date - no pixel values have been read into memory yet. They load lazily the moment you
+access <code>values</code> (next cell).</p>
 </div>
 </div>
 </div>
@@ -8862,7 +8841,7 @@ been parsed and ordered by date - no pixel values have been read into memory yet
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="open_multi_dataset">open_multi_dataset<a class="anchor-link" href="#open_multi_dataset">¶</a></h1>
+<h1 id="read-the-values">Read the values<a class="anchor-link" href="#read-the-values">¶</a></h1>
 </div>
 </div>
 </div>
@@ -8873,13 +8852,13 @@ been parsed and ordered by date - no pixel values have been read into memory yet
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>To read a specific band from each file and assign it to its location in the array we can pass the band index to the
-<code>open_multi_dataset</code> method, (the default band value is 0)</p>
+<p>There is no separate load step: accessing <code>values</code> (or indexing the collection) reads every timestep's band into
+the <code>(time, rows, cols)</code> array on demand.</p>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=68ed16169a56340f">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=68ed16169a56340f">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8897,9 +8876,21 @@ been parsed and ordered by date - no pixel values have been read into memory yet
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">m_dataset</span><span class="o">.</span><span class="n">open_multi_dataset</span><span class="p">()</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">m_dataset</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">shape</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-5">m_dataset.open_multi_dataset()</div>
+<div class="clipboard-copy-txt" id="cell-5">m_dataset.values.shape</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child jp-OutputArea-executeResult">
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[5]:</div>
+<div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
+<pre>(10, 125, 93)</pre>
 </div>
 </div>
 </div>
@@ -8912,7 +8903,7 @@ been parsed and ordered by date - no pixel values have been read into memory yet
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>After loading, <code>values</code> is the <code>(time, rows, cols)</code> NumPy array holding every timestep. We print it to confirm the
+<p><code>values</code> is the <code>(time, rows, cols)</code> NumPy array holding every timestep. We print it to confirm the
 pixels are now in memory.</p>
 </div>
 </div>
@@ -9366,36 +9357,36 @@ input[type=range].anim-slider {
 }
 </style>
 <div class="animation">
-<img alt="No description has been provided for this image" id="_anim_img12d7208bb5654165a13fbfe26ab5291b"/>
+<img alt="No description has been provided for this image" id="_anim_img4bbd85f07c384af1b8d179bfd5c68f62"/>
 <div class="anim-controls">
-<input class="anim-slider" id="_anim_slider12d7208bb5654165a13fbfe26ab5291b" max="1" min="0" name="points" oninput="anim12d7208bb5654165a13fbfe26ab5291b.set_frame(parseInt(this.value));" step="1" type="range" value="0"/>
+<input class="anim-slider" id="_anim_slider4bbd85f07c384af1b8d179bfd5c68f62" max="1" min="0" name="points" oninput="anim4bbd85f07c384af1b8d179bfd5c68f62.set_frame(parseInt(this.value));" step="1" type="range" value="0"/>
 <div class="anim-buttons">
-<button aria-label="Decrease speed" onclick="anim12d7208bb5654165a13fbfe26ab5291b.slower()" title="Decrease speed">
+<button aria-label="Decrease speed" onclick="anim4bbd85f07c384af1b8d179bfd5c68f62.slower()" title="Decrease speed">
 <i class="fa fa-minus"></i></button>
-<button aria-label="First frame" onclick="anim12d7208bb5654165a13fbfe26ab5291b.first_frame()" title="First frame">
+<button aria-label="First frame" onclick="anim4bbd85f07c384af1b8d179bfd5c68f62.first_frame()" title="First frame">
 <i class="fa fa-fast-backward"></i></button>
-<button aria-label="Previous frame" onclick="anim12d7208bb5654165a13fbfe26ab5291b.previous_frame()" title="Previous frame">
+<button aria-label="Previous frame" onclick="anim4bbd85f07c384af1b8d179bfd5c68f62.previous_frame()" title="Previous frame">
 <i class="fa fa-step-backward"></i></button>
-<button aria-label="Play backwards" onclick="anim12d7208bb5654165a13fbfe26ab5291b.reverse_animation()" title="Play backwards">
+<button aria-label="Play backwards" onclick="anim4bbd85f07c384af1b8d179bfd5c68f62.reverse_animation()" title="Play backwards">
 <i class="fa fa-play fa-flip-horizontal"></i></button>
-<button aria-label="Pause" onclick="anim12d7208bb5654165a13fbfe26ab5291b.pause_animation()" title="Pause">
+<button aria-label="Pause" onclick="anim4bbd85f07c384af1b8d179bfd5c68f62.pause_animation()" title="Pause">
 <i class="fa fa-pause"></i></button>
-<button aria-label="Play" onclick="anim12d7208bb5654165a13fbfe26ab5291b.play_animation()" title="Play">
+<button aria-label="Play" onclick="anim4bbd85f07c384af1b8d179bfd5c68f62.play_animation()" title="Play">
 <i class="fa fa-play"></i></button>
-<button aria-label="Next frame" onclick="anim12d7208bb5654165a13fbfe26ab5291b.next_frame()" title="Next frame">
+<button aria-label="Next frame" onclick="anim4bbd85f07c384af1b8d179bfd5c68f62.next_frame()" title="Next frame">
 <i class="fa fa-step-forward"></i></button>
-<button aria-label="Last frame" onclick="anim12d7208bb5654165a13fbfe26ab5291b.last_frame()" title="Last frame">
+<button aria-label="Last frame" onclick="anim4bbd85f07c384af1b8d179bfd5c68f62.last_frame()" title="Last frame">
 <i class="fa fa-fast-forward"></i></button>
-<button aria-label="Increase speed" onclick="anim12d7208bb5654165a13fbfe26ab5291b.faster()" title="Increase speed">
+<button aria-label="Increase speed" onclick="anim4bbd85f07c384af1b8d179bfd5c68f62.faster()" title="Increase speed">
 <i class="fa fa-plus"></i></button>
 </div>
-<form action="#n" aria-label="Repetition mode" class="anim-state" name="_anim_loop_select12d7208bb5654165a13fbfe26ab5291b" title="Repetition mode">
-<input id="_anim_radio1_12d7208bb5654165a13fbfe26ab5291b" name="state" type="radio" value="once"/>
-<label for="_anim_radio1_12d7208bb5654165a13fbfe26ab5291b">Once</label>
-<input checked="" id="_anim_radio2_12d7208bb5654165a13fbfe26ab5291b" name="state" type="radio" value="loop"/>
-<label for="_anim_radio2_12d7208bb5654165a13fbfe26ab5291b">Loop</label>
-<input id="_anim_radio3_12d7208bb5654165a13fbfe26ab5291b" name="state" type="radio" value="reflect"/>
-<label for="_anim_radio3_12d7208bb5654165a13fbfe26ab5291b">Reflect</label>
+<form action="#n" aria-label="Repetition mode" class="anim-state" name="_anim_loop_select4bbd85f07c384af1b8d179bfd5c68f62" title="Repetition mode">
+<input id="_anim_radio1_4bbd85f07c384af1b8d179bfd5c68f62" name="state" type="radio" value="once"/>
+<label for="_anim_radio1_4bbd85f07c384af1b8d179bfd5c68f62">Once</label>
+<input checked="" id="_anim_radio2_4bbd85f07c384af1b8d179bfd5c68f62" name="state" type="radio" value="loop"/>
+<label for="_anim_radio2_4bbd85f07c384af1b8d179bfd5c68f62">Loop</label>
+<input id="_anim_radio3_4bbd85f07c384af1b8d179bfd5c68f62" name="state" type="radio" value="reflect"/>
+<label for="_anim_radio3_4bbd85f07c384af1b8d179bfd5c68f62">Reflect</label>
 </form>
 </div>
 </div>
@@ -9403,9 +9394,9 @@ input[type=range].anim-slider {
   /* Instantiate the Animation class. */
   /* The IDs given should match those used in the template above. */
   (function() {
-    var img_id = "_anim_img12d7208bb5654165a13fbfe26ab5291b";
-    var slider_id = "_anim_slider12d7208bb5654165a13fbfe26ab5291b";
-    var loop_select_id = "_anim_loop_select12d7208bb5654165a13fbfe26ab5291b";
+    var img_id = "_anim_img4bbd85f07c384af1b8d179bfd5c68f62";
+    var slider_id = "_anim_slider4bbd85f07c384af1b8d179bfd5c68f62";
+    var loop_select_id = "_anim_loop_select4bbd85f07c384af1b8d179bfd5c68f62";
     var frames = new Array(10);
     
   frames[0] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAXrIAABDQCAYAAADuoFHVAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
@@ -87123,7 +87114,7 @@ YII=\
     /* set a timeout to make sure all the above elements are created before
        the object is initialized. */
     setTimeout(function() {
-        anim12d7208bb5654165a13fbfe26ab5291b = new Animation(frames, img_id, slider_id, 200.0,
+        anim4bbd85f07c384af1b8d179bfd5c68f62 = new Animation(frames, img_id, slider_id, 200.0,
                                  loop_select_id);
     }, 0);
   })()

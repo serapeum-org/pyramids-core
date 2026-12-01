@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8133,8 +8133,8 @@ or to repeat the same operation on multiple rasters.</p>
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">125</span><span class="p">,</span> <span class="mi">93</span><span class="p">)</span>
 </code></pre></div>
 <blockquote>
-<p><code>read_multiple_files</code> is deprecated — use <code>from_files</code>. <code>open_multi_dataset</code> is a no-op kept for backward
-compatibility; per-timestep handles open lazily on first access.</p>
+<p><code>read_multiple_files</code> is deprecated (removed in 0.90.0) — use <code>from_files</code>. Per-timestep handles open lazily on
+first access, so no explicit load step is needed.</p>
 </blockquote>
 
 

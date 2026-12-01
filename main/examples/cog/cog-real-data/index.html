@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8868,7 +8868,7 @@ print("work:", work)</div>
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>data: /home/runner/work/pyramids-core/pyramids-core/examples/data
-work: /tmp/pyramids-cog-real-pspl5b0f
+work: /tmp/pyramids-cog-real-urw2nkti
 </pre>
 </div>
 </div>
@@ -8995,7 +8995,7 @@ valid COG: True | errors: []
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[3]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x759472252ba0&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7eb79cbeaba0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9407,7 +9407,7 @@ projected CRS.</p>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[9]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x75946de75810&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7eb79981d810&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9527,8 +9527,7 @@ writes one COG per time slice.</p>
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">dc</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">read_multiple_files</span><span class="p">(</span><span class="n">DATA</span> <span class="o">/</span> <span class="s2">"geotiff"</span> <span class="o">/</span> <span class="s2">"rhine"</span><span class="p">,</span> <span class="n">with_order</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-<span class="n">dc</span><span class="o">.</span><span class="n">open_multi_dataset</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">dc</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span><span class="n">DATA</span> <span class="o">/</span> <span class="s2">"geotiff"</span> <span class="o">/</span> <span class="s2">"rhine"</span><span class="p">)</span>
 <span class="n">paths</span> <span class="o">=</span> <span class="n">dc</span><span class="o">.</span><span class="n">to_cog_stack</span><span class="p">(</span>
     <span class="n">work</span> <span class="o">/</span> <span class="s2">"rhine_cogs"</span><span class="p">,</span>
     <span class="n">pattern</span><span class="o">=</span><span class="s2">"Qtot_</span><span class="si">{i:02d}</span><span class="s2">.tif"</span><span class="p">,</span>
@@ -9538,8 +9537,7 @@ writes one COG per time slice.</p>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"slices written:"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">paths</span><span class="p">),</span> <span class="s2">"| time_length:"</span><span class="p">,</span> <span class="n">dc</span><span class="o">.</span><span class="n">time_length</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"first slice is a valid COG:"</span><span class="p">,</span> <span class="n">validate</span><span class="p">(</span><span class="n">paths</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">is_valid</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-11">dc = DatasetCollection.read_multiple_files(DATA / "geotiff" / "rhine", with_order=False)
-dc.open_multi_dataset(band=0)
+<div class="clipboard-copy-txt" id="cell-11">dc = DatasetCollection.from_files(DATA / "geotiff" / "rhine")
 paths = dc.to_cog_stack(
     work / "rhine_cogs",
     pattern="Qtot_{i:02d}.tif",
@@ -9567,9 +9565,7 @@ first slice is a valid COG: True
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="application/vnd.jupyter.stderr" tabindex="0">
-<pre>/tmp/ipykernel_2563/3236988729.py:1: DeprecationWarning: DatasetCollection.read_multiple_files is deprecated; use from_files(path, glob=..., date_format=...) instead.
-  dc = DatasetCollection.read_multiple_files(DATA / "geotiff" / "rhine", with_order=False)
-/tmp/ipykernel_2563/3236988729.py:3: DeprecationWarning: DatasetCollection.to_cog_stack is deprecated and will be removed in a future release; use to_file(directory, driver='cog', pattern=..., name=..., overwrite=...) instead — to_file now accepts the COG driver like ds.io.to_file(driver='COG'). Note: to_file requires every COG target to end in .tif/.tiff (a COG is a GeoTIFF), so a non-.tif pattern that this method previously accepted now raises ValueError.
+<pre>/tmp/ipykernel_2577/3566174410.py:2: DeprecationWarning: DatasetCollection.to_cog_stack is deprecated and will be removed in a future release; use to_file(directory, driver='cog', pattern=..., name=..., overwrite=...) instead — to_file now accepts the COG driver like ds.io.to_file(driver='COG'). Note: to_file requires every COG target to end in .tif/.tiff (a COG is a GeoTIFF), so a non-.tif pattern that this method previously accepted now raises ValueError.
   paths = dc.to_cog_stack(
 </pre>
 </div>
@@ -9622,7 +9618,7 @@ COG stack.</p>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[12]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x75946dd94b90&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7eb798548b90&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9687,10 +9683,10 @@ main(["raster", "cog", "info", str(out)])</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>/tmp/pyramids-cog-real-pspl5b0f/noah_cog.tif: valid COG
+<pre>/tmp/pyramids-cog-real-urw2nkti/noah_cog.tif: valid COG
 validate exit code: 0
 --- info ---
-file:        /tmp/pyramids-cog-real-pspl5b0f/noah_cog.tif
+file:        /tmp/pyramids-cog-real-urw2nkti/noah_cog.tif
 is_cog:      True
 driver:      GTiff
 size:        720 x 360 (4 band(s))
