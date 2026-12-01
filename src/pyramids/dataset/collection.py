@@ -2435,9 +2435,9 @@ class DatasetCollection:
             base geotransform / CRS, a ``NaN`` no-data value, and ``new_times`` as its time axis.
 
         Raises:
-            ValueError: ``len(times)`` does not match :attr:`time_length`, ``times`` has an
-                unparseable / ``NaT`` entry, or the stack has fewer than two steps to interpolate
-                between.
+            ValueError: ``len(times)`` does not match :attr:`time_length`; ``times`` or
+                ``new_times`` has an unparseable / ``NaT`` entry; ``new_times`` is empty; or the
+                stack has fewer than two steps to interpolate between.
 
         Examples:
             - Resample a monthly stack onto a regular 10-day cadence:
@@ -2449,13 +2449,20 @@ class DatasetCollection:
         index = _coerce_time_index(time_list)
         if index.isna().any():
             raise ValueError(_UNPARSEABLE_TIMES_MSG)
+        target = list(new_times)
+        if not target:
+            raise ValueError(
+                "interp: new_times is empty; pass at least one target timestamp."
+            )
+        if _coerce_time_index(target).isna().any():
+            raise ValueError(_UNPARSEABLE_TIMES_MSG)
         # Mask the declared sentinel to NaN first, as every peer method does (and the NetCDF
         # `interp` sibling): otherwise `interp_axis` blends a `-9999` into the output as if it
         # were a measurement. A masked step is a gap, so `interp_axis` propagates NaN around it
         # rather than interpolating across it.
         data = gaps_as_nan(self._stacked_cube(), self._cube_nodata())
-        resampled = interp_axis(data, time_list, list(new_times), axis=0)
-        return self._wrap_series(resampled, time=list(new_times))
+        resampled = interp_axis(data, time_list, target, axis=0)
+        return self._wrap_series(resampled, time=target)
 
     def interp_like(
         self, times: Sequence, other: DatasetCollection

@@ -917,3 +917,21 @@ class TestMultiBandTail:
         assert arr.shape[0] == 2, f"two bands kept, got {arr.shape}"
         assert arr[0][0, 0] == pytest.approx(2.5), f"band 0 mean, got {arr[0][0, 0]}"
         assert arr[1][0, 0] == pytest.approx(25.0), f"band 1 mean, got {arr[1][0, 0]}"
+
+
+class TestInterpTargetValidation:
+    """`interp` validates `new_times` too, not just `times` (review R2 L1)."""
+
+    def test_empty_target_raises_cleanly(self):
+        """An empty `new_times` raises a clear ValueError, not a raw IndexError."""
+        coll = _collection({(0, 0): [0.0, 2.0, 4.0, 6.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        with pytest.raises(ValueError, match="new_times is empty"):
+            coll.interp(times, [])
+
+    def test_nat_target_raises_unparseable(self):
+        """A NaT in `new_times` raises the unparseable-times message."""
+        coll = _collection({(0, 0): [0.0, 2.0, 4.0, 6.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        with pytest.raises(ValueError, match="unparseable"):
+            coll.interp(times, [pd.Timestamp("2000-01-01 12:00"), pd.NaT])
