@@ -11,7 +11,7 @@ Targets untested / low-coverage code paths in
 - ``values`` deleter
 - ``__str__`` / ``__repr__``
 - ``shape`` property
-- Error paths for ``__getitem__``, ``__setitem__``, ``open_multi_dataset``
+- Error paths for ``__getitem__``, ``__setitem__``
 """
 
 import datetime as dt
@@ -1021,6 +1021,17 @@ class TestReadMultipleFilesErrors:
 # access, so iloc/__getitem__/__setitem__ no longer need an upfront
 # `open_multi_dataset()` call. The error path those tests asserted
 # no longer exists.
+
+
+class TestOpenMultiDatasetRemoved:
+    """The legacy ``open_multi_dataset`` no-op is deleted, not a shim (#1692)."""
+
+    def test_open_multi_dataset_is_removed(self, three_files):
+        """The collection no longer exposes the deleted no-op at all."""
+        cube = DatasetCollection.from_files(three_files)
+        assert not hasattr(cube, "open_multi_dataset"), (
+            "open_multi_dataset should be removed outright, not kept as a no-op"
+        )
 
 
 class TestAlignErrors:

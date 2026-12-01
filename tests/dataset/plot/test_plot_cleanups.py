@@ -111,7 +111,6 @@ class TestPlotPhase3CrossCutting:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         result = cube.plot()
         assert isinstance(result, ArrayGlyph), (
             f"DatasetCollection.plot() must return ArrayGlyph after D-2, "

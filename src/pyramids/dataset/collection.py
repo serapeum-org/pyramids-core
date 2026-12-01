@@ -798,10 +798,6 @@ class _ColIO(_CollectionEngine):
         """Release the stack's GDAL handles. See :meth:`DatasetCollection.close`."""
         return self._dc.close(*args, **kwargs)
 
-    def open_multi_dataset(self, *args: Any, **kwargs: Any) -> Any:
-        """Open the stack's datasets. See :meth:`DatasetCollection.open_multi_dataset`."""
-        return self._dc.open_multi_dataset(*args, **kwargs)
-
 
 class _ColGlyph(_CollectionEngine):
     """Visualization of the stack (via cleopatra). Accessed as ``dc.glyph``."""
@@ -3871,27 +3867,6 @@ class DatasetCollection:
         self._time_length = val.shape[0]
         self._files = None
 
-    def open_multi_dataset(self, band: int = 0) -> None:
-        """Deprecated no-op (legacy API).
-
-        The eager ``_values`` cube this method used to populate is
-        gone. Per-timestep ``Dataset`` handles open lazily via
-        :attr:`datasets` on first access; the legacy ``values`` /
-        ``__getitem__`` / ``head`` / ``first`` views materialise on
-        demand from those handles. There is nothing for this method
-        to do.
-
-        Kept as a callable shim so legacy code that does
-        ``dc.open_multi_dataset()`` before reading ``.values`` still
-        runs without modification. New code should not call it.
-
-        Args:
-            band: Ignored. The full per-timestep band selection
-                happens inside :meth:`Dataset.read_array(band=...)`.
-        """
-        del band  # unused
-        return None
-
     def __getitem__(self, key: int | slice) -> np.typing.NDArray:
         """Return one or more timestep arrays, indexed along the time axis.
 
@@ -4922,8 +4897,6 @@ class DatasetCollection:
             List of written file paths, in temporal (index) order.
 
         Raises:
-            DatasetNotFoundError: :meth:`open_multi_dataset` has not been
-                called, so per-slice arrays are not loaded.
             ValueError: `{t}` placeholder used but no time coord is
                 available.
             FileExistsError: `overwrite=False` and a target path exists.

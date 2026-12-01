@@ -122,7 +122,6 @@ class TestOpenDatasetCollection:
         dataset = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        dataset.open_multi_dataset()
         assert dataset.values.shape == (
             rasters_folder_rasters_number,
             rasters_folder_dim[0],
@@ -138,7 +137,6 @@ class TestOpenDatasetCollection:
         dataset = DatasetCollection.read_multiple_files(
             ascii_folder_path, with_order=False, glob="*.asc"
         )
-        dataset.open_multi_dataset()
         assert dataset.values.shape == (
             rasters_folder_rasters_number,
             rasters_folder_dim[0],
@@ -156,7 +154,6 @@ class TestAccessDataset:
         dataset = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        dataset.open_multi_dataset()
         src = dataset.iloc(2)
         assert isinstance(src, Dataset)
         arr = src.io.read_array()
@@ -172,7 +169,6 @@ class TestReproject:
         dataset = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        dataset.open_multi_dataset()
         dataset.to_crs(to_epsg, inplace=True)
         assert dataset.base.epsg == to_epsg
         arr = dataset.values
@@ -191,7 +187,6 @@ class TestAlign:
         cube = DatasetCollection.read_multiple_files(
             match_alignment_multi_dataset, with_order=False
         )
-        cube.open_multi_dataset()
         mask_obj = Dataset(src)
         cube.align(mask_obj, inplace=True)
         assert cube.base.rows == mask_obj.rows
@@ -279,7 +274,6 @@ class TestSaveDatasetCollection:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         cube.to_file(path)
         files = list(path.iterdir())
         assert len(files) == 6
@@ -298,7 +292,6 @@ class TestSaveDatasetCollection:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         file_paths = [f"{rpath}/{i}.tif" for i in range(cube.time_length)]
         cube.to_file(file_paths)
         files = list(rpath.iterdir())
@@ -318,7 +311,6 @@ class TestSaveDatasetCollection:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         cube.to_file(path, driver="ascii", band=0)
         files = list(path.iterdir())
         assert len(files) == 6
@@ -379,7 +371,6 @@ class TestCrop:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         cube.crop(mask, inplace=True)
         arr = cube.values[0, :, :]
         no_data_value = cube.base.no_data_value[0]
@@ -395,7 +386,6 @@ class TestCrop:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         cropped_dataset = cube.crop(mask, inplace=False)
         arr = cropped_dataset.values[0, :, :]
         no_data_value = cropped_dataset.base.no_data_value[0]
@@ -410,7 +400,6 @@ class TestCrop:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         cube.crop(polygon_mask, inplace=True, touch=False)
         arr = cube.values[0, :, :]
         no_data_value = cube.base.no_data_value[0]
@@ -492,7 +481,6 @@ def test_zonal_stats_merged_over_collection(
     rasters_folder_path: str, germany_classes: Path
 ):
     cube = DatasetCollection.read_multiple_files(rasters_folder_path, with_order=False)
-    cube.open_multi_dataset()
 
     classes_src = Dataset.read_file(germany_classes)
     class_dict: dict = {}
@@ -518,7 +506,6 @@ class TestProperties:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         arr = cube[2]
         assert arr.shape == (
             rasters_folder_dim[0],
@@ -532,7 +519,6 @@ class TestProperties:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         no_data_value = cube.base.no_data_value[0]
         arr = cube[2]
         arr[~np.isclose(arr, no_data_value, rtol=0.00001)] = (
@@ -550,7 +536,6 @@ class TestProperties:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         assert len(cube) == rasters_folder_rasters_number
 
     def test_iter(
@@ -561,7 +546,6 @@ class TestProperties:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         assert len(list(cube)) == rasters_folder_rasters_number
 
     def test_head_tail(
@@ -571,7 +555,6 @@ class TestProperties:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         head = cube.head()
         tail = cube.tail()
         assert head.shape[0] == 5
@@ -585,7 +568,6 @@ class TestProperties:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         first = cube.first()
         last = cube.last()
         assert first.io.read_array(band=0).shape == rasters_folder_dim
@@ -600,7 +582,6 @@ class TestProperties:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
 
         assert cube.rows == rasters_folder_dim[0]
         assert cube.columns == rasters_folder_dim[1]
@@ -618,7 +599,6 @@ class TestProperties:
         cube = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
         )
-        cube.open_multi_dataset()
         arr = cube.values
         assert isinstance(arr, np.ndarray)
         assert arr.shape == (6, 125, 93)
@@ -632,7 +612,6 @@ class TestProperties:
             rasters_folder_path, with_order=False
         )
 
-        cube.open_multi_dataset()
         arr = cube.values
         arr = arr * 0
         cube.values = arr

@@ -16,7 +16,6 @@ pytestmark = pytest.mark.core
 def small_collection(rasters_folder_path: str) -> DatasetCollection:
     """A 6-slice DatasetCollection read from the existing test fixture dir."""
     dc = DatasetCollection.read_multiple_files(rasters_folder_path, with_order=False)
-    dc.open_multi_dataset(band=0)
     return dc
 
 
@@ -123,8 +122,8 @@ class TestToCogStackWorksAfterReadMultipleFiles:
 
         Test scenario:
             After the L-3 refactor, per-timestep ``Dataset`` handles
-            open lazily inside ``to_cog_stack``'s loop. No
-            ``open_multi_dataset`` or ``.values =`` setup is needed.
+            open lazily inside ``to_cog_stack``'s loop. No explicit
+            ``.values =`` setup is needed.
         """
         dc = DatasetCollection.read_multiple_files(
             rasters_folder_path, with_order=False
