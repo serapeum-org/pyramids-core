@@ -370,7 +370,13 @@ jobs:
           # --repo, GH_REPO or a git remote -- never from GITHUB_REPOSITORY. `pr list --state open`
           # rather than `pr view`, because `pr view <branch>` also resolves closed and merged PRs,
           # which would block cleanup of a reused branch name forever.
-          OPEN_PRS="$(gh pr list --repo "$REPOSITORY" --head "$BRANCH" --state open --json number --jq 'length')"
+          # Fail-safe: a transient gh failure listing PRs must NOT fall through to the delete below.
+          # On any error, keep the branch (mirrors the release job's guarded `gh pr list`).
+          if ! OPEN_PRS="$(gh pr list --repo "$REPOSITORY" --head "$BRANCH" \
+                             --state open --json number --jq 'length')"; then
+            echo "::warning::could not list open PRs for $BRANCH; keeping the branch to be safe"
+            exit 0
+          fi
           if [ "$OPEN_PRS" -gt 0 ]; then
             echo "An open PR exists for $BRANCH; leaving the branch for the PR."
             exit 0
@@ -385,7 +391,17 @@ jobs:
             echo "branch $BRANCH is already gone; nothing to delete"
             exit 0
           fi
-          if gh api "repos/$REPOSITORY/git/matching-refs/tags" --jq '.[].object.sha' | grep -qx "$TIP"; then
+          # Use the list-tags endpoint: `.commit.sha` is the DEREFERENCED commit (correct for both
+          # lightweight and annotated tags, unlike git/matching-refs' `.object.sha`), with --paginate
+          # so a repo with more than one page of tags is fully covered. Capture-then-test so a
+          # transient gh failure keeps the branch instead of falling through to the delete below.
+          if ! TAG_SHAS="$(gh api --paginate "repos/$REPOSITORY/tags" --jq '.[].commit.sha')"; then
+            echo "::warning::could not list tags to check if $BRANCH is tagged; keeping the branch to be safe"
+            exit 0
+          fi
+          # here-string, not a pipe: grep -q exits on the first match, and a pipe producer would take
+          # SIGPIPE and trip `set -o pipefail`, making the match look like a miss (-> wrongful delete).
+          if grep -qx "$TIP" <<< "$TAG_SHAS"; then
             echo "$BRANCH tip ($TIP) is tagged; keeping the branch so the tag stays reachable."
             exit 0
           fi
