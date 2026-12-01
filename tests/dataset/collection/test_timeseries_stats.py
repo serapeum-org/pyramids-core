@@ -634,3 +634,25 @@ class TestCalculus:
         assert series == pytest.approx([0.0, 1.0, 2.0, 3.0]), (
             f"running area, got {series}"
         )
+
+
+class TestCurvefit:
+    """`DatasetCollection.curvefit` — arbitrary-model fit per pixel, grid-attached."""
+
+    def test_linear_model_recovers_params(self):
+        """Fitting a*x+b to a line recovers [a, b] in p0 order.
+
+        Test scenario:
+            Pixel (0,0) is 1,3,5,7 on day offsets 0..3 — a line a=2, b=1. curvefit returns two
+            param bands [a, b].
+        """
+
+        def model(x, a, b):
+            return a * x + b
+
+        coll = _collection({(0, 0): [1.0, 3.0, 5.0, 7.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        arr = coll.curvefit(times, model, p0=[1.0, 0.0]).io.read_array()
+        assert arr.shape[0] == 2, f"two param bands, got {arr.shape}"
+        assert arr[0][0, 0] == pytest.approx(2.0), f"a == 2, got {arr[0][0, 0]}"
+        assert arr[1][0, 0] == pytest.approx(1.0), f"b == 1, got {arr[1][0, 0]}"

@@ -47,6 +47,7 @@ from pyramids.base._reductions import (
 from pyramids.base._timeseries import (
     anomaly_axis,
     cumulative_integrate_axis,
+    curvefit_axis,
     differentiate_axis,
     harmonic_axis,
     integrate_axis,
@@ -2360,6 +2361,49 @@ class DatasetCollection:
             self._stacked_cube(), offsets, axis=0, nodata=self._cube_nodata()
         )
         return self._wrap_same_length(running)
+
+    def curvefit(self, times: Sequence, func: Any, p0: Any = None) -> Dataset:
+        """Per-pixel least-squares fit of an arbitrary model over the stack, grid-attached.
+
+        :meth:`polyfit`'s general case through
+        :func:`~pyramids.base._timeseries.curvefit_axis` — the collection sibling of
+        :meth:`NetCDF.curvefit <pyramids.netcdf.NetCDF.curvefit>`. Each pixel is fitted in turn
+        (there is no closed form), and the fitted parameters land on a band axis, so the result
+        is one grid-attached :class:`~pyramids.dataset.Dataset` of ``n_params`` bands in ``p0``
+        order.
+
+        The whole stack is read into memory and fitted with numpy / scipy — no ``[lazy]`` extra
+        is needed. A pixel whose fit does not converge, or with fewer valid steps than
+        parameters, comes back ``NaN`` on every band rather than failing the whole call.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`; converted to day offsets
+                as the model's ``x``.
+            func: The model ``f(x, *params)``.
+            p0: Initial parameter guess, or ``None`` (then the parameter count is read from
+                ``func``'s signature).
+
+        Returns:
+            Dataset: A grid-attached dataset of ``n_params`` coefficient bands, carrying the base
+            geotransform / CRS and a ``NaN`` no-data value. A multi-band stack yields these per
+            input band, band-major.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, ``times`` has an
+                unparseable / ``NaT`` entry, or the parameter count cannot be determined from
+                ``func`` without ``p0``.
+
+        Examples:
+            - Fit a custom model per pixel:
+                ```python
+                >>> coll.curvefit(times, lambda x, a, b: a * x + b, p0=[1.0, 0.0])  # doctest: +SKIP
+                ```
+        """
+        offsets = self._time_offsets(times)
+        bands = curvefit_axis(
+            self._stacked_cube(), offsets, func, p0, axis=0, nodata=self._cube_nodata()
+        )
+        return self._wrap_reduced(bands)
 
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.
