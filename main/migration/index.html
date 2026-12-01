@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9361,15 +9361,27 @@ CRS silently stamps WGS 84 instead of refusing. <code>from_array</code> and <cod
 only <code>create</code> changes, and it changes from "state the CRS" to "we assume WGS 84". Pass <code>epsg</code> explicitly,
 or <code>GeoReference(..., epsg=None)</code> for a deliberately CRS-less raster.</p>
 <p><strong><code>Dataset.create</code>'s positional order changed, and its CRS handling widened.</strong> <code>cell_size</code> is gone from slot 0,
-so <code>rows</code> and <code>columns</code> each shift up one — but <code>geo_ref</code> is required and keyword-only, so a ported positional call
-fails loudly with <code>TypeError</code> rather than silently misreading its arguments. Separately, <code>create</code> used to take
+so <code>rows</code> and <code>columns</code> each shift up one — and <code>geo_ref</code> is keyword-only, so a ported positional call that still
+passes a geo-reference positionally fails loudly with <code>TypeError</code> rather than silently misreading its arguments.
+Separately, <code>create</code> used to take
 <code>epsg: int</code> straight through <code>sr_from_epsg</code>; it now shares the helper the other constructors use, so
 <code>GeoReference(epsg=None)</code> yields a raster with no CRS, and non-EPSG CRS strings are accepted.</p>
-<p><strong><code>create_empty</code> is the only constructor where <code>geo_ref</code> is optional.</strong> A header-only allocation often does not
+<p><strong><code>create</code> and <code>create_empty</code> both make <code>geo_ref</code> optional.</strong> A header-only allocation often does not
 care where it sits, so omitting <code>geo_ref</code> — or passing one that carries no transform at all, such as
-<code>GeoReference(epsg=3857)</code> — keeps the identity transform. A <em>partially</em> specified reference is not covered by
-that convenience: a <code>top_left_corner</code> without a <code>cell_size</code> (or the reverse) raises, exactly as it does in
-<code>from_array</code> and <code>create</code>, rather than silently discarding the half you supplied.</p>
+<code>GeoReference(epsg=3857)</code> — keeps the identity transform. (<code>from_array</code>, which wraps a concrete array, still
+requires a transform.) A <em>partially</em> specified reference is not covered by that convenience: a
+<code>top_left_corner</code> without a <code>cell_size</code> (or the reverse) raises, rather than silently discarding the half you
+supplied.</p>
+<p><strong><code>create_empty</code> is now a deprecated alias of <code>create</code>.</strong> The two were near-duplicate dimensions-first
+factories; <code>create</code> is now the single factory, having absorbed <code>create_empty</code>'s optional <code>geo_ref</code>, its
+<code>options</code> parameter, and its out-of-core sparse/tiled/BigTIFF GTiff defaults. <code>create_empty(rows, cols, ...)</code>
+still works but emits a <code>DeprecationWarning</code> and forwards to <code>create</code> (its <code>cols</code> argument is spelled <code>columns</code>
+on <code>create</code>); it will be removed in a future release. Migrate <code>Dataset.create_empty(r, c, ...)</code> to
+<code>Dataset.create(r, c, ...)</code>.</p>
+<p><strong><code>Dataset.create</code> now stamps a no-data sentinel by default.</strong> <code>no_data_value</code> defaulted to <code>None</code> (no sentinel
+stamped, so a GTiff's unwritten cells read back as driver garbage / 0); it now defaults to
+<code>DEFAULT_NO_DATA_VALUE</code>, so a bare <code>create(rows, columns)</code> stamps the sentinel and unwritten cells read back as
+no-data. Pass <code>no_data_value=None</code> to opt out (a GTiff target then emits a <code>NoDataSentinelWarning</code>).</p>
 <p><strong><code>RasterLike</code> and <code>RasterBase</code> changed shape.</strong> <code>create_from_array</code> is <code>from_array</code> on the
 <code>pyramids.base.protocols.RasterLike</code> protocol and on the <code>RasterBase</code> ABC; <code>bands_values</code> is gone, and
 <code>variable_name</code> moved down to <code>NetCDF</code>, where it actually applies. If you subclass <code>RasterBase</code>, rename your
