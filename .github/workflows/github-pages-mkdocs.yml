@@ -113,17 +113,42 @@ jobs:
     permissions:
       contents: write
       pages: write
+      actions: read   # download the release-ref artifact from the triggering github-release run
     steps:
+    # On a release (workflow_run) the bump lands on a release branch, not on main, so
+    # head_branch/head_sha point at the pre-bump main and this job would deploy the PREVIOUS
+    # version's docs (it reads the version straight out of pyproject.toml). github-release uploads the
+    # bumped SHA as the `release-ref` artifact; fetch it and deploy that commit. Same handoff as
+    # bundle-pypi-wheels.yml / docker-release.yml. A DRAFT release withholds the artifact, so this
+    # download fails and no docs are deployed -- matching the "a draft publishes nothing" contract.
+    - name: Download the release ref from the github-release run
+      if: github.event_name == 'workflow_run'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-ref
+        run-id: ${{ github.event.workflow_run.id }}
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+        path: .release-ref
+
+    - name: Resolve the ref to deploy
+      id: ref
+      env:
+        FALLBACK_SHA: ${{ github.sha }}
+      run: |
+        set -euo pipefail
+        # A `release: published` event (or anything else) deploys github.sha -- the immutable commit
+        # the tag points at -- NOT github.ref, which can re-resolve per job.
+        case "${{ github.event_name }}" in
+          workflow_run) REF="$(cat .release-ref/release-ref.txt)" ;;
+          *) REF="$FALLBACK_SHA" ;;
+        esac
+        echo "resolved ref: ${REF}"
+        echo "ref=${REF}" >> "$GITHUB_OUTPUT"
+
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
-        # head_branch (not head_sha): github-release pushes the version bump +
-        # changelog commits AFTER the workflow_run head_sha is captured, so the
-        # branch tip is what carries them (this job reads the version straight
-        # out of pyproject.toml). The `release` fallback is github.sha — the
-        # immutable commit the tag points at — NOT github.ref, which can
-        # re-resolve per job. Same rule as bundle-pypi-wheels.yml.
-        ref: ${{ github.event.workflow_run.head_branch || github.sha }}
+        ref: ${{ steps.ref.outputs.ref }}
 
     - name: Extract version from pyproject.toml
       id: version
