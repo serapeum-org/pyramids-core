@@ -149,10 +149,10 @@ class TestDisplayAndMetadataOnA1dMesh:
 # Every engine method that is defined over faces (or is deferred geometric subsetting) and so
 # must refuse a 1D mesh with the clean ``_require_mesh2d`` TypeError rather than leak an
 # ``AttributeError`` from a face-only helper (issue #1652). Audited by calling the whole public
-# surface of all ten engines on a 1D dataset; this is the subset that must refuse.
+# surface of all ten engines on a 1D dataset; this is the subset that must refuse. ``io.to_file``
+# and ``io.to_bytes`` are NOT here: a 1D mesh now writes UGRID NetCDF (issue #1700); their 1D
+# behaviour is covered positively in ``test_write_1d.py``.
 _FACE_ONLY_OPS = [
-    ("io.to_file", lambda d: d.io.to_file("x.nc")),
-    ("io.to_bytes", lambda d: d.io.to_bytes()),
     ("io.to_dataset", lambda d: d.io.to_dataset("s1", cell_size=0.5)),
     ("io.to_zarr", lambda d: d.io.to_zarr("x.zarr")),
     ("io.rasterize_like", lambda d: d.io.rasterize_like(d, "s1")),

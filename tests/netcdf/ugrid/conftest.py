@@ -22,6 +22,8 @@ except ImportError:  # pragma: no cover - matplotlib is a viz-extra dependency
     plt = None
 _MATPLOTLIB_IMPORT = plt is not None
 
+from pyramids.netcdf.ugrid import _drivers
+from pyramids.netcdf.ugrid._drivers import MESH_DRIVER_API_VERSION
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.mesh import Mesh2d
@@ -251,3 +253,57 @@ def _close_figures():
         pending.clear()
         gc.collect()
     plt.close("all")
+
+
+class RecordingMeshDriver:
+    """A fake mesh driver recording its ``can_open`` / ``read`` calls.
+
+    Shared by the driver-dispatch tests for ``Mesh1d`` / ``Network`` / ``Mesh1d2d``
+    ``read_file``: a subclass sets ``name`` and implements ``read`` (what the driver hands
+    back), while the dispatch boilerplate -- the ``.nc`` suffix, the API version, the
+    ``read_mesh`` capability, the call logs and ``can_open`` -- lives here once.
+    """
+
+    long_name = "recording mesh driver (fake)"
+    suffixes = (".nc",)
+    api_version = MESH_DRIVER_API_VERSION
+    capabilities = frozenset({"read_mesh"})
+
+    def __init__(self) -> None:
+        """Start with empty ``can_open`` / ``read`` call logs."""
+        self.sniffed: list[str] = []
+        self.read_calls: list[tuple[str, str | None]] = []
+
+    def can_open(self, path: str) -> bool:
+        """Claim any file offered, recording the path."""
+        self.sniffed.append(path)
+        return True
+
+
+@pytest.fixture
+def registered(monkeypatch):
+    """Inject fake mesh drivers into the registry cache; returns the first instance.
+
+    Returns a callable taking driver instances and returning the first one, so a test keeps a
+    handle on the instance the registry hands to pyramids.
+    """
+
+    def _register(*drivers):
+        monkeypatch.setattr(
+            _drivers, "_CACHE", {driver.name: driver for driver in drivers}
+        )
+        return drivers[0] if len(drivers) == 1 else drivers
+
+    return _register
+
+
+@pytest.fixture
+def netcdf_path(tmp_path):
+    """An empty ``.nc`` file a fake driver claims.
+
+    The driver claims every file it is offered, so the bytes never matter -- only that the
+    path exists, since the existence check runs before any driver is consulted.
+    """
+    target = tmp_path / "mesh_driver_input_net.nc"
+    target.write_bytes(b"")
+    return target
