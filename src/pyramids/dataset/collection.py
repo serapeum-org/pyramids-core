@@ -1008,7 +1008,7 @@ class DatasetCollection:
                 :class:`~pyramids.dataset.Dataset` on first access.
             time: Optional per-timestep time coordinate, length
                 ``time_length`` (e.g. the dates parsed from the file
-                names by :meth:`read_multiple_files`). Exposed via the
+                names by :meth:`from_files`). Exposed via the
                 :attr:`time` property and used by :meth:`plot` as the
                 default animation frame labels. ``None`` (the default)
                 leaves the collection without a time axis, so ``plot``
@@ -1385,7 +1385,7 @@ class DatasetCollection:
     def time(self) -> list | None:
         """Per-timestep time coordinate, or ``None`` when unset.
 
-        Populated by :meth:`read_multiple_files` from the dates parsed out of
+        Populated by :meth:`from_files` from the dates parsed out of
         the file names, or assigned directly (any sequence of length
         :attr:`time_length` — dates, years, labels). :meth:`plot` uses it as the
         default animation frame labels, so an animated collection is labelled by
@@ -2820,7 +2820,7 @@ class DatasetCollection:
                 time axis values (e.g. ``pd.date_range(...)``). ``None``
                 (default) falls back to the collection's own :attr:`time`
                 axis when it has one (a dated stack read by
-                :meth:`read_multiple_files`), otherwise emits a 0..T-1
+                :meth:`from_files`), otherwise emits a 0..T-1
                 integer index with a ``note`` attr explaining it is
                 positional, not calendar.
             var_per_band: When ``True`` (default), each band becomes its
@@ -4323,7 +4323,7 @@ class DatasetCollection:
             animation_axis_values (sequence, optional):
                 Per-frame labels for the animation, one per timestep. Defaults to the
                 collection's ``time`` axis when set (e.g. dates parsed by
-                ``read_multiple_files``), else ``range(time_length)`` (index labels).
+                ``from_files``), else ``range(time_length)`` (index labels).
                 Pass a sequence to override (e.g. ``range(2000, 2024)``); it must carry
                 exactly one label per timestep or a :class:`ValueError` is raised.
                 Default ``None``.
@@ -4376,7 +4376,7 @@ class DatasetCollection:
 
                 ```python
                 >>> from pyramids.dataset import DatasetCollection
-                >>> cube = DatasetCollection.read_multiple_files(  # doctest: +SKIP
+                >>> cube = DatasetCollection.from_files(  # doctest: +SKIP
                 ...     "tests/data/geotiff/rhine"
                 ... )
                 >>> glyph = cube.plot(band=0)  # doctest: +SKIP
@@ -4391,7 +4391,7 @@ class DatasetCollection:
 
                 ```python
                 >>> from pyramids.dataset import DatasetCollection
-                >>> cube = DatasetCollection.read_multiple_files(  # doctest: +SKIP
+                >>> cube = DatasetCollection.from_files(  # doctest: +SKIP
                 ...     "tests/data/geotiff/sentinel"
                 ... )
                 >>> glyph = cube.plot(  # doctest: +SKIP
@@ -4445,7 +4445,7 @@ class DatasetCollection:
         )
         # Frame labels for the animation. Default to the collection's time axis
         # when it has one (e.g. dates parsed from the file names by
-        # read_multiple_files), else a plain index axis. An explicit
+        # from_files), else a plain index axis. An explicit
         # ``animation_axis_values`` in ``**kwargs`` overrides both — popped once
         # here so it can't collide with the value the render_array call sites
         # below pass positionally. (issue #693)
