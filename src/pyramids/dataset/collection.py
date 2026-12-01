@@ -46,7 +46,10 @@ from pyramids.base._reductions import (
 )
 from pyramids.base._timeseries import (
     anomaly_axis,
+    cumulative_integrate_axis,
+    differentiate_axis,
     harmonic_axis,
+    integrate_axis,
     mann_kendall_axis,
     polyfit_axis,
     rank_axis,
@@ -2248,6 +2251,115 @@ class DatasetCollection:
             q=q,
         )
         return self._wrap_same_length(rolled)
+
+    def differentiate(self, times: Sequence) -> DatasetCollection:
+        """Per-pixel time derivative over the stack, a same-length collection.
+
+        The instantaneous rate of change of each pixel's series through
+        :func:`~pyramids.base._timeseries.differentiate_axis` — the collection sibling of
+        :meth:`NetCDF.differentiate <pyramids.netcdf.NetCDF.differentiate>`. Uses the spacing of
+        ``times`` (via :func:`numpy.gradient`), so an uneven cadence gives the right rate, and
+        the result keeps the time axis.
+
+        The whole stack is read into memory and differentiated with numpy — no ``[lazy]`` extra
+        is needed. A step that reads a gap (``NaN`` or the declared sentinel) comes back ``NaN``.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`, anything
+                :func:`pandas.to_datetime` accepts; converted to day offsets, so the rate is per
+                day.
+
+        Returns:
+            DatasetCollection: A same-length collection of per-pixel rates, carrying the base
+            geotransform / CRS and a ``NaN`` no-data value.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, ``times`` has an
+                unparseable / ``NaT`` entry, or the stack has fewer than two steps.
+
+        Examples:
+            - The rate of change of each pixel over time:
+                ```python
+                >>> coll.differentiate(times)  # doctest: +SKIP
+                ```
+        """
+        offsets = self._time_offsets(times)
+        rate = differentiate_axis(
+            self._stacked_cube(), offsets, axis=0, nodata=self._cube_nodata()
+        )
+        return self._wrap_same_length(rate)
+
+    def integrate(self, times: Sequence) -> Dataset:
+        """Per-pixel definite integral over the whole stack, grid-attached.
+
+        The trapezoidal area under each pixel's series through
+        :func:`~pyramids.base._timeseries.integrate_axis` — the collection sibling of
+        :meth:`NetCDF.integrate <pyramids.netcdf.NetCDF.integrate>`. The time axis is consumed,
+        so the result is a single grid-attached :class:`~pyramids.dataset.Dataset`.
+
+        The whole stack is read into memory and integrated with numpy — no ``[lazy]`` extra is
+        needed. A pixel whose series holds a gap comes back ``NaN`` (the integral spans a hole).
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`; converted to day
+                offsets, so the integral is in value-days.
+
+        Returns:
+            Dataset: One grid of the per-pixel integral, carrying the base geotransform / CRS and
+            a ``NaN`` no-data value. A multi-band stack integrates each band.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, ``times`` has an
+                unparseable / ``NaT`` entry, or the stack has fewer than two steps.
+
+        Examples:
+            - The accumulated value under each pixel's curve:
+                ```python
+                >>> coll.integrate(times)  # doctest: +SKIP
+                ```
+        """
+        offsets = self._time_offsets(times)
+        area = integrate_axis(
+            self._stacked_cube(), offsets, axis=0, nodata=self._cube_nodata()
+        )
+        return Dataset.from_array(
+            np.asarray(area), no_data_value=np.nan, geo_ref=self._base_geo_ref()
+        )
+
+    def cumulative_integrate(self, times: Sequence) -> DatasetCollection:
+        """Per-pixel running integral over the stack, a same-length collection.
+
+        The running trapezoidal area of each pixel's series through
+        :func:`~pyramids.base._timeseries.cumulative_integrate_axis` — the collection sibling of
+        :meth:`NetCDF.cumulative_integrate <pyramids.netcdf.NetCDF.cumulative_integrate>`. The
+        first step is ``0`` (nothing accumulated yet) and the operation keeps the time axis, so
+        the result is a same-length :class:`DatasetCollection`.
+
+        The whole stack is read into memory and integrated with numpy — no ``[lazy]`` extra is
+        needed. From the first step that reads a gap onward the running integral is ``NaN``.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`; converted to day offsets.
+
+        Returns:
+            DatasetCollection: A same-length collection of the running integral, carrying the
+            base geotransform / CRS and a ``NaN`` no-data value.
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, ``times`` has an
+                unparseable / ``NaT`` entry, or the stack has fewer than two steps.
+
+        Examples:
+            - The accumulated-so-far value at each step:
+                ```python
+                >>> coll.cumulative_integrate(times)  # doctest: +SKIP
+                ```
+        """
+        offsets = self._time_offsets(times)
+        running = cumulative_integrate_axis(
+            self._stacked_cube(), offsets, axis=0, nodata=self._cube_nodata()
+        )
+        return self._wrap_same_length(running)
 
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.

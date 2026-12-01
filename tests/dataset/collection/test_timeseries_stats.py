@@ -590,3 +590,47 @@ class TestKernelBranches:
         assert series == pytest.approx([1.0, 1.5, 2.0, 3.0]), (
             f"rolling median, got {series}"
         )
+
+
+class TestCalculus:
+    """`differentiate` / `integrate` / `cumulative_integrate` along time."""
+
+    def test_differentiate_constant_rate(self):
+        """A linear ramp differentiates to its constant rate, same length.
+
+        Test scenario:
+            Pixel (0,0) is 0,2,4,6 on day offsets 0..3; d/dt == 2.0/day at every step.
+        """
+        coll = _collection({(0, 0): [0.0, 2.0, 4.0, 6.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        out = coll.differentiate(times)
+        series = [ds.io.read_array()[0, 0] for ds in out.datasets]
+        assert len(out.datasets) == 4, "same length"
+        assert series == pytest.approx([2.0, 2.0, 2.0, 2.0]), (
+            f"constant rate, got {series}"
+        )
+
+    def test_integrate_trapezoidal_area(self):
+        """A flat series integrates to width*height, as one grid.
+
+        Test scenario:
+            Pixel (0,0) is 1,1,1,1 on day offsets 0..3; the trapezoidal area is 3.0.
+        """
+        coll = _collection({(0, 0): [1.0, 1.0, 1.0, 1.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        ds = coll.integrate(times)
+        assert ds.io.read_array()[0, 0] == pytest.approx(3.0), (
+            "area under a flat line of height 1 over 3 days"
+        )
+        assert np.isnan(ds.no_data_value[0]), "float result declares NaN no-data"
+
+    def test_cumulative_integrate_running_area(self):
+        """The running integral accumulates from 0 and keeps the axis."""
+        coll = _collection({(0, 0): [1.0, 1.0, 1.0, 1.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        series = [
+            ds.io.read_array()[0, 0] for ds in coll.cumulative_integrate(times).datasets
+        ]
+        assert series == pytest.approx([0.0, 1.0, 2.0, 3.0]), (
+            f"running area, got {series}"
+        )
