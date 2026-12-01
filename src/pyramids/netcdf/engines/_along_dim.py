@@ -25,7 +25,6 @@ from numbers import Real
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, cast
 
 import numpy as np
-import pandas as pd
 from scipy.interpolate import interp1d
 from scipy.optimize import OptimizeWarning, curve_fit
 from scipy.stats import rankdata
@@ -40,6 +39,7 @@ from pyramids.base._reductions import (
     count_axis,
     reduce_axis,
     reduce_variable_array,
+    rolling_exp_axis,
 )
 from pyramids.base._reductions import (
     gaps_as_nan as _gaps_as_nan,
@@ -64,6 +64,7 @@ from pyramids.base._reductions import (
 )
 from pyramids.base._timeseries import (
     anomaly_axis,
+    argextremum_axis,
     cumulative_integrate_axis,
     differentiate_axis,
     harmonic_axis,
@@ -764,17 +765,12 @@ class _Extremum(_AlongDim):
         )
         axis = band_names.index(dim)
         labels = self._labels(values_map.get(dim), dim) if self.coordinate else None
-        search = np.argmin if self.extreme == "min" else np.argmax
-        if self.skipna:
-            data = _gaps_as_nan(arr, ndv)
-            beyond = np.inf if self.extreme == "min" else -np.inf
-            positions = np.asarray(
-                search(np.where(np.isnan(data), beyond, data), axis=axis)
-            )
-            missing = np.asarray(np.all(np.isnan(data), axis=axis))
-        else:
-            positions = np.asarray(search(arr, axis=axis))
-            missing = np.zeros(positions.shape, dtype=bool)
+        # Shared kernel (extracted for the DatasetCollection siblings, #1719): the gap-aware
+        # argmin/argmax and the all-gap mask. The label / `_INDEX_NO_DATA` mapping below stays
+        # here, since it is NetCDF's own coordinate and no-data convention.
+        positions, missing = argextremum_axis(
+            arr, axis=axis, extreme=self.extreme, nodata=ndv, skipna=self.skipna
+        )
         if labels is None:
             values: Any = np.where(missing, _INDEX_NO_DATA, positions).astype(np.int64)
             result_ndv: Any = _INDEX_NO_DATA
@@ -1943,22 +1939,10 @@ class _RollingExp(_AlongDim):
         """
         arr, band_names, values_map, ndv = _materialize_inputs(nc, var)
         axis = band_names.index(dim)
-        # Materialised because `pandas.ewm` is not implemented by dask and a lazy array would
-        # compute eagerly anyway, as `_Integrate` does before its trapezoidal kernel.
-        data = np.asarray(_gaps_as_nan(arr, ndv))
-        moved = np.moveaxis(data, axis, 0)
-        columns = moved.reshape(moved.shape[0], -1).astype("float64")
-        window = pd.DataFrame(columns).ewm(alpha=self.alpha)
-        reduced = np.asarray(getattr(window, self.how)(), dtype="float64")
-        values = np.moveaxis(reduced.reshape(moved.shape), 0, axis)
-        # Re-mask the steps that were gaps. `ewm` carries the previous value through one, so
-        # without this a masked step comes back finite and plausible while the result declares a
-        # sentinel that appears nowhere in the array — the mask silently lost.
-        #
-        # `isnan`, not `isfinite`: after `_gaps_as_nan` a gap is already NaN, while `±inf` is a
-        # value the array holds. Masking on `isfinite` made an infinite cell indistinguishable
-        # from an unobserved one.
-        values = np.where(np.isnan(data), np.nan, values)
+        # Shared kernel (extracted for the DatasetCollection sibling, #1719): the adjusted EWM
+        # with the gap steps re-masked. Materialised there because `pandas.ewm` is not
+        # implemented by dask and a lazy array would compute eagerly anyway.
+        values = rolling_exp_axis(arr, self.alpha, self.how, axis=axis, nodata=ndv)
         return _Applied(np.asarray(values), list(band_names), dict(values_map), np.nan)
 
 

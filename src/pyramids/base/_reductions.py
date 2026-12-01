@@ -22,6 +22,7 @@ from numbers import Real
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from scipy.interpolate import interp1d
 
 #: The interpolations filled by the vectorised two-point pass: a distance-weighted blend of
@@ -360,6 +361,39 @@ def cumsum_axis(
         total = np.nancumsum(data, axis=axis)
     seen = np.cumsum(~np.isnan(data), axis=axis) > 0
     return np.where(seen, total, np.nan)
+
+
+def cumprod_axis(
+    values: Any, axis: int = 0, nodata: Any = None, skipna: bool = True
+) -> Any:
+    """The running product along ``axis``, which keeps the axis length — ``cumsum_axis``'s twin.
+
+    With ``skipna`` (the default) a gap multiplies by nothing and holds the product so far, and a
+    step **before the first valid cell stays a gap** (``NaN``) — a product of nothing this does
+    not invent as ``1``. Without it the stored values multiply as numpy does, sentinel and
+    ``NaN`` included. ``np.cumprod`` / ``np.nancumprod`` dispatch on a dask array, so a lazy cube
+    stays deferred.
+
+    Args:
+        values: The data array.
+        axis: The axis to multiply along.
+        nodata: Sentinel to treat as a gap alongside ``NaN``, or ``None``. Ignored when
+            ``skipna`` is ``False``.
+        skipna: Skip gaps (``True``) or multiply the stored values as they are (``False``).
+
+    Returns:
+        The running product. With ``skipna`` it is float with gaps as ``NaN``; without it,
+        numpy's own type for the product.
+    """
+    if not skipna:
+        return np.cumprod(values, axis=axis)
+    data = gaps_as_nan(values, nodata)
+    with warnings.catch_warnings():
+        # nancumprod warns on an all-NaN slice; the seen-mask below turns that into a NaN anyway.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        product = np.nancumprod(data, axis=axis)
+    seen = np.cumsum(~np.isnan(data), axis=axis) > 0
+    return np.where(seen, product, np.nan)
 
 
 def window_members(position: int, size: int, window: int, center: bool) -> list[int]:
@@ -1213,6 +1247,46 @@ def rolling_axis(
             valid = count_axis(block, axis, "count", True, nodata)
             steps.append(np.where(valid >= min_periods, value, np.nan))
         return np.stack(steps, axis=axis)
+
+
+def rolling_exp_axis(
+    values: Any, alpha: float, how: str = "mean", *, axis: int = 0, nodata: Any = None
+) -> Any:
+    """An exponentially-weighted moving reduction along ``axis``, which keeps the axis length.
+
+    The shared home for the along-axis EWM. ``rolling_axis``'s infinite-window counterpart:
+    every earlier step is weighted, decaying geometrically, as pandas' **adjusted** EWM —
+    ``y[i] = Σ_k (1-alpha)^k x[i-k] / Σ_k (1-alpha)^k`` over ``k = 0..i`` — not the bare
+    recursion (``adjust=False``). The cube's cells are reshaped to columns and run through one
+    ``pandas.DataFrame.ewm`` call, no per-cell loop.
+
+    A gap (``NaN`` or the declared sentinel) contributes nothing and the decay carries through
+    it, so every later step still answers; but **the gap step itself stays a gap** (``NaN``),
+    not the value ``ewm`` would carry into it — an unobserved scene must not become fabricated
+    data. ``std`` / ``var`` are ``NaN`` at the first step (one step has no spread).
+
+    A follow-up converges the NetCDF ``_RollingExp`` op onto this kernel; today it is both that
+    op and the :class:`~pyramids.dataset.DatasetCollection` path.
+
+    Args:
+        values: The data array.
+        alpha: The smoothing factor, ``0 < alpha <= 1``; larger forgets faster.
+        how: The reduction — ``"mean"`` (default), ``"sum"``, ``"std"`` or ``"var"``.
+        axis: The axis to smooth along.
+        nodata: Sentinel to treat as a gap alongside ``NaN``, or ``None``.
+
+    Returns:
+        The smoothed values, the same shape as ``values``; a step that was a gap stays ``NaN``.
+    """
+    data = np.asarray(gaps_as_nan(values, nodata))
+    moved = np.moveaxis(data, axis, 0)
+    columns = moved.reshape(moved.shape[0], -1).astype("float64")
+    window = pd.DataFrame(columns).ewm(alpha=alpha)
+    reduced = np.asarray(getattr(window, how)(), dtype="float64")
+    smoothed = np.moveaxis(reduced.reshape(moved.shape), 0, axis)
+    # Re-mask the steps that were gaps: ewm carries the previous value through one, and leaving
+    # that finite would blank the gap marker the result still declares.
+    return np.where(np.isnan(data), np.nan, smoothed)
 
 
 def reduce_groups(
