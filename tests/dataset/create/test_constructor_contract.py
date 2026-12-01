@@ -255,7 +255,11 @@ def _build(constructor, geo_ref, array_2d):
     elif constructor == "create":
         built = Dataset.create(3, 4, "float32", 1, geo_ref=geo_ref)
     else:
-        built = Dataset.create_empty(3, 4, geo_ref=geo_ref)
+        # create_empty is a deprecated alias (#1691); assert its warning here so these
+        # parametrized cases do not leak an unhandled DeprecationWarning. The warns block
+        # still re-raises a ValueError from a bad geo_ref to the caller's pytest.raises.
+        with pytest.warns(DeprecationWarning):
+            built = Dataset.create_empty(3, 4, geo_ref=geo_ref)
     return built
 
 
@@ -315,24 +319,26 @@ class TestTheThreeConstructorsAgreeOnGeoRef:
         with pytest.raises(ValueError, match="top_left_corner"):
             _build(constructor, partial, array_2d)
 
-    def test_only_create_empty_accepts_a_reference_with_no_transform(self, array_2d):
-        """`create_empty` alone defaults an absent transform to the identity.
+    def test_create_defaults_an_absent_transform_to_the_identity(self, array_2d):
+        """`create` (and its `create_empty` alias) default an absent transform to the identity.
 
         Test scenario:
-            This is the deliberate asymmetry, and it is narrow: a header-only
-            allocation often does not care where it sits. It applies only when
-            *no* transform is given at all -- which is what keeps it from
-            swallowing the partial references above.
+            Since #1691 `create` absorbed `create_empty`, so both default a reference carrying
+            *no* transform at all to the identity — a header-only allocation often does not
+            care where it sits. `from_array`, which wraps a real array, still requires a
+            transform. The partial-reference references above are still rejected everywhere.
         """
-        ds = Dataset.create_empty(3, 4, geo_ref=GeoReference(epsg=3857))
+        ds = Dataset.create(3, 4, geo_ref=GeoReference(epsg=3857))
         assert tuple(ds.geotransform) == (0.0, 1.0, 0.0, 0.0, 0.0, -1.0), (
             f"expected the identity transform, got {ds.geotransform}"
         )
         assert ds.epsg == 3857, f"the epsg must survive, got {ds.epsg}"
-        epsg_only = GeoReference(epsg=3857)
-        for constructor in ("from_array", "create"):
-            with pytest.raises(ValueError, match="top_left_corner"):
-                _build(constructor, epsg_only, array_2d)
+        with pytest.warns(DeprecationWarning):
+            alias = Dataset.create_empty(3, 4, geo_ref=GeoReference(epsg=3857))
+        assert tuple(alias.geotransform) == (0.0, 1.0, 0.0, 0.0, 0.0, -1.0)
+        # from_array still needs a real transform (it wraps a concrete array).
+        with pytest.raises(ValueError, match="top_left_corner"):
+            _build("from_array", GeoReference(epsg=3857), array_2d)
 
     @pytest.mark.parametrize("constructor", ["create", "create_empty"])
     @pytest.mark.parametrize(
@@ -359,15 +365,15 @@ class TestTheThreeConstructorsAgreeOnGeoRef:
         with pytest.raises(TypeError, match=removed):
             call(*args, geo_ref=geo_ref, **kwargs)
 
-    def test_create_requires_geo_ref_keyword_only(self):
-        """`create` takes `geo_ref` required and keyword-only, like `from_array`.
+    def test_create_geo_ref_is_optional_and_keyword_only(self):
+        """`create` takes `geo_ref` optional (default None) and keyword-only.
 
         Test scenario:
-            `create_empty` is deliberately the exception; `create` must not
-            drift into being one too.
+            Since #1691 `create` absorbed `create_empty`, so `geo_ref` is now optional (an
+            absent transform defaults to the identity) while staying keyword-only.
         """
         param = inspect.signature(Dataset.create).parameters["geo_ref"]
-        assert param.default is inspect.Parameter.empty, "create should require geo_ref"
+        assert param.default is None, "create's geo_ref should default to None"
         assert param.kind is inspect.Parameter.KEYWORD_ONLY, (
             "create should take geo_ref keyword-only"
         )

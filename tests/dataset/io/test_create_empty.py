@@ -3,6 +3,11 @@
 These cover issue #470 task A1: header-only, disk-backed, tiled / sparse / BigTIFF
 allocation that out-of-core algorithms fill window-by-window via
 ``write_array(window=)``.
+
+Since #1691 ``Dataset.create_empty`` is a deprecated alias of ``Dataset.create`` (it still
+allocates identically; these tests pin that forwarded behaviour). The module-level
+``filterwarnings`` mark below silences the expected ``DeprecationWarning`` each call emits —
+the deprecation itself is asserted in ``tests/dataset/create/test_create_unify.py``.
 """
 
 from __future__ import annotations
@@ -21,7 +26,12 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, NoDataSentinelWarning, Window
 from pyramids.dataset.dataset import OUT_OF_CORE_CREATION_OPTIONS, _resolves_to_gtiff
 
-pytestmark = pytest.mark.core
+pytestmark = [
+    pytest.mark.core,
+    # create_empty is a deprecated alias of create (#1691); this suite exercises the alias on
+    # purpose, so silence its expected DeprecationWarning here (asserted in test_create_unify.py).
+    pytest.mark.filterwarnings("ignore::DeprecationWarning"),
+]
 
 
 class TestCreateEmpty:

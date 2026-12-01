@@ -815,16 +815,30 @@ only `create` changes, and it changes from "state the CRS" to "we assume WGS 84"
 or `GeoReference(..., epsg=None)` for a deliberately CRS-less raster.
 
 **`Dataset.create`'s positional order changed, and its CRS handling widened.** `cell_size` is gone from slot 0,
-so `rows` and `columns` each shift up one — but `geo_ref` is required and keyword-only, so a ported positional call
-fails loudly with `TypeError` rather than silently misreading its arguments. Separately, `create` used to take
+so `rows` and `columns` each shift up one — and `geo_ref` is keyword-only, so a ported positional call that still
+passes a geo-reference positionally fails loudly with `TypeError` rather than silently misreading its arguments.
+Separately, `create` used to take
 `epsg: int` straight through `sr_from_epsg`; it now shares the helper the other constructors use, so
 `GeoReference(epsg=None)` yields a raster with no CRS, and non-EPSG CRS strings are accepted.
 
-**`create_empty` is the only constructor where `geo_ref` is optional.** A header-only allocation often does not
+**`create` and `create_empty` both make `geo_ref` optional.** A header-only allocation often does not
 care where it sits, so omitting `geo_ref` — or passing one that carries no transform at all, such as
-`GeoReference(epsg=3857)` — keeps the identity transform. A *partially* specified reference is not covered by
-that convenience: a `top_left_corner` without a `cell_size` (or the reverse) raises, exactly as it does in
-`from_array` and `create`, rather than silently discarding the half you supplied.
+`GeoReference(epsg=3857)` — keeps the identity transform. (`from_array`, which wraps a concrete array, still
+requires a transform.) A *partially* specified reference is not covered by that convenience: a
+`top_left_corner` without a `cell_size` (or the reverse) raises, rather than silently discarding the half you
+supplied.
+
+**`create_empty` is now a deprecated alias of `create`.** The two were near-duplicate dimensions-first
+factories; `create` is now the single factory, having absorbed `create_empty`'s optional `geo_ref`, its
+`options` parameter, and its out-of-core sparse/tiled/BigTIFF GTiff defaults. `create_empty(rows, cols, ...)`
+still works but emits a `DeprecationWarning` and forwards to `create` (its `cols` argument is spelled `columns`
+on `create`); it will be removed in a future release. Migrate `Dataset.create_empty(r, c, ...)` to
+`Dataset.create(r, c, ...)`.
+
+**`Dataset.create` now stamps a no-data sentinel by default.** `no_data_value` defaulted to `None` (no sentinel
+stamped, so a GTiff's unwritten cells read back as driver garbage / 0); it now defaults to
+`DEFAULT_NO_DATA_VALUE`, so a bare `create(rows, columns)` stamps the sentinel and unwritten cells read back as
+no-data. Pass `no_data_value=None` to opt out (a GTiff target then emits a `NoDataSentinelWarning`).
 
 **`RasterLike` and `RasterBase` changed shape.** `create_from_array` is `from_array` on the
 `pyramids.base.protocols.RasterLike` protocol and on the `RasterBase` ABC; `bands_values` is gone, and
