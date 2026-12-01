@@ -35,7 +35,14 @@ from pyramids.base._plot_backends import (
     render_via_backend,
 )
 from pyramids.base._raster_meta import RasterMeta
-from pyramids.base._reductions import cumsum_axis, diff_axis, validate_min_count
+from pyramids.base._reductions import (
+    cumsum_axis,
+    diff_axis,
+    gaps_as_nan,
+    interpolated,
+    pushed,
+    validate_min_count,
+)
 from pyramids.base._timeseries import (
     anomaly_axis,
     harmonic_axis,
@@ -2086,6 +2093,103 @@ class DatasetCollection:
             self._stacked_cube(), axis=0, nodata=self._cube_nodata(), skipna=skipna
         )
         return self._wrap_same_length(totals)
+
+    def ffill(self, *, limit: int | None = None) -> DatasetCollection:
+        """Carry each pixel's last valid value forward into the gaps after it, along time.
+
+        Forward gap-fill through :func:`~pyramids.base._reductions.pushed` — the collection
+        sibling of :meth:`NetCDF.ffill <pyramids.netcdf.NetCDF.ffill>`. The stack keeps its
+        length; only gaps change, and only those with a valid step before them — a gap before a
+        pixel's first valid step has nothing to take and stays a gap.
+
+        The whole stack is read into memory and filled with numpy — no ``[lazy]`` extra is
+        needed.
+
+        Args:
+            limit: How many consecutive gaps one valid step may fill, or ``None`` for no limit.
+                A run longer than ``limit`` keeps the gaps beyond it.
+
+        Returns:
+            DatasetCollection: A same-length collection carrying the base geotransform / CRS and
+            a ``NaN`` no-data value (a gap the fill could not reach is still ``NaN``).
+
+        Examples:
+            - Carry the last observation forward over missing steps:
+                ```python
+                >>> coll.ffill()  # doctest: +SKIP
+                ```
+        """
+        data = gaps_as_nan(self._stacked_cube(), self._cube_nodata())
+        filled = pushed(data, axis=0, limit=limit, backward=False)
+        return self._wrap_same_length(filled)
+
+    def bfill(self, *, limit: int | None = None) -> DatasetCollection:
+        """Carry each pixel's next valid value backward into the gaps before it, along time.
+
+        Backward gap-fill through :func:`~pyramids.base._reductions.pushed` — the collection
+        sibling of :meth:`NetCDF.bfill <pyramids.netcdf.NetCDF.bfill>`. The mirror of
+        :meth:`ffill`: a gap after a pixel's last valid step has nothing to take and stays a gap.
+
+        Args:
+            limit: How many consecutive gaps one valid step may fill, or ``None`` for no limit.
+
+        Returns:
+            DatasetCollection: A same-length collection carrying the base geotransform / CRS and
+            a ``NaN`` no-data value.
+
+        Examples:
+            - Carry the next observation backward over missing steps:
+                ```python
+                >>> coll.bfill()  # doctest: +SKIP
+                ```
+        """
+        data = gaps_as_nan(self._stacked_cube(), self._cube_nodata())
+        filled = pushed(data, axis=0, limit=limit, backward=True)
+        return self._wrap_same_length(filled)
+
+    def interpolate_na(
+        self, times: Sequence, *, method: str = "linear", limit: int | None = None
+    ) -> DatasetCollection:
+        """Fill each pixel's interior gaps by interpolating along time, a same-length collection.
+
+        Interpolates every interior gap from the valid steps around it through
+        :func:`~pyramids.base._reductions.interpolated` — the collection sibling of
+        :meth:`NetCDF.interpolate_na <pyramids.netcdf.NetCDF.interpolate_na>`. Leading and
+        trailing gaps (nothing to bracket them) stay gaps, as does any run longer than ``limit``.
+        The spacing of ``times`` is what the interpolation is measured along, so uneven steps
+        interpolate correctly.
+
+        The whole stack is read into memory and filled with numpy — no ``[lazy]`` extra is
+        needed.
+
+        Args:
+            times: Per-timestep timestamps, length :attr:`time_length`, anything
+                :func:`pandas.to_datetime` accepts; converted to day offsets as the distance the
+                interpolation is measured along.
+            method: ``"linear"`` / ``"nearest"`` (filled from the two bracketing steps) or
+                ``"slinear"`` / ``"quadratic"`` / ``"cubic"`` (a fitted curve per pixel).
+            limit: How many consecutive gaps a run may fill, or ``None`` for no limit.
+
+        Returns:
+            DatasetCollection: A same-length collection carrying the base geotransform / CRS and
+            a ``NaN`` no-data value (the gaps interpolation could not reach are still ``NaN``).
+
+        Raises:
+            ValueError: ``len(times)`` does not match :attr:`time_length`, ``times`` has an
+                unparseable / ``NaT`` entry, or ``method`` is not a supported interpolation.
+
+        Examples:
+            - Linearly fill interior gaps in each pixel's series:
+                ```python
+                >>> coll.interpolate_na(times)  # doctest: +SKIP
+                ```
+        """
+        positions = self._time_offsets(times)
+        data = gaps_as_nan(self._stacked_cube(), self._cube_nodata())
+        filled = interpolated(
+            data, axis=0, positions=positions, method=method, limit=limit
+        )
+        return self._wrap_same_length(filled)
 
     def _check_times_length(self, times: Sequence) -> list[Any]:
         """``times`` as a list, after checking it has one entry per timestep.

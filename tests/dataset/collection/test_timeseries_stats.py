@@ -402,3 +402,46 @@ class TestCumsum:
         assert series[1:] == pytest.approx([2.0, 2.0, 5.0]), (
             f"holds then adds, got {series}"
         )
+
+
+class TestGapFill:
+    """`DatasetCollection.ffill` / `bfill` / `interpolate_na` — gap filling along time."""
+
+    def test_ffill_carries_forward_and_leaves_leading_gap(self):
+        """``ffill`` carries the last valid value forward; a leading gap stays NaN.
+
+        Test scenario:
+            Pixel (0,0) is NaN,2,NaN,NaN -> NaN,2,2,2 (the leading gap has nothing to take).
+        """
+        coll = _collection({(0, 0): [np.nan, 2.0, np.nan, np.nan]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.ffill().datasets]
+        assert np.isnan(series[0]), f"leading gap stays NaN, got {series[0]}"
+        assert series[1:] == pytest.approx([2.0, 2.0, 2.0]), (
+            f"carried forward, got {series}"
+        )
+
+    def test_bfill_carries_backward_and_leaves_trailing_gap(self):
+        """``bfill`` carries the next valid value backward; a trailing gap stays NaN."""
+        coll = _collection({(0, 0): [np.nan, 2.0, np.nan, np.nan]})
+        series = [ds.io.read_array()[0, 0] for ds in coll.bfill().datasets]
+        assert series[:2] == pytest.approx([2.0, 2.0]), (
+            f"carried backward, got {series}"
+        )
+        assert np.isnan(series[2]) and np.isnan(series[3]), (
+            f"trailing gaps NaN, got {series}"
+        )
+
+    def test_interpolate_na_fills_interior_linearly(self):
+        """A single interior gap is filled by linear interpolation of its neighbours.
+
+        Test scenario:
+            Pixel (0,0) is 0,NaN,4,6 on day offsets 0,1,2,3 -> the gap at t=1 fills to 2.0.
+        """
+        coll = _collection({(0, 0): [0.0, np.nan, 4.0, 6.0]})
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        series = [
+            ds.io.read_array()[0, 0] for ds in coll.interpolate_na(times).datasets
+        ]
+        assert series == pytest.approx([0.0, 2.0, 4.0, 6.0]), (
+            f"interior filled, got {series}"
+        )
