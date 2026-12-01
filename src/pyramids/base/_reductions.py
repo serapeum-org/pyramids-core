@@ -1199,14 +1199,19 @@ def rolling_axis(
     min_periods = _check_min_periods(min_periods, window)
     size = values.shape[axis]
     steps = []
-    for position in range(size):
-        members = window_members(position, size, window, center)
-        block = np.take(values, members, axis=axis)
-        value = reduce_axis(block, axis, how, True, nodata, q)
-        valid = count_axis(block, axis, "count", True, nodata)
-        steps.append(np.where(valid >= min_periods, value, np.nan))
     with warnings.catch_warnings():
+        # An all-gap window makes `reduce_axis` run its reducer over an all-NaN slice, which
+        # numpy warns on; the `valid >= min_periods` gate below then forces that step to NaN, so
+        # the warning is noise. `reduce_axis` suppresses it for its own call, but a reducer
+        # reached by a route that does not (or a future `how`) would surface it here — the block
+        # wraps the loop that does the reducing, not just the final `np.stack`.
         warnings.simplefilter("ignore", RuntimeWarning)
+        for position in range(size):
+            members = window_members(position, size, window, center)
+            block = np.take(values, members, axis=axis)
+            value = reduce_axis(block, axis, how, True, nodata, q)
+            valid = count_axis(block, axis, "count", True, nodata)
+            steps.append(np.where(valid >= min_periods, value, np.nan))
         return np.stack(steps, axis=axis)
 
 
