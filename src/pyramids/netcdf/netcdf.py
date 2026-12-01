@@ -67,7 +67,7 @@ from pyramids.dataset.dataset import (
 )
 from pyramids.dataset.engines._read_window import resolve_read_window
 from pyramids.dataset.engines.analysis import _DERIVE_NO_DATA
-from pyramids.dataset.engines.io import _caller_stacklevel
+from pyramids.dataset.engines.io import _IO, _caller_stacklevel
 from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf import dict_io as _dict_io
 from pyramids.netcdf._axis import detect_axis_indices
@@ -2422,6 +2422,42 @@ def _summary_physical(var: Any) -> np.ndarray | None:
         else:
             physical = None
     return physical
+
+
+class _NetCDFIO(_IO):
+    """The :class:`~pyramids.dataset.engines.io._IO` engine, variable-aware for lazy reads.
+
+    A NetCDF variable (:class:`Variable`) is an MDArray-derived view with no file on disk:
+    its backing raster's ``GetDescription()`` — and so ``_ds._file_name`` — is ``''``. The
+    base ``_IO`` lazy arm builds per-chunk reopen tasks keyed on that path, so each chunk
+    ends up calling ``gdal.Open('')`` and the dask graph dies at ``.compute()`` (#1697).
+    :meth:`NetCDF.read_array` instead routes a variable through the MDArray reader, so the
+    accessor form (``nc.io.read_array``) and the method form (``nc.read_array``) used to
+    disagree even though the ``Dataset.read_array`` deprecation shim advertises the accessor
+    as the replacement.
+
+    This engine forwards only the broken case — a **lazy** (`chunks=`) read on a path-less
+    view — to the owner's variable-aware :meth:`NetCDF.read_array`, so the two spellings
+    resolve to one implementation there. Every other read (eager, or any read of a
+    file-backed container) keeps the proven base ``_IO`` path unchanged.
+    """
+
+    def read_array(self, *args, **kwargs):
+        """Route a lazy read of a path-less variable view to the MDArray reader.
+
+        A chunked (`chunks=`) read whose owner has no file path (`_ds._file_name == ''`,
+        i.e. a :class:`Variable`) is delegated to :meth:`NetCDF.read_array`, which reads a
+        variable through the MDArray path rather than reopening an empty file path per
+        chunk (#1697). ``variable=None`` is prepended so the IO engine's positional
+        ``(band, window)`` land on the override's ``(band, window)`` rather than on its
+        leading ``variable`` argument, and keyword arguments pass straight through — so
+        the override applies its own defaults and the two spellings agree exactly. The
+        override's lazy arm never calls ``self.io.read_array``, so this does not recurse.
+        Every other read falls through to the base ``_IO`` implementation unchanged.
+        """
+        if kwargs.get("chunks") is not None and not self._ds._file_name:
+            return self._ds.read_array(None, *args, **kwargs)
+        return super().read_array(*args, **kwargs)
 
 
 class NetCDF(Dataset):
@@ -5981,6 +6017,18 @@ class NetCDF(Dataset):
         )
         return result
 
+    @property
+    def io(self) -> _NetCDFIO:
+        """I/O engine (``nc.io``), variable-aware for lazy reads — see :class:`_NetCDFIO`.
+
+        Overrides :attr:`Dataset.io` to return a :class:`_NetCDFIO`, so a lazy
+        (`chunks=`) read on a path-less variable view is delegated to
+        :meth:`read_array` instead of the base ``_IO`` arm that would reopen an
+        empty file path per chunk and die at ``.compute()`` (#1697). Every other
+        read is the inherited ``_IO`` behaviour.
+        """
+        return _NetCDFIO(self)
+
     # NetCDF adds a leading `variable` selector (and unpack/bbox/masked
     # options) on top of the RasterBase read_array contract; the wider
     # signature is deliberate and not Liskov-substitutable.
@@ -6005,6 +6053,12 @@ class NetCDF(Dataset):
         unless `unpack=False` asks for the stored counts. Its no-data / `_FillValue`
         sentinel stays a **stored** value, so either compare it against an `unpack=False`
         read or let `masked=True` build the mask.
+
+        Equivalent accessor: for a **lazy** read (`chunks=`) of a variable, this is
+        identical to `nc.io.read_array(chunks=...)` — the `nc.io` engine
+        (:class:`_NetCDFIO`) delegates that case here so both spellings reach the same
+        MDArray reader (#1697). An **eager** `nc.io.read_array()` keeps the base IO
+        engine's raster path; it returns the same data but is a separate implementation.
 
         Args:
             variable: When this instance is a root MDIM container,

@@ -24,11 +24,14 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
+from pyramids.base._errors import OptionalPackageDoesNotExist
+from pyramids.dataset.engines.io import _IO
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
 from pyramids.netcdf.engines.interop import _Interop
 from pyramids.netcdf.engines.selection import _Selection
 from pyramids.netcdf.engines.variables import _Variables
+from pyramids.netcdf.netcdf import _NetCDFIO
 from tests._marks import requires_interop
 
 pytestmark = pytest.mark.core
@@ -515,3 +518,104 @@ class TestSelectionEngine:
         """
         with pytest.raises(ValueError, match="how must be one of"):
             mdim_container.reduce("time", how="mode")
+
+
+class TestVariableIOAccessorLazyRouting:
+    """``var.io.read_array(chunks=…)`` must reach the variable-aware reader (#1697).
+
+    A ``Variable`` is an MDArray-derived view with no file on disk (its backing
+    raster's ``GetDescription()`` / ``_file_name`` is ``''``). The base ``_IO``
+    lazy arm keys its per-chunk reopen on that empty path, so each chunk would
+    call ``gdal.Open('')`` and die at ``.compute()``. ``NetCDF.read_array``
+    routes a variable through the MDArray reader instead, so the two spellings
+    used to disagree. These tests pin that ``nc.io`` now delegates the lazy,
+    path-less case to that same reader — provable without the ``pyramids-lazy``
+    backend, since they spy at the reader boundary rather than compute a graph.
+    """
+
+    def test_variable_io_is_the_netcdf_io_engine(self, mdim_container):
+        """A variable's ``io`` accessor is the NetCDF IO engine, a plain ``_IO`` subclass.
+
+        Test scenario:
+            ``get_variable`` yields a ``Variable`` whose ``io`` is a
+            ``_NetCDFIO`` (so the lazy override below is reachable), and that
+            class still is-a ``_IO`` so every inherited read keeps working.
+        """
+        var = mdim_container.get_variable("values")
+        assert isinstance(var.io, _NetCDFIO), "variable io must be the NetCDF IO engine"
+        assert isinstance(var.io, _IO), "the NetCDF IO engine must still be an _IO"
+
+    def test_lazy_accessor_routes_through_the_variable_reader(self, mdim_container):
+        """``var.io.read_array(chunks=…)`` delegates to ``_read_array_lazy_processed``.
+
+        Test scenario:
+            With the variable-aware lazy reader spied (so no backend is needed),
+            the accessor's chunked read lands on it exactly once and returns its
+            result — before the fix the accessor took the raster ``_IO`` arm and
+            never reached this reader.
+        """
+        var = mdim_container.get_variable("values")
+        sentinel = object()
+        with mock.patch.object(
+            NetCDF, "_read_array_lazy_processed", return_value=sentinel
+        ) as spy:
+            result = var.io.read_array(chunks="auto")
+        spy.assert_called_once()
+        assert result is sentinel, (
+            "the accessor must return the variable reader's result"
+        )
+
+    def test_lazy_accessor_and_override_issue_the_same_underlying_read(
+        self, mdim_container
+    ):
+        """``var.io.read_array(chunks=…)`` and ``var.read_array(chunks=…)`` are one read.
+
+        Test scenario:
+            Both spellings, with the lazy reader spied, call it with identical
+            arguments — the equivalence the deprecation shim's advice assumes.
+        """
+        var = mdim_container.get_variable("values")
+        with mock.patch.object(
+            NetCDF, "_read_array_lazy_processed", return_value=object()
+        ) as spy:
+            var.read_array(chunks="auto")
+            via_override = spy.call_args
+            spy.reset_mock()
+            var.io.read_array(chunks="auto")
+            via_accessor = spy.call_args
+        assert via_accessor == via_override, (
+            "the accessor must issue the same lazy read as NetCDF.read_array"
+        )
+
+    def test_eager_accessor_stays_on_the_io_raster_path(self, mdim_container):
+        """Eager ``var.io.read_array()`` is unchanged — it never routes to the lazy reader.
+
+        Test scenario:
+            With no ``chunks`` the accessor keeps the proven eager ``_IO`` path
+            (the lazy reader is not touched) and returns the fixture's native
+            ``(3, 13, 14)`` shape, as it did before the fix.
+        """
+        var = mdim_container.get_variable("values")
+        with mock.patch.object(NetCDF, "_read_array_lazy_processed") as spy:
+            eager = np.asarray(var.io.read_array())
+        spy.assert_not_called()
+        assert eager.shape == (3, 13, 14), "eager accessor read shape must be unchanged"
+
+    def test_lazy_accessor_on_a_file_backed_view_stays_on_the_io_raster_path(
+        self, mdim_container, monkeypatch
+    ):
+        """A lazy read whose owner has a file path is NOT routed to the variable reader.
+
+        Test scenario:
+            The route is gated on an empty ``_file_name`` (a path-less variable view).
+            With a non-empty path the guard's false branch keeps the base ``_IO`` arm —
+            which needs the absent lazy backend and raises ``OptionalPackageDoesNotExist``
+            — so the variable-aware lazy reader is never reached. Pins the discriminator
+            against a future regression that would route every lazy read to the override.
+        """
+        var = mdim_container.get_variable("values")
+        monkeypatch.setattr(var, "_file_name", "fake.nc")
+        with mock.patch.object(NetCDF, "_read_array_lazy_processed") as spy:
+            with pytest.raises(OptionalPackageDoesNotExist):
+                var.io.read_array(chunks="auto")
+        spy.assert_not_called()
