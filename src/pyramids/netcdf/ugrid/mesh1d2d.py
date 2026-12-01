@@ -20,6 +20,7 @@ NetCDF group is a driver's job, not this class's.
 from __future__ import annotations
 
 import warnings
+from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
@@ -27,6 +28,7 @@ import numpy as np
 from pyproj import CRS as PyProjCRS
 from shapely.geometry import LineString
 
+from pyramids.netcdf.ugrid.dataset import _read_object_through_driver
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
@@ -260,6 +262,59 @@ class Mesh1d2d:
         else:
             resolved = crs_1d if crs_1d is not None else crs_2d
         return resolved
+
+    @classmethod
+    def read_file(
+        cls,
+        path: str | Path,
+        mesh_name: str | None = None,
+        driver: str | None = None,
+        lazy: bool = True,
+    ) -> Mesh1d2d:
+        """Read a coupled 1D2D model from a file, through a registered mesh driver (#1701).
+
+        The 1D2D counterpart of :meth:`MeshDataset.read_file` and :meth:`Mesh1d.read_file`. A
+        coupled model -- a 1D network, a 2D surface mesh, and the ``link1d2d`` / UGRID
+        ``contacts`` that couple them -- is a plugin's concern: pyramids' built-in UGRID
+        reader builds a :class:`Mesh2d` whatever topology dimension a file declares, so a
+        :class:`Mesh1d2d` always comes from a driver (for example a D-Flow FM ``_net.nc``).
+
+        Args:
+            path: Path to the file.
+            mesh_name: Which topology to read, for a file declaring more than one. ``None``
+                (the default) takes the driver's default.
+            driver: Name of a registered mesh driver to use, bypassing detection. ``None``
+                (the default) detects from the suffix. A reserved name (the built-in reader)
+                is refused -- it cannot build a coupled model.
+            lazy: Forwarded to the driver verbatim.
+
+        Returns:
+            Mesh1d2d: The coupled model the driver read.
+
+        Raises:
+            FileNotFoundError: The file does not exist.
+            IsADirectoryError: ``path`` is a directory no installed driver claims.
+            UnsupportedMeshFormatError: No installed driver reads the file; the named driver
+                is the built-in reader; or the driver returned a different mesh type.
+
+        Examples:
+            - Read a D-Flow FM 1D2D model, letting detection find the driver:
+                ```python
+                >>> from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+                >>> model = Mesh1d2d.read_file("FlowFM_net.nc")      # doctest: +SKIP
+                >>> model.n_contact                                   # doctest: +SKIP
+                42
+
+                ```
+        """
+        return _read_object_through_driver(
+            path,
+            driver,
+            mesh_name,
+            lazy,
+            cls=cls,
+            type_label="a coupled 1D2D model (two meshes and their link1d2d contacts)",
+        )
 
     @property
     def mesh1d(self) -> Mesh1d:

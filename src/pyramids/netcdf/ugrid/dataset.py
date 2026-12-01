@@ -32,7 +32,9 @@ if TYPE_CHECKING:
     from cleopatra.styling.params import Contour, DataStyle
     from cleopatra.styling.scaling import ColorScaling
 
+    from pyramids.netcdf.ugrid.branches import Network
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+    from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
 from osgeo import gdal
 from pyproj import CRS
 from shapely.geometry import LineString
@@ -6468,9 +6470,10 @@ def _read_data_variables(
 
 #: The mesh class a driver is required to produce, so `_read_through_driver` types its
 #: result precisely instead of widening every caller to `Any`. Bound rather than
-#: unconstrained: the only two shapes a driver may return are a surface mesh and a 1D
-#: network, and each entry point passes its own, so the bound documents the pair.
-_MeshObject = TypeVar("_MeshObject", bound="MeshDataset | Mesh1d")
+#: unconstrained: the shapes a driver may return are a surface mesh (:class:`MeshDataset`),
+#: a 1D network (:class:`Mesh1d`), a standalone branch layer (:class:`Network`, #1702) and a
+#: coupled 1D2D model (:class:`Mesh1d2d`, #1701); each entry point passes its own.
+_MeshObject = TypeVar("_MeshObject", bound="MeshDataset | Mesh1d | Network | Mesh1d2d")
 
 
 def _unknown_driver_message(driver: str) -> str:
@@ -6830,22 +6833,79 @@ def _read_through_driver(
     if not isinstance(result, expected):
         produced = type(result).__name__
         # Decided by an isinstance check on what the driver produced, not by matching on a
-        # class name: a subclass called `MyMesh1d` would fail an `endswith` test, and a
-        # subclass of `MeshDataset` was previously told to use `MeshDataset.read_file` --
-        # the call it had just made.
-        from pyramids.netcdf.ugrid.mesh1d import Mesh1d
-
-        other = "Mesh1d" if isinstance(result, Mesh1d) else "MeshDataset"
-        # Name the driver in the suggested call. Without it this message and the one
-        # `Mesh1d.read_file` raises pointed at each other, and a caller bounced between the
-        # two without either naming `driver=` as the way through.
+        # class name: a subclass called `MyMesh1d` would fail an `endswith` test. The advice
+        # names the entry point for the type the driver actually built -- the class name is
+        # its owner, so `{produced}.read_file` is right for a surface mesh, a 1D network, a
+        # standalone Network, or a coupled Mesh1d2d alike. The driver is named in the call so
+        # this message and the one each entry point raises do not point at each other without
+        # either naming `driver=` as the way through.
         raise UnsupportedMeshFormatError(
             f"The {driver.name!r} driver read {str(path)!r} as a {produced}, not a "
-            f"{expected.__name__}. A file whose topology dimension is 1 is a network, and a "
-            f"surface mesh is not: read it with "
-            f"{other}.read_file(path, driver={driver.name!r}) instead."
+            f"{expected.__name__}. Read it with "
+            f"{produced}.read_file(path, driver={driver.name!r}) instead."
         )
     return result
+
+
+def _read_object_through_driver(
+    path: str | Path,
+    driver: str | None,
+    mesh_name: str | None,
+    lazy: bool,
+    *,
+    cls: type[_MeshObject],
+    type_label: str,
+) -> _MeshObject:
+    """Resolve a mesh driver and read ``path`` as a ``cls``, for the driver-only read entries.
+
+    Shared by :meth:`Network.read_file` (#1702) and :meth:`Mesh1d2d.read_file` (#1701). Both
+    are driver-only, like :meth:`Mesh1d.read_file`: pyramids' built-in UGRID reader builds a
+    :class:`Mesh2d` whatever topology dimension a file declares, so a standalone branch layer
+    or a coupled 1D2D model always comes from a plugin. This mirrors
+    ``Mesh1d.read_file``'s resolve-fallback-dispatch -- a NetCDF suffix short-circuits ahead
+    of driver discovery, so the NetCDF fallback runs here at resolution time rather than
+    after a built-in read fails (there is none to fail).
+
+    Args:
+        path: The file to read.
+        driver: Name of a registered mesh driver to use, or ``None`` to detect from the
+            suffix. A reserved name (the built-in reader) is refused -- it cannot build this
+            type.
+        mesh_name: Which topology to read, for a file declaring more than one.
+        lazy: Forwarded to the driver verbatim.
+        cls: The class the entry point returns, carried through as ``expected`` so a driver
+            returning a different mesh type is reported rather than handed back.
+        type_label: A human-readable name for the thing being read, for the error messages
+            (e.g. ``"a standalone Network (1D branch layer)"``).
+
+    Returns:
+        The object the driver built, once its type has been checked.
+
+    Raises:
+        FileNotFoundError: The file does not exist.
+        IsADirectoryError: ``path`` is a directory no installed driver claims.
+        UnsupportedMeshFormatError: A reserved driver name was given; no installed driver
+            reads the file; or the driver returned a different mesh type.
+    """
+    _require_existing_file(path)
+    if driver is not None and driver.strip().lower() in RESERVED_NAMES:
+        raise UnsupportedMeshFormatError(
+            f"{driver!r} is a reserved name for pyramids' own built-in reading, not a "
+            f"plugin, and it cannot produce a {cls.__name__}: the built-in UGRID reader "
+            f"builds a 2D mesh whatever topology dimension a file declares. Name a plugin "
+            f"driver that reads {path} as {type_label}."
+        )
+    selected, _native = _resolve_read_driver(path, driver, cls.__name__)
+    if selected is None:
+        selected = _netcdf_fallback_driver(path, driver, cls.__name__)
+    if selected is None:
+        if Path(path).is_dir():
+            raise IsADirectoryError(f"Not a mesh file: {path} is a directory.")
+        raise UnsupportedMeshFormatError(
+            f"No installed mesh driver reads {path} as {type_label}. Install a plugin "
+            f"(for example pyramids-mesh) that declares a driver for this format."
+        )
+    return _read_through_driver(selected, path, mesh_name, cls, lazy)
 
 
 def _mesh_names_through_driver(driver: MeshDriver, path: str | Path) -> list[str]:
