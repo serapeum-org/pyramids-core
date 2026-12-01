@@ -1057,3 +1057,12 @@ class TestAnomaly:
         assert np.allclose(out.data, 0.0), (
             f"identical years -> zero, got {out.data[:, 0]}"
         )
+
+
+class TestAnomalyRefusesPositionalAxis:
+    """Mesh `anomaly` must refuse a positional (unstamped) axis (review R2 M1)."""
+
+    def test_unstamped_mesh_raises(self):
+        """Without decoded datetime stamps the calendar grouping is meaningless, so it raises."""
+        with pytest.raises(ValueError, match="numeric / positional"):
+            _temporal(_RAMP5).selection.anomaly(climatology="month")

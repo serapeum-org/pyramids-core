@@ -312,6 +312,18 @@ def _climatology_labels(coord: Any, climatology: str) -> np.ndarray:
             ],
             dtype="int64",
         )
+    if np.issubdtype(array.dtype, np.number):
+        # A numeric / positional coordinate (e.g. a mesh whose time axis carries no decoded
+        # stamps, so it falls back to step indices 0, 1, 2, …) has no calendar to group by:
+        # `astype("datetime64[D]")` would silently read those integers as days since the epoch
+        # and bucket every step into January 1970. Refuse it rather than return a degenerate
+        # climatology — matching how `NetCDF.anomaly` refuses an axis with no CF time units. A
+        # string coordinate is left to the date parse below, which does handle it.
+        raise ValueError(
+            "anomaly: the time coordinate is numeric / positional, so there is no calendar to "
+            "group by month or day-of-year. Provide real datetime stamps — a decoded time axis, "
+            "a datetime64 array, or cftime objects."
+        )
     days = array.astype("datetime64[D]")
     if climatology == "month":
         return np.asarray(
@@ -427,13 +439,17 @@ def harmonic_axis(
     the fit residual over the element's fitted steps. Fully-finite elements are solved in one
     batched least squares; gappy ones are solved individually.
 
-    ``coord`` is read through :func:`numeric_coordinate` (so a datetime axis becomes seconds)
-    and must share units with ``period``; the :class:`DatasetCollection` method passes day
-    offsets with ``period`` in days.
+    ``coord`` is read through :func:`numeric_coordinate` with ``unit="days"``, so a datetime
+    axis is measured in **days** and the default ``period=365.25`` is the annual cycle; ``period``
+    must share units with ``coord``. A numeric coordinate is taken as-is, so the
+    :class:`DatasetCollection` method (day offsets) and the ``NetCDF`` method (raw axis offsets)
+    pass their own numbers unchanged, while a mesh's decoded datetime axis measures in days and
+    so agrees with them.
 
     Args:
         values: The data array.
-        coord: The coordinate along ``axis``, same units as ``period``.
+        coord: The coordinate along ``axis``, in days (datetime axis) or sharing ``period``'s
+            units (numeric axis).
         axis: The axis to fit along.
         n_harmonics: Number of harmonics ``K`` (``>= 1``).
         period: The fundamental period, in ``coord``'s units (days by default).
