@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: serapeum-org/github-actions/actions/python-setup/pixi@961524686fb512c05ca8e4c7bfe81ba68eef4dda  # pixi/v1.5.1
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@e65132ca10fc27245cfd787c2148ddac3b44e668  # pixi/v1.6.0
         with:
           environments: dev
           activate-environment: dev
