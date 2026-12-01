@@ -20,16 +20,25 @@ reading or writing a ``network1d`` NetCDF group is a driver's job, not this clas
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
 import numpy as np
+from osgeo import gdal
 from pyproj import CRS as PyProjCRS
 from shapely.geometry import LineString, Point
 from shapely.geometry.base import BaseGeometry
 
+from pyramids.netcdf.cf import write_global_attributes
+from pyramids.netcdf.ugrid.dataset import _read_object_through_driver
+from pyramids.netcdf.ugrid.io import write_ugrid_network1d
 from pyramids.netcdf.ugrid.linear_referencing import place_nodes_on_network
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+from pyramids.netcdf.ugrid.models import UGRID_CONVENTIONS
+
+#: The conventional name for a UGRID 1D branch-network topology variable (Deltares network1d).
+DEFAULT_NETWORK_NAME = "network1d"
 
 __all__ = ["Network"]
 
@@ -336,6 +345,100 @@ class Network:
             vertices_per_branch=self._vertices_per_branch,
             edge_length=self._edge_length,
         )
+
+    @classmethod
+    def read_file(
+        cls,
+        path: str | Path,
+        mesh_name: str | None = None,
+        driver: str | None = None,
+        lazy: bool = True,
+    ) -> Network:
+        """Read a standalone branch network from a file, through a mesh driver (#1702).
+
+        The branch-layer counterpart of :meth:`Mesh1d.read_file`. pyramids' built-in UGRID
+        reader builds a :class:`~pyramids.netcdf.ugrid.mesh.Mesh2d` whatever topology
+        dimension a file declares, so a ``network1d`` branch layer always comes from a plugin
+        driver that returns a :class:`Network`.
+
+        Args:
+            path: Path to the file.
+            mesh_name: Which topology to read, for a file declaring more than one. ``None``
+                (the default) takes the driver's default -- a file carrying both a network and
+                its discretisation names them separately.
+            driver: Name of a registered mesh driver to use, bypassing detection. ``None``
+                (the default) detects from the suffix. A reserved name (the built-in reader)
+                is refused -- it cannot build a network.
+            lazy: Forwarded to the driver verbatim.
+
+        Returns:
+            Network: The branch network the driver read.
+
+        Raises:
+            FileNotFoundError: The file does not exist.
+            IsADirectoryError: ``path`` is a directory no installed driver claims.
+            UnsupportedMeshFormatError: No installed driver reads the file; the named driver
+                is the built-in reader; or the driver returned a different mesh type.
+
+        Examples:
+            - Read a Deltares ``network1d`` branch layer, letting detection find the driver:
+                ```python
+                >>> from pyramids.netcdf.ugrid.branches import Network
+                >>> net = Network.read_file("FlowFM_net.nc")      # doctest: +SKIP
+                >>> net.n_branch                                   # doctest: +SKIP
+                7
+
+                ```
+        """
+        return _read_object_through_driver(
+            path,
+            driver,
+            mesh_name,
+            lazy,
+            cls=cls,
+            type_label="a standalone Network (a network1d branch layer)",
+        )
+
+    def to_file(self, path: str | Path, mesh_name: str = DEFAULT_NETWORK_NAME) -> None:
+        """Write this branch network to UGRID NetCDF (issue #1702).
+
+        Serialises the branch layer -- the flat branch-vertex geometry, the per-branch vertex
+        counts, the branch identifiers, the optional per-branch declared lengths, and the CRS
+        -- under a ``topology_dimension: 1`` ``network1d`` topology with a line
+        ``edge_geometry`` container (see :func:`~pyramids.netcdf.ugrid.io.write_ugrid_network1d`
+        for the exact layout and what is out of scope). Reading one back is a driver's
+        concern, mirroring :meth:`read_file`.
+
+        Args:
+            path: Output file path.
+            mesh_name: Name for the network topology variable. Defaults to ``"network1d"``.
+
+        Examples:
+            - Write a two-branch network and confirm the file exists:
+                ```python
+                >>> import numpy as np, tempfile, os
+                >>> from pyramids.netcdf.ugrid.branches import Network
+                >>> net = Network(
+                ...     branch_ids=["A", "B"],
+                ...     geom_x=np.array([0.0, 1.0, 2.0, 0.0, 0.0]),
+                ...     geom_y=np.array([0.0, 0.0, 0.0, 1.0, 3.0]),
+                ...     vertices_per_branch=np.array([3, 2]),
+                ...     crs=4326,
+                ... )
+                >>> out = os.path.join(tempfile.mkdtemp(), "net.nc")
+                >>> net.to_file(out)
+                >>> os.path.exists(out)
+                True
+
+                ```
+        """
+        crs_wkt = self._crs.to_wkt() if self._crs is not None else None
+        drv = gdal.GetDriverByName("netCDF")
+        ds = drv.CreateMultiDimensional(str(path))
+        rg = ds.GetRootGroup()
+        write_ugrid_network1d(rg, self, mesh_name, crs_wkt)
+        write_global_attributes(rg, {"Conventions": UGRID_CONVENTIONS})
+        ds = None
 
     def to_mesh1d(
         self,

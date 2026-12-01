@@ -16,6 +16,7 @@ import numpy as np
 from osgeo import gdal
 
 if TYPE_CHECKING:
+    from pyramids.netcdf.ugrid.branches import Network
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
 from pyramids.netcdf._mdim import open_mdarray
@@ -615,6 +616,142 @@ def write_ugrid_1d_topology(
         [n_edge_dim, two_dim],
         enc,
     )
+
+    if crs_wkt is not None:
+        _write_crs_variable(rg, crs_wkt, topo_dim)
+
+    return dims
+
+
+def _write_branch_ids(
+    rg: gdal.Group, name: str, branch_dim: Any, branch_ids: np.ndarray
+) -> None:
+    """Write per-branch identifiers, as an integer array when numeric else a string array."""
+    ids = np.asarray(branch_ids)
+    if np.issubdtype(ids.dtype, np.number):
+        arr = rg.CreateMDArray(
+            name, [branch_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+        )
+        arr.Write(ids.astype(np.int32))
+    else:
+        arr = rg.CreateMDArray(name, [branch_dim], gdal.ExtendedDataType.CreateString())
+        arr.Write([str(value) for value in ids.tolist()])
+    write_attributes_to_md_array(arr, {"cf_role": "branch_id"})
+
+
+def write_ugrid_network1d(
+    rg: gdal.Group,
+    network: Network,
+    mesh_name: str = DEFAULT_MESH_NAME,
+    crs_wkt: str | None = None,
+) -> dict[str, Any]:
+    """Write a standalone 1D branch network (the ``network1d`` layer) to a GDAL root group.
+
+    Serialises a :class:`~pyramids.netcdf.ugrid.branches.Network` -- the polylines above a 1D
+    discretisation -- following the UGRID 1D / Deltares ``network1d`` edge-geometry idiom
+    (issue #1702). It writes exactly what the ``Network`` carries: the flat, concatenated
+    branch-vertex coordinates, the per-branch vertex count, the branch identifiers, and the
+    optional per-branch declared length, under a ``topology_dimension: 1`` topology variable
+    with a line ``edge_geometry`` container.
+
+    The junction-node ``network_edge_node`` topology of the full Deltares schema is **not**
+    written: a ``Network`` stores branch geometry, not explicit junction nodes, so writing one
+    would mean fabricating topology the object never captured. The branch layer that a
+    ``Network`` does hold round-trips in full.
+
+    Args:
+        rg: GDAL root group to write into.
+        network: The branch network to serialise.
+        mesh_name: Name for the network topology variable (conventionally ``"network1d"``).
+        crs_wkt: WKT CRS string (optional); when given, a ``crs`` grid-mapping variable is
+            written and the geometry coordinates gain CF geographic/projected metadata.
+
+    Returns:
+        Dict mapping the ``{mesh_name}_nBranches`` and ``{mesh_name}_nGeometryNodes``
+        dimension names to their GDAL dimension objects.
+    """
+    dims: dict[str, Any] = {}
+    n_branch_dim = rg.CreateDimension(
+        f"{mesh_name}_nBranches", None, None, network.n_branch
+    )
+    n_geom_dim = rg.CreateDimension(
+        f"{mesh_name}_nGeometryNodes", None, None, network.n_vertex
+    )
+    dims[f"{mesh_name}_nBranches"] = n_branch_dim
+    dims[f"{mesh_name}_nGeometryNodes"] = n_geom_dim
+
+    topo_dim = rg.CreateDimension(f"{mesh_name}_scalar", None, None, 1)
+    topo_arr = rg.CreateMDArray(
+        mesh_name, [topo_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+    )
+    write_attributes_to_md_array(
+        topo_arr,
+        {
+            "cf_role": "mesh_topology",
+            "topology_dimension": 1,
+            "edge_dimension": f"{mesh_name}_nBranches",
+            "edge_geometry": f"{mesh_name}_geometry",
+            "node_coordinates": f"{mesh_name}_geom_x {mesh_name}_geom_y",
+        },
+    )
+    topo_arr.Write(np.array([0], dtype=np.int32))
+
+    geom_arr = rg.CreateMDArray(
+        f"{mesh_name}_geometry",
+        [topo_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Int32),
+    )
+    write_attributes_to_md_array(
+        geom_arr,
+        {
+            "geometry_type": "line",
+            "node_count": f"{mesh_name}_geom_node_count",
+            "node_coordinates": f"{mesh_name}_geom_x {mesh_name}_geom_y",
+        },
+    )
+    geom_arr.Write(np.array([0], dtype=np.int32))
+
+    _srs = srs_from_wkt(crs_wkt)
+    is_geographic: bool | None = None if _srs is None else bool(_srs.IsGeographic())
+    _write_coord_array(
+        rg,
+        f"{mesh_name}_geom_x",
+        [n_geom_dim],
+        network.geom_x,
+        axis="x",
+        is_geographic=is_geographic,
+    )
+    _write_coord_array(
+        rg,
+        f"{mesh_name}_geom_y",
+        [n_geom_dim],
+        network.geom_y,
+        axis="y",
+        is_geographic=is_geographic,
+    )
+
+    count_arr = rg.CreateMDArray(
+        f"{mesh_name}_geom_node_count",
+        [n_branch_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Int32),
+    )
+    write_attributes_to_md_array(
+        count_arr, {"long_name": "number of geometry nodes per branch"}
+    )
+    count_arr.Write(np.asarray(network.vertices_per_branch, dtype=np.int32))
+
+    _write_branch_ids(rg, f"{mesh_name}_branch_id", n_branch_dim, network.branch_ids)
+
+    if network.edge_length is not None:
+        length_arr = rg.CreateMDArray(
+            f"{mesh_name}_edge_length",
+            [n_branch_dim],
+            gdal.ExtendedDataType.Create(gdal.GDT_Float64),
+        )
+        write_attributes_to_md_array(
+            length_arr, {"long_name": "branch length", "units": "m"}
+        )
+        length_arr.Write(np.asarray(network.edge_length, dtype=np.float64))
 
     if crs_wkt is not None:
         _write_crs_variable(rg, crs_wkt, topo_dim)
