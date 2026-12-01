@@ -114,3 +114,36 @@ class TestAnomaly:
         """Without CF units the offsets cannot be decoded, so anomaly refuses."""
         with pytest.raises(ValueError, match="CF time units"):
             _variable([1.0, 2.0, 3.0, 4.0]).anomaly("time")
+
+
+class TestMannKendallAxisPlacement:
+    """`mann_kendall` must work when the fit dim is not the first band dim (review R2 H1)."""
+
+    def test_time_at_second_band_axis(self):
+        """A (level, time, y, x) variable tests along `time` (band axis 1), not axis 0.
+
+        Test scenario:
+            level 0 rises 0,2,4,6,8 (tau +1); level 1 falls (tau -1). `time` is replaced by the
+            length-4 `statistic` axis in place (at index 1), so the result is (level, 4, y, x).
+        """
+        arr = np.zeros((2, 5, 1, 1), dtype="float64")
+        arr[0, :, 0, 0] = [0.0, 2.0, 4.0, 6.0, 8.0]
+        arr[1, :, 0, 0] = [8.0, 6.0, 4.0, 2.0, 0.0]
+        var = NetCDF.from_array(
+            arr,
+            geo_ref=_GEO,
+            variable_name="t",
+            dims=ExtraDimensions(
+                dims=[("level", [0.0, 1.0]), ("time", [0.0, 1.0, 2.0, 3.0, 4.0])]
+            ),
+        ).get_variable("t")
+        mk = var.mann_kendall("time")
+        assert mk._band_dim_names == ("level", "statistic"), mk._band_dim_names
+        assert mk._band_dim_sizes == (2, 4), mk._band_dim_sizes
+        out = mk.read_array()  # (level, statistic, y, x)
+        assert out[0, 0, 0, 0] == pytest.approx(1.0), (
+            f"level 0 tau +1, got {out[0, 0, 0, 0]}"
+        )
+        assert out[1, 0, 0, 0] == pytest.approx(-1.0), (
+            f"level 1 tau -1, got {out[1, 0, 0, 0]}"
+        )

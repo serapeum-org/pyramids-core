@@ -1760,9 +1760,15 @@ class _MannKendall(_AlongDim):
         # Materialised like `_PolyFit`: the per-cell pairwise sums have no dask form, so a lazy
         # array would only compute eagerly a slice at a time.
         data = np.asarray(_gaps_as_nan(arr, ndv))
-        tau, p_value, _s, direction = mann_kendall_axis(
-            data, axis=axis, nodata=None, alpha=self.alpha
-        )
+        # `mann_kendall_axis` returns one array with the length-4 stat axis AT `axis` (bands
+        # tau, p, S, direction), not a 4-tuple — so take the three bands wanted along `axis`
+        # rather than iterating the leading axis, which would only be the stat axis when
+        # `axis == 0`. `np.take` drops `axis`, and `np.stack(..., axis=axis)` puts the rebuilt
+        # length-4 axis back where `dim` was. S (band 2) is replaced by the Theil-Sen slope.
+        mk = mann_kendall_axis(data, axis=axis, nodata=None, alpha=self.alpha)
+        tau = np.take(mk, 0, axis=axis)
+        p_value = np.take(mk, 1, axis=axis)
+        direction = np.take(mk, 3, axis=axis)
         sens = theil_sen_axis(data, positions, axis=axis, nodata=None)
         values = np.stack([tau, p_value, direction, sens], axis=axis)
         names = list(band_names)

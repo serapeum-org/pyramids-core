@@ -1086,9 +1086,15 @@ class _MeshSelection(_MeshEngine):
         self._ds._alongtime_coord("mann_kendall")
 
         def _kernel(values: Any, axis: int, nodata: Any, coord: Any) -> Any:
-            tau, p_value, _s, direction = _timeseries.mann_kendall_axis(
+            # `mann_kendall_axis` returns one array with the length-4 stat axis AT `axis`, not a
+            # 4-tuple — take the wanted bands along `axis` rather than iterating the leading one
+            # (correct only when `axis == 0`). S (band 2) is replaced by the Theil-Sen slope.
+            mk = _timeseries.mann_kendall_axis(
                 values, axis=axis, nodata=nodata, alpha=alpha
             )
+            tau = np.take(mk, 0, axis=axis)
+            p_value = np.take(mk, 1, axis=axis)
+            direction = np.take(mk, 3, axis=axis)
             sens = _timeseries.theil_sen_axis(values, coord, axis=axis, nodata=nodata)
             return np.stack([tau, p_value, direction, sens], axis=axis)
 
