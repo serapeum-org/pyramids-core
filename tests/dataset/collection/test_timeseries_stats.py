@@ -756,9 +756,8 @@ class TestWeightedPadDropna:
         out = coll.pad(before=1, after=1)
         series = [ds.io.read_array()[0, 0] for ds in out.datasets]
         assert len(out.datasets) == 5, f"3 + 1 + 1 == 5 steps, got {len(out.datasets)}"
-        assert np.isnan(series[0]) and np.isnan(series[4]), (
-            f"edges padded NaN, got {series}"
-        )
+        assert np.isnan(series[0]), f"leading pad NaN, got {series[0]}"
+        assert np.isnan(series[4]), f"trailing pad NaN, got {series[4]}"
         assert series[1:4] == pytest.approx([1.0, 2.0, 3.0]), (
             f"middle unchanged, got {series}"
         )
