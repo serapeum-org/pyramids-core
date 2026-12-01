@@ -883,3 +883,37 @@ class TestHowValidation:
         coll = _collection({(0, 0): [1.0, 2.0, 3.0, 4.0]})
         with pytest.raises(ValueError, match="how must be one of"):
             coll.rolling_exp(0.5, how="median")
+
+
+class TestMultiBandTail:
+    """Multi-band band-major paths for the new reducing methods (review R1 test gap)."""
+
+    def test_curvefit_is_band_major(self):
+        """A 2-band curvefit is band-major: [b0_a, b0_b, b1_a, b1_b].
+
+        Test scenario:
+            Band 0 is the line 1,3,5,7 (a=2,b=1); band 1 is 0,10,20,30 (a=10,b=0) on days 0..3.
+        """
+
+        def model(x, a, b):
+            return a * x + b
+
+        coll = _multiband_collection(
+            {0: [1.0, 3.0, 5.0, 7.0], 1: [0.0, 10.0, 20.0, 30.0]}
+        )
+        times = pd.date_range("2000-01-01", periods=4, freq="D")
+        arr = coll.curvefit(times, model, p0=[1.0, 0.0]).io.read_array()
+        got = [arr[i][0, 0] for i in range(4)]
+        assert got == pytest.approx([2.0, 1.0, 10.0, 0.0]), (
+            f"band-major params, got {got}"
+        )
+
+    def test_weighted_keeps_bands(self):
+        """A 2-band weighted mean reduces each band to its own grid."""
+        coll = _multiband_collection(
+            {0: [1.0, 2.0, 3.0, 4.0], 1: [10.0, 20.0, 30.0, 40.0]}
+        )
+        arr = coll.weighted([1.0, 1.0, 1.0, 1.0]).io.read_array()
+        assert arr.shape[0] == 2, f"two bands kept, got {arr.shape}"
+        assert arr[0][0, 0] == pytest.approx(2.5), f"band 0 mean, got {arr[0][0, 0]}"
+        assert arr[1][0, 0] == pytest.approx(25.0), f"band 1 mean, got {arr[1][0, 0]}"
