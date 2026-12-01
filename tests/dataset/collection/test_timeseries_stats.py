@@ -932,5 +932,6 @@ class TestInterpTargetValidation:
         """A NaT in `new_times` raises the unparseable-times message."""
         coll = _collection({(0, 0): [0.0, 2.0, 4.0, 6.0]})
         times = pd.date_range("2000-01-01", periods=4, freq="D")
+        target = [pd.Timestamp("2000-01-01 12:00"), pd.NaT]
         with pytest.raises(ValueError, match="unparseable"):
-            coll.interp(times, [pd.Timestamp("2000-01-01 12:00"), pd.NaT])
+            coll.interp(times, target)
