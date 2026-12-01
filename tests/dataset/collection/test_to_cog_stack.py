@@ -106,7 +106,7 @@ class TestToCogStackKwargs:
 
 
 # L-3 refactor (2026-05-06): the M1/L1 precondition that
-# to_cog_stack must be preceded by open_multi_dataset / .values
+# to_cog_stack must be preceded by an explicit ``.values``
 # assignment is gone. After L-3, per-timestep Datasets open lazily
 # on first access, so to_cog_stack works directly out of
 # from_files without any explicit "load values" step.

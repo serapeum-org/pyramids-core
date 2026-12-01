@@ -127,5 +127,5 @@ The per-timestep arrays materialise on demand via the `values` property (a `(tim
 (6, 125, 93)
 ```
 
-> `read_multiple_files` is deprecated — use `from_files`. `open_multi_dataset` is a no-op kept for backward
-> compatibility; per-timestep handles open lazily on first access.
+> `read_multiple_files` is deprecated (removed in 0.90.0) — use `from_files`. Per-timestep handles open lazily on
+> first access, so no explicit load step is needed.
