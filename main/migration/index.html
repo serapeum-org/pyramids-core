@@ -8609,6 +8609,23 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 </table>
 <h2 id="dataset"><a class="toclink" href="#dataset">dataset</a><a class="headerlink" href="#dataset" title="Permanent link">#</a></h2>
 <h3 id="unreleased_1"><a class="toclink" href="#unreleased_1">unreleased</a><a class="headerlink" href="#unreleased_1" title="Permanent link">#</a></h3>
+<p><strong><code>apply</code> and <code>map_blocks</code> are co-located on the <code>analysis</code> engine and differentiated (issue #1690).</strong> The two
+"run a function over a raster" methods have incompatible <code>func</code> contracts — <code>apply</code> hands <code>func</code> a flat array of a
+band's <strong>domain</strong> cells (no-data stripped), <code>map_blocks</code> hands it a whole 2-D <strong>tile</strong> (no-data included, same
+shape back) — so they stay two methods, now side by side on <code>ds.analysis</code>.</p>
+<ul>
+<li><strong><code>map_blocks</code> moved from the <code>io</code> engine to <code>analysis</code>.</strong> <code>ds.analysis.map_blocks(...)</code> is canonical;
+  <code>ds.io.map_blocks(...)</code> still works as a <code>DeprecationWarning</code>-emitting alias until it is removed in 0.90.0.</li>
+<li><strong><code>Analysis.apply</code>'s default <code>band</code> flips from <code>0</code> to <code>None</code> (all bands).</strong> This is a silent behavior change:
+  <code>ds.apply(func)</code> on a multi-band raster now transforms <strong>every</strong> band and returns a result with the source's
+  band count, where it used to transform band 0 and return a single band. Pass <code>band=0</code> explicitly to keep the
+  old single-band behavior. <code>NetCDF.apply</code> on a multi-band variable view follows the same new default.</li>
+<li><strong><code>apply</code>'s <code>elementwise=</code> keyword is deprecated (removal 0.90.0).</strong> It was byte-identical to <code>map_blocks</code>'
+  eager path for a per-pixel <code>func</code>; use <code>map_blocks</code> for a streaming/tiled map. <code>apply</code> stays the whole-array
+  value-map.</li>
+<li><code>DatasetCollection.apply</code> no longer emits a <code>DeprecationWarning</code> per timestep (it dispatched through the
+  deprecated <code>Dataset.apply</code> facade; it now calls <code>dataset.analysis.apply</code> directly).</li>
+</ul>
 <p><strong><code>Dataset.read_file</code> now opens a single-raster <code>.zarr</code> store through the GeoZarr reader (issue #1457).</strong> A
 <code>.zarr</code> path previously fell through to GDAL's generic Zarr driver, which does <strong>not</strong> round-trip the GeoZarr
 metadata <code>to_zarr</code> writes — <code>read_file("x.zarr")</code> returned a georeferenceless raster (<code>epsg</code> <code>None</code>, an identity
@@ -8938,7 +8955,7 @@ inputs and wrapping the result with <code>from_array</code> — the step where g
   <code>ds.same_grid(other)</code> predicate answers the question in advance, and <code>align()</code> is the explicit fix.</li>
 <li>A <strong>scalar</strong> operand is accepted on either side: <code>ds * 2</code>, <code>2 * ds</code>, <code>20 - ds</code> and <code>ds &gt;= 5</code> all work. A scalar
   takes the same route as a raster operand, so <code>ds * 2</code> and <code>ds * other</code> agree on band count, dtype and sentinel.
-  That is deliberately not the same as <code>ds.apply(lambda v: v * 2)</code>, which transforms one band and keeps the
+  That is deliberately not the same as <code>ds.apply(lambda v: v * 2)</code>, which maps the domain values and keeps the
   source's sentinel — reach for <code>apply</code> when you want that contract. <code>bool</code> and complex scalars are still
   refused.</li>
 <li>A cell that is no-data in either operand is no-data in the result. An <strong>integer</strong> result's sentinel is derived
@@ -8958,7 +8975,7 @@ inputs and wrapping the result with <code>from_array</code> — the step where g
   <code>sum()</code> and <code>math.prod()</code> each materialise one extra full raster that <code>functools.reduce(operator.add,
   rasters)</code> does not, which matters near the memory limit.</li>
 <li><code>combine</code> is whole-array: both operands are read in full. For rasters near the memory limit use
-  <code>apply(elementwise=True)</code> or <code>read_array(chunks=)</code>.</li>
+  <code>map_blocks</code> or <code>read_array(chunks=)</code>.</li>
 <li>The module-private <code>_same_grid</code> helper in <code>pyramids.dataset.dataset</code> moved to <code>Spatial.same_grid</code>, faced on
   <code>Dataset</code>. It was never public, but anyone importing it directly must switch to <code>a.same_grid(b)</code>.</li>
 <li><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> between two rasters, or between a raster and a real scalar, return a Byte mask

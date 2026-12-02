@@ -22468,14 +22468,14 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-2828" name="__codelineno-0-2828"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">get_tile</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 <a id="__codelineno-0-2829" name="__codelineno-0-2829"></a>
 <a id="__codelineno-0-2830" name="__codelineno-0-2830"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">map_blocks</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-<a id="__codelineno-0-2831" name="__codelineno-0-2831"></a><span class="w">        </span><span class="sd">"""Facade — delegates to :meth:`IO.map_blocks &lt;pyramids.dataset.engines.IO.map_blocks&gt;`."""</span>
+<a id="__codelineno-0-2831" name="__codelineno-0-2831"></a><span class="w">        </span><span class="sd">"""Facade — delegates to :meth:`Analysis.map_blocks &lt;pyramids.dataset.engines.Analysis.map_blocks&gt;`."""</span>
 <a id="__codelineno-0-2832" name="__codelineno-0-2832"></a>        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
 <a id="__codelineno-0-2833" name="__codelineno-0-2833"></a>            <span class="s2">"`ds.map_blocks` is deprecated and will be removed in a future release; use "</span>
-<a id="__codelineno-0-2834" name="__codelineno-0-2834"></a>            <span class="s2">"`ds.io.map_blocks`."</span><span class="p">,</span>
+<a id="__codelineno-0-2834" name="__codelineno-0-2834"></a>            <span class="s2">"`ds.analysis.map_blocks`."</span><span class="p">,</span>
 <a id="__codelineno-0-2835" name="__codelineno-0-2835"></a>            <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-2836" name="__codelineno-0-2836"></a>            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
 <a id="__codelineno-0-2837" name="__codelineno-0-2837"></a>        <span class="p">)</span>
-<a id="__codelineno-0-2838" name="__codelineno-0-2838"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">map_blocks</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+<a id="__codelineno-0-2838" name="__codelineno-0-2838"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">map_blocks</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 <a id="__codelineno-0-2839" name="__codelineno-0-2839"></a>
 <a id="__codelineno-0-2840" name="__codelineno-0-2840"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">to_xyz</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <a id="__codelineno-0-2841" name="__codelineno-0-2841"></a><span class="w">        </span><span class="sd">"""Facade — delegates to :meth:`IO.to_xyz &lt;pyramids.dataset.engines.IO.to_xyz&gt;`."""</span>
@@ -35162,7 +35162,7 @@ signature.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Facade — delegates to :meth:<code>IO.map_blocks &lt;pyramids.dataset.engines.IO.map_blocks&gt;</code>.</p>
+        <p>Facade — delegates to :meth:<code>Analysis.map_blocks &lt;pyramids.dataset.engines.Analysis.map_blocks&gt;</code>.</p>
 
 
             <details class="mkdocstrings-source">
@@ -35176,14 +35176,14 @@ signature.</p>
 <span class="normal"><a href="#__codelineno-0-2836">2836</a></span>
 <span class="normal"><a href="#__codelineno-0-2837">2837</a></span>
 <span class="normal"><a href="#__codelineno-0-2838">2838</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2830" name="__codelineno-0-2830"></a><span class="k">def</span><span class="w"> </span><span class="nf">map_blocks</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-<a id="__codelineno-0-2831" name="__codelineno-0-2831"></a><span class="w">    </span><span class="sd">"""Facade — delegates to :meth:`IO.map_blocks &lt;pyramids.dataset.engines.IO.map_blocks&gt;`."""</span>
+<a id="__codelineno-0-2831" name="__codelineno-0-2831"></a><span class="w">    </span><span class="sd">"""Facade — delegates to :meth:`Analysis.map_blocks &lt;pyramids.dataset.engines.Analysis.map_blocks&gt;`."""</span>
 <a id="__codelineno-0-2832" name="__codelineno-0-2832"></a>    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
 <a id="__codelineno-0-2833" name="__codelineno-0-2833"></a>        <span class="s2">"`ds.map_blocks` is deprecated and will be removed in a future release; use "</span>
-<a id="__codelineno-0-2834" name="__codelineno-0-2834"></a>        <span class="s2">"`ds.io.map_blocks`."</span><span class="p">,</span>
+<a id="__codelineno-0-2834" name="__codelineno-0-2834"></a>        <span class="s2">"`ds.analysis.map_blocks`."</span><span class="p">,</span>
 <a id="__codelineno-0-2835" name="__codelineno-0-2835"></a>        <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-2836" name="__codelineno-0-2836"></a>        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
 <a id="__codelineno-0-2837" name="__codelineno-0-2837"></a>    <span class="p">)</span>
-<a id="__codelineno-0-2838" name="__codelineno-0-2838"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">map_blocks</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+<a id="__codelineno-0-2838" name="__codelineno-0-2838"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">map_blocks</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
