@@ -85,8 +85,8 @@ aligned = ds.spatial.to_crs(3857, maintain_alignment=True)  # materialised, same
 > with multithreading forced on. Use `to_crs(crs, multithread=True)` instead. The CRS argument
 > was once `to_epsg`; it is now `crs` (`to_epsg=` still works but is deprecated).
 
-Both accept a `method=` resampling name; `warped_view` also takes `cell_size=`
-and `bbox=` to fix the output grid/extent up front.
+`to_crs` takes a `method=` resampling name, and `cell_size=` / `bbox=` to fix the output
+grid resolution and extent up front, plus `multithread=` for GDAL's threaded warper.
 
 ::: pyramids.dataset.engines._Spatial
     options:
