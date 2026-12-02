@@ -2,7 +2,7 @@
 
 The lazy reduction *builders* (the :mod:`dask.array` dispatch and the mode / trend numpy kernels) live
 in the pyramids-lazy backend (``pyramids_lazy._reduce``); this module keeps only the op tables and the
-pure-Python validation :meth:`DatasetCollection.reduce_time` uses to check an op / level before
+pure-Python validation :meth:`DatasetCollection.resample` uses to check an op / level before
 dispatching to the backend. The tables ``_SUPPORTED_OPS`` / ``_NAN_TABLE`` are re-exported to the
 backend through :mod:`pyramids.lazy_support`.
 """
@@ -14,11 +14,11 @@ from pyramids.base._reductions import CORE_REDUCER_NAMES
 _SUPPORTED_OPS = CORE_REDUCER_NAMES
 _NAN_TABLE = {op: f"nan{op}" for op in _SUPPORTED_OPS}
 
-#: Holistic ops :meth:`DatasetCollection.reduce_time` adds on top of the six
+#: Holistic ops :meth:`DatasetCollection.resample` adds on top of the six
 #: associative ones; none is a simple :mod:`dask.array` reduction.
 _HOLISTIC_OPS = ("median", "quantile", "percentile", "mode", "trend", "sens_slope")
 
-#: Every op :meth:`DatasetCollection.reduce_time` accepts.
+#: Every op :meth:`DatasetCollection.resample` accepts.
 TIME_REDUCE_OPS = _SUPPORTED_OPS + _HOLISTIC_OPS
 
 #: Ops that require a level ``q`` (and reject it for every other op).
@@ -29,7 +29,7 @@ _TREND_OPS = ("trend", "sens_slope")
 
 
 def validate_time_op(op: str, q: float | None) -> None:
-    """Validate a :meth:`DatasetCollection.reduce_time` ``op`` / ``q`` pair.
+    """Validate a :meth:`DatasetCollection.resample` ``op`` / ``q`` pair.
 
     Args:
         op: The reduction name; must be one of :data:`TIME_REDUCE_OPS`.

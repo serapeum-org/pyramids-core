@@ -36,6 +36,7 @@ from pyramids.base._plot_backends import (
 )
 from pyramids.base._raster_meta import RasterMeta
 from pyramids.base._reductions import (
+    CORE_REDUCER_NAMES,
     cumprod_axis,
     cumsum_axis,
     diff_axis,
@@ -436,7 +437,7 @@ def _grouped_reduce_time(
         dict: ``{label: ndarray}`` with one reduced ``(B, R, C)`` array per window.
     """
     build = require_backend_method(
-        "build_group_reduction", "DatasetCollection.reduce_time"
+        "build_group_reduction", "DatasetCollection.resample"
     )
     reductions = []
     for label in ordered_labels:
@@ -455,7 +456,7 @@ def _grouped_reduce_time(
                 min_count=min_count,
             )
         )
-    computed = require_backend_method("compute", "DatasetCollection.reduce_time")(
+    computed = require_backend_method("compute", "DatasetCollection.resample")(
         *reductions
     )
     return {
@@ -863,6 +864,10 @@ class _ColSeries(_CollectionEngine):
     def resample(self, *args: Any, **kwargs: Any) -> Any:
         """Resample the time axis by a calendar frequency. See :meth:`DatasetCollection.resample`."""
         return self._dc.resample(*args, **kwargs)
+
+    def reduce(self, *args: Any, **kwargs: Any) -> Any:
+        """Collapse the whole time axis to one grid. See :meth:`DatasetCollection.reduce`."""
+        return self._dc.reduce(*args, **kwargs)
 
     def reduce_time(self, *args: Any, **kwargs: Any) -> Any:
         """Deprecated alias of :meth:`resample`. See :meth:`DatasetCollection.reduce_time`."""
@@ -3041,6 +3046,95 @@ class DatasetCollection:
                 "Use DatasetCollection.from_files(...) to construct one."
             )
         return self._files
+
+    def reduce(
+        self,
+        op: str = "mean",
+        times: Sequence | None = None,
+        *,
+        q: float | None = None,
+        skipna: bool = True,
+    ) -> Dataset:
+        """Collapse the whole time axis to one grid-attached :class:`~pyramids.dataset.Dataset`.
+
+        The whole-axis counterpart of :meth:`resample` (which reduces per calendar window): every
+        timestep folds into a single output grid. Unlike the bare-array reducers
+        (:meth:`mean` / :meth:`sum` / …, which return an ``ndarray`` for the six associative ops),
+        this exposes **every** :data:`~pyramids.dataset._reduce_ops.TIME_REDUCE_OPS` op — including
+        the holistic ``median`` / ``quantile`` / ``percentile`` / ``mode`` and the trend ops
+        ``trend`` / ``sens_slope`` — and wraps the result as a ``Dataset`` carrying the collection's
+        geotransform / CRS / no-data.
+
+        The six associative ops share :meth:`mean`'s compute, so ``reduce("mean")`` equals
+        :meth:`mean` wrapped in a ``Dataset``. The holistic ops run :meth:`resample`'s machinery
+        over a single all-encompassing window. Like :meth:`resample` the reduction runs through
+        :attr:`data`, so the optional pyramids-lazy backend is required; gaps must be encoded as
+        ``NaN`` (the declared numeric sentinel is treated as an ordinary value — NaN-fill it first).
+
+        Args:
+            op: One of :data:`~pyramids.dataset._reduce_ops.TIME_REDUCE_OPS` — the six associative
+                statistics ``mean`` (default), ``sum``, ``min``, ``max``, ``std``, ``var``; the
+                holistic ``median`` / ``quantile`` / ``percentile`` / ``mode``; or the per-pixel
+                slope ``trend`` (least squares) / ``sens_slope`` (Theil–Sen), in value-units per day.
+            times: Per-timestep timestamps, length :attr:`time_length`, anything
+                :func:`pandas.to_datetime` accepts. **Required** for ``trend`` / ``sens_slope`` (they
+                need the timestep spacing); ignored by every other op.
+            q: The level for ``op="percentile"`` (``0 < q <= 100``) or ``op="quantile"``
+                (``0 < q <= 1``). Required for those two and rejected for every other op.
+            skipna: When ``True`` (default) ignore ``NaN``; see :meth:`resample` for the per-op
+                ``skipna`` semantics.
+
+        Returns:
+            Dataset: One grid-attached reduction of the whole stack. For a multi-band stack the
+            bands are reduced independently.
+
+        Raises:
+            ValueError: ``op`` is not a supported reduction; ``q`` is missing / out of range /
+                supplied for an op that takes none; ``op`` is a trend op but ``times`` is ``None``;
+                or ``times`` is given but its length does not match :attr:`time_length` or it holds
+                an unparseable / ``NaT`` entry.
+
+        Examples:
+            - The whole-axis median of the stack as one dataset:
+                ```python
+                >>> coll.reduce("median")  # doctest: +SKIP
+                ```
+        """
+        validate_time_op(op, q)
+        if op in CORE_REDUCER_NAMES:
+            return self._mem_dataset_from_array(
+                np.asarray(self._reduce(op, skipna=skipna))
+            )
+        length = self._time_length
+        if op in _TREND_OPS and times is None:
+            raise ValueError(
+                f"reduce(op={op!r}) needs times: the per-pixel slope is measured against the "
+                "timestep spacing."
+            )
+        if times is not None:
+            time_list = list(times)
+            if len(time_list) != length:
+                raise ValueError(
+                    f"times has {len(time_list)} entries but the collection has "
+                    f"{length} timesteps."
+                )
+            index = _coerce_time_index(time_list)
+            if index.isna().any():
+                raise ValueError(_UNPARSEABLE_TIMES_MSG)
+        else:
+            # A non-trend op never reads `index`; a length-correct placeholder keeps the one
+            # code path in `_grouped_reduce_time` uniform.
+            index = _coerce_time_index(list(range(length)))
+        reduced = _grouped_reduce_time(
+            self.data,
+            np.zeros(length, dtype=int),
+            [0],
+            op,
+            skipna=skipna,
+            q=q,
+            index=index,
+        )
+        return self._mem_dataset_from_array(np.asarray(reduced[0]))
 
     def mean(self, *, skipna: bool = True) -> np.typing.NDArray:
         """Element-wise mean across the time axis.

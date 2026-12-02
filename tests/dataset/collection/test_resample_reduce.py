@@ -9,6 +9,7 @@ validation and core/holistic dispatch (the backend helpers are monkeypatched).
 import numpy as np
 import pytest
 
+import pyramids.dataset.collection as collection_mod
 from pyramids.dataset import Dataset, DatasetCollection, GeoReference
 
 
@@ -54,3 +55,68 @@ class TestReduceTimeDeprecatedAlias:
             raising=True,
         )
         assert coll.series.resample("t", freq="1D") == "VIA_FACADE"
+
+
+class TestReduceDispatch:
+    """`reduce(op)` routes core ops through `_reduce` and holistic ops through a single window."""
+
+    def test_core_op_shares_the_reduce_compute_and_wraps_a_dataset(self, monkeypatch):
+        """A core op calls `_reduce` (so `reduce("mean")` matches `mean()`) and wraps a Dataset."""
+        coll = _collection()
+        expected = np.array([[[7.0, 8.0], [9.0, 10.0]]])
+        seen = {}
+
+        def fake_reduce(self, op, *, skipna):
+            seen["op"] = op
+            seen["skipna"] = skipna
+            return expected
+
+        monkeypatch.setattr(DatasetCollection, "_reduce", fake_reduce, raising=True)
+        result = coll.reduce("mean", skipna=False)
+        assert isinstance(result, Dataset), "reduce returns a grid-attached Dataset"
+        assert np.asarray(result.read_array()).ravel().tolist() == [7.0, 8.0, 9.0, 10.0]
+        assert seen == {"op": "mean", "skipna": False}, "core op delegates to _reduce"
+
+    def test_holistic_op_runs_one_all_encompassing_window(self, monkeypatch):
+        """A holistic op calls `_grouped_reduce_time` with every step in one window, label 0."""
+        coll = _collection(n=3)
+        expected = np.array([[[1.0, 2.0], [3.0, 4.0]]])
+        seen = {}
+
+        def fake_grouped(
+            data, label_array, ordered_labels, op, *, skipna, q, index, min_count=0
+        ):
+            seen["labels"] = np.asarray(label_array).tolist()
+            seen["ordered"] = list(ordered_labels)
+            seen["op"] = op
+            return {0: expected}
+
+        monkeypatch.setattr(
+            collection_mod, "_grouped_reduce_time", fake_grouped, raising=True
+        )
+        monkeypatch.setattr(
+            type(coll), "data", property(lambda self: "CUBE"), raising=False
+        )
+        result = coll.reduce("median")
+        assert np.asarray(result.read_array()).ravel().tolist() == [1.0, 2.0, 3.0, 4.0]
+        assert seen["labels"] == [0, 0, 0], "every timestep folds into one window"
+        assert seen["ordered"] == [0], "exactly one output window"
+        assert seen["op"] == "median"
+
+    def test_trend_without_times_is_rejected_before_the_backend(self):
+        """`trend` / `sens_slope` need the timestep spacing, so omitting times raises."""
+        coll = _collection()
+        with pytest.raises(ValueError, match="needs times"):
+            coll.reduce("trend")
+
+    def test_an_unknown_op_is_rejected(self):
+        """An op outside TIME_REDUCE_OPS raises via the shared validator."""
+        coll = _collection()
+        with pytest.raises(ValueError, match="op must be one of"):
+            coll.reduce("nonsense")
+
+    def test_percentile_without_q_is_rejected(self):
+        """`percentile` needs a level, so omitting q raises before any compute."""
+        coll = _collection()
+        with pytest.raises(ValueError):
+            coll.reduce("percentile")
