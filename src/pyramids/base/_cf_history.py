@@ -111,8 +111,8 @@ class CFHistoryMixin:
 
     def _combined_history(self) -> str | None:
         """The verbatim seed with this session's stamped lines appended below it."""
-        seed = getattr(self, "_cf_history_seed", None)
-        lines = getattr(self, "_cf_history", []) or []
+        seed: str | None = getattr(self, "_cf_history_seed", None)
+        lines: list[str] = getattr(self, "_cf_history", []) or []
         if seed and lines:
             return seed + "\n" + "\n".join(lines)
         if lines:
@@ -206,7 +206,7 @@ class CFHistoryMixin:
             ``None``.
         """
         self._ensure_cf_history_seeded()
-        override = getattr(self, "_cf_history_override", None)
+        override: str | None = getattr(self, "_cf_history_override", None)
         if override is not None:
             return override
         if getattr(self, "_cf_history", None):
