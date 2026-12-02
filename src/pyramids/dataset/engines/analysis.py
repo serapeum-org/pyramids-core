@@ -1131,9 +1131,9 @@ class _Analysis(_Engine["Dataset"]):
         for index, (single, band_array) in enumerate(zip(singles, arrays)):
             out_band = dst_obj.raster.GetRasterBand(index + 1)
             out_band.WriteArray(band_array)
-            sentinel = single.raster.GetRasterBand(1).GetNoDataValue()
-            if sentinel is not None:
-                out_band.SetNoDataValue(sentinel)
+            band_nodata = single.raster.GetRasterBand(1).GetNoDataValue()
+            if band_nodata is not None:
+                out_band.SetNoDataValue(band_nodata)
         return dst_obj
 
     def map_blocks(
