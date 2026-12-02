@@ -160,15 +160,17 @@ def polyfit_axis(
     """
     if deg < 0:
         raise ValueError(f"polyfit: deg must be non-negative, got {deg}.")
-    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    array = np.moveaxis(np.asarray(values), axis, 0)
     x = numeric_coordinate(coord)
     if array.shape[0] < deg + 1:
         raise ValueError(
             f"polyfit: a degree-{deg} fit needs at least {deg + 1} steps, got "
             f"{array.shape[0]}."
         )
-    flat = array.reshape(array.shape[0], -1).copy()
-    flat[nodata_mask(flat, nodata)] = np.nan
+    # Mask in the source dtype before the float64 cast (via `gaps_as_nan`): casting first would
+    # land a real value next to the sentinel on the same float (two int64s above 2**53 collide),
+    # dropping it as if it were missing and leaving the column one point short of a fit.
+    flat = gaps_as_nan(array.reshape(array.shape[0], -1), nodata)
     usable = np.isfinite(flat)
     out = np.full((deg + 1, flat.shape[1]), np.nan, dtype="float64")
     whole = usable.all(axis=0)

@@ -8,8 +8,6 @@ coordinate normalisation, and the ``axis`` handling that a mesh dataset never ex
 its time axis is always leading.
 """
 
-import warnings
-
 import numpy as np
 import pytest
 
@@ -299,6 +297,23 @@ class TestPolyfitMissingValues:
         coeffs = polyfit_axis(values, [0.0, 1.0, 2.0], 1)
         assert coeffs[0].tolist() == pytest.approx([10.0, 20.0])
         assert coeffs[1].tolist() == pytest.approx([0.0, 0.0])
+
+    def test_a_value_rounding_onto_a_near_sentinel_is_still_fitted(self):
+        """A near-2**53 int64 value that rounds onto the sentinel in float64 stays a data point.
+
+        Masking must happen in the source dtype before the float64 cast: casting first lands the
+        real `2**53 + 1` on the same float as the sentinel and drops it, leaving one finite step
+        and an all-NaN fit. Masking in the source dtype keeps it, so the two real points fit.
+        """
+        sentinel = 2**53
+        values = np.array([sentinel + 1, 10, sentinel], dtype="int64").reshape(3, 1)
+        coeffs = polyfit_axis(values, [0.0, 1.0, 2.0], 1, nodata=sentinel)
+        assert np.all(np.isfinite(coeffs[:, 0])), (
+            "the real value is kept, so the fit is defined"
+        )
+        assert coeffs[1, 0] == pytest.approx(float(sentinel + 1)), (
+            "the line through (0, 2**53+1) and (1, 10) has intercept 2**53+1"
+        )
 
 
 class TestModelCalendarCoordinates:
