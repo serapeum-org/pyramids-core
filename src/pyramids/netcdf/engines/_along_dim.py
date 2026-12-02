@@ -1487,11 +1487,12 @@ class _CumulativeIntegrate(_AlongDim):
 class _PolyFit(_AlongDim):
     """`polyfit`: least-squares polynomial coefficients per cell along a band dimension.
 
-    `numpy.polyfit`, which is vectorised over trailing columns, so the whole cube fits in one
-    call. The fitted dimension is **replaced** by a `degree` dimension of length `deg + 1`,
-    stamped with the powers **highest first** — the order numpy returns them in, and the same
-    one xarray's `polyfit` stamps its own `degree` axis with, so a result transfers between the
-    two without reindexing.
+    Delegates to the shared `polyfit_axis` kernel (#1724): the fully-finite cells fit in one
+    vectorised `numpy.polyfit` call, and a cell holding a gap is fitted over its finite steps
+    rather than poisoning the fit. The fitted dimension is **replaced** by a `degree` dimension
+    of length `deg + 1`, stamped with the powers **highest first** — the order numpy returns them
+    in, and the same one xarray's `polyfit` stamps its own `degree` axis with, so a result
+    transfers between the two without reindexing.
 
     Attributes:
         deg: The polynomial degree.
@@ -1513,9 +1514,10 @@ class _PolyFit(_AlongDim):
             dim: The dimension to fit along.
 
         Returns:
-            _Applied: The coefficients, with `dim` replaced by `degree` of length `deg + 1`.
-            Float64 declaring NaN: `numpy.polyfit` has no gap concept, so a cell whose series
-            holds a gap answers all-NaN coefficients rather than a fit over a shorter series.
+            _Applied: The coefficients, with `dim` replaced by `degree` of length `deg + 1`,
+            float64 declaring NaN. A cell is fitted over its finite steps, so a gap no longer
+            forces all-NaN coefficients; a cell with fewer than `deg + 1` finite steps, where no
+            fit is defined, is all-NaN. An ill-conditioned axis raises numpy's `RankWarning`.
         """
         arr, band_names, values_map, ndv = _materialize_inputs(nc, var)
         axis = band_names.index(dim)
@@ -1590,9 +1592,9 @@ class _CurveFit(_AlongDim):
         """Fit one variable along `dim`, one cell at a time.
 
         Gaps are dropped per cell rather than poisoning it: the fit runs over whatever steps
-        remain, so a cell with one missing scene still answers. This differs from `polyfit`,
-        which masks a gappy cell entirely, and it is deliberate — the per-cell loop is already
-        paid for here, so there is no vectorisation to protect.
+        remain, so a cell with one missing scene still answers. Since #1724 `polyfit` does the
+        same (both go through a per-cell fit over the finite steps), so this is no longer a point
+        of difference between them.
 
         A cell that raises, or that has fewer finite steps than parameters, is left all-NaN. Those
         are counted and reported as **one** warning rather than one per cell, because a
