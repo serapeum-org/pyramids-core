@@ -145,3 +145,67 @@ class TestApplyElementwise:
             err_msg="empty-domain tile must not crash and must match the whole-array pass",
         )
         assert streamed[270, 270] == -9999.0, "no-data cell in the empty tile preserved"
+
+
+class TestApplyMultiBand:
+    """``apply`` with the default ``band=None`` transforms every band (#1690).
+
+    The default flipped from ``band=0`` (single band) to ``band=None`` (all bands); an
+    explicit ``int`` band still yields a single-band result.
+    """
+
+    @staticmethod
+    def _two_band(no_data_value=None):
+        """A 2x2, two-band raster: band 0 all 2.0, band 1 all 5.0 unless overridden."""
+        arr = np.stack(
+            [
+                np.full((2, 2), 2.0, dtype="float64"),
+                np.full((2, 2), 5.0, dtype="float64"),
+            ]
+        )
+        return Dataset.from_array(
+            arr,
+            no_data_value=no_data_value,
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326
+            ),
+        )
+
+    def test_default_transforms_every_band(self):
+        """``apply(func)`` with no band returns a result with the source's band count."""
+        ds = self._two_band()
+        result = ds.analysis.apply(lambda v: v * 2)
+        out = result.io.read_array()
+        assert result.band_count == 2, f"expected 2 bands, got {result.band_count}"
+        assert out.shape == (2, 2, 2), f"expected (2, 2, 2), got {out.shape}"
+        np.testing.assert_array_equal(out[0], np.full((2, 2), 4.0))
+        np.testing.assert_array_equal(out[1], np.full((2, 2), 10.0))
+
+    def test_explicit_int_band_returns_single_band(self):
+        """An explicit ``int`` band still returns a single-band result."""
+        ds = self._two_band()
+        result = ds.analysis.apply(lambda v: v * 2, band=0)
+        out = result.io.read_array()
+        assert result.band_count == 1, f"expected single band, got {result.band_count}"
+        np.testing.assert_array_equal(out, np.full((2, 2), 4.0))
+
+    def test_all_bands_preserve_their_gaps(self):
+        """Each band keeps its own no-data cells while its domain is transformed."""
+        arr = np.stack(
+            [
+                np.array([[1.0, -9999.0], [3.0, 4.0]]),
+                np.array([[5.0, 6.0], [-9999.0, 8.0]]),
+            ]
+        )
+        ds = Dataset.from_array(
+            arr,
+            no_data_value=-9999.0,
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326
+            ),
+        )
+        out = ds.analysis.apply(lambda v: v * 2).io.read_array()
+        assert out[0, 0, 1] == -9999.0, "band 0 gap must be preserved"
+        assert out[1, 1, 0] == -9999.0, "band 1 gap must be preserved"
+        assert out[0, 0, 0] == 2.0, "band 0 domain must double"
+        assert out[1, 0, 0] == 10.0, "band 1 domain must double"

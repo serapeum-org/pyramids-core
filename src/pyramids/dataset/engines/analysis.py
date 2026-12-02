@@ -852,15 +852,18 @@ class _Analysis(_Engine["Dataset"]):
     def apply(
         self,
         func,
-        band: int = 0,
+        band: int | None = None,
         inplace: bool = False,
         *,
         elementwise: bool = False,
     ) -> Dataset | None:
-        """Apply a function to all domain cells.
+        """Apply a function to all domain cells, on one band or every band.
 
         - apply method executes a mathematical operation on the raster array.
         - The function is applied to all domain cells at once using vectorized NumPy operations.
+        - With ``band=None`` (the default) every band is transformed independently and the
+          result keeps the source's band count; pass an ``int`` to transform one band and
+          get a single-band result.
 
         **`func` works in physical units and computes new values.** On a CF-packed band
         (`scale_factor` / `add_offset`) the domain values are unpacked before `func` sees
@@ -880,9 +883,11 @@ class _Analysis(_Engine["Dataset"]):
                 A callable that only accepts scalars still works — it is lifted with
                 `np.vectorize` — but the whole array is what it is offered
                 first, not one cell at a time.
-            band (int):
-                Zero-based index of the band to transform. Default is `0`. The result
-                has this one band only.
+            band (int | None):
+                Zero-based index of the band to transform, or `None` (the default) to
+                transform every band. An `int` returns a single-band result; `None`
+                returns a result with the source's band count, each band transformed
+                independently (its own domain mask, sentinel and probed dtype).
             inplace (bool):
                 If True, the original dataset will be modified. If False, a new dataset will be created.
                 Default is False. In place, the dataset's packing is spent along with its values: it
@@ -901,7 +906,8 @@ class _Analysis(_Engine["Dataset"]):
 
         Returns:
             Dataset | None:
-                A new single-band Dataset with the function applied, or `None` when
+                A new Dataset with the function applied -- single-band for an `int`
+                `band`, or the source's band count for `band=None` -- or `None` when
                 `inplace=True` -- the `Dataset.apply` facade substitutes the real
                 `self` in that case (this collaborator only holds a `weakref.proxy`
                 back-reference, so it cannot satisfy an `is` identity check itself).
@@ -1004,6 +1010,24 @@ class _Analysis(_Engine["Dataset"]):
         if not callable(func):
             raise TypeError("The second argument should be a function")
 
+        if band is None and self._ds.band_count > 1:
+            dst_obj = self._apply_all_bands(func, elementwise)
+        else:
+            dst_obj = self._apply_one_band(func, 0 if band is None else band, elementwise)
+
+        if inplace:
+            self._ds._update_inplace(dst_obj.raster)
+            # The values are physical now, so the recipe is spent (rule 2).
+            self._ds._spend_packing()
+            return self._ds
+        return dst_obj
+
+    def _apply_one_band(self, func, band: int, elementwise: bool) -> Dataset:
+        """Run `apply`'s per-band computation for one band, returning a single-band Dataset.
+
+        The whole-array (`elementwise=False`) and tiled (`elementwise=True`) paths `apply`
+        has always used, lifted out so the all-bands path can call one per band.
+        """
         no_data_value = self._ds.no_data_value[band]
         # What the output buffer is pre-filled with. It only ever survives in cells the
         # domain excludes, so it is the sentinel when the band declares one. A band that
@@ -1029,9 +1053,7 @@ class _Analysis(_Engine["Dataset"]):
                 self._ds.crs,
                 no_data_value,
             )
-            self._apply_elementwise_tiled(
-                func, band, buffer_fill, dst_obj, result_dtype
-            )
+            self._apply_elementwise_tiled(func, band, buffer_fill, dst_obj, result_dtype)
         else:
             # `band=` as a keyword, never positional: NetCDF.read_array puts
             # `variable` first, so read_array(band) mis-binds on a variable view.
@@ -1047,23 +1069,47 @@ class _Analysis(_Engine["Dataset"]):
             self._apply_func_to_domain(
                 func, src_array, new_array, no_data_value, domain_mask
             )
-            dtype = numpy_to_gdal_dtype(new_array.dtype)
             dst_obj = self._ds.__class__._build_dataset(
                 self._ds.columns,
                 self._ds.rows,
                 1,
-                dtype,
+                numpy_to_gdal_dtype(new_array.dtype),
                 self._ds.geotransform,
                 self._ds.crs,
                 no_data_value,
             )
             dst_obj.raster.GetRasterBand(1).WriteArray(new_array)
+        return dst_obj
 
-        if inplace:
-            self._ds._update_inplace(dst_obj.raster)
-            # The values are physical now, so the recipe is spent (rule 2).
-            self._ds._spend_packing()
-            return self._ds
+    def _apply_all_bands(self, func, elementwise: bool) -> Dataset:
+        """Run `apply` across every band and assemble one multi-band Dataset.
+
+        Each band is computed independently through `_apply_one_band` -- its own domain
+        mask, no-data sentinel and probed dtype -- then the per-band results are written
+        into one destination. The destination's band type is the common (widest) dtype of
+        the per-band results, and each band keeps its own `no_data_value`.
+        """
+        # Hold the per-band datasets alive while their arrays are read: a Dataset closes its
+        # GDAL handle when collected, so reading from a temporary dropped mid-expression
+        # dangles the band. `io.read_array` returns physical values, but each single-band
+        # result has spent its packing, so physical equals what was written.
+        singles = [
+            self._apply_one_band(func, b, elementwise)
+            for b in range(self._ds.band_count)
+        ]
+        arrays = [np.asarray(single.io.read_array()) for single in singles]
+        out_dtype = numpy_to_gdal_dtype(np.result_type(*(a.dtype for a in arrays)))
+        dst_obj = self._ds.__class__._build_dataset(
+            self._ds.columns,
+            self._ds.rows,
+            self._ds.band_count,
+            out_dtype,
+            self._ds.geotransform,
+            self._ds.crs,
+            list(self._ds.no_data_value),
+        )
+        for index, band_array in enumerate(arrays):
+            dst_obj.raster.GetRasterBand(index + 1).WriteArray(band_array)
         return dst_obj
 
     def map_blocks(
