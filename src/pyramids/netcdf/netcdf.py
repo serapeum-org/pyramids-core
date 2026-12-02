@@ -7818,13 +7818,17 @@ class NetCDF(CFHistoryMixin, Dataset):
         """Build the streamed file's root attributes (Conventions + CRS + GeoTransform + nodata)."""
         root_attrs: dict[str, Any] = dict(self.global_attributes)
         root_attrs.setdefault("Conventions", "CF-1.8")
-        # CF `history` provenance (#1706): the accumulated chain (seeded from this
-        # store's own `history`, extended by any mutating ops) is the single source of
-        # truth, so drop the raw carried value and re-stamp the resolved chain. A
-        # value set by hand via `set_global_attribute("history", ...)` overrides it.
-        root_attrs.pop("history", None)
+        # CF `history` provenance (#1706): `dict(self.global_attributes)` already carries
+        # this store's source `history` verbatim, so only *replace* it when there is a
+        # resolved chain to write — a hand-set override, or in-memory op lines. `None`
+        # (no override, no stamped line) leaves the carried source value untouched, so
+        # this seam never drops a file's existing `history` (#1706 H1). NOTE: this is the
+        # streaming `to_crs(path=)` / `resample(path=)` seam, which writes *before* the
+        # op's own line is stamped on the returned object, so the one-step write records
+        # history up to — not including — the streaming op itself; the two-step form
+        # (`res = nc.to_crs(epsg); res.to_file(path)`) captures that line.
         history = self._history_to_write()
-        if history:
+        if history is not None:
             root_attrs["history"] = history
         try:
             crs_wkt = template.crs.to_wkt() if template.crs is not None else None

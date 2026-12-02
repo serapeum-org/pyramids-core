@@ -108,6 +108,53 @@ class TestNetcdfHistoryProvenance:
         )
 
 
+class TestStreamingPathSeam:
+    """The streaming `to_crs(path=)` / `resample(path=)` seam and CF history (#1706 H1)."""
+
+    def test_streaming_path_write_preserves_source_history(self, tmp_path):
+        """`to_crs(..., path=)` on a seeded read must not drop the file's `history`.
+
+        Args:
+            tmp_path: pytest temp directory.
+
+        Test scenario:
+            This seam (`_stream_root_attrs`) writes before the op's line is stamped
+            on the returned object; it must still preserve the source `history`
+            verbatim rather than writing a file with none (the H1 regression).
+        """
+        seeded = _make_nc()
+        seeded.set_global_attribute("history", EXTERNAL)
+        src = str(tmp_path / "src.nc")
+        seeded.to_file(src)
+
+        rd = NetCDF.read_file(src, open_as_multi_dimensional=True)
+        out = str(tmp_path / "reproj.nc")
+        rd.to_crs(3857, path=out)
+        written = dict(
+            NetCDF.read_file(out, open_as_multi_dimensional=True).global_attributes
+        ).get("history")
+        assert written is not None and EXTERNAL in written, (
+            f"streaming write must preserve the source history, got {written!r}"
+        )
+
+    def test_streaming_path_write_emits_a_manual_override(self, tmp_path):
+        """A hand-set `history` is written on the streaming seam too, not dropped.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        nc = _make_nc()
+        nc.set_global_attribute("history", "hand set value")
+        out = str(tmp_path / "reproj.nc")
+        nc.to_crs(3857, path=out)
+        written = dict(
+            NetCDF.read_file(out, open_as_multi_dimensional=True).global_attributes
+        ).get("history")
+        assert written == "hand set value", (
+            f"streaming write must emit the override, got {written!r}"
+        )
+
+
 class TestEveryNetcdfTransformIsStamped:
     """Every NetCDF-level data-transforming op records a provenance line (#1706)."""
 
