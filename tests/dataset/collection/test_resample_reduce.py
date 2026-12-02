@@ -120,3 +120,46 @@ class TestReduceDispatch:
         coll = _collection()
         with pytest.raises(ValueError):
             coll.reduce("percentile")
+
+    def test_a_holistic_op_accepts_matching_times(self, monkeypatch):
+        """Given times of the right length, a holistic op still folds into one window."""
+        coll = _collection(n=3)
+        expected = np.array([[[5.0, 6.0], [7.0, 8.0]]])
+
+        def fake_grouped(
+            data, label_array, ordered_labels, op, *, skipna, q, index, min_count=0
+        ):
+            assert len(index) == 3, "the coerced index matches the collection length"
+            return {0: expected}
+
+        monkeypatch.setattr(
+            collection_mod, "_grouped_reduce_time", fake_grouped, raising=True
+        )
+        monkeypatch.setattr(
+            type(coll), "data", property(lambda self: "CUBE"), raising=False
+        )
+        result = coll.reduce("trend", ["2000", "2001", "2002"])
+        assert np.asarray(result.read_array()).ravel().tolist() == [5.0, 6.0, 7.0, 8.0]
+
+    def test_times_of_the_wrong_length_are_rejected(self):
+        """`times` must match the collection's timestep count."""
+        coll = _collection(n=3)
+        with pytest.raises(ValueError, match="entries but the collection has"):
+            coll.reduce("median", ["2000", "2001"])
+
+    def test_times_with_an_unparseable_entry_are_rejected(self):
+        """An unparseable / NaT timestamp in `times` raises before any compute."""
+        coll = _collection(n=3)
+        with pytest.raises(ValueError, match="unparseable"):
+            coll.reduce("median", ["2000", "not-a-date", "2002"])
+
+    def test_series_reduce_facade_forwards(self, monkeypatch):
+        """`dc.series.reduce` delegates to `DatasetCollection.reduce`."""
+        coll = _collection()
+        monkeypatch.setattr(
+            DatasetCollection,
+            "reduce",
+            lambda self, *a, **k: "VIA_FACADE",
+            raising=True,
+        )
+        assert coll.series.reduce("median") == "VIA_FACADE"
