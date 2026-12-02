@@ -63,31 +63,27 @@ ds.spatial.crop(bbox=(6.8, 50.3, 7.2, 50.6), epsg=4326)
 one-row `FeatureCollection` for other ops, build it with
 `FeatureCollection.from_bbox((W, S, E, N), epsg=…)`.
 
-## Reproject — eager `to_crs(...)` vs lazy `warped_view(...)`
+## Reproject — `to_crs(...)`
 
-`Dataset.to_crs(to_epsg)` **materialises** a reprojected raster: it warps every
-pixel into the target CRS and returns a new `Dataset`. Use it when you will
-consume the whole reprojected result.
-
-`Dataset.warped_view(crs)` returns a **lazy** reprojected view — an in-memory
-warped VRT where nothing is resampled until a window is read, and a windowed
-read warps only that window. Prefer it for tile serving, partial reads, and
-chained virtual pipelines. The view pins its source alive.
-
-| | `to_crs` | `warped_view` |
-|--|----------|---------------|
-| When pixels warp | immediately (whole raster) | lazily, per window read |
-| Returns | a fully materialised `Dataset` | a VRT-backed view `Dataset` |
-| Best for | consuming the whole result | tile serving / partial reads |
+`Dataset.to_crs(crs)` reprojects to any CRS form (an EPSG int, an authority string like
+`"EPSG:3857"`, a WKT/PROJ4 string, or a `pyproj.CRS`). By **default**
+(`maintain_alignment=False`) it returns a **lazy** reprojected view — an in-memory warped
+VRT where nothing is resampled until a window is read, so a windowed read warps only that
+window (ideal for tile serving and partial reads). Pass `maintain_alignment=True` to
+**materialise** a reprojected raster that keeps the source row/column count.
 
 ```python
 from pyramids.dataset import Dataset
 
-ds = Dataset.read_file("dem.tif")               # e.g. EPSG:4326
-webmerc = ds.spatial.to_crs(3857)                       # eager: all pixels warped now
-view = ds.spatial.warped_view(3857)                     # lazy: warps only what you read
-tile = view.io.read_array(bbox=(...), epsg=3857)   # this window is warped on demand
+ds = Dataset.read_file("dem.tif")                   # e.g. EPSG:4326
+lazy = ds.spatial.to_crs(3857)                      # default: lazy VRT, warps on read
+tile = lazy.io.read_array(bbox=(...), epsg=3857)    # this window is warped on demand
+aligned = ds.spatial.to_crs(3857, maintain_alignment=True)  # materialised, same shape
 ```
+
+> `warped_view` is deprecated (removed in 0.90.0) — it was only `to_crs`'s default lazy path
+> with multithreading forced on. Use `to_crs(crs, multithread=True)` instead. The CRS argument
+> was once `to_epsg`; it is now `crs` (`to_epsg=` still works but is deprecated).
 
 Both accept a `method=` resampling name; `warped_view` also takes `cell_size=`
 and `bbox=` to fix the output grid/extent up front.
