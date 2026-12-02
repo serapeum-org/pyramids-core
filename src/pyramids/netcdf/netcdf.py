@@ -14778,7 +14778,10 @@ class NetCDF(CFHistoryMixin, Dataset):
     def delete_global_attribute(self, name: str):
         """Delete a global attribute from the root group.
 
-        If the attribute does not exist, the call is silently ignored.
+        If the attribute does not exist, the call is silently ignored. Deleting
+        ``"history"`` also clears the accumulated CF ``history`` provenance chain
+        (seed, stamped lines and any hand-set override), so the deleted value is
+        not written back on the next save (#1706).
 
         Args:
             name: Attribute name to delete.
