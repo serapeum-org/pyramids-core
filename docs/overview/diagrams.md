@@ -480,7 +480,7 @@ classDiagram
         +read_array · _lazy_read_array
         +to_file
         +read_overview · get_block_arrangement
-        +to_xyz · map_blocks
+        +to_xyz
     }
     class engines_Spatial {
         +to_crs · resample · align
@@ -496,6 +496,7 @@ classDiagram
     }
     class engines_Analysis {
         +stats · count_domain_cells · domain_area
+        +apply · map_blocks
         +overlay · histogram
         +plot
     }

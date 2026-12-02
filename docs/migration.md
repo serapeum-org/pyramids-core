@@ -165,6 +165,23 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**`apply` and `map_blocks` are co-located on the `analysis` engine and differentiated (issue #1690).** The two
+"run a function over a raster" methods have incompatible `func` contracts — `apply` hands `func` a flat array of a
+band's **domain** cells (no-data stripped), `map_blocks` hands it a whole 2-D **tile** (no-data included, same
+shape back) — so they stay two methods, now side by side on `ds.analysis`.
+
+- **`map_blocks` moved from the `io` engine to `analysis`.** `ds.analysis.map_blocks(...)` is canonical;
+  `ds.io.map_blocks(...)` still works as a `DeprecationWarning`-emitting alias until it is removed in 0.90.0.
+- **`Analysis.apply`'s default `band` flips from `0` to `None` (all bands).** This is a silent behavior change:
+  `ds.apply(func)` on a multi-band raster now transforms **every** band and returns a result with the source's
+  band count, where it used to transform band 0 and return a single band. Pass `band=0` explicitly to keep the
+  old single-band behavior. `NetCDF.apply` on a multi-band variable view follows the same new default.
+- **`apply`'s `elementwise=` keyword is deprecated (removal 0.90.0).** It was byte-identical to `map_blocks`'
+  eager path for a per-pixel `func`; use `map_blocks` for a streaming/tiled map. `apply` stays the whole-array
+  value-map.
+- `DatasetCollection.apply` no longer emits a `DeprecationWarning` per timestep (it dispatched through the
+  deprecated `Dataset.apply` facade; it now calls `dataset.analysis.apply` directly).
+
 **`Dataset.read_file` now opens a single-raster `.zarr` store through the GeoZarr reader (issue #1457).** A
 `.zarr` path previously fell through to GDAL's generic Zarr driver, which does **not** round-trip the GeoZarr
 metadata `to_zarr` writes — `read_file("x.zarr")` returned a georeferenceless raster (`epsg` `None`, an identity
@@ -489,7 +506,7 @@ inputs and wrapping the result with `from_array` — the step where georeferenci
   `ds.same_grid(other)` predicate answers the question in advance, and `align()` is the explicit fix.
 - A **scalar** operand is accepted on either side: `ds * 2`, `2 * ds`, `20 - ds` and `ds >= 5` all work. A scalar
   takes the same route as a raster operand, so `ds * 2` and `ds * other` agree on band count, dtype and sentinel.
-  That is deliberately not the same as `ds.apply(lambda v: v * 2)`, which transforms one band and keeps the
+  That is deliberately not the same as `ds.apply(lambda v: v * 2)`, which maps the domain values and keeps the
   source's sentinel — reach for `apply` when you want that contract. `bool` and complex scalars are still
   refused.
 - A cell that is no-data in either operand is no-data in the result. An **integer** result's sentinel is derived
@@ -509,7 +526,7 @@ inputs and wrapping the result with `from_array` — the step where georeferenci
   `sum()` and `math.prod()` each materialise one extra full raster that `functools.reduce(operator.add,
   rasters)` does not, which matters near the memory limit.
 - `combine` is whole-array: both operands are read in full. For rasters near the memory limit use
-  `apply(elementwise=True)` or `read_array(chunks=)`.
+  `map_blocks` or `read_array(chunks=)`.
 - The module-private `_same_grid` helper in `pyramids.dataset.dataset` moved to `Spatial.same_grid`, faced on
   `Dataset`. It was never public, but anyone importing it directly must switch to `a.same_grid(b)`.
 - `<`, `<=`, `>` and `>=` between two rasters, or between a raster and a real scalar, return a Byte mask
