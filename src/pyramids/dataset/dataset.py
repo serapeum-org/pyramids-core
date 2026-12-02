@@ -2828,14 +2828,14 @@ class Dataset(RasterBase):
         return self.io.get_tile(*args, **kwargs)
 
     def map_blocks(self, *args, **kwargs):
-        """Facade — delegates to :meth:`IO.map_blocks <pyramids.dataset.engines.IO.map_blocks>`."""
+        """Facade — delegates to :meth:`Analysis.map_blocks <pyramids.dataset.engines.Analysis.map_blocks>`."""
         warnings.warn(
             "`ds.map_blocks` is deprecated and will be removed in a future release; use "
-            "`ds.io.map_blocks`.",
+            "`ds.analysis.map_blocks`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.io.map_blocks(*args, **kwargs)
+        return self.analysis.map_blocks(*args, **kwargs)
 
     def to_xyz(self, *args, **kwargs):
         """Facade — delegates to :meth:`IO.to_xyz <pyramids.dataset.engines.IO.to_xyz>`."""

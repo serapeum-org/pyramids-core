@@ -102,7 +102,7 @@ def test_add_band(tos):
 
 
 def test_map_blocks(tos):
-    assert isinstance(tos.io.map_blocks(lambda a: a * 2, tile_size=32), NetCDF)
+    assert isinstance(tos.analysis.map_blocks(lambda a: a * 2, tile_size=32), NetCDF)
 
 
 def test_focal_apply(tos):

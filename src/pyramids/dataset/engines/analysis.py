@@ -1066,6 +1066,154 @@ class _Analysis(_Engine["Dataset"]):
             return self._ds
         return dst_obj
 
+    def map_blocks(
+        self,
+        func: Callable[[np.ndarray], np.ndarray],
+        tile_size: int = 256,
+        band: int | None = None,
+        *,
+        chunks: int | tuple | dict | str | None = None,
+        dtype: np.dtype | None = None,
+        drop_axis: int | list[int] | None = None,
+        new_axis: int | list[int] | None = None,
+    ) -> Any:
+        """Apply a function block-by-block — eager by default; lazy via `chunks=`.
+
+        The block-map counterpart of :meth:`apply`. Where `apply` hands `func` a flat array
+        of a band's **domain** cells (no-data stripped out), `map_blocks` hands `func` a
+        whole 2-D **tile** — no-data cells included — and `func` must return an array of the
+        same shape. Reach for `map_blocks` when the spatial layout matters (a neighbourhood
+        or windowed operation) or when the raster is too large to hold whole; reach for
+        `apply` for a value-map that does not depend on position.
+
+        Two backends:
+
+        - Default / `chunks=None`: reads the raster tile-by-tile via GDAL,
+          applies `func` to each tile, and writes the result into a fresh
+          in-memory Dataset. The **input** is never fully materialised — only
+          one tile is held at a time — but the destination is a GDAL `MEM`
+          raster, so the **output** does occupy RAM in full. Sizing therefore
+          follows the output, not the input. Returns a
+          :class:`~pyramids.dataset.Dataset`; pass `chunks=` (below) or write
+          the result to disk when the output is too large to hold.
+        - `chunks=<spec>`: reads lazily via
+          :meth:`read_array(chunks=<spec>) <pyramids.dataset.engines.IO.read_array>`
+          and dispatches to :func:`dask.array.map_blocks`. Returns a
+          :class:`dask.array.Array` that materializes on `.compute()` or
+          when wrapped by another lazy pyramids op. `dtype`, `drop_axis`,
+          and `new_axis` are forwarded to dask.
+
+        Both paths read through `read_array`, so `func` sees the same values either way:
+        physical units on a CF-packed band (`scale_factor` / `add_offset`), the stored
+        values otherwise. The eager destination declares no packing -- its values are
+        computed ones, so the recipe is spent -- and inherits the source's stored
+        `no_data_value`; its band type is the source's, or `float64` when a selected band
+        is packed, unless `dtype` says otherwise.
+
+        On the eager path the gaps survive `func`: each tile's domain is judged against
+        the source's stored counts, and every cell that was a gap is written back as the
+        declared sentinel whatever `func` returned for it. The lazy path returns `func`'s
+        output as it is.
+
+        Args:
+            func (Callable[[np.ndarray], np.ndarray]):
+                A function that takes a numpy array (the tile, in physical units) and
+                returns a numpy array of the same shape. No-data cells are part of the
+                tile, and on a packed band a stored sentinel reaches `func` transformed
+                like every other cell (`-9999` at `scale=0.01` arrives as `-99.99`).
+                The eager path discards what `func` returns for them (see above); on
+                the lazy path `func` has to handle them itself.
+            tile_size (int):
+                Size of each square tile in pixels when `chunks=None`. Default is 256.
+                Ignored on the lazy path (use `chunks=` instead).
+            band (int | None):
+                Band index to process. If None, all bands are processed. Default is None.
+            chunks (keyword-only):
+                If given, switches to the lazy path and is forwarded to
+                `read_array(chunks=...)` — see that method for accepted
+                values. `None` (default) keeps the eager block loop.
+            dtype (np.dtype | None, keyword-only):
+                Output dtype, honoured on both paths. `None` (default) takes the dtype
+                of what `func` is given: the source's stored type, or `float64` when a
+                selected band is packed. On the lazy path it matches
+                :func:`dask.array.map_blocks` `dtype=`; on the eager path it sets the
+                destination band type.
+            drop_axis (keyword-only):
+                Axes dropped by `func`. Matches dask's `drop_axis=`.
+                Lazy path only.
+            new_axis (keyword-only):
+                Axes added by `func`. Matches dask's `new_axis=`.
+                Lazy path only.
+
+        Returns:
+            Dataset or dask.array.Array:
+                - Eager path returns a :class:`Dataset` with the function
+                  applied to every tile.
+                - Lazy path returns a :class:`dask.array.Array`.
+
+        See Also:
+            Analysis.apply: The value-map counterpart — `func` sees a flat array of the
+                band's domain cells rather than a whole 2-D tile.
+
+        Examples:
+            - Apply a function block-by-block to avoid loading a large raster into memory:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> arr = np.arange(1, 101, dtype=np.float32).reshape(10, 10)
+              >>> dataset = Dataset.from_array(
+              ...     arr,
+              ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+              ... )
+              >>> result = dataset.analysis.map_blocks(lambda tile: tile * 2, tile_size=5)
+              >>> print(result.io.read_array()[0, 0])
+              2.0
+
+              ```
+
+            - On a CF-packed band `func` works in physical units and the result is `float64`:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> packed = Dataset.from_array(
+              ...     np.array([[100, 200], [300, 400]], dtype="int16"),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+              ... )
+              >>> packed.scale = [0.01]
+              >>> result = packed.analysis.map_blocks(lambda tile: tile + 0.25)
+              >>> result.io.read_array().tolist(), result.dtype, result.scale
+              ([[1.25, 2.25], [3.25, 4.25]], ['float64'], [1.0])
+
+              ```
+
+            - A gap keeps the declared sentinel whatever `func` does to it:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> packed = Dataset.from_array(
+              ...     np.array([[-9999, 200], [300, 400]], dtype="int16"),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+              ...     no_data_value=-9999,
+              ... )
+              >>> packed.scale = [0.01]
+              >>> packed.analysis.map_blocks(lambda tile: tile * 2).io.read_array().tolist()
+              [[-9999.0, 4.0], [6.0, 8.0]]
+
+              ```
+        """
+        return self._ds.io._map_blocks_impl(
+            func,
+            tile_size,
+            band,
+            chunks=chunks,
+            dtype=dtype,
+            drop_axis=drop_axis,
+            new_axis=new_axis,
+        )
+
     def _domain_read(self, band: int, **read_kwargs) -> tuple[Any, Any]:
         """The band's physical values, with the domain mask judged in stored units.
 

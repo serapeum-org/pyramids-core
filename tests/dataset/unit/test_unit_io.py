@@ -1,5 +1,6 @@
 """Unit tests for Dataset read/write/create/translate/copy/file and array/window I/O."""
 
+import warnings
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -720,6 +721,32 @@ class TestToFileBlockSize:
 class TestMapBlocks:
     """Tests for the map_blocks method (block-by-block processing)."""
 
+    def test_map_blocks_canonical_on_analysis_io_alias_warns(self):
+        """map_blocks is canonical on the analysis engine; io.map_blocks is a deprecated alias.
+
+        The method moved from the ``io`` engine to ``analysis`` (#1690). The canonical
+        ``ds.analysis.map_blocks`` fires no warning; ``ds.io.map_blocks`` warns and returns
+        the same result.
+        """
+        arr = np.arange(1, 37, dtype=np.float32).reshape(6, 6)
+        ds = Dataset.from_array(
+            arr,
+            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            canonical = ds.analysis.map_blocks(lambda tile: tile * 2, tile_size=3)
+        with pytest.warns(DeprecationWarning, match="analysis.map_blocks"):
+            aliased = ds.io.map_blocks(lambda tile: tile * 2, tile_size=3)
+        np.testing.assert_array_almost_equal(
+            canonical.io.read_array(), arr * 2, err_msg="canonical map_blocks should double"
+        )
+        np.testing.assert_array_almost_equal(
+            aliased.io.read_array(),
+            canonical.io.read_array(),
+            err_msg="deprecated io.map_blocks must match the canonical result",
+        )
+
     def test_map_blocks_doubles_values(self):
         """map_blocks should apply the function to every tile.
 
@@ -732,7 +759,7 @@ class TestMapBlocks:
             arr,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
         )
-        result = ds.io.map_blocks(lambda tile: tile * 2, tile_size=3)
+        result = ds.analysis.map_blocks(lambda tile: tile * 2, tile_size=3)
         expected = arr * 2
         np.testing.assert_array_almost_equal(
             result.io.read_array(),
@@ -747,7 +774,7 @@ class TestMapBlocks:
             The output dataset should inherit all spatial metadata from
             the source.
         """
-        result = single_band_dataset.io.map_blocks(lambda tile: tile, tile_size=2)
+        result = single_band_dataset.analysis.map_blocks(lambda tile: tile, tile_size=2)
         assert result.geotransform == single_band_dataset.geotransform, (
             "Geotransform should be preserved"
         )
@@ -768,7 +795,7 @@ class TestMapBlocks:
             arr,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
         )
-        result = ds.io.map_blocks(lambda tile: tile, tile_size=4)
+        result = ds.analysis.map_blocks(lambda tile: tile, tile_size=4)
         np.testing.assert_array_equal(
             result.io.read_array(),
             ds.io.read_array(),
@@ -789,7 +816,7 @@ class TestMapBlocks:
             arr,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
         )
-        result = ds.io.map_blocks(lambda tile: tile + 5, tile_size=2, band=1)
+        result = ds.analysis.map_blocks(lambda tile: tile + 5, tile_size=2, band=1)
         assert result.band_count == 1, f"Expected 1 band, got {result.band_count}"
         result_arr = result.io.read_array()
         assert np.allclose(result_arr, 25.0), (
@@ -808,7 +835,7 @@ class TestMapBlocks:
             arr,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
         )
-        result = ds.io.map_blocks(lambda tile: tile + 1, tile_size=3)
+        result = ds.analysis.map_blocks(lambda tile: tile + 1, tile_size=3)
         assert np.allclose(result.io.read_array(), 4.0), (
             "All cells should be 4.0 (3+1), including edge tiles"
         )
@@ -825,7 +852,7 @@ class TestMapBlocks:
             arr,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
         )
-        result = ds.io.map_blocks(lambda tile: tile**2, tile_size=1000)
+        result = ds.analysis.map_blocks(lambda tile: tile**2, tile_size=1000)
         expected = np.array([[1.0, 4.0], [9.0, 16.0]], dtype=np.float32)
         np.testing.assert_array_almost_equal(
             result.io.read_array(),
@@ -848,7 +875,7 @@ class TestMapBlocks:
             arr,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
         )
-        result = ds.io.map_blocks(lambda tile: tile * 10, tile_size=2)
+        result = ds.analysis.map_blocks(lambda tile: tile * 10, tile_size=2)
         assert result.band_count == 3, f"Expected 3 bands, got {result.band_count}"
         assert np.allclose(result.io.read_array(band=0), 10.0), "Band 0 should be 10"
         assert np.allclose(result.io.read_array(band=1), 20.0), "Band 1 should be 20"

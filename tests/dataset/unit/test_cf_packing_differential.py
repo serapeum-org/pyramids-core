@@ -162,7 +162,7 @@ CASES: list[tuple[str, Callable[[Dataset], Any]]] = [
     (
         "map_blocks",
         lambda ds: _domain(
-            ds.io.map_blocks(lambda t: t * 2, tile_size=2).io.read_array()
+            ds.analysis.map_blocks(lambda t: t * 2, tile_size=2).io.read_array()
         ),
     ),
     (
@@ -214,7 +214,7 @@ CASES: list[tuple[str, Callable[[Dataset], Any]]] = [
     (
         "map_blocks-band",
         lambda ds: _domain(
-            ds.io.map_blocks(lambda t: t * 2, tile_size=2, band=0).io.read_array()
+            ds.analysis.map_blocks(lambda t: t * 2, tile_size=2, band=0).io.read_array()
         ),
     ),
     (
@@ -251,14 +251,14 @@ def test_the_packed_raster_answers_like_its_twin(
     ("name", "compute"),
     [
         ("apply", lambda ds: ds.analysis.apply(lambda a: a * 2)),
-        ("map_blocks", lambda ds: ds.io.map_blocks(lambda t: t * 2, tile_size=2)),
+        ("map_blocks", lambda ds: ds.analysis.map_blocks(lambda t: t * 2, tile_size=2)),
         (
             "stream_transform",
             lambda ds: ds.io.stream_transform(lambda t: t * 2, tile_size=2),
         ),
         (
             "map_blocks-band",
-            lambda ds: ds.io.map_blocks(lambda t: t * 2, tile_size=2, band=0),
+            lambda ds: ds.analysis.map_blocks(lambda t: t * 2, tile_size=2, band=0),
         ),
         (
             "stream_transform-band",
