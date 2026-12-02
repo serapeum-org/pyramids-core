@@ -263,10 +263,12 @@ class TestCurveFit:
         )
 
     def test_a_gap_is_dropped_per_cell_rather_than_poisoning_it(self):
-        """Unlike `polyfit`, which masks a gappy cell entirely.
+        """A gappy cell fits the line its finite steps describe.
 
         Test scenario:
-            A series with one NaN still fits the line its finite steps describe.
+            A series with one NaN still fits the line its finite steps describe. Since #1724
+            `polyfit` does the same (both go through the shared kernel) — see
+            `test_polyfit_fits_the_same_gappy_cell`.
         """
         var = _cube([1.0, 3.0, np.nan, 13.0], stamps=[0.0, 1.0, 3.0, 6.0]).get_variable(
             "t"
@@ -278,19 +280,24 @@ class TestCurveFit:
         assert np.allclose(coefficients[0], 2.0), coefficients[0]
         assert np.allclose(coefficients[1], 1.0), coefficients[1]
 
-    def test_polyfit_poisons_the_same_cell_so_the_difference_is_real(self):
-        """Pins the documented contrast rather than asserting it in prose alone.
+    def test_polyfit_fits_the_same_gappy_cell(self):
+        """Since #1724 `polyfit` fits a gappy cell over its finite steps, like `curvefit`.
 
         Test scenario:
-            The same gappy series through `polyfit` is all-NaN.
+            The same gappy series `[1, 3, nan, 13]` at stamps `[0, 1, 3, 6]` through `polyfit`
+            fits its three finite steps, which lie on `y = 2x + 1`, so every cell answers the
+            slope-then-intercept `[2.0, 1.0]` rather than all-NaN as it did before.
         """
         var = _cube([1.0, 3.0, np.nan, 13.0], stamps=[0.0, 1.0, 3.0, 6.0]).get_variable(
             "t"
         )
 
-        fitted = np.asarray(var.polyfit("level", 1).read_array())
+        coefficients = np.asarray(var.polyfit("level", 1).read_array()).reshape(
+            2, NY, NX
+        )
 
-        assert np.isnan(fitted).all(), "polyfit masks a gappy cell entirely"
+        assert np.allclose(coefficients[0], 2.0), coefficients[0]
+        assert np.allclose(coefficients[1], 1.0), coefficients[1]
 
     def test_unfittable_cells_warn_once_not_once_per_cell(self):
         """A million-cell cube must not emit a million identical warnings.

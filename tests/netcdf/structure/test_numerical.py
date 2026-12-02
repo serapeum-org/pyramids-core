@@ -407,18 +407,22 @@ class TestPolyFit:
 
         assert fitted == [10.0, 0.0]
 
-    def test_a_cell_holding_a_gap_fits_nothing(self):
-        """`numpy.polyfit` has no gap concept, so the cell answers NaN rather than a
-        fit over a shorter series.
+    def test_a_cell_holding_a_gap_is_fitted_over_its_finite_steps(self):
+        """The shared `polyfit_axis` kernel (#1724) fits each gappy cell over the steps it has,
+        rather than answering all-NaN as the old inline fit did.
 
         Test scenario:
-            A series whose middle step is the sentinel answers NaN coefficients.
+            A series whose second step is the sentinel is fitted over its three finite steps
+            `(0, 1), (2, 5), (3, 7)`, which lie exactly on `y = 2x + 1`, so the cell answers the
+            slope-then-intercept `[2.0, 1.0]`, not NaN.
         """
         cube = _cube(
             [1.0, -9999.0, 5.0, 7.0], stamps=[0.0, 1.0, 2.0, 3.0], no_data_value=-9999.0
         )
 
-        assert all(np.isnan(value) for value in _series(cube.polyfit("level", 1)))
+        fitted = [round(value, 6) for value in _series(cube.polyfit("level", 1))]
+
+        assert fitted == [2.0, 1.0]
 
     def test_a_negative_degree_is_refused(self):
         """Checked before anything is read.

@@ -73,6 +73,7 @@ from pyramids.base._timeseries import (
     harmonic_axis,
     integrate_axis,
     mann_kendall_axis,
+    polyfit_axis,
     rank_axis,
     theil_sen_axis,
 )
@@ -1519,25 +1520,16 @@ class _PolyFit(_AlongDim):
         arr, band_names, values_map, ndv = _materialize_inputs(nc, var)
         axis = band_names.index(dim)
         positions = _required_axis_positions(values_map, dim, self.caller)
-        # Materialised for the same reason as `_Integrate`: dask does not implement
-        # `np.polyfit`, so a lazy array would warn and compute eagerly regardless.
-        data = np.asarray(_gaps_as_nan(arr, ndv))
-        moved = np.moveaxis(data, axis, 0)
-        columns = moved.reshape(moved.shape[0], -1).astype("float64")
-        # `polyfit` answers garbage rather than NaN for a column holding gaps, so the gappy
-        # columns are fitted anyway (one call stays vectorised) and masked out afterwards.
-        finite = np.isfinite(columns).all(axis=0)
-        filled = np.where(np.isfinite(columns), columns, 0.0)
-        # `RankWarning` is numpy's signal that the Vandermonde matrix is ill-conditioned, and
-        # it is **not** suppressed: it depends on `positions` alone, not on the values, so it
-        # says nothing about the zeros substituted above and everything about the axis. A CF
-        # time axis with a 1970 epoch at a high degree is the ordinary case that raises it, and
-        # swallowing it would leave a caller with a fit whose leading coefficient is ~1e-34 and
-        # no hint that it is fragile. xarray does not suppress it either.
-        fitted = np.polyfit(positions, filled, deg=self.deg)
-        coefficients = np.where(finite[None, :], fitted, np.nan)
-        shaped = coefficients.reshape(self.deg + 1, *moved.shape[1:])
-        values = np.moveaxis(shaped, 0, axis)
+        # Shared kernel (#1724): `polyfit_axis` masks gaps in the source dtype and fits each
+        # gappy column over its finite steps — so a column holding a gap is now fitted over the
+        # steps it has, not answered all-NaN as this op once did. An ill-conditioned axis still
+        # raises numpy's `RankWarning` (the kernel does not suppress it), as before and as xarray
+        # does. Materialised like `_Integrate`: dask has no `np.polyfit`, so it computes eagerly.
+        # `polyfit_axis` already replaces `axis` with a length `deg + 1` axis in place, so its
+        # result is the coefficient cube as-is — the op only relabels and stamps that axis below.
+        values = polyfit_axis(
+            np.asarray(arr), positions, self.deg, axis=axis, nodata=ndv
+        )
         names = list(band_names)
         names[axis] = self.coord_name
         kept = {name: values_map[name] for name in band_names if name != dim}

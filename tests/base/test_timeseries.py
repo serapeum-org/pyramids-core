@@ -496,13 +496,18 @@ class TestCoordinateEdgeCases:
         )
         assert fitted[:, 0].tolist() == pytest.approx([2.0, 1.0], rel=1e-6)
 
-    def test_a_rank_deficient_fit_does_not_leak_numpys_warning(self):
-        """Every other function here keeps its arithmetic warnings to itself; polyfit let
-        numpy's RankWarning through."""
-        values = np.array([[1.0], [2.0], [3.0], [4.0]])
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", np.exceptions.RankWarning)
-            polyfit_axis(values, [0.0, 1.0, 2.0, 3.0], 3)
+    def test_a_rank_deficient_fit_surfaces_numpys_warning(self):
+        """`RankWarning` reaches the caller rather than being swallowed (#1724).
+
+        It depends on the design matrix — the coordinate alone — so it flags a genuinely fragile
+        fit, and hiding it would leave a caller a fit with no hint it is ill-conditioned. xarray's
+        `polyfit` does not suppress it either, and NetCDF's `polyfit` relies on it reaching through.
+        A 1970-epoch time axis counted in seconds, fitted at a high degree, is the ordinary trigger.
+        """
+        seconds = [1.7e9 + 86400.0 * step for step in range(6)]
+        values = np.arange(6, dtype="float64").reshape(6, 1)
+        with pytest.warns(np.exceptions.RankWarning):
+            polyfit_axis(values, seconds, 4)
 
     def test_a_two_dimensional_coordinate_is_flattened_to_one_origin(self):
         """The datetime64 branch subtracted `array[0]` - a whole row of a 2-D coordinate, so

@@ -172,20 +172,20 @@ def polyfit_axis(
     usable = np.isfinite(flat)
     out = np.full((deg + 1, flat.shape[1]), np.nan, dtype="float64")
     whole = usable.all(axis=0)
-    with warnings.catch_warnings():
-        # numpy warns when a fit is rank-deficient ("Polyfit may be poorly conditioned"). The
-        # coefficients it returns are still the least-squares answer, and every other function
-        # in this module keeps its arithmetic warnings to itself, so this one does too.
-        warnings.simplefilter("ignore", np.exceptions.RankWarning)
-        if whole.any():
-            out[:, whole] = np.polyfit(x, flat[:, whole], deg)
-        for column in np.flatnonzero(~whole):
-            rows = usable[:, column]
-            if rows.sum() < deg + 1:
-                # Fewer points than the polynomial has coefficients: no fit is defined, so
-                # this element stays NaN rather than returning an arbitrary one.
-                continue
-            out[:, column] = np.polyfit(x[rows], flat[rows, column], deg)
+    # numpy's `RankWarning` ("Polyfit may be poorly conditioned") is **not** suppressed: it
+    # depends on the design matrix — the coordinate alone, not the values — so it flags a
+    # genuinely fragile fit (a high degree on a 1970-epoch time axis is the ordinary case), and
+    # swallowing it would leave a caller a ~1e-34 leading coefficient with no hint it is fragile.
+    # xarray's `polyfit` does not suppress it either. See the `rank_deficient` tests.
+    if whole.any():
+        out[:, whole] = np.polyfit(x, flat[:, whole], deg)
+    for column in np.flatnonzero(~whole):
+        rows = usable[:, column]
+        if rows.sum() < deg + 1:
+            # Fewer points than the polynomial has coefficients: no fit is defined, so
+            # this element stays NaN rather than returning an arbitrary one.
+            continue
+        out[:, column] = np.polyfit(x[rows], flat[rows, column], deg)
     return np.moveaxis(out.reshape((deg + 1, *array.shape[1:])), 0, axis)
 
 
