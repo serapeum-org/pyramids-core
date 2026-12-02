@@ -617,8 +617,14 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
     named `Dataset` method built that callable by hand, each with its own inline
     `dask` import for the deferred arm.
 
+    `method_name` may be a dotted path to reach an engine method directly
+    (`"analysis.apply"`) rather than a `Dataset` facade — this is how `apply`
+    targets `dataset.analysis.apply` instead of the deprecated `Dataset.apply`
+    facade, so the fan-out does not emit a `DeprecationWarning` per timestep (#1690).
+
     Args:
-        method_name: Method to call on each timestep (`"crop"`, `"to_crs"`, ...).
+        method_name: Method to call on each timestep — a `Dataset` attribute
+            (`"crop"`, `"to_crs"`, ...) or a dotted engine path (`"analysis.apply"`).
         *args: Positional arguments forwarded to the per-timestep call.
         **kwargs: Keyword arguments forwarded to the per-timestep call.
 
@@ -627,7 +633,9 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
     """
 
     def per_step(dataset: Dataset, do_compute: bool) -> Any:
-        bound = getattr(dataset, method_name)
+        bound: Any = dataset
+        for part in method_name.split("."):
+            bound = getattr(bound, part)
         if do_compute:
             return bound(*args, **kwargs)
         return require_backend_method(
@@ -6210,7 +6218,7 @@ class DatasetCollection(CFHistoryMixin):
         if not callable(ufunc):
             raise TypeError("The Second argument should be a function")
         return self._apply_operator(
-            _named_op("apply", ufunc), inplace=inplace, compute=compute
+            _named_op("analysis.apply", ufunc), inplace=inplace, compute=compute
         )
 
     def overlay(
