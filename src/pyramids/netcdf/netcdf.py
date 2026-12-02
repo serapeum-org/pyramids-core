@@ -26,6 +26,7 @@ from osgeo import gdal, osr
 
 from pyramids import _io
 from pyramids.base._axes import AXIS_NAMES
+from pyramids.base._cf_history import CFHistoryMixin, history_as_text
 from pyramids.base._file_manager import discard_path_handles
 from pyramids.base._plot_backends import (
     forward_kwargs,
@@ -2460,7 +2461,7 @@ class _NetCDFIO(_IO):
         return super().read_array(*args, **kwargs)
 
 
-class NetCDF(Dataset):
+class NetCDF(CFHistoryMixin, Dataset):
     """NetCDF.
 
     NetCDF class is a recursive data structure or self-referential object.
@@ -2664,10 +2665,35 @@ class NetCDF(Dataset):
         self._variable_attrs: dict[str, Any] = {}
         self._scale: float | None = None
         self._offset: float | None = None
+        # CF `history` provenance chain (#1706). Seeded lazily from this store's own
+        # root `history` on first use (see `_ensure_cf_history_seeded`), appended by
+        # mutating ops, and stamped onto the written file by `_stream_root_attrs` and
+        # the cube writer. Start empty + unseeded; a result an op builds is seeded from
+        # its parent instead (see `CFHistoryMixin._inherit_cf_history`).
+        self._init_cf_history()
+        self._cf_history_seeded = False
         # NetCDF-specific engine accessors (interop / selection / the internal _varops)
         # are properties below, like the inherited Dataset engines: fresh per access with
         # a strong back-reference for the call, no stored cycle. `_varops` is internal and
         # named so (not `variables`) because `variables` is the read-side property.
+
+    def _ensure_cf_history_seeded(self) -> None:
+        """Seed the CF `history` chain from this store's own root attribute, once (#1706).
+
+        Lazy rather than eager so a plain read costs no extra GDAL metadata call: the
+        chain is read the first time it is stamped, written, or inspected. A result an
+        op builds is marked seeded by `_inherit_cf_history`, so it never re-reads its
+        own (copied) `history` and doubles the parent's lines.
+        """
+        if getattr(self, "_cf_history_seeded", False):
+            return
+        self._cf_history_seeded = True
+        if getattr(self, "_cf_history_seed", None) is None:
+            try:
+                existing = self.global_attributes.get("history")
+            except (RuntimeError, AttributeError, ValueError):
+                existing = None
+            self._cf_history_seed = history_as_text(existing)
 
     @property
     def interop(self) -> _Interop:
@@ -7788,6 +7814,14 @@ class NetCDF(Dataset):
         """Build the streamed file's root attributes (Conventions + CRS + GeoTransform + nodata)."""
         root_attrs: dict[str, Any] = dict(self.global_attributes)
         root_attrs.setdefault("Conventions", "CF-1.8")
+        # CF `history` provenance (#1706): the accumulated chain (seeded from this
+        # store's own `history`, extended by any mutating ops) is the single source of
+        # truth, so drop the raw carried value and re-stamp the resolved chain. A
+        # value set by hand via `set_global_attribute("history", ...)` overrides it.
+        root_attrs.pop("history", None)
+        history = self._history_to_write()
+        if history:
+            root_attrs["history"] = history
         try:
             crs_wkt = template.crs.to_wkt() if template.crs is not None else None
         except AttributeError:
@@ -13293,6 +13327,34 @@ class NetCDF(Dataset):
             dst = None
         if source_conventions is None:
             self._strip_injected_conventions(path)
+        # CF `history` provenance (#1706): CreateCopy carries the source's stale root
+        # `history`; overwrite it with the resolved chain (seed + any mutating-op lines,
+        # or a hand-set override) so a write-back preserves and extends the lineage.
+        self._stamp_history_onto_file(path)
+
+    def _stamp_history_onto_file(self, path: str | Path) -> None:
+        """Write the resolved CF `history` chain onto a just-written netCDF file (#1706).
+
+        No-op when :meth:`_history_to_write` is empty, so a pristine cube keeps no
+        ``history`` key. Opens the file in update mode and upserts the single root
+        ``history`` attribute, mirroring :meth:`_strip_injected_conventions`.
+        """
+        history = self._history_to_write()
+        if not history:
+            return
+        ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+        if ds is None:
+            return
+        rg = ds.GetRootGroup()
+        if rg is not None:
+            try:
+                write_single_attr(rg, "history", history, overwrite=True)
+            except RuntimeError:
+                pass  # driver may refuse attribute upsert — leave the copied value
+        rg = None
+        ds.FlushCache()
+        ds = None
+        gc.collect()
 
     @staticmethod
     def _remove_path(path: Path) -> None:
@@ -14698,6 +14760,11 @@ class NetCDF(Dataset):
         # attribute. `overwrite=True` keeps this member an upsert (GDAL refuses a duplicate,
         # so the attribute is deleted first).
         write_single_attr(rg, name, value, overwrite=True)
+        # A hand-set `history` takes precedence over the auto-stamped CF chain (#1706):
+        # record it as the override the write seams emit, so it is written verbatim and
+        # not duplicated by the accumulated lines.
+        if name == "history":
+            self._set_history_override(str(value) if value is not None else None)
         self._invalidate_caches()
 
     def delete_global_attribute(self, name: str):

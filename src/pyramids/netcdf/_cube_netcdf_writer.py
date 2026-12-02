@@ -339,6 +339,13 @@ class CubeNetCDFWriter:
         coords["x"] = (x_coord, {})
 
         root_attrs: dict[str, Any] = {"Conventions": "CF-1.8"}
+        # CF `history` provenance chain (#1706): the mutating ops that produced this
+        # collection accumulated a newest-last, timestamped step log; stamp it so a CF
+        # reader can trace the processing from the file alone. Empty on a pristine cube,
+        # which then carries no `history` key at all.
+        history = self._collection._history_to_write()
+        if history:
+            root_attrs["history"] = history
         try:
             crs_wkt = meta.crs.to_wkt() if meta.crs is not None else None
         except AttributeError:
