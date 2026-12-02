@@ -42,6 +42,7 @@ from pyramids.base._reductions import (
     diff_axis,
     reduce_axis,
     reduce_variable_array,
+    rolling_axis,
     rolling_exp_axis,
 )
 from pyramids.base._reductions import (
@@ -371,15 +372,30 @@ def _rolled_array(
     values_map = dict(values_map)
     axis = band_names.index(dim)
     size = arr.shape[axis]
-    if how == "count":
-        short: Any = _COUNT_NO_DATA
-        result_ndv: Any = _COUNT_NO_DATA
-    elif how in _COUNTING_REDUCERS:
-        short = result_ndv = _FLAG_NO_DATA
-    else:
-        # A short window is a gap the operation makes, so a variable declaring no no-data value
-        # still has to declare one for the result: NaN, which the float64 statistic can hold.
-        short = result_ndv = np.nan if ndv is None else ndv
+    if how not in _COUNTING_REDUCERS and how != "count":
+        # Statistic path — the shared kernel (#1724). `rolling_axis` is the same windowed reduce
+        # (window_members -> reduce_axis -> count gate) the collection uses, leaving a short
+        # window NaN; the op restores the variable's sentinel there (the kernel declares NaN, a
+        # container a sentinel). Count / flag stay below: their no-data (`_COUNT_NO_DATA` /
+        # `_FLAG_NO_DATA`) is a NetCDF band-type convention that deliberately is not in `base`.
+        result_ndv: Any = np.nan if ndv is None else ndv
+        values = rolling_axis(
+            arr,
+            window,
+            how,
+            axis=axis,
+            center=center,
+            min_periods=min_periods,
+            nodata=ndv,
+            q=q,
+        )
+        if ndv is not None:
+            values = np.where(np.isnan(values), ndv, values)
+        if materialize:
+            values = np.asarray(values)
+        return values, band_names, values_map, result_ndv
+    short: Any = _COUNT_NO_DATA if how == "count" else _FLAG_NO_DATA
+    result_ndv = short
     steps = []
     for position in range(size):
         members = _window_members(position, size, window, center)
