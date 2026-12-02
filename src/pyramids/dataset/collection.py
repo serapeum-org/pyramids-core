@@ -26,6 +26,7 @@ from pyramids.base._errors import (
     AlignmentError,
     DriverNotExistError,
     NoDataValueError,
+    OptionalPackageDoesNotExist,
 )
 from pyramids.base._file_manager import CachingFileManager, gdal_raster_open
 from pyramids.base._locks import default_lock
@@ -128,6 +129,24 @@ _EMPTY_RANGE_MSG = "no files fall within the given start/end range"
 # a missing/too-old backend brands the error with the user-facing attribute name. One constant so
 # the five call sites cannot drift (SonarCloud python:S1192).
 _DATA_OP = "DatasetCollection.data"
+
+
+def _lazy_backend_available() -> bool:
+    """Whether the pyramids-lazy compute backend is installed, probed without raising.
+
+    :attr:`DatasetCollection.data` needs the backend and raises
+    :class:`~pyramids.base._errors.OptionalPackageDoesNotExist` when it is absent. This probes the
+    same ``read_raster_array_lazy`` op the ``data`` cube is built from, so the auto
+    ``_cube(lazy=None)`` path can fall back to the eager stack instead of raising — if this returns
+    ``True``, building ``data`` will not raise for a missing backend.
+    """
+    try:
+        require_backend_method("read_raster_array_lazy", _DATA_OP)
+    except OptionalPackageDoesNotExist:
+        return False
+    return True
+
+
 # GDAL raster sidecar / companion suffixes, matched case-insensitively. When a
 # folder holds any of these, ``from_files`` keeps GDAL's per-open directory scan on
 # so the companion is still discovered; a folder with none lets it default
@@ -2246,6 +2265,7 @@ class DatasetCollection(CFHistoryMixin):
         center: bool = False,
         min_periods: int | None = None,
         q: float | None = None,
+        lazy: bool | None = None,
     ) -> DatasetCollection:
         """Per-pixel moving-window statistic along time, a same-length collection.
 
@@ -2256,8 +2276,10 @@ class DatasetCollection(CFHistoryMixin):
         the first steps own fewer cells. Because the operation **keeps the time axis**, the
         result is a :class:`DatasetCollection` of the same length.
 
-        The whole stack is read into memory and reduced with numpy — no ``[lazy]`` extra is
-        needed. Gaps (``NaN`` and the declared sentinel) are skipped; a step whose window holds
+        By default the whole stack is read into memory and reduced with numpy, needing no
+        ``[lazy]`` extra; with the pyramids-lazy backend installed the reduction instead streams
+        chunk-wise over :attr:`data` (see ``lazy``), so a stack too large to hold as one cube still
+        rolls. Gaps (``NaN`` and the declared sentinel) are skipped; a step whose window holds
         fewer than ``min_periods`` valid cells is ``NaN``.
 
         Args:
@@ -2268,6 +2290,12 @@ class DatasetCollection(CFHistoryMixin):
             min_periods: Valid cells a window needs before its step holds a value; defaults to
                 ``window`` (so an edge window with any gap is ``NaN``).
             q: The quantile in ``[0, 1]`` for ``how="quantile"``.
+            lazy: Cube backing the reduction. ``None`` (default) streams over the dask
+                :attr:`data` cube when the pyramids-lazy backend is installed and otherwise reads
+                the stack eagerly; ``True`` forces the streaming path and raises
+                :class:`OptionalPackageDoesNotExist` when the backend is absent; ``False`` forces
+                the eager read even when the backend is installed. The result is identical either
+                way — only the peak memory differs.
 
         Returns:
             DatasetCollection: A same-length collection carrying the base geotransform / CRS and
@@ -2284,7 +2312,7 @@ class DatasetCollection(CFHistoryMixin):
                 ```
         """
         rolled = rolling_axis(
-            self._stacked_cube(),
+            self._cube(lazy=lazy),
             window,
             how,
             axis=0,
@@ -2977,6 +3005,31 @@ class DatasetCollection(CFHistoryMixin):
         return np.stack(
             [np.asarray(ds.io.read_array()) for ds in self.datasets], axis=0
         )
+
+    def _cube(self, *, lazy: bool | None = None) -> Any:
+        """The stack as a dask cube (streaming) or an eager numpy cube, for the along-time analytics.
+
+        The seam the streaming-friendly analytics (e.g. :meth:`rolling`) read instead of
+        :meth:`_stacked_cube`, so the per-pixel reduction kernels — which dispatch on either a
+        numpy or a dask array — build a deferred, chunk-wise graph over :attr:`data` when the lazy
+        backend is present and collapse it only at the result boundary, rather than holding the
+        whole stack in memory at once.
+
+        Args:
+            lazy: ``None`` (default) auto-selects — the dask :attr:`data` cube when the
+                pyramids-lazy backend is installed, else the eager :meth:`_stacked_cube`. ``True``
+                forces the dask cube and raises :class:`OptionalPackageDoesNotExist` when the
+                backend is absent. ``False`` forces the eager cube even when the backend is
+                installed (skip the dask scheduler for a stack that fits in memory).
+
+        Returns:
+            A dask ``(time, [band,] rows, cols)`` cube, or the eager numpy equivalent.
+        """
+        if lazy is False:
+            return self._stacked_cube()
+        if lazy is True:
+            return self.data
+        return self.data if _lazy_backend_available() else self._stacked_cube()
 
     def _cube_nodata(self) -> Any:
         """The collection's declared no-data value for :meth:`_stacked_cube`, ``None`` if NaN.
