@@ -37,6 +37,8 @@ from pyramids.base._reductions import (
 )
 from pyramids.base._reductions import (
     count_axis,
+    cumprod_axis,
+    cumsum_axis,
     diff_axis,
     reduce_axis,
     reduce_variable_array,
@@ -524,6 +526,8 @@ class _CumSum(_AlongDim):
     caller: str = "cumsum"
     verb: ClassVar[str] = "accumulate"
     keeps_length: ClassVar[bool] = True
+    #: The shared base kernel this op accumulates with (#1724); `_CumProd` swaps in `cumprod_axis`.
+    _kernel: ClassVar[Any] = staticmethod(cumsum_axis)
 
     def apply(
         self,
@@ -553,47 +557,24 @@ class _CumSum(_AlongDim):
         )
         axis = band_names.index(dim)
         if self.skipna:
-            data = _gaps_as_nan(arr, ndv)
+            # Shared kernel (#1724): `cumsum_axis` / `cumprod_axis` do the gaps-as-NaN running
+            # accumulation and leave a pre-first-valid step NaN. The op restores NetCDF's
+            # sentinel into those NaN positions (the kernel declares NaN, a container a sentinel).
             fill = np.nan if ndv is None else ndv
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", RuntimeWarning)
-                total = self._skipping(data, axis)
-            seen = np.cumsum(~np.isnan(data), axis=axis) > 0
-            values = np.where(seen, total, fill)
+            accumulated = self._kernel(arr, axis=axis, nodata=ndv, skipna=True)
+            values = (
+                accumulated
+                if ndv is None
+                else np.where(np.isnan(accumulated), fill, accumulated)
+            )
             result_ndv: Any = fill
         else:
-            values = self._raw(arr, axis)
+            values = self._kernel(arr, axis=axis, skipna=False)
             result_ndv = None
         # `materialize=False` (a lazy cube, #1237) keeps the running total a deferred dask array.
         if self.materialize:
             values = np.asarray(values)
         return _Applied(values, band_names, values_map, result_ndv)
-
-    @staticmethod
-    def _skipping(data: Any, axis: int) -> Any:
-        """The running total with gaps skipped: a NaN adds nothing.
-
-        Args:
-            data: The values, gaps as NaN.
-            axis: The axis to run along.
-
-        Returns:
-            The running total.
-        """
-        return np.nancumsum(data, axis=axis)
-
-    @staticmethod
-    def _raw(arr: Any, axis: int) -> Any:
-        """The running total over the stored values, sentinel and NaN included.
-
-        Args:
-            arr: The stored values.
-            axis: The axis to run along.
-
-        Returns:
-            The running total.
-        """
-        return np.cumsum(arr, axis=axis)
 
 
 @dataclass
@@ -608,32 +589,8 @@ class _CumProd(_CumSum):
 
     caller: str = "cumprod"
     verb: ClassVar[str] = "multiply along"
-
-    @staticmethod
-    def _skipping(data: Any, axis: int) -> Any:
-        """The running product with gaps skipped: a NaN multiplies by nothing.
-
-        Args:
-            data: The values, gaps as NaN.
-            axis: The axis to run along.
-
-        Returns:
-            The running product.
-        """
-        return np.nancumprod(data, axis=axis)
-
-    @staticmethod
-    def _raw(arr: Any, axis: int) -> Any:
-        """The running product over the stored values, sentinel and NaN included.
-
-        Args:
-            arr: The stored values.
-            axis: The axis to run along.
-
-        Returns:
-            The running product.
-        """
-        return np.cumprod(arr, axis=axis)
+    #: `cumsum`'s multiplicative twin — the only difference is the accumulator kernel (#1724).
+    _kernel: ClassVar[Any] = staticmethod(cumprod_axis)
 
 
 @dataclass
