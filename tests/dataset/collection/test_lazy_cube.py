@@ -91,3 +91,36 @@ class TestRollingLazy:
         coll = _collection(n=4)
         with pytest.raises(OptionalPackageDoesNotExist):
             coll.rolling(2, lazy=True)
+
+
+_STREAMING = {
+    "diff": lambda c, **k: c.diff(1, **k),
+    "cumsum": lambda c, **k: c.cumsum(**k),
+    "cumprod": lambda c, **k: c.cumprod(**k),
+    "shift": lambda c, **k: c.shift(1, **k),
+}
+
+
+class TestStreamingMembersLazy:
+    """diff / cumsum / cumprod / shift thread `lazy=` through the seam like rolling."""
+
+    @pytest.mark.parametrize("name", list(_STREAMING))
+    def test_force_eager_matches_the_default_eager_result(self, name):
+        """`lazy=False` leaves each member's eager result unchanged, step for step."""
+        call = _STREAMING[name]
+        coll = _collection(n=4)
+        default = call(coll)
+        forced = call(coll, lazy=False)
+        got = np.stack([np.asarray(d.read_array()) for d in forced.datasets])
+        want = np.stack([np.asarray(d.read_array()) for d in default.datasets])
+        assert np.allclose(got, want, equal_nan=True), (
+            f"{name}: lazy=False changed the result"
+        )
+
+    @pytest.mark.parametrize("name", list(_STREAMING))
+    def test_lazy_true_is_routed_to_the_dask_cube(self, name):
+        """`lazy=True` forces the dask path, so with no backend each raises via `data`."""
+        call = _STREAMING[name]
+        coll = _collection(n=4)
+        with pytest.raises(OptionalPackageDoesNotExist):
+            call(coll, lazy=True)

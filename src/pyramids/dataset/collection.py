@@ -2091,7 +2091,9 @@ class DatasetCollection(CFHistoryMixin):
         )
         return self._wrap_same_length(ranks)
 
-    def diff(self, n: int = 1, *, times: Sequence | None = None) -> DatasetCollection:
+    def diff(
+        self, n: int = 1, *, times: Sequence | None = None, lazy: bool | None = None
+    ) -> DatasetCollection:
         """Per-pixel discrete difference along time — the collection shortens by ``n``.
 
         The step-to-step change over the stack (``x[t] - x[t-1]`` for ``n=1``), via
@@ -2100,8 +2102,9 @@ class DatasetCollection(CFHistoryMixin):
         fewer steps, each labelled with the **later** step of the pair it was built from
         (``times[n:]``), matching xarray's ``diff`` labelling.
 
-        The whole stack is read into memory and differenced with numpy — no ``[lazy]`` extra is
-        needed. A difference that touches a gap (``NaN`` or the declared sentinel) is a gap.
+        By default the whole stack is differenced in memory with numpy; with the pyramids-lazy
+        backend installed it streams chunk-wise over :attr:`data` (see ``lazy``). A difference that
+        touches a gap (``NaN`` or the declared sentinel) is a gap.
 
         Args:
             n: The order — how many times the difference is taken (``>= 0``). ``0`` returns the
@@ -2109,6 +2112,10 @@ class DatasetCollection(CFHistoryMixin):
             times: Optional per-timestep timestamps, length :attr:`time_length`. When given, the
                 result carries ``times[n:]`` as its time axis; otherwise :attr:`time` is sliced
                 the same way (or stays ``None``).
+            lazy: Cube backing the difference — ``None`` (default) streams over :attr:`data` when
+                the pyramids-lazy backend is installed, else reads eagerly; ``True`` forces the
+                streaming path (raising when the backend is absent); ``False`` forces the eager
+                read. The result is identical either way.
 
         Returns:
             DatasetCollection: A collection of ``time_length - n`` steps carrying the base
@@ -2125,11 +2132,13 @@ class DatasetCollection(CFHistoryMixin):
                 ```
         """
         labels = self._check_times_length(times) if times is not None else self.time
-        diffs = diff_axis(self._stacked_cube(), n, axis=0, nodata=self._cube_nodata())
+        diffs = diff_axis(self._cube(lazy=lazy), n, axis=0, nodata=self._cube_nodata())
         sliced = list(labels)[n:] if labels is not None else None
         return self._wrap_series(diffs, time=sliced)
 
-    def cumsum(self, *, skipna: bool = True) -> DatasetCollection:
+    def cumsum(
+        self, *, skipna: bool = True, lazy: bool | None = None
+    ) -> DatasetCollection:
         """Per-pixel running total along time, a same-length collection.
 
         The cumulative sum of each pixel's series through
@@ -2137,13 +2146,17 @@ class DatasetCollection(CFHistoryMixin):
         :meth:`NetCDF.cumsum <pyramids.netcdf.NetCDF.cumsum>`. Because the running total **keeps
         the time axis**, the result is a :class:`DatasetCollection` of the same length.
 
-        The whole stack is read into memory and totalled with numpy — no ``[lazy]`` extra is
-        needed.
+        By default the whole stack is totalled in memory with numpy; with the pyramids-lazy
+        backend installed it streams chunk-wise over :attr:`data` (see ``lazy``).
 
         Args:
             skipna: Skip gaps (``True``, the default): a gap adds nothing and holds the total so
                 far, and a step before a pixel's first valid cell stays ``NaN`` rather than
                 becoming ``0``. ``False`` adds the stored values as numpy does, gaps included.
+            lazy: Cube backing the total — ``None`` (default) streams over :attr:`data` when the
+                pyramids-lazy backend is installed, else reads eagerly; ``True`` forces the
+                streaming path (raising when the backend is absent); ``False`` forces the eager
+                read. The result is identical either way.
 
         Returns:
             DatasetCollection: A same-length collection carrying the base geotransform / CRS; a
@@ -2156,7 +2169,7 @@ class DatasetCollection(CFHistoryMixin):
                 ```
         """
         totals = cumsum_axis(
-            self._stacked_cube(), axis=0, nodata=self._cube_nodata(), skipna=skipna
+            self._cube(lazy=lazy), axis=0, nodata=self._cube_nodata(), skipna=skipna
         )
         return self._wrap_same_length(totals)
 
@@ -2562,7 +2575,7 @@ class DatasetCollection(CFHistoryMixin):
         return self.interp(times, other.time)
 
     def shift(
-        self, periods: int = 1, *, fill_value: float = np.nan
+        self, periods: int = 1, *, fill_value: float = np.nan, lazy: bool | None = None
     ) -> DatasetCollection:
         """Move each pixel's values along time, a same-length collection.
 
@@ -2572,14 +2585,18 @@ class DatasetCollection(CFHistoryMixin):
         time axis; the vacated steps at the start (positive ``periods``) or end (negative) hold
         ``fill_value``.
 
-        The whole stack is read into memory and shifted with numpy — no ``[lazy]`` extra is
-        needed.
+        By default the whole stack is shifted in memory with numpy; with the pyramids-lazy backend
+        installed it streams chunk-wise over :attr:`data` (see ``lazy``).
 
         Args:
             periods: Steps to move; positive moves values later (vacates the start), negative
                 earlier (vacates the end).
             fill_value: What the vacated steps hold; ``NaN`` by default (the result declares NaN
                 no-data).
+            lazy: Cube backing the shift — ``None`` (default) streams over :attr:`data` when the
+                pyramids-lazy backend is installed, else reads eagerly; ``True`` forces the
+                streaming path (raising when the backend is absent); ``False`` forces the eager
+                read. The result is identical either way.
 
         Returns:
             DatasetCollection: A same-length collection of the shifted values, carrying the base
@@ -2592,14 +2609,16 @@ class DatasetCollection(CFHistoryMixin):
                 ```
         """
         shifted_cube = shifted(
-            gaps_as_nan(self._stacked_cube(), self._cube_nodata()),
+            gaps_as_nan(self._cube(lazy=lazy), self._cube_nodata()),
             axis=0,
             periods=periods,
             fill=fill_value,
         )
         return self._wrap_same_length(shifted_cube)
 
-    def cumprod(self, *, skipna: bool = True) -> DatasetCollection:
+    def cumprod(
+        self, *, skipna: bool = True, lazy: bool | None = None
+    ) -> DatasetCollection:
         """Per-pixel running product along time, a same-length collection.
 
         The cumulative product of each pixel's series through
@@ -2607,13 +2626,17 @@ class DatasetCollection(CFHistoryMixin):
         :meth:`NetCDF.cumprod <pyramids.netcdf.NetCDF.cumprod>` and the multiplicative twin of
         :meth:`cumsum`. Keeps the time axis.
 
-        The whole stack is read into memory and multiplied with numpy — no ``[lazy]`` extra is
-        needed.
+        By default the whole stack is multiplied in memory with numpy; with the pyramids-lazy
+        backend installed it streams chunk-wise over :attr:`data` (see ``lazy``).
 
         Args:
             skipna: Skip gaps (``True``, the default): a gap multiplies by nothing and holds the
                 product so far, and a step before a pixel's first valid cell stays ``NaN`` rather
                 than becoming ``1``. ``False`` multiplies the stored values as numpy does.
+            lazy: Cube backing the product — ``None`` (default) streams over :attr:`data` when the
+                pyramids-lazy backend is installed, else reads eagerly; ``True`` forces the
+                streaming path (raising when the backend is absent); ``False`` forces the eager
+                read. The result is identical either way.
 
         Returns:
             DatasetCollection: A same-length collection carrying the base geotransform / CRS; a
@@ -2626,7 +2649,7 @@ class DatasetCollection(CFHistoryMixin):
                 ```
         """
         product = cumprod_axis(
-            self._stacked_cube(), axis=0, nodata=self._cube_nodata(), skipna=skipna
+            self._cube(lazy=lazy), axis=0, nodata=self._cube_nodata(), skipna=skipna
         )
         return self._wrap_same_length(product)
 
