@@ -213,6 +213,33 @@ class TestApplyMultiBand:
         assert out[0, 0, 0] == 2.0, "band 0 domain must double"
         assert out[1, 0, 0] == 10.0, "band 1 domain must double"
 
+    def test_all_bands_preserve_unset_nodata(self):
+        """A band with no declared sentinel keeps ``None`` — not a fabricated ``NaN`` (#1690 M1).
+
+        The single-band path passes a scalar ``None`` to ``_build_dataset`` (which then skips
+        setting a sentinel); the multi-band path must preserve the same per-band ``None`` rather
+        than run ``SetNoDataValue(None)`` and recover a ``NaN``.
+        """
+        arr = np.stack(
+            [
+                np.array([[1, 2], [3, 4]], dtype="int16"),
+                np.array([[5, 6], [7, 8]], dtype="int16"),
+            ]
+        )
+        ds = Dataset.from_array(
+            arr,
+            no_data_value=None,
+            geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
+        )
+        assert ds.no_data_value == (None, None), (
+            f"precondition: source should have no sentinels, got {ds.no_data_value}"
+        )
+        result = ds.analysis.apply(lambda v: v * 2)
+        assert result.no_data_value == (None, None), (
+            "unset per-band sentinels must be preserved, not fabricated as NaN; "
+            f"got {result.no_data_value}"
+        )
+
     def test_all_bands_widen_int_source_to_float(self):
         """A float-valued func on an int multi-band raster widens every band to float64.
 

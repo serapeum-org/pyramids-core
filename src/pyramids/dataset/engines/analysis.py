@@ -1114,6 +1114,11 @@ class _Analysis(_Engine["Dataset"]):
         ]
         arrays = [np.asarray(single.io.read_array()) for single in singles]
         out_dtype = numpy_to_gdal_dtype(np.result_type(*(a.dtype for a in arrays)))
+        # Build with no blanket sentinel (`None` skips `_set_no_data_value`), then copy each
+        # single-band result's OWN sentinel onto its band. A band whose source declared none
+        # has none on its single result too, so it stays unset -- passing a `[None, ...]` list
+        # to `_build_dataset` instead would run `SetNoDataValue(None)` and fabricate a `NaN`
+        # sentinel the single-band path never creates (#1690).
         dst_obj = self._ds.__class__._build_dataset(
             self._ds.columns,
             self._ds.rows,
@@ -1121,10 +1126,14 @@ class _Analysis(_Engine["Dataset"]):
             out_dtype,
             self._ds.geotransform,
             self._ds.crs,
-            list(self._ds.no_data_value),
+            None,
         )
-        for index, band_array in enumerate(arrays):
-            dst_obj.raster.GetRasterBand(index + 1).WriteArray(band_array)
+        for index, (single, band_array) in enumerate(zip(singles, arrays)):
+            out_band = dst_obj.raster.GetRasterBand(index + 1)
+            out_band.WriteArray(band_array)
+            sentinel = single.raster.GetRasterBand(1).GetNoDataValue()
+            if sentinel is not None:
+                out_band.SetNoDataValue(sentinel)
         return dst_obj
 
     def map_blocks(
