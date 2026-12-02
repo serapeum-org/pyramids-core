@@ -124,3 +124,39 @@ class TestStreamingMembersLazy:
         coll = _collection(n=4)
         with pytest.raises(OptionalPackageDoesNotExist):
             call(coll, lazy=True)
+
+
+class TestBackendProbe:
+    """`_lazy_backend_available()` probes the backend without raising."""
+
+    def test_probe_agrees_with_the_auto_cube_choice(self):
+        """The real probe returns a bool and matches what `_cube(lazy=None)` then selects.
+
+        Exercises the actual try/except (not the monkeypatched stand-in): the backend is absent in
+        the dev / bare-CI env, so the probe is False and auto falls back to the eager stack; in the
+        lazy CI env it is True and auto uses the dask cube. Asserting the agreement keeps the test
+        correct in both environments.
+        """
+        coll = _collection(n=3)
+        available = collection_mod._lazy_backend_available()
+        assert isinstance(available, bool), "the probe never raises; it returns a bool"
+        cube = coll._cube(lazy=None)
+        if available:
+            assert not isinstance(cube, np.ndarray), (
+                "with a backend, auto uses the dask cube"
+            )
+        else:
+            assert isinstance(cube, np.ndarray), (
+                "without a backend, auto falls back to eager"
+            )
+
+    def test_probe_true_when_the_backend_op_resolves(self, monkeypatch):
+        """When `require_backend_method` resolves (no raise), the probe returns True.
+
+        Covers the backend-present branch without the real pyramids-lazy backend by standing in a
+        resolver that does not raise.
+        """
+        monkeypatch.setattr(
+            collection_mod, "require_backend_method", lambda *a, **k: object()
+        )
+        assert collection_mod._lazy_backend_available() is True
