@@ -2977,27 +2977,29 @@ class DatasetCollection(CFHistoryMixin):
             arr, no_data_value=np.nan, geo_ref=self._base_geo_ref()
         )
 
-    def _wrap_series(
-        self, cube: np.typing.NDArray, *, time: Sequence | None
-    ) -> DatasetCollection:
+    def _wrap_series(self, cube: Any, *, time: Sequence | None) -> DatasetCollection:
         """A time-major kernel result as a :class:`DatasetCollection` of ``cube``'s own length.
 
         Each step of a ``(steps, [band,] rows, cols)`` cube becomes one scene, carrying the base
         geotransform / CRS and a ``NaN`` no-data value; the returned collection's length is read
         from the cube, so a length-changing op (:meth:`diff`) passes a shorter cube and the
         matching ``time``.
+
+        A lazy (dask) cube from the ``lazy`` analytics is collapsed in a **single** boundary
+        ``compute`` here — ``np.asarray`` over the whole cube, not once per step — so a cumulative
+        op does not recompute its growing prefix graph T times. For an eager numpy cube
+        ``np.asarray`` is a no-op, so the per-step slicing below stays a cheap view.
         """
         geo_ref = self._base_geo_ref()
+        cube = np.asarray(cube)
         length = int(cube.shape[0])
         scenes = [
-            Dataset.from_array(
-                np.asarray(cube[step]), no_data_value=np.nan, geo_ref=geo_ref
-            )
+            Dataset.from_array(cube[step], no_data_value=np.nan, geo_ref=geo_ref)
             for step in range(length)
         ]
         return DatasetCollection(scenes[0], length, datasets=scenes, time=time)
 
-    def _wrap_same_length(self, cube: np.typing.NDArray) -> DatasetCollection:
+    def _wrap_same_length(self, cube: Any) -> DatasetCollection:
         """A time-major kernel result as a same-length :class:`DatasetCollection`.
 
         The shared tail of the axis-preserving analytics (:meth:`anomaly`, :meth:`rank`,

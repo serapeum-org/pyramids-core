@@ -160,3 +160,45 @@ class TestBackendProbe:
             collection_mod, "require_backend_method", lambda *a, **k: object()
         )
         assert collection_mod._lazy_backend_available() is True
+
+
+class TestWrapSeriesSingleCompute:
+    """`_wrap_series` collapses a lazy cube once at the boundary, not per step (round 2 M1)."""
+
+    def test_the_cube_is_materialised_once_not_per_step(self):
+        """A lazy-like cube is asarray'd once up front; per-step slicing never touches it again.
+
+        A dask cube recomputes its graph on every `np.asarray(cube[step])`, so per-step collapse is
+        quadratic for a cumulative op. The counting stand-in proves the cube is read once (its
+        per-step `__getitem__` is never reached because the loop slices the numpy result).
+        """
+        coll = _collection(n=4)
+        base = np.arange(4 * 2 * 2, dtype="float64").reshape(4, 2, 2)
+
+        class _CountingCube:
+            def __init__(self, arr):
+                self._arr = arr
+                self.getitem_calls = 0
+
+            @property
+            def shape(self):
+                return self._arr.shape
+
+            @property
+            def dtype(self):
+                return self._arr.dtype
+
+            def __array__(self, dtype=None):
+                return np.asarray(self._arr, dtype=dtype)
+
+            def __getitem__(self, key):
+                self.getitem_calls += 1
+                return self._arr[key]
+
+        cube = _CountingCube(base)
+        out = coll._wrap_series(cube, time=None)
+        assert cube.getitem_calls == 0, (
+            "the cube is collapsed once via np.asarray, so per-step slicing hits the numpy result, "
+            f"not the lazy cube (got {cube.getitem_calls} per-step accesses)"
+        )
+        assert len(out.datasets) == 4, "every step still becomes a scene"
