@@ -162,6 +162,19 @@ class CFHistoryMixin:
         # lines); mark it seeded so writing it never re-reads its own backing file.
         self._cf_history_seeded = True
 
+    def _drop_cf_history(self) -> None:
+        """Clear all CF-history state so a deleted ``history`` is not resurrected on write.
+
+        Resets the verbatim seed, the stamped lines and any override, and marks the
+        chain seeded so it is not lazily re-read from the (now-deleted) backing
+        attribute. Called when ``history`` is deleted via
+        :meth:`pyramids.netcdf.NetCDF.delete_global_attribute`.
+        """
+        self._cf_history = []
+        self._cf_history_seed = None
+        self._cf_history_override = None
+        self._cf_history_seeded = True
+
     def _set_history_override(self, value: str | None) -> None:
         """Record a hand-set ``history`` that takes precedence over the chain.
 

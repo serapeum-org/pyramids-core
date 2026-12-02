@@ -14795,6 +14795,10 @@ class NetCDF(CFHistoryMixin, Dataset):
             rg.DeleteAttribute(name)
         except RuntimeError:
             pass  # attribute may not exist — silently ignored
+        # Clear the CF-history chain so a prior `set_global_attribute("history", ...)`
+        # override (or a seeded source value) is not written back after a delete (#1706).
+        if name == "history":
+            self._drop_cf_history()
         self._invalidate_caches()
 
     def set_variable(self, *args, **kwargs):

@@ -155,6 +155,44 @@ class TestStreamingPathSeam:
         )
 
 
+class TestDeleteAndEndToEnd:
+    """Delete clears the chain, and a wrapped NetCDF op writes its line end-to-end (#1706)."""
+
+    def test_delete_history_clears_the_chain_so_it_is_not_resurrected(self, tmp_path):
+        """`delete_global_attribute("history")` after a `set` writes no `history` (M1).
+
+        Args:
+            tmp_path: pytest temp directory.
+
+        Test scenario:
+            A set records an override; the delete must clear it so a later write does
+            not resurrect the deleted value.
+        """
+        nc = _make_nc()
+        nc.set_global_attribute("history", "X")
+        nc.delete_global_attribute("history")
+        assert _written_history(tmp_path, nc) is None, (
+            "a deleted history must not be written back from the override"
+        )
+
+    def test_a_wrapped_netcdf_op_writes_its_line_end_to_end(self, tmp_path):
+        """A wrapped NetCDF transform's line reaches the written file (two-step write).
+
+        Args:
+            tmp_path: pytest temp directory.
+
+        Test scenario:
+            `nc.to_crs(epsg)` stamps a `to_crs` line on the returned cube, and
+            `to_file` writes it — the op→file path the `__wrapped__` checks don't cover.
+        """
+        reprojected = _make_nc().to_crs(3857)
+        history = _written_history(tmp_path, reprojected, "e2e.nc")
+        assert history is not None, "a transformed cube must carry a history line"
+        assert re.match(
+            r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z: to_crs$", history.splitlines()[-1]
+        ), history.splitlines()[-1]
+
+
 class TestEveryNetcdfTransformIsStamped:
     """Every NetCDF-level data-transforming op records a provenance line (#1706)."""
 
