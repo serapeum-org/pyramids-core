@@ -109,6 +109,12 @@ class TestChainAccumulation:
             "cleared override falls back"
         )
 
+    def test_stamp_initialises_a_missing_chain(self):
+        """`_stamp_history` initialises the chain when a host never called `_init`."""
+        host = CFHistoryMixin.__new__(CFHistoryMixin)
+        host._stamp_history("x")
+        assert host.cf_history.splitlines()[-1].endswith(": x"), host.cf_history
+
     def test_lazy_seed_hook_fires_once_before_first_read(self):
         """A host seeds from its backing exactly once, on first chain access."""
         host = _SeededHost("2019-01-01T00:00:00Z: upstream")
@@ -185,6 +191,18 @@ class TestStampsHistoryDecorator:
             lines = item.cf_history.splitlines()
             assert lines[0].endswith(": seed"), lines
             assert lines[-1].endswith(": fanout"), lines
+
+    def test_list_result_with_no_mixin_elements_stamps_the_receiver(self):
+        """A list result holding no `CFHistoryMixin` elements records on the receiver."""
+
+        class Host(_Host):
+            @stamps_history("bare")
+            def rows(self):
+                return [1, 2, 3]
+
+        host = Host()
+        host.rows()
+        assert host.cf_history.splitlines()[-1].endswith(": bare"), host.cf_history
 
     def test_callable_label_builds_the_action_from_the_call(self):
         """A callable label receives `(self, args, kwargs)` to build the action."""
