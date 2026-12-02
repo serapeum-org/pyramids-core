@@ -103,7 +103,7 @@ flowchart TB
   - Constructors: `read_file(path, read_only=True)`, `from_array(arr, ...)`,
     `dataset_like(template, ...)`.
   - I/O: `to_file(path, ...)`, `to_cog(path, ...)`, `is_cog`, `validate_cog()`.
-  - Spatial: `crop(mask)`, `to_crs(to_epsg)`, `align(reference)`, `resample(...)`.
+  - Spatial: `crop(mask)`, `to_crs(crs)`, `align(reference)`, `resample(...)`.
   - Data: `read_array(band=None, window=None)`, `apply(ufunc)`, `overlay(...)`.
   - Engines: `ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`, `ds.cell`,
     `ds.vectorize`, `ds.cog` — every facade method delegates to one of these.
@@ -159,7 +159,7 @@ classDiagram
     +read_array(band, window)
     +to_file(path)
     +crop(mask)
-    +to_crs(to_epsg)
+    +to_crs(crs)
   }
   class NetCDF {
     +variables

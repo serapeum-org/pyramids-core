@@ -2637,8 +2637,8 @@ class Dataset(RasterBase):
     def warped_view(self, *args, **kwargs):
         """Facade — delegates to :meth:`Spatial.warped_view <pyramids.dataset.engines.Spatial.warped_view>`."""
         warnings.warn(
-            "`ds.warped_view` is deprecated and will be removed in a future release; use "
-            "`ds.spatial.warped_view`.",
+            "`ds.warped_view` is deprecated and will be removed in 0.90.0; use "
+            "`ds.spatial.to_crs(crs, ..., multithread=True)` (warped_view is itself deprecated).",
             DeprecationWarning,
             stacklevel=2,
         )

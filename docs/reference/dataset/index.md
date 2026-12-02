@@ -120,7 +120,7 @@ classDiagram
         +_resolve_plot_band(band, rgb)
         +plot(band, exclude_value, overview, overview_index, rgb_options, *, fig, ax, **kwargs)
         +to_file(path, driver, band)
-        +to_crs(to_epsg, method, maintain_alignment)
+        +to_crs(crs, method, maintain_alignment)
         +resample(cell_size, method)
         +align(alignment_src)
         +crop(mask, touch)

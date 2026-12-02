@@ -27,7 +27,7 @@ classDiagram
     +read_array(band, window)
     +to_file(path)
     +crop(mask)
-    +to_crs(to_epsg)
+    +to_crs(crs)
     +plot(band, rgb_options, basemap, ...)
     +_resolve_plot_band(band, rgb)
   }
@@ -284,7 +284,7 @@ sequenceDiagram
   participant U as User
   participant DS as Dataset
   participant SP as Spatial (ds.spatial)
-  U->>DS: ds.to_crs(to_epsg=3857, maintain_alignment=True)
+  U->>DS: ds.to_crs(3857, maintain_alignment=True)
   DS->>SP: _reproject_with_ReprojectImage
   SP->>SP: reproject one-pixel X-step + one-pixel Y-step
   SP->>SP: build dst (cols, rows, geo from x_spacing, y_spacing)
@@ -379,7 +379,7 @@ classDiagram
         +to_cog(path, ...)
         +is_cog
         +validate_cog()
-        +to_crs(to_epsg, method, maintain_alignment)
+        +to_crs(crs, method, maintain_alignment)
         +resample(cell_size, method)
         +align(alignment_src)
         +crop(mask, touch)

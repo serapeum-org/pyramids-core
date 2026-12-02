@@ -399,7 +399,7 @@ class TestToCrsReturnType:
         Test scenario:
             Reprojecting a variable should return NetCDF, not Dataset.
         """
-        result = var_3d.to_crs(to_epsg=32637)
+        result = var_3d.to_crs(crs=32637)
         assert isinstance(result, NetCDF), (
             f"Expected NetCDF, got {type(result).__name__}"
         )
@@ -410,7 +410,7 @@ class TestToCrsReturnType:
         Test scenario:
             The time dimension name should survive reprojection.
         """
-        result = var_3d.to_crs(to_epsg=32637)
+        result = var_3d.to_crs(crs=32637)
         assert result._band_dim_name == "time", (
             f"Expected 'time', got {result._band_dim_name}"
         )
@@ -421,7 +421,7 @@ class TestToCrsReturnType:
         Test scenario:
             Coordinate values should survive reprojection unchanged.
         """
-        result = var_3d.to_crs(to_epsg=32637)
+        result = var_3d.to_crs(crs=32637)
         assert result._band_dim_values == [
             0,
             6,
@@ -437,7 +437,7 @@ class TestToCrsReturnType:
         """
         var_3d._scale = 0.1
         var_3d._offset = -50.0
-        result = var_3d.to_crs(to_epsg=32637)
+        result = var_3d.to_crs(crs=32637)
         assert result._scale == pytest.approx(0.1), (
             f"Expected scale=0.1, got {result._scale}"
         )
@@ -451,7 +451,7 @@ class TestToCrsReturnType:
         Test scenario:
             The result EPSG should match the target.
         """
-        result = var_3d.to_crs(to_epsg=32637)
+        result = var_3d.to_crs(crs=32637)
         assert result.epsg == 32637, f"Expected EPSG 32637, got {result.epsg}"
 
     def test_variable_to_crs_returns_new_dataset(self):
@@ -461,7 +461,7 @@ class TestToCrsReturnType:
             to_crs always returns a new object (inplace was removed).
         """
         var = _make_3d_nc().get_variable("temperature")
-        result = var.to_crs(to_epsg=32637)
+        result = var.to_crs(crs=32637)
         assert result is not None, "Expected a new NetCDF, got None"
 
     def test_container_to_crs_returns_netcdf(self, nc_3d):
@@ -470,7 +470,7 @@ class TestToCrsReturnType:
         Test scenario:
             Container-level reprojection should return NetCDF.
         """
-        result = nc_3d.to_crs(to_epsg=32637)
+        result = nc_3d.to_crs(crs=32637)
         assert isinstance(result, NetCDF), (
             f"Expected NetCDF, got {type(result).__name__}"
         )
@@ -676,7 +676,7 @@ class TestChaining:
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
         cropped = var.crop(mask=crop_mask)
-        reprojected = cropped.to_crs(to_epsg=32637)
+        reprojected = cropped.to_crs(crs=32637)
         assert isinstance(reprojected, NetCDF), (
             f"Expected NetCDF after crop->to_crs chain, "
             f"got {type(reprojected).__name__}"
@@ -709,7 +709,7 @@ class TestChaining:
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
-        reprojected = var.to_crs(to_epsg=32637)
+        reprojected = var.to_crs(crs=32637)
         resampled = reprojected.resample(cell_size=200000)
         assert isinstance(resampled, NetCDF), (
             f"Expected NetCDF after to_crs->resample chain, "
@@ -770,7 +770,7 @@ class TestChaining:
         var = nc.get_variable("temperature")
         var._scale = 0.5
         var._offset = 100.0
-        reprojected = var.to_crs(to_epsg=32637, method="bilinear")
+        reprojected = var.to_crs(crs=32637, method="bilinear")
         assert reprojected._scale == pytest.approx(0.5), (
             f"Scale not preserved: {reprojected._scale}"
         )
@@ -845,7 +845,7 @@ class TestContainerOpsReturnType:
             Reprojecting a container should still return NetCDF.
         """
         nc = _make_multi_var_nc()
-        result = nc.to_crs(to_epsg=32637)
+        result = nc.to_crs(crs=32637)
         assert isinstance(result, NetCDF), (
             f"Expected NetCDF, got {type(result).__name__}"
         )

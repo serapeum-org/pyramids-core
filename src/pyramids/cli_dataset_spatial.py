@@ -130,11 +130,12 @@ def _cmd_warped_view(args: argparse.Namespace) -> int:
     """
     _refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
-    view = ds.spatial.warped_view(
+    view = ds.spatial.to_crs(
         args.crs,
         method=args.resampling,
         cell_size=args.cell_size,
         bbox=tuple(args.bbox) if args.bbox else None,
+        multithread=True,
     )
     view.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")

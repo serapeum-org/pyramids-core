@@ -9,6 +9,7 @@ CRS fallback, and NetCDF variable-subset vs container behavior.
 from __future__ import annotations
 
 import gc
+import warnings
 
 import numpy as np
 import pytest
@@ -36,6 +37,37 @@ def src_dataset() -> Dataset:
     )
 
 
+class TestToCrsCrsArg:
+    """to_crs takes the CRS as `crs=`; `to_epsg=` is a deprecated alias (#1689)."""
+
+    def test_crs_positional_and_keyword(self, src_dataset):
+        """The CRS is accepted positionally and as `crs=`."""
+        assert src_dataset.spatial.to_crs(3857).epsg == 3857
+        assert src_dataset.spatial.to_crs(crs=3857).epsg == 3857
+
+    def test_to_epsg_keyword_is_deprecated_alias(self, src_dataset):
+        """`to_epsg=` still reprojects but warns, naming the 0.90.0 removal."""
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            out = src_dataset.spatial.to_crs(to_epsg=3857)
+        assert out.epsg == 3857
+
+    def test_crs_and_to_epsg_together_raises(self, src_dataset):
+        """Passing both `crs=` and `to_epsg=` raises ValueError before warping."""
+        with pytest.raises(ValueError, match="either"):
+            src_dataset.spatial.to_crs(crs=3857, to_epsg=3857)
+
+
+class TestWarpedViewDeprecation:
+    """warped_view is a deprecated alias of to_crs (#1689)."""
+
+    def test_warped_view_warns_naming_0_90_0(self, src_dataset):
+        """warped_view still returns the lazy reprojected view but warns, naming 0.90.0."""
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            view = src_dataset.spatial.warped_view(3857)
+        assert view.epsg == 3857
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
 class TestWarpedView:
     """Tests for the warped_view engine method + facade."""
 
@@ -192,6 +224,32 @@ class TestWarpedView:
             via_engine.io.read_array(),
             err_msg="facade and engine outputs differ",
         )
+
+
+class TestNetCDFToCrsCrs:
+    """NetCDF.to_crs takes crs=; to_epsg= is a deprecated alias with no internal leak (#1689)."""
+
+    nc_path = "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc"
+
+    def test_crs_positional_does_not_leak_to_epsg_warning(self):
+        """A plain `crs` reprojection must not emit the `to_epsg` deprecation internally."""
+        nc = NetCDF.read_file(self.nc_path)
+        var = nc.get_variable(nc.variable_names[0])
+        with warnings.catch_warnings(record=True) as rec:
+            warnings.simplefilter("always")
+            out = var.to_crs(3857)
+        assert out.epsg == 3857
+        assert not any("to_epsg" in str(w.message) for w in rec), (
+            "NetCDF.to_crs leaked the to_epsg deprecation on a plain crs call"
+        )
+
+    def test_to_epsg_keyword_is_deprecated_alias(self):
+        """to_epsg= still reprojects on NetCDF but warns, naming 0.90.0."""
+        nc = NetCDF.read_file(self.nc_path)
+        var = nc.get_variable(nc.variable_names[0])
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            out = var.to_crs(to_epsg=3857)
+        assert out.epsg == 3857
 
 
 class TestWarpedViewNetCDF:

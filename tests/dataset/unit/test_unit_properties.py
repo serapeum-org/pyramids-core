@@ -1435,7 +1435,7 @@ class TestPDEP8InplacePattern:
         Test scenario:
             Reproject and verify a new Dataset is returned.
         """
-        result = single_band_dataset.spatial.to_crs(to_epsg=3857)
+        result = single_band_dataset.spatial.to_crs(crs=3857)
         assert isinstance(result, Dataset), f"Expected Dataset, got {type(result)}"
         assert result is not single_band_dataset, "to_crs should return a new object"
 

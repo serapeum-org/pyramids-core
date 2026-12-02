@@ -96,9 +96,7 @@ class TestReproject:
         src_shape: tuple,
     ):
         src = Dataset(src)
-        dst = src.spatial.to_crs(
-            to_epsg=project_raster_to_epsg, maintain_alignment=True
-        )
+        dst = src.spatial.to_crs(crs=project_raster_to_epsg, maintain_alignment=True)
 
         proj = dst.raster.GetProjection()
         sr = osr.SpatialReference(wkt=proj)
@@ -113,7 +111,7 @@ class TestReproject:
     ):
         epsg = 32637
         src = Dataset(sentinel_raster)
-        dst = src.spatial.to_crs(to_epsg=epsg, maintain_alignment=True)
+        dst = src.spatial.to_crs(crs=epsg, maintain_alignment=True)
         assert dst.band_count == src.band_count
         assert dst.epsg == epsg
 
@@ -126,9 +124,7 @@ class TestReproject:
         src_shape: tuple,
     ):
         src = Dataset(src)
-        dst = src.spatial.to_crs(
-            to_epsg=project_raster_to_epsg, maintain_alignment=False
-        )
+        dst = src.spatial.to_crs(crs=project_raster_to_epsg, maintain_alignment=False)
 
         proj = dst.crs
         sr = osr.SpatialReference(wkt=proj)
@@ -143,7 +139,7 @@ class TestReproject:
     ):
         epsg = 32637
         src = Dataset(sentinel_raster)
-        dst = src.spatial.to_crs(to_epsg=epsg, maintain_alignment=False)
+        dst = src.spatial.to_crs(crs=epsg, maintain_alignment=False)
         assert dst.band_count == src.band_count
         assert dst.epsg == epsg
 
@@ -160,7 +156,7 @@ class TestReproject:
             is a projected raster whose root CRS name identifies Robinson.
         """
         src_ds = Dataset(src)
-        dst = src_ds.spatial.to_crs(to_epsg="ESRI:54030")
+        dst = src_ds.spatial.to_crs(crs="ESRI:54030")
         dst_sr = osr.SpatialReference(wkt=dst.crs)
         assert dst_sr.IsProjected() == 1
         assert "Robinson" in dst_sr.GetName(), (
@@ -180,7 +176,7 @@ class TestReproject:
             keeps the same row/column count and reaches the Mollweide projection.
         """
         src_ds = Dataset(src)
-        dst = src_ds.spatial.to_crs(to_epsg="ESRI:54009", maintain_alignment=True)
+        dst = src_ds.spatial.to_crs(crs="ESRI:54009", maintain_alignment=True)
         dst_sr = osr.SpatialReference(wkt=dst.crs)
         assert dst_sr.IsProjected() == 1
         assert "Mollweide" in dst_sr.GetName(), (
@@ -210,7 +206,7 @@ class TestReproject:
         """
         proj4 = "+proj=ortho +lat_0=39 +lon_0=-9 +datum=WGS84 +units=m +no_defs"
         src_ds = Dataset(src)
-        dst = src_ds.spatial.to_crs(to_epsg=proj4)
+        dst = src_ds.spatial.to_crs(crs=proj4)
         dst_sr = osr.SpatialReference(wkt=dst.crs)
         assert dst_sr.IsProjected() == 1
         assert dst.rows > 0 and dst.columns > 0
@@ -227,7 +223,7 @@ class TestReproject:
             directly — the new SRS-based front door must not break the EPSG fast path.
         """
         src_ds = Dataset(src)
-        dst = src_ds.spatial.to_crs(to_epsg=PyprojCRS.from_epsg(3857))
+        dst = src_ds.spatial.to_crs(crs=PyprojCRS.from_epsg(3857))
         assert dst.epsg == 3857
 
     def test_orthographic_off_disc_cells_are_nodata(self):
@@ -251,7 +247,7 @@ class TestReproject:
             ),
         )
         dst = ds.spatial.to_crs(
-            to_epsg="+proj=ortho +lat_0=90 +lon_0=0 +datum=WGS84 +units=m +no_defs"
+            crs="+proj=ortho +lat_0=90 +lon_0=0 +datum=WGS84 +units=m +no_defs"
         )
         out = dst.io.read_array()
         nodata = dst.no_data_value[0]
@@ -276,7 +272,7 @@ class TestReproject:
             no_data_value=-9999.0,
             geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=0.5, epsg=4326),
         )
-        dst = ds.spatial.to_crs(to_epsg="ESRI:54009", method="bilinear")
+        dst = ds.spatial.to_crs(crs="ESRI:54009", method="bilinear")
         dst_sr = osr.SpatialReference(wkt=dst.crs)
         assert "Mollweide" in dst_sr.GetName(), (
             f"expected Mollweide in dst CRS name, got {dst_sr.GetName()!r}"
@@ -304,8 +300,8 @@ class TestReproject:
                 top_left_corner=(-180.0, 90.0), cell_size=1.0, epsg=4326
             ),
         )
-        first = src_ds.spatial.to_crs(to_epsg="ESRI:54030")
-        second = first.spatial.to_crs(to_epsg="ESRI:54030")
+        first = src_ds.spatial.to_crs(crs="ESRI:54030")
+        second = first.spatial.to_crs(crs="ESRI:54030")
         assert (first.rows, first.columns) == (second.rows, second.columns), (
             f"shapes drift: first={first.rows}x{first.columns}, "
             f"second={second.rows}x{second.columns}"
@@ -331,7 +327,7 @@ class TestReproject:
             no_data_value=-9999.0,
             geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326),
         )
-        dst = ds.spatial.to_crs(to_epsg="ESRI:54030")
+        dst = ds.spatial.to_crs(crs="ESRI:54030")
         assert dst.band_count == ds.band_count, (
             f"band count drift: src={ds.band_count}, dst={dst.band_count}"
         )
@@ -355,7 +351,7 @@ class TestReproject:
                 top_left_corner=(10.0, 50.0), cell_size=0.5, epsg=4326
             ),
         )
-        dst = ds.spatial.to_crs(to_epsg=4326, maintain_alignment=True)
+        dst = ds.spatial.to_crs(crs=4326, maintain_alignment=True)
         assert dst.geotransform == ds.geotransform
         assert dst.rows == ds.rows
         assert dst.columns == ds.columns
@@ -365,7 +361,7 @@ class TestReproject:
 
         Test scenario:
             `sr_from_user_input` is independently tested with WKT input, but the full
-            `_Spatial.to_crs(to_epsg=wkt)` path was not exercised — only EPSG ints /
+            `_Spatial.to_crs(crs=wkt)` path was not exercised — only EPSG ints /
             authority strings / proj4 / pyproj.CRS. Exporting EPSG:32636 to WKT and
             passing the bytes back into `to_crs` must reproject to the same UTM zone,
             confirming that the SRS-based front door survives a full WKT round-trip.
@@ -379,7 +375,7 @@ class TestReproject:
             ),
         )
         wkt = PyprojCRS.from_epsg(32636).to_wkt()
-        dst = ds.spatial.to_crs(to_epsg=wkt)
+        dst = ds.spatial.to_crs(crs=wkt)
         assert dst.epsg == 32636, f"WKT input should resolve to 32636, got {dst.epsg}"
 
     def test_to_crs_projected_identity_maintain_alignment(self):
@@ -402,7 +398,7 @@ class TestReproject:
                 geo=(500_000.0, 100.0, 0.0, 5_500_000.0, 0.0, -100.0), epsg=32636
             ),
         )
-        dst = ds.spatial.to_crs(to_epsg=32636, maintain_alignment=True)
+        dst = ds.spatial.to_crs(crs=32636, maintain_alignment=True)
         assert dst.geotransform == ds.geotransform, (
             f"projected identity shortcut should preserve geotransform; "
             f"got {dst.geotransform} vs source {ds.geotransform}"
@@ -436,7 +432,7 @@ class TestReproject:
                 top_left_corner=(200.0, 50.0), cell_size=1.0, epsg=4326
             ),
         )
-        dst = ds.spatial.to_crs(to_epsg=3857, maintain_alignment=True)
+        dst = ds.spatial.to_crs(crs=3857, maintain_alignment=True)
         assert dst.epsg == 3857
         assert dst.geotransform[0] < 0, (
             "west-edge shift should land the origin in the western hemisphere "
@@ -630,7 +626,7 @@ class TestAlign:
             `to_crs(target_crs, method=...)` call) rather than the same-CRS shortcut.
         """
         source, _ = self._gradient_source_and_template()
-        template = source.spatial.to_crs(to_epsg=3857)
+        template = source.spatial.to_crs(crs=3857)
         aligned = source.spatial.align(template, method="bilinear")
         assert aligned.epsg == 3857, f"expected EPSG:3857, got {aligned.epsg}"
         assert (aligned.rows, aligned.columns) == (template.rows, template.columns), (
@@ -650,7 +646,7 @@ class TestAlign:
             CRS boundary and not silently dropped to nearest.
         """
         source, _ = self._gradient_source_and_template()
-        template = source.spatial.to_crs(to_epsg=3857)
+        template = source.spatial.to_crs(crs=3857)
         bilinear = source.spatial.align(template, method="bilinear").io.read_array()
         nearest = source.spatial.align(template, method="nearest").io.read_array()
         assert bilinear.shape == nearest.shape, "both must share the template grid"

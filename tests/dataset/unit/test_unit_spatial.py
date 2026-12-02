@@ -388,13 +388,13 @@ class TestToCrs:
 
     def test_to_crs_basic(self, single_band_dataset):
         """to_crs should change the EPSG of the dataset."""
-        result = single_band_dataset.spatial.to_crs(to_epsg=3857)
+        result = single_band_dataset.spatial.to_crs(crs=3857)
         assert result is not None, "to_crs should return a Dataset"
         assert result.epsg == 3857, f"Expected EPSG 3857, got {result.epsg}"
 
     def test_to_crs_returns_new_dataset(self, single_band_dataset):
         """to_crs() should always return a new Dataset."""
-        result = single_band_dataset.spatial.to_crs(to_epsg=3857)
+        result = single_band_dataset.spatial.to_crs(crs=3857)
         assert result is not None, "to_crs should return a Dataset"
         assert result.epsg == 3857, "EPSG should be 3857 on the returned dataset"
 
@@ -408,7 +408,7 @@ class TestToCrs:
         Test scenario:
             Both an authority string and a bare numeric string reproject to EPSG 3857.
         """
-        result = single_band_dataset.spatial.to_crs(to_epsg=crs)
+        result = single_band_dataset.spatial.to_crs(crs=crs)
         assert result.epsg == 3857, (
             f"Expected EPSG 3857 from {crs!r}, got {result.epsg}"
         )
@@ -421,7 +421,7 @@ class TestToCrs:
         """
         from pyproj import CRS
 
-        result = single_band_dataset.spatial.to_crs(to_epsg=CRS.from_epsg(3857))
+        result = single_band_dataset.spatial.to_crs(crs=CRS.from_epsg(3857))
         assert result.epsg == 3857, f"Expected EPSG 3857, got {result.epsg}"
 
     def test_to_crs_uninterpretable_crs_raises(self, single_band_dataset):
@@ -432,7 +432,7 @@ class TestToCrs:
             mentioning that it could not be interpreted.
         """
         with pytest.raises(ValueError, match="could not interpret"):
-            single_band_dataset.spatial.to_crs(to_epsg="not-a-crs")
+            single_band_dataset.spatial.to_crs(crs="not-a-crs")
 
     def test_to_crs_wrong_type_raises(self, single_band_dataset):
         """to_crs rejects a value that cannot be a CRS at all.
@@ -441,17 +441,17 @@ class TestToCrs:
             A list is not a valid CRS input and raises a ValueError (CRSError subclass).
         """
         with pytest.raises(ValueError):
-            single_band_dataset.spatial.to_crs(to_epsg=[3857])
+            single_band_dataset.spatial.to_crs(crs=[3857])
 
     def test_to_crs_invalid_method_raises(self, single_band_dataset):
         """to_crs with an invalid method should raise ValueError."""
         with pytest.raises(ValueError):
-            single_band_dataset.spatial.to_crs(to_epsg=3857, method="invalid_method")
+            single_band_dataset.spatial.to_crs(crs=3857, method="invalid_method")
 
     def test_to_crs_invalid_method_type_raises(self, single_band_dataset):
         """to_crs with a non-string method should raise TypeError."""
         with pytest.raises(TypeError):
-            single_band_dataset.spatial.to_crs(to_epsg=3857, method=123)
+            single_band_dataset.spatial.to_crs(crs=3857, method=123)
 
 
 class TestWrapLongitude:
@@ -754,7 +754,7 @@ class TestToCrsSameEpsg:
 
     def test_to_crs_same_epsg(self, single_band_dataset):
         """to_crs with the same EPSG should still return a valid Dataset."""
-        result = single_band_dataset.spatial.to_crs(to_epsg=4326)
+        result = single_band_dataset.spatial.to_crs(crs=4326)
         assert result is not None, "to_crs with same EPSG should return a Dataset"
         assert result.epsg == 4326, "EPSG should remain 4326"
 
@@ -772,7 +772,7 @@ class TestToCrsWestHemisphere:
                 top_left_corner=(200.0, 50.0), cell_size=1.0, epsg=4326
             ),
         )
-        result = ds.spatial.to_crs(to_epsg=3857)
+        result = ds.spatial.to_crs(crs=3857)
         assert result is not None, "to_crs should handle west-hemisphere longitudes"
 
 
@@ -1341,7 +1341,7 @@ class TestToCrsSameEpsgPaths:
                 top_left_corner=(10.0, 50.0), cell_size=0.5, epsg=4326
             ),
         )
-        result = ds.spatial.to_crs(to_epsg=4326)
+        result = ds.spatial.to_crs(crs=4326)
         assert result is not None, "Should return a Dataset"
         assert result.epsg == 4326, "EPSG should stay 4326"
         assert result.rows > 0, "Should have rows"
@@ -1361,7 +1361,7 @@ class TestToCrsWestHemLongitude:
                 top_left_corner=(200.0, 50.0), cell_size=1.0, epsg=4326
             ),
         )
-        result = ds.spatial.to_crs(to_epsg=3857)
+        result = ds.spatial.to_crs(crs=3857)
         assert result is not None, "Should handle >180 longitude"
         assert result.epsg == 3857, "EPSG should be 3857"
 
@@ -1394,7 +1394,7 @@ class TestReprojectNonSquareCells:
                 top_left_corner=(10.0, 60.5), cell_size=0.1, epsg=4326
             ),
         )
-        result = ds.spatial.to_crs(to_epsg=3857, maintain_alignment=True)
+        result = ds.spatial.to_crs(crs=3857, maintain_alignment=True)
         x_spacing = abs(result.geotransform[1])
         y_spacing = abs(result.geotransform[5])
         ratio = y_spacing / x_spacing
@@ -1420,7 +1420,7 @@ class TestReprojectNonSquareCells:
                 geo=(500_000.0, 2.0, 0.0, 5_500_000.0, 0.0, -14.0), epsg=32633
             ),
         )
-        result = ds.spatial.to_crs(to_epsg=3857, maintain_alignment=True)
+        result = ds.spatial.to_crs(crs=3857, maintain_alignment=True)
         x_spacing = abs(result.geotransform[1])
         y_spacing = abs(result.geotransform[5])
         ratio = y_spacing / x_spacing
