@@ -14,9 +14,36 @@ import re
 import pytest
 from osgeo import gdal
 
+from pyramids.dataset.collection import DatasetCollection
 from tests.dataset.collection._helpers import make_int16_collection
 
 pytestmark = pytest.mark.core
+
+#: Every data-transforming cube op expected to record a provenance line. `align` / `apply`
+#: carry inline decorators; the rest are wrapped by the module-level loop in collection.py.
+STAMPED_OPS = [
+    "align",
+    "anomaly",
+    "apply",
+    "bfill",
+    "crop",
+    "cumprod",
+    "cumsum",
+    "cumulative_integrate",
+    "diff",
+    "differentiate",
+    "dropna",
+    "ffill",
+    "interp",
+    "interp_like",
+    "interpolate_na",
+    "pad",
+    "rank",
+    "rolling",
+    "rolling_exp",
+    "shift",
+    "to_crs",
+]
 
 
 def _root_history(path: str) -> str | None:
@@ -83,3 +110,27 @@ class TestCubeHistoryProvenance:
         assert col.cf_history == "", "the source collection is not mutated"
         assert len(aligned.cf_history.splitlines()) == 1, aligned.cf_history
         assert len(applied.cf_history.splitlines()) == 2, applied.cf_history
+
+
+class TestEveryTransformingOpIsStamped:
+    """Every data-transforming cube op is wired to record a provenance line (#1706)."""
+
+    @pytest.mark.parametrize("op", STAMPED_OPS)
+    def test_op_is_history_stamped(self, op):
+        """`DatasetCollection.<op>` is wrapped by the history-stamping decorator.
+
+        Args:
+            op: The transforming method name.
+
+        Test scenario:
+            The decorator uses `functools.wraps`, so a stamped method exposes
+            `__wrapped__`; a structural op (`rename_dims`) does not.
+        """
+        method = getattr(DatasetCollection, op)
+        assert hasattr(method, "__wrapped__"), f"{op} must be history-stamped"
+
+    def test_an_excluded_op_is_not_stamped(self):
+        """`reduce_time` is deliberately left unstamped (it returns bare Datasets)."""
+        assert not hasattr(DatasetCollection.reduce_time, "__wrapped__"), (
+            "reduce_time returns a list of rasters, which carry no CF history"
+        )

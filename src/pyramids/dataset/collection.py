@@ -6254,3 +6254,38 @@ class DatasetCollection(CFHistoryMixin):
                     values.setdefault(class_i, []).extend(list(vals))
 
         return values
+
+
+# CF `history` provenance (#1706): stamp every data-transforming cube op that returns a
+# `DatasetCollection`, so a processing chain records itself and `to_netcdf` writes the log.
+# `align` / `apply` carry richer labels via inline `@stamps_history(...)` decorators on their
+# definitions; the rest record their method name. Pure structural / metadata ops
+# (`rename_*`, `set_global_attribute`, ...) and constructors (`from_*`) are intentionally
+# excluded — CF `history` is a data-processing log, and a relabel must round-trip verbatim.
+for _cf_history_op in (
+    "anomaly",
+    "bfill",
+    "crop",
+    "cumprod",
+    "cumsum",
+    "cumulative_integrate",
+    "diff",
+    "differentiate",
+    "dropna",
+    "ffill",
+    "interp",
+    "interp_like",
+    "interpolate_na",
+    "pad",
+    "rank",
+    "rolling",
+    "rolling_exp",
+    "shift",
+    "to_crs",
+):
+    setattr(
+        DatasetCollection,
+        _cf_history_op,
+        stamps_history()(getattr(DatasetCollection, _cf_history_op)),
+    )
+del _cf_history_op
