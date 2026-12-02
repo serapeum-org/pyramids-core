@@ -860,8 +860,12 @@ class _ColSeries(_CollectionEngine):
         """Variance over the time axis. See :meth:`DatasetCollection.var`."""
         return self._dc.var(*args, **kwargs)
 
+    def resample(self, *args: Any, **kwargs: Any) -> Any:
+        """Resample the time axis by a calendar frequency. See :meth:`DatasetCollection.resample`."""
+        return self._dc.resample(*args, **kwargs)
+
     def reduce_time(self, *args: Any, **kwargs: Any) -> Any:
-        """Reduce selected timesteps. See :meth:`DatasetCollection.reduce_time`."""
+        """Deprecated alias of :meth:`resample`. See :meth:`DatasetCollection.reduce_time`."""
         return self._dc.reduce_time(*args, **kwargs)
 
     def first(self, *args: Any, **kwargs: Any) -> Any:
@@ -1592,7 +1596,7 @@ class DatasetCollection:
             )
         return _GroupedCollection(self, list(time_labels))
 
-    def reduce_time(
+    def resample(
         self,
         times: Sequence,
         *,
@@ -1603,7 +1607,7 @@ class DatasetCollection:
         origin: str | pd.Timestamp | datetime | None = None,
         min_count: int = 0,
     ) -> list[tuple[Any, Dataset]]:
-        """Reduce the time axis by a calendar frequency, grid-attached.
+        """Resample the time axis by a calendar frequency, grid-attached.
 
         Buckets the timesteps by a pandas offset alias (``"1MS"``, ``"7D"``,
         ``"6h"``, …), reduces each window with ``op``, and wraps every window's
@@ -1726,7 +1730,7 @@ class DatasetCollection:
                 ...     paths.append(p)
                 >>> coll = DatasetCollection.from_files(paths)
                 >>> times = pd.date_range("2022-01-01", periods=2, freq="1D")
-                >>> windows = coll.reduce_time(times, freq="1MS", op="median")  # doctest: +SKIP
+                >>> windows = coll.resample(times, freq="1MS", op="median")  # doctest: +SKIP
                 >>> len(windows)  # one January window  # doctest: +SKIP
                 1
                 >>> label, ds = windows[0]  # doctest: +SKIP
@@ -1736,14 +1740,14 @@ class DatasetCollection:
                 ```
             - A yearly 90th percentile and a per-pixel linear trend:
                 ```python
-                >>> p90 = coll.reduce_time(times, freq="1YS", op="percentile", q=90)  # doctest: +SKIP
-                >>> slope = coll.reduce_time(times, freq="1YS", op="trend")  # doctest: +SKIP
+                >>> p90 = coll.resample(times, freq="1YS", op="percentile", q=90)  # doctest: +SKIP
+                >>> slope = coll.resample(times, freq="1YS", op="trend")  # doctest: +SKIP
 
                 ```
             - Anchor a span-wide window on ``times.min()`` so it stays a single
               bucket instead of splitting on an epoch-aligned boundary:
                 ```python
-                >>> span = coll.reduce_time(times, freq="30D", op="median", origin="start")  # doctest: +SKIP
+                >>> span = coll.resample(times, freq="30D", op="median", origin="start")  # doctest: +SKIP
 
                 ```
         """
@@ -1801,6 +1805,31 @@ class DatasetCollection:
             dataset = self._mem_dataset_from_array(np.asarray(reduced[label]))
             result.append((label, dataset))
         return result
+
+    def reduce_time(self, *args: Any, **kwargs: Any) -> list[tuple[Any, Dataset]]:
+        """Deprecated alias of :meth:`resample`.
+
+        ``reduce_time`` was renamed to :meth:`resample`: it buckets the time axis by a calendar
+        frequency and reduces each window, which is a resample, not a whole-axis reduce. The old
+        name still forwards here but emits a :class:`DeprecationWarning` and will be removed in a
+        later release. Use :meth:`resample` (same arguments and behaviour), or :meth:`reduce` to
+        collapse the whole axis to a single grid.
+
+        Args:
+            *args: Positional arguments forwarded verbatim to :meth:`resample`.
+            **kwargs: Keyword arguments forwarded verbatim to :meth:`resample`.
+
+        Returns:
+            list[tuple[Any, Dataset]]: Whatever :meth:`resample` returns.
+        """
+        warnings.warn(
+            "DatasetCollection.reduce_time is deprecated and was renamed to "
+            "DatasetCollection.resample (same arguments and behaviour); it will be removed in a "
+            "later release. Use resample instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.resample(*args, **kwargs)
 
     def mann_kendall(self, times: Sequence, *, alpha: float = 0.05) -> Dataset:
         """Per-pixel Mann-Kendall trend test over the whole stack, grid-attached.

@@ -249,7 +249,7 @@ def _cmd_collection_resample(args: argparse.Namespace) -> int:
     validate_index_pattern(args.pattern)
     coll = _open_collection(args)
     times = _resolve_times(args, coll)
-    windows = coll.reduce_time(
+    windows = coll.resample(
         times, freq=args.freq, op=args.op, skipna=args.skipna, q=args.q
     )
     os.makedirs(args.output, exist_ok=True)
