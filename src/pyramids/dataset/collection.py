@@ -412,7 +412,7 @@ def _grouped_reduce_time(
     index: pd.DatetimeIndex,
     min_count: int = 0,
 ) -> dict:
-    """Single-pass grouped reduction over the time axis for any ``reduce_time`` op.
+    """Single-pass grouped reduction over the time axis for any ``resample`` / ``reduce`` op.
 
     The generalisation of :func:`_grouped_reduce` used by
     :meth:`DatasetCollection.resample`: it delegates each window to
