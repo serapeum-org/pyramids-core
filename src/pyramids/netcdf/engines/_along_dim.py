@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, cast
 import numpy as np
 from scipy.interpolate import interp1d
 from scipy.optimize import OptimizeWarning, curve_fit
-from scipy.stats import rankdata
 
 from pyramids.base._reductions import (
     COUNTING_REDUCERS as _COUNTING_REDUCERS,
@@ -74,6 +73,7 @@ from pyramids.base._timeseries import (
     harmonic_axis,
     integrate_axis,
     mann_kendall_axis,
+    rank_axis,
     theil_sen_axis,
 )
 from pyramids.base.crs import crs_spec
@@ -1142,16 +1142,13 @@ class _Rank(_AlongDim):
             else _materialize_inputs(nc, var)
         )
         axis = band_names.index(dim)
-        data = np.asarray(_gaps_as_nan(arr, ndv), dtype="float64")
-        ranks = np.asarray(
-            rankdata(data, method="average", axis=axis, nan_policy="omit"),
-            dtype="float64",
-        )
-        if self.pct:
-            valid = np.sum(~np.isnan(data), axis=axis, keepdims=True)
-            ranks = ranks / np.where(valid == 0, 1, valid)
+        # Shared kernel (#1724): `rank_axis` masks gaps in the source dtype (via `gaps_as_nan`),
+        # ranks ties averaged, and does the `pct` division, leaving a gap NaN. The op restores the
+        # variable's sentinel where the kernel leaves NaN (the kernel declares NaN, a container a
+        # sentinel).
         fill: Any = np.nan if ndv is None else ndv
-        values = np.where(np.isnan(ranks), fill, ranks)
+        ranks = rank_axis(arr, axis=axis, nodata=ndv, pct=self.pct)
+        values = ranks if ndv is None else np.where(np.isnan(ranks), fill, ranks)
         return _Applied(np.asarray(values), band_names, values_map, fill)
 
 

@@ -22,6 +22,7 @@ from scipy.optimize import curve_fit
 from scipy.stats import norm, rankdata
 
 from pyramids.base._array_ops import nodata_mask
+from pyramids.base._reductions import gaps_as_nan
 
 __all__ = [
     "anomaly_axis",
@@ -770,8 +771,10 @@ def rank_axis(
         np.ndarray: Ranks, the same shape as ``values``, with ``NaN`` where the value was
         missing.
     """
-    array = np.asarray(values, dtype="float64").copy()
-    array[nodata_mask(array, nodata)] = np.nan
+    # Mask in the source dtype before the float64 cast (via `gaps_as_nan`): casting first would
+    # land a real value next to the sentinel on the same float (two int64s above 2**53 collide),
+    # dropping it as if it were missing. Only the true sentinel and NaN become gaps.
+    array = np.asarray(gaps_as_nan(values, nodata), dtype="float64")
     ranks = np.asarray(rankdata(array, axis=axis, nan_policy="omit"), dtype="float64")
     if pct:
         usable = np.sum(np.isfinite(array), axis=axis, keepdims=True).astype("float64")

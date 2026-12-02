@@ -391,6 +391,24 @@ class TestRankExcludesMissing:
     def test_an_all_missing_series_is_all_nan(self):
         assert np.isnan(rank_axis(np.array([-9999.0, -9999.0]), nodata=-9999.0)).all()
 
+    def test_a_value_rounding_onto_a_near_sentinel_is_still_ranked(self):
+        """A near-2**53 int64 value that rounds onto the sentinel in float64 keeps its rank.
+
+        Ranking casts to float64, where ``2**53`` and ``2**53 + 1`` are the same float. Masking
+        after the cast would drop the real ``2**53 + 1`` as if it were the sentinel; masking in
+        the source dtype first excludes only the true sentinel, matching ``gaps_as_nan``.
+        """
+        sentinel = 2**53
+        values = np.array([sentinel + 1, 10, sentinel], dtype="int64")
+        result = rank_axis(values, nodata=sentinel)
+        assert np.isnan(result[2]), "the true sentinel has no rank"
+        assert result[0] == pytest.approx(2.0), (
+            "sentinel + 1 is the largest real value -> rank 2"
+        )
+        assert result[1] == pytest.approx(1.0), (
+            "10 is the smallest real value -> rank 1"
+        )
+
 
 class TestCurvefitParameterCounting:
     """The parameter count must come from the fittable parameters only (review M4)."""
