@@ -44,6 +44,29 @@ def history_as_text(value: Any) -> str | None:
     Returns:
         str | None: The verbatim history text, or ``None`` when absent or blank,
         so a file without history seeds no chain.
+
+    Examples:
+        - A multi-line string is kept exactly, blank lines and indentation intact:
+            ```python
+            >>> nl = chr(10)
+            >>> history_as_text("step one" + nl + nl + "  indented").splitlines()
+            ['step one', '', '  indented']
+
+            ```
+        - A CF string-vector (a list) is joined with newlines into one string:
+            ```python
+            >>> history_as_text(["ncks -d time,0 in.nc out.nc", "regridded"]).splitlines()
+            ['ncks -d time,0 in.nc out.nc', 'regridded']
+
+            ```
+        - An absent or all-blank value seeds no chain:
+            ```python
+            >>> history_as_text(None) is None
+            True
+            >>> history_as_text("     ") is None
+            True
+
+            ```
     """
     if value is None:
         return None
