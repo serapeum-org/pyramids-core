@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8064,7 +8064,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <li>Constructors: <code>read_file(path, read_only=True)</code>, <code>from_array(arr, ...)</code>,
     <code>dataset_like(template, ...)</code>.</li>
 <li>I/O: <code>to_file(path, ...)</code>, <code>to_cog(path, ...)</code>, <code>is_cog</code>, <code>validate_cog()</code>.</li>
-<li>Spatial: <code>crop(mask)</code>, <code>to_crs(to_epsg)</code>, <code>align(reference)</code>, <code>resample(...)</code>.</li>
+<li>Spatial: <code>crop(mask)</code>, <code>to_crs(crs)</code>, <code>align(reference)</code>, <code>resample(...)</code>.</li>
 <li>Data: <code>read_array(band=None, window=None)</code>, <code>apply(ufunc)</code>, <code>overlay(...)</code>.</li>
 <li>Engines: <code>ds.io</code>, <code>ds.spatial</code>, <code>ds.bands</code>, <code>ds.analysis</code>, <code>ds.cell</code>,
     <code>ds.vectorize</code>, <code>ds.cog</code> — every facade method delegates to one of these.</li>
@@ -8139,7 +8139,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     +read_array(band, window)
     +to_file(path)
     +crop(mask)
-    +to_crs(to_epsg)
+    +to_crs(crs)
   }
   class NetCDF {
     +variables

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -12639,7 +12639,7 @@ Hold "Ctrl" to enable pan &amp; zoom
         +_resolve_plot_band(band, rgb)
         +plot(band, exclude_value, overview, overview_index, rgb_options, *, fig, ax, **kwargs)
         +to_file(path, driver, band)
-        +to_crs(to_epsg, method, maintain_alignment)
+        +to_crs(crs, method, maintain_alignment)
         +resample(cell_size, method)
         +align(alignment_src)
         +crop(mask, touch)
@@ -22277,8 +22277,8 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-2637" name="__codelineno-0-2637"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">warped_view</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <a id="__codelineno-0-2638" name="__codelineno-0-2638"></a><span class="w">        </span><span class="sd">"""Facade — delegates to :meth:`Spatial.warped_view &lt;pyramids.dataset.engines.Spatial.warped_view&gt;`."""</span>
 <a id="__codelineno-0-2639" name="__codelineno-0-2639"></a>        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-<a id="__codelineno-0-2640" name="__codelineno-0-2640"></a>            <span class="s2">"`ds.warped_view` is deprecated and will be removed in a future release; use "</span>
-<a id="__codelineno-0-2641" name="__codelineno-0-2641"></a>            <span class="s2">"`ds.spatial.warped_view`."</span><span class="p">,</span>
+<a id="__codelineno-0-2640" name="__codelineno-0-2640"></a>            <span class="s2">"`ds.warped_view` is deprecated and will be removed in 0.90.0; use "</span>
+<a id="__codelineno-0-2641" name="__codelineno-0-2641"></a>            <span class="s2">"`ds.spatial.to_crs(crs, ..., multithread=True)` (warped_view is itself deprecated)."</span><span class="p">,</span>
 <a id="__codelineno-0-2642" name="__codelineno-0-2642"></a>            <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-2643" name="__codelineno-0-2643"></a>            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
 <a id="__codelineno-0-2644" name="__codelineno-0-2644"></a>        <span class="p">)</span>
@@ -34498,8 +34498,8 @@ Use it to drop down to raw matplotlib:</p>
 <span class="normal"><a href="#__codelineno-0-2645">2645</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2637" name="__codelineno-0-2637"></a><span class="k">def</span><span class="w"> </span><span class="nf">warped_view</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <a id="__codelineno-0-2638" name="__codelineno-0-2638"></a><span class="w">    </span><span class="sd">"""Facade — delegates to :meth:`Spatial.warped_view &lt;pyramids.dataset.engines.Spatial.warped_view&gt;`."""</span>
 <a id="__codelineno-0-2639" name="__codelineno-0-2639"></a>    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-<a id="__codelineno-0-2640" name="__codelineno-0-2640"></a>        <span class="s2">"`ds.warped_view` is deprecated and will be removed in a future release; use "</span>
-<a id="__codelineno-0-2641" name="__codelineno-0-2641"></a>        <span class="s2">"`ds.spatial.warped_view`."</span><span class="p">,</span>
+<a id="__codelineno-0-2640" name="__codelineno-0-2640"></a>        <span class="s2">"`ds.warped_view` is deprecated and will be removed in 0.90.0; use "</span>
+<a id="__codelineno-0-2641" name="__codelineno-0-2641"></a>        <span class="s2">"`ds.spatial.to_crs(crs, ..., multithread=True)` (warped_view is itself deprecated)."</span><span class="p">,</span>
 <a id="__codelineno-0-2642" name="__codelineno-0-2642"></a>        <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-2643" name="__codelineno-0-2643"></a>        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
 <a id="__codelineno-0-2644" name="__codelineno-0-2644"></a>    <span class="p">)</span>
