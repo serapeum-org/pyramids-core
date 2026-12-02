@@ -19,6 +19,7 @@ import pandas as pd
 from pyproj import CRS
 
 from pyramids import _io
+from pyramids.base._cf_history import CFHistoryMixin, stamps_history
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import INHERIT_NO_DATA, free_no_data, is_stored_no_data
 from pyramids.base._errors import (
@@ -892,7 +893,7 @@ class _ColSeries(_CollectionEngine):
         return self._dc.groupby(*args, **kwargs)
 
 
-class DatasetCollection:
+class DatasetCollection(CFHistoryMixin):
     """Time-stacked collection of co-registered rasters.
 
     Holds N rasters that share a spatial template (rows, columns,
@@ -1044,6 +1045,11 @@ class DatasetCollection:
                 workers. `None`/empty means no extra config.
         """
         self._base = src
+        # CF `history` provenance chain (#1706): a collection starts with an empty chain
+        # (it is built from rasters, not read from a CF file); mutating ops append lines
+        # and the cube writer stamps them onto the written NetCDF. A result an op builds
+        # inherits this chain via `CFHistoryMixin._inherit_cf_history`.
+        self._init_cf_history()
         # Materialised before anything reads it: the credential gate below
         # iterates `files`, and a generator consumed there left the collection
         # silently empty. `is not None` rather than truthiness, so a container
@@ -5807,6 +5813,9 @@ class DatasetCollection:
             _named_op("crop", mask, touch=touch), inplace=inplace, compute=compute
         )
 
+    @stamps_history(
+        lambda self, a, k: f"align(method={k.get('method', DEFAULT_RESAMPLING)!r})"
+    )
     def align(
         self,
         alignment_src: Dataset,
@@ -6137,6 +6146,11 @@ class DatasetCollection:
                 bbox_crs=bbox_crs,
             )
 
+    @stamps_history(
+        lambda self, a, k: (
+            f"apply(ufunc={getattr(a[0], '__name__', repr(a[0])) if a else '?'})"
+        )
+    )
     def apply(
         self, ufunc: Callable, *, inplace: bool = False, compute: bool = True
     ) -> DatasetCollection | None | Delayed:
@@ -6240,3 +6254,38 @@ class DatasetCollection:
                     values.setdefault(class_i, []).extend(list(vals))
 
         return values
+
+
+# CF `history` provenance (#1706): stamp every data-transforming cube op that returns a
+# `DatasetCollection`, so a processing chain records itself and `to_netcdf` writes the log.
+# `align` / `apply` carry richer labels via inline `@stamps_history(...)` decorators on their
+# definitions; the rest record their method name. Pure structural / metadata ops
+# (`rename_*`, `set_global_attribute`, ...) and constructors (`from_*`) are intentionally
+# excluded — CF `history` is a data-processing log, and a relabel must round-trip verbatim.
+for _cf_history_op in (
+    "anomaly",
+    "bfill",
+    "crop",
+    "cumprod",
+    "cumsum",
+    "cumulative_integrate",
+    "diff",
+    "differentiate",
+    "dropna",
+    "ffill",
+    "interp",
+    "interp_like",
+    "interpolate_na",
+    "pad",
+    "rank",
+    "rolling",
+    "rolling_exp",
+    "shift",
+    "to_crs",
+):
+    setattr(
+        DatasetCollection,
+        _cf_history_op,
+        stamps_history()(getattr(DatasetCollection, _cf_history_op)),
+    )
+del _cf_history_op
