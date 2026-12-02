@@ -8,8 +8,6 @@ coordinate normalisation, and the ``axis`` handling that a mesh dataset never ex
 its time axis is always leading.
 """
 
-import warnings
-
 import numpy as np
 import pytest
 
@@ -300,6 +298,23 @@ class TestPolyfitMissingValues:
         assert coeffs[0].tolist() == pytest.approx([10.0, 20.0])
         assert coeffs[1].tolist() == pytest.approx([0.0, 0.0])
 
+    def test_a_value_rounding_onto_a_near_sentinel_is_still_fitted(self):
+        """A near-2**53 int64 value that rounds onto the sentinel in float64 stays a data point.
+
+        Masking must happen in the source dtype before the float64 cast: casting first lands the
+        real `2**53 + 1` on the same float as the sentinel and drops it, leaving one finite step
+        and an all-NaN fit. Masking in the source dtype keeps it, so the two real points fit.
+        """
+        sentinel = 2**53
+        values = np.array([sentinel + 1, 10, sentinel], dtype="int64").reshape(3, 1)
+        coeffs = polyfit_axis(values, [0.0, 1.0, 2.0], 1, nodata=sentinel)
+        assert np.all(np.isfinite(coeffs[:, 0])), (
+            "the real value is kept, so the fit is defined"
+        )
+        assert coeffs[1, 0] == pytest.approx(float(sentinel + 1)), (
+            "the line through (0, 2**53+1) and (1, 10) has intercept 2**53+1"
+        )
+
 
 class TestModelCalendarCoordinates:
     """A model-calendar axis must be usable by the calculus members (review H2).
@@ -391,6 +406,24 @@ class TestRankExcludesMissing:
     def test_an_all_missing_series_is_all_nan(self):
         assert np.isnan(rank_axis(np.array([-9999.0, -9999.0]), nodata=-9999.0)).all()
 
+    def test_a_value_rounding_onto_a_near_sentinel_is_still_ranked(self):
+        """A near-2**53 int64 value that rounds onto the sentinel in float64 keeps its rank.
+
+        Ranking casts to float64, where ``2**53`` and ``2**53 + 1`` are the same float. Masking
+        after the cast would drop the real ``2**53 + 1`` as if it were the sentinel; masking in
+        the source dtype first excludes only the true sentinel, matching ``gaps_as_nan``.
+        """
+        sentinel = 2**53
+        values = np.array([sentinel + 1, 10, sentinel], dtype="int64")
+        result = rank_axis(values, nodata=sentinel)
+        assert np.isnan(result[2]), "the true sentinel has no rank"
+        assert result[0] == pytest.approx(2.0), (
+            "sentinel + 1 is the largest real value -> rank 2"
+        )
+        assert result[1] == pytest.approx(1.0), (
+            "10 is the smallest real value -> rank 1"
+        )
+
 
 class TestCurvefitParameterCounting:
     """The parameter count must come from the fittable parameters only (review M4)."""
@@ -478,13 +511,18 @@ class TestCoordinateEdgeCases:
         )
         assert fitted[:, 0].tolist() == pytest.approx([2.0, 1.0], rel=1e-6)
 
-    def test_a_rank_deficient_fit_does_not_leak_numpys_warning(self):
-        """Every other function here keeps its arithmetic warnings to itself; polyfit let
-        numpy's RankWarning through."""
-        values = np.array([[1.0], [2.0], [3.0], [4.0]])
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", np.exceptions.RankWarning)
-            polyfit_axis(values, [0.0, 1.0, 2.0, 3.0], 3)
+    def test_a_rank_deficient_fit_surfaces_numpys_warning(self):
+        """`RankWarning` reaches the caller rather than being swallowed (#1724).
+
+        It depends on the design matrix — the coordinate alone — so it flags a genuinely fragile
+        fit, and hiding it would leave a caller a fit with no hint it is ill-conditioned. xarray's
+        `polyfit` does not suppress it either, and NetCDF's `polyfit` relies on it reaching through.
+        A 1970-epoch time axis counted in seconds, fitted at a high degree, is the ordinary trigger.
+        """
+        seconds = [1.7e9 + 86400.0 * step for step in range(6)]
+        values = np.arange(6, dtype="float64").reshape(6, 1)
+        with pytest.warns(np.exceptions.RankWarning):
+            polyfit_axis(values, seconds, 4)
 
     def test_a_two_dimensional_coordinate_is_flattened_to_one_origin(self):
         """The datetime64 branch subtracted `array[0]` - a whole row of a 2-D coordinate, so

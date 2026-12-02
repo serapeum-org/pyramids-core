@@ -22,6 +22,7 @@ from scipy.optimize import curve_fit
 from scipy.stats import norm, rankdata
 
 from pyramids.base._array_ops import nodata_mask
+from pyramids.base._reductions import gaps_as_nan
 
 __all__ = [
     "anomaly_axis",
@@ -159,32 +160,34 @@ def polyfit_axis(
     """
     if deg < 0:
         raise ValueError(f"polyfit: deg must be non-negative, got {deg}.")
-    array = np.moveaxis(np.asarray(values, dtype="float64"), axis, 0)
+    array = np.moveaxis(np.asarray(values), axis, 0)
     x = numeric_coordinate(coord)
     if array.shape[0] < deg + 1:
         raise ValueError(
             f"polyfit: a degree-{deg} fit needs at least {deg + 1} steps, got "
             f"{array.shape[0]}."
         )
-    flat = array.reshape(array.shape[0], -1).copy()
-    flat[nodata_mask(flat, nodata)] = np.nan
+    # Mask in the source dtype before the float64 cast (via `gaps_as_nan`): casting first would
+    # land a real value next to the sentinel on the same float (two int64s above 2**53 collide),
+    # dropping it as if it were missing and leaving the column one point short of a fit.
+    flat = gaps_as_nan(array.reshape(array.shape[0], -1), nodata)
     usable = np.isfinite(flat)
     out = np.full((deg + 1, flat.shape[1]), np.nan, dtype="float64")
     whole = usable.all(axis=0)
-    with warnings.catch_warnings():
-        # numpy warns when a fit is rank-deficient ("Polyfit may be poorly conditioned"). The
-        # coefficients it returns are still the least-squares answer, and every other function
-        # in this module keeps its arithmetic warnings to itself, so this one does too.
-        warnings.simplefilter("ignore", np.exceptions.RankWarning)
-        if whole.any():
-            out[:, whole] = np.polyfit(x, flat[:, whole], deg)
-        for column in np.flatnonzero(~whole):
-            rows = usable[:, column]
-            if rows.sum() < deg + 1:
-                # Fewer points than the polynomial has coefficients: no fit is defined, so
-                # this element stays NaN rather than returning an arbitrary one.
-                continue
-            out[:, column] = np.polyfit(x[rows], flat[rows, column], deg)
+    # numpy's `RankWarning` ("Polyfit may be poorly conditioned") is **not** suppressed: it
+    # depends on the design matrix — the coordinate alone, not the values — so it flags a
+    # genuinely fragile fit (a high degree on a 1970-epoch time axis is the ordinary case), and
+    # swallowing it would leave a caller a ~1e-34 leading coefficient with no hint it is fragile.
+    # xarray's `polyfit` does not suppress it either. See the `rank_deficient` tests.
+    if whole.any():
+        out[:, whole] = np.polyfit(x, flat[:, whole], deg)
+    for column in np.flatnonzero(~whole):
+        rows = usable[:, column]
+        if rows.sum() < deg + 1:
+            # Fewer points than the polynomial has coefficients: no fit is defined, so
+            # this element stays NaN rather than returning an arbitrary one.
+            continue
+        out[:, column] = np.polyfit(x[rows], flat[rows, column], deg)
     return np.moveaxis(out.reshape((deg + 1, *array.shape[1:])), 0, axis)
 
 
@@ -770,8 +773,10 @@ def rank_axis(
         np.ndarray: Ranks, the same shape as ``values``, with ``NaN`` where the value was
         missing.
     """
-    array = np.asarray(values, dtype="float64").copy()
-    array[nodata_mask(array, nodata)] = np.nan
+    # Mask in the source dtype before the float64 cast (via `gaps_as_nan`): casting first would
+    # land a real value next to the sentinel on the same float (two int64s above 2**53 collide),
+    # dropping it as if it were missing. Only the true sentinel and NaN become gaps.
+    array = np.asarray(gaps_as_nan(values, nodata), dtype="float64")
     ranks = np.asarray(rankdata(array, axis=axis, nan_policy="omit"), dtype="float64")
     if pct:
         usable = np.sum(np.isfinite(array), axis=axis, keepdims=True).astype("float64")

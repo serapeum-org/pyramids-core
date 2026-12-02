@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, cast
 import numpy as np
 from scipy.interpolate import interp1d
 from scipy.optimize import OptimizeWarning, curve_fit
-from scipy.stats import rankdata
 
 from pyramids.base._reductions import (
     COUNTING_REDUCERS as _COUNTING_REDUCERS,
@@ -37,8 +36,12 @@ from pyramids.base._reductions import (
 )
 from pyramids.base._reductions import (
     count_axis,
+    cumprod_axis,
+    cumsum_axis,
+    diff_axis,
     reduce_axis,
     reduce_variable_array,
+    rolling_axis,
     rolling_exp_axis,
 )
 from pyramids.base._reductions import (
@@ -70,6 +73,8 @@ from pyramids.base._timeseries import (
     harmonic_axis,
     integrate_axis,
     mann_kendall_axis,
+    polyfit_axis,
+    rank_axis,
     theil_sen_axis,
 )
 from pyramids.base.crs import crs_spec
@@ -368,15 +373,30 @@ def _rolled_array(
     values_map = dict(values_map)
     axis = band_names.index(dim)
     size = arr.shape[axis]
-    if how == "count":
-        short: Any = _COUNT_NO_DATA
-        result_ndv: Any = _COUNT_NO_DATA
-    elif how in _COUNTING_REDUCERS:
-        short = result_ndv = _FLAG_NO_DATA
-    else:
-        # A short window is a gap the operation makes, so a variable declaring no no-data value
-        # still has to declare one for the result: NaN, which the float64 statistic can hold.
-        short = result_ndv = np.nan if ndv is None else ndv
+    if how not in _COUNTING_REDUCERS and how != "count":
+        # Statistic path — the shared kernel (#1724). `rolling_axis` is the same windowed reduce
+        # (window_members -> reduce_axis -> count gate) the collection uses, leaving a short
+        # window NaN; the op restores the variable's sentinel there (the kernel declares NaN, a
+        # container a sentinel). Count / flag stay below: their no-data (`_COUNT_NO_DATA` /
+        # `_FLAG_NO_DATA`) is a NetCDF band-type convention that deliberately is not in `base`.
+        result_ndv: Any = np.nan if ndv is None else ndv
+        values = rolling_axis(
+            arr,
+            window,
+            how,
+            axis=axis,
+            center=center,
+            min_periods=min_periods,
+            nodata=ndv,
+            q=q,
+        )
+        if ndv is not None:
+            values = np.where(np.isnan(values), ndv, values)
+        if materialize:
+            values = np.asarray(values)
+        return values, band_names, values_map, result_ndv
+    short: Any = _COUNT_NO_DATA if how == "count" else _FLAG_NO_DATA
+    result_ndv = short
     steps = []
     for position in range(size):
         members = _window_members(position, size, window, center)
@@ -492,8 +512,11 @@ def _diffed_array(
         values = np.diff(arr, n=n, axis=axis)
         result_ndv = None
     else:
+        # Shared kernel (#1724): `diff_axis` is `np.diff(gaps_as_nan(arr, ndv), n, axis)` — the
+        # gaps-as-NaN difference. The op keeps its own fill restore (NetCDF declares a sentinel,
+        # the kernel leaves gaps as NaN) and coord relabelling below.
         fill = np.nan if ndv is None else ndv
-        differences = np.diff(_gaps_as_nan(arr, ndv), n=n, axis=axis)
+        differences = diff_axis(arr, n, axis=axis, nodata=ndv)
         values = np.where(np.isnan(differences), fill, differences)
         result_ndv = fill
     coords = values_map.get(dim)
@@ -520,6 +543,8 @@ class _CumSum(_AlongDim):
     caller: str = "cumsum"
     verb: ClassVar[str] = "accumulate"
     keeps_length: ClassVar[bool] = True
+    #: The shared base kernel this op accumulates with (#1724); `_CumProd` swaps in `cumprod_axis`.
+    _kernel: ClassVar[Any] = staticmethod(cumsum_axis)
 
     def apply(
         self,
@@ -549,47 +574,24 @@ class _CumSum(_AlongDim):
         )
         axis = band_names.index(dim)
         if self.skipna:
-            data = _gaps_as_nan(arr, ndv)
+            # Shared kernel (#1724): `cumsum_axis` / `cumprod_axis` do the gaps-as-NaN running
+            # accumulation and leave a pre-first-valid step NaN. The op restores NetCDF's
+            # sentinel into those NaN positions (the kernel declares NaN, a container a sentinel).
             fill = np.nan if ndv is None else ndv
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", RuntimeWarning)
-                total = self._skipping(data, axis)
-            seen = np.cumsum(~np.isnan(data), axis=axis) > 0
-            values = np.where(seen, total, fill)
+            accumulated = self._kernel(arr, axis=axis, nodata=ndv, skipna=True)
+            values = (
+                accumulated
+                if ndv is None
+                else np.where(np.isnan(accumulated), fill, accumulated)
+            )
             result_ndv: Any = fill
         else:
-            values = self._raw(arr, axis)
+            values = self._kernel(arr, axis=axis, skipna=False)
             result_ndv = None
         # `materialize=False` (a lazy cube, #1237) keeps the running total a deferred dask array.
         if self.materialize:
             values = np.asarray(values)
         return _Applied(values, band_names, values_map, result_ndv)
-
-    @staticmethod
-    def _skipping(data: Any, axis: int) -> Any:
-        """The running total with gaps skipped: a NaN adds nothing.
-
-        Args:
-            data: The values, gaps as NaN.
-            axis: The axis to run along.
-
-        Returns:
-            The running total.
-        """
-        return np.nancumsum(data, axis=axis)
-
-    @staticmethod
-    def _raw(arr: Any, axis: int) -> Any:
-        """The running total over the stored values, sentinel and NaN included.
-
-        Args:
-            arr: The stored values.
-            axis: The axis to run along.
-
-        Returns:
-            The running total.
-        """
-        return np.cumsum(arr, axis=axis)
 
 
 @dataclass
@@ -604,32 +606,8 @@ class _CumProd(_CumSum):
 
     caller: str = "cumprod"
     verb: ClassVar[str] = "multiply along"
-
-    @staticmethod
-    def _skipping(data: Any, axis: int) -> Any:
-        """The running product with gaps skipped: a NaN multiplies by nothing.
-
-        Args:
-            data: The values, gaps as NaN.
-            axis: The axis to run along.
-
-        Returns:
-            The running product.
-        """
-        return np.nancumprod(data, axis=axis)
-
-    @staticmethod
-    def _raw(arr: Any, axis: int) -> Any:
-        """The running product over the stored values, sentinel and NaN included.
-
-        Args:
-            arr: The stored values.
-            axis: The axis to run along.
-
-        Returns:
-            The running product.
-        """
-        return np.cumprod(arr, axis=axis)
+    #: `cumsum`'s multiplicative twin — the only difference is the accumulator kernel (#1724).
+    _kernel: ClassVar[Any] = staticmethod(cumprod_axis)
 
 
 @dataclass
@@ -1165,16 +1143,13 @@ class _Rank(_AlongDim):
             else _materialize_inputs(nc, var)
         )
         axis = band_names.index(dim)
-        data = np.asarray(_gaps_as_nan(arr, ndv), dtype="float64")
-        ranks = np.asarray(
-            rankdata(data, method="average", axis=axis, nan_policy="omit"),
-            dtype="float64",
-        )
-        if self.pct:
-            valid = np.sum(~np.isnan(data), axis=axis, keepdims=True)
-            ranks = ranks / np.where(valid == 0, 1, valid)
+        # Shared kernel (#1724): `rank_axis` masks gaps in the source dtype (via `gaps_as_nan`),
+        # ranks ties averaged, and does the `pct` division, leaving a gap NaN. The op restores the
+        # variable's sentinel where the kernel leaves NaN (the kernel declares NaN, a container a
+        # sentinel).
         fill: Any = np.nan if ndv is None else ndv
-        values = np.where(np.isnan(ranks), fill, ranks)
+        ranks = rank_axis(arr, axis=axis, nodata=ndv, pct=self.pct)
+        values = ranks if ndv is None else np.where(np.isnan(ranks), fill, ranks)
         return _Applied(np.asarray(values), band_names, values_map, fill)
 
 
@@ -1512,11 +1487,12 @@ class _CumulativeIntegrate(_AlongDim):
 class _PolyFit(_AlongDim):
     """`polyfit`: least-squares polynomial coefficients per cell along a band dimension.
 
-    `numpy.polyfit`, which is vectorised over trailing columns, so the whole cube fits in one
-    call. The fitted dimension is **replaced** by a `degree` dimension of length `deg + 1`,
-    stamped with the powers **highest first** — the order numpy returns them in, and the same
-    one xarray's `polyfit` stamps its own `degree` axis with, so a result transfers between the
-    two without reindexing.
+    Delegates to the shared `polyfit_axis` kernel (#1724): the fully-finite cells fit in one
+    vectorised `numpy.polyfit` call, and a cell holding a gap is fitted over its finite steps
+    rather than poisoning the fit. The fitted dimension is **replaced** by a `degree` dimension
+    of length `deg + 1`, stamped with the powers **highest first** — the order numpy returns them
+    in, and the same one xarray's `polyfit` stamps its own `degree` axis with, so a result
+    transfers between the two without reindexing.
 
     Attributes:
         deg: The polynomial degree.
@@ -1538,32 +1514,24 @@ class _PolyFit(_AlongDim):
             dim: The dimension to fit along.
 
         Returns:
-            _Applied: The coefficients, with `dim` replaced by `degree` of length `deg + 1`.
-            Float64 declaring NaN: `numpy.polyfit` has no gap concept, so a cell whose series
-            holds a gap answers all-NaN coefficients rather than a fit over a shorter series.
+            _Applied: The coefficients, with `dim` replaced by `degree` of length `deg + 1`,
+            float64 declaring NaN. A cell is fitted over its finite steps, so a gap no longer
+            forces all-NaN coefficients; a cell with fewer than `deg + 1` finite steps, where no
+            fit is defined, is all-NaN. An ill-conditioned axis raises numpy's `RankWarning`.
         """
         arr, band_names, values_map, ndv = _materialize_inputs(nc, var)
         axis = band_names.index(dim)
         positions = _required_axis_positions(values_map, dim, self.caller)
-        # Materialised for the same reason as `_Integrate`: dask does not implement
-        # `np.polyfit`, so a lazy array would warn and compute eagerly regardless.
-        data = np.asarray(_gaps_as_nan(arr, ndv))
-        moved = np.moveaxis(data, axis, 0)
-        columns = moved.reshape(moved.shape[0], -1).astype("float64")
-        # `polyfit` answers garbage rather than NaN for a column holding gaps, so the gappy
-        # columns are fitted anyway (one call stays vectorised) and masked out afterwards.
-        finite = np.isfinite(columns).all(axis=0)
-        filled = np.where(np.isfinite(columns), columns, 0.0)
-        # `RankWarning` is numpy's signal that the Vandermonde matrix is ill-conditioned, and
-        # it is **not** suppressed: it depends on `positions` alone, not on the values, so it
-        # says nothing about the zeros substituted above and everything about the axis. A CF
-        # time axis with a 1970 epoch at a high degree is the ordinary case that raises it, and
-        # swallowing it would leave a caller with a fit whose leading coefficient is ~1e-34 and
-        # no hint that it is fragile. xarray does not suppress it either.
-        fitted = np.polyfit(positions, filled, deg=self.deg)
-        coefficients = np.where(finite[None, :], fitted, np.nan)
-        shaped = coefficients.reshape(self.deg + 1, *moved.shape[1:])
-        values = np.moveaxis(shaped, 0, axis)
+        # Shared kernel (#1724): `polyfit_axis` masks gaps in the source dtype and fits each
+        # gappy column over its finite steps — so a column holding a gap is now fitted over the
+        # steps it has, not answered all-NaN as this op once did. An ill-conditioned axis still
+        # raises numpy's `RankWarning` (the kernel does not suppress it), as before and as xarray
+        # does. Materialised like `_Integrate`: dask has no `np.polyfit`, so it computes eagerly.
+        # `polyfit_axis` already replaces `axis` with a length `deg + 1` axis in place, so its
+        # result is the coefficient cube as-is — the op only relabels and stamps that axis below.
+        values = polyfit_axis(
+            np.asarray(arr), positions, self.deg, axis=axis, nodata=ndv
+        )
         names = list(band_names)
         names[axis] = self.coord_name
         kept = {name: values_map[name] for name in band_names if name != dim}
@@ -1624,9 +1592,9 @@ class _CurveFit(_AlongDim):
         """Fit one variable along `dim`, one cell at a time.
 
         Gaps are dropped per cell rather than poisoning it: the fit runs over whatever steps
-        remain, so a cell with one missing scene still answers. This differs from `polyfit`,
-        which masks a gappy cell entirely, and it is deliberate — the per-cell loop is already
-        paid for here, so there is no vectorisation to protect.
+        remain, so a cell with one missing scene still answers. Since #1724 `polyfit` does the
+        same (both go through a per-cell fit over the finite steps), so this is no longer a point
+        of difference between them.
 
         A cell that raises, or that has fewer finite steps than parameters, is left all-NaN. Those
         are counted and reported as **one** warning rather than one per cell, because a
