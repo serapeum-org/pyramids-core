@@ -133,7 +133,8 @@ class TestStreamingPathSeam:
         written = dict(
             NetCDF.read_file(out, open_as_multi_dimensional=True).global_attributes
         ).get("history")
-        assert written is not None and EXTERNAL in written, (
+        assert written is not None, f"streaming write dropped the history: {written!r}"
+        assert EXTERNAL in written, (
             f"streaming write must preserve the source history, got {written!r}"
         )
 

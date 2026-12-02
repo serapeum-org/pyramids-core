@@ -88,7 +88,8 @@ class TestChainAccumulation:
         lines = host.cf_history.splitlines()
         assert len(lines) == 2, f"expected two lines, got {lines}"
         assert all(_STAMP_LINE.match(ln) for ln in lines), lines
-        assert lines[0].endswith(": first") and lines[1].endswith(": second"), lines
+        assert lines[0].endswith(": first"), lines
+        assert lines[1].endswith(": second"), lines
 
     def test_seed_preserves_input_lines_below_new_ones(self):
         """A seeded chain keeps the seed first and appends new lines below it."""
