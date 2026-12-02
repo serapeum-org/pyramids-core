@@ -748,7 +748,7 @@ class _Spatial(_Engine["Dataset"]):
               ... )
               >>> dataset.epsg
               4326
-              >>> reprojected = dataset.to_crs(to_epsg=3857)
+              >>> reprojected = dataset.to_crs(3857)
               >>> reprojected.epsg
               3857
               >>> reprojected.band_count
@@ -767,7 +767,7 @@ class _Spatial(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326),
               ... )
-              >>> robinson = dataset.to_crs(to_epsg="ESRI:54030")
+              >>> robinson = dataset.to_crs("ESRI:54030")
               >>> "Robinson" in osr.SpatialReference(wkt=robinson.crs).GetName()
               True
 
@@ -785,7 +785,7 @@ class _Spatial(_Engine["Dataset"]):
               ...     geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326),
               ... )
               >>> proj4 = "+proj=ortho +lat_0=39 +lon_0=-9 +datum=WGS84 +units=m +no_defs"
-              >>> ortho = dataset.to_crs(to_epsg=proj4)
+              >>> ortho = dataset.to_crs(proj4)
               >>> osr.SpatialReference(wkt=ortho.crs).IsProjected()
               1
               >>> ortho.epsg is None  # a bespoke projection has no EPSG code
@@ -1378,7 +1378,7 @@ class _Spatial(_Engine["Dataset"]):
                 ...     no_data_value=-9999.0,
                 ...     geo_ref=GeoReference(top_left_corner=(10.0, 50.0), cell_size=0.5, epsg=4326),
                 ... )
-                >>> result = ds.to_crs(to_epsg=4326, maintain_alignment=True)
+                >>> result = ds.to_crs(4326, maintain_alignment=True)
                 >>> result.geotransform == ds.geotransform
                 True
                 >>> (result.rows, result.columns) == (ds.rows, ds.columns)
@@ -1398,7 +1398,7 @@ class _Spatial(_Engine["Dataset"]):
                 ...     no_data_value=-9999.0,
                 ...     geo_ref=GeoReference(top_left_corner=(10.0, 60.5), cell_size=0.1, epsg=4326),
                 ... )
-                >>> result = ds.to_crs(to_epsg=3857, maintain_alignment=True)
+                >>> result = ds.to_crs(3857, maintain_alignment=True)
                 >>> result.epsg
                 3857
                 >>> abs(result.geotransform[5]) > abs(result.geotransform[1])

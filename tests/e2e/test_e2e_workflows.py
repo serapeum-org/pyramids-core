@@ -994,7 +994,7 @@ class TestReprojectAlignWorkflow:
         original_epsg = src.epsg
         assert original_epsg == 32636, "Starting EPSG should be 32636"
 
-        reprojected = src.spatial.to_crs(to_epsg=4326)
+        reprojected = src.spatial.to_crs(crs=4326)
         assert reprojected.epsg == 4326, (
             f"Reprojected EPSG should be 4326, got {reprojected.epsg}"
         )
@@ -1233,7 +1233,7 @@ class TestClusterE2E:
 
         _, count_orig, _, _ = src.vector.cluster(4, 6)
 
-        reprojected = src.spatial.to_crs(to_epsg=32636)
+        reprojected = src.spatial.to_crs(crs=32636)
         _, count_reproj, _, _ = reprojected.vector.cluster(4, 6)
 
         assert count_reproj >= 1, "Reprojected dataset should have at least 1 cluster"

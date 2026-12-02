@@ -273,7 +273,7 @@ class TestWholeContainerReproject:
             Container with temperature, reproject to UTM.
         """
         nc = _make_nc()
-        reprojected = nc.to_crs(to_epsg=32636)
+        reprojected = nc.to_crs(crs=32636)
         assert "temperature" in reprojected.variable_names, (
             "temperature should be in reprojected container"
         )
@@ -285,7 +285,7 @@ class TestWholeContainerReproject:
             Original is 4326, reproject to 32636.
         """
         nc = _make_nc()
-        reprojected = nc.to_crs(to_epsg=32636)
+        reprojected = nc.to_crs(crs=32636)
         var = reprojected.get_variable("temperature")
         assert var.epsg == 32636, f"Expected 32636, got {var.epsg}"
 
@@ -296,7 +296,7 @@ class TestWholeContainerReproject:
             Original should be unchanged.
         """
         nc = _make_nc()
-        reprojected = nc.to_crs(to_epsg=32636)
+        reprojected = nc.to_crs(crs=32636)
         assert reprojected is not nc, "Should return a new container"
         assert isinstance(reprojected, NetCDF), (
             f"Expected NetCDF, got {type(reprojected).__name__}"

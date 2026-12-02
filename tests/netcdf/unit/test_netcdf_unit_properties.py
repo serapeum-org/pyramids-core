@@ -161,5 +161,5 @@ class TestSpatialOperationDelegates:
         """
         nc = _make_3d_nc(rows=10, cols=12, bands=1, epsg=4326)
         var = nc.get_variable("temperature")
-        result = var.to_crs(to_epsg=32637)
+        result = var.to_crs(crs=32637)
         assert result is not None, "to_crs should return a reprojected Dataset"
