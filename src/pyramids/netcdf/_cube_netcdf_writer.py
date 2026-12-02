@@ -342,8 +342,10 @@ class CubeNetCDFWriter:
         # CF `history` provenance chain (#1706): the mutating ops that produced this
         # collection accumulated a newest-last, timestamped step log; stamp it so a CF
         # reader can trace the processing from the file alone. Empty on a pristine cube,
-        # which then carries no `history` key at all.
-        history = self._collection._history_to_write()
+        # which then carries no `history` key at all. `getattr` keeps the writer tolerant
+        # of a bare collection-like object that does not carry the CF-history mixin.
+        resolve_history = getattr(self._collection, "_history_to_write", None)
+        history = resolve_history() if callable(resolve_history) else None
         if history:
             root_attrs["history"] = history
         try:

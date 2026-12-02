@@ -106,3 +106,49 @@ class TestNetcdfHistoryProvenance:
         assert _written_history(tmp_path, nc) == "hand set value", (
             "a hand-set history overrides the chain and is not duplicated by it"
         )
+
+
+class TestEveryNetcdfTransformIsStamped:
+    """Every NetCDF-level data-transforming op records a provenance line (#1706)."""
+
+    NETCDF_OPS = [
+        "crop",
+        "to_crs",
+        "resample",
+        "reduce",
+        "coarsen",
+        "rolling",
+        "rolling_exp",
+        "diff",
+        "cumsum",
+        "cumprod",
+        "shift",
+        "rank",
+        "interpolate_na",
+        "interp",
+        "anomaly",
+        "pad",
+        "bfill",
+        "ffill",
+        "dropna",
+    ]
+
+    @pytest.mark.parametrize("op", NETCDF_OPS)
+    def test_netcdf_transform_is_history_stamped(self, op):
+        """`NetCDF.<op>` is wrapped by the history-stamping decorator.
+
+        Args:
+            op: The transforming method name defined on NetCDF.
+        """
+        assert hasattr(getattr(NetCDF, op), "__wrapped__"), f"{op} must be stamped"
+
+    @pytest.mark.parametrize("op", ["clip", "fillna", "round", "astype", "apply"])
+    def test_inherited_cellwise_raster_op_is_not_stamped(self, op):
+        """A cell-wise op inherited from `Dataset` stays unstamped — raster history is out of scope.
+
+        Args:
+            op: The inherited raster cell-wise method name.
+        """
+        assert not hasattr(getattr(NetCDF, op), "__wrapped__"), (
+            f"{op} is a raster cell-wise op inherited from Dataset; out of scope for #1706"
+        )

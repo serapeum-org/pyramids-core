@@ -26,7 +26,11 @@ from osgeo import gdal, osr
 
 from pyramids import _io
 from pyramids.base._axes import AXIS_NAMES
-from pyramids.base._cf_history import CFHistoryMixin, history_as_text
+from pyramids.base._cf_history import (
+    CFHistoryMixin,
+    history_as_text,
+    stamps_history,
+)
 from pyramids.base._file_manager import discard_path_handles
 from pyramids.base._plot_backends import (
     forward_kwargs,
@@ -15654,3 +15658,40 @@ class Container(NetCDF):
             str: A short multi-line container summary.
         """
         return _container_summary(self)
+
+
+# CF `history` provenance (#1706): stamp every NetCDF-level data-transforming op that
+# returns a cube, so a processing chain on a single-`Dataset` NetCDF records itself and is
+# written by `to_file`. These are defined on `NetCDF` itself (the netcdf.py transforms:
+# reductions, calculus, resampling, spatial, fill/interp); the cell-wise raster ops inherited
+# from `Dataset` (apply/clip/fillna/round/astype/map_blocks) are intentionally NOT stamped —
+# raster/GeoTIFF history is out of scope per #1706. Pure selection / reshape / relabel views
+# (sel/isel/squeeze/head/tail/sortby/rename_*) are excluded for the same reason a relabel is:
+# they subset or reorder rather than transform the values.
+for _cf_history_op in (
+    "crop",
+    "to_crs",
+    "resample",
+    "reduce",
+    "coarsen",
+    "rolling",
+    "rolling_exp",
+    "diff",
+    "cumsum",
+    "cumprod",
+    "shift",
+    "rank",
+    "interpolate_na",
+    "interp",
+    "anomaly",
+    "pad",
+    "bfill",
+    "ffill",
+    "dropna",
+):
+    setattr(
+        NetCDF,
+        _cf_history_op,
+        stamps_history()(getattr(NetCDF, _cf_history_op)),
+    )
+del _cf_history_op
