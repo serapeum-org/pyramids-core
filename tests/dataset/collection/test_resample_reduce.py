@@ -163,3 +163,11 @@ class TestReduceDispatch:
             raising=True,
         )
         assert coll.series.reduce("median") == "VIA_FACADE"
+
+    def test_a_core_op_also_validates_given_times(self):
+        """Given times, a core op validates them too (L1) — the Raises contract is unconditional."""
+        coll = _collection(n=3)
+        with pytest.raises(ValueError, match="entries but the collection has"):
+            coll.reduce("mean", ["2000", "2001"])
+        with pytest.raises(ValueError, match="unparseable"):
+            coll.reduce("sum", ["2000", "not-a-date", "2002"])
