@@ -80,8 +80,8 @@ class TestRollingLazy:
         coll = _collection(n=4)
         default = coll.rolling(2)
         forced = coll.rolling(2, lazy=False)
-        got = np.stack([np.asarray(ds.read_array()) for ds in forced.datasets])
-        want = np.stack([np.asarray(ds.read_array()) for ds in default.datasets])
+        got = np.stack([np.asarray(ds.io.read_array()) for ds in forced.datasets])
+        want = np.stack([np.asarray(ds.io.read_array()) for ds in default.datasets])
         assert np.allclose(got, want, equal_nan=True), (
             "lazy=False changes nothing eager"
         )
@@ -111,8 +111,8 @@ class TestStreamingMembersLazy:
         coll = _collection(n=4)
         default = call(coll)
         forced = call(coll, lazy=False)
-        got = np.stack([np.asarray(d.read_array()) for d in forced.datasets])
-        want = np.stack([np.asarray(d.read_array()) for d in default.datasets])
+        got = np.stack([np.asarray(d.io.read_array()) for d in forced.datasets])
+        want = np.stack([np.asarray(d.io.read_array()) for d in default.datasets])
         assert np.allclose(got, want, equal_nan=True), (
             f"{name}: lazy=False changed the result"
         )
