@@ -18,6 +18,7 @@ import datetime as dt
 import pickle
 import shutil
 import tempfile
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -683,6 +684,29 @@ class TestApply:
         """apply with a non-callable argument should raise TypeError."""
         with pytest.raises(TypeError, match="should be a function"):
             cube_with_values.apply("not_a_function")
+
+    def test_apply_does_not_emit_per_timestep_deprecation(self, base_dataset: Dataset):
+        """collection.apply must not fan out through the deprecated ``Dataset.apply`` facade.
+
+        The per-timestep dispatch used to call ``getattr(dataset, "apply")`` — the deprecated
+        top-level facade — so every timestep emitted a ``ds.apply`` ``DeprecationWarning`` (#1690).
+        It must call ``dataset.analysis.apply`` directly, firing none.
+        """
+        md = DatasetCollection.from_dataset(base_dataset, time_length=3)
+        md.values = np.full((3, 5, 6), 2.0)
+        with warnings.catch_warnings(record=True) as rec:
+            warnings.simplefilter("always")
+            md.apply(np.abs)
+        offenders = [
+            w
+            for w in rec
+            if issubclass(w.category, DeprecationWarning)
+            and "ds.apply" in str(w.message)
+        ]
+        assert offenders == [], (
+            f"collection.apply fired {len(offenders)} `ds.apply` DeprecationWarning(s); "
+            "it must call ds.analysis.apply directly"
+        )
 
 
 class TestToFile:

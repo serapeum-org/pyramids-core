@@ -42,7 +42,12 @@ from pyramids.dataset.engines.io import _IO
 from pyramids.netcdf import NetCDF
 from pyramids.netcdf._plot import NetCDFPlot
 
-pytestmark = pytest.mark.core
+pytestmark = [
+    pytest.mark.core,
+    # `apply(elementwise=)` is deprecated (#1690); these exercise its CF handling, not the
+    # deprecation, so the warning is filtered here.
+    pytest.mark.filterwarnings("ignore:.*elementwise=.*:DeprecationWarning"),
+]
 
 PACKED_NC = "tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc"
 # `z` stores +/-100 with scale 0.01 and offset 1.5, so the physical range is 0.5 to 2.5.
@@ -643,7 +648,7 @@ class TestStreamingRespectsTheDestination:
         mapped, streamed, applied = rasters
 
         results = [
-            mapped.io.map_blocks(lambda tile: tile * 2, tile_size=2),
+            mapped.analysis.map_blocks(lambda tile: tile * 2, tile_size=2),
             streamed.io.stream_transform(lambda tile: tile * 2, tile_size=2),
             applied.analysis.apply(lambda tile: tile * 2),
         ]
@@ -657,7 +662,7 @@ class TestStreamingRespectsTheDestination:
     def test_map_blocks_leaves_an_unpacked_raster_narrow(self):
         """The widening is for packed sources only; an ordinary raster keeps its type."""
         dataset = _int_raster([[1, 2], [3, 4]])
-        result = dataset.io.map_blocks(lambda tile: tile * 2, tile_size=2)
+        result = dataset.analysis.map_blocks(lambda tile: tile * 2, tile_size=2)
         assert result.dtype == ["int16"], result.dtype
         np.testing.assert_array_equal(
             np.asarray(result.io.read_array()).ravel(), [2, 4, 6, 8]
@@ -707,7 +712,7 @@ class TestStreamingRespectsTheDestination:
     def test_map_blocks_honours_an_explicit_dtype_too(self):
         """`map_blocks` shares the rule, and the same escape from it."""
         source = _packed_raster([[100, -100], [0, 50]], 0.01, 1.5)
-        result = source.io.map_blocks(
+        result = source.analysis.map_blocks(
             lambda tile: tile * 2, tile_size=2, dtype="float32"
         )
         assert result.dtype == ["float32"], result.dtype
@@ -721,7 +726,7 @@ class TestStreamingRespectsTheDestination:
             recipes, which is exactly the case a shared factor would get wrong.
         """
         source = _packed_stack([0.01, 2.0], [1.5, -3.0], size=4)
-        result = source.io.map_blocks(lambda tile: tile * 2, tile_size=4)
+        result = source.analysis.map_blocks(lambda tile: tile * 2, tile_size=4)
         got = np.asarray(result.io.read_array(), dtype="float64")
         assert got.shape == (2, 4, 4), got.shape
         assert float(got[0, 0, 0]) == pytest.approx(5.0), got[0, 0, 0]
@@ -842,7 +847,7 @@ class TestStreamingRespectsTheDestination:
         """
         dataset = _packed_raster([[-9999, 100], [200, 300]], 0.01, 1.5)
 
-        result = dataset.io.map_blocks(lambda tile: tile * 2, tile_size=2, band=0)
+        result = dataset.analysis.map_blocks(lambda tile: tile * 2, tile_size=2, band=0)
 
         got = np.asarray(result.io.read_array(), dtype="float64").ravel()
         assert got[0] == pytest.approx(-9999.0), f"the gap was mapped into data: {got}"

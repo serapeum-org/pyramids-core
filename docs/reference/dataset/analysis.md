@@ -268,8 +268,8 @@ a single **band** only and leaves the grid alone.
 
 `combine` is a whole-array operation — both operands are read in full, and peak
 usage is several times one band. There is no tiled or lazy path yet, so for
-rasters near the memory limit reach for `apply(elementwise=True)` (single-raster,
-streamed) or `read_array(chunks=)` and dask.
+rasters near the memory limit reach for `map_blocks` (single-raster, tiled) or
+`read_array(chunks=)` and dask.
 
 ## Missing data and comparison
 

@@ -265,7 +265,6 @@ FACADE_METHODS = [
     # behaviour is covered by ``tests/dataset/test_dataset_naming_deprecations.py``.
     ("io", "get_block_arrangement"),
     ("io", "get_tile"),
-    ("io", "map_blocks"),
     ("io", "to_xyz"),
     ("io", "create_overviews"),
     ("io", "recreate_overviews"),
@@ -292,6 +291,7 @@ FACADE_METHODS = [
     ("analysis", "count_domain_cells"),
     ("analysis", "domain_area"),
     ("analysis", "apply"),
+    ("analysis", "map_blocks"),
     ("analysis", "fill_domain"),
     ("analysis", "extract"),
     # NB: ``("analysis", "overlay")`` is intentionally excluded (#1496) — ``Dataset.overlay`` is
