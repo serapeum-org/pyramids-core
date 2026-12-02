@@ -1,5 +1,50 @@
 ﻿# Change log
 
+## 0.84.0 (2026-12-02)
+
+### BREAKING CHANGE
+
+- `warped_view` and the `to_epsg=` keyword of `to_crs`
+are deprecated and will be removed in 0.90.0. Use
+`to_crs(crs, multithread=True)` in place of `warped_view`, and the
+`crs` parameter in place of `to_epsg`.
+- DatasetCollection.open_multi_dataset is removed. It was a
+no-op that returned None; delete the call — per-timestep Datasets open lazily
+on first access to .datasets / .values / indexing.
+- `Dataset.create` now defaults `no_data_value` to
+DEFAULT_NO_DATA_VALUE instead of None, so a bare `create(...)` stamps a
+-9999 no-data sentinel (and fills MEM bands with it) where it previously
+left the raster unstamped. `Dataset.create_empty` is deprecated; use
+`Dataset.create(rows, columns, ...)` instead (`cols` is spelled
+`columns` there).
+
+### Feat
+
+- **netcdf, collection**: stamp a CF history provenance chain onto written cubes (#1729)
+- **collection**: round out the DatasetCollection along-time surface to NetCDF parity (#1721)
+- **ugrid**: add 1D, Network and Mesh1d2d UGRID read/write entry points (#1716)
+- **collection, netcdf, ugrid**: add per-pixel along-time analytics over a shared kernel layer (#1713)
+- **collection**: add per-pixel Mann-Kendall, harmonic and anomaly analytics over a datacube (#1696)
+
+### Fix
+
+- **netcdf**: route nc.io.read_array(chunks=) on a variable to the variable reader (#1722)
+- **ci**: pin ICU 79.1 and harden the bundle pipeline against version drift (#1678)
+- **ugrid**: antimeridian-aware face centroids so mesh crop near longitude 0 is correct (#1699)
+- guard NetCDF.to_xyz on a container and give mesh cumsum/ffill sentinel parity (#1681)
+- **ugrid**: stamp the declared sentinel in mesh rolling; unify driver discovery
+
+### Refactor
+
+- **spatial**: deprecate warped_view in favour of to_crs; rename to_epsg to crs (#1727)
+- **netcdf**: converge the inline-math along-dim ops onto the shared base kernels (#1728)
+- **ugrid**: collapse mesh spatial-restrict onto spatial.crop (#1723)
+- **collection**: consolidate the DatasetCollection readers onto from_files (#1720)
+- **collection**: pin the overlay deprecation to 0.90.0 and migrate callers to zonal_stats (#1715)
+- **dataset**: unify create_empty into create (#1703)
+- **collection**: accept driver="cog" in DatasetCollection.to_file; deprecate to_cog_stack (#1695)
+- **dataset**: back the raster-to-table exporters with one _flatten_cells core (#1677)
+
 ## 0.83.0 (2026-11-29)
 
 ### BREAKING CHANGE
