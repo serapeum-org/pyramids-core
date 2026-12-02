@@ -50,8 +50,8 @@ from pyramids.dataset.collection import DatasetCollection
 
 _REDUCERS = ("mean", "sum", "min", "max", "std", "var")
 
-# The full reduce_time op vocabulary: the six associative reducers plus the richer
-# holistic / trend reductions that only reduce_time exposes.
+# The full resample op vocabulary: the six associative reducers plus the richer
+# holistic / trend reductions that only resample exposes.
 _TIME_OPS = (
     "mean",
     "sum",
@@ -117,11 +117,11 @@ def _open_collection(args: argparse.Namespace) -> DatasetCollection:
 
 
 def _resolve_times(args: argparse.Namespace, coll: DatasetCollection) -> Any:
-    """Return the per-timestep timestamps for :meth:`reduce_time`.
+    """Return the per-timestep timestamps for :meth:`resample`.
 
     Prefers an explicit ``--times`` (a comma-separated list, one entry per
     timestep); otherwise falls back to the stack's own parsed time axis. Length
-    and parseability are validated downstream by :meth:`reduce_time`.
+    and parseability are validated downstream by :meth:`resample`.
 
     Args:
         args: Parsed args carrying ``times``.
@@ -234,7 +234,7 @@ def _cmd_collection_resample(args: argparse.Namespace) -> int:
     """Handle ``pyramids collection resample`` — calendar-frequency time reduction.
 
     Buckets the timesteps by the ``--freq`` pandas offset alias, reduces each
-    window with ``--op`` (:meth:`DatasetCollection.reduce_time`), and writes one
+    window with ``--op`` (:meth:`DatasetCollection.resample`), and writes one
     raster per window into the output directory.
 
     Args:
@@ -249,7 +249,7 @@ def _cmd_collection_resample(args: argparse.Namespace) -> int:
     validate_index_pattern(args.pattern)
     coll = _open_collection(args)
     times = _resolve_times(args, coll)
-    windows = coll.reduce_time(
+    windows = coll.resample(
         times, freq=args.freq, op=args.op, skipna=args.skipna, q=args.q
     )
     os.makedirs(args.output, exist_ok=True)
@@ -630,7 +630,7 @@ def _add_stats(csub: argparse._SubParsersAction) -> None:
 
 
 def _add_resample(csub: argparse._SubParsersAction) -> None:
-    """Register the ``resample`` command (calendar-frequency reduce_time)."""
+    """Register the ``resample`` command (calendar-frequency time resampling)."""
     c = csub.add_parser(
         "resample", help="calendar-frequency time reduction (one raster per window)"
     )

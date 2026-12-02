@@ -37,6 +37,7 @@ from pyramids.base._plot_backends import (
 )
 from pyramids.base._raster_meta import RasterMeta
 from pyramids.base._reductions import (
+    CORE_REDUCER_NAMES,
     cumprod_axis,
     cumsum_axis,
     diff_axis,
@@ -275,7 +276,7 @@ class _GroupedCollection:
 
 
 #: The error for a ``times`` argument carrying an unparseable / ``NaT`` entry, shared by
-#: ``reduce_time``, ``mann_kendall`` and ``harmonic`` so the three agree verbatim.
+#: ``resample``, ``mann_kendall`` and ``harmonic`` so the three agree verbatim.
 _UNPARSEABLE_TIMES_MSG = "times contains unparseable / NaT entries; every timestep must have a valid timestamp."
 
 
@@ -319,7 +320,7 @@ def _coerce_time_index(time_list: list[Any]) -> pd.DatetimeIndex:
 def _normalize_origin(
     origin: str | pd.Timestamp | datetime, tz: Any
 ) -> str | pd.Timestamp:
-    """Match a ``reduce_time`` origin anchor to the frame the index is bucketed in.
+    """Match a ``resample`` origin anchor to the frame the index is bucketed in.
 
     String anchors (``"start"``, ``"end"``, ``"epoch"``, …) pass through untouched.
     An explicit timestamp is coerced into the same frame as the (possibly
@@ -336,7 +337,7 @@ def _normalize_origin(
     ``times.min()``) when you mean an instant in the index's zone.
 
     Args:
-        origin: The anchor passed to ``reduce_time`` (a string, ``Timestamp``, or
+        origin: The anchor passed to ``resample`` (a string, ``Timestamp``, or
             ``datetime``).
         tz: The original index timezone (``None`` for a naive index).
 
@@ -412,10 +413,10 @@ def _grouped_reduce_time(
     index: pd.DatetimeIndex,
     min_count: int = 0,
 ) -> dict:
-    """Single-pass grouped reduction over the time axis for any ``reduce_time`` op.
+    """Single-pass grouped reduction over the time axis for any ``resample`` / ``reduce`` op.
 
     The generalisation of :func:`_grouped_reduce` used by
-    :meth:`DatasetCollection.reduce_time`: it delegates each window to
+    :meth:`DatasetCollection.resample`: it delegates each window to
     :func:`build_group_reduction` (so the six associative ops, ``median`` /
     ``quantile`` / ``percentile``, ``mode`` and ``trend`` / ``sens_slope`` all
     share one code path) and still evaluates every window in a single
@@ -437,7 +438,7 @@ def _grouped_reduce_time(
         dict: ``{label: ndarray}`` with one reduced ``(B, R, C)`` array per window.
     """
     build = require_backend_method(
-        "build_group_reduction", "DatasetCollection.reduce_time"
+        "build_group_reduction", "DatasetCollection.resample"
     )
     reductions = []
     for label in ordered_labels:
@@ -456,7 +457,7 @@ def _grouped_reduce_time(
                 min_count=min_count,
             )
         )
-    computed = require_backend_method("compute", "DatasetCollection.reduce_time")(
+    computed = require_backend_method("compute", "DatasetCollection.resample")(
         *reductions
     )
     return {
@@ -861,8 +862,16 @@ class _ColSeries(_CollectionEngine):
         """Variance over the time axis. See :meth:`DatasetCollection.var`."""
         return self._dc.var(*args, **kwargs)
 
+    def resample(self, *args: Any, **kwargs: Any) -> Any:
+        """Resample the time axis by a calendar frequency. See :meth:`DatasetCollection.resample`."""
+        return self._dc.resample(*args, **kwargs)
+
+    def reduce(self, *args: Any, **kwargs: Any) -> Any:
+        """Collapse the whole time axis to one grid. See :meth:`DatasetCollection.reduce`."""
+        return self._dc.reduce(*args, **kwargs)
+
     def reduce_time(self, *args: Any, **kwargs: Any) -> Any:
-        """Reduce selected timesteps. See :meth:`DatasetCollection.reduce_time`."""
+        """Deprecated alias of :meth:`resample`. See :meth:`DatasetCollection.reduce_time`."""
         return self._dc.reduce_time(*args, **kwargs)
 
     def first(self, *args: Any, **kwargs: Any) -> Any:
@@ -1598,7 +1607,7 @@ class DatasetCollection(CFHistoryMixin):
             )
         return _GroupedCollection(self, list(time_labels))
 
-    def reduce_time(
+    def resample(
         self,
         times: Sequence,
         *,
@@ -1609,7 +1618,7 @@ class DatasetCollection(CFHistoryMixin):
         origin: str | pd.Timestamp | datetime | None = None,
         min_count: int = 0,
     ) -> list[tuple[Any, Dataset]]:
-        """Reduce the time axis by a calendar frequency, grid-attached.
+        """Resample the time axis by a calendar frequency, grid-attached.
 
         Buckets the timesteps by a pandas offset alias (``"1MS"``, ``"7D"``,
         ``"6h"``, …), reduces each window with ``op``, and wraps every window's
@@ -1732,7 +1741,7 @@ class DatasetCollection(CFHistoryMixin):
                 ...     paths.append(p)
                 >>> coll = DatasetCollection.from_files(paths)
                 >>> times = pd.date_range("2022-01-01", periods=2, freq="1D")
-                >>> windows = coll.reduce_time(times, freq="1MS", op="median")  # doctest: +SKIP
+                >>> windows = coll.resample(times, freq="1MS", op="median")  # doctest: +SKIP
                 >>> len(windows)  # one January window  # doctest: +SKIP
                 1
                 >>> label, ds = windows[0]  # doctest: +SKIP
@@ -1742,14 +1751,14 @@ class DatasetCollection(CFHistoryMixin):
                 ```
             - A yearly 90th percentile and a per-pixel linear trend:
                 ```python
-                >>> p90 = coll.reduce_time(times, freq="1YS", op="percentile", q=90)  # doctest: +SKIP
-                >>> slope = coll.reduce_time(times, freq="1YS", op="trend")  # doctest: +SKIP
+                >>> p90 = coll.resample(times, freq="1YS", op="percentile", q=90)  # doctest: +SKIP
+                >>> slope = coll.resample(times, freq="1YS", op="trend")  # doctest: +SKIP
 
                 ```
             - Anchor a span-wide window on ``times.min()`` so it stays a single
               bucket instead of splitting on an epoch-aligned boundary:
                 ```python
-                >>> span = coll.reduce_time(times, freq="30D", op="median", origin="start")  # doctest: +SKIP
+                >>> span = coll.resample(times, freq="30D", op="median", origin="start")  # doctest: +SKIP
 
                 ```
         """
@@ -1808,13 +1817,38 @@ class DatasetCollection(CFHistoryMixin):
             result.append((label, dataset))
         return result
 
+    def reduce_time(self, *args: Any, **kwargs: Any) -> list[tuple[Any, Dataset]]:
+        """Deprecated alias of :meth:`resample`.
+
+        ``reduce_time`` was renamed to :meth:`resample`: it buckets the time axis by a calendar
+        frequency and reduces each window, which is a resample, not a whole-axis reduce. The old
+        name still forwards here but emits a :class:`DeprecationWarning` and will be removed in a
+        later release. Use :meth:`resample` (same arguments and behaviour), or :meth:`reduce` to
+        collapse the whole axis to a single grid.
+
+        Args:
+            *args: Positional arguments forwarded verbatim to :meth:`resample`.
+            **kwargs: Keyword arguments forwarded verbatim to :meth:`resample`.
+
+        Returns:
+            list[tuple[Any, Dataset]]: Whatever :meth:`resample` returns.
+        """
+        warnings.warn(
+            "DatasetCollection.reduce_time is deprecated and was renamed to "
+            "DatasetCollection.resample (same arguments and behaviour); it will be removed in a "
+            "later release. Use resample instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.resample(*args, **kwargs)
+
     def mann_kendall(self, times: Sequence, *, alpha: float = 0.05) -> Dataset:
         """Per-pixel Mann-Kendall trend test over the whole stack, grid-attached.
 
         The standard non-parametric trend test paired with Sen's slope for climate /
         hydrology / remote-sensing trend mapping. Runs
         :func:`~pyramids.base._timeseries.mann_kendall_axis` over the time axis of :attr:`data`
-        and surfaces the existing ``reduce_time(op="sens_slope")`` magnitude in one grid-attached
+        and surfaces the existing ``resample(op="sens_slope")`` magnitude in one grid-attached
         :class:`~pyramids.dataset.Dataset`.
 
         Gaps (``NaN`` and the collection's declared sentinel) are excluded per pixel; a pixel
@@ -1918,7 +1952,7 @@ class DatasetCollection(CFHistoryMixin):
         drought / heatwave / departure map. Runs
         :func:`~pyramids.base._timeseries.anomaly_axis` per pixel and, because the operation
         **keeps the time axis**, returns a new :class:`DatasetCollection` of the same length
-        (hence a method, not a windowed :meth:`reduce_time` op).
+        (hence a method, not a windowed :meth:`resample` op).
 
         The whole stack is read into memory and reduced with numpy — no ``[lazy]`` extra is
         needed. Gaps (``NaN`` and the declared sentinel) stay gaps; under ``z=True`` a calendar
@@ -3019,6 +3053,99 @@ class DatasetCollection(CFHistoryMixin):
             )
         return self._files
 
+    def reduce(
+        self,
+        op: str = "mean",
+        times: Sequence | None = None,
+        *,
+        q: float | None = None,
+        skipna: bool = True,
+    ) -> Dataset:
+        """Collapse the whole time axis to one grid-attached :class:`~pyramids.dataset.Dataset`.
+
+        The whole-axis counterpart of :meth:`resample` (which reduces per calendar window): every
+        timestep folds into a single output grid. Unlike the bare-array reducers
+        (:meth:`mean` / :meth:`sum` / …, which return an ``ndarray`` for the six associative ops),
+        this exposes **every** :data:`~pyramids.dataset._reduce_ops.TIME_REDUCE_OPS` op — including
+        the holistic ``median`` / ``quantile`` / ``percentile`` / ``mode`` and the trend ops
+        ``trend`` / ``sens_slope`` — and wraps the result as a ``Dataset`` carrying the collection's
+        geotransform / CRS / no-data.
+
+        The six associative ops share :meth:`mean`'s compute, so ``reduce("mean")`` equals
+        :meth:`mean` wrapped in a ``Dataset``. The holistic ops run :meth:`resample`'s machinery
+        over a single all-encompassing window. Like :meth:`resample` the reduction runs through
+        :attr:`data`, so the optional pyramids-lazy backend is required; gaps must be encoded as
+        ``NaN`` (the declared numeric sentinel is treated as an ordinary value — NaN-fill it first).
+
+        Args:
+            op: One of :data:`~pyramids.dataset._reduce_ops.TIME_REDUCE_OPS` — the six associative
+                statistics ``mean`` (default), ``sum``, ``min``, ``max``, ``std``, ``var``; the
+                holistic ``median`` / ``quantile`` / ``percentile`` / ``mode``; or the per-pixel
+                slope ``trend`` (least squares) / ``sens_slope`` (Theil–Sen), in value-units per day.
+            times: Per-timestep timestamps, length :attr:`time_length`, anything
+                :func:`pandas.to_datetime` accepts. **Required** for ``trend`` / ``sens_slope`` (they
+                need the timestep spacing); ignored by every other op.
+            q: The level for ``op="percentile"`` (``0 < q <= 100``) or ``op="quantile"``
+                (``0 < q <= 1``). Required for those two and rejected for every other op.
+            skipna: When ``True`` (default) ignore ``NaN``; see :meth:`resample` for the per-op
+                ``skipna`` semantics.
+
+        Returns:
+            Dataset: One grid-attached reduction of the whole stack. For a multi-band stack the
+            bands are reduced independently.
+
+        Raises:
+            ValueError: ``op`` is not a supported reduction; ``q`` is missing / out of range /
+                supplied for an op that takes none; ``op`` is a trend op but ``times`` is ``None``;
+                or ``times`` is given but its length does not match :attr:`time_length` or it holds
+                an unparseable / ``NaT`` entry.
+
+        Examples:
+            - The whole-axis median of the stack as one dataset:
+                ```python
+                >>> coll.reduce("median")  # doctest: +SKIP
+                ```
+        """
+        validate_time_op(op, q)
+        length = self._time_length
+        if op in _TREND_OPS and times is None:
+            raise ValueError(
+                f"reduce(op={op!r}) needs times: the per-pixel slope is measured against the "
+                "timestep spacing."
+            )
+        # Validate `times` whenever it is given, before the op split, so the Raises contract
+        # holds for every op (not only the holistic ones) and matches `resample`'s check.
+        index = None
+        if times is not None:
+            time_list = list(times)
+            if len(time_list) != length:
+                raise ValueError(
+                    f"times has {len(time_list)} entries but the collection has "
+                    f"{length} timesteps."
+                )
+            index = _coerce_time_index(time_list)
+            if index.isna().any():
+                raise ValueError(_UNPARSEABLE_TIMES_MSG)
+        if op in CORE_REDUCER_NAMES:
+            bands = np.asarray(self._reduce(op, skipna=skipna))
+        else:
+            # A non-trend op never reads the index; a length-correct placeholder keeps the one
+            # `_grouped_reduce_time` code path uniform when no times were supplied.
+            grouping_index = (
+                index if index is not None else _coerce_time_index(list(range(length)))
+            )
+            reduced = _grouped_reduce_time(
+                self.data,
+                np.zeros(length, dtype=int),
+                [0],
+                op,
+                skipna=skipna,
+                q=q,
+                index=grouping_index,
+            )
+            bands = np.asarray(reduced[0])
+        return self._mem_dataset_from_array(bands)
+
     def mean(self, *, skipna: bool = True) -> np.typing.NDArray:
         """Element-wise mean across the time axis.
 
@@ -3073,7 +3200,7 @@ class DatasetCollection(CFHistoryMixin):
         (built with `datasets=`, or the legacy `DatasetCollection(src, time_length=N)`
         replicate-base form) is supported too (#1349): its resident per-timestep arrays
         are stacked directly over the time axis (see :meth:`_in_memory_cube`), so
-        `reduce_time` and the grouped reducers work without a file or Zarr store. The
+        `resample` and the grouped reducers work without a file or Zarr store. The
         `to_zarr` / `to_kerchunk` export methods still require a file-backed collection
         (`to_cog_stack` does not — it iterates the per-timestep datasets).
 
@@ -3177,7 +3304,7 @@ class DatasetCollection(CFHistoryMixin):
         `from_files` / `from_zarr`. Each scene's physical array
         (:meth:`Dataset.read_array`, unpacked, like the file-backed path) is read
         **eagerly** and wrapped as one whole-scene chunk, then stacked over the
-        time axis; only the stack is lazy. So `reduce_time` and the grouped
+        time axis; only the stack is lazy. So `resample` and the grouped
         reducers run on the resident stack with no on-disk round-trip for
         genuinely in-memory scenes — a scene that is itself a file-backed
         `Dataset` handle passed via `datasets=` is read from disk here.
