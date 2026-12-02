@@ -1107,7 +1107,7 @@ class _Analysis(_Engine["Dataset"]):
         # Hold the per-band datasets alive while their arrays are read: a Dataset closes its
         # GDAL handle when collected, so reading from a temporary dropped mid-expression
         # dangles the band. `io.read_array` returns physical values, but each single-band
-        # result has spent its packing, so physical equals what was written.
+        # result declares no packing, so physical equals what was written.
         singles = [
             self._apply_one_band(func, b, elementwise)
             for b in range(self._ds.band_count)
