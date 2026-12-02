@@ -166,6 +166,7 @@ def test_set_attribute_table(tos):
     assert df_out is not None and len(df_out) == len(df_in)
 
 
+@pytest.mark.filterwarnings("ignore:.*elementwise=.*:DeprecationWarning")
 def test_apply_on_variable_view(tos):
     """apply works on a variable-pinned view (both the default and elementwise paths).
 

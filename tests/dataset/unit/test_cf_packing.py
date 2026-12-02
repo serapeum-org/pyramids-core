@@ -42,7 +42,12 @@ from pyramids.dataset.engines.io import _IO
 from pyramids.netcdf import NetCDF
 from pyramids.netcdf._plot import NetCDFPlot
 
-pytestmark = pytest.mark.core
+pytestmark = [
+    pytest.mark.core,
+    # `apply(elementwise=)` is deprecated (#1690); these exercise its CF handling, not the
+    # deprecation, so the warning is filtered here.
+    pytest.mark.filterwarnings("ignore:.*elementwise=.*:DeprecationWarning"),
+]
 
 PACKED_NC = "tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc"
 # `z` stores +/-100 with scale 0.01 and offset 1.5, so the physical range is 0.5 to 2.5.

@@ -7,6 +7,8 @@ no-data value, and it must honour band selection and the ``inplace`` flag.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -16,8 +18,13 @@ from pyramids.dataset import Dataset
 pytestmark = pytest.mark.core
 
 
+@pytest.mark.filterwarnings("ignore:.*elementwise=.*:DeprecationWarning")
 class TestApplyElementwise:
-    """The ``elementwise=True`` tiled path matches the default whole-array apply."""
+    """The ``elementwise=True`` tiled path matches the default whole-array apply.
+
+    ``elementwise=`` is deprecated (removal 0.90.0); these keep its behavioural coverage
+    under a warning filter until it goes.
+    """
 
     @pytest.mark.parametrize(
         "func",
@@ -166,9 +173,7 @@ class TestApplyMultiBand:
         return Dataset.from_array(
             arr,
             no_data_value=no_data_value,
-            geo_ref=GeoReference(
-                top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326
-            ),
+            geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
         )
 
     def test_default_transforms_every_band(self):
@@ -200,12 +205,35 @@ class TestApplyMultiBand:
         ds = Dataset.from_array(
             arr,
             no_data_value=-9999.0,
-            geo_ref=GeoReference(
-                top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326
-            ),
+            geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
         )
         out = ds.analysis.apply(lambda v: v * 2).io.read_array()
         assert out[0, 0, 1] == -9999.0, "band 0 gap must be preserved"
         assert out[1, 1, 0] == -9999.0, "band 1 gap must be preserved"
         assert out[0, 0, 0] == 2.0, "band 0 domain must double"
         assert out[1, 0, 0] == 10.0, "band 1 domain must double"
+
+
+class TestApplyElementwiseDeprecation:
+    """``elementwise=`` is deprecated in favour of ``map_blocks`` (#1690)."""
+
+    def test_elementwise_true_warns_and_points_at_map_blocks(self):
+        """Passing ``elementwise=True`` emits a DeprecationWarning naming ``map_blocks``."""
+        arr = np.full((4, 4), 3.0, dtype="float64")
+        ds = Dataset.from_array(
+            arr,
+            geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
+        )
+        with pytest.warns(DeprecationWarning, match="map_blocks"):
+            ds.analysis.apply(lambda v: v * 2, elementwise=True)
+
+    def test_default_apply_does_not_warn(self):
+        """The whole-array default (no ``elementwise=``) fires no DeprecationWarning."""
+        arr = np.full((4, 4), 3.0, dtype="float64")
+        ds = Dataset.from_array(
+            arr,
+            geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            ds.analysis.apply(lambda v: v * 2)

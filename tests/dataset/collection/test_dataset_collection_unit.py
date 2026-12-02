@@ -700,7 +700,8 @@ class TestApply:
         offenders = [
             w
             for w in rec
-            if issubclass(w.category, DeprecationWarning) and "ds.apply" in str(w.message)
+            if issubclass(w.category, DeprecationWarning)
+            and "ds.apply" in str(w.message)
         ]
         assert offenders == [], (
             f"collection.apply fired {len(offenders)} `ds.apply` DeprecationWarning(s); "

@@ -739,7 +739,9 @@ class TestMapBlocks:
         with pytest.warns(DeprecationWarning, match="analysis.map_blocks"):
             aliased = ds.io.map_blocks(lambda tile: tile * 2, tile_size=3)
         np.testing.assert_array_almost_equal(
-            canonical.io.read_array(), arr * 2, err_msg="canonical map_blocks should double"
+            canonical.io.read_array(),
+            arr * 2,
+            err_msg="canonical map_blocks should double",
         )
         np.testing.assert_array_almost_equal(
             aliased.io.read_array(),

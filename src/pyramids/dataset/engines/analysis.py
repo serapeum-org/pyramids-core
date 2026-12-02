@@ -894,12 +894,14 @@ class _Analysis(_Engine["Dataset"]):
                 declares none afterwards, and a `NetCDF` variable drops its own `_scale` / `_offset`
                 too, so the next read does not apply the recipe to the computed values a second time.
             elementwise (bool):
-                Opt-in streaming mode. When `True`, `func` is applied one tile at
-                a time instead of to the whole band at once, so a very large or
+                Deprecated (removal 0.90.0) — use :meth:`map_blocks` for a streaming
+                block map instead. Opt-in streaming mode: when `True`, `func` is applied
+                one tile at a time instead of to the whole band at once, so a very large or
                 `/vsicurl` source is never materialised whole. Only pass `True`
                 when `func` is a genuine **per-pixel** map (e.g. `np.abs`,
                 `lambda v: v * 2 + 1`): the tiled result is then byte-identical to
-                the default whole-array pass. A `func` that depends on the whole
+                the default whole-array pass — which is exactly `map_blocks`' eager path,
+                so `map_blocks` supersedes it. A `func` that depends on the whole
                 array -- a min/max normalisation, a rank, any global reduction --
                 would give a different result tiled, so it must keep the default
                 `False`. Default `False` (whole-array, unchanged behaviour).
@@ -971,7 +973,7 @@ class _Analysis(_Engine["Dataset"]):
               ```
 
             - A float-valued function on an integer band widens the result instead of
-              truncating it, on the tiled path as well:
+              truncating it:
 
               ```python
               >>> import numpy as np
@@ -980,8 +982,8 @@ class _Analysis(_Engine["Dataset"]):
               ...     np.array([[1, 2], [3, 4]], dtype="int16"),
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
               ... )
-              >>> halved = counts.apply(lambda values: values / 2, elementwise=True)
-              >>> halved.dtype, halved.read_array().tolist()
+              >>> halved = counts.analysis.apply(lambda values: values / 2)
+              >>> halved.dtype, halved.io.read_array().tolist()
               (['float64'], [[0.5, 1.0], [1.5, 2.0]])
 
               ```
@@ -1010,10 +1012,21 @@ class _Analysis(_Engine["Dataset"]):
         if not callable(func):
             raise TypeError("The second argument should be a function")
 
+        if elementwise:
+            warnings.warn(
+                "`elementwise=` on `apply` is deprecated and will be removed in 0.90.0; use "
+                "`map_blocks` for a streaming block map (it is byte-identical for a per-pixel "
+                "`func`). `apply` stays the whole-array value-map.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+
         if band is None and self._ds.band_count > 1:
             dst_obj = self._apply_all_bands(func, elementwise)
         else:
-            dst_obj = self._apply_one_band(func, 0 if band is None else band, elementwise)
+            dst_obj = self._apply_one_band(
+                func, 0 if band is None else band, elementwise
+            )
 
         if inplace:
             self._ds._update_inplace(dst_obj.raster)
@@ -1053,7 +1066,9 @@ class _Analysis(_Engine["Dataset"]):
                 self._ds.crs,
                 no_data_value,
             )
-            self._apply_elementwise_tiled(func, band, buffer_fill, dst_obj, result_dtype)
+            self._apply_elementwise_tiled(
+                func, band, buffer_fill, dst_obj, result_dtype
+            )
         else:
             # `band=` as a keyword, never positional: NetCDF.read_array puts
             # `variable` first, so read_array(band) mis-binds on a variable view.

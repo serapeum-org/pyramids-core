@@ -27,7 +27,12 @@ from shapely.geometry import box
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 
-pytestmark = pytest.mark.core
+pytestmark = [
+    pytest.mark.core,
+    # `apply(elementwise=)` is deprecated (#1690); filtered here since these test CF
+    # differential behaviour, not the deprecation.
+    pytest.mark.filterwarnings("ignore:.*elementwise=.*:DeprecationWarning"),
+]
 
 SCALE, OFFSET, SENTINEL = 0.01, 1.5, -9999
 COUNTS = np.array(
