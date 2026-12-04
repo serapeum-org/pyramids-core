@@ -597,6 +597,9 @@ class TestExtract:
             472007.787999178,
         ]
 
+    @pytest.mark.filterwarnings(
+        "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+    )
     def test_map_to_array_coordinates_using_gdf(
         self,
         coello_gauges: DataFrame,
@@ -608,6 +611,9 @@ class TestExtract:
         assert isinstance(loc, np.ndarray)
         np.testing.assert_array_equal(points_location_in_array, loc)
 
+    @pytest.mark.filterwarnings(
+        "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+    )
     def test_map_to_array_coordinates_using_df(
         self,
         gauges_df: DataFrame,
