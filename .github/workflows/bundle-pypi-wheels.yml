@@ -205,10 +205,11 @@ jobs:
 
       # NOT gated off workflow_run (unlike the compiled-stack cache above):
       # config.sh SHA256-verifies every tarball, so a cached distfile cannot
-      # poison a release wheel. It IS gated off pull_request like every other
-      # save in this file (#1717): verification bounds what a poisoned entry
-      # does to a wheel, but a PR-written entry can still wedge the write-once
-      # key for main, so pull requests restore and never save. Caching them
+      # poison a release wheel, which is why this save still runs there. It is
+      # gated to push-or-release like every other save in this file (#1717):
+      # SHA256 verification bounds what a poisoned entry does to a wheel, but
+      # a workflow_dispatch entry would still wedge this write-once key for
+      # main, so only trusted events write. Caching them
       # on releases too stops the build re-downloading ~26 tarballs from ~30
       # hosts, where one 503/429 fails it.
       # Arch-independent key: the tarballs are source, identical across arches
@@ -261,13 +262,17 @@ jobs:
           path: .srcbuild-distfiles
           key: srcbuild-distfiles-${{ hashFiles('ci/source-build/config.sh') }}
 
-      # Saving the compiled stack is a separate, gated step because the
-      # combined actions/cache action always saves at post-job: one `if`
-      # cannot restore on a pull request while refusing to write, and a
-      # pull-request write is the cache-poisoning vector (#1717) -- untrusted
-      # PR code runs in this job before the save, and a push-to-main build
-      # restores what it wrote. `success()` also stops a half-built stack
-      # seeding the write-once key.
+      # A separate, gated save step: the combined actions/cache action governs
+      # its restore and its post-job save with one `if`, so it cannot read on
+      # an untrusted event while refusing to write. The event that matters is
+      # workflow_dispatch, which every cache-poisoning alert on this file names
+      # (#1717): resolve-ref resolves inputs.branch there, so the checkout ref
+      # is caller-chosen while the run sits in the default branch's cache
+      # scope. pull_request is NOT such an event -- its writes land in the
+      # refs/pull/N/merge scope, which a refs/heads/main run cannot read (see
+      # the trigger comment at the top) -- so the gate is `== 'push'`, not an
+      # exclusion list. success() here is carried over, not gained: the
+      # combined action is already `post-if: success()` at this pinned SHA.
       - name: Save the built GDAL stack
         if: >-
           success() && github.event_name == 'push'
@@ -347,8 +352,8 @@ jobs:
       # vector). A cold release build recompiles everything from the
       # SHA256-pinned source tarballs. The distfiles cache below stays
       # ungated on releases — config.sh SHA256-verifies every tarball, so a
-      # cached distfile cannot poison a release wheel — but it is gated off
-      # pull_request like every other save in this file (#1717).
+      # cached distfile cannot poison a release wheel — but its save is
+      # gated to push-or-release like every other save here (#1717).
       - name: Restore the built GDAL stack
         id: musl-stack-cache
         if: github.event_name != 'workflow_run'
@@ -406,13 +411,8 @@ jobs:
           path: .srcbuild-distfiles
           key: srcbuild-distfiles-${{ hashFiles('ci/source-build/config.sh') }}
 
-      # Saving the compiled stack is a separate, gated step because the
-      # combined actions/cache action always saves at post-job: one `if`
-      # cannot restore on a pull request while refusing to write, and a
-      # pull-request write is the cache-poisoning vector (#1717) -- untrusted
-      # PR code runs in this job before the save, and a push-to-main build
-      # restores what it wrote. `success()` also stops a half-built stack
-      # seeding the write-once key.
+      # Gated to push for the same reason as the glibc job: see the rationale
+      # on its "Save the built GDAL stack" step (#1717).
       - name: Save the built GDAL stack
         if: >-
           success() && github.event_name == 'push'
@@ -587,8 +587,8 @@ jobs:
       # `installed` tree above. NOT gated off workflow_run: caching these on
       # releases too stops the cold build re-fetching every port's source from
       # its upstream (a 429/503/outage from any one — e.g. the DKRZ libaec host
-      # — fails the whole vcpkg install). Still gated off pull_request like
-      # every other save in this file (#1717).
+      # — fails the whole vcpkg install). Its save is still gated to
+      # push-or-release like every other save in this file (#1717).
       # Split restore/save (see the glibc job): actions/cache saves at post-job
       # even on failure, so a winarm64 build aborting mid-fetch would otherwise
       # seed the write-once key with a partial downloads set. Restore before the
@@ -626,13 +626,8 @@ jobs:
           path: C:\vcpkg\downloads
           key: vcpkg-arm64-downloads-${{ hashFiles('ci/vcpkg.json', 'ci/vcpkg-ports/**') }}
 
-      # Saving the compiled stack is a separate, gated step because the
-      # combined actions/cache action always saves at post-job: one `if`
-      # cannot restore on a pull request while refusing to write, and a
-      # pull-request write is the cache-poisoning vector (#1717) -- untrusted
-      # PR code runs in this job before the save, and a push-to-main build
-      # restores what it wrote. `success()` also stops a half-built stack
-      # seeding the write-once key.
+      # Gated to push for the same reason as the glibc job: see the rationale
+      # on its "Save the built GDAL stack" step (#1717).
       - name: Save the vcpkg-built GDAL stack
         if: >-
           success() && github.event_name == 'push'
