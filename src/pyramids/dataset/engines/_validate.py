@@ -190,7 +190,9 @@ def world_to_pixel(
     # algebra and raises a documented ValueError on a singular transform, where the
     # bare `InvGeoTransform` returned None and the following ApplyGeoTransform died
     # with an opaque "not a sequence" TypeError (#1693).
-    cols, rows = GeoTransform(*geotransform).invert(x, y)
+    # Scalar-only contract: `invert` is vectorised, so passing sequences here would
+    # quietly return the first point's pixel. The float() coercion rejects them.
+    cols, rows = GeoTransform(*geotransform).invert(float(x), float(y))
     # `invert` is vectorised; these are scalars, and a tuple of floats matches the
     # annotation and stays safe as a dict key or compared against a literal.
     return float(cols[0]), float(rows[0])

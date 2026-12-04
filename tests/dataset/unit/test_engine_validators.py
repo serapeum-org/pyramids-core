@@ -178,6 +178,17 @@ class TestWorldToPixelSharesTheOneInversion:
             f"drifted from the shared inversion: {(column, row)}"
         )
 
+    def test_array_input_is_rejected_not_silently_truncated(self):
+        """It takes scalar coordinates; array input must raise, not keep element 0.
+
+        Test scenario:
+            The shared inversion is vectorised, so passing sequences would quietly
+            return the first point's pixel. The scalar coercion rejects them instead.
+        """
+        geotransform = (10.0, 2.0, 0.0, 50.0, 0.0, -2.0)
+        with pytest.raises(TypeError):
+            world_to_pixel(geotransform, [12.0, 14.0], [48.0, 46.0])
+
     def test_singular_transform_raises_value_error(self):
         """A singular geotransform raises ValueError, not an opaque GDAL TypeError."""
         with pytest.raises(ValueError, match="invert"):
