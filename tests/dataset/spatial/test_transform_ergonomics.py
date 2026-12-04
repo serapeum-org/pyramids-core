@@ -490,7 +490,13 @@ class TestRowColPointTable:
         assert "given <class 'int'>" in message, f"offending type not named: {message}"
 
     def test_empty_table_returns_an_empty_index_array(self):
-        """An empty table yields a `(0, 2)` integer array, not a float or a scalar."""
+        """An empty `DataFrame` yields a `(0, 2)` integer array, not a float or a scalar.
+
+        Only the `DataFrame` form is pinned here. An empty `GeoDataFrame` /
+        `FeatureCollection` currently raises out of `FeatureCollection.with_coordinates`
+        instead, which predates this change (`nearest_cell` went through the same shared
+        parser), so it is left to a follow-up rather than asserted as working.
+        """
         dataset = Dataset.from_array(
             np.ones((4, 4), dtype="float32"),
             geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
