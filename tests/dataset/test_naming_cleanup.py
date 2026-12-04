@@ -51,8 +51,10 @@ class TestNearestCellRename:
 
     def test_nearest_cell_is_now_a_deprecated_alias_of_rowcol(self):
         """`nearest_cell` warns and points at `rowcol`, still returning the index (#1693)."""
+        ds = _ds()
+        points = pd.DataFrame({"x": [0.5], "y": [-0.5]})
         with pytest.warns(DeprecationWarning, match="rowcol"):
-            located = _ds().cell.nearest_cell(pd.DataFrame({"x": [0.5], "y": [-0.5]}))
+            located = ds.cell.nearest_cell(points)
         assert np.asarray(located).tolist() == [[0, 0]]
 
     def test_nearest_cell_matches_rowcol_clip(self):
