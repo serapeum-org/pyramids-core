@@ -252,7 +252,8 @@ jobs:
       # '', != 'true'), so the distfile save stays active there as intended.
       - name: Save the source distfiles cache
         if: >-
-          success() && github.event_name != 'pull_request'
+          success()
+          && (github.event_name == 'push' || github.event_name == 'workflow_run')
           && steps.distfiles-restore.outputs.cache-hit != 'true'
           && steps.glibc-stack-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -269,8 +270,7 @@ jobs:
       # seeding the write-once key.
       - name: Save the built GDAL stack
         if: >-
-          success() && github.event_name != 'workflow_run'
-          && github.event_name != 'pull_request'
+          success() && github.event_name == 'push'
           && steps.glibc-stack-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -397,7 +397,8 @@ jobs:
       # which must not seed the immutable shared key.
       - name: Save the source distfiles cache
         if: >-
-          success() && github.event_name != 'pull_request'
+          success()
+          && (github.event_name == 'push' || github.event_name == 'workflow_run')
           && steps.distfiles-restore.outputs.cache-hit != 'true'
           && steps.musl-stack-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -414,8 +415,7 @@ jobs:
       # seeding the write-once key.
       - name: Save the built GDAL stack
         if: >-
-          success() && github.event_name != 'workflow_run'
-          && github.event_name != 'pull_request'
+          success() && github.event_name == 'push'
           && steps.musl-stack-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -617,7 +617,8 @@ jobs:
       # C:\vcpkg\downloads empty, which must not seed the immutable key.
       - name: Save the vcpkg downloaded assets
         if: >-
-          success() && github.event_name != 'pull_request'
+          success()
+          && (github.event_name == 'push' || github.event_name == 'workflow_run')
           && steps.vcpkg-downloads-restore.outputs.cache-hit != 'true'
           && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -634,8 +635,7 @@ jobs:
       # seeding the write-once key.
       - name: Save the vcpkg-built GDAL stack
         if: >-
-          success() && github.event_name != 'workflow_run'
-          && github.event_name != 'pull_request'
+          success() && github.event_name == 'push'
           && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

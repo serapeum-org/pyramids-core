@@ -2174,30 +2174,48 @@ def _cache_steps(workflow: dict) -> list[tuple[str, str, dict]]:
     return found
 
 
-def _excludes_pull_requests(step: dict) -> bool:
-    """Whether a step's `if` refuses to run for a `pull_request` event.
+def _condition(step: dict) -> str:
+    """A step's `if` expression, whitespace-normalised for substring matching.
 
     Args:
         step: The parsed step.
 
     Returns:
-        True when the condition carries a `pull_request` exclusion.
+        The condition with runs of whitespace collapsed, or an empty string when it has none.
     """
-    return "!= 'pull_request'" in " ".join(str(step.get("if", "")).split())
+    return " ".join(str(step.get("if", "")).split())
 
 
-class TestNoCacheIsWrittenFromAPullRequest:
-    """A cache written by a pull request is a poisoning vector into `main` (#1717).
+def _requires_a_trusted_event(step: dict) -> bool:
+    """Whether a step is restricted to an event whose checkout ref a caller cannot choose.
 
-    `bundle-pypi-wheels.yml` runs on `pull_request`, and every build job checks out the PR's own
-    commit and then executes its build scripts. An `actions/cache` save in that job therefore
-    writes an entry derived from untrusted code, which a later `push`-to-`main` run can restore and
-    bake into a wheel -- the CodeQL `actions/cache-poisoning` alerts these tests pin shut. Pull
-    requests keep *restoring* caches, so the arm stays cheap; they simply never write one.
+    Args:
+        step: The parsed step.
+
+    Returns:
+        True when the condition requires `push`. `push` is the only event in this workflow whose
+        ref is the default branch's own commit. `workflow_dispatch` resolves `inputs.branch`, so
+        its ref is caller-chosen, and that is the event every cache-poisoning alert on this file
+        names. A save may additionally allow `workflow_run`, whose ref comes from a verified
+        same-repo release run, so this tests for the `push` requirement rather than equality.
+    """
+    return "github.event_name == 'push'" in _condition(step)
+
+
+class TestNoCacheIsWrittenFromAnUntrustedEvent:
+    """A cache written from a caller-chosen ref is a poisoning vector into `main` (#1717).
+
+    Every build job in `bundle-pypi-wheels.yml` checks out `needs.resolve-ref.outputs.ref`. On
+    `workflow_dispatch` that resolves to `inputs.branch` -- chosen by whoever starts the run --
+    while the job itself runs in the default branch's cache scope, so a save there writes an entry
+    a later `main` build can restore. That is the event every `actions/cache-poisoning` alert on
+    this file names. `pull_request` is not among them: a pull request's writes land in its own
+    `refs/pull/N/merge` scope, which a `refs/heads/main` run cannot read. These tests therefore pin
+    the saves to `push`, and keep the restores open to every event so the pull-request arm can read.
     """
 
-    def test_every_cache_write_is_excluded_on_a_pull_request(self):
-        """A save step reachable from a pull request is the whole defect."""
+    def test_every_cache_write_requires_a_trusted_event(self):
+        """A save reachable from `workflow_dispatch` is the whole defect (#1717)."""
         writes = [
             (job, step)
             for job, kind, step in _cache_steps(
@@ -2208,19 +2226,20 @@ class TestNoCacheIsWrittenFromAPullRequest:
         ungated = [
             (job, step.get("name", step.get("uses")))
             for job, step in writes
-            if not _excludes_pull_requests(step)
+            if not _requires_a_trusted_event(step)
         ]
 
         assert writes, (
             "expected the wheel workflow to save caches on its trusted events"
         )
         assert not ungated, (
-            f"these cache saves can run on a pull request, so untrusted PR code can seed an entry "
-            f"that a push-to-main build later restores (#1717): {ungated}"
+            f"these cache saves do not require github.event_name == 'push', so they stay reachable "
+            f"from workflow_dispatch, whose ref is the caller-chosen inputs.branch that every "
+            f"cache-poisoning alert on this file names (#1717): {ungated}"
         )
 
     def test_no_combined_cache_action_can_hide_an_ungated_write(self):
-        """The all-in-one action saves at post-job, so one `if` cannot say read-only."""
+        """The all-in-one action restores and saves under one `if`, so it cannot be read-only."""
         combined = [
             (job, step.get("name", step.get("uses")))
             for job, kind, step in _cache_steps(
@@ -2230,13 +2249,22 @@ class TestNoCacheIsWrittenFromAPullRequest:
         ]
 
         assert not combined, (
-            f"these steps use the combined actions/cache action, which always saves at post-job: a "
-            f"single `if` cannot restore on a pull request while refusing to write, so each must be "
-            f"split into actions/cache/restore plus a gated actions/cache/save (#1717): {combined}"
+            f"these steps use the combined actions/cache action, whose single `if` governs both the "
+            f"restore and the post-job save: it cannot read on an untrusted event while refusing to "
+            f"write, so each must be split into actions/cache/restore plus a gated "
+            f"actions/cache/save (#1717): {combined}"
         )
 
-    def test_pull_requests_still_restore_so_the_arm_stays_cheap(self):
-        """Over-gating the reads would cold-build the GDAL stack on every pull request."""
+    def test_restores_stay_open_to_every_event(self):
+        """Gating the reads as well would cold-build the GDAL stack on every pull request.
+
+        Test scenario:
+            This pins the reads open; it does not promise a warm build. The three stack restores
+            carry no `restore-keys`, so a pull request editing `ci/source-build/config.sh` or
+            `build-gdal-stack.sh` rotates the key, matches nothing, and cold-builds on every push
+            now that pull requests no longer save. Binding the key to the scripts that produced the
+            tar is deliberate: a prefix fallback would restore a stack built from different pins.
+        """
         restores = [
             (job, step)
             for job, kind, step in _cache_steps(
@@ -2247,17 +2275,17 @@ class TestNoCacheIsWrittenFromAPullRequest:
         gated = [
             (job, step.get("name", step.get("uses")))
             for job, step in restores
-            if _excludes_pull_requests(step)
+            if "pull_request" in _condition(step)
         ]
 
         assert restores, "expected the wheel workflow to restore caches"
         assert not gated, (
-            f"these restore steps exclude pull requests, which would cold-build the ~60-minute GDAL "
+            f"these restore steps mention pull_request, which would cold-build the ~60-minute GDAL "
             f"stack on every build-touching PR -- the cost that got the arm disabled before: {gated}"
         )
 
     def test_the_compiled_stack_still_refuses_to_restore_on_a_release(self):
-        """The pull-request gate must not displace the existing release exclusion."""
+        """The new save gates must not displace the existing release exclusion."""
         stack = [
             (job, step)
             for job, _kind, step in _cache_steps(
@@ -2268,7 +2296,7 @@ class TestNoCacheIsWrittenFromAPullRequest:
 
         assert stack, "expected the compiled-stack caches to keep their stable ids"
         for job, step in stack:
-            condition = " ".join(str(step.get("if", "")).split())
+            condition = _condition(step)
             assert "!= 'workflow_run'" in condition, (
                 f"{job}/{step.get('id')} lost its release exclusion, so a release wheel could take "
                 f"its native stack from a cache instead of a cold source build: {condition}"
