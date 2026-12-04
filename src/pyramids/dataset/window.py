@@ -150,21 +150,23 @@ class Window:
         min_x, min_y, max_x, max_y = bbox
         if min_x >= max_x or min_y >= max_y:
             raise ValueError(f"bbox must be (min_x, min_y, max_x, max_y), got {bbox}.")
-        inverse = gdal.InvGeoTransform(geotransform)
-        if inverse is None:
+        # Project all four bbox corners through the one shared inversion: under a
+        # south-up (positive dy) or rotated geotransform the min/max pixel coordinates
+        # do not come from the (min_x, max_y) / (max_x, min_y) corners alone.
+        # `GeoTransform.invert` owns the affine algebra and raises on a singular
+        # transform; it is re-raised with this method's own wording (#1693).
+        corner_xs = [min_x, min_x, max_x, max_x]
+        corner_ys = [min_y, max_y, min_y, max_y]
+        try:
+            cols_arr, rows_arr = GeoTransform(*geotransform).invert(
+                corner_xs, corner_ys
+            )
+        except ValueError as exc:
             raise ValueError(
                 f"geotransform {geotransform} is singular and cannot be inverted."
-            )
-        # Project all four bbox corners: under a south-up (positive dy) or
-        # rotated geotransform the min/max pixel coordinates do not come from
-        # the (min_x, max_y) / (max_x, min_y) corners alone.
-        corners = [
-            gdal.ApplyGeoTransform(inverse, x, y)
-            for x in (min_x, max_x)
-            for y in (min_y, max_y)
-        ]
-        cols_px = [corner[0] for corner in corners]
-        rows_px = [corner[1] for corner in corners]
+            ) from exc
+        cols_px = [float(value) for value in cols_arr]
+        rows_px = [float(value) for value in rows_arr]
         # floor (not int(): it truncates toward zero) so bboxes extending
         # left of / above the raster origin resolve to negative offsets.
         col_off = int(math.floor(min(cols_px)))
