@@ -67,10 +67,24 @@ class _Cell(_Engine["Dataset"]):
         ys = [float(value) for value in ys_arr]
         return (xs[0], ys[0]) if scalar else (xs, ys)
 
-    def rowcol(self, x: np.typing.ArrayLike, y: np.typing.ArrayLike) -> tuple[Any, Any]:
+    def rowcol(
+        self,
+        x: np.typing.ArrayLike,
+        y: np.typing.ArrayLike,
+        *,
+        clip: bool = False,
+    ) -> tuple[Any, Any]:
         """Map map coordinates ``(x, y)`` to array indices ``(row, col)``.
 
         See :meth:`Dataset.rowcol` for the full contract.
+
+        Args:
+            x: X (longitude/easting) coordinate(s).
+            y: Y (latitude/northing) coordinate(s).
+            clip: When `True`, clamp the result onto the grid, so a point outside the
+                raster reports its nearest edge cell. Default `False`, which reports
+                the honest index -- negative, or `>=` the row/column count -- for a
+                point that no cell contains.
         """
         # np.ndim == 0 treats Python scalars, NumPy scalars, and 0-d arrays alike.
         scalar = np.ndim(x) == 0 and np.ndim(y) == 0
@@ -79,6 +93,9 @@ class _Cell(_Engine["Dataset"]):
         cols_f, rows_f = self._ds.transform.invert(x_arr, y_arr)
         rows_idx = np.floor(rows_f).astype(int)
         cols_idx = np.floor(cols_f).astype(int)
+        if clip:
+            rows_idx = np.clip(rows_idx, 0, self._ds.rows - 1)
+            cols_idx = np.clip(cols_idx, 0, self._ds.columns - 1)
         result: tuple[Any, Any]
         if scalar:
             result = (int(rows_idx[0]), int(cols_idx[0]))

@@ -289,3 +289,29 @@ class TestRowCol:
             int(engine[0, 0]),
             int(engine[0, 1]),
         ), "engine parity drift"
+
+    def test_clip_clamps_out_of_bounds(self, unit_dataset):
+        """`clip=True` clamps out-of-range indices to the edge cell (#1693)."""
+        assert unit_dataset.cell.rowcol(-1.0, 5.0) == (-1, -1), (
+            "the default must report honest out-of-range indices"
+        )
+        assert unit_dataset.cell.rowcol(-1.0, 5.0, clip=True) == (0, 0), (
+            "clip must clamp below the grid to the first cell"
+        )
+        assert unit_dataset.cell.rowcol(9.0, -9.0, clip=True) == (3, 3), (
+            "clip must clamp beyond the grid to the last cell"
+        )
+
+    def test_clip_leaves_in_bounds_answers_untouched(self, unit_dataset):
+        """`clip=True` changes nothing for a point inside the grid."""
+        assert unit_dataset.cell.rowcol(
+            2.5, 1.5, clip=True
+        ) == unit_dataset.cell.rowcol(2.5, 1.5), "clip altered an in-bounds answer"
+
+    def test_clip_is_elementwise_for_sequences(self, unit_dataset):
+        """`clip=True` clamps each element of a sequence input."""
+        rows, cols = unit_dataset.cell.rowcol(
+            [-1.0, 2.5, 9.0], [5.0, 1.5, -9.0], clip=True
+        )
+        assert rows == [0, 2, 3], f"rows wrong: {rows}"
+        assert cols == [0, 2, 3], f"cols wrong: {cols}"
