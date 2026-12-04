@@ -1393,6 +1393,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     ) -> None:
         """Implementation of :meth:`_MeshIO.to_file`; see that method for the contract."""
         if driver is not None:
+            if network is not None:
+                raise TypeError(
+                    "to_file() `network=` writes the combined 1D model through the built-in "
+                    "UGRID writer and is valid only without `driver`; drop one of them."
+                )
             self._write_through_driver(path, driver, options)
             return
         if options:

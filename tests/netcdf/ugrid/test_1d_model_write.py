@@ -88,6 +88,12 @@ class TestCombined1dWrite:
         with pytest.raises(TypeError, match="only valid for a 1D dataset"):
             make_two_triangle_ds().io.to_file(out, network=_network())
 
+    def test_network_with_driver_raises(self, tmp_path):
+        """Combining ``network=`` with ``driver=`` is rejected, not silently ignored."""
+        out = tmp_path / "bad.nc"
+        with pytest.raises(TypeError, match="without `driver`"):
+            _dataset().io.to_file(out, driver="selafin", network=_network())
+
     def test_primitive_write_ugrid_1d_model(self, tmp_path):
         """The ``io.write_ugrid_1d_model`` primitive writes both topologies directly."""
         from osgeo import gdal
