@@ -2301,3 +2301,36 @@ class TestNoCacheIsWrittenFromAnUntrustedEvent:
                 f"{job}/{step.get('id')} lost its release exclusion, so a release wheel could take "
                 f"its native stack from a cache instead of a cold source build: {condition}"
             )
+
+    def test_every_save_key_matches_its_restore_key(self):
+        """A cache saved under one key and read under another is a silent, permanent miss.
+
+        Test scenario:
+            Splitting the combined action duplicated each cache key: it now appears once on the
+            restore and once on the save. Nothing in YAML keeps the copies equal, and divergence
+            carries no signal -- the restore simply misses and every build cold-builds for ~60
+            minutes. This pins the pairs together per job and path.
+        """
+        keys = {}
+        for job, kind, step in _cache_steps(
+            yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+        ):
+            options = step.get("with") or {}
+            slot = keys.setdefault((job, str(options.get("path"))), {})
+            slot[kind] = " ".join(str(options.get("key", "")).split())
+
+        paired = {
+            where: got for where, got in keys.items() if {"save", "restore"} <= set(got)
+        }
+        mismatched = {
+            where: got for where, got in paired.items() if got["save"] != got["restore"]
+        }
+
+        assert len(paired) == 6, (
+            f"expected six restore/save pairs -- a compiled-stack and a distfile/asset cache in "
+            f"each of the three build jobs -- but found {sorted(paired)}"
+        )
+        assert not mismatched, (
+            f"these caches save under a different key than they restore, so the restore can only "
+            f"ever miss and every build silently cold-builds: {mismatched}"
+        )
