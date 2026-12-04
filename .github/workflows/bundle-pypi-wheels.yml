@@ -328,6 +328,8 @@ jobs:
     # untouched rather than fail the run or seed an empty entry.
     needs: [build-linux-wheels, build-musl-wheels]
     if: github.event_name == 'push'
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -807,6 +809,8 @@ jobs:
     # keyed to absolute C:\vcpkg paths and must be created on a Windows runner.
     needs: [build-winarm64-wheels]
     if: github.event_name == 'push'
+    permissions:
+      contents: read
     runs-on: windows-11-arm
     timeout-minutes: 30
     steps:

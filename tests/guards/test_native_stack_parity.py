@@ -2467,3 +2467,26 @@ class TestNoCacheIsWrittenFromAnUntrustedEvent:
             f"these uploads have a dot-prefixed path but do not set include-hidden-files: true, so "
             f"@actions/glob skips the search root and the artifact comes out empty: {hidden}"
         )
+
+    def test_every_job_declares_permissions(self):
+        """A job with no `permissions:` inherits the repository default and CodeQL flags it.
+
+        Test scenario:
+            `actions/missing-workflow-permissions` fires per job, so adding a job without a
+            `permissions:` block trades one alert class for another on the very file this suite
+            guards. There is no workflow-level default here -- every other job declares its own,
+            `contents: read` for the build and verify jobs -- so a new job must too.
+        """
+        workflow = yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+        missing = [
+            name for name, job in workflow["jobs"].items() if "permissions" not in job
+        ]
+
+        assert not workflow.get("permissions"), (
+            "a workflow-level permissions block would make this guard the wrong shape: it checks "
+            "per job because there is no default here"
+        )
+        assert not missing, (
+            f"these jobs declare no permissions, so they inherit the repository default and raise "
+            f"actions/missing-workflow-permissions: {missing}"
+        )
