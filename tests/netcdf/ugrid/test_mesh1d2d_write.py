@@ -1,0 +1,107 @@
+"""#1738: write a coupled ``Mesh1d2d`` to UGRID NetCDF.
+
+``Mesh1d2d`` could be read (``read_file``, #1701) but not written. ``to_file`` must now emit
+the ``mesh1d`` discretisation, the ``mesh2d`` surface, and a ``mesh_topology_contact``
+variable holding the ``(n_contact, 2)`` 1D-node / 2D-face index table, into one file. The
+built-in reader is 2D-only, so these assert the written structure through GDAL's
+multidimensional API.
+"""
+
+from __future__ import annotations
+
+import warnings
+
+import numpy as np
+import pytest
+
+from pyramids.netcdf.ugrid.connectivity import Connectivity
+from pyramids.netcdf.ugrid.mesh import Mesh2d
+from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+from tests.netcdf.ugrid.conftest import (
+    md_attrs,
+    mdarray_names,
+    mesh_topologies,
+    read_mdarray,
+)
+
+pytestmark = pytest.mark.core
+
+
+def _coupled(crs=4326) -> Mesh1d2d:
+    """A 3-node chain coupled to a 2-face surface by two contacts."""
+    chain = Mesh1d.from_arrays(
+        np.array([0.0, 1.0, 2.0]),
+        np.array([0.0, 0.0, 0.0]),
+        np.array([[0, 1], [1, 2]]),
+    )
+    surface = Mesh2d(
+        node_x=np.array([0.0, 1.0, 0.5, 1.5]),
+        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+        face_node_connectivity=Connectivity(
+            data=np.array([[0, 1, 2], [1, 3, 2]]),
+            fill_value=-1,
+            cf_role="face_node_connectivity",
+            original_start_index=0,
+        ),
+    )
+    return Mesh1d2d(
+        mesh1d=chain,
+        mesh2d=surface,
+        contact_1d_node=np.array([0, 2]),
+        contact_2d_face=np.array([0, 1]),
+        crs=crs,
+    )
+
+
+class TestMesh1d2dToFile:
+    """Tests for ``Mesh1d2d.to_file`` (#1738)."""
+
+    def test_to_file_writes_a_file(self, tmp_path):
+        """``to_file`` produces a NetCDF file."""
+        out = tmp_path / "coupled.nc"
+        _coupled().to_file(out)
+        assert out.exists(), "Mesh1d2d.to_file must produce a file"
+
+    def test_both_topologies_present(self, tmp_path):
+        """The file carries a 1D ``mesh1d`` and a 2D ``mesh2d`` topology."""
+        out = tmp_path / "coupled.nc"
+        _coupled().to_file(out)
+        topos = mesh_topologies(out)
+        assert topos.get("mesh1d") == 1, topos
+        assert topos.get("mesh2d") == 2, topos
+
+    def test_contact_variable_round_trips(self, tmp_path):
+        """A ``mesh_topology_contact`` variable holds the (n_contact, 2) 1D/2D index table."""
+        out = tmp_path / "coupled.nc"
+        _coupled().to_file(out)
+        attrs = md_attrs(out, "link1d2d")
+        assert attrs.get("cf_role") == "mesh_topology_contact", attrs
+        assert attrs.get("contact") == "mesh1d: node mesh2d: face", attrs
+        table = read_mdarray(out, "link1d2d")
+        assert table.shape == (2, 2), table.shape
+        np.testing.assert_array_equal(table, np.array([[0, 0], [2, 1]]))
+
+    def test_crs_written_once(self, tmp_path):
+        """A single ``crs`` grid-mapping variable is written for the coupled model."""
+        out = tmp_path / "coupled.nc"
+        _coupled(crs=4326).to_file(out)
+        names = mdarray_names(out)
+        assert "crs" in names, names
+        attrs = md_attrs(out, "crs")
+        assert "grid_mapping_name" in attrs, attrs
+
+    def test_crs_less_model_writes_no_crs(self, tmp_path):
+        """A CRS-less coupled model still writes both topologies and no ``crs`` variable."""
+        out = tmp_path / "coupled_nocrs.nc"
+        _coupled(crs=None).to_file(out)
+        topos = mesh_topologies(out)
+        assert topos.get("mesh1d") == 1 and topos.get("mesh2d") == 2, topos
+        assert "crs" not in mdarray_names(out)
+
+    def test_to_file_emits_no_deprecation_warning(self, tmp_path):
+        """Writing a coupled model does not route through any deprecated path."""
+        out = tmp_path / "coupled.nc"
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            _coupled().to_file(out)
