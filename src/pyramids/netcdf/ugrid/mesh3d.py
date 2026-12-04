@@ -29,9 +29,7 @@ from pyramids.netcdf.cf import write_global_attributes
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import _read_object_through_driver
 from pyramids.netcdf.ugrid.io import write_ugrid_3d_topology
-from pyramids.netcdf.ugrid.models import UGRID_CONVENTIONS
-
-DEFAULT_MESH3D_NAME = "mesh3d"
+from pyramids.netcdf.ugrid.models import DEFAULT_MESH3D_NAME, UGRID_CONVENTIONS
 
 
 class Mesh3d:

@@ -595,9 +595,10 @@ class MeshDataset(_MeshFacades):
         Each :class:`~pyramids.netcdf.ugrid.models.MeshGroup` records an entity kind
         (``node`` / ``face`` / ``edge``) and 0-based member indices. Set at construction /
         read; a structural derivation (subset, isel) drops them, since it renumbers the
-        indices the members point at.
+        indices the members point at. Returns a copy, so mutating it does not change the
+        dataset (matching the tuple :attr:`boundary_node_strings` hands back).
         """
-        return self._groups
+        return dict(self._groups)
 
     @property
     def analysis(self) -> _MeshAnalysis:
@@ -1474,9 +1475,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if network is not None:
             # Combined 1D model: the network1d branch layer + the mesh1d discretisation that
             # references it, in one file (issue #1739). Only a 1D dataset has a discretisation;
-            # `_to_file_impl` rejects a 2D mesh before this method creates the file.
+            # `_to_file_impl` -- the sole caller that passes `network` -- rejects a 2D mesh
+            # before this method creates the file, hence the cast rather than a re-check here.
             dims = write_ugrid_1d_model(
-                rg, self._mesh, network, mesh_name, crs_wkt=self._crs_wkt
+                rg, cast(Mesh1d, self._mesh), network, mesh_name, crs_wkt=self._crs_wkt
             )
         elif isinstance(self._mesh, Mesh1d):
             # A 1D mesh has no faces: write `topology_dimension: 1` with an edge-node table

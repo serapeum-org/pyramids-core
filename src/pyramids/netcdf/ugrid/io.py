@@ -38,6 +38,7 @@ from pyramids.netcdf.ugrid.models import (
     ACTIVE_MASK_ROLE,
     ACTIVE_MASK_SUFFIX,
     DEFAULT_MESH1D_NAME,
+    DEFAULT_MESH3D_NAME,
     DEFAULT_MESH_NAME,
     PYRAMIDS_ROLE_ATTR,
     VOLUME_ROLE_INTERFACE_Z,
@@ -892,7 +893,7 @@ def write_ugrid_1d2d(
 def write_ugrid_3d_topology(
     rg: gdal.Group,
     mesh: Mesh3d,
-    mesh_name: str = "mesh3d",
+    mesh_name: str = DEFAULT_MESH3D_NAME,
     crs_wkt: str | None = None,
     write_crs: bool = True,
 ) -> dict[str, Any]:

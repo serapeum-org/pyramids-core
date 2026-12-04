@@ -25,6 +25,11 @@ DEFAULT_MESH_NAME = "mesh2d"
 #: mislabelled with the 2D default (issue #1652).
 DEFAULT_MESH1D_NAME = "mesh1d"
 
+#: Default mesh-topology variable name for a 3D unstructured cell (volume) topology
+#: (issue #1742). Lives here, beside its 1D/2D siblings, so the writer in `io` and
+#: `Mesh3d.to_file` share one definition instead of two literals kept in sync by hand.
+DEFAULT_MESH3D_NAME = "mesh3d"
+
 #: The ``Conventions`` string a pyramids-written UGRID file declares: CF for the
 #: coordinate/attribute conventions, UGRID for the mesh topology on top of them. One
 #: definition, because the reader, the writer and both bridges have to agree on it.
