@@ -2194,15 +2194,23 @@ def _only_on_push(job: dict, step: dict) -> bool:
         step: The parsed step.
 
     Returns:
-        True when either condition requires `push`. That is the only event here whose checkout ref
-        is the default branch's own commit: `workflow_dispatch` resolves `inputs.branch`, so its
-        ref is caller-chosen, and it is the event every cache-poisoning alert on this file names.
-        A save may additionally allow `workflow_run`, whose ref is a verified same-repo release
-        artifact, so this tests for the `push` requirement rather than equality.
+        True when the only event either condition admits is `push`. The event names are read out
+        of the expression rather than substring-matched, because `push || workflow_dispatch`
+        contains the `push` test while admitting the very event every cache-poisoning alert on
+        this file names: `workflow_dispatch` resolves the caller-chosen `inputs.branch`. Any `!=`
+        event test also widens the step back to "everything but one", so it disqualifies too.
     """
-    return any(
-        "github.event_name == 'push'" in _condition(node) for node in (step, job)
+    conditions = [_condition(node) for node in (step, job)]
+    equals = {
+        name
+        for condition in conditions
+        for name in re.findall(r"github\.event_name\s*==\s*'([^']+)'", condition)
+    }
+    widened = any(
+        re.search(r"github\.event_name\s*!=\s*'[^']+'", condition)
+        for condition in conditions
     )
+    return equals == {"push"} and not widened
 
 
 def _expanded_keys(job: dict, step: dict) -> set[str]:
@@ -2221,8 +2229,10 @@ def _expanded_keys(job: dict, step: dict) -> set[str]:
     include = (job.get("strategy", {}).get("matrix", {}) or {}).get("include", [])
     arches = [entry["arch"] for entry in include if entry.get("arch")]
     if "${{ matrix.arch }}" in key and arches:
-        return {key.replace("${{ matrix.arch }}", arch) for arch in arches}
-    return {key}
+        expanded = {key.replace("${{ matrix.arch }}", arch) for arch in arches}
+    else:
+        expanded = {key}
+    return expanded
 
 
 class TestNoCacheIsWrittenFromAnUntrustedEvent:
@@ -2380,15 +2390,69 @@ class TestNoCacheIsWrittenFromAnUntrustedEvent:
             bucket = reads if kind == "restore" else writes
             bucket.setdefault(path, set()).update(_expanded_keys(job, step))
 
-        orphans = {
-            path: sorted(keys - reads.get(path, set())) for path, keys in writes.items()
+        saved_not_read = {
+            path: sorted(keys - reads.get(path, set()))
+            for path, keys in writes.items()
+            if keys - reads.get(path, set())
         }
-        orphans = {path: keys for path, keys in orphans.items() if keys}
+        read_not_saved = {
+            path: sorted(keys - writes.get(path, set()))
+            for path, keys in reads.items()
+            if keys - writes.get(path, set())
+        }
+        pairs = sorted((path, key) for path, keys in reads.items() for key in keys)
 
         assert writes, "expected the workflow to save caches"
-        assert not orphans, (
+        assert not saved_not_read, (
             f"these caches are saved under a key nothing restores, so the restore can only ever "
-            f"miss and every build silently cold-builds: {orphans}"
+            f"miss and every build silently cold-builds: {saved_not_read}"
+        )
+        assert not read_not_saved, (
+            f"these caches are restored under a key nothing seeds, so they can never warm up -- a "
+            f"deleted or renamed seeding step looks exactly like this: {read_not_saved}"
+        )
+        assert len(pairs) == 7, (
+            f"expected seven distinct (path, key) caches -- a compiled stack per arch for glibc "
+            f"and musl, the shared distfiles, and the vcpkg installed and downloads trees -- but "
+            f"found {len(pairs)}: {pairs}"
+        )
+
+    def test_every_seed_artifact_is_produced_and_consumed(self):
+        """A producer/consumer artifact-name mismatch is silent at runtime.
+
+        Test scenario:
+            The seeding jobs download by literal name while the build jobs upload through their
+            matrix, and a missing artifact is swallowed twice over -- `if-no-files-found` on the
+            upload and `continue-on-error` on the download -- so a typo on either side just stops
+            a cache being written, with nothing failing. Tie the two sets together instead.
+        """
+        workflow = yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+        produced: set[str] = set()
+        consumed: set[str] = set()
+        for job in workflow["jobs"].values():
+            include = (job.get("strategy", {}).get("matrix", {}) or {}).get(
+                "include", []
+            )
+            arches = [entry["arch"] for entry in include if entry.get("arch")] or [None]
+            for step in job.get("steps", []):
+                action = str(step.get("uses", "")).split("@")[0]
+                name = " ".join(str((step.get("with") or {}).get("name", "")).split())
+                if not name.startswith("cacheseed-"):
+                    continue
+                names = {
+                    name.replace("${{ matrix.arch }}", arch) if arch else name
+                    for arch in arches
+                }
+                if action == "actions/upload-artifact":
+                    produced |= names
+                elif action == "actions/download-artifact":
+                    consumed |= names
+
+        assert produced, "expected the build jobs to upload cacheseed-* artifacts"
+        assert produced == consumed, (
+            f"the cacheseed-* artifacts uploaded and downloaded do not match, so a cache is seeded "
+            f"from nothing or a payload is built and dropped; produced only "
+            f"{sorted(produced - consumed)}, consumed only {sorted(consumed - produced)}"
         )
 
     def test_the_vcpkg_installed_key_covers_the_overlay_ports(self):
