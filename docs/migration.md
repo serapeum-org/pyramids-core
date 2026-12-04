@@ -165,6 +165,35 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**`cell.rowcol` is now the one world-to-array-index method (issue #1693).** "Which grid cell is this
+coordinate in?" was offered five ways that disagreed. `rowcol` — the only one that inverts the exact affine —
+absorbed the rest.
+
+- **`rowcol` takes a point table.** Alongside scalars and sequences it now accepts a `FeatureCollection`, a
+  `GeoDataFrame` (POINT geometry read directly) or a `DataFrame` with `x`/`y` columns, passed as the only
+  positional argument, and returns an `(N, 2)` array of `[row, col]`. The container follows the input, so the
+  scalar/sequence contracts are unchanged.
+- **`rowcol` gained `clip=`.** `clip=True` clamps the indices onto the grid, so a point outside the raster
+  reports its nearest edge cell; the default `clip=False` still reports the honest out-of-range index.
+- **`nearest_cell` and `map_to_array_coordinates` are deprecated** (removal 0.90.0) — use
+  `rowcol(points, clip=True)`, which takes the same tables and returns the same `(N, 2)` indices.
+- **Breaking: a coordinate exactly on a cell boundary now resolves to the cell that contains it.** Under the
+  half-open convention a boundary belongs to the upper/right cell. `nearest_cell`'s per-axis `argmin` resolved
+  such ties downward, so it returned the neighbour: feeding `get_cell_coords(location="corner")` back through it
+  gave columns `[0, 0, 1, 2]` for the first four corners of row 0 instead of `[0, 1, 2, 3]`. Indices for
+  boundary-exact coordinates therefore shift by one. Coordinates strictly inside a cell, and coordinates outside
+  the grid, are unaffected. This also applies to `extract(mask=<points>)`. The rule holds to the floating-point
+  accuracy of the coordinates: on a rotated grid a cell corner is not exactly representable, so a coordinate the
+  forward transform produced carries a rounding residue and flooring at an exact boundary can turn it into a
+  one-cell difference. The inversion itself is exact to within a bit, so this is irreducible at the boundary.
+- **Breaking: rotated grids are now indexed correctly.** The per-axis coordinate search could not represent a
+  sheared lattice and mis-indexed it; inverting the affine resolves it. On a 4x4 rotated grid, round-tripping
+  every cell centre went from 3 of 16 wrong to 0 of 16.
+- The private inversions (`world_to_pixel`, `Window.from_bounds`) now route through `GeoTransform.invert`.
+  `world_to_pixel` raises `ValueError` on a singular geotransform where it previously died with an opaque GDAL
+  `TypeError`; `Window.from_bounds` keeps its existing `ValueError` wording.
+
+
 **`apply` and `map_blocks` are co-located on the `analysis` engine and differentiated (issue #1690).** The two
 "run a function over a raster" methods have incompatible `func` contracts — `apply` hands `func` a flat array of a
 band's **domain** cells (no-data stripped), `map_blocks` hands it a whole 2-D **tile** (no-data included, same
@@ -213,7 +242,7 @@ default: `array_to_map_coordinates` defaulted to cell corners, `xy` defaults to 
 | Old name | New name |
 |---|---|
 | `fill` | `fill_domain` (writes the data cells; `fillna` still writes the gaps) |
-| `map_to_array_coordinates` | `nearest_cell` |
+| `map_to_array_coordinates` | `nearest_cell` (itself superseded — see the #1693 entry above) |
 | `array_to_map_coordinates` | **removed** — use `xy` |
 | `meta_data` | `metadata` |
 | `meta_data_domains` | `metadata_domains` |

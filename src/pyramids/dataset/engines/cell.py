@@ -8,12 +8,12 @@ Owns the Cell family of operations on a Dataset. Accessed as
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import geopandas as gpd
 import numpy as np
 from geopandas.geodataframe import GeoDataFrame
-from hpc.indexing import get_indices2, locate_values
+from hpc.indexing import get_indices2
 from pandas import DataFrame
 from pyproj import CRS
 
@@ -42,10 +42,12 @@ class _Cell(_Engine["Dataset"]):
 
     Owns the real implementations of `get_cell_coords`, the private cell-geometry
     cores `_cell_polygons` / `_cell_points` (public entry point:
-    `Dataset.to_geodataframe`), and `nearest_cell` (points -> nearest array indices).
-    `Dataset` exposes a same-named facade for the public
-    methods, so `ds.get_cell_coords(...)` and `ds.cell.get_cell_coords(...)` are
-    equivalent.
+    `Dataset.to_geodataframe`), and the coordinate conversions `rowcol`
+    (map coordinates or a point table -> array indices) and `xy` (its inverse).
+    `nearest_cell` and `map_to_array_coordinates` are deprecated aliases of
+    `rowcol(points, clip=True)`, removed in 0.90.0. `Dataset` exposes a same-named
+    facade for the public methods, so `ds.get_cell_coords(...)` and
+    `ds.cell.get_cell_coords(...)` are equivalent.
     """
 
     def xy(
@@ -67,29 +69,167 @@ class _Cell(_Engine["Dataset"]):
         ys = [float(value) for value in ys_arr]
         return (xs[0], ys[0]) if scalar else (xs, ys)
 
-    def rowcol(self, x: np.typing.ArrayLike, y: np.typing.ArrayLike) -> tuple[Any, Any]:
-        """Map map coordinates ``(x, y)`` to array indices ``(row, col)``.
+    def rowcol(
+        self,
+        x: np.typing.ArrayLike | FeatureCollection | GeoDataFrame | DataFrame,
+        y: np.typing.ArrayLike | None = None,
+        *,
+        clip: bool = False,
+    ) -> tuple[Any, Any] | np.typing.NDArray:
+        """Map map coordinates to array indices ``(row, col)``.
 
-        See :meth:`Dataset.rowcol` for the full contract.
+        The one world-to-array-index method (#1693). It takes either coordinates or a
+        table of points, and the container it returns follows the input:
+
+        - scalars -> ``(row, col)`` ints;
+        - sequences -> ``([rows], [cols])`` lists of ints, symmetric with :meth:`xy`;
+        - a point table (`FeatureCollection` / `GeoDataFrame` / `DataFrame` with ``x``
+          and ``y`` columns), passed alone -> an ``(N, 2)`` array of ``[row, col]``.
+
+        Computed from the exact inverse affine :attr:`transform`, so non-square pixels
+        and rotated grids are handled, and a coordinate lying exactly on a cell boundary
+        belongs to the cell that contains it under the half-open convention -- the
+        upper/right one.
+
+        That boundary rule holds to the floating-point accuracy of the coordinates. On a
+        rotated grid a cell corner is not exactly representable, so a coordinate produced
+        by the forward transform (for example by `get_cell_coords(location="corner")`)
+        carries a rounding residue, and flooring at an exact boundary turns that residue
+        into a one-cell difference -- occasionally an out-of-range index for a point on
+        the outer edge. The inversion itself is exact to within a bit
+        (:meth:`GeoTransform.invert` solves the 2x2 system), so this is irreducible at the
+        boundary rather than something a more careful inverse would fix. Interior
+        coordinates are unaffected.
+
+        Coordinates are taken as already being in the raster's own CRS. A point table
+        carrying its own CRS is **not** reprojected -- a mismatched one silently yields
+        the wrong indices -- so reproject it first, or use
+        :meth:`Analysis.sample` with `points_crs=`, which does it for you.
+
+        Args:
+            x: X (longitude/easting) coordinate(s), or a point table passed on its own.
+            y: Y (latitude/northing) coordinate(s). Omit when `x` is a point table.
+            clip: When `True`, clamp the result onto the grid, so a point outside the
+                raster reports its nearest edge cell. Default `False`, which reports
+                the honest index -- negative, or `>=` the row/column count -- for a
+                point that no cell contains.
+
+        Returns:
+            tuple | np.ndarray: ``(row, col)`` ints for scalar input,
+                ``([rows], [cols])`` lists for sequence input, or an ``(N, 2)`` index
+                array for a point table.
+
+        Raises:
+            TypeError: A point table was passed together with `y`, or a single argument
+                was given that is neither a point table nor one half of a coordinate
+                pair.
+            ValueError: The table carries non-point geometry, or it is a `DataFrame`
+                without `x` and `y` columns.
+
+        Examples:
+            - A `DataFrame` with `x`/`y` columns, passed on its own:
+
+              ```python
+              >>> import numpy as np
+              >>> import pandas as pd
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> arr = np.random.randint(1, 3, size=(2, 10, 10))
+              >>> dataset = Dataset.from_array(
+              ...     arr,
+              ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
+              ... )
+              >>> points = pd.DataFrame({"x": [0.025, 0.175, 0.375], "y": [0.025, 0.225, 0.125]})
+              >>> print(dataset.cell.rowcol(points, clip=True))
+              [[0 0]
+               [0 3]
+               [0 7]]
+
+              ```
+
+            - A `GeoDataFrame` with POINT geometry works the same way:
+
+              ```python
+              >>> from shapely.geometry import Point
+              >>> from geopandas import GeoDataFrame
+              >>> gdf = GeoDataFrame(
+              ...     {"geometry": [Point(0.025, 0.025), Point(0.175, 0.225), Point(0.375, 0.125)]}
+              ... )
+              >>> print(dataset.cell.rowcol(gdf, clip=True))
+              [[0 0]
+               [0 3]
+               [0 7]]
+
+              ```
         """
-        # np.ndim == 0 treats Python scalars, NumPy scalars, and 0-d arrays alike.
-        scalar = np.ndim(x) == 0 and np.ndim(y) == 0
+        result: tuple[Any, Any] | np.typing.NDArray
+        if isinstance(x, (FeatureCollection, GeoDataFrame, DataFrame)):
+            if y is not None:
+                raise TypeError(
+                    "rowcol: a point table is the only positional argument; drop `y`, "
+                    "which is for coordinate input."
+                )
+            # A non-point geometry reaches `_points_to_xy` as a vertex sequence and dies
+            # with a bare "setting an array element with a sequence" -- the same cryptic
+            # failure `extract` grew a guard against. `rowcol` is the canonical table
+            # entry point now, so it owns the guard too (#1693).
+            geometry_types = set(getattr(x, "geom_type", []))
+            if geometry_types - {"Point"}:
+                raise ValueError(
+                    "rowcol expects Point geometries - one cell is looked up per point; "
+                    f"given {sorted(geometry_types)}. Convert to points first (for "
+                    "example with `FeatureCollection.centroid`)."
+                )
+            # Reuses the one points->xy parser, which also owns the error messages for
+            # an unsupported type and for a DataFrame without x/y columns.
+            xy = self._ds.analysis._points_to_xy(x)
+            rows_idx, cols_idx = self._rowcol_indices(xy[:, 0], xy[:, 1], clip=clip)
+            result = np.column_stack([rows_idx, cols_idx]).astype(int, copy=False)
+        elif y is None:
+            raise TypeError(
+                "rowcol: pass both `x` and `y` for coordinate input, or a point table "
+                "(FeatureCollection, GeoDataFrame, or DataFrame with x/y columns) on "
+                f"its own; got a single {type(x)} argument."
+            )
+        else:
+            # np.ndim == 0 treats Python scalars, NumPy scalars, and 0-d arrays alike.
+            scalar = np.ndim(x) == 0 and np.ndim(y) == 0
+            rows_idx, cols_idx = self._rowcol_indices(x, y, clip=clip)
+            if scalar:
+                result = (int(rows_idx[0]), int(cols_idx[0]))
+            else:
+                # Python lists for sequence input, matching xy() so the two companions
+                # have a symmetric container contract.
+                result = (
+                    [int(value) for value in rows_idx],
+                    [int(value) for value in cols_idx],
+                )
+        return result
+
+    def _rowcol_indices(
+        self, x: np.typing.ArrayLike, y: np.typing.ArrayLike, *, clip: bool
+    ) -> tuple[np.typing.NDArray, np.typing.NDArray]:
+        """The shared index computation behind every :meth:`rowcol` input form.
+
+        Inverts the exact affine and floors, so a coordinate on a cell boundary falls in
+        the cell that contains it; `clip` then clamps the result onto the grid.
+
+        Args:
+            x: X coordinate(s).
+            y: Y coordinate(s).
+            clip: Clamp the indices onto the grid.
+
+        Returns:
+            tuple: The integer ``(rows, cols)`` index arrays.
+        """
         x_arr = np.atleast_1d(np.asarray(x, dtype=float))
         y_arr = np.atleast_1d(np.asarray(y, dtype=float))
         cols_f, rows_f = self._ds.transform.invert(x_arr, y_arr)
         rows_idx = np.floor(rows_f).astype(int)
         cols_idx = np.floor(cols_f).astype(int)
-        result: tuple[Any, Any]
-        if scalar:
-            result = (int(rows_idx[0]), int(cols_idx[0]))
-        else:
-            # Return Python lists for sequence input, matching xy() so the two
-            # companions have a symmetric container contract.
-            result = (
-                [int(value) for value in rows_idx],
-                [int(value) for value in cols_idx],
-            )
-        return result
+        if clip:
+            rows_idx = np.clip(rows_idx, 0, self._ds.rows - 1)
+            cols_idx = np.clip(cols_idx, 0, self._ds.columns - 1)
+        return rows_idx, cols_idx
 
     def get_cell_coords(
         self, location: str = "center", domain_only: bool = False
@@ -730,84 +870,49 @@ class _Cell(_Engine["Dataset"]):
         return gdf
 
     def map_to_array_coordinates(self, points):
-        """Deprecated alias for :meth:`nearest_cell`."""
+        """Deprecated alias for :meth:`rowcol`.
+
+        Renamed to `nearest_cell` once, and now folded into `rowcol`, which answers the
+        same question for every input form. Removed in 0.90.0.
+        """
         warnings.warn(
-            "`map_to_array_coordinates` is deprecated and will be removed in a future "
-            "release; use `nearest_cell`.",
+            "`map_to_array_coordinates` is deprecated and will be removed in 0.90.0; "
+            "use `rowcol(points, clip=True)`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.nearest_cell(points)
+        return self.rowcol(points, clip=True)
 
     def nearest_cell(
         self,
         points: GeoDataFrame | FeatureCollection | DataFrame,
     ) -> np.typing.NDArray:
-        """Convert coordinates of points to array indices.
+        """Deprecated alias for :meth:`rowcol`.
 
-        - nearest_cell locates a point with real coordinates (x, y) or (lon, lat) on the array by finding
-            the cell indices (row, column) of the nearest cell in the raster.
-        - The point coordinate system of the raster has to be projected to be able to calculate the distance.
+        `rowcol` now takes a point table directly and returns the same `(N, 2)` index
+        array, so this method is a strict subset of it. Folding it in also fixed two
+        defects it had: a coordinate lying exactly on a cell boundary landed in the
+        neighbouring cell, and a rotated grid was mis-indexed, because the per-axis
+        coordinate search cannot represent a sheared lattice (#1693).
+
+        Removed in 0.90.0 -- use `rowcol(points, clip=True)`, where `clip=True` keeps
+        this method's behaviour of reporting the nearest edge cell for a point that
+        falls outside the grid.
 
         Args:
-            points (GeoDataFrame | pandas.DataFrame | FeatureCollection):
-                - GeoDataFrame: GeoDataFrame with POINT geometry.
-                - DataFrame: DataFrame with x, y columns.
+            points: A point `FeatureCollection` / `GeoDataFrame`, or a `DataFrame`
+                carrying `x` and `y` columns.
 
         Returns:
-            np.ndarray:
-                Array with shape (N, 2) containing the row and column indices in the array.
-
-        Examples:
-            - Create `Dataset` consisting of 2 bands, 10 rows, 10 columns, at the point lon/lat (0, 0).
-
-              ```python
-              >>> import numpy as np
-              >>> import pandas as pd
-              >>> from pyramids.dataset import Dataset, GeoReference
-              >>> arr = np.random.randint(1, 3, size=(2, 10, 10))
-              >>> top_left_corner = (0, 0)
-              >>> cell_size = 0.05
-              >>> dataset = Dataset.from_array(
-              ...     arr,
-              ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),
-              ... )
-
-              ```
-            - DataFrame with x, y columns:
-
-              - We can give the function a DataFrame with x, y columns to array the coordinates of the points that are located within the dataset domain.
-
-              ```python
-              >>> points = pd.DataFrame({"x": [0.025, 0.175, 0.375], "y": [0.025, 0.225, 0.125]})
-              >>> indices = dataset.nearest_cell(points)
-              >>> print(indices)
-              [[0 0]
-               [0 3]
-               [0 7]]
-
-              ```
-            - GeoDataFrame with POINT geometry:
-
-              - We can give the function a GeoDataFrame with POINT geometry to array the coordinates of the points that locate within the dataset domain.
-
-              ```python
-              >>> from shapely.geometry import Point
-              >>> from geopandas import GeoDataFrame
-              >>> points = GeoDataFrame({"geometry": [Point(0.025, 0.025), Point(0.175, 0.225), Point(0.375, 0.125)]})
-              >>> indices = dataset.nearest_cell(points)
-              >>> print(indices)
-              [[0 0]
-               [0 3]
-               [0 7]]
-
-              ```
+            np.ndarray: An `(N, 2)` array of `[row, col]` indices.
         """
-        # Shared points->xy extraction: the same FeatureCollection/GeoDataFrame/DataFrame
-        # parsing lives on the analysis engine as `_points_to_xy` (engines reference each
-        # other through `self._ds` already); reuse it rather than keep a second copy.
-        xy = self._ds.analysis._points_to_xy(points)
-
-        indices = locate_values(xy, self._ds.x, self._ds.y)
-        indices = indices[:, [1, 0]]
-        return np.asarray(indices)
+        warnings.warn(
+            "`nearest_cell` is deprecated and will be removed in 0.90.0; use "
+            "`rowcol(points, clip=True)` -- one method for coordinates and point "
+            "tables alike.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        # The table branch of `rowcol` always returns the (N, 2) array; narrow the
+        # method's declared union for this alias's own annotation.
+        return cast("np.typing.NDArray", self.rowcol(points, clip=True))

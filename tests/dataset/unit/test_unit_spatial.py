@@ -1054,6 +1054,9 @@ class TestNearestNeighbour:
         )
 
 
+@pytest.mark.filterwarnings(
+    "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+)
 class TestMapToArrayCoordinates:
     """Tests for nearest_cell error paths."""
 
@@ -1109,10 +1112,10 @@ class TestMapToArrayCoordinates:
     def test_map_to_array_nonsquare_roundtrip(self):
         """On a non-square grid the cell centres round-trip back to their indices.
 
-        ``nearest_cell`` matches against the per-axis coordinate
-        arrays (not the pixel width), so it already resolves the correct cell
-        on a non-square grid. This guards that it stays the inverse of the
-        fixed ``xy`` (issue #505).
+        ``nearest_cell`` inverts the exact affine (via ``rowcol``), so the non-square
+        pixel sizes are carried by the geotransform itself rather than assumed square.
+        The per-axis coordinate-array search this used to describe is gone (#1693).
+        This guards that it stays the inverse of the fixed ``xy`` (issue #505).
         """
         ds = Dataset.from_array(
             np.ones((4, 3), dtype="float32"),
@@ -1655,6 +1658,9 @@ class TestCropWithPolygonFeatureCollection:
         assert isinstance(result, Dataset), "Should return a cropped Dataset"
 
 
+@pytest.mark.filterwarnings(
+    "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+)
 class TestMapToArrayFeatureCollection:
     """Tests for nearest_cell with FeatureCollection."""
 

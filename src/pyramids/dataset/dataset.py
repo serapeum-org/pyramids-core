@@ -1166,25 +1166,49 @@ class Dataset(RasterBase):
         )
         return self.cell.cell_area(*args, **kwargs)
 
-    def nearest_cell(self, *args, **kwargs):
-        """Facade — delegates to :meth:`Cell.nearest_cell <pyramids.dataset.engines.Cell.nearest_cell>`."""
-        warnings.warn(
-            "`ds.nearest_cell` is deprecated and will be removed in a future release; use "
-            "`ds.cell.nearest_cell`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.cell.nearest_cell(*args, **kwargs)
+    def nearest_cell(self, points: Any) -> np.typing.NDArray:
+        """Deprecated alias — use :meth:`Cell.rowcol <pyramids.dataset.engines.Cell.rowcol>`.
 
-    def map_to_array_coordinates(self, *args, **kwargs):
-        """Deprecated alias for :meth:`nearest_cell`."""
+        Points straight at `cell.rowcol` (not the also-deprecated `cell.nearest_cell`)
+        so only one DeprecationWarning fires per call (#1693). The parameter keeps the
+        name it aliases, so a `points=` keyword call still works.
+
+        Args:
+            points: A point `FeatureCollection` / `GeoDataFrame`, or a `DataFrame` with
+                `x` and `y` columns.
+
+        Returns:
+            np.ndarray: An `(N, 2)` array of `[row, col]` indices.
+        """
         warnings.warn(
-            "`map_to_array_coordinates` is deprecated and will be removed in a future "
-            "release; use `nearest_cell`.",
+            "`ds.nearest_cell` is deprecated and will be removed in 0.90.0; use "
+            "`ds.cell.rowcol(points, clip=True)`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.cell.nearest_cell(*args, **kwargs)
+        # A point table always takes `rowcol`'s table branch, which returns the
+        # (N, 2) array; narrow its declared union for this alias's annotation.
+        return cast("np.typing.NDArray", self.cell.rowcol(points, clip=True))
+
+    def map_to_array_coordinates(self, points: Any) -> np.typing.NDArray:
+        """Deprecated alias — use :meth:`Cell.rowcol <pyramids.dataset.engines.Cell.rowcol>`.
+
+        Args:
+            points: A point `FeatureCollection` / `GeoDataFrame`, or a `DataFrame` with
+                `x` and `y` columns.
+
+        Returns:
+            np.ndarray: An `(N, 2)` array of `[row, col]` indices.
+        """
+        warnings.warn(
+            "`map_to_array_coordinates` is deprecated and will be removed in 0.90.0; "
+            "use `ds.cell.rowcol(points, clip=True)`.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        # A point table always takes `rowcol`'s table branch, which returns the
+        # (N, 2) array; narrow its declared union for this alias's annotation.
+        return cast("np.typing.NDArray", self.cell.rowcol(points, clip=True))
 
     def to_cog(self, *args, **kwargs):
         """Facade — delegates to :meth:`COG.to_cog <pyramids.dataset.engines.COG.to_cog>`."""

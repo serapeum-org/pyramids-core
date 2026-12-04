@@ -819,6 +819,9 @@ class TestCellGeometryOnIrregularGrids:
         ],
         ids=["only-x", "only-y", "neither"],
     )
+    @pytest.mark.filterwarnings(
+        "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+    )
     def test_dataframe_missing_a_coordinate_column_raises(self, frame: pd.DataFrame):
         """A frame lacking either column is rejected, not just one lacking both.
 
@@ -834,6 +837,9 @@ class TestCellGeometryOnIrregularGrids:
         with pytest.raises(ValueError, match="'x' and 'y'"):
             dataset.map_to_array_coordinates(frame)
 
+    @pytest.mark.filterwarnings(
+        "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+    )
     def test_dataframe_with_both_columns_is_accepted(self):
         """The valid case still resolves to array indices."""
         dataset = self._dataset((0.0, 1.0, 0.0, 2.0, 0.0, -1.0))
