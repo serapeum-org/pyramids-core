@@ -54,6 +54,11 @@ class TestBoundaryNodeStringModel:
         """A dataset built without boundaries exposes an empty ``boundary_node_strings``."""
         assert _dataset(None).boundary_node_strings == ()
 
+    def test_structural_derivation_drops_the_strings(self):
+        """A structural derivation drops them, the contract the property documents."""
+        strings = [BoundaryNodeString(nodes=np.array([0, 1]), kind="open", name="sea")]
+        assert _dataset(strings).copy().boundary_node_strings == ()
+
     def test_strings_are_carried(self):
         """The declared node-strings are held in order with their type and name."""
         strings = [

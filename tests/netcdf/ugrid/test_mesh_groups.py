@@ -77,6 +77,20 @@ class TestMeshGroupModel:
         group = MeshGroup(name="inlet", kind="node", members=np.array([0, 1]))
         assert group.n_members == 2, group.n_members
 
+    def test_structural_derivation_drops_groups(self):
+        """A structural derivation drops groups, the contract the property documents."""
+        groups = [MeshGroup(name="inlet", kind="node", members=np.array([0, 1]))]
+        assert _dataset(groups).copy().groups == {}
+
+    def test_mutating_the_returned_mapping_does_not_reach_the_dataset(self):
+        """``groups`` hands back a copy, so mutating it cannot change dataset state."""
+        ds = _dataset([MeshGroup(name="inlet", kind="node", members=np.array([0, 1]))])
+        held = ds.groups
+        held["injected"] = MeshGroup(
+            name="injected", kind="node", members=np.array([0])
+        )
+        assert "injected" not in ds.groups, ds.groups
+
 
 class TestMeshGroupWrite:
     """UGRID NetCDF serialisation of named groups."""
