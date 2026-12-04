@@ -33,6 +33,7 @@ runs without ``dask`` or the ``pyramids-lazy`` backend.
 
 from __future__ import annotations
 
+import io
 import warnings
 from pathlib import Path
 from typing import Any, Callable
@@ -280,6 +281,11 @@ def _drive_netcdf_to_dict(tmp_path: Path, monkeypatch: Any) -> None:
     NetCDF.read_file(str(_NC)).to_dict()
 
 
+def _drive_netcdf_info(tmp_path: Path, monkeypatch: Any) -> None:
+    """`NetCDF.info` prints global attributes through the one-word name (netcdf/netcdf.py)."""
+    NetCDF.read_file(str(_NC)).info(buf=io.StringIO())
+
+
 def _drive_netcdf_summary(tmp_path: Path, monkeypatch: Any) -> None:
     """`NetCDF.summary` iterates variables through the one-word name (netcdf/netcdf.py)."""
     NetCDF.read_file(str(_NC)).summary()
@@ -299,6 +305,7 @@ _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
     ("raster get-metadata", _drive_raster_get_metadata),
     ("analysis.footprint", _drive_analysis_footprint),
     ("NetCDF.to_dict", _drive_netcdf_to_dict),
+    ("NetCDF.info", _drive_netcdf_info),
     ("NetCDF.summary", _drive_netcdf_summary),
 ]
 
