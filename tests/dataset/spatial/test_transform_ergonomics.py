@@ -13,7 +13,7 @@ import geopandas as gpd
 import numpy as np
 import pytest
 from pandas import DataFrame
-from shapely.geometry import Point
+from shapely.geometry import MultiPoint, Point, Polygon
 
 import pyramids.dataset
 from pyramids.base.georeference import GeoReference
@@ -487,7 +487,7 @@ class TestRowColPointTable:
             unit_dataset.cell.rowcol(12345)
         message = str(excinfo.value)
         assert "GeoDataFrame" in message, f"accepted types not named: {message}"
-        assert "given <class 'int'>" in message, f"offending type not named: {message}"
+        assert "<class 'int'>" in message, f"offending type not named: {message}"
 
     def test_empty_table_returns_an_empty_index_array(self):
         """An empty `DataFrame` yields a `(0, 2)` integer array, not a float or a scalar.
@@ -506,6 +506,35 @@ class TestRowColPointTable:
         assert located.dtype.kind == "i", (
             f"expected an integer dtype, got {located.dtype}"
         )
+
+    @pytest.mark.parametrize(
+        "geometry, name",
+        [
+            (Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]), "Polygon"),
+            (MultiPoint([(0.5, 3.5), (1.5, 2.5)]), "MultiPoint"),
+        ],
+        ids=["polygon", "multipoint"],
+    )
+    def test_non_point_geometry_raises_a_clear_error(
+        self, unit_dataset, geometry, name
+    ):
+        """Non-point geometry is rejected by name, not by a broadcast error (#1693 L4).
+
+        Args:
+            geometry: The unsupported geometry to pass.
+            name: Its geometry-type name, which the message must report.
+
+        Test scenario:
+            A vertex sequence reaches the shared points parser as a ragged value and
+            died with a bare "setting an array element with a sequence". `extract` grew
+            a Point guard for exactly this; `rowcol` is the canonical table entry point
+            now, so it carries one too.
+        """
+        gdf = gpd.GeoDataFrame(geometry=[geometry], crs=4326)
+        with pytest.raises(ValueError, match="expects Point geometries"):
+            unit_dataset.cell.rowcol(gdf)
+        with pytest.raises(ValueError, match=name):
+            unit_dataset.cell.rowcol(gdf)
 
     def test_dataframe_without_x_y_columns_raises(self, unit_dataset):
         """A DataFrame lacking x/y columns raises the shared parser's ValueError."""

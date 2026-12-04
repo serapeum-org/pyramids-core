@@ -118,8 +118,11 @@ class _Cell(_Engine["Dataset"]):
                 array for a point table.
 
         Raises:
-            TypeError: A point table was passed together with `y`, or `y` was omitted
-                for coordinate input.
+            TypeError: A point table was passed together with `y`, or a single argument
+                was given that is neither a point table nor one half of a coordinate
+                pair.
+            ValueError: The table carries non-point geometry, or it is a `DataFrame`
+                without `x` and `y` columns.
 
         Examples:
             - A `DataFrame` with `x`/`y` columns, passed on its own:
@@ -163,6 +166,17 @@ class _Cell(_Engine["Dataset"]):
                     "rowcol: a point table is the only positional argument; drop `y`, "
                     "which is for coordinate input."
                 )
+            # A non-point geometry reaches `_points_to_xy` as a vertex sequence and dies
+            # with a bare "setting an array element with a sequence" -- the same cryptic
+            # failure `extract` grew a guard against. `rowcol` is the canonical table
+            # entry point now, so it owns the guard too (#1693).
+            geometry_types = set(getattr(x, "geom_type", []))
+            if geometry_types - {"Point"}:
+                raise ValueError(
+                    "rowcol expects Point geometries - one cell is looked up per point; "
+                    f"given {sorted(geometry_types)}. Convert to points first (for "
+                    "example with `FeatureCollection.centroid`)."
+                )
             # Reuses the one points->xy parser, which also owns the error messages for
             # an unsupported type and for a DataFrame without x/y columns.
             xy = self._ds.analysis._points_to_xy(x)
@@ -172,7 +186,7 @@ class _Cell(_Engine["Dataset"]):
             raise TypeError(
                 "rowcol: pass both `x` and `y` for coordinate input, or a point table "
                 "(FeatureCollection, GeoDataFrame, or DataFrame with x/y columns) on "
-                f"its own - given {type(x)}."
+                f"its own; got a single {type(x)} argument."
             )
         else:
             # np.ndim == 0 treats Python scalars, NumPy scalars, and 0-d arrays alike.
