@@ -6460,8 +6460,8 @@ class DatasetCollection(CFHistoryMixin):
         """Deprecated alias — group every dataset's values by a class raster.
 
         .. deprecated::
-            Superseded by :meth:`Dataset.zonal_stats`, which accepts a categorical raster as its zones. Call
-            ``ds.zonal_stats(classes_map, raw_values=True)`` per dataset instead. This alias still returns the
+            Superseded by :meth:`_Analysis.zonal_stats`, which accepts a categorical raster as its zones. Call
+            ``ds.analysis.zonal_stats(classes_map, raw_values=True)`` per dataset instead. This alias still returns the
             merged ``dict[class, list]`` and will be removed in 0.90.0.
 
         Args:

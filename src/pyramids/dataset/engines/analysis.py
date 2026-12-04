@@ -5221,7 +5221,7 @@ class _Analysis(_Engine["Dataset"]):
         .. deprecated::
             `overlay` is superseded by :meth:`zonal_stats`, which accepts a categorical raster as its zones and
             returns a :class:`geopandas.GeoDataFrame`. Use
-            ``ds.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This
+            ``ds.analysis.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This
             alias still returns the old ``dict[class, list]`` and will be removed in 0.90.0.
 
         Args:
@@ -6343,7 +6343,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> img = ds.to_image(band=0, cmap="viridis")  # doctest: +SKIP
+                >>> img = ds.analysis.to_image(band=0, cmap="viridis")  # doctest: +SKIP
                 >>> img.size  # (width, height) == (columns, rows)  # doctest: +SKIP
                 (8, 6)
                 >>> img.save("band0.png")  # doctest: +SKIP
