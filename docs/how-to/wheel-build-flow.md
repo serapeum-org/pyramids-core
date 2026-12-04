@@ -544,6 +544,15 @@ so the next person doesn't have to rediscover them):
 - **actions/cache is a 10 GB pool per repo**: several generations of ~1 GB
   uncompressed stack tars evicted each other; the tars are gzipped and keyed on
   the build scripts' hash + GDAL version + libc flavor + arch.
+- **Only `push` writes a cache** (#1717): every `actions/cache/save` is gated to
+  `push`, plus `workflow_run` for the SHA-verified distfile/asset caches. Pull
+  requests and `workflow_dispatch` runs restore but never save, because
+  `workflow_dispatch` checks out a caller-chosen `inputs.branch` while running in
+  the default branch's cache scope. Consequence for PR builds: the stack caches
+  carry no `restore-keys`, so a PR that edits `ci/source-build/config.sh` or
+  `build-gdal-stack.sh` rotates the key, restores nothing, and pays the cold
+  ~60 min on both Linux legs on *every* push to that PR. PRs that leave those
+  scripts alone still restore `main`'s entry and run warm.
 - **Single-host upstreams time out**: tukaani.org (xz) went dark mid-burn-in;
   xz is fetched from its GitHub release mirror (SHA256-verified either way).
 - **macos-14 runners SIGKILL xcodebuild** regardless of which Xcode is
