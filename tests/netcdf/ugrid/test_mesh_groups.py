@@ -65,6 +65,18 @@ class TestMeshGroupModel:
         np.testing.assert_array_equal(held["inlet"].members, np.array([0, 1]))
         assert held["walls"].kind == "face"
 
+    def test_groups_given_as_mapping(self):
+        """A name-keyed mapping of groups is accepted and copied as-is."""
+        inlet = MeshGroup(name="inlet", kind="node", members=np.array([0, 1]))
+        held = _dataset({"inlet": inlet}).groups
+        assert set(held) == {"inlet"}
+        assert held["inlet"] is inlet
+
+    def test_n_members_counts_the_members(self):
+        """``n_members`` returns the number of entities in the group."""
+        group = MeshGroup(name="inlet", kind="node", members=np.array([0, 1]))
+        assert group.n_members == 2, group.n_members
+
 
 class TestMeshGroupWrite:
     """UGRID NetCDF serialisation of named groups."""

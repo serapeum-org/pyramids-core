@@ -55,6 +55,34 @@ class TestMesh3dModel:
         """A 3-D mesh keeps the node z-coordinate, unlike a 2-D surface."""
         np.testing.assert_array_equal(_mesh().node_z, _NODE_Z)
 
+    def test_crs_property_from_epsg(self):
+        """``from_arrays(epsg=...)`` builds a CRS the ``crs`` property exposes."""
+        crs = _mesh(epsg=4326).crs
+        assert crs is not None and crs.to_epsg() == 4326, crs
+
+    def test_crs_property_none_without_epsg(self):
+        """With neither ``epsg`` nor ``crs`` the ``crs`` property is ``None``."""
+        mesh = Mesh3d.from_arrays(_NODE_X, _NODE_Y, _NODE_Z, _CELLS, epsg=None)
+        assert mesh.crs is None, mesh.crs
+
+    def test_from_arrays_reshapes_1d_connectivity(self):
+        """A 1-D ``cell_node_connectivity`` is reshaped to a single-cell ``(1, n)`` table."""
+        mesh = Mesh3d.from_arrays(_NODE_X, _NODE_Y, _NODE_Z, np.array([0, 1, 2, 3]))
+        assert mesh.n_cell == 1, mesh.n_cell
+        np.testing.assert_array_equal(
+            mesh.cell_node_connectivity.data, np.array([[0, 1, 2, 3]])
+        )
+
+    def test_init_rejects_mismatched_node_coordinate_lengths(self):
+        """Node x/y/z of differing lengths raise ``ValueError`` naming the shapes."""
+        with pytest.raises(ValueError, match="same length"):
+            Mesh3d.from_arrays(_NODE_X, _NODE_Y, _NODE_Z[:-1], _CELLS)
+
+    def test_init_rejects_wrong_length_cell_types(self):
+        """A ``cell_types`` whose length is not ``n_cell`` raises ``ValueError``."""
+        with pytest.raises(ValueError, match="one entry per cell"):
+            _mesh(cell_types=np.array(["tetra", "tetra", "tetra"]))
+
 
 class TestMesh3dWrite:
     """UGRID 3-D topology serialisation."""
@@ -87,11 +115,26 @@ class TestMesh3dWrite:
         _mesh().to_file(out)
         assert "mesh3d_volume_types" not in mdarray_names(out)
 
+    def test_integer_cell_types_round_trip(self, tmp_path):
+        """Integer element-type tags are written as an integer array, not strings."""
+        out = tmp_path / "tets.nc"
+        _mesh(cell_types=np.array([10, 10])).to_file(out)
+        values = read_mdarray(out, "mesh3d_volume_types")
+        assert np.issubdtype(values.dtype, np.integer), values.dtype
+        np.testing.assert_array_equal(values, np.array([10, 10]))
+
     def test_crs_written(self, tmp_path):
         """A grid-mapping variable is written for the mesh's EPSG."""
         out = tmp_path / "tets.nc"
         _mesh(epsg=4326).to_file(out)
         assert "crs" in mdarray_names(out)
+
+    def test_crs_less_mesh_writes_no_crs(self, tmp_path):
+        """A CRS-less 3-D mesh still writes its topology and no ``crs`` variable."""
+        out = tmp_path / "tets_nocrs.nc"
+        _mesh(epsg=None).to_file(out)
+        assert mesh_topologies(out).get("mesh3d") == 3, mesh_topologies(out)
+        assert "crs" not in mdarray_names(out)
 
 
 class _Mesh3dDriver(RecordingMeshDriver):

@@ -14,7 +14,12 @@ import pytest
 
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.branches import Network
-from tests.netcdf.ugrid.conftest import md_attrs, mdarray_names, mesh_topologies
+from tests.netcdf.ugrid.conftest import (
+    make_two_triangle_ds,
+    md_attrs,
+    mdarray_names,
+    mesh_topologies,
+)
 
 pytestmark = pytest.mark.core
 
@@ -77,6 +82,12 @@ class TestCombined1dWrite:
         _dataset().io.to_file(out, network=_network())
         assert "crs" in mdarray_names(out)
 
+    def test_network_on_2d_dataset_raises(self, tmp_path):
+        """Passing ``network=`` for a 2-D dataset is rejected with a ``TypeError``."""
+        out = tmp_path / "bad.nc"
+        with pytest.raises(TypeError, match="only valid for a 1D dataset"):
+            make_two_triangle_ds().io.to_file(out, network=_network())
+
     def test_primitive_write_ugrid_1d_model(self, tmp_path):
         """The ``io.write_ugrid_1d_model`` primitive writes both topologies directly."""
         from osgeo import gdal
@@ -96,3 +107,19 @@ class TestCombined1dWrite:
         ds = None
         topos = mesh_topologies(out)
         assert topos.get("mesh1d") == 1 and topos.get("network1d") == 1, topos
+
+    def test_standalone_network_writes_its_own_crs(self, tmp_path):
+        """A standalone ``write_ugrid_network1d`` with a CRS emits its own ``crs`` variable."""
+        from osgeo import gdal
+        from pyproj import CRS
+
+        from pyramids.netcdf.ugrid.io import write_ugrid_network1d
+
+        out = tmp_path / "net.nc"
+        drv = gdal.GetDriverByName("netCDF")
+        ds = drv.CreateMultiDimensional(str(out))
+        write_ugrid_network1d(
+            ds.GetRootGroup(), _network(), crs_wkt=CRS.from_epsg(4326).to_wkt()
+        )
+        ds = None
+        assert "crs" in mdarray_names(out), mdarray_names(out)

@@ -66,6 +66,11 @@ class TestBoundaryNodeStringModel:
         np.testing.assert_array_equal(held[0].nodes, np.array([0, 1, 2]))
         assert held[1].kind == "land" and held[1].name is None
 
+    def test_n_nodes_counts_the_members(self):
+        """``n_nodes`` returns the number of nodes forming the string."""
+        bnd = BoundaryNodeString(nodes=np.array([0, 1, 2]), kind="open")
+        assert bnd.n_nodes == 3, bnd.n_nodes
+
 
 class TestBoundaryNodeStringWrite:
     """UGRID NetCDF serialisation of the declared boundaries."""
