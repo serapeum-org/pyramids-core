@@ -12,8 +12,11 @@ specific rather than blanket: the facades warn with ``stacklevel=2``, so a leak 
 code carries a ``pyramids/...`` filename, while a test calling the flat API itself carries this
 file's name and is ignored.
 
-Scaled to the diff: one parametrized body covers every migrated path rather than a test class per
-call site, since the paths differ only in how they are driven.
+Scaled to the diff: one parametrized body rather than a test class per call site, since the paths
+differ only in how they are driven. Two of the branch's migrated lines are deliberately not
+cases here: ``dataset/_wms.py``'s two ``output=`` writes need a live WMS service, and three of
+the four sibling ``fetch`` commands are covered by ``tests/cli/test_cli_ogc.py`` instead, whose
+stand-in dataset carries an ``io`` engine -- only ``fetch wcs`` is driven here.
 
 **What this does and does not prove.** It is an enumeration of the paths #1698 migrated, not a
 sweep of ``src/``, so it cannot fail on a *new* offender somewhere else. That is a deliberate
