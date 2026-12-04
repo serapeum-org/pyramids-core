@@ -15,9 +15,8 @@ for a generic one.
 
 from __future__ import annotations
 
-from osgeo import gdal
-
 from pyramids.base._errors import OutOfBoundsError
+from pyramids.dataset.transform import GeoTransform
 
 
 def validate_band_index(
@@ -171,6 +170,9 @@ def world_to_pixel(
             point outside the raster gives a negative or over-range value, which
             is the caller's to interpret.
 
+    Raises:
+        ValueError: The geotransform is singular and cannot be inverted.
+
     Examples:
         - The origin of a north-up grid maps to pixel `(0, 0)`, and one cell
           east and south maps to `(1, 1)`:
@@ -184,11 +186,18 @@ def world_to_pixel(
 
             ```
     """
-    inverse = gdal.InvGeoTransform(geotransform)
-    # ApplyGeoTransform returns a list; a tuple matches the annotation and makes
-    # the result safe to use as a dict key or compare against a literal.
-    column, row = gdal.ApplyGeoTransform(inverse, x, y)
-    return column, row
+    # Share the affine algebra instead of hand-rolling a second InvGeoTransform pair:
+    # `GeoTransform.invert` also raises a documented ValueError on a singular transform,
+    # where the bare `InvGeoTransform` returned None and the following ApplyGeoTransform
+    # died with an opaque "not a sequence" TypeError (#1693). Note `Analysis.sample`
+    # keeps its own direct 2x2 solve, which is more accurate near a cell boundary on a
+    # rotated grid, so this is not the only inversion in the package.
+    # Scalar-only contract: `invert` is vectorised, so passing sequences here would
+    # quietly return the first point's pixel. The float() coercion rejects them.
+    cols, rows = GeoTransform(*geotransform).invert(float(x), float(y))
+    # `invert` is vectorised; these are scalars, and a tuple of floats matches the
+    # annotation and stays safe as a dict key or compared against a literal.
+    return float(cols[0]), float(rows[0])
 
 
 def window_out_of_bounds(window: object, rows: int, columns: int) -> OutOfBoundsError:

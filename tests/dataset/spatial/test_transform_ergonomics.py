@@ -9,13 +9,16 @@ is asserted as a cross-check only.
 
 from __future__ import annotations
 
+import geopandas as gpd
 import numpy as np
 import pytest
 from pandas import DataFrame
+from shapely.geometry import MultiPoint, Point, Polygon
 
 import pyramids.dataset
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, GeoTransform
+from pyramids.feature import FeatureCollection
 
 pytestmark = pytest.mark.core
 
@@ -282,10 +285,289 @@ class TestRowCol:
                 back = rotated_dataset.cell.rowcol(*rotated_dataset.cell.xy(row, col))
                 assert back == (row, col), f"rotated round-trip broke at {(row, col)}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason=(
+            "Irreducible at the boundary: a rotated grid's cell corner is not exactly "
+            "representable, so the forward transform's own rounding residue decides which "
+            "side of the boundary the floor lands on. invert now solves the 2x2 system and "
+            "matches exact Fraction arithmetic bit for bit, and these corners still differ "
+            "by one, so no more careful inverse fixes it (#1693, #1736)."
+        ),
+    )
+    def test_corner_round_trip_on_a_rotated_grid(self, rotated_dataset):
+        """Each cell's own top-left corner should resolve to that cell's column.
+
+        Test scenario:
+            The half-open convention says a boundary belongs to the upper/right cell, so
+            every corner from `get_cell_coords(location="corner")` should come back with
+            its own column. It holds on axis-aligned grids and not on this one.
+        """
+        corners = rotated_dataset.cell.get_cell_coords(location="corner")
+        columns = [
+            rotated_dataset.cell.rowcol(float(x), float(y))[1] for x, y in corners
+        ]
+        expected = [index % 4 for index in range(len(corners))]
+        assert columns == expected, f"columns drifted: {columns} != {expected}"
+
+    def test_matches_the_sample_solve_on_a_rotated_grid(self, rotated_dataset):
+        """`rowcol` and `Analysis.sample` resolve the same cell for every point (#1736).
+
+        Test scenario:
+            Both now solve the same 2x2 system, where `invert` used to multiply by GDAL's
+            precomputed inverse coefficients and drift from `sample` on a sheared grid.
+        """
+        transform = rotated_dataset.transform
+        x0, dx, rxy, y0, ryx, dy = tuple(transform)
+        rng = np.random.default_rng(11)
+        xs = rng.uniform(x0 + 1e-9, x0 + 4 * abs(dx) - 1e-9, 205)
+        ys = rng.uniform(y0 - 4 * abs(dy) + 1e-9, y0 - 1e-9, 205)
+        located = np.asarray(rotated_dataset.cell.rowcol(DataFrame({"x": xs, "y": ys})))
+        determinant = dx * dy - rxy * ryx
+        offset_x, offset_y = xs - x0, ys - y0
+        columns = np.floor((dy * offset_x - rxy * offset_y) / determinant).astype(int)
+        rows = np.floor((dx * offset_y - ryx * offset_x) / determinant).astype(int)
+        assert located[:, 0].tolist() == rows.tolist(), (
+            "rows drifted from the sample solve"
+        )
+        assert located[:, 1].tolist() == columns.tolist(), (
+            "cols drifted from the sample solve"
+        )
+
+    @pytest.mark.filterwarnings(
+        "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+    )
     def test_parity_with_engine(self, unit_dataset):
-        """rowcol matches nearest_cell on a square north-up grid."""
+        """rowcol matches nearest_cell on a square north-up grid.
+
+        `nearest_cell` is a deprecated alias of `rowcol(points, clip=True)` now, so this
+        pins the alias against the canonical method during the deprecation window.
+        """
         engine = unit_dataset.cell.nearest_cell(DataFrame({"x": [2.5], "y": [1.5]}))
         assert unit_dataset.cell.rowcol(2.5, 1.5) == (
             int(engine[0, 0]),
             int(engine[0, 1]),
         ), "engine parity drift"
+
+    def test_clip_clamps_out_of_bounds(self, unit_dataset):
+        """`clip=True` clamps out-of-range indices to the edge cell (#1693)."""
+        assert unit_dataset.cell.rowcol(-1.0, 5.0) == (-1, -1), (
+            "the default must report honest out-of-range indices"
+        )
+        assert unit_dataset.cell.rowcol(-1.0, 5.0, clip=True) == (0, 0), (
+            "clip must clamp below the grid to the first cell"
+        )
+        assert unit_dataset.cell.rowcol(9.0, -9.0, clip=True) == (3, 3), (
+            "clip must clamp beyond the grid to the last cell"
+        )
+
+    def test_clip_leaves_in_bounds_answers_untouched(self, unit_dataset):
+        """`clip=True` changes nothing for a point inside the grid."""
+        assert unit_dataset.cell.rowcol(
+            2.5, 1.5, clip=True
+        ) == unit_dataset.cell.rowcol(2.5, 1.5), "clip altered an in-bounds answer"
+
+    def test_clip_is_elementwise_for_sequences(self, unit_dataset):
+        """`clip=True` clamps each element of a sequence input."""
+        rows, cols = unit_dataset.cell.rowcol(
+            [-1.0, 2.5, 9.0], [5.0, 1.5, -9.0], clip=True
+        )
+        assert rows == [0, 2, 3], f"rows wrong: {rows}"
+        assert cols == [0, 2, 3], f"cols wrong: {cols}"
+
+
+@pytest.mark.filterwarnings("ignore:.*nearest_cell.*:DeprecationWarning")
+class TestNearestCellMatchesRowCol:
+    """`nearest_cell` must agree with `rowcol` — it is the same question (#1693).
+
+    `nearest_cell` is now a deprecated alias of `rowcol(points, clip=True)`; these keep
+    its behavioural coverage (both bugs it used to have) under a warning filter until it
+    is removed in 0.90.0.
+
+    On a uniform grid the bisector between adjacent cell centres falls on the cell
+    boundary, so "contains this point" and "nearest cell centre" are one function. The
+    old per-axis `argmin` search diverged from it in two ways, both bugs.
+    """
+
+    def test_corner_coordinates_round_trip(self, unit_dataset):
+        """A cell's own top-left corner maps back to that cell, not its neighbour.
+
+        Test scenario:
+            `get_cell_coords(location="corner")` lands exactly on cell boundaries. The
+            old `argmin` tie-break resolved those downward, returning columns
+            ``[0, 0, 1, 2]`` for the first four corners of row 0 instead of
+            ``[0, 1, 2, 3]``.
+        """
+        corners = unit_dataset.cell.get_cell_coords(location="corner")[:4]
+        located = unit_dataset.cell.nearest_cell(
+            DataFrame({"x": corners[:, 0], "y": corners[:, 1]})
+        )
+        assert located[:, 1].tolist() == [0, 1, 2, 3], (
+            f"corner columns must round-trip, got {located[:, 1].tolist()}"
+        )
+        assert located[:, 0].tolist() == [0, 0, 0, 0], (
+            f"corner rows must all be row 0, got {located[:, 0].tolist()}"
+        )
+
+    def test_rotated_grid_round_trip(self, rotated_dataset):
+        """Every cell centre on a rotated grid maps back to its own cell.
+
+        Test scenario:
+            The per-axis coordinate-array search cannot represent a sheared lattice and
+            got 3 of 16 cells wrong; inverting the affine resolves all 16.
+        """
+        for row in range(4):
+            for col in range(4):
+                x, y = rotated_dataset.cell.xy(row, col)
+                located = rotated_dataset.cell.nearest_cell(
+                    DataFrame({"x": [x], "y": [y]})
+                )
+                assert (int(located[0, 0]), int(located[0, 1])) == (row, col), (
+                    f"rotated round-trip broke at {(row, col)}: got {located[0].tolist()}"
+                )
+
+    def test_agrees_with_rowcol_clip_on_boundaries_and_out_of_bounds(
+        self, unit_dataset
+    ):
+        """`nearest_cell` is exactly `rowcol(..., clip=True)` over the whole plane."""
+        xs = [1.0, 2.0, 0.5, -1.0, 9.0, 2.5]
+        ys = [3.5, 2.0, 3.0, 5.0, -9.0, 1.5]
+        rows, cols = unit_dataset.cell.rowcol(xs, ys, clip=True)
+        located = unit_dataset.cell.nearest_cell(DataFrame({"x": xs, "y": ys}))
+        assert located[:, 0].tolist() == rows, (
+            f"rows differ: {located[:, 0].tolist()} vs {rows}"
+        )
+        assert located[:, 1].tolist() == cols, (
+            f"cols differ: {located[:, 1].tolist()} vs {cols}"
+        )
+
+
+class TestRowColPointTable:
+    """`rowcol` accepts a point table and returns `(N, 2)` indices (#1693).
+
+    This is the superset path: everything `nearest_cell` offered — GeoDataFrame /
+    FeatureCollection / DataFrame input and the `(N, 2)` array container — reached
+    through the one correct implementation.
+    """
+
+    def test_dataframe_returns_n_by_2(self, unit_dataset):
+        """A DataFrame with x/y columns yields an `(N, 2)` index array."""
+        located = unit_dataset.cell.rowcol(
+            DataFrame({"x": [0.5, 2.5], "y": [3.5, 1.5]})
+        )
+        assert isinstance(located, np.ndarray), f"expected ndarray, got {type(located)}"
+        assert located.shape == (2, 2), f"expected (2, 2), got {located.shape}"
+        assert located.tolist() == [[0, 0], [2, 2]], (
+            f"wrong indices: {located.tolist()}"
+        )
+
+    def test_geodataframe_geometry_is_accepted(self, unit_dataset):
+        """A GeoDataFrame's POINT geometry is read directly — no x/y columns needed."""
+        gdf = gpd.GeoDataFrame(geometry=[Point(0.5, 3.5), Point(2.5, 1.5)], crs=4326)
+        assert unit_dataset.cell.rowcol(gdf).tolist() == [[0, 0], [2, 2]]
+
+    def test_feature_collection_is_accepted(self, unit_dataset):
+        """A FeatureCollection of points is accepted too."""
+        gdf = gpd.GeoDataFrame(geometry=[Point(0.5, 3.5), Point(2.5, 1.5)], crs=4326)
+        located = unit_dataset.cell.rowcol(FeatureCollection(gdf))
+        assert located.tolist() == [[0, 0], [2, 2]]
+
+    def test_table_honours_clip(self, unit_dataset):
+        """The table path honours `clip` exactly as the coordinate path does."""
+        table = DataFrame({"x": [-1.0, 9.0], "y": [5.0, -9.0]})
+        assert unit_dataset.cell.rowcol(table).tolist() == [[-1, -1], [13, 9]], (
+            "the default must stay honest on the table path"
+        )
+        assert unit_dataset.cell.rowcol(table, clip=True).tolist() == [[0, 0], [3, 3]]
+
+    def test_table_matches_the_coordinate_path(self, unit_dataset):
+        """The table path and the coordinate path agree element for element."""
+        xs, ys = [1.0, 2.0, 0.5, -1.0, 9.0], [3.5, 2.0, 3.0, 5.0, -9.0]
+        rows, cols = unit_dataset.cell.rowcol(xs, ys, clip=True)
+        located = unit_dataset.cell.rowcol(DataFrame({"x": xs, "y": ys}), clip=True)
+        assert located[:, 0].tolist() == rows, "row mismatch between the two paths"
+        assert located[:, 1].tolist() == cols, "col mismatch between the two paths"
+
+    def test_table_with_y_raises(self, unit_dataset):
+        """Passing a table and `y` together is rejected rather than silently coerced."""
+        table = DataFrame({"x": [0.5], "y": [3.5]})
+        with pytest.raises(TypeError, match="only positional argument"):
+            unit_dataset.cell.rowcol(table, [3.5])
+
+    def test_missing_y_for_coordinates_raises(self, unit_dataset):
+        """Omitting `y` for coordinate input is rejected with a pointed message."""
+        with pytest.raises(TypeError, match="pass both"):
+            unit_dataset.cell.rowcol(0.5)
+
+    def test_unsupported_first_argument_names_the_accepted_types(self, unit_dataset):
+        """An unsupported argument reports the accepted table types and what was given.
+
+        Test scenario:
+            A bare int is neither a coordinate pair nor a table; the message must name
+            FeatureCollection / GeoDataFrame / DataFrame and the offending type rather
+            than only asking for `y` (#1693 L1).
+        """
+        with pytest.raises(TypeError) as excinfo:
+            unit_dataset.cell.rowcol(12345)
+        message = str(excinfo.value)
+        assert "GeoDataFrame" in message, f"accepted types not named: {message}"
+        assert "<class 'int'>" in message, f"offending type not named: {message}"
+
+    def test_empty_table_returns_an_empty_index_array(self):
+        """An empty `DataFrame` yields a `(0, 2)` integer array, not a float or a scalar.
+
+        Only the `DataFrame` form is pinned here. An empty `GeoDataFrame` /
+        `FeatureCollection` currently raises out of `FeatureCollection.with_coordinates`
+        instead, which predates this change (`nearest_cell` went through the same shared
+        parser), so it is left to a follow-up rather than asserted as working.
+        """
+        dataset = Dataset.from_array(
+            np.ones((4, 4), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+        )
+        located = dataset.cell.rowcol(DataFrame({"x": [], "y": []}))
+        assert located.shape == (0, 2), f"expected (0, 2), got {located.shape}"
+        assert located.dtype.kind == "i", (
+            f"expected an integer dtype, got {located.dtype}"
+        )
+
+    @pytest.mark.parametrize(
+        "geometry, name",
+        [
+            (Polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]), "Polygon"),
+            (MultiPoint([(0.5, 3.5), (1.5, 2.5)]), "MultiPoint"),
+        ],
+        ids=["polygon", "multipoint"],
+    )
+    def test_non_point_geometry_raises_a_clear_error(
+        self, unit_dataset, geometry, name
+    ):
+        """Non-point geometry is rejected by name, not by a broadcast error (#1693 L4).
+
+        Args:
+            geometry: The unsupported geometry to pass.
+            name: Its geometry-type name, which the message must report.
+
+        Test scenario:
+            A vertex sequence reaches the shared points parser as a ragged value and
+            died with a bare "setting an array element with a sequence". `extract` grew
+            a Point guard for exactly this; `rowcol` is the canonical table entry point
+            now, so it carries one too.
+        """
+        gdf = gpd.GeoDataFrame(geometry=[geometry], crs=4326)
+        with pytest.raises(ValueError, match="expects Point geometries"):
+            unit_dataset.cell.rowcol(gdf)
+        with pytest.raises(ValueError, match=name):
+            unit_dataset.cell.rowcol(gdf)
+
+    def test_dataframe_without_x_y_columns_raises(self, unit_dataset):
+        """A DataFrame lacking x/y columns raises the shared parser's ValueError."""
+        with pytest.raises(ValueError, match="must have 'x' and 'y' columns"):
+            unit_dataset.cell.rowcol(DataFrame({"a": [1.0]}))
+
+    def test_non_square_pixels_on_the_table_path(self, rect_dataset):
+        """Rectangular pixels resolve identically through the table and coordinate paths."""
+        x, y = rect_dataset.cell.xy(2, 1)
+        located = rect_dataset.cell.rowcol(DataFrame({"x": [x], "y": [y]}))
+        assert located.tolist() == [[2, 1]], f"table path wrong: {located.tolist()}"
+        assert rect_dataset.cell.rowcol(x, y) == (2, 1), "coordinate path wrong"

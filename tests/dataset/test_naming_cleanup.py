@@ -49,25 +49,84 @@ class TestNearestCellRename:
         """The duplicate of `xy` is gone (hard removed, no alias)."""
         assert not hasattr(Dataset, "array_to_map_coordinates")
 
-    def test_nearest_cell_resolves_a_point(self):
-        """`nearest_cell` maps an (x, y) table to the nearest array index."""
-        located = _ds().cell.nearest_cell(pd.DataFrame({"x": [0.5], "y": [-0.5]}))
-        assert np.asarray(located).tolist() == [[0, 0]]
-
-    def test_map_to_array_coordinates_is_deprecated_alias(self):
-        """`map_to_array_coordinates` still works but warns and points at `nearest_cell`."""
+    def test_nearest_cell_is_now_a_deprecated_alias_of_rowcol(self):
+        """`nearest_cell` warns and points at `rowcol`, still returning the index (#1693)."""
         ds = _ds()
         points = pd.DataFrame({"x": [0.5], "y": [-0.5]})
-        with pytest.warns(DeprecationWarning, match="nearest_cell"):
+        with pytest.warns(DeprecationWarning, match="rowcol"):
+            located = ds.cell.nearest_cell(points)
+        assert np.asarray(located).tolist() == [[0, 0]]
+
+    def test_nearest_cell_matches_rowcol_clip(self):
+        """The alias returns exactly what `rowcol(points, clip=True)` returns."""
+        ds = _ds()
+        points = pd.DataFrame({"x": [0.5, -9.0], "y": [-0.5, 9.0]})
+        with pytest.warns(DeprecationWarning, match="rowcol"):
+            aliased = np.asarray(ds.cell.nearest_cell(points))
+        canonical = np.asarray(ds.cell.rowcol(points, clip=True))
+        assert aliased.tolist() == canonical.tolist(), (
+            f"alias drifted from rowcol: {aliased.tolist()} vs {canonical.tolist()}"
+        )
+
+    def test_facades_accept_the_points_keyword(self):
+        """The `Dataset` facades keep their documented `points=` keyword (#1693 M1).
+
+        They forward to `cell.rowcol`, whose first parameter is `x`, so blind `*args`
+        forwarding broke `ds.nearest_cell(points=...)` — a call the deprecation window
+        promises still works.
+        """
+        ds = _ds()
+        points = pd.DataFrame({"x": [0.5], "y": [-0.5]})
+        with pytest.warns(DeprecationWarning, match="rowcol"):
+            located = ds.nearest_cell(points=points)
+        assert np.asarray(located).tolist() == [[0, 0]], f"got {located}"
+        with pytest.warns(DeprecationWarning, match="rowcol"):
+            aliased = ds.map_to_array_coordinates(points=points)
+        assert np.asarray(aliased).tolist() == [[0, 0]], f"got {aliased}"
+
+    def test_map_to_array_coordinates_is_deprecated_alias(self):
+        """`map_to_array_coordinates` still works but warns and points at `rowcol`."""
+        ds = _ds()
+        points = pd.DataFrame({"x": [0.5], "y": [-0.5]})
+        with pytest.warns(DeprecationWarning, match="rowcol"):
             ds.map_to_array_coordinates(points)
 
     def test_engine_map_to_array_coordinates_is_deprecated_alias(self):
         """The Cell-engine `map_to_array_coordinates` alias also warns and delegates."""
         ds = _ds()
         points = pd.DataFrame({"x": [0.5], "y": [-0.5]})
-        with pytest.warns(DeprecationWarning, match="nearest_cell"):
+        with pytest.warns(DeprecationWarning, match="rowcol"):
             located = ds.cell.map_to_array_coordinates(points)
         assert np.asarray(located).tolist() == [[0, 0]]
+
+    def test_rowcol_is_warning_free_on_the_table_path(self):
+        """The canonical call emits no DeprecationWarning of its own."""
+        ds = _ds()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            ds.cell.rowcol(pd.DataFrame({"x": [0.5], "y": [-0.5]}), clip=True)
+
+    def test_extract_with_points_does_not_leak_an_index_deprecation(self):
+        """`extract(mask=<points>)` must not fan out through a deprecated index alias.
+
+        It carries its own `sample` deprecation; it must not add a `rowcol`/`nearest_cell`
+        one on top (#1693).
+        """
+        ds = _ds()
+        points = pd.DataFrame({"x": [0.5], "y": [-0.5]})
+        with warnings.catch_warnings(record=True) as rec:
+            warnings.simplefilter("always")
+            ds.analysis.extract(mask=points)
+        leaked = [
+            str(w.message)
+            for w in rec
+            if issubclass(w.category, DeprecationWarning)
+            and (
+                "nearest_cell" in str(w.message)
+                or "map_to_array_coordinates" in str(w.message)
+            )
+        ]
+        assert leaked == [], f"extract leaked an index deprecation: {leaked}"
 
 
 class TestMetadataRename:

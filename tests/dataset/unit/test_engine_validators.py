@@ -19,6 +19,7 @@ from pyramids.dataset.engines._validate import (
     window_out_of_bounds,
     world_to_pixel,
 )
+from pyramids.dataset.transform import GeoTransform
 
 pytestmark = pytest.mark.core
 
@@ -158,6 +159,40 @@ class TestWorldToPixel:
         assert col < 0 and row < 0, (
             f"expected negative pixel coords, got ({col}, {row})"
         )
+
+
+class TestWorldToPixelSharesTheOneInversion:
+    """`world_to_pixel` routes through `GeoTransform.invert` (#1693).
+
+    It was a second hand-rolled `InvGeoTransform` + `ApplyGeoTransform` pair. Converging
+    it on the one inversion is numerically identical and replaces an obscure GDAL
+    `TypeError` on a singular transform with the documented `ValueError`.
+    """
+
+    def test_matches_geotransform_invert_on_a_rotated_grid(self):
+        """The shared inversion gives the same fractional pixel, rotation terms included."""
+        geotransform = (100.0, 1.0, 0.2, 200.0, 0.1, -1.0)
+        column, row = world_to_pixel(geotransform, 103.2, 196.75)
+        cols, rows = GeoTransform(*geotransform).invert(103.2, 196.75)
+        assert (column, row) == (float(cols[0]), float(rows[0])), (
+            f"drifted from the shared inversion: {(column, row)}"
+        )
+
+    def test_array_input_is_rejected_not_silently_truncated(self):
+        """It takes scalar coordinates; array input must raise, not keep element 0.
+
+        Test scenario:
+            The shared inversion is vectorised, so passing sequences would quietly
+            return the first point's pixel. The scalar coercion rejects them instead.
+        """
+        geotransform = (10.0, 2.0, 0.0, 50.0, 0.0, -2.0)
+        with pytest.raises(TypeError):
+            world_to_pixel(geotransform, [12.0, 14.0], [48.0, 46.0])
+
+    def test_singular_transform_raises_value_error(self):
+        """A singular geotransform raises ValueError, not an opaque GDAL TypeError."""
+        with pytest.raises(ValueError, match="invert"):
+            world_to_pixel((0.0, 0.0, 0.0, 0.0, 0.0, 0.0), 1.0, 1.0)
 
 
 class TestWindowOutOfBounds:

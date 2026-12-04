@@ -502,7 +502,7 @@ classDiagram
     }
     class engines_Cell {
         +get_cell_coords · cell_area
-        +nearest_cell
+        +rowcol · xy
     }
     class engines_Vectorize {
         +to_geodataframe · translate

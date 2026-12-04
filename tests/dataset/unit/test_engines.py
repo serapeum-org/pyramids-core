@@ -280,7 +280,10 @@ FACADE_METHODS = [
     ("spatial", "fill_gaps"),
     ("cell", "cell_area"),
     ("cell", "get_cell_coords"),
-    ("cell", "nearest_cell"),
+    # NB: ``("cell", "nearest_cell")`` is intentionally excluded (#1693) — ``Dataset.nearest_cell``
+    # is now a deprecated alias that warns and delegates to ``cell.rowcol(points, clip=True)``
+    # (NOT ``cell.nearest_cell``), so it is no longer a pure same-named pass-through facade. Its
+    # deprecation + parity with ``rowcol`` is covered by ``tests/dataset/test_naming_cleanup.py``.
     ("cog", "to_cog"),
     ("cog", "validate_cog"),
     ("vector", "to_geodataframe"),

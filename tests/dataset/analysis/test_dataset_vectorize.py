@@ -497,6 +497,19 @@ class TestExtract:
         assert np.array_equal(arr, values)
 
     def test_multi_band_with_mask(self):
+        """Point-mask extraction indexes the cells that contain the points.
+
+        The raster spans x in [0, 0.2) and y in (-0.2, 0], and every point here is
+        boundary-exact (0.1 and 0.2 are whole multiples of the 0.05 cell size). Two
+        different rules produce the expected indices (#1693):
+
+        - `Point(0.1, -0.1)` is on an interior cell corner, so the half-open convention
+          decides it: the boundary belongs to the upper/right cell, giving `(2, 2)`. The
+          old per-axis `argmin` search resolved such ties downward and returned `(1, 1)`.
+        - the other three sit on the raster's far edge, so at least one raw index comes
+          out as 4 -- off a 4x4 grid -- and reaches 3 only because `extract` calls
+          `rowcol(mask, clip=True)`, which reports the nearest edge cell.
+        """
         arr = np.random.default_rng(0).integers(1, 5, size=(2, 4, 4))
         top_left_corner = (0, 0)
         cell_size = 0.05
@@ -516,7 +529,7 @@ class TestExtract:
             crs=4326,
         )
 
-        indices = np.array([[1, 1], [3, 1], [3, 3], [1, 3]])
+        indices = np.array([[2, 2], [3, 2], [3, 3], [2, 3]])
         arr_extracted_values = arr[:, indices[:, 0], indices[:, 1]]
 
         with pytest.warns(DeprecationWarning, match="sample"):
@@ -584,6 +597,9 @@ class TestExtract:
             472007.787999178,
         ]
 
+    @pytest.mark.filterwarnings(
+        "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+    )
     def test_map_to_array_coordinates_using_gdf(
         self,
         coello_gauges: DataFrame,
@@ -595,6 +611,9 @@ class TestExtract:
         assert isinstance(loc, np.ndarray)
         np.testing.assert_array_equal(points_location_in_array, loc)
 
+    @pytest.mark.filterwarnings(
+        "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+    )
     def test_map_to_array_coordinates_using_df(
         self,
         gauges_df: DataFrame,

@@ -337,19 +337,31 @@ class GeoTransform(NamedTuple):
 
                 ```
         """
-        inverse = self.inverse
+        # Solve the 2x2 system rather than multiplying by GDAL's precomputed inverse
+        # coefficients. Folding the origin into a coefficient and then scaling a large
+        # map coordinate by it loses significant bits -- enough, on a sheared grid, to
+        # put a coordinate on the wrong side of a cell boundary (issue #1736). Taking
+        # the offset from the origin first keeps the magnitudes small, which is what
+        # `_Analysis.sample` has always done.
+        determinant = (
+            self.pixel_width * self.pixel_height
+            - self.row_rotation * self.column_rotation
+        )
+        if determinant == 0:
+            raise ValueError(f"geotransform {tuple(self)} is not invertible.")
         x_arr = np.atleast_1d(np.asarray(x, dtype=float))
         y_arr = np.atleast_1d(np.asarray(y, dtype=float))
+        offset_x = x_arr - self.x_origin
+        offset_y = y_arr - self.y_origin
+        # `+ 0.0` normalises IEEE negative zero: dividing an exact 0 offset by a
+        # negative determinant yields -0.0, which compares equal to 0.0 but reprs
+        # differently from what the previous GDAL path returned for an origin point.
         cols = (
-            inverse.x_origin
-            + x_arr * inverse.pixel_width
-            + y_arr * inverse.row_rotation
-        )
+            self.pixel_height * offset_x - self.row_rotation * offset_y
+        ) / determinant + 0.0
         rows = (
-            inverse.y_origin
-            + x_arr * inverse.column_rotation
-            + y_arr * inverse.pixel_height
-        )
+            self.pixel_width * offset_y - self.column_rotation * offset_x
+        ) / determinant + 0.0
         return cols, rows
 
     def x_axis(self, columns: int) -> FloatArray:
