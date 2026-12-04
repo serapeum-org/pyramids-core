@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.branches import Network
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
     from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+    from pyramids.netcdf.ugrid.mesh3d import Mesh3d
 from osgeo import gdal
 from pyproj import CRS
 from shapely.geometry import LineString
@@ -6566,7 +6567,9 @@ def _read_data_variables(
 #: unconstrained: the shapes a driver may return are a surface mesh (:class:`MeshDataset`),
 #: a 1D network (:class:`Mesh1d`), a standalone branch layer (:class:`Network`, #1702) and a
 #: coupled 1D2D model (:class:`Mesh1d2d`, #1701); each entry point passes its own.
-_MeshObject = TypeVar("_MeshObject", bound="MeshDataset | Mesh1d | Network | Mesh1d2d")
+_MeshObject = TypeVar(
+    "_MeshObject", bound="MeshDataset | Mesh1d | Network | Mesh1d2d | Mesh3d"
+)
 
 
 def _unknown_driver_message(driver: str) -> str:

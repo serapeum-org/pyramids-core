@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.branches import Network
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
     from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+    from pyramids.netcdf.ugrid.mesh3d import Mesh3d
 
 from pyramids.netcdf._mdim import open_mdarray
 from pyramids.netcdf.cf import (
@@ -855,6 +856,109 @@ def write_ugrid_1d2d(
         _write_crs_variable(
             rg, crs_wkt, _get_or_create_dimension(rg, f"{mesh1d_name}_scalar", 1)
         )
+
+
+def write_ugrid_3d_topology(
+    rg: gdal.Group,
+    mesh: Mesh3d,
+    mesh_name: str = "mesh3d",
+    crs_wkt: str | None = None,
+    write_crs: bool = True,
+) -> dict[str, Any]:
+    """Write a general 3-D unstructured cell topology to a GDAL root group (issue #1742).
+
+    A :class:`~pyramids.netcdf.ugrid.mesh3d.Mesh3d` is arbitrary polyhedral cells
+    (tet/prism/hex/mixed) with a ragged cell->node connectivity -- not a layered 2-D footprint
+    (that is :class:`~pyramids.netcdf.ugrid.models.VolumeTopology`). This writes
+    ``topology_dimension: 3`` with node x/y/z coordinates, a ``volume_node_connectivity`` table
+    (fill-padded ragged, via the shared connectivity writer, honouring ``original_start_index``)
+    and, when present, a per-cell ``volume_types`` element-type tag, following the UGRID 3-D
+    convention.
+
+    Args:
+        rg: GDAL root group to write into.
+        mesh: The 3-D cell mesh to serialise.
+        mesh_name: Name for the topology variable. Defaults to ``"mesh3d"``.
+        crs_wkt: WKT CRS string (optional).
+        write_crs: Whether to write the ``crs`` variable here (``False`` lets a composer own it).
+
+    Returns:
+        Dict mapping the ``{mesh_name}_nNodes`` and ``{mesh_name}_nVolumes`` dimension names to
+        their GDAL dimension objects.
+    """
+    dims: dict[str, Any] = {}
+    n_node_dim = rg.CreateDimension(f"{mesh_name}_nNodes", None, None, mesh.n_node)
+    dims[f"{mesh_name}_nNodes"] = n_node_dim
+
+    cnc = mesh.cell_node_connectivity
+    n_cell_dim = rg.CreateDimension(f"{mesh_name}_nVolumes", None, None, cnc.n_elements)
+    max_dim = rg.CreateDimension(
+        f"{mesh_name}_nMaxVolumeNodes", None, None, cnc.max_nodes_per_element
+    )
+    dims[f"{mesh_name}_nVolumes"] = n_cell_dim
+
+    topo_dim = _write_mesh_topology_variable(
+        rg,
+        mesh_name,
+        {
+            "cf_role": "mesh_topology",
+            "topology_dimension": 3,
+            "node_coordinates": (
+                f"{mesh_name}_node_x {mesh_name}_node_y {mesh_name}_node_z"
+            ),
+            "volume_node_connectivity": f"{mesh_name}_volume_nodes",
+        },
+    )
+    _write_coordinate_pair(
+        rg,
+        f"{mesh_name}_node_x",
+        f"{mesh_name}_node_y",
+        n_node_dim,
+        mesh.node_x,
+        mesh.node_y,
+        crs_wkt,
+    )
+    z_arr = rg.CreateMDArray(
+        f"{mesh_name}_node_z",
+        [n_node_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Float64),
+    )
+    z_arr.Write(np.ascontiguousarray(np.asarray(mesh.node_z, dtype=np.float64)))
+    write_attributes_to_md_array(
+        z_arr,
+        {
+            "standard_name": "height",
+            "long_name": "z coordinate of mesh nodes",
+            "axis": "Z",
+        },
+    )
+
+    _write_connectivity_array(
+        rg, f"{mesh_name}_volume_nodes", [n_cell_dim, max_dim], cnc
+    )
+
+    if mesh.cell_types is not None:
+        types = np.asarray(mesh.cell_types)
+        if np.issubdtype(types.dtype, np.integer):
+            t_arr = rg.CreateMDArray(
+                f"{mesh_name}_volume_types",
+                [n_cell_dim],
+                gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+            )
+            t_arr.Write(types.astype(np.int64))
+        else:
+            t_arr = rg.CreateMDArray(
+                f"{mesh_name}_volume_types",
+                [n_cell_dim],
+                gdal.ExtendedDataType.CreateString(),
+            )
+            t_arr.Write([str(value) for value in types.tolist()])
+        write_attributes_to_md_array(t_arr, {"long_name": "volume (cell) element type"})
+
+    if crs_wkt is not None and write_crs:
+        _write_crs_variable(rg, crs_wkt, topo_dim)
+
+    return dims
 
 
 def write_mesh_groups(
