@@ -193,10 +193,10 @@ jobs:
       # contained" (cache-poisoning-to-release vector). A cold release build
       # costs ~60 min once per release and compiles everything from the
       # SHA256-pinned source tarballs.
-      - name: Cache the built GDAL stack
+      - name: Restore the built GDAL stack
         id: glibc-stack-cache
         if: github.event_name != 'workflow_run'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .srcbuild-cache
           key: >-
@@ -205,8 +205,12 @@ jobs:
 
       # NOT gated off workflow_run (unlike the compiled-stack cache above):
       # config.sh SHA256-verifies every tarball, so a cached distfile cannot
-      # poison a release wheel. Caching them on releases too stops the build
-      # re-downloading ~26 tarballs from ~30 hosts, where one 503/429 fails it.
+      # poison a release wheel. It IS gated off pull_request like every other
+      # save in this file (#1717): verification bounds what a poisoned entry
+      # does to a wheel, but a PR-written entry can still wedge the write-once
+      # key for main, so pull requests restore and never save. Caching them
+      # on releases too stops the build re-downloading ~26 tarballs from ~30
+      # hosts, where one 503/429 fails it.
       # Arch-independent key: the tarballs are source, identical across arches
       # and the glibc/musl jobs, so one download seeds all of them. The key
       # hashes config.sh only, not build-gdal-stack.sh (where GDAL_VERSION is
@@ -248,12 +252,32 @@ jobs:
       # '', != 'true'), so the distfile save stays active there as intended.
       - name: Save the source distfiles cache
         if: >-
-          success() && steps.distfiles-restore.outputs.cache-hit != 'true'
+          success() && github.event_name != 'pull_request'
+          && steps.distfiles-restore.outputs.cache-hit != 'true'
           && steps.glibc-stack-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .srcbuild-distfiles
           key: srcbuild-distfiles-${{ hashFiles('ci/source-build/config.sh') }}
+
+      # Saving the compiled stack is a separate, gated step because the
+      # combined actions/cache action always saves at post-job: one `if`
+      # cannot restore on a pull request while refusing to write, and a
+      # pull-request write is the cache-poisoning vector (#1717) -- untrusted
+      # PR code runs in this job before the save, and a push-to-main build
+      # restores what it wrote. `success()` also stops a half-built stack
+      # seeding the write-once key.
+      - name: Save the built GDAL stack
+        if: >-
+          success() && github.event_name != 'workflow_run'
+          && github.event_name != 'pull_request'
+          && steps.glibc-stack-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .srcbuild-cache
+          key: >-
+            srcbuild-glibc-${{ matrix.arch }}-${{
+            hashFiles('ci/source-build/config.sh', 'ci/source-build/build-gdal-stack.sh') }}
 
       - name: Report wheel sizes
         shell: bash
@@ -321,13 +345,14 @@ jobs:
       # native stack from actions/cache would make the release artifact's
       # provenance "whatever the cache contained" (cache-poisoning-to-release
       # vector). A cold release build recompiles everything from the
-      # SHA256-pinned source tarballs. The distfiles cache below stays ungated —
-      # config.sh SHA256-verifies every tarball, so a cached distfile cannot
-      # poison a release wheel.
-      - name: Cache the built GDAL stack
+      # SHA256-pinned source tarballs. The distfiles cache below stays
+      # ungated on releases — config.sh SHA256-verifies every tarball, so a
+      # cached distfile cannot poison a release wheel — but it is gated off
+      # pull_request like every other save in this file (#1717).
+      - name: Restore the built GDAL stack
         id: musl-stack-cache
         if: github.event_name != 'workflow_run'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .srcbuild-cache
           key: >-
@@ -372,12 +397,32 @@ jobs:
       # which must not seed the immutable shared key.
       - name: Save the source distfiles cache
         if: >-
-          success() && steps.distfiles-restore.outputs.cache-hit != 'true'
+          success() && github.event_name != 'pull_request'
+          && steps.distfiles-restore.outputs.cache-hit != 'true'
           && steps.musl-stack-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .srcbuild-distfiles
           key: srcbuild-distfiles-${{ hashFiles('ci/source-build/config.sh') }}
+
+      # Saving the compiled stack is a separate, gated step because the
+      # combined actions/cache action always saves at post-job: one `if`
+      # cannot restore on a pull request while refusing to write, and a
+      # pull-request write is the cache-poisoning vector (#1717) -- untrusted
+      # PR code runs in this job before the save, and a push-to-main build
+      # restores what it wrote. `success()` also stops a half-built stack
+      # seeding the write-once key.
+      - name: Save the built GDAL stack
+        if: >-
+          success() && github.event_name != 'workflow_run'
+          && github.event_name != 'pull_request'
+          && steps.musl-stack-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .srcbuild-cache
+          key: >-
+            srcbuild-musl-${{ matrix.arch }}-${{
+            hashFiles('ci/source-build/config.sh', 'ci/source-build/build-gdal-stack.sh') }}
 
       - name: Report wheel sizes
         shell: bash
@@ -526,10 +571,10 @@ jobs:
       # these wheels publish to PyPI now, so release artifacts always
       # cold-build from the pinned vcpkg snapshot instead of restoring
       # cache-stored binaries.
-      - name: Cache the vcpkg-built GDAL stack
+      - name: Restore the vcpkg-built GDAL stack
         id: vcpkg-installed-cache
         if: github.event_name != 'workflow_run'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\vcpkg\installed
           key: >-
@@ -542,7 +587,8 @@ jobs:
       # `installed` tree above. NOT gated off workflow_run: caching these on
       # releases too stops the cold build re-fetching every port's source from
       # its upstream (a 429/503/outage from any one — e.g. the DKRZ libaec host
-      # — fails the whole vcpkg install).
+      # — fails the whole vcpkg install). Still gated off pull_request like
+      # every other save in this file (#1717).
       # Split restore/save (see the glibc job): actions/cache saves at post-job
       # even on failure, so a winarm64 build aborting mid-fetch would otherwise
       # seed the write-once key with a partial downloads set. Restore before the
@@ -571,12 +617,32 @@ jobs:
       # C:\vcpkg\downloads empty, which must not seed the immutable key.
       - name: Save the vcpkg downloaded assets
         if: >-
-          success() && steps.vcpkg-downloads-restore.outputs.cache-hit != 'true'
+          success() && github.event_name != 'pull_request'
+          && steps.vcpkg-downloads-restore.outputs.cache-hit != 'true'
           && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\vcpkg\downloads
           key: vcpkg-arm64-downloads-${{ hashFiles('ci/vcpkg.json', 'ci/vcpkg-ports/**') }}
+
+      # Saving the compiled stack is a separate, gated step because the
+      # combined actions/cache action always saves at post-job: one `if`
+      # cannot restore on a pull request while refusing to write, and a
+      # pull-request write is the cache-poisoning vector (#1717) -- untrusted
+      # PR code runs in this job before the save, and a push-to-main build
+      # restores what it wrote. `success()` also stops a half-built stack
+      # seeding the write-once key.
+      - name: Save the vcpkg-built GDAL stack
+        if: >-
+          success() && github.event_name != 'workflow_run'
+          && github.event_name != 'pull_request'
+          && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: C:\vcpkg\installed
+          key: >-
+            vcpkg-arm64-${{
+            hashFiles('ci/vcpkg.json', 'ci/setup-gdal-from-vcpkg.ps1') }}
 
       - name: Report wheel sizes
         shell: bash

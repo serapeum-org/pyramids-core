@@ -2147,3 +2147,123 @@ class TestTheNativeStackGuardRunsBeforeAMerge:
         assert "pull_request" not in condition, (
             f"the release job must not reference pull_request at all: {condition}"
         )
+
+
+def _cache_steps(workflow: dict) -> list[tuple[str, str, dict]]:
+    """Every step in the wheel workflow that uses one of the `actions/cache` actions.
+
+    Args:
+        workflow: The parsed workflow.
+
+    Returns:
+        One `(job, kind, step)` triple per cache step, where `kind` is `"combined"` for the
+        all-in-one `actions/cache` action, `"save"` for `actions/cache/save` and `"restore"` for
+        `actions/cache/restore`.
+    """
+    kinds = {
+        "actions/cache": "combined",
+        "actions/cache/save": "save",
+        "actions/cache/restore": "restore",
+    }
+    found = []
+    for job_name, job in workflow["jobs"].items():
+        for step in job.get("steps", []):
+            action = str(step.get("uses", "")).split("@")[0]
+            if action in kinds:
+                found.append((job_name, kinds[action], step))
+    return found
+
+
+def _excludes_pull_requests(step: dict) -> bool:
+    """Whether a step's `if` refuses to run for a `pull_request` event.
+
+    Args:
+        step: The parsed step.
+
+    Returns:
+        True when the condition carries a `pull_request` exclusion.
+    """
+    return "!= 'pull_request'" in " ".join(str(step.get("if", "")).split())
+
+
+class TestNoCacheIsWrittenFromAPullRequest:
+    """A cache written by a pull request is a poisoning vector into `main` (#1717).
+
+    `bundle-pypi-wheels.yml` runs on `pull_request`, and every build job checks out the PR's own
+    commit and then executes its build scripts. An `actions/cache` save in that job therefore
+    writes an entry derived from untrusted code, which a later `push`-to-`main` run can restore and
+    bake into a wheel -- the CodeQL `actions/cache-poisoning` alerts these tests pin shut. Pull
+    requests keep *restoring* caches, so the arm stays cheap; they simply never write one.
+    """
+
+    def test_every_cache_write_is_excluded_on_a_pull_request(self):
+        """A save step reachable from a pull request is the whole defect."""
+        writes = [
+            (job, step)
+            for job, kind, step in _cache_steps(
+                yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+            )
+            if kind == "save"
+        ]
+        ungated = [
+            (job, step.get("name", step.get("uses"))) for job, step in writes if not _excludes_pull_requests(step)
+        ]
+
+        assert writes, "expected the wheel workflow to save caches on its trusted events"
+        assert not ungated, (
+            f"these cache saves can run on a pull request, so untrusted PR code can seed an entry "
+            f"that a push-to-main build later restores (#1717): {ungated}"
+        )
+
+    def test_no_combined_cache_action_can_hide_an_ungated_write(self):
+        """The all-in-one action saves at post-job, so one `if` cannot say read-only."""
+        combined = [
+            (job, step.get("name", step.get("uses")))
+            for job, kind, step in _cache_steps(
+                yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+            )
+            if kind == "combined"
+        ]
+
+        assert not combined, (
+            f"these steps use the combined actions/cache action, which always saves at post-job: a "
+            f"single `if` cannot restore on a pull request while refusing to write, so each must be "
+            f"split into actions/cache/restore plus a gated actions/cache/save (#1717): {combined}"
+        )
+
+    def test_pull_requests_still_restore_so_the_arm_stays_cheap(self):
+        """Over-gating the reads would cold-build the GDAL stack on every pull request."""
+        restores = [
+            (job, step)
+            for job, kind, step in _cache_steps(
+                yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+            )
+            if kind == "restore"
+        ]
+        gated = [
+            (job, step.get("name", step.get("uses"))) for job, step in restores if _excludes_pull_requests(step)
+        ]
+
+        assert restores, "expected the wheel workflow to restore caches"
+        assert not gated, (
+            f"these restore steps exclude pull requests, which would cold-build the ~60-minute GDAL "
+            f"stack on every build-touching PR -- the cost that got the arm disabled before: {gated}"
+        )
+
+    def test_the_compiled_stack_still_refuses_to_restore_on_a_release(self):
+        """The pull-request gate must not displace the existing release exclusion."""
+        stack = [
+            (job, step)
+            for job, _kind, step in _cache_steps(
+                yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+            )
+            if str(step.get("id", "")).endswith(("stack-cache", "installed-cache"))
+        ]
+
+        assert stack, "expected the compiled-stack caches to keep their stable ids"
+        for job, step in stack:
+            condition = " ".join(str(step.get("if", "")).split())
+            assert "!= 'workflow_run'" in condition, (
+                f"{job}/{step.get('id')} lost its release exclusion, so a release wheel could take "
+                f"its native stack from a cache instead of a cold source build: {condition}"
+            )
