@@ -39,12 +39,19 @@ def _band_tif(directory: Path, name: str, value: int, shape=(4, 5)) -> str:
     return path
 
 
-class _FakeDataset:
-    """A stand-in raster whose ``to_file`` just touches the output path."""
+class _FakeIO:
+    """A stand-in io engine whose ``to_file`` just touches the output path."""
 
     def to_file(self, path: str) -> None:
         with open(path, "wb"):
             pass
+
+
+class _FakeDataset:
+    """A stand-in raster that writes through an ``io`` engine, as the real one does."""
+
+    def __init__(self) -> None:
+        self.io = _FakeIO()
 
 
 class _FakeStdinBuffer:

@@ -1,0 +1,282 @@
+"""Guard: pyramids' own ``src/`` never reaches for the deprecated flat API (#1698).
+
+#1643 migrated this repo's tests, notebooks and docs to the engine-accessor form, and its
+acceptance was "no ``DeprecationWarning`` from first-party code" -- but its scope stopped at
+``src/``, so the library and the CLI kept calling the flat facades deprecated in #1639. The cost
+of that lands downstream rather than here: those warnings fire inside *consumers'* suites,
+attributed to ``site-packages/pyramids/...``, where no downstream caller can fix or silence them.
+
+Each case drives one migrated call path and asserts it emits no ``DeprecationWarning`` whose
+attributed file lives inside the ``pyramids`` package. The attribution is what makes the assertion
+specific rather than blanket: the facades warn with ``stacklevel=2``, so a leak from first-party
+code carries a ``pyramids/...`` filename, while a test calling the flat API itself carries this
+file's name and is ignored.
+
+Scaled to the diff: one parametrized body covers every migrated path rather than a test class per
+call site, since the paths differ only in how they are driven.
+
+The Zarr cases patch the canonical engine method instead of writing a real store, so the module
+runs without ``dask`` or the ``pyramids-lazy`` backend.
+"""
+
+from __future__ import annotations
+
+import warnings
+from pathlib import Path
+from typing import Any, Callable
+
+import numpy as np
+import pytest
+
+import pyramids
+from pyramids.base.georeference import GeoReference
+from pyramids.cli import main
+from pyramids.dataset import Dataset
+from pyramids.dataset.collection import DatasetCollection
+from pyramids.dataset.engines.io import _IO
+from pyramids.dataset.ops.reproject import _align_sync
+
+pytestmark = pytest.mark.core
+
+_PACKAGE_DIR = Path(pyramids.__file__).parent.resolve()
+_NO_EPSG_CRS = "+proj=ortho +lat_0=0 +lon_0=0 +datum=WGS84 +units=m +no_defs"
+_NC = (
+    Path(__file__).resolve().parents[1]
+    / "data"
+    / "netcdf"
+    / "cf__6v__1d2-2d4__geog__y-asc.nc"
+)
+
+
+def _first_party_leaks(records: list[warnings.WarningMessage]) -> list[str]:
+    """The recorded deprecations whose attributed file sits inside the ``pyramids`` package.
+
+    Args:
+        records: What ``warnings.catch_warnings(record=True)`` collected.
+
+    Returns:
+        list[str]: One sorted ``file:line message`` entry per in-package leak.
+    """
+    return sorted(
+        f"{Path(record.filename).name}:{record.lineno} {record.message}"
+        for record in records
+        if issubclass(record.category, DeprecationWarning)
+        and _PACKAGE_DIR in Path(record.filename).resolve().parents
+    )
+
+
+def _raster(tmp_path: Path, name: str = "src.tif") -> str:
+    """Write a 3x3 EPSG:4326 float raster and return its path.
+
+    Args:
+        tmp_path: pytest temp dir.
+        name: File name to write under ``tmp_path``.
+
+    Returns:
+        str: Path to the written raster.
+    """
+    path = str(tmp_path / name)
+    Dataset.from_array(
+        np.arange(9.0, dtype="float32").reshape(3, 3),
+        geo_ref=GeoReference(top_left_corner=(0, 3), cell_size=1.0, epsg=4326),
+    ).io.to_file(path)
+    return path
+
+
+def _write_stack(tmp_path: Path, *, dated: bool = False) -> list[str]:
+    """Write three co-registered 3x3 rasters and return their paths.
+
+    Args:
+        tmp_path: pytest temp dir.
+        dated: Name the files ``YYYY.MM.DD.tif`` so the stack can carry a time axis.
+
+    Returns:
+        list[str]: The three written raster paths, in time order.
+    """
+    names = ("2022.01.01", "2022.01.02", "2022.01.03") if dated else ("t0", "t1", "t2")
+    paths = []
+    for index, name in enumerate(names):
+        path = str(tmp_path / f"{name}.tif")
+        Dataset.from_array(
+            np.full((3, 3), float(index), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0, 3), cell_size=1.0, epsg=4326),
+        ).io.to_file(path)
+        paths.append(path)
+    return paths
+
+
+def _stack_glob(tmp_path: Path, *, dated: bool = False) -> str:
+    """Write the three-raster stack and return a glob matching it, for the CLI's ``glob`` arg.
+
+    Args:
+        tmp_path: pytest temp dir.
+        dated: See :func:`_write_stack`.
+
+    Returns:
+        str: A glob matching the three rasters.
+    """
+    _write_stack(tmp_path, dated=dated)
+    return str(tmp_path / ("2022.01.0*.tif" if dated else "t*.tif"))
+
+
+def _no_epsg_reference() -> Dataset:
+    """A raster whose CRS carries no EPSG code, forcing the direct per-timestep arm.
+
+    ``align`` / ``to_crs`` route an EPSG-coded target through the plan-once ``Aligner`` /
+    ``Reprojector``; only an EPSG-less target falls back to the ``_named_op`` fan-out that
+    this guard covers.
+
+    Returns:
+        Dataset: A 2x3 raster on a bespoke orthographic PROJ4 CRS.
+    """
+    base = Dataset.from_array(
+        np.zeros((2, 3), dtype="float32"),
+        geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=2.0, epsg=4326),
+    )
+    reference = base.spatial.to_crs(_NO_EPSG_CRS)
+    assert reference.epsg is None, (
+        f"the reference must be EPSG-less to reach the direct arm, got {reference.epsg}"
+    )
+    return reference
+
+
+def _drive_collection_reduce(tmp_path: Path, monkeypatch: Any) -> None:
+    """``collection reduce`` writes its reduction (cli_collection.py, the from_array result).
+
+    The reduction itself runs through the lazy backend, which is not a core dependency, so it
+    is stubbed to a plain array: the line under test is the *write* that follows it.
+    """
+    monkeypatch.setattr(
+        DatasetCollection,
+        "mean",
+        lambda self, **kwargs: np.zeros((1, 3, 3), dtype="float32"),
+    )
+    stack = _stack_glob(tmp_path)
+    out = str(tmp_path / "reduced.tif")
+    assert main(["collection", "reduce", stack, out, "--reduce", "mean"]) == 0, (
+        "must exit 0"
+    )
+
+
+def _drive_collection_resample(tmp_path: Path, monkeypatch: Any) -> None:
+    """``collection resample`` writes one raster per window (cli_collection.py, per-window).
+
+    ``resample`` is stubbed for the same reason as the reducer above — the per-window write is
+    the line under test, not the windowing.
+    """
+    window = Dataset.read_file(_raster(tmp_path, "window.tif"))
+    monkeypatch.setattr(
+        DatasetCollection, "resample", lambda self, *a, **k: [("2022-01-01", window)]
+    )
+    stack = _stack_glob(tmp_path, dated=True)
+    out = str(tmp_path / "windows")
+    argv = [
+        "collection",
+        "resample",
+        stack,
+        out,
+        "--freq",
+        "1D",
+        "--date-format",
+        "%Y.%m.%d",
+    ]
+    assert main(argv) == 0, "must exit 0"
+
+
+def _drive_collection_crop(tmp_path: Path, monkeypatch: Any) -> None:
+    """``DatasetCollection.crop`` fans out per timestep through ``_named_op``."""
+    collection = DatasetCollection.from_files(_write_stack(tmp_path))
+    collection.crop(bbox=(0.0, 0.0, 2.0, 2.0), epsg=4326)
+
+
+def _drive_collection_align(tmp_path: Path, monkeypatch: Any) -> None:
+    """``DatasetCollection.align`` fans out directly for an EPSG-less reference."""
+    collection = DatasetCollection.from_files(_write_stack(tmp_path))
+    collection.align(_no_epsg_reference(), method="nearest")
+
+
+def _drive_collection_to_crs(tmp_path: Path, monkeypatch: Any) -> None:
+    """``DatasetCollection.to_crs`` fans out directly for an EPSG-less target CRS."""
+    DatasetCollection.from_files(_write_stack(tmp_path)).to_crs(_NO_EPSG_CRS)
+
+
+def _drive_deferred_align_body(tmp_path: Path, monkeypatch: Any) -> None:
+    """``_align_sync`` is the deferred twin of ``Aligner``'s already-migrated eager arm."""
+    reference = Dataset.from_array(
+        np.zeros((2, 3), dtype="float32"),
+        geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=2.0, epsg=4326),
+    )
+    source = Dataset.read_file(_raster(tmp_path, "align_src.tif"))
+    _align_sync(reference, "nearest", source)
+
+
+def _drive_raster_export_zarr(tmp_path: Path, monkeypatch: Any) -> None:
+    """``raster export zarr`` reaches the io engine (store write stubbed out)."""
+    monkeypatch.setattr(_IO, "to_zarr", lambda self, *a, **k: None, raising=True)
+    out = str(tmp_path / "store.zarr")
+    assert main(["raster", "export", "zarr", _raster(tmp_path), out]) == 0, (
+        "must exit 0"
+    )
+
+
+def _drive_raster_import_zarr(tmp_path: Path, monkeypatch: Any) -> None:
+    """``raster import zarr`` writes the dataset it read back out (store read stubbed out)."""
+    source = Dataset.read_file(_raster(tmp_path))
+    monkeypatch.setattr(
+        Dataset, "from_zarr", classmethod(lambda cls, *a, **k: source), raising=True
+    )
+    store = tmp_path / "store.zarr"
+    store.mkdir()
+    out = str(tmp_path / "from_zarr.tif")
+    assert main(["raster", "import", "zarr", str(store), out]) == 0, "must exit 0"
+
+
+def _drive_nc_export_zarr(tmp_path: Path, monkeypatch: Any) -> None:
+    """``nc export zarr`` reaches the io engine on a variable (store write stubbed out)."""
+    monkeypatch.setattr(_IO, "to_zarr", lambda self, *a, **k: None, raising=True)
+    out = str(tmp_path / "nc_store.zarr")
+    argv = ["nc", "export", "zarr", str(_NC), out, "--var", "Band1"]
+    assert main(argv) == 0, "must exit 0"
+
+
+_CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
+    ("collection reduce", _drive_collection_reduce),
+    ("collection resample", _drive_collection_resample),
+    ("DatasetCollection.crop", _drive_collection_crop),
+    ("DatasetCollection.align", _drive_collection_align),
+    ("DatasetCollection.to_crs", _drive_collection_to_crs),
+    ("_align_sync", _drive_deferred_align_body),
+    ("raster export zarr", _drive_raster_export_zarr),
+    ("raster import zarr", _drive_raster_import_zarr),
+    ("nc export zarr", _drive_nc_export_zarr),
+]
+
+
+class TestSrcDoesNotUseTheFlatApi:
+    """Every ``src/``-side call path that #1698 migrated off the deprecated flat facades."""
+
+    @pytest.mark.parametrize(
+        ("label", "drive"), _CASES, ids=[label for label, _ in _CASES]
+    )
+    def test_path_emits_no_first_party_deprecation(
+        self, label: str, drive: Callable[[Path, Any], None], tmp_path, monkeypatch
+    ):
+        """Driving the path must not warn from inside the package.
+
+        Args:
+            label: The call path under test, named in the failure message.
+            drive: Callable that exercises that one path.
+            tmp_path: pytest temp dir.
+            monkeypatch: Used by the Zarr cases to stub the canonical engine method.
+
+        Test scenario:
+            Each path used to call a deprecated flat facade (``ds.to_file``, ``ds.to_zarr``,
+            ``ds.align``, or a ``_named_op`` dispatch onto the flat name), so it emitted a
+            ``DeprecationWarning`` attributed to its own ``src/pyramids`` file. After the
+            migration the attributed-leak list must be empty.
+        """
+        with warnings.catch_warnings(record=True) as records:
+            warnings.simplefilter("always")
+            drive(tmp_path, monkeypatch)
+        leaks = _first_party_leaks(records)
+        assert leaks == [], f"{label} leaked a first-party deprecation: {leaks}"

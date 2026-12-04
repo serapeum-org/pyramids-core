@@ -342,7 +342,7 @@ def _cmd_from_zarr(args: argparse.Namespace) -> int:
         kwargs["storage_options"] = json.loads(args.storage_options)
     with _needs_zarr_extra():
         ds = Dataset.from_zarr(args.store, **kwargs)
-    ds.to_file(args.output)
+    ds.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 

@@ -637,14 +637,16 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
     named `Dataset` method built that callable by hand, each with its own inline
     `dask` import for the deferred arm.
 
-    `method_name` may be a dotted path to reach an engine method directly
-    (`"analysis.apply"`) rather than a `Dataset` facade — this is how `apply`
-    targets `dataset.analysis.apply` instead of the deprecated `Dataset.apply`
-    facade, so the fan-out does not emit a `DeprecationWarning` per timestep (#1690).
+    `method_name` is a dotted path that reaches the engine method directly
+    (`"spatial.crop"`, `"analysis.apply"`) rather than the same-named `Dataset` facade,
+    every one of which is deprecated. Dispatching through the facade emitted one
+    `DeprecationWarning` *per timestep*, attributed to this module, which no downstream
+    caller could act on (#1690, #1698). A bare attribute name still resolves, so the
+    dotted form is a convention here rather than a constraint.
 
     Args:
-        method_name: Method to call on each timestep — a `Dataset` attribute
-            (`"crop"`, `"to_crs"`, ...) or a dotted engine path (`"analysis.apply"`).
+        method_name: Dotted engine path to call on each timestep (`"spatial.crop"`,
+            `"spatial.align"`, `"spatial.to_crs"`, `"analysis.apply"`).
         *args: Positional arguments forwarded to the per-timestep call.
         **kwargs: Keyword arguments forwarded to the per-timestep call.
 
@@ -5906,7 +5908,7 @@ class DatasetCollection(CFHistoryMixin):
             # A target CRS with no EPSG code (orthographic / Robinson / …) cannot go
             # through Reprojector (int-EPSG only); reproject each timestep directly.
             per_step = _named_op(
-                "to_crs",
+                "spatial.to_crs",
                 to_epsg,
                 method=method,
                 maintain_alignment=maintain_alignment,
@@ -6023,7 +6025,9 @@ class DatasetCollection(CFHistoryMixin):
                 "crop requires a `mask` or a `bbox` (west, south, east, north)"
             )
         return self._apply_operator(
-            _named_op("crop", mask, touch=touch), inplace=inplace, compute=compute
+            _named_op("spatial.crop", mask, touch=touch),
+            inplace=inplace,
+            compute=compute,
         )
 
     @stamps_history(
@@ -6109,7 +6113,7 @@ class DatasetCollection(CFHistoryMixin):
                 return op(ds, compute=do_compute)
         else:
             # A reference with no EPSG code can't go through Aligner; align directly.
-            per_step = _named_op("align", alignment_src, method=method)
+            per_step = _named_op("spatial.align", alignment_src, method=method)
 
         return self._apply_operator(per_step, inplace=inplace, compute=compute)
 

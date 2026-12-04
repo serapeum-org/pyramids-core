@@ -205,11 +205,11 @@ def _align_sync(reference: Dataset, method: str, ds: Dataset) -> Dataset:
     Args:
         reference: The :class:`~pyramids.dataset.Dataset` whose geobox (CRS, rows,
             columns, cell size) ``ds`` is aligned to.
-        method: Resampling method name forwarded to :meth:`Dataset.align`
-            (nearest neighbor by default).
+        method: Resampling method name forwarded to the spatial engine's
+            ``align`` (nearest neighbor by default).
         ds: The source :class:`~pyramids.dataset.Dataset` to align.
 
     Returns:
         Dataset: ``ds`` resampled onto ``reference``'s grid with ``method``.
     """
-    return ds.align(reference, method=method)
+    return ds.spatial.align(reference, method=method)

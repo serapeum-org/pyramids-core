@@ -21,6 +21,7 @@ import pytest
 from pyramids.base.georeference import GeoReference
 from pyramids.cli import main
 from pyramids.dataset import Dataset
+from pyramids.dataset.engines.io import _IO
 
 
 @pytest.fixture
@@ -319,7 +320,7 @@ class TestToZarr:
         def _raise(*_args, **_kwargs):
             raise ImportError("no zarr")
 
-        monkeypatch.setattr(Dataset, "to_zarr", _raise, raising=False)
+        monkeypatch.setattr(_IO, "to_zarr", _raise, raising=True)
         out = str(tmp_path / "store.zarr")
         rc = main(["raster", "export", "zarr", cli_raster, out])
         err = capsys.readouterr().err

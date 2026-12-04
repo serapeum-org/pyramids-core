@@ -299,7 +299,7 @@ def _cmd_to_zarr(args: argparse.Namespace) -> int:
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
     with _needs_lazy_backend():
-        ds.to_zarr(args.output, mode=args.mode)
+        ds.io.to_zarr(args.output, mode=args.mode)
     info_print(args, f"wrote {args.output}")
     return 0
 
