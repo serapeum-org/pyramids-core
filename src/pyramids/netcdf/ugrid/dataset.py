@@ -106,6 +106,7 @@ from pyramids.netcdf.ugrid.interpolation import mesh_to_grid
 from pyramids.netcdf.ugrid.io import (
     parse_ugrid_topology,
     parse_volume_topology,
+    write_ugrid_1d_model,
     write_ugrid_1d_topology,
     write_ugrid_data_variable,
     write_ugrid_topology,
@@ -1337,18 +1338,25 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self.io.to_file(path, driver, **options)
 
     def _to_file_impl(
-        self, path: str | Path, driver: str | None = None, **options: Any
+        self,
+        path: str | Path,
+        driver: str | None = None,
+        *,
+        network: Network | None = None,
+        **options: Any,
     ) -> None:
         """Implementation of :meth:`_MeshIO.to_file`; see that method for the contract."""
         if driver is not None:
             self._write_through_driver(path, driver, options)
-        elif options:
+            return
+        if options:
             raise TypeError(
                 f"to_file() got unexpected keyword argument(s) "
                 f"{sorted(options)}; format options apply to a `driver=` write only."
             )
-        else:
-            self._write_ugrid_netcdf(Path(path))
+        # `network` (combined 1D write, #1739) defaults to None, which is the plain
+        # single-topology write.
+        self._write_ugrid_netcdf(Path(path), network=network)
 
     def to_bytes(self) -> bytes:
         """Facade -- delegates to :meth:`_MeshIO.to_bytes`."""
@@ -1374,16 +1382,25 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 pass
         return data
 
-    def _write_ugrid_netcdf(self, path: Path) -> None:
+    def _write_ugrid_netcdf(self, path: Path, network: Network | None = None) -> None:
         """Write UGRID-compliant NetCDF through GDAL's multidimensional API.
 
         The built-in writer. It routes on the mesh's topology dimension: a 2D mesh goes
         through :func:`write_ugrid_topology` (faces), a 1D mesh (:class:`Mesh1d`) through
-        :func:`write_ugrid_1d_topology` (edges, ``topology_dimension: 1``; issue #1700). The
-        data-variable, time-coordinate and global-attribute passes are shared.
+        :func:`write_ugrid_1d_topology` (edges, ``topology_dimension: 1``; issue #1700). When
+        ``network`` is given (a 1D dataset only), both the ``network1d`` branch layer and the
+        ``mesh1d`` discretisation are written into one file via :func:`write_ugrid_1d_model`
+        (issue #1739). The data-variable, time-coordinate and global-attribute passes are
+        shared across all routes.
 
         Args:
             path: Output file path.
+            network: Optional branch :class:`~pyramids.netcdf.ugrid.branches.Network` to write
+                alongside a 1D discretisation. ``None`` (the default) writes the dataset's own
+                topology only.
+
+        Raises:
+            TypeError: ``network`` is given for a dataset whose mesh is not 1D.
         """
         drv = gdal.GetDriverByName("netCDF")
         ds = drv.CreateMultiDimensional(str(path))
@@ -1393,7 +1410,18 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         # Local import: `mesh1d` imports from this module, so a module-level import is a cycle.
         from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
-        if isinstance(self._mesh, Mesh1d):
+        if network is not None:
+            # Combined 1D model: the network1d branch layer + the mesh1d discretisation that
+            # references it, in one file (issue #1739). Only a 1D dataset has a discretisation.
+            if not isinstance(self._mesh, Mesh1d):
+                raise TypeError(
+                    "writing with an associated `network` is only valid for a 1D dataset "
+                    f"(mesh is {type(self._mesh).__name__}); drop `network` for a 2D mesh."
+                )
+            dims = write_ugrid_1d_model(
+                rg, self._mesh, network, mesh_name, crs_wkt=self._crs_wkt
+            )
+        elif isinstance(self._mesh, Mesh1d):
             # A 1D mesh has no faces: write `topology_dimension: 1` with an edge-node table
             # rather than routing through the face-only `_require_mesh2d` writer (issue #1700).
             dims = write_ugrid_1d_topology(rg, self._mesh, mesh_name, self._crs_wkt)

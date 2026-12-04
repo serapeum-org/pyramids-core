@@ -855,6 +855,54 @@ def write_ugrid_1d2d(
         )
 
 
+def write_ugrid_1d_model(
+    rg: gdal.Group,
+    mesh1d: Mesh1d,
+    network: Network,
+    mesh1d_name: str = DEFAULT_MESH1D_NAME,
+    network_name: str = "network1d",
+    crs_wkt: str | None = None,
+    write_crs: bool = True,
+) -> dict[str, Any]:
+    """Write a 1D discretisation together with its branch network into one group (#1739).
+
+    Emits the ``network1d`` branch layer (:func:`write_ugrid_network1d`) and the ``mesh1d``
+    discretisation (:func:`write_ugrid_1d_topology`) that references it through the mesh1d
+    topology's ``coordinate_space`` attribute, sharing one ``Two`` dimension and a single
+    ``crs`` grid-mapping variable (written once here, not by either sub-topology). This is the
+    "write both together" primitive neither #1700 (discretisation) nor #1702 (branch layer)
+    covered, so a Deltares ``net.nc`` round-trips with its branches intact.
+
+    Args:
+        rg: GDAL root group to write into.
+        mesh1d: The 1D discretisation (:class:`~pyramids.netcdf.ugrid.mesh1d.Mesh1d`).
+        network: The branch layer (:class:`~pyramids.netcdf.ugrid.branches.Network`).
+        mesh1d_name: Name for the discretisation topology variable. Defaults to ``"mesh1d"``.
+        network_name: Name for the branch-network topology variable. Defaults to ``"network1d"``.
+        crs_wkt: WKT CRS string (optional); when given, one shared ``crs`` variable is written.
+        write_crs: Whether to write the shared ``crs`` variable here. ``False`` lets a larger
+            composed writer own it.
+
+    Returns:
+        The ``mesh1d`` node/edge dimensions, so a caller can write the discretisation's data
+        variables against them.
+    """
+    write_ugrid_network1d(rg, network, network_name, crs_wkt, write_crs=False)
+    dims = write_ugrid_1d_topology(
+        rg,
+        mesh1d,
+        mesh1d_name,
+        crs_wkt,
+        write_crs=False,
+        coordinate_space=network_name,
+    )
+    if crs_wkt is not None and write_crs:
+        _write_crs_variable(
+            rg, crs_wkt, _get_or_create_dimension(rg, f"{network_name}_scalar", 1)
+        )
+    return dims
+
+
 def _write_crs_variable(
     rg: gdal.Group,
     crs_wkt: str,
