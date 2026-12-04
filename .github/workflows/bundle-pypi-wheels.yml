@@ -579,7 +579,8 @@ jobs:
           path: C:\vcpkg\installed
           key: >-
             vcpkg-arm64-${{
-            hashFiles('ci/vcpkg.json', 'ci/setup-gdal-from-vcpkg.ps1') }}
+            hashFiles('ci/vcpkg.json', 'ci/setup-gdal-from-vcpkg.ps1',
+            'ci/vcpkg-ports/**') }}
 
       # vcpkg asset caching: persist the DOWNLOADED port distfiles (source
       # tarballs + build tools), which vcpkg SHA512-verifies on every use, so
@@ -637,7 +638,8 @@ jobs:
           path: C:\vcpkg\installed
           key: >-
             vcpkg-arm64-${{
-            hashFiles('ci/vcpkg.json', 'ci/setup-gdal-from-vcpkg.ps1') }}
+            hashFiles('ci/vcpkg.json', 'ci/setup-gdal-from-vcpkg.ps1',
+            'ci/vcpkg-ports/**') }}
 
       - name: Report wheel sizes
         shell: bash

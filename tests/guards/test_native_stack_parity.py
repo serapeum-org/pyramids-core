@@ -2334,3 +2334,40 @@ class TestNoCacheIsWrittenFromAnUntrustedEvent:
             f"these caches save under a different key than they restore, so the restore can only "
             f"ever miss and every build silently cold-builds: {mismatched}"
         )
+
+    def test_the_vcpkg_installed_key_covers_the_overlay_ports(self):
+        """The overlay ports decide what lands in `installed`, so they must rotate its key.
+
+        Test scenario:
+            `ci/setup-gdal-from-vcpkg.ps1` passes `ci/vcpkg-ports` to vcpkg as `--overlay-ports`,
+            so `libaec/portfile.cmake` decides what is built into the vcpkg `installed` tree. The
+            downloads cache already hashes that directory, which is proof the files are build
+            inputs; the installed cache did not, so editing a port left its key unchanged and a
+            push restored the stale pre-change tree into the win_arm64 wheels.
+        """
+        setup = (_REPO_ROOT / "ci" / "setup-gdal-from-vcpkg.ps1").read_text(
+            encoding="utf-8"
+        )
+        installed = [
+            (job, kind, " ".join(str((step.get("with") or {}).get("key", "")).split()))
+            for job, kind, step in _cache_steps(
+                yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+            )
+            if str((step.get("with") or {}).get("path", "")).endswith("installed")
+        ]
+        missing = [
+            (job, kind)
+            for job, kind, key in installed
+            if "ci/vcpkg-ports/**" not in key
+        ]
+
+        assert "--overlay-ports" in setup, (
+            "expected the vcpkg setup script to pass an overlay-ports directory; if that is gone, "
+            "this guard no longer describes how the installed tree is built"
+        )
+        assert installed, "expected a cache for the vcpkg installed tree"
+        assert not missing, (
+            f"these vcpkg installed-tree cache keys do not hash ci/vcpkg-ports/**, which "
+            f"setup-gdal-from-vcpkg.ps1 passes as --overlay-ports: editing a port would not rotate "
+            f"the key, so a build restores the stale tree and ships wheels built from it: {missing}"
+        )
