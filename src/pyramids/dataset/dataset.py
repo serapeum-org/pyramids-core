@@ -1166,11 +1166,19 @@ class Dataset(RasterBase):
         )
         return self.cell.cell_area(*args, **kwargs)
 
-    def nearest_cell(self, *args, **kwargs):
+    def nearest_cell(self, points):
         """Deprecated alias — use :meth:`Cell.rowcol <pyramids.dataset.engines.Cell.rowcol>`.
 
         Points straight at `cell.rowcol` (not the also-deprecated `cell.nearest_cell`)
-        so only one DeprecationWarning fires per call (#1693).
+        so only one DeprecationWarning fires per call (#1693). The parameter keeps the
+        name it aliases, so a `points=` keyword call still works.
+
+        Args:
+            points: A point `FeatureCollection` / `GeoDataFrame`, or a `DataFrame` with
+                `x` and `y` columns.
+
+        Returns:
+            np.ndarray: An `(N, 2)` array of `[row, col]` indices.
         """
         warnings.warn(
             "`ds.nearest_cell` is deprecated and will be removed in 0.90.0; use "
@@ -1178,17 +1186,25 @@ class Dataset(RasterBase):
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.cell.rowcol(*args, clip=True, **kwargs)
+        return self.cell.rowcol(points, clip=True)
 
-    def map_to_array_coordinates(self, *args, **kwargs):
-        """Deprecated alias — use :meth:`Cell.rowcol <pyramids.dataset.engines.Cell.rowcol>`."""
+    def map_to_array_coordinates(self, points):
+        """Deprecated alias — use :meth:`Cell.rowcol <pyramids.dataset.engines.Cell.rowcol>`.
+
+        Args:
+            points: A point `FeatureCollection` / `GeoDataFrame`, or a `DataFrame` with
+                `x` and `y` columns.
+
+        Returns:
+            np.ndarray: An `(N, 2)` array of `[row, col]` indices.
+        """
         warnings.warn(
             "`map_to_array_coordinates` is deprecated and will be removed in 0.90.0; "
             "use `ds.cell.rowcol(points, clip=True)`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.cell.rowcol(*args, clip=True, **kwargs)
+        return self.cell.rowcol(points, clip=True)
 
     def to_cog(self, *args, **kwargs):
         """Facade — delegates to :meth:`COG.to_cog <pyramids.dataset.engines.COG.to_cog>`."""

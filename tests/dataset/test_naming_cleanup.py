@@ -66,6 +66,22 @@ class TestNearestCellRename:
             f"alias drifted from rowcol: {aliased.tolist()} vs {canonical.tolist()}"
         )
 
+    def test_facades_accept_the_points_keyword(self):
+        """The `Dataset` facades keep their documented `points=` keyword (#1693 M1).
+
+        They forward to `cell.rowcol`, whose first parameter is `x`, so blind `*args`
+        forwarding broke `ds.nearest_cell(points=...)` — a call the deprecation window
+        promises still works.
+        """
+        ds = _ds()
+        points = pd.DataFrame({"x": [0.5], "y": [-0.5]})
+        with pytest.warns(DeprecationWarning, match="rowcol"):
+            located = ds.nearest_cell(points=points)
+        assert np.asarray(located).tolist() == [[0, 0]], f"got {located}"
+        with pytest.warns(DeprecationWarning, match="rowcol"):
+            aliased = ds.map_to_array_coordinates(points=points)
+        assert np.asarray(aliased).tolist() == [[0, 0]], f"got {aliased}"
+
     def test_map_to_array_coordinates_is_deprecated_alias(self):
         """`map_to_array_coordinates` still works but warns and points at `rowcol`."""
         ds = _ds()
