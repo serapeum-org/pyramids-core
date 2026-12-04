@@ -69,25 +69,91 @@ class _Cell(_Engine["Dataset"]):
 
     def rowcol(
         self,
-        x: np.typing.ArrayLike,
-        y: np.typing.ArrayLike,
+        x: np.typing.ArrayLike | FeatureCollection | GeoDataFrame | DataFrame,
+        y: np.typing.ArrayLike | None = None,
         *,
         clip: bool = False,
-    ) -> tuple[Any, Any]:
-        """Map map coordinates ``(x, y)`` to array indices ``(row, col)``.
+    ) -> tuple[Any, Any] | np.typing.NDArray:
+        """Map map coordinates to array indices ``(row, col)``.
 
-        See :meth:`Dataset.rowcol` for the full contract.
+        The one world-to-array-index method (#1693). It takes either coordinates or a
+        table of points, and the container it returns follows the input:
+
+        - scalars -> ``(row, col)`` ints;
+        - sequences -> ``([rows], [cols])`` lists of ints, symmetric with :meth:`xy`;
+        - a point table (`FeatureCollection` / `GeoDataFrame` / `DataFrame` with ``x``
+          and ``y`` columns), passed alone -> an ``(N, 2)`` array of ``[row, col]``.
+
+        Computed from the exact inverse affine :attr:`transform`, so non-square pixels
+        and rotated grids are handled, and a coordinate lying exactly on a cell boundary
+        belongs to the cell that contains it under the half-open convention -- the
+        upper/right one.
 
         Args:
-            x: X (longitude/easting) coordinate(s).
-            y: Y (latitude/northing) coordinate(s).
+            x: X (longitude/easting) coordinate(s), or a point table passed on its own.
+            y: Y (latitude/northing) coordinate(s). Omit when `x` is a point table.
             clip: When `True`, clamp the result onto the grid, so a point outside the
                 raster reports its nearest edge cell. Default `False`, which reports
                 the honest index -- negative, or `>=` the row/column count -- for a
                 point that no cell contains.
+
+        Returns:
+            tuple | np.ndarray: ``(row, col)`` ints for scalar input,
+                ``([rows], [cols])`` lists for sequence input, or an ``(N, 2)`` index
+                array for a point table.
+
+        Raises:
+            TypeError: A point table was passed together with `y`, or `y` was omitted
+                for coordinate input.
         """
-        # np.ndim == 0 treats Python scalars, NumPy scalars, and 0-d arrays alike.
-        scalar = np.ndim(x) == 0 and np.ndim(y) == 0
+        result: tuple[Any, Any] | np.typing.NDArray
+        if isinstance(x, (FeatureCollection, GeoDataFrame, DataFrame)):
+            if y is not None:
+                raise TypeError(
+                    "rowcol: a point table is the only positional argument; drop `y`, "
+                    "which is for coordinate input."
+                )
+            # Reuses the one points->xy parser, which also owns the error messages for
+            # an unsupported type and for a DataFrame without x/y columns.
+            xy = self._ds.analysis._points_to_xy(x)
+            rows_idx, cols_idx = self._rowcol_indices(xy[:, 0], xy[:, 1], clip=clip)
+            result = np.column_stack([rows_idx, cols_idx]).astype(int, copy=False)
+        elif y is None:
+            raise TypeError(
+                "rowcol: `y` is required for coordinate input; pass a point table "
+                "(FeatureCollection / GeoDataFrame / DataFrame) on its own instead."
+            )
+        else:
+            # np.ndim == 0 treats Python scalars, NumPy scalars, and 0-d arrays alike.
+            scalar = np.ndim(x) == 0 and np.ndim(y) == 0
+            rows_idx, cols_idx = self._rowcol_indices(x, y, clip=clip)
+            if scalar:
+                result = (int(rows_idx[0]), int(cols_idx[0]))
+            else:
+                # Python lists for sequence input, matching xy() so the two companions
+                # have a symmetric container contract.
+                result = (
+                    [int(value) for value in rows_idx],
+                    [int(value) for value in cols_idx],
+                )
+        return result
+
+    def _rowcol_indices(
+        self, x: np.typing.ArrayLike, y: np.typing.ArrayLike, *, clip: bool
+    ) -> tuple[np.typing.NDArray, np.typing.NDArray]:
+        """The shared index computation behind every :meth:`rowcol` input form.
+
+        Inverts the exact affine and floors, so a coordinate on a cell boundary falls in
+        the cell that contains it; `clip` then clamps the result onto the grid.
+
+        Args:
+            x: X coordinate(s).
+            y: Y coordinate(s).
+            clip: Clamp the indices onto the grid.
+
+        Returns:
+            tuple: The integer ``(rows, cols)`` index arrays.
+        """
         x_arr = np.atleast_1d(np.asarray(x, dtype=float))
         y_arr = np.atleast_1d(np.asarray(y, dtype=float))
         cols_f, rows_f = self._ds.transform.invert(x_arr, y_arr)
@@ -96,17 +162,7 @@ class _Cell(_Engine["Dataset"]):
         if clip:
             rows_idx = np.clip(rows_idx, 0, self._ds.rows - 1)
             cols_idx = np.clip(cols_idx, 0, self._ds.columns - 1)
-        result: tuple[Any, Any]
-        if scalar:
-            result = (int(rows_idx[0]), int(cols_idx[0]))
-        else:
-            # Return Python lists for sequence input, matching xy() so the two
-            # companions have a symmetric container contract.
-            result = (
-                [int(value) for value in rows_idx],
-                [int(value) for value in cols_idx],
-            )
-        return result
+        return rows_idx, cols_idx
 
     def get_cell_coords(
         self, location: str = "center", domain_only: bool = False

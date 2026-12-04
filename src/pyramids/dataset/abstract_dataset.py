@@ -740,26 +740,35 @@ class RasterBase(ABC):
 
     def rowcol(
         self,
-        x: np.typing.ArrayLike,
-        y: np.typing.ArrayLike,
-    ) -> tuple[Any, Any]:
+        x: np.typing.ArrayLike | Any,
+        y: np.typing.ArrayLike | None = None,
+        *,
+        clip: bool = False,
+    ) -> tuple[Any, Any] | np.typing.NDArray:
         """Return the array indices ``(row, col)`` of map coordinates.
 
-        The array-style companion of :meth:`xy`. Computed from the exact
-        inverse affine :attr:`transform`, so non-square pixels and rotated
-        grids are handled; scalar input returns scalar ints, sequence input
-        returns index arrays. (For point-table workflows use the cell
-        engine's :meth:`nearest_cell`, which handles non-square pixels via
-        the per-axis coordinate arrays but matches the nearest cell rather
-        than inverting the affine, so it does not resolve rotated grids.)
+        The array-style companion of :meth:`xy`, and the one world-to-array-index
+        method. Computed from the exact inverse affine :attr:`transform`, so
+        non-square pixels and rotated grids are handled, and a coordinate lying
+        exactly on a cell boundary belongs to the cell that contains it under the
+        half-open convention -- the upper/right one.
+
+        The container returned follows the input: scalars give scalar ints,
+        sequences give index lists, and a point table (`FeatureCollection` /
+        `GeoDataFrame` / `DataFrame` with ``x``/``y`` columns) passed on its own
+        gives an ``(N, 2)`` index array.
 
         Args:
-            x: X (longitude/easting) coordinate(s).
-            y: Y (latitude/northing) coordinate(s).
+            x: X (longitude/easting) coordinate(s), or a point table on its own.
+            y: Y (latitude/northing) coordinate(s). Omit when `x` is a point table.
+            clip: When `True`, clamp the indices onto the grid so a point outside
+                the raster reports its nearest edge cell. Default `False` reports
+                the honest out-of-range index.
 
         Returns:
-            tuple: ``(row, col)`` ints for scalar input, ``(rows, cols)``
-                lists of ints for sequence input (symmetric with :meth:`xy`).
+            tuple | np.ndarray: ``(row, col)`` ints for scalar input,
+                ``(rows, cols)`` lists of ints for sequence input (symmetric with
+                :meth:`xy`), or an ``(N, 2)`` index array for a point table.
 
         Examples:
             - The cell containing a point on a unit grid at (0, 4):
@@ -799,7 +808,7 @@ class RasterBase(ABC):
             DeprecationWarning,
             stacklevel=2,
         )
-        return cast("Dataset", self).cell.rowcol(x, y)
+        return cast("Dataset", self).cell.rowcol(x, y, clip=clip)
 
     @property
     def top_left_corner(self):

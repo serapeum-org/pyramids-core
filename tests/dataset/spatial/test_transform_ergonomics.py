@@ -9,13 +9,16 @@ is asserted as a cross-check only.
 
 from __future__ import annotations
 
+import geopandas as gpd
 import numpy as np
 import pytest
 from pandas import DataFrame
+from shapely.geometry import Point
 
 import pyramids.dataset
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, GeoTransform
+from pyramids.feature import FeatureCollection
 
 pytestmark = pytest.mark.core
 
@@ -376,3 +379,61 @@ class TestNearestCellMatchesRowCol:
         assert located[:, 1].tolist() == cols, (
             f"cols differ: {located[:, 1].tolist()} vs {cols}"
         )
+
+
+class TestRowColPointTable:
+    """`rowcol` accepts a point table and returns `(N, 2)` indices (#1693).
+
+    This is the superset path: everything `nearest_cell` offered — GeoDataFrame /
+    FeatureCollection / DataFrame input and the `(N, 2)` array container — reached
+    through the one correct implementation.
+    """
+
+    def test_dataframe_returns_n_by_2(self, unit_dataset):
+        """A DataFrame with x/y columns yields an `(N, 2)` index array."""
+        located = unit_dataset.cell.rowcol(
+            DataFrame({"x": [0.5, 2.5], "y": [3.5, 1.5]})
+        )
+        assert isinstance(located, np.ndarray), f"expected ndarray, got {type(located)}"
+        assert located.shape == (2, 2), f"expected (2, 2), got {located.shape}"
+        assert located.tolist() == [[0, 0], [2, 2]], (
+            f"wrong indices: {located.tolist()}"
+        )
+
+    def test_geodataframe_geometry_is_accepted(self, unit_dataset):
+        """A GeoDataFrame's POINT geometry is read directly — no x/y columns needed."""
+        gdf = gpd.GeoDataFrame(geometry=[Point(0.5, 3.5), Point(2.5, 1.5)], crs=4326)
+        assert unit_dataset.cell.rowcol(gdf).tolist() == [[0, 0], [2, 2]]
+
+    def test_feature_collection_is_accepted(self, unit_dataset):
+        """A FeatureCollection of points is accepted too."""
+        gdf = gpd.GeoDataFrame(geometry=[Point(0.5, 3.5), Point(2.5, 1.5)], crs=4326)
+        located = unit_dataset.cell.rowcol(FeatureCollection(gdf))
+        assert located.tolist() == [[0, 0], [2, 2]]
+
+    def test_table_honours_clip(self, unit_dataset):
+        """The table path honours `clip` exactly as the coordinate path does."""
+        table = DataFrame({"x": [-1.0, 9.0], "y": [5.0, -9.0]})
+        assert unit_dataset.cell.rowcol(table).tolist() == [[-1, -1], [13, 9]], (
+            "the default must stay honest on the table path"
+        )
+        assert unit_dataset.cell.rowcol(table, clip=True).tolist() == [[0, 0], [3, 3]]
+
+    def test_table_matches_the_coordinate_path(self, unit_dataset):
+        """The table path and the coordinate path agree element for element."""
+        xs, ys = [1.0, 2.0, 0.5, -1.0, 9.0], [3.5, 2.0, 3.0, 5.0, -9.0]
+        rows, cols = unit_dataset.cell.rowcol(xs, ys, clip=True)
+        located = unit_dataset.cell.rowcol(DataFrame({"x": xs, "y": ys}), clip=True)
+        assert located[:, 0].tolist() == rows, "row mismatch between the two paths"
+        assert located[:, 1].tolist() == cols, "col mismatch between the two paths"
+
+    def test_table_with_y_raises(self, unit_dataset):
+        """Passing a table and `y` together is rejected rather than silently coerced."""
+        table = DataFrame({"x": [0.5], "y": [3.5]})
+        with pytest.raises(TypeError, match="only positional argument"):
+            unit_dataset.cell.rowcol(table, [3.5])
+
+    def test_missing_y_for_coordinates_raises(self, unit_dataset):
+        """Omitting `y` for coordinate input is rejected with a pointed message."""
+        with pytest.raises(TypeError, match="`y` is required"):
+            unit_dataset.cell.rowcol(0.5)
