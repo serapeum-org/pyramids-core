@@ -91,6 +91,14 @@ class _Cell(_Engine["Dataset"]):
         belongs to the cell that contains it under the half-open convention -- the
         upper/right one.
 
+        That boundary rule holds to the floating-point accuracy of the inverse affine.
+        `GeoTransform.invert` applies GDAL's precomputed inverse coefficients rather than
+        solving the 2x2 system, so on a strongly rotated grid, or a very fine one, a
+        coordinate sitting exactly on a boundary can still land in the neighbouring cell
+        (and a point on the outer boundary can report an out-of-range index). Interior
+        coordinates are unaffected. :meth:`Analysis.sample` solves the system directly and
+        is the more accurate choice when a boundary-exact rotated-grid lookup matters.
+
         Coordinates are taken as already being in the raster's own CRS. A point table
         carrying its own CRS is **not** reprojected -- a mismatched one silently yields
         the wrong indices -- so reproject it first, or use

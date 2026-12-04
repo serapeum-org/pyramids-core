@@ -751,7 +751,10 @@ class RasterBase(ABC):
         method. Computed from the exact inverse affine :attr:`transform`, so
         non-square pixels and rotated grids are handled, and a coordinate lying
         exactly on a cell boundary belongs to the cell that contains it under the
-        half-open convention -- the upper/right one.
+        half-open convention -- the upper/right one. That boundary rule holds only
+        to the floating-point accuracy of the inverse affine: see
+        :meth:`Cell.rowcol` for when a rotated or very fine grid can still put a
+        boundary-exact coordinate in the neighbouring cell.
 
         The container returned follows the input: scalars give scalar ints,
         sequences give index lists, and a point table (`FeatureCollection` /

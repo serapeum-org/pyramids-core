@@ -285,6 +285,31 @@ class TestRowCol:
                 back = rotated_dataset.cell.rowcol(*rotated_dataset.cell.xy(row, col))
                 assert back == (row, col), f"rotated round-trip broke at {(row, col)}"
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason=(
+            "GeoTransform.invert applies GDAL's precomputed inverse coefficients instead "
+            "of solving the 2x2 system, so 5 of 16 boundary-exact corners on this rotated "
+            "fixture land in the neighbouring column (one reports -1). Analysis.sample's "
+            "direct solve returns the documented cell for all of them. An XPASS here means "
+            "invert gained that accuracy and the docstring caveat can go (#1693)."
+        ),
+    )
+    def test_corner_round_trip_on_a_rotated_grid(self, rotated_dataset):
+        """Each cell's own top-left corner should resolve to that cell's column.
+
+        Test scenario:
+            The half-open convention says a boundary belongs to the upper/right cell, so
+            every corner from `get_cell_coords(location="corner")` should come back with
+            its own column. It holds on axis-aligned grids and not on this one.
+        """
+        corners = rotated_dataset.cell.get_cell_coords(location="corner")
+        columns = [
+            rotated_dataset.cell.rowcol(float(x), float(y))[1] for x, y in corners
+        ]
+        expected = [index % 4 for index in range(len(corners))]
+        assert columns == expected, f"columns drifted: {columns} != {expected}"
+
     @pytest.mark.filterwarnings(
         "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
     )

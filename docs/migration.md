@@ -182,7 +182,10 @@ absorbed the rest.
   such ties downward, so it returned the neighbour: feeding `get_cell_coords(location="corner")` back through it
   gave columns `[0, 0, 1, 2]` for the first four corners of row 0 instead of `[0, 1, 2, 3]`. Indices for
   boundary-exact coordinates therefore shift by one. Coordinates strictly inside a cell, and coordinates outside
-  the grid, are unaffected. This also applies to `extract(mask=<points>)`.
+  the grid, are unaffected. This also applies to `extract(mask=<points>)`. The rule holds to the floating-point
+  accuracy of the inverse affine: because `GeoTransform.invert` applies GDAL's precomputed inverse coefficients
+  rather than solving the 2x2 system, a boundary-exact coordinate on a strongly rotated or very fine grid can
+  still land in the neighbouring cell. `Analysis.sample` solves the system directly if that matters.
 - **Breaking: rotated grids are now indexed correctly.** The per-axis coordinate search could not represent a
   sheared lattice and mis-indexed it; inverting the affine resolves it. On a 4x4 rotated grid, round-tripping
   every cell centre went from 3 of 16 wrong to 0 of 16.

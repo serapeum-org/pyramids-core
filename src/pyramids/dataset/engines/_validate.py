@@ -186,10 +186,12 @@ def world_to_pixel(
 
             ```
     """
-    # One inversion for the whole library: `GeoTransform.invert` owns the affine
-    # algebra and raises a documented ValueError on a singular transform, where the
-    # bare `InvGeoTransform` returned None and the following ApplyGeoTransform died
-    # with an opaque "not a sequence" TypeError (#1693).
+    # Share the affine algebra instead of hand-rolling a second InvGeoTransform pair:
+    # `GeoTransform.invert` also raises a documented ValueError on a singular transform,
+    # where the bare `InvGeoTransform` returned None and the following ApplyGeoTransform
+    # died with an opaque "not a sequence" TypeError (#1693). Note `Analysis.sample`
+    # keeps its own direct 2x2 solve, which is more accurate near a cell boundary on a
+    # rotated grid, so this is not the only inversion in the package.
     # Scalar-only contract: `invert` is vectorised, so passing sequences here would
     # quietly return the first point's pixel. The float() coercion rejects them.
     cols, rows = GeoTransform(*geotransform).invert(float(x), float(y))
