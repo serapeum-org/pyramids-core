@@ -758,6 +758,10 @@ class RasterBase(ABC):
         `GeoDataFrame` / `DataFrame` with ``x``/``y`` columns) passed on its own
         gives an ``(N, 2)`` index array.
 
+        Coordinates are taken as already being in the raster's own CRS; a point
+        table carrying its own CRS is not reprojected. Reproject it first, or use
+        `sample(points_crs=...)`.
+
         Args:
             x: X (longitude/easting) coordinate(s), or a point table on its own.
             y: Y (latitude/northing) coordinate(s). Omit when `x` is a point table.

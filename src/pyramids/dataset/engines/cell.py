@@ -42,10 +42,12 @@ class _Cell(_Engine["Dataset"]):
 
     Owns the real implementations of `get_cell_coords`, the private cell-geometry
     cores `_cell_polygons` / `_cell_points` (public entry point:
-    `Dataset.to_geodataframe`), and `nearest_cell` (points -> nearest array indices).
-    `Dataset` exposes a same-named facade for the public
-    methods, so `ds.get_cell_coords(...)` and `ds.cell.get_cell_coords(...)` are
-    equivalent.
+    `Dataset.to_geodataframe`), and the coordinate conversions `rowcol`
+    (map coordinates or a point table -> array indices) and `xy` (its inverse).
+    `nearest_cell` and `map_to_array_coordinates` are deprecated aliases of
+    `rowcol(points, clip=True)`, removed in 0.90.0. `Dataset` exposes a same-named
+    facade for the public methods, so `ds.get_cell_coords(...)` and
+    `ds.cell.get_cell_coords(...)` are equivalent.
     """
 
     def xy(
@@ -88,6 +90,11 @@ class _Cell(_Engine["Dataset"]):
         and rotated grids are handled, and a coordinate lying exactly on a cell boundary
         belongs to the cell that contains it under the half-open convention -- the
         upper/right one.
+
+        Coordinates are taken as already being in the raster's own CRS. A point table
+        carrying its own CRS is **not** reprojected -- a mismatched one silently yields
+        the wrong indices -- so reproject it first, or use
+        :meth:`Analysis.sample` with `points_crs=`, which does it for you.
 
         Args:
             x: X (longitude/easting) coordinate(s), or a point table passed on its own.
