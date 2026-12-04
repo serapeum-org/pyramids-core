@@ -49,6 +49,7 @@ from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
 from pyramids.netcdf.ugrid.models import (
+    BoundaryNodeString,
     MeshMetadata,
     MeshTopologyInfo,
     MeshVariable,
@@ -63,6 +64,7 @@ __all__ = [
     "MESH_DRIVER_API_VERSION",
     "NETCDF_SUFFIXES",
     "RESERVED_NAMES",
+    "BoundaryNodeString",
     "Connectivity",
     "MeshDriver",
     "Mesh2d",

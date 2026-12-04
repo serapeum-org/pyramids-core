@@ -106,6 +106,7 @@ from pyramids.netcdf.ugrid.interpolation import mesh_to_grid
 from pyramids.netcdf.ugrid.io import (
     parse_ugrid_topology,
     parse_volume_topology,
+    write_boundary_node_strings,
     write_ugrid_1d_model,
     write_ugrid_1d_topology,
     write_ugrid_data_variable,
@@ -122,6 +123,7 @@ from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH1D_NAME,
     DEFAULT_MESH_NAME,
     UGRID_CONVENTIONS,
+    BoundaryNodeString,
     MeshMetadata,
     MeshTopologyInfo,
     MeshVariable,
@@ -260,6 +262,7 @@ class MeshDataset(_MeshFacades):
         crs_wkt: str | None = None,
         file_name: str | None = None,
         volume_topology: VolumeTopology | None = None,
+        boundary_node_strings: Sequence[BoundaryNodeString] | None = None,
     ):
         """Assemble a dataset from an already-built mesh and its variables.
 
@@ -287,6 +290,10 @@ class MeshDataset(_MeshFacades):
                 ``location="volume"`` variable is indexed through (issue #1330). ``None`` (the
                 default) for a 2-D mesh or a uniform-layer 3-D one, where the dense
                 ``(layer, element)`` path applies and :attr:`n_volume` answers ``None``.
+            boundary_node_strings: Declared, ordered, typed boundary node-strings the source
+                file carries (ADCIRC ``NOPE`` / ``NBOU``, SCHISM segments, ...), complementary
+                to the derived boundary topology (``exterior_edges`` etc.). ``None`` (the
+                default) means none were declared (issue #1741).
         """
         self._mesh = mesh
         self._data_variables = data_variables
@@ -295,6 +302,9 @@ class MeshDataset(_MeshFacades):
         self._crs_wkt = crs_wkt
         self._file_name = file_name
         self._volume_topology = volume_topology
+        self._boundary_node_strings: tuple[BoundaryNodeString, ...] = tuple(
+            boundary_node_strings or ()
+        )
         self._cached_crs: Any = None
         # D4: the dataset is the single owner of its coordinate system. `crs` / `epsg` /
         # `crs_wkt` and every geometry export (`contour`, `polygonize`, `to_geodataframe`)
@@ -552,6 +562,17 @@ class MeshDataset(_MeshFacades):
             self._topology_info.mesh_name if self._topology_info else DEFAULT_MESH_NAME
         )
         return result
+
+    @property
+    def boundary_node_strings(self) -> tuple[BoundaryNodeString, ...]:
+        """Declared, ordered, typed boundary node-strings, or ``()`` when none (#1741).
+
+        The boundary the source file *declares* (ADCIRC ``NOPE`` / ``NBOU``, SCHISM segments),
+        complementary to the derived boundary topology (:meth:`~_MeshTopology.exterior_edges`
+        etc.). Set at construction / read; a structural derivation (subset, isel) drops it,
+        since it would otherwise carry node indices the subset has renumbered.
+        """
+        return self._boundary_node_strings
 
     @property
     def analysis(self) -> _MeshAnalysis:
@@ -1453,6 +1474,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             write_ugrid_data_variable(
                 rg, var.with_data(var.load_array()), mesh_name, dims
             )
+
+        if self._boundary_node_strings:
+            # Declared boundary node-strings the file carries (issue #1741), complementary to
+            # the derived boundary topology; written after the mesh + data variables.
+            write_boundary_node_strings(rg, self._boundary_node_strings, mesh_name)
 
         # Write the CF time coordinate beside its dimension, so a round trip keeps the stamps
         # the reader decoded instead of dropping them to positional indices (issue #1381).

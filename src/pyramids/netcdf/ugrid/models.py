@@ -396,6 +396,45 @@ def _read_time_slab(
     return result
 
 
+@dataclass(frozen=True, eq=False)
+class BoundaryNodeString:
+    """An ordered, named, typed boundary node-string a mesh file declares (issue #1741).
+
+    Unstructured formats carry boundaries as *ordered groups of nodes* with a type -- an
+    ADCIRC ``fort.14`` ``NOPE`` open-sea string, an ``NBOU`` land string, a SCHISM ``.gr3``
+    boundary segment. That ordering and grouping is what a per-node marker variable cannot
+    express, so it is modelled here as a first-class value the mesh model can hold and
+    serialise, complementary to the *derived* topology (``exterior_edges`` etc.) which is left
+    as-is.
+
+    Attributes:
+        nodes: Ordered 0-based node indices forming the string, shape ``(n,)``.
+        kind: Boundary type -- at minimum ``"open"`` vs ``"land"``; free-form otherwise.
+            Defaults to ``"open"``.
+        name: Optional human-readable name / id for the string. Defaults to ``None``.
+
+    Examples:
+        - A three-node open-sea boundary:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid.models import BoundaryNodeString
+            >>> bnd = BoundaryNodeString(np.array([0, 1, 2]), kind="open", name="sea")
+            >>> bnd.n_nodes
+            3
+
+            ```
+    """
+
+    nodes: np.ndarray
+    kind: str = "open"
+    name: str | None = None
+
+    @property
+    def n_nodes(self) -> int:
+        """Number of nodes in the string."""
+        return int(np.asarray(self.nodes).shape[0])
+
+
 @dataclass
 class MeshVariable:
     """Data variable defined on a mesh location.

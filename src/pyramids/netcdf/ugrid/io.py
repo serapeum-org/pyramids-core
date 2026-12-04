@@ -43,6 +43,7 @@ from pyramids.netcdf.ugrid.models import (
     VOLUME_ROLE_LAYER_COUNT,
     VOLUME_ROLE_LAYER_Z,
     VOLUME_ROLE_VOLUME_OFFSET,
+    BoundaryNodeString,
     MeshTopologyInfo,
     MeshVariable,
     VolumeTopology,
@@ -853,6 +854,43 @@ def write_ugrid_1d2d(
         _write_crs_variable(
             rg, crs_wkt, _get_or_create_dimension(rg, f"{mesh1d_name}_scalar", 1)
         )
+
+
+def write_boundary_node_strings(
+    rg: gdal.Group,
+    strings: list[BoundaryNodeString] | tuple[BoundaryNodeString, ...],
+    mesh_name: str = DEFAULT_MESH_NAME,
+) -> None:
+    """Write declared boundary node-strings to a GDAL root group (issue #1741).
+
+    Each string becomes an ``{mesh_name}_boundary_nodes_{i}`` integer array of its ordered
+    0-based node indices, tagged ``cf_role: boundary_node_string`` with a ``boundary_type``
+    (``"open"`` / ``"land"`` / ...) and, when named, a ``long_name``. The order of the strings
+    and of the nodes within each is preserved -- the grouping a per-node marker cannot carry.
+
+    Args:
+        rg: GDAL root group to write into.
+        strings: The declared boundary node-strings, in order.
+        mesh_name: Name of the mesh the boundaries belong to, used to prefix the variables.
+    """
+    for index, boundary in enumerate(strings):
+        nodes = np.asarray(boundary.nodes, dtype=np.int64)
+        dim = rg.CreateDimension(
+            f"{mesh_name}_boundary{index}_nNodes", None, None, int(nodes.shape[0])
+        )
+        arr = rg.CreateMDArray(
+            f"{mesh_name}_boundary_nodes_{index}",
+            [dim],
+            gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+        )
+        arr.Write(np.ascontiguousarray(nodes))
+        attrs: dict[str, Any] = {
+            "cf_role": "boundary_node_string",
+            "boundary_type": boundary.kind,
+        }
+        if boundary.name is not None:
+            attrs["long_name"] = boundary.name
+        write_attributes_to_md_array(arr, attrs)
 
 
 def write_ugrid_1d_model(
