@@ -254,6 +254,24 @@ def _drive_nc_export_zarr(tmp_path: Path, monkeypatch: Any) -> None:
     assert main(argv) == 0, "must exit 0"
 
 
+def _drive_fetch_wcs(tmp_path: Path, monkeypatch: Any) -> None:
+    """`fetch wcs` writes the fetched raster through the io engine (cli_ogc.py).
+
+    One of four sibling commands -- `fetch wms` / `wcs` / `wmts` / `ogc-coverages` -- whose
+    write lines are identical; the other three are exercised by `tests/cli/test_cli_ogc.py`,
+    whose stand-in dataset now carries an `io` engine. The reader is stubbed so no request
+    leaves the machine.
+    """
+    source = Dataset.read_file(_raster(tmp_path, "wcs_src.tif"))
+    monkeypatch.setattr(
+        Dataset, "from_wcs", classmethod(lambda cls, *a, **k: source), raising=True
+    )
+    out = str(tmp_path / "wcs.tif")
+    argv = ["fetch", "wcs", "https://example.invalid/wcs", out, "--coverage", "dem"]
+    argv += ["--bbox", "0", "0", "1", "1"]
+    assert main(argv) == 0, "must exit 0"
+
+
 def _drive_raster_export_image(tmp_path: Path, monkeypatch: Any) -> None:
     """`raster export image` renders through the analysis engine (cli_dataset_export.py).
 
@@ -337,6 +355,7 @@ _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
     ("raster export zarr", _drive_raster_export_zarr),
     ("raster import zarr", _drive_raster_import_zarr),
     ("nc export zarr", _drive_nc_export_zarr),
+    ("fetch wcs", _drive_fetch_wcs),
     ("raster export image", _drive_raster_export_image),
     ("raster zonal-stats --classes", _drive_raster_zonal_stats_classes),
     ("raster get-metadata", _drive_raster_get_metadata),
