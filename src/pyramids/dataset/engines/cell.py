@@ -155,8 +155,9 @@ class _Cell(_Engine["Dataset"]):
             result = np.column_stack([rows_idx, cols_idx]).astype(int, copy=False)
         elif y is None:
             raise TypeError(
-                "rowcol: `y` is required for coordinate input; pass a point table "
-                "(FeatureCollection / GeoDataFrame / DataFrame) on its own instead."
+                "rowcol: pass both `x` and `y` for coordinate input, or a point table "
+                "(FeatureCollection, GeoDataFrame, or DataFrame with x/y columns) on "
+                f"its own - given {type(x)}."
             )
         else:
             # np.ndim == 0 treats Python scalars, NumPy scalars, and 0-d arrays alike.

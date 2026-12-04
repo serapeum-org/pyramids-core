@@ -440,8 +440,22 @@ class TestRowColPointTable:
 
     def test_missing_y_for_coordinates_raises(self, unit_dataset):
         """Omitting `y` for coordinate input is rejected with a pointed message."""
-        with pytest.raises(TypeError, match="`y` is required"):
+        with pytest.raises(TypeError, match="pass both"):
             unit_dataset.cell.rowcol(0.5)
+
+    def test_unsupported_first_argument_names_the_accepted_types(self, unit_dataset):
+        """An unsupported argument reports the accepted table types and what was given.
+
+        Test scenario:
+            A bare int is neither a coordinate pair nor a table; the message must name
+            FeatureCollection / GeoDataFrame / DataFrame and the offending type rather
+            than only asking for `y` (#1693 L1).
+        """
+        with pytest.raises(TypeError) as excinfo:
+            unit_dataset.cell.rowcol(12345)
+        message = str(excinfo.value)
+        assert "GeoDataFrame" in message, f"accepted types not named: {message}"
+        assert "given <class 'int'>" in message, f"offending type not named: {message}"
 
     def test_empty_table_returns_an_empty_index_array(self):
         """An empty table yields a `(0, 2)` integer array, not a float or a scalar."""
