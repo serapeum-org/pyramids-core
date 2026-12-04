@@ -2206,10 +2206,14 @@ class TestNoCacheIsWrittenFromAPullRequest:
             if kind == "save"
         ]
         ungated = [
-            (job, step.get("name", step.get("uses"))) for job, step in writes if not _excludes_pull_requests(step)
+            (job, step.get("name", step.get("uses")))
+            for job, step in writes
+            if not _excludes_pull_requests(step)
         ]
 
-        assert writes, "expected the wheel workflow to save caches on its trusted events"
+        assert writes, (
+            "expected the wheel workflow to save caches on its trusted events"
+        )
         assert not ungated, (
             f"these cache saves can run on a pull request, so untrusted PR code can seed an entry "
             f"that a push-to-main build later restores (#1717): {ungated}"
@@ -2241,7 +2245,9 @@ class TestNoCacheIsWrittenFromAPullRequest:
             if kind == "restore"
         ]
         gated = [
-            (job, step.get("name", step.get("uses"))) for job, step in restores if _excludes_pull_requests(step)
+            (job, step.get("name", step.get("uses")))
+            for job, step in restores
+            if _excludes_pull_requests(step)
         ]
 
         assert restores, "expected the wheel workflow to restore caches"
