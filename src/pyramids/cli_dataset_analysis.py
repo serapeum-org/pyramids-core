@@ -124,7 +124,7 @@ def _resolve_zonal_table(ds: Dataset, args: argparse.Namespace):
     stats = tuple(args.stats)
     if args.classes is not None:
         classes = Dataset.read_file(args.classes)
-        return ds.zonal_stats(classes, stats=stats, band=args.band)
+        return ds.analysis.zonal_stats(classes, stats=stats, band=args.band)
     if args.zones is not None:
         fc = FeatureCollection.read_file(args.zones)
         if fc.crs is not None and ds.crs and fc.epsg != ds.epsg:

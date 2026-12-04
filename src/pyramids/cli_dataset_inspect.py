@@ -151,7 +151,7 @@ def _cmd_get_meta_data(args: argparse.Namespace) -> int:
         int: `0` on success.
     """
     ds = Dataset.read_file(args.file)
-    meta = ds.get_meta_data(domain=args.domain)
+    meta = ds.get_metadata(domain=args.domain)
     if args.json:
         print(json.dumps(json_sanitize({"domain": args.domain, "metadata": meta})))
     elif isinstance(meta, dict):

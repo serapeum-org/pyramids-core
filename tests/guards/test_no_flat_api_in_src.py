@@ -1,4 +1,4 @@
-"""Guard: pyramids' own ``src/`` never reaches for the deprecated flat API (#1698).
+"""Guard: the ``src/`` call paths #1698 migrated stay off the deprecated flat API.
 
 #1643 migrated this repo's tests, notebooks and docs to the engine-accessor form, and its
 acceptance was "no ``DeprecationWarning`` from first-party code" -- but its scope stopped at
@@ -14,6 +14,18 @@ file's name and is ignored.
 
 Scaled to the diff: one parametrized body covers every migrated path rather than a test class per
 call site, since the paths differ only in how they are driven.
+
+**What this does and does not prove.** It is an enumeration of the paths #1698 migrated, not a
+sweep of ``src/``, so it cannot fail on a *new* offender somewhere else. That is a deliberate
+limit, not an oversight: a static sweep cannot work here, because the same method name is
+canonical on one class and deprecated on another -- ``_IO.read_array`` is the engine's own
+method while ``Dataset.read_array`` is the deprecated facade -- so resolving the receiver's
+class is required, and AST-only prototypes returned 124 and 651 candidates, nearly all of them
+correct code. A suite-wide ``filterwarnings`` entry cannot express it either: pytest anchors the
+filter's module field with ``\Z``, so it matches one exact module name and never a prefix. The
+mechanism that *would* generalise is a programmatic ``warnings.filterwarnings(module=r"pyramids\..*")``
+in ``tests/conftest.py``, which turns any in-package leak into an error suite-wide; that is a
+repo-wide testing-policy change and is left to the maintainer.
 
 The Zarr cases patch the canonical engine method instead of writing a real store, so the module
 runs without ``dask`` or the ``pyramids-lazy`` backend.
@@ -35,6 +47,7 @@ from pyramids.dataset import Dataset
 from pyramids.dataset.collection import DatasetCollection
 from pyramids.dataset.engines.io import _IO
 from pyramids.dataset.ops.reproject import _align_sync
+from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
 
@@ -239,6 +252,39 @@ def _drive_nc_export_zarr(tmp_path: Path, monkeypatch: Any) -> None:
     assert main(argv) == 0, "must exit 0"
 
 
+def _drive_raster_export_image(tmp_path: Path, monkeypatch: Any) -> None:
+    """`raster export image` renders through the analysis engine (cli_dataset_export.py)."""
+    out = str(tmp_path / "out.png")
+    assert main(["raster", "export", "image", _raster(tmp_path), out]) == 0, (
+        "must exit 0"
+    )
+
+
+def _drive_raster_get_metadata(tmp_path: Path, monkeypatch: Any) -> None:
+    """`raster get-metadata` reads through the one-word name (cli_dataset_inspect.py)."""
+    argv = ["raster", "get-metadata", _raster(tmp_path), "--json"]
+    assert main(argv) == 0, "must exit 0"
+
+
+def _drive_analysis_footprint(tmp_path: Path, monkeypatch: Any) -> None:
+    """`analysis.footprint` vectorises through the vector engine (engines/analysis.py).
+
+    The canonical accessor leaked a deprecation of its own, which is the harm #1698 names in
+    its sharpest form: a caller already on the engine API could not act on it.
+    """
+    Dataset.read_file(_raster(tmp_path)).analysis.footprint()
+
+
+def _drive_netcdf_to_dict(tmp_path: Path, monkeypatch: Any) -> None:
+    """`NetCDF.to_dict` reads global attributes through the one-word name (netcdf/dict_io.py)."""
+    NetCDF.read_file(str(_NC)).to_dict()
+
+
+def _drive_netcdf_summary(tmp_path: Path, monkeypatch: Any) -> None:
+    """`NetCDF.summary` iterates variables through the one-word name (netcdf/netcdf.py)."""
+    NetCDF.read_file(str(_NC)).summary()
+
+
 _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
     ("collection reduce", _drive_collection_reduce),
     ("collection resample", _drive_collection_resample),
@@ -249,10 +295,15 @@ _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
     ("raster export zarr", _drive_raster_export_zarr),
     ("raster import zarr", _drive_raster_import_zarr),
     ("nc export zarr", _drive_nc_export_zarr),
+    ("raster export image", _drive_raster_export_image),
+    ("raster get-metadata", _drive_raster_get_metadata),
+    ("analysis.footprint", _drive_analysis_footprint),
+    ("NetCDF.to_dict", _drive_netcdf_to_dict),
+    ("NetCDF.summary", _drive_netcdf_summary),
 ]
 
 
-class TestSrcDoesNotUseTheFlatApi:
+class TestMigratedPathsDoNotUseTheFlatApi:
     """Every ``src/``-side call path that #1698 migrated off the deprecated flat facades."""
 
     @pytest.mark.parametrize(

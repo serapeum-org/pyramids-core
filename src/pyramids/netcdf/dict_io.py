@@ -385,7 +385,7 @@ def _described_variable(
         coords[str(coord_name)] = coord_entry
     entry: dict[str, Any] = {
         "dims": declared,
-        "attrs": _plain(dict(var.attrs)),
+        "attrs": _plain(dict(var.global_attributes)),
         "dtype": dtype_name,
         "shape": shape,
     }
@@ -533,7 +533,7 @@ def cube_to_dict(nc: NetCDF, *, data: bool = True) -> dict[str, Any]:
         # The **global** attributes, which on the variable route live on the container rather
         # than on the receiver: a variable's `.attrs` is its own set, and writing those into the
         # payload's global slot both duplicated them under `data_vars` and lost the real globals.
-        "attrs": _plain(dict(whole_cube.attrs)),
+        "attrs": _plain(dict(whole_cube.global_attributes)),
         "pyramids": {
             "schema": SCHEMA_VERSION,
             "epsg": None if epsg is None else int(epsg),

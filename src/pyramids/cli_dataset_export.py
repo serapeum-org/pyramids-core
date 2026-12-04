@@ -262,7 +262,7 @@ def _cmd_to_image(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
-    image = ds.to_image(
+    image = ds.analysis.to_image(
         band=args.band, cmap=args.cmap, exclude_value=args.exclude_value
     )
     image.save(args.output)

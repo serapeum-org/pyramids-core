@@ -4642,7 +4642,8 @@ class NetCDF(CFHistoryMixin, Dataset):
         # 1,000 characters and an `NLM_LBC` full of newlines, either of which destroys the
         # `ncdump -h` shape this is imitating. Collapsed to one line and truncated.
         lines += [
-            f"\t:{key} = {_summarised(value)} ;" for key, value in self.attrs.items()
+            f"\t:{key} = {_summarised(value)} ;"
+            for key, value in self.global_attributes.items()
         ]
         lines.append("}")
         print("\n".join(lines), file=stream)
@@ -5329,7 +5330,7 @@ class NetCDF(CFHistoryMixin, Dataset):
 
               ```
         """
-        mapping = self.data_vars
+        mapping = self.variables
         names = list(mapping) if variables is None else list(variables)
         arrays: dict[str, np.ndarray] = {}
         for name in names:
