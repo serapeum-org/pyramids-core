@@ -499,11 +499,16 @@ class TestExtract:
     def test_multi_band_with_mask(self):
         """Point-mask extraction indexes the cells that contain the points.
 
-        Every point here is boundary-exact (0.1 and 0.2 are whole multiples of the 0.05
-        cell size), so each one sits on a cell corner. Under the half-open convention a
-        boundary belongs to the upper/right cell, which is what `rowcol` resolves; the
-        old per-axis `argmin` search in `nearest_cell` resolved such ties downward and
-        returned the neighbouring cell instead (#1693).
+        The raster spans x in [0, 0.2) and y in (-0.2, 0], and every point here is
+        boundary-exact (0.1 and 0.2 are whole multiples of the 0.05 cell size). Two
+        different rules produce the expected indices (#1693):
+
+        - `Point(0.1, -0.1)` is on an interior cell corner, so the half-open convention
+          decides it: the boundary belongs to the upper/right cell, giving `(2, 2)`. The
+          old per-axis `argmin` search resolved such ties downward and returned `(1, 1)`.
+        - the other three sit on the raster's far edge, so at least one raw index comes
+          out as 4 -- off a 4x4 grid -- and reaches 3 only because `extract` calls
+          `rowcol(mask, clip=True)`, which reports the nearest edge cell.
         """
         arr = np.random.default_rng(0).integers(1, 5, size=(2, 4, 4))
         top_left_corner = (0, 0)
