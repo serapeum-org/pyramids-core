@@ -320,8 +320,13 @@ class TestRowCol:
         assert cols == [0, 2, 3], f"cols wrong: {cols}"
 
 
+@pytest.mark.filterwarnings("ignore:.*nearest_cell.*:DeprecationWarning")
 class TestNearestCellMatchesRowCol:
     """`nearest_cell` must agree with `rowcol` — it is the same question (#1693).
+
+    `nearest_cell` is now a deprecated alias of `rowcol(points, clip=True)`; these keep
+    its behavioural coverage (both bugs it used to have) under a warning filter until it
+    is removed in 0.90.0.
 
     On a uniform grid the bisector between adjacent cell centres falls on the cell
     boundary, so "contains this point" and "nearest cell centre" are one function. The

@@ -1167,24 +1167,28 @@ class Dataset(RasterBase):
         return self.cell.cell_area(*args, **kwargs)
 
     def nearest_cell(self, *args, **kwargs):
-        """Facade — delegates to :meth:`Cell.nearest_cell <pyramids.dataset.engines.Cell.nearest_cell>`."""
+        """Deprecated alias — use :meth:`Cell.rowcol <pyramids.dataset.engines.Cell.rowcol>`.
+
+        Points straight at `cell.rowcol` (not the also-deprecated `cell.nearest_cell`)
+        so only one DeprecationWarning fires per call (#1693).
+        """
         warnings.warn(
-            "`ds.nearest_cell` is deprecated and will be removed in a future release; use "
-            "`ds.cell.nearest_cell`.",
+            "`ds.nearest_cell` is deprecated and will be removed in 0.90.0; use "
+            "`ds.cell.rowcol(points, clip=True)`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.cell.nearest_cell(*args, **kwargs)
+        return self.cell.rowcol(*args, clip=True, **kwargs)
 
     def map_to_array_coordinates(self, *args, **kwargs):
-        """Deprecated alias for :meth:`nearest_cell`."""
+        """Deprecated alias — use :meth:`Cell.rowcol <pyramids.dataset.engines.Cell.rowcol>`."""
         warnings.warn(
-            "`map_to_array_coordinates` is deprecated and will be removed in a future "
-            "release; use `nearest_cell`.",
+            "`map_to_array_coordinates` is deprecated and will be removed in 0.90.0; "
+            "use `ds.cell.rowcol(points, clip=True)`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.cell.nearest_cell(*args, **kwargs)
+        return self.cell.rowcol(*args, clip=True, **kwargs)
 
     def to_cog(self, *args, **kwargs):
         """Facade — delegates to :meth:`COG.to_cog <pyramids.dataset.engines.COG.to_cog>`."""

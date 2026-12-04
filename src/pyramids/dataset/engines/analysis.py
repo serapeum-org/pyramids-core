@@ -4128,7 +4128,8 @@ class _Analysis(_Engine["Dataset"]):
                 DeprecationWarning,
                 stacklevel=_caller_stacklevel(),
             )
-            indices = self._ds.cell.nearest_cell(mask)
+            # `rowcol` returns the (N, 2) array on its point-table branch.
+            indices = cast("np.typing.NDArray", self._ds.cell.rowcol(mask, clip=True))
             if arr.ndim > 2:
                 values = arr[:, indices[:, 0], indices[:, 1]]
             else:
