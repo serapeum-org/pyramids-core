@@ -1405,6 +1405,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"to_file() got unexpected keyword argument(s) "
                 f"{sorted(options)}; format options apply to a `driver=` write only."
             )
+        # Local import: `mesh1d` imports from this module, so a module-level import is a cycle.
+        from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
+        # Validate the mesh type here, before the writer creates the output file: a rejected
+        # write must not create a stray file or truncate whatever sits at `path`.
+        if network is not None and not isinstance(self._mesh, Mesh1d):
+            raise TypeError(
+                "writing with an associated `network` is only valid for a 1D dataset "
+                f"(mesh is {type(self._mesh).__name__}); drop `network` for a 2D mesh."
+            )
         # `network` (combined 1D write, #1739) defaults to None, which is the plain
         # single-topology write.
         self._write_ugrid_netcdf(Path(path), network=network)
@@ -1463,12 +1473,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         if network is not None:
             # Combined 1D model: the network1d branch layer + the mesh1d discretisation that
-            # references it, in one file (issue #1739). Only a 1D dataset has a discretisation.
-            if not isinstance(self._mesh, Mesh1d):
-                raise TypeError(
-                    "writing with an associated `network` is only valid for a 1D dataset "
-                    f"(mesh is {type(self._mesh).__name__}); drop `network` for a 2D mesh."
-                )
+            # references it, in one file (issue #1739). Only a 1D dataset has a discretisation;
+            # `_to_file_impl` rejects a 2D mesh before this method creates the file.
             dims = write_ugrid_1d_model(
                 rg, self._mesh, network, mesh_name, crs_wkt=self._crs_wkt
             )

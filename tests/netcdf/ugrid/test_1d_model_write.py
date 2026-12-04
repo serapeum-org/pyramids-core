@@ -88,6 +88,21 @@ class TestCombined1dWrite:
         with pytest.raises(TypeError, match="only valid for a 1D dataset"):
             make_two_triangle_ds().io.to_file(out, network=_network())
 
+    def test_network_on_2d_dataset_leaves_an_existing_file_intact(self, tmp_path):
+        """The rejected 2-D ``network=`` write must not truncate a file already at ``path``."""
+        out = tmp_path / "existing.nc"
+        out.write_bytes(b"original payload")
+        with pytest.raises(TypeError, match="only valid for a 1D dataset"):
+            make_two_triangle_ds().io.to_file(out, network=_network())
+        assert out.read_bytes() == b"original payload", "rejected write truncated the file"
+
+    def test_network_on_2d_dataset_creates_no_stray_file(self, tmp_path):
+        """The rejected 2-D ``network=`` write must not create a file at ``path``."""
+        out = tmp_path / "absent.nc"
+        with pytest.raises(TypeError, match="only valid for a 1D dataset"):
+            make_two_triangle_ds().io.to_file(out, network=_network())
+        assert not out.exists(), "rejected write left a stray file"
+
     def test_network_with_driver_raises(self, tmp_path):
         """Combining ``network=`` with ``driver=`` is rejected, not silently ignored."""
         out = tmp_path / "bad.nc"
