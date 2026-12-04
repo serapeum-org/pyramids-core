@@ -44,6 +44,7 @@ from pyramids.netcdf.ugrid.models import (
     VOLUME_ROLE_LAYER_Z,
     VOLUME_ROLE_VOLUME_OFFSET,
     BoundaryNodeString,
+    MeshGroup,
     MeshTopologyInfo,
     MeshVariable,
     VolumeTopology,
@@ -853,6 +854,47 @@ def write_ugrid_1d2d(
     if crs_wkt is not None:
         _write_crs_variable(
             rg, crs_wkt, _get_or_create_dimension(rg, f"{mesh1d_name}_scalar", 1)
+        )
+
+
+def write_mesh_groups(
+    rg: gdal.Group,
+    groups: dict[str, MeshGroup],
+    mesh_name: str = DEFAULT_MESH_NAME,
+) -> None:
+    """Write named entity sets (groups / zones) to a GDAL root group (issue #1740).
+
+    Each group becomes an ``{mesh_name}_group_{name}`` integer array of its 0-based member
+    indices, tagged ``cf_role: mesh_entity_set`` with the ``entity_kind`` (``node`` / ``face``
+    / ``edge``) and the ``group_name``, so a named set round-trips as a named set rather than
+    collapsing to a per-entity label that loses the name and the kind.
+
+    Args:
+        rg: GDAL root group to write into.
+        groups: The named groups, keyed by name.
+        mesh_name: Name of the mesh the groups belong to, used to prefix the variables.
+    """
+    for group in groups.values():
+        members = np.asarray(group.members, dtype=np.int64)
+        dim = rg.CreateDimension(
+            f"{mesh_name}_group_{group.name}_nMembers",
+            None,
+            None,
+            int(members.shape[0]),
+        )
+        arr = rg.CreateMDArray(
+            f"{mesh_name}_group_{group.name}",
+            [dim],
+            gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+        )
+        arr.Write(np.ascontiguousarray(members))
+        write_attributes_to_md_array(
+            arr,
+            {
+                "cf_role": "mesh_entity_set",
+                "entity_kind": group.kind,
+                "group_name": group.name,
+            },
         )
 
 

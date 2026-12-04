@@ -435,6 +435,44 @@ class BoundaryNodeString:
         return int(np.asarray(self.nodes).shape[0])
 
 
+@dataclass(frozen=True, eq=False)
+class MeshGroup:
+    """A named set of mesh entities of one kind -- a zone / group (issue #1740).
+
+    The shared idea behind Kratos ``SubModelPart``s, gmsh physical groups, Exodus node / side
+    sets, CGNS BC families and SMS nodestrings: a named list of entities of a single kind that
+    gives a mesh its physical structure (an inlet, a wall, a material, a part). Modelled as a
+    value object the mesh model can hold keyed by name, so a driver no longer has to drop it.
+
+    Attributes:
+        name: The group's name / id (unique within a dataset's groups).
+        kind: The entity kind the members index -- ``"node"``, ``"face"`` (element) or
+            ``"edge"``.
+        members: 0-based indices into that topology, shape ``(m,)``. Overlap between groups is
+            allowed.
+
+    Examples:
+        - A two-node inlet group:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid.models import MeshGroup
+            >>> g = MeshGroup(name="inlet", kind="node", members=np.array([0, 1]))
+            >>> g.n_members
+            2
+
+            ```
+    """
+
+    name: str
+    kind: str
+    members: np.ndarray
+
+    @property
+    def n_members(self) -> int:
+        """Number of members in the group."""
+        return int(np.asarray(self.members).shape[0])
+
+
 @dataclass
 class MeshVariable:
     """Data variable defined on a mesh location.

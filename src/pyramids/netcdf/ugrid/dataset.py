@@ -13,7 +13,7 @@ import inspect
 import sys
 import tempfile
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from glob import glob
 from pathlib import Path
 from types import MethodType
@@ -107,6 +107,7 @@ from pyramids.netcdf.ugrid.io import (
     parse_ugrid_topology,
     parse_volume_topology,
     write_boundary_node_strings,
+    write_mesh_groups,
     write_ugrid_1d_model,
     write_ugrid_1d_topology,
     write_ugrid_data_variable,
@@ -124,6 +125,7 @@ from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH_NAME,
     UGRID_CONVENTIONS,
     BoundaryNodeString,
+    MeshGroup,
     MeshMetadata,
     MeshTopologyInfo,
     MeshVariable,
@@ -263,6 +265,7 @@ class MeshDataset(_MeshFacades):
         file_name: str | None = None,
         volume_topology: VolumeTopology | None = None,
         boundary_node_strings: Sequence[BoundaryNodeString] | None = None,
+        groups: Sequence[MeshGroup] | Mapping[str, MeshGroup] | None = None,
     ):
         """Assemble a dataset from an already-built mesh and its variables.
 
@@ -294,6 +297,10 @@ class MeshDataset(_MeshFacades):
                 file carries (ADCIRC ``NOPE`` / ``NBOU``, SCHISM segments, ...), complementary
                 to the derived boundary topology (``exterior_edges`` etc.). ``None`` (the
                 default) means none were declared (issue #1741).
+            groups: Named entity sets (zones) the source file carries -- Kratos SubModelParts,
+                gmsh physical groups, Exodus node/side sets -- as a sequence of
+                :class:`~pyramids.netcdf.ugrid.models.MeshGroup` or a name-keyed mapping.
+                ``None`` (the default) means none (issue #1740).
         """
         self._mesh = mesh
         self._data_variables = data_variables
@@ -305,6 +312,12 @@ class MeshDataset(_MeshFacades):
         self._boundary_node_strings: tuple[BoundaryNodeString, ...] = tuple(
             boundary_node_strings or ()
         )
+        if groups is None:
+            self._groups: dict[str, MeshGroup] = {}
+        elif isinstance(groups, Mapping):
+            self._groups = dict(groups)
+        else:
+            self._groups = {group.name: group for group in groups}
         self._cached_crs: Any = None
         # D4: the dataset is the single owner of its coordinate system. `crs` / `epsg` /
         # `crs_wkt` and every geometry export (`contour`, `polygonize`, `to_geodataframe`)
@@ -573,6 +586,17 @@ class MeshDataset(_MeshFacades):
         since it would otherwise carry node indices the subset has renumbered.
         """
         return self._boundary_node_strings
+
+    @property
+    def groups(self) -> dict[str, MeshGroup]:
+        """Named entity sets (zones), keyed by name, or ``{}`` when none (#1740).
+
+        Each :class:`~pyramids.netcdf.ugrid.models.MeshGroup` records an entity kind
+        (``node`` / ``face`` / ``edge``) and 0-based member indices. Set at construction /
+        read; a structural derivation (subset, isel) drops them, since it renumbers the
+        indices the members point at.
+        """
+        return self._groups
 
     @property
     def analysis(self) -> _MeshAnalysis:
@@ -1479,6 +1503,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             # Declared boundary node-strings the file carries (issue #1741), complementary to
             # the derived boundary topology; written after the mesh + data variables.
             write_boundary_node_strings(rg, self._boundary_node_strings, mesh_name)
+
+        if self._groups:
+            # Named entity sets (zones) the file carries (issue #1740).
+            write_mesh_groups(rg, self._groups, mesh_name)
 
         # Write the CF time coordinate beside its dimension, so a round trip keeps the stamps
         # the reader decoded instead of dropping them to positional indices (issue #1381).
