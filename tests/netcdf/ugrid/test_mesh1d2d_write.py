@@ -23,6 +23,7 @@ from tests.netcdf.ugrid.conftest import (
     mdarray_names,
     mesh_topologies,
     read_mdarray,
+    read_string_mdarray,
 )
 
 pytestmark = pytest.mark.core
@@ -96,6 +97,12 @@ class TestMesh1d2dToFile:
         out = tmp_path / "coupled_noids.nc"
         _coupled(contact_ids=None).to_file(out)
         assert "link1d2d_ids" not in mdarray_names(out)
+
+    def test_string_contact_ids_round_trip(self, tmp_path):
+        """String contact ids are written as a string array, not coerced to integers."""
+        out = tmp_path / "coupled_strids.nc"
+        _coupled(contact_ids=np.array(["c0", "c1"])).to_file(out)
+        assert read_string_mdarray(out, "link1d2d_ids") == ["c0", "c1"]
 
     def test_crs_written_once(self, tmp_path):
         """A single ``crs`` grid-mapping variable is written for the coupled model."""

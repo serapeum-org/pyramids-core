@@ -322,6 +322,22 @@ def read_mdarray(path, name: str) -> np.ndarray:
     return values
 
 
+def read_string_mdarray(path, name: str) -> list[str]:
+    """Return a named string MDArray's values as a list (shared test helper).
+
+    String MDArrays are not readable via ``ReadAsArray`` (the SWIG bindings reject the string
+    buffer type), so this reads them with ``MDArray.Read``, which returns a Python list.
+    """
+    ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    arr = ds.GetRootGroup().OpenMDArray(name)
+    if arr is None:
+        ds = None
+        raise AssertionError(f"MDArray {name!r} not found in {path}")
+    values = list(arr.Read())
+    ds = None
+    return values
+
+
 def md_attrs(path, name: str) -> dict:
     """Return a named MDArray's attribute map from a written UGRID NetCDF file."""
     ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
