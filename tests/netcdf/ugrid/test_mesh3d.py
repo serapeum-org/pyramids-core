@@ -58,7 +58,8 @@ class TestMesh3dModel:
     def test_crs_property_from_epsg(self):
         """``from_arrays(epsg=...)`` builds a CRS the ``crs`` property exposes."""
         crs = _mesh(epsg=4326).crs
-        assert crs is not None and crs.to_epsg() == 4326, crs
+        assert crs is not None, crs
+        assert crs.to_epsg() == 4326, crs
 
     def test_crs_property_none_without_epsg(self):
         """With neither ``epsg`` nor ``crs`` the ``crs`` property is ``None``."""

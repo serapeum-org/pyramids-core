@@ -74,7 +74,8 @@ class TestCombined1dWrite:
         out = tmp_path / "model.nc"
         _dataset().io.to_file(out, network=_network())
         names = mdarray_names(out)
-        assert "network1d_geom_x" in names and "network1d_branch_id" in names, names
+        assert "network1d_geom_x" in names, names
+        assert "network1d_branch_id" in names, names
 
     def test_single_crs_variable(self, tmp_path):
         """One shared ``crs`` variable is written, not one per topology."""
@@ -85,29 +86,35 @@ class TestCombined1dWrite:
     def test_network_on_2d_dataset_raises(self, tmp_path):
         """Passing ``network=`` for a 2-D dataset is rejected with a ``TypeError``."""
         out = tmp_path / "bad.nc"
+        surface_ds, net = make_two_triangle_ds(), _network()
         with pytest.raises(TypeError, match="only valid for a 1D dataset"):
-            make_two_triangle_ds().io.to_file(out, network=_network())
+            surface_ds.io.to_file(out, network=net)
 
     def test_network_on_2d_dataset_leaves_an_existing_file_intact(self, tmp_path):
         """The rejected 2-D ``network=`` write must not truncate a file already at ``path``."""
         out = tmp_path / "existing.nc"
         out.write_bytes(b"original payload")
+        surface_ds, net = make_two_triangle_ds(), _network()
         with pytest.raises(TypeError, match="only valid for a 1D dataset"):
-            make_two_triangle_ds().io.to_file(out, network=_network())
-        assert out.read_bytes() == b"original payload", "rejected write truncated the file"
+            surface_ds.io.to_file(out, network=net)
+        assert out.read_bytes() == b"original payload", (
+            "rejected write truncated the file"
+        )
 
     def test_network_on_2d_dataset_creates_no_stray_file(self, tmp_path):
         """The rejected 2-D ``network=`` write must not create a file at ``path``."""
         out = tmp_path / "absent.nc"
+        surface_ds, net = make_two_triangle_ds(), _network()
         with pytest.raises(TypeError, match="only valid for a 1D dataset"):
-            make_two_triangle_ds().io.to_file(out, network=_network())
+            surface_ds.io.to_file(out, network=net)
         assert not out.exists(), "rejected write left a stray file"
 
     def test_network_with_driver_raises(self, tmp_path):
         """Combining ``network=`` with ``driver=`` is rejected, not silently ignored."""
         out = tmp_path / "bad.nc"
+        ds, net = _dataset(), _network()
         with pytest.raises(TypeError, match="without `driver`"):
-            _dataset().io.to_file(out, driver="selafin", network=_network())
+            ds.io.to_file(out, driver="selafin", network=net)
 
     def test_primitive_write_ugrid_1d_model(self, tmp_path):
         """The ``io.write_ugrid_1d_model`` primitive writes both topologies directly."""
@@ -127,7 +134,8 @@ class TestCombined1dWrite:
         write_ugrid_1d_model(ds.GetRootGroup(), mesh1d, _network())
         ds = None
         topos = mesh_topologies(out)
-        assert topos.get("mesh1d") == 1 and topos.get("network1d") == 1, topos
+        assert topos.get("mesh1d") == 1, topos
+        assert topos.get("network1d") == 1, topos
 
     def test_standalone_network_writes_its_own_crs(self, tmp_path):
         """A standalone ``write_ugrid_network1d`` with a CRS emits its own ``crs`` variable."""

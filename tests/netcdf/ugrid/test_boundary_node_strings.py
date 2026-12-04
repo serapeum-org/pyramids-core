@@ -17,29 +17,20 @@ from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import BoundaryNodeString
-from tests.netcdf.ugrid.conftest import md_attrs, mdarray_names, read_mdarray
+from tests.netcdf.ugrid.conftest import (
+    md_attrs,
+    mdarray_names,
+    read_mdarray,
+    two_triangle_mesh,
+)
 
 pytestmark = pytest.mark.core
-
-
-def _surface() -> Mesh2d:
-    """A 4-node, 2-face triangle surface mesh."""
-    return Mesh2d(
-        node_x=np.array([0.0, 1.0, 0.5, 1.5]),
-        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
-        face_node_connectivity=Connectivity(
-            data=np.array([[0, 1, 2], [1, 3, 2]]),
-            fill_value=-1,
-            cf_role="face_node_connectivity",
-            original_start_index=0,
-        ),
-    )
 
 
 def _dataset(strings) -> MeshDataset:
     """A MeshDataset on the surface carrying ``strings`` as its declared boundaries."""
     return MeshDataset(
-        mesh=_surface(),
+        mesh=two_triangle_mesh(),
         data_variables={},
         global_attributes={},
         crs_wkt=None,
@@ -67,9 +58,11 @@ class TestBoundaryNodeStringModel:
         ]
         held = _dataset(strings).boundary_node_strings
         assert len(held) == 2
-        assert held[0].kind == "open" and held[0].name == "sea"
+        assert held[0].kind == "open"
+        assert held[0].name == "sea"
         np.testing.assert_array_equal(held[0].nodes, np.array([0, 1, 2]))
-        assert held[1].kind == "land" and held[1].name is None
+        assert held[1].kind == "land"
+        assert held[1].name is None
 
     def test_n_nodes_counts_the_members(self):
         """``n_nodes`` returns the number of nodes forming the string."""

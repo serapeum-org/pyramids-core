@@ -31,8 +31,8 @@ from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshTopologyInfo, MeshVariable
 
 
-def _two_triangle_mesh() -> Mesh2d:
-    """Return the shared 4-node / 2-face triangle mesh."""
+def two_triangle_mesh() -> Mesh2d:
+    """Return the shared 4-node / 2-face triangle mesh (shared across ugrid test modules)."""
     fnc = Connectivity(
         data=np.array([[0, 1, 2], [1, 3, 2]], dtype=np.intp),
         fill_value=-1,
@@ -76,7 +76,7 @@ def make_two_triangle_ds(
     Parameters ``nodata``, ``global_attributes``, and ``load_data``
     let callers test edge cases without rebuilding the mesh inline.
     """
-    mesh = _two_triangle_mesh()
+    mesh = two_triangle_mesh()
     if load_data:
         if values is None:
             values = np.array([10.0, 20.0])

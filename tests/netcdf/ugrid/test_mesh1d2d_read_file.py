@@ -18,7 +18,7 @@ from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
-from tests.netcdf.ugrid.conftest import RecordingMeshDriver
+from tests.netcdf.ugrid.conftest import RecordingMeshDriver, two_triangle_mesh
 
 pytestmark = pytest.mark.core
 
@@ -30,16 +30,7 @@ def _coupled() -> Mesh1d2d:
         np.array([0.0, 0.0, 0.0]),
         np.array([[0, 1], [1, 2]]),
     )
-    surface = Mesh2d(
-        node_x=np.array([0.0, 1.0, 0.5, 1.5]),
-        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
-        face_node_connectivity=Connectivity(
-            data=np.array([[0, 1, 2], [1, 3, 2]]),
-            fill_value=-1,
-            cf_role="face_node_connectivity",
-            original_start_index=0,
-        ),
-    )
+    surface = two_triangle_mesh()
     return Mesh1d2d(
         mesh1d=chain,
         mesh2d=surface,

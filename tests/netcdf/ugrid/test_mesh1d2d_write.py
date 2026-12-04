@@ -24,6 +24,7 @@ from tests.netcdf.ugrid.conftest import (
     mesh_topologies,
     read_mdarray,
     read_string_mdarray,
+    two_triangle_mesh,
 )
 
 pytestmark = pytest.mark.core
@@ -36,16 +37,7 @@ def _coupled(crs=4326, contact_ids=None) -> Mesh1d2d:
         np.array([0.0, 0.0, 0.0]),
         np.array([[0, 1], [1, 2]]),
     )
-    surface = Mesh2d(
-        node_x=np.array([0.0, 1.0, 0.5, 1.5]),
-        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
-        face_node_connectivity=Connectivity(
-            data=np.array([[0, 1, 2], [1, 3, 2]]),
-            fill_value=-1,
-            cf_role="face_node_connectivity",
-            original_start_index=0,
-        ),
-    )
+    surface = two_triangle_mesh()
     return Mesh1d2d(
         mesh1d=chain,
         mesh2d=surface,
@@ -118,7 +110,8 @@ class TestMesh1d2dToFile:
         out = tmp_path / "coupled_nocrs.nc"
         _coupled(crs=None).to_file(out)
         topos = mesh_topologies(out)
-        assert topos.get("mesh1d") == 1 and topos.get("mesh2d") == 2, topos
+        assert topos.get("mesh1d") == 1, topos
+        assert topos.get("mesh2d") == 2, topos
         assert "crs" not in mdarray_names(out)
 
     def test_to_file_emits_no_deprecation_warning(self, tmp_path):
