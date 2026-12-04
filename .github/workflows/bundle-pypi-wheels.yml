@@ -245,44 +245,42 @@ jobs:
           HOST_WORKSPACE: ${{ github.workspace }}
           CIBW_ENVIRONMENT_PASS_LINUX: HOST_WORKSPACE
 
-      # Only save when the source build actually ran fetch() and populated the
-      # dir: on a compiled-stack cache HIT config.sh is skipped and
-      # .srcbuild-distfiles stays empty, so also gate on the stack cache having
-      # missed — else an empty/stale set would seed the immutable key. On the
-      # release path the stack cache step is skipped (its cache-hit output is
-      # '', != 'true'), so the distfile save stays active there as intended.
-      - name: Save the source distfiles cache
+      # This job must not write a cache at all, so these are uploads and the
+      # actual actions/cache/save lives in seed-linux-caches below.
+      # CachePoisoningViaDirectCache.ql fires on a job that BOTH checks out an
+      # untrusted ref AND contains an actions/cache or actions/cache/save step.
+      # It matches that step on `uses:` alone and never reads its `if`, so
+      # gating a save cannot clear the alert (#1717) -- the write has to leave
+      # this job. The checkout here is the untrusted half: on workflow_dispatch
+      # resolve-ref resolves the caller-chosen inputs.branch.
+      #
+      # The upload conditions are the old save conditions, so only a build that
+      # actually produced a payload hands one over: on a compiled-stack cache
+      # HIT config.sh is skipped and .srcbuild-distfiles stays empty, which must
+      # not seed the immutable shared key. The distfiles are arch-independent,
+      # so only the x86_64 leg uploads them and the two legs cannot collide on
+      # one artifact name.
+      - name: Upload the source distfiles for the cache seeder
         if: >-
-          success()
-          && (github.event_name == 'push' || github.event_name == 'workflow_run')
+          success() && matrix.arch == 'x86_64'
           && steps.distfiles-restore.outputs.cache-hit != 'true'
           && steps.glibc-stack-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: cacheseed-distfiles
           path: .srcbuild-distfiles
-          key: srcbuild-distfiles-${{ hashFiles('ci/source-build/config.sh') }}
+          retention-days: 1
+          if-no-files-found: ignore
 
-      # A separate, gated save step: the combined actions/cache action governs
-      # its restore and its post-job save with one `if`, so it cannot read on
-      # an untrusted event while refusing to write. The event that matters is
-      # workflow_dispatch, which every cache-poisoning alert on this file names
-      # (#1717): resolve-ref resolves inputs.branch there, so the checkout ref
-      # is caller-chosen while the run sits in the default branch's cache
-      # scope. pull_request is NOT such an event -- its writes land in the
-      # refs/pull/N/merge scope, which a refs/heads/main run cannot read (see
-      # the trigger comment at the top) -- so the gate is `== 'push'`, not an
-      # exclusion list. success() here is carried over, not gained: the
-      # combined action is already `post-if: success()` at this pinned SHA.
-      - name: Save the built GDAL stack
+      - name: Upload the built GDAL stack for the cache seeder
         if: >-
-          success() && github.event_name == 'push'
-          && steps.glibc-stack-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          success() && steps.glibc-stack-cache.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: cacheseed-glibc-stack-${{ matrix.arch }}
           path: .srcbuild-cache
-          key: >-
-            srcbuild-glibc-${{ matrix.arch }}-${{
-            hashFiles('ci/source-build/config.sh', 'ci/source-build/build-gdal-stack.sh') }}
+          retention-days: 1
+          if-no-files-found: ignore
 
       - name: Report wheel sizes
         shell: bash
@@ -297,6 +295,125 @@ jobs:
           name: wheels-linux-${{ matrix.arch }}
           path: wheelhouse/*.whl
           retention-days: 3
+
+  seed-linux-caches:
+    name: seed the Linux build caches
+    # The cache WRITE lives here, not in the build jobs, and that is the whole
+    # point of this job. CachePoisoningViaDirectCache.ql fires on a job that
+    # both checks out an untrusted ref and contains a cache-writing step; it
+    # matches the step on `uses:` being actions/cache or actions/cache/save and
+    # never reads the step's `if`, so no condition on a save can clear the
+    # alert (#1717). Here the checkout carries NO `ref:` -- so it is not an
+    # untrusted checkout -- and the build jobs no longer write a cache, which
+    # removes both halves of the rule. lint.yml is the control for this shape:
+    # the combined actions/cache plus a plain checkout, and it has never raised
+    # one of these alerts.
+    #
+    # Only `push` seeds. A pull request's writes land in its own
+    # refs/pull/N/merge scope and main cannot read them anyway, and
+    # workflow_dispatch is the event whose ref the caller chooses.
+    #
+    # Each payload is downloaded with continue-on-error: a leg that restored
+    # from cache uploads nothing, and a missing artifact must leave the key
+    # untouched rather than fail the run or seed an empty entry.
+    needs: [build-linux-wheels, build-musl-wheels]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # No `ref:` on purpose: plainly the pushed default-branch commit. Needed
+      # only so hashFiles() below sees the same ci/source-build/ the keys hash.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the x86_64 GDAL stack
+        id: stack-x86-64
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cacheseed-glibc-stack-x86_64
+          path: .srcbuild-cache
+
+      - name: Seed the x86_64 GDAL stack cache
+        if: steps.stack-x86-64.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .srcbuild-cache
+          key: >-
+            srcbuild-glibc-x86_64-${{ hashFiles('ci/source-build/config.sh', 'ci/source-build/build-gdal-stack.sh') }}
+
+      # The two arches share one staging path, so clear it between payloads or
+      # the aarch64 entry would carry the x86_64 tar too.
+      - name: Clear the staging directory
+        run: rm -rf .srcbuild-cache
+
+      - name: Download the aarch64 GDAL stack
+        id: stack-aarch64
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cacheseed-glibc-stack-aarch64
+          path: .srcbuild-cache
+
+      - name: Seed the aarch64 GDAL stack cache
+        if: steps.stack-aarch64.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .srcbuild-cache
+          key: >-
+            srcbuild-glibc-aarch64-${{ hashFiles('ci/source-build/config.sh', 'ci/source-build/build-gdal-stack.sh') }}
+
+      - name: Clear the staging directory
+        run: rm -rf .srcbuild-cache
+
+      - name: Download the musl x86_64 GDAL stack
+        id: musl-x86-64
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cacheseed-musl-stack-x86_64
+          path: .srcbuild-cache
+
+      - name: Seed the musl x86_64 GDAL stack cache
+        if: steps.musl-x86-64.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .srcbuild-cache
+          key: >-
+            srcbuild-musl-x86_64-${{ hashFiles('ci/source-build/config.sh', 'ci/source-build/build-gdal-stack.sh') }}
+
+      - name: Clear the staging directory again
+        run: rm -rf .srcbuild-cache
+
+      - name: Download the musl aarch64 GDAL stack
+        id: musl-aarch64
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cacheseed-musl-stack-aarch64
+          path: .srcbuild-cache
+
+      - name: Seed the musl aarch64 GDAL stack cache
+        if: steps.musl-aarch64.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .srcbuild-cache
+          key: >-
+            srcbuild-musl-aarch64-${{ hashFiles('ci/source-build/config.sh', 'ci/source-build/build-gdal-stack.sh') }}
+
+      - name: Download the source distfiles
+        id: distfiles
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cacheseed-distfiles
+          path: .srcbuild-distfiles
+
+      - name: Seed the source distfiles cache
+        if: steps.distfiles.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .srcbuild-distfiles
+          key: srcbuild-distfiles-${{ hashFiles('ci/source-build/config.sh') }}
 
   build-musl-wheels:
     needs: resolve-ref
@@ -397,32 +514,21 @@ jobs:
             auditwheel repair --plat ${{ matrix.plat }} -w {dest_dir} {wheel} &&
             python ci/check-bundled-stack.py {dest_dir}
 
-      # Gate on the stack cache having missed too — see the glibc job: a
-      # compiled-stack HIT skips config.sh, leaving .srcbuild-distfiles empty,
-      # which must not seed the immutable shared key.
-      - name: Save the source distfiles cache
+      # No cache write in this job -- see the glibc job and seed-linux-caches
+      # for why the write cannot live beside an untrusted checkout (#1717).
+      # Only the stack is handed over: the distfiles cache is arch-independent
+      # AND shared with the glibc job, which already uploads it, and its key
+      # carries a `restore-keys:` prefix fallback so a generation missed here
+      # degrades to the previous set rather than a cold re-download.
+      - name: Upload the built GDAL stack for the cache seeder
         if: >-
-          success()
-          && (github.event_name == 'push' || github.event_name == 'workflow_run')
-          && steps.distfiles-restore.outputs.cache-hit != 'true'
-          && steps.musl-stack-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          success() && steps.musl-stack-cache.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: .srcbuild-distfiles
-          key: srcbuild-distfiles-${{ hashFiles('ci/source-build/config.sh') }}
-
-      # Gated to push for the same reason as the glibc job: see the rationale
-      # on its "Save the built GDAL stack" step (#1717).
-      - name: Save the built GDAL stack
-        if: >-
-          success() && github.event_name == 'push'
-          && steps.musl-stack-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
+          name: cacheseed-musl-stack-${{ matrix.arch }}
           path: .srcbuild-cache
-          key: >-
-            srcbuild-musl-${{ matrix.arch }}-${{
-            hashFiles('ci/source-build/config.sh', 'ci/source-build/build-gdal-stack.sh') }}
+          retention-days: 1
+          if-no-files-found: ignore
 
       - name: Report wheel sizes
         shell: bash
@@ -613,33 +719,53 @@ jobs:
           CIBW_BUILD: "cp312-win_arm64 cp313-win_arm64 cp314-win_arm64 cp315-win_arm64"
           CIBW_BEFORE_ALL_WINDOWS: powershell -File ci/setup-gdal-from-vcpkg.ps1
 
-      # Gate on the installed cache having missed too — see the glibc job: an
-      # installed-tree HIT makes vcpkg download nothing, leaving
-      # C:\vcpkg\downloads empty, which must not seed the immutable key.
-      - name: Save the vcpkg downloaded assets
+      # No cache write in this job -- see the glibc job and seed-windows-caches
+      # for why the write cannot sit beside an untrusted checkout (#1717).
+      # Both payloads are directory trees under C:\vcpkg, so they travel as a
+      # tar rather than as a raw artifact upload: the installed tree is tens of
+      # thousands of small files, and a tar also round-trips the layout exactly
+      # instead of relying on the artifact action to rebuild it.
+      - name: Stage the vcpkg payloads for the cache seeder
+        id: stage-vcpkg
         if: >-
           success()
-          && (github.event_name == 'push' || github.event_name == 'workflow_run')
+          && (steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
+          || steps.vcpkg-downloads-restore.outputs.cache-hit != 'true')
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p cacheseed
+          INSTALLED_HIT='${{ steps.vcpkg-installed-cache.outputs.cache-hit }}'
+          DOWNLOADS_HIT='${{ steps.vcpkg-downloads-restore.outputs.cache-hit }}'
+          if [ "$INSTALLED_HIT" != "true" ]; then
+            tar -cf cacheseed/vcpkg-installed.tar -C /c/vcpkg installed
+          fi
+          if [ "$INSTALLED_HIT" != "true" ] && [ "$DOWNLOADS_HIT" != "true" ]; then
+            tar -cf cacheseed/vcpkg-downloads.tar -C /c/vcpkg downloads
+          fi
+          ls -l cacheseed
+
+      - name: Upload the vcpkg installed tree for the cache seeder
+        if: >-
+          success() && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cacheseed-vcpkg-installed
+          path: cacheseed/vcpkg-installed.tar
+          retention-days: 1
+          if-no-files-found: ignore
+
+      - name: Upload the vcpkg downloaded assets for the cache seeder
+        if: >-
+          success()
           && steps.vcpkg-downloads-restore.outputs.cache-hit != 'true'
           && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: C:\vcpkg\downloads
-          key: vcpkg-arm64-downloads-${{ hashFiles('ci/vcpkg.json', 'ci/vcpkg-ports/**') }}
-
-      # Gated to push for the same reason as the glibc job: see the rationale
-      # on its "Save the built GDAL stack" step (#1717).
-      - name: Save the vcpkg-built GDAL stack
-        if: >-
-          success() && github.event_name == 'push'
-          && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: C:\vcpkg\installed
-          key: >-
-            vcpkg-arm64-${{
-            hashFiles('ci/vcpkg.json', 'ci/setup-gdal-from-vcpkg.ps1',
-            'ci/vcpkg-ports/**') }}
+          name: cacheseed-vcpkg-downloads
+          path: cacheseed/vcpkg-downloads.tar
+          retention-days: 1
+          if-no-files-found: ignore
 
       - name: Report wheel sizes
         shell: bash
@@ -654,6 +780,75 @@ jobs:
           path: wheelhouse/*.whl
           retention-days: 3
 
+
+  seed-windows-caches:
+    name: seed the win_arm64 build caches
+    # Same split as seed-linux-caches, for the same reason (#1717): the write
+    # cannot share a job with the untrusted checkout, so build-winarm64-wheels
+    # hands the two C:\vcpkg trees over as tars and this job -- whose checkout
+    # carries no `ref:` -- unpacks them and writes the cache.
+    #
+    # Runs on windows-11-arm to match the build job: the cache entries are
+    # keyed to absolute C:\vcpkg paths and must be created on a Windows runner.
+    needs: [build-winarm64-wheels]
+    if: github.event_name == 'push'
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      # No `ref:` on purpose -- plainly the pushed default-branch commit, needed
+      # only so hashFiles() sees the same inputs the keys hash.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the vcpkg installed tree
+        id: installed
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cacheseed-vcpkg-installed
+          path: cacheseed
+
+      - name: Unpack the vcpkg installed tree
+        if: steps.installed.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /c/vcpkg
+          tar -xf cacheseed/vcpkg-installed.tar -C /c/vcpkg
+          test -d /c/vcpkg/installed
+
+      - name: Seed the vcpkg installed-tree cache
+        if: steps.installed.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: C:\vcpkg\installed
+          key: >-
+            vcpkg-arm64-${{
+            hashFiles('ci/vcpkg.json', 'ci/setup-gdal-from-vcpkg.ps1',
+            'ci/vcpkg-ports/**') }}
+
+      - name: Download the vcpkg downloaded assets
+        id: downloads
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cacheseed-vcpkg-downloads
+          path: cacheseed
+
+      - name: Unpack the vcpkg downloaded assets
+        if: steps.downloads.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /c/vcpkg
+          tar -xf cacheseed/vcpkg-downloads.tar -C /c/vcpkg
+          test -d /c/vcpkg/downloads
+
+      - name: Seed the vcpkg downloaded-assets cache
+        if: steps.downloads.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: C:\vcpkg\downloads
+          key: vcpkg-arm64-downloads-${{ hashFiles('ci/vcpkg.json', 'ci/vcpkg-ports/**') }}
 
   test-wheels:
     needs: [resolve-ref, build-linux-wheels, build-macos-wheels, build-windows-wheels]

@@ -2149,16 +2149,16 @@ class TestTheNativeStackGuardRunsBeforeAMerge:
         )
 
 
-def _cache_steps(workflow: dict) -> list[tuple[str, str, dict]]:
+def _cache_steps(workflow: dict) -> list[tuple[str, dict, str, dict]]:
     """Every step in the wheel workflow that uses one of the `actions/cache` actions.
 
     Args:
         workflow: The parsed workflow.
 
     Returns:
-        One `(job, kind, step)` triple per cache step, where `kind` is `"combined"` for the
+        One `(job_name, job, kind, step)` tuple per cache step, where `kind` is `"combined"` for the
         all-in-one `actions/cache` action, `"save"` for `actions/cache/save` and `"restore"` for
-        `actions/cache/restore`.
+        `actions/cache/restore`. The job is carried because a save may be gated at job level.
     """
     kinds = {
         "actions/cache": "combined",
@@ -2170,111 +2170,170 @@ def _cache_steps(workflow: dict) -> list[tuple[str, str, dict]]:
         for step in job.get("steps", []):
             action = str(step.get("uses", "")).split("@")[0]
             if action in kinds:
-                found.append((job_name, kinds[action], step))
+                found.append((job_name, job, kinds[action], step))
     return found
 
 
-def _condition(step: dict) -> str:
-    """A step's `if` expression, whitespace-normalised for substring matching.
+def _condition(node: dict) -> str:
+    """A job's or step's `if` expression, whitespace-normalised for substring matching.
 
     Args:
-        step: The parsed step.
+        node: The parsed job or step.
 
     Returns:
         The condition with runs of whitespace collapsed, or an empty string when it has none.
     """
-    return " ".join(str(step.get("if", "")).split())
+    return " ".join(str(node.get("if", "")).split())
 
 
-def _requires_a_trusted_event(step: dict) -> bool:
-    """Whether a step is restricted to an event whose checkout ref a caller cannot choose.
+def _only_on_push(job: dict, step: dict) -> bool:
+    """Whether a step can only run for a `push`, whether gated at step or job level.
 
     Args:
+        job: The step's enclosing job.
         step: The parsed step.
 
     Returns:
-        True when the condition requires `push`. `push` is the only event in this workflow whose
-        ref is the default branch's own commit. `workflow_dispatch` resolves `inputs.branch`, so
-        its ref is caller-chosen, and that is the event every cache-poisoning alert on this file
-        names. A save may additionally allow `workflow_run`, whose ref comes from a verified
-        same-repo release run, so this tests for the `push` requirement rather than equality.
+        True when either condition requires `push`. That is the only event here whose checkout ref
+        is the default branch's own commit: `workflow_dispatch` resolves `inputs.branch`, so its
+        ref is caller-chosen, and it is the event every cache-poisoning alert on this file names.
+        A save may additionally allow `workflow_run`, whose ref is a verified same-repo release
+        artifact, so this tests for the `push` requirement rather than equality.
     """
-    return "github.event_name == 'push'" in _condition(step)
+    return any(
+        "github.event_name == 'push'" in _condition(node) for node in (step, job)
+    )
+
+
+def _expanded_keys(job: dict, step: dict) -> set[str]:
+    """A cache step's key, with `matrix.arch` expanded over the job's matrix.
+
+    Args:
+        job: The step's enclosing job.
+        step: The parsed step.
+
+    Returns:
+        One key per matrix arch when the key interpolates `matrix.arch`, else the single key. The
+        seeding job writes the arch literally while the build job restores through the matrix, so
+        the two sides only compare after expansion.
+    """
+    key = " ".join(str((step.get("with") or {}).get("key", "")).split())
+    include = (job.get("strategy", {}).get("matrix", {}) or {}).get("include", [])
+    arches = [entry["arch"] for entry in include if entry.get("arch")]
+    if "${{ matrix.arch }}" in key and arches:
+        return {key.replace("${{ matrix.arch }}", arch) for arch in arches}
+    return {key}
 
 
 class TestNoCacheIsWrittenFromAnUntrustedEvent:
-    """A cache written from a caller-chosen ref is a poisoning vector into `main` (#1717).
+    """A cache written beside caller-chosen code is a poisoning vector into `main` (#1717).
 
-    Every build job in `bundle-pypi-wheels.yml` checks out `needs.resolve-ref.outputs.ref`. On
-    `workflow_dispatch` that resolves to `inputs.branch` -- chosen by whoever starts the run --
-    while the job itself runs in the default branch's cache scope, so a save there writes an entry
-    a later `main` build can restore. That is the event every `actions/cache-poisoning` alert on
-    this file names. `pull_request` is not among them: a pull request's writes land in its own
-    `refs/pull/N/merge` scope, which a `refs/heads/main` run cannot read. These tests therefore pin
-    the saves to `push`, and keep the restores open to every event so the pull-request arm can read.
+    `CachePoisoningViaDirectCache.ql` fires on a job that contains BOTH an untrusted checkout and a
+    cache-writing step. It matches the write on `uses:` being `actions/cache` or
+    `actions/cache/save` -- `actions/cache/restore` is not one -- and it never reads the step's
+    `if`, so no condition on a save can clear the alert. The untrusted half here is
+    `needs.resolve-ref.outputs.ref`: on `workflow_dispatch` that resolves `inputs.branch`, chosen
+    by whoever starts the run, while the job sits in the default branch's cache scope.
+    `pull_request` is not among the events the rule considers, because a pull request's writes land
+    in its own `refs/pull/N/merge` scope which a `refs/heads/main` run cannot read.
+
+    So the build jobs restore only, and the writes live in a seeding job whose checkout carries no
+    `ref:`. `lint.yml` is the control for that shape: the combined action plus a plain checkout,
+    and it has never raised one of these alerts.
     """
 
-    def test_every_cache_write_requires_a_trusted_event(self):
-        """A save reachable from `workflow_dispatch` is the whole defect (#1717)."""
-        writes = [
-            (job, step)
-            for job, kind, step in _cache_steps(
-                yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+    def test_no_job_both_checks_out_the_resolved_ref_and_writes_a_cache(self):
+        """This is the exact shape the rule matches, so it is the invariant worth pinning."""
+        jobs = yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        offenders = {}
+        for name, job in jobs.items():
+            steps = job.get("steps", [])
+            untrusted = any(
+                str(step.get("uses", "")).startswith("actions/checkout")
+                and "needs.resolve-ref" in str((step.get("with") or {}).get("ref", ""))
+                for step in steps
             )
+            writes = [
+                step.get("name", step.get("uses"))
+                for step in steps
+                if str(step.get("uses", "")).split("@")[0]
+                in ("actions/cache", "actions/cache/save")
+            ]
+            if untrusted and writes:
+                offenders[name] = writes
+
+        assert any(
+            "needs.resolve-ref" in str((step.get("with") or {}).get("ref", ""))
+            for job in jobs.values()
+            for step in job.get("steps", [])
+        ), (
+            "expected some job to check out the resolved ref; this guard would be vacuous otherwise"
+        )
+        assert not offenders, (
+            f"these jobs check out needs.resolve-ref.outputs.ref -- on workflow_dispatch the "
+            f"caller-chosen inputs.branch -- and also write a cache in the same job, which is what "
+            f"CachePoisoningViaDirectCache.ql matches; the write must move to a job whose checkout "
+            f"carries no ref (#1717): {offenders}"
+        )
+
+    def test_every_cache_write_is_reachable_only_from_push(self):
+        """Defence in depth behind the structural fix: the write still only runs on push."""
+        steps = _cache_steps(
+            yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
+        )
+        writes = [
+            (job_name, job, step)
+            for job_name, job, kind, step in steps
             if kind == "save"
         ]
         ungated = [
-            (job, step.get("name", step.get("uses")))
-            for job, step in writes
-            if not _requires_a_trusted_event(step)
+            (job_name, step.get("name", step.get("uses")))
+            for job_name, job, step in writes
+            if not _only_on_push(job, step)
         ]
 
-        assert writes, (
-            "expected the wheel workflow to save caches on its trusted events"
-        )
+        assert writes, "expected the wheel workflow to save caches somewhere"
         assert not ungated, (
-            f"these cache saves do not require github.event_name == 'push', so they stay reachable "
-            f"from workflow_dispatch, whose ref is the caller-chosen inputs.branch that every "
-            f"cache-poisoning alert on this file names (#1717): {ungated}"
+            f"these cache saves are not restricted to push at either step or job level, so they "
+            f"stay reachable from workflow_dispatch (#1717): {ungated}"
         )
 
-    def test_no_combined_cache_action_can_hide_an_ungated_write(self):
-        """The all-in-one action restores and saves under one `if`, so it cannot be read-only."""
+    def test_no_combined_cache_action_remains(self):
+        """The combined action governs restore and post-job save with one `if`."""
         combined = [
-            (job, step.get("name", step.get("uses")))
-            for job, kind, step in _cache_steps(
+            (job_name, step.get("name", step.get("uses")))
+            for job_name, _job, kind, step in _cache_steps(
                 yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
             )
             if kind == "combined"
         ]
 
         assert not combined, (
-            f"these steps use the combined actions/cache action, whose single `if` governs both the "
-            f"restore and the post-job save: it cannot read on an untrusted event while refusing to "
-            f"write, so each must be split into actions/cache/restore plus a gated "
-            f"actions/cache/save (#1717): {combined}"
+            f"these steps use the combined actions/cache action, which both restores and saves "
+            f"under one `if`: it cannot read in a build job while leaving the write to the seeding "
+            f"job, so each must be split into restore and save (#1717): {combined}"
         )
 
     def test_restores_stay_open_to_every_event(self):
-        """Gating the reads as well would cold-build the GDAL stack on every pull request.
+        """Gating the reads too would cold-build the GDAL stack on every pull request.
 
         Test scenario:
             This pins the reads open; it does not promise a warm build. The three stack restores
             carry no `restore-keys`, so a pull request editing `ci/source-build/config.sh` or
-            `build-gdal-stack.sh` rotates the key, matches nothing, and cold-builds on every push
-            now that pull requests no longer save. Binding the key to the scripts that produced the
-            tar is deliberate: a prefix fallback would restore a stack built from different pins.
+            `build-gdal-stack.sh` rotates the key, matches nothing, and cold-builds. Binding the
+            key to the scripts that produced the tar is deliberate: a prefix fallback would restore
+            a stack built from different pins.
         """
         restores = [
-            (job, step)
-            for job, kind, step in _cache_steps(
+            (job_name, step)
+            for job_name, _job, kind, step in _cache_steps(
                 yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
             )
             if kind == "restore"
         ]
         gated = [
-            (job, step.get("name", step.get("uses")))
-            for job, step in restores
+            (job_name, step.get("name", step.get("uses")))
+            for job_name, step in restores
             if "pull_request" in _condition(step)
         ]
 
@@ -2285,54 +2344,51 @@ class TestNoCacheIsWrittenFromAnUntrustedEvent:
         )
 
     def test_the_compiled_stack_still_refuses_to_restore_on_a_release(self):
-        """The new save gates must not displace the existing release exclusion."""
+        """A release wheel must cold-build rather than take its stack from a cache."""
         stack = [
-            (job, step)
-            for job, _kind, step in _cache_steps(
+            (job_name, step)
+            for job_name, _job, _kind, step in _cache_steps(
                 yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
             )
             if str(step.get("id", "")).endswith(("stack-cache", "installed-cache"))
         ]
 
         assert stack, "expected the compiled-stack caches to keep their stable ids"
-        for job, step in stack:
+        for job_name, step in stack:
             condition = _condition(step)
             assert "!= 'workflow_run'" in condition, (
-                f"{job}/{step.get('id')} lost its release exclusion, so a release wheel could take "
-                f"its native stack from a cache instead of a cold source build: {condition}"
+                f"{job_name}/{step.get('id')} lost its release exclusion, so a release wheel could "
+                f"take its native stack from a cache instead of a cold build: {condition}"
             )
 
-    def test_every_save_key_matches_its_restore_key(self):
+    def test_every_save_key_matches_a_restore_key_for_the_same_path(self):
         """A cache saved under one key and read under another is a silent, permanent miss.
 
         Test scenario:
-            Splitting the combined action duplicated each cache key: it now appears once on the
-            restore and once on the save. Nothing in YAML keeps the copies equal, and divergence
-            carries no signal -- the restore simply misses and every build cold-builds for ~60
-            minutes. This pins the pairs together per job and path.
+            The restore and the save now live in different jobs, so nothing syntactic keeps their
+            keys equal. Divergence carries no signal: the restore simply misses and every build
+            cold-builds for ~60 minutes. Keys are compared with `matrix.arch` expanded, because the
+            seeding job writes the arch literally while the build job restores through its matrix.
         """
-        keys = {}
-        for job, kind, step in _cache_steps(
+        steps = _cache_steps(
             yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
-        ):
-            options = step.get("with") or {}
-            slot = keys.setdefault((job, str(options.get("path"))), {})
-            slot[kind] = " ".join(str(options.get("key", "")).split())
-
-        paired = {
-            where: got for where, got in keys.items() if {"save", "restore"} <= set(got)
-        }
-        mismatched = {
-            where: got for where, got in paired.items() if got["save"] != got["restore"]
-        }
-
-        assert len(paired) == 6, (
-            f"expected six restore/save pairs -- a compiled-stack and a distfile/asset cache in "
-            f"each of the three build jobs -- but found {sorted(paired)}"
         )
-        assert not mismatched, (
-            f"these caches save under a different key than they restore, so the restore can only "
-            f"ever miss and every build silently cold-builds: {mismatched}"
+        reads: dict[str, set[str]] = {}
+        writes: dict[str, set[str]] = {}
+        for _job_name, job, kind, step in steps:
+            path = " ".join(str((step.get("with") or {}).get("path", "")).split())
+            bucket = reads if kind == "restore" else writes
+            bucket.setdefault(path, set()).update(_expanded_keys(job, step))
+
+        orphans = {
+            path: sorted(keys - reads.get(path, set())) for path, keys in writes.items()
+        }
+        orphans = {path: keys for path, keys in orphans.items() if keys}
+
+        assert writes, "expected the workflow to save caches"
+        assert not orphans, (
+            f"these caches are saved under a key nothing restores, so the restore can only ever "
+            f"miss and every build silently cold-builds: {orphans}"
         )
 
     def test_the_vcpkg_installed_key_covers_the_overlay_ports(self):
@@ -2349,15 +2405,19 @@ class TestNoCacheIsWrittenFromAnUntrustedEvent:
             encoding="utf-8"
         )
         installed = [
-            (job, kind, " ".join(str((step.get("with") or {}).get("key", "")).split()))
-            for job, kind, step in _cache_steps(
+            (
+                job_name,
+                kind,
+                " ".join(str((step.get("with") or {}).get("key", "")).split()),
+            )
+            for job_name, _job, kind, step in _cache_steps(
                 yaml.safe_load(_WHEEL_WORKFLOW.read_text(encoding="utf-8"))
             )
             if str((step.get("with") or {}).get("path", "")).endswith("installed")
         ]
         missing = [
-            (job, kind)
-            for job, kind, key in installed
+            (job_name, kind)
+            for job_name, kind, key in installed
             if "ci/vcpkg-ports/**" not in key
         ]
 
