@@ -497,6 +497,14 @@ class TestExtract:
         assert np.array_equal(arr, values)
 
     def test_multi_band_with_mask(self):
+        """Point-mask extraction indexes the cells that contain the points.
+
+        Every point here is boundary-exact (0.1 and 0.2 are whole multiples of the 0.05
+        cell size), so each one sits on a cell corner. Under the half-open convention a
+        boundary belongs to the upper/right cell, which is what `rowcol` resolves; the
+        old per-axis `argmin` search in `nearest_cell` resolved such ties downward and
+        returned the neighbouring cell instead (#1693).
+        """
         arr = np.random.default_rng(0).integers(1, 5, size=(2, 4, 4))
         top_left_corner = (0, 0)
         cell_size = 0.05
@@ -516,7 +524,7 @@ class TestExtract:
             crs=4326,
         )
 
-        indices = np.array([[1, 1], [3, 1], [3, 3], [1, 3]])
+        indices = np.array([[2, 2], [3, 2], [3, 3], [2, 3]])
         arr_extracted_values = arr[:, indices[:, 0], indices[:, 1]]
 
         with pytest.warns(DeprecationWarning, match="sample"):

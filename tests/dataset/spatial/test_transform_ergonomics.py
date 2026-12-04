@@ -315,3 +315,64 @@ class TestRowCol:
         )
         assert rows == [0, 2, 3], f"rows wrong: {rows}"
         assert cols == [0, 2, 3], f"cols wrong: {cols}"
+
+
+class TestNearestCellMatchesRowCol:
+    """`nearest_cell` must agree with `rowcol` — it is the same question (#1693).
+
+    On a uniform grid the bisector between adjacent cell centres falls on the cell
+    boundary, so "contains this point" and "nearest cell centre" are one function. The
+    old per-axis `argmin` search diverged from it in two ways, both bugs.
+    """
+
+    def test_corner_coordinates_round_trip(self, unit_dataset):
+        """A cell's own top-left corner maps back to that cell, not its neighbour.
+
+        Test scenario:
+            `get_cell_coords(location="corner")` lands exactly on cell boundaries. The
+            old `argmin` tie-break resolved those downward, returning columns
+            ``[0, 0, 1, 2]`` for the first four corners of row 0 instead of
+            ``[0, 1, 2, 3]``.
+        """
+        corners = unit_dataset.cell.get_cell_coords(location="corner")[:4]
+        located = unit_dataset.cell.nearest_cell(
+            DataFrame({"x": corners[:, 0], "y": corners[:, 1]})
+        )
+        assert located[:, 1].tolist() == [0, 1, 2, 3], (
+            f"corner columns must round-trip, got {located[:, 1].tolist()}"
+        )
+        assert located[:, 0].tolist() == [0, 0, 0, 0], (
+            f"corner rows must all be row 0, got {located[:, 0].tolist()}"
+        )
+
+    def test_rotated_grid_round_trip(self, rotated_dataset):
+        """Every cell centre on a rotated grid maps back to its own cell.
+
+        Test scenario:
+            The per-axis coordinate-array search cannot represent a sheared lattice and
+            got 3 of 16 cells wrong; inverting the affine resolves all 16.
+        """
+        for row in range(4):
+            for col in range(4):
+                x, y = rotated_dataset.cell.xy(row, col)
+                located = rotated_dataset.cell.nearest_cell(
+                    DataFrame({"x": [x], "y": [y]})
+                )
+                assert (int(located[0, 0]), int(located[0, 1])) == (row, col), (
+                    f"rotated round-trip broke at {(row, col)}: got {located[0].tolist()}"
+                )
+
+    def test_agrees_with_rowcol_clip_on_boundaries_and_out_of_bounds(
+        self, unit_dataset
+    ):
+        """`nearest_cell` is exactly `rowcol(..., clip=True)` over the whole plane."""
+        xs = [1.0, 2.0, 0.5, -1.0, 9.0, 2.5]
+        ys = [3.5, 2.0, 3.0, 5.0, -9.0, 1.5]
+        rows, cols = unit_dataset.cell.rowcol(xs, ys, clip=True)
+        located = unit_dataset.cell.nearest_cell(DataFrame({"x": xs, "y": ys}))
+        assert located[:, 0].tolist() == rows, (
+            f"rows differ: {located[:, 0].tolist()} vs {rows}"
+        )
+        assert located[:, 1].tolist() == cols, (
+            f"cols differ: {located[:, 1].tolist()} vs {cols}"
+        )

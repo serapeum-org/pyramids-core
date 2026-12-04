@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 import geopandas as gpd
 import numpy as np
 from geopandas.geodataframe import GeoDataFrame
-from hpc.indexing import get_indices2, locate_values
+from hpc.indexing import get_indices2
 from pandas import DataFrame
 from pyproj import CRS
 
@@ -825,6 +825,11 @@ class _Cell(_Engine["Dataset"]):
         # other through `self._ds` already); reuse it rather than keep a second copy.
         xy = self._ds.analysis._points_to_xy(points)
 
-        indices = locate_values(xy, self._ds.x, self._ds.y)
-        indices = indices[:, [1, 0]]
-        return np.asarray(indices)
+        # One inversion for the whole library: `rowcol` inverts the exact affine, so this
+        # resolves rotated grids and puts boundary points in the cell that contains them.
+        # The previous per-axis `locate_values` search did neither -- it mis-placed a point
+        # sitting exactly on a cell boundary (a cell's own corner landed in its neighbour)
+        # and could not represent a sheared lattice at all (#1693). `clip=True` keeps this
+        # method's contract that a point outside the grid reports its nearest edge cell.
+        rows, cols = self.rowcol(xy[:, 0], xy[:, 1], clip=True)
+        return np.column_stack([rows, cols]).astype(int, copy=False)
