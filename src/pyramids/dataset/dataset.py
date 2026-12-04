@@ -1166,7 +1166,7 @@ class Dataset(RasterBase):
         )
         return self.cell.cell_area(*args, **kwargs)
 
-    def nearest_cell(self, points):
+    def nearest_cell(self, points: Any) -> np.typing.NDArray:
         """Deprecated alias — use :meth:`Cell.rowcol <pyramids.dataset.engines.Cell.rowcol>`.
 
         Points straight at `cell.rowcol` (not the also-deprecated `cell.nearest_cell`)
@@ -1186,9 +1186,11 @@ class Dataset(RasterBase):
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.cell.rowcol(points, clip=True)
+        # A point table always takes `rowcol`'s table branch, which returns the
+        # (N, 2) array; narrow its declared union for this alias's annotation.
+        return cast("np.typing.NDArray", self.cell.rowcol(points, clip=True))
 
-    def map_to_array_coordinates(self, points):
+    def map_to_array_coordinates(self, points: Any) -> np.typing.NDArray:
         """Deprecated alias — use :meth:`Cell.rowcol <pyramids.dataset.engines.Cell.rowcol>`.
 
         Args:
@@ -1204,7 +1206,9 @@ class Dataset(RasterBase):
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.cell.rowcol(points, clip=True)
+        # A point table always takes `rowcol`'s table branch, which returns the
+        # (N, 2) array; narrow its declared union for this alias's annotation.
+        return cast("np.typing.NDArray", self.cell.rowcol(points, clip=True))
 
     def to_cog(self, *args, **kwargs):
         """Facade — delegates to :meth:`COG.to_cog <pyramids.dataset.engines.COG.to_cog>`."""
