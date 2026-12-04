@@ -516,6 +516,9 @@ def write_ugrid_topology(
         mesh: Mesh2d instance.
         mesh_name: Name for the topology variable.
         crs_wkt: WKT CRS string (optional).
+        write_crs: Whether to write the ``crs`` grid-mapping variable here. ``True`` (the
+            default) writes it; ``False`` lets a composing writer (a coupled 1D2D or combined
+            1D model) own the single shared ``crs`` when this topology is one of several.
 
     Returns:
         Dict mapping dimension names to GDAL dimension objects,
@@ -623,6 +626,13 @@ def write_ugrid_1d_topology(
         mesh_name: Name for the topology variable.
         crs_wkt: WKT CRS string (optional); when given, a ``crs`` grid-mapping variable is
             written and the node coordinates gain CF geographic/projected metadata.
+        write_crs: Whether to write the ``crs`` grid-mapping variable here. ``True`` (the
+            default) writes it; ``False`` lets a composing writer (the combined 1D model) own
+            the single shared ``crs`` when this discretisation sits beside a branch network.
+        coordinate_space: Name of the branch network this discretisation references, written
+            as the mesh topology's ``coordinate_space`` attribute (the Deltares ``network1d``
+            link). ``None`` (the default) writes a standalone 1D topology with no such link;
+            set only by the combined 1D writer (#1739).
 
     Returns:
         Dict mapping the ``{mesh_name}_nNodes`` and ``{mesh_name}_nEdges`` dimension names to
@@ -718,6 +728,9 @@ def write_ugrid_network1d(
         mesh_name: Name for the network topology variable (conventionally ``"network1d"``).
         crs_wkt: WKT CRS string (optional); when given, a ``crs`` grid-mapping variable is
             written and the geometry coordinates gain CF geographic/projected metadata.
+        write_crs: Whether to write the ``crs`` grid-mapping variable here. ``True`` (the
+            default) writes it; ``False`` lets a composing writer (the combined 1D model) own
+            the single shared ``crs`` when this branch layer sits beside a discretisation.
 
     Returns:
         Dict mapping the ``{mesh_name}_nBranches`` and ``{mesh_name}_nGeometryNodes``
