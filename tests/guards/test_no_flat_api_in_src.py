@@ -1,4 +1,4 @@
-"""Guard: the ``src/`` call paths #1698 migrated stay off the deprecated flat API.
+r"""Guard: the ``src/`` call paths #1698 migrated stay off the deprecated flat API.
 
 #1643 migrated this repo's tests, notebooks and docs to the engine-accessor form, and its
 acceptance was "no ``DeprecationWarning`` from first-party code" -- but its scope stopped at
@@ -46,6 +46,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.cli import main
 from pyramids.dataset import Dataset
 from pyramids.dataset.collection import DatasetCollection
+from pyramids.dataset.engines.analysis import _Analysis
 from pyramids.dataset.engines.io import _IO
 from pyramids.dataset.ops.reproject import _align_sync
 from pyramids.netcdf import NetCDF
@@ -254,11 +255,46 @@ def _drive_nc_export_zarr(tmp_path: Path, monkeypatch: Any) -> None:
 
 
 def _drive_raster_export_image(tmp_path: Path, monkeypatch: Any) -> None:
-    """`raster export image` renders through the analysis engine (cli_dataset_export.py)."""
+    """`raster export image` renders through the analysis engine (cli_dataset_export.py).
+
+    Rendering calls `require_cleopatra()`, so the engine method is stubbed with a minimal
+    image double -- the same reason the Zarr cases stub theirs. That keeps the whole module
+    extras-free and `core`-markable. Marking this one case `plot` instead would leave it
+    carrying both markers, so the bare-wheel job would select it on `core` and then silently
+    dependency-skip it.
+    """
+
+    class _Image:
+        """The only thing `_cmd_to_image` asks of the render result: a `save`."""
+
+        def save(self, path: str) -> None:
+            with open(path, "wb"):
+                pass
+
+    monkeypatch.setattr(
+        _Analysis, "to_image", lambda self, *a, **k: _Image(), raising=True
+    )
     out = str(tmp_path / "out.png")
     assert main(["raster", "export", "image", _raster(tmp_path), out]) == 0, (
         "must exit 0"
     )
+
+
+def _drive_raster_zonal_stats_classes(tmp_path: Path, monkeypatch: Any) -> None:
+    """`raster zonal-stats --classes` aggregates through the analysis engine.
+
+    The `--classes` arm was the flat straggler in `_resolve_zonal_table`; the vector-`zones`
+    arm one line below was already on the engine. Nothing in the suite passed `--classes`, so
+    this is also the only coverage the migrated line has.
+    """
+    values = _raster(tmp_path, "values.tif")
+    classes = str(tmp_path / "classes.tif")
+    Dataset.from_array(
+        np.repeat([[1, 1, 2]], 3, axis=0).astype("float32"),
+        geo_ref=GeoReference(top_left_corner=(0, 3), cell_size=1.0, epsg=4326),
+    ).io.to_file(classes)
+    argv = ["raster", "zonal-stats", values, "--classes", classes, "--stats", "mean"]
+    assert main(argv) == 0, "must exit 0"
 
 
 def _drive_raster_get_metadata(tmp_path: Path, monkeypatch: Any) -> None:
@@ -302,6 +338,7 @@ _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
     ("raster import zarr", _drive_raster_import_zarr),
     ("nc export zarr", _drive_nc_export_zarr),
     ("raster export image", _drive_raster_export_image),
+    ("raster zonal-stats --classes", _drive_raster_zonal_stats_classes),
     ("raster get-metadata", _drive_raster_get_metadata),
     ("analysis.footprint", _drive_analysis_footprint),
     ("NetCDF.to_dict", _drive_netcdf_to_dict),
