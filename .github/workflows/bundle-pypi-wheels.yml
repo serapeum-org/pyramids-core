@@ -270,7 +270,12 @@ jobs:
           name: cacheseed-distfiles
           path: .srcbuild-distfiles
           retention-days: 1
-          if-no-files-found: ignore
+          # The path is dot-prefixed and @actions/glob skips a hidden search
+          # root before descending, so without this the artifact is empty and
+          # the seeding job silently writes no cache. warn, not ignore: an
+          # empty payload must stay visible in the log.
+          include-hidden-files: true
+          if-no-files-found: warn
 
       - name: Upload the built GDAL stack for the cache seeder
         if: >-
@@ -280,7 +285,12 @@ jobs:
           name: cacheseed-glibc-stack-${{ matrix.arch }}
           path: .srcbuild-cache
           retention-days: 1
-          if-no-files-found: ignore
+          # The path is dot-prefixed and @actions/glob skips a hidden search
+          # root before descending, so without this the artifact is empty and
+          # the seeding job silently writes no cache. warn, not ignore: an
+          # empty payload must stay visible in the log.
+          include-hidden-files: true
+          if-no-files-found: warn
 
       - name: Report wheel sizes
         shell: bash
@@ -528,7 +538,12 @@ jobs:
           name: cacheseed-musl-stack-${{ matrix.arch }}
           path: .srcbuild-cache
           retention-days: 1
-          if-no-files-found: ignore
+          # The path is dot-prefixed and @actions/glob skips a hidden search
+          # root before descending, so without this the artifact is empty and
+          # the seeding job silently writes no cache. warn, not ignore: an
+          # empty payload must stay visible in the log.
+          include-hidden-files: true
+          if-no-files-found: warn
 
       - name: Report wheel sizes
         shell: bash

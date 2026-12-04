@@ -2431,3 +2431,39 @@ class TestNoCacheIsWrittenFromAnUntrustedEvent:
             f"setup-gdal-from-vcpkg.ps1 passes as --overlay-ports: editing a port would not rotate "
             f"the key, so a build restores the stale tree and ships wheels built from it: {missing}"
         )
+
+    def test_hidden_upload_paths_opt_into_hidden_files(self):
+        """A dot-prefixed upload path silently uploads nothing without the opt-in.
+
+        Test scenario:
+            `actions/upload-artifact` defaults `include-hidden-files` to `'false'`, which it passes
+            to `@actions/glob` as `excludeHiddenFiles: true`. That globber tests each item's
+            basename against `/^\./` and `continue`s BEFORE the directory-descent branch, so a
+            search root such as `.srcbuild-cache` is skipped and never descended into: the upload
+            finds zero files. Paired with `if-no-files-found: ignore` the warning disappears too,
+            and the seeding job's download then finds no artifact and silently writes no cache.
+        """
+        uploads = [
+            (job_name, step)
+            for job_name, job in yaml.safe_load(
+                _WHEEL_WORKFLOW.read_text(encoding="utf-8")
+            )["jobs"].items()
+            for step in job.get("steps", [])
+            if str(step.get("uses", "")).split("@")[0] == "actions/upload-artifact"
+        ]
+        hidden = [
+            (job_name, step.get("name", step.get("uses")), path)
+            for job_name, step in uploads
+            for path in [
+                " ".join(str((step.get("with") or {}).get("path", "")).split())
+            ]
+            if path.startswith(".")
+            and str((step.get("with") or {}).get("include-hidden-files", "")).lower()
+            != "true"
+        ]
+
+        assert uploads, "expected the wheel workflow to upload artifacts"
+        assert not hidden, (
+            f"these uploads have a dot-prefixed path but do not set include-hidden-files: true, so "
+            f"@actions/glob skips the search root and the artifact comes out empty: {hidden}"
+        )
