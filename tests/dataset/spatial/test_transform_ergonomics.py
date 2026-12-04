@@ -288,11 +288,11 @@ class TestRowCol:
     @pytest.mark.xfail(
         strict=True,
         reason=(
-            "GeoTransform.invert applies GDAL's precomputed inverse coefficients instead "
-            "of solving the 2x2 system, so 5 of 16 boundary-exact corners on this rotated "
-            "fixture land in the neighbouring column (one reports -1). Analysis.sample's "
-            "direct solve returns the documented cell for all of them. An XPASS here means "
-            "invert gained that accuracy and the docstring caveat can go (#1693)."
+            "Irreducible at the boundary: a rotated grid's cell corner is not exactly "
+            "representable, so the forward transform's own rounding residue decides which "
+            "side of the boundary the floor lands on. invert now solves the 2x2 system and "
+            "matches exact Fraction arithmetic bit for bit, and these corners still differ "
+            "by one, so no more careful inverse fixes it (#1693, #1736)."
         ),
     )
     def test_corner_round_trip_on_a_rotated_grid(self, rotated_dataset):
@@ -309,6 +309,30 @@ class TestRowCol:
         ]
         expected = [index % 4 for index in range(len(corners))]
         assert columns == expected, f"columns drifted: {columns} != {expected}"
+
+    def test_matches_the_sample_solve_on_a_rotated_grid(self, rotated_dataset):
+        """`rowcol` and `Analysis.sample` resolve the same cell for every point (#1736).
+
+        Test scenario:
+            Both now solve the same 2x2 system, where `invert` used to multiply by GDAL's
+            precomputed inverse coefficients and drift from `sample` on a sheared grid.
+        """
+        transform = rotated_dataset.transform
+        x0, dx, rxy, y0, ryx, dy = tuple(transform)
+        rng = np.random.default_rng(11)
+        xs = rng.uniform(x0 + 1e-9, x0 + 4 * abs(dx) - 1e-9, 205)
+        ys = rng.uniform(y0 - 4 * abs(dy) + 1e-9, y0 - 1e-9, 205)
+        located = np.asarray(rotated_dataset.cell.rowcol(DataFrame({"x": xs, "y": ys})))
+        determinant = dx * dy - rxy * ryx
+        offset_x, offset_y = xs - x0, ys - y0
+        columns = np.floor((dy * offset_x - rxy * offset_y) / determinant).astype(int)
+        rows = np.floor((dx * offset_y - ryx * offset_x) / determinant).astype(int)
+        assert located[:, 0].tolist() == rows.tolist(), (
+            "rows drifted from the sample solve"
+        )
+        assert located[:, 1].tolist() == columns.tolist(), (
+            "cols drifted from the sample solve"
+        )
 
     @pytest.mark.filterwarnings(
         "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
