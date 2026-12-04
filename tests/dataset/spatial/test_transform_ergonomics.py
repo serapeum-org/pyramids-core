@@ -442,3 +442,27 @@ class TestRowColPointTable:
         """Omitting `y` for coordinate input is rejected with a pointed message."""
         with pytest.raises(TypeError, match="`y` is required"):
             unit_dataset.cell.rowcol(0.5)
+
+    def test_empty_table_returns_an_empty_index_array(self):
+        """An empty table yields a `(0, 2)` integer array, not a float or a scalar."""
+        dataset = Dataset.from_array(
+            np.ones((4, 4), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+        )
+        located = dataset.cell.rowcol(DataFrame({"x": [], "y": []}))
+        assert located.shape == (0, 2), f"expected (0, 2), got {located.shape}"
+        assert located.dtype.kind == "i", (
+            f"expected an integer dtype, got {located.dtype}"
+        )
+
+    def test_dataframe_without_x_y_columns_raises(self, unit_dataset):
+        """A DataFrame lacking x/y columns raises the shared parser's ValueError."""
+        with pytest.raises(ValueError, match="must have 'x' and 'y' columns"):
+            unit_dataset.cell.rowcol(DataFrame({"a": [1.0]}))
+
+    def test_non_square_pixels_on_the_table_path(self, rect_dataset):
+        """Rectangular pixels resolve identically through the table and coordinate paths."""
+        x, y = rect_dataset.cell.xy(2, 1)
+        located = rect_dataset.cell.rowcol(DataFrame({"x": [x], "y": [y]}))
+        assert located.tolist() == [[2, 1]], f"table path wrong: {located.tolist()}"
+        assert rect_dataset.cell.rowcol(x, y) == (2, 1), "coordinate path wrong"
