@@ -1054,6 +1054,9 @@ class TestNearestNeighbour:
         )
 
 
+@pytest.mark.filterwarnings(
+    "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+)
 class TestMapToArrayCoordinates:
     """Tests for nearest_cell error paths."""
 
@@ -1655,6 +1658,9 @@ class TestCropWithPolygonFeatureCollection:
         assert isinstance(result, Dataset), "Should return a cropped Dataset"
 
 
+@pytest.mark.filterwarnings(
+    "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+)
 class TestMapToArrayFeatureCollection:
     """Tests for nearest_cell with FeatureCollection."""
 

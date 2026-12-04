@@ -285,8 +285,15 @@ class TestRowCol:
                 back = rotated_dataset.cell.rowcol(*rotated_dataset.cell.xy(row, col))
                 assert back == (row, col), f"rotated round-trip broke at {(row, col)}"
 
+    @pytest.mark.filterwarnings(
+        "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
+    )
     def test_parity_with_engine(self, unit_dataset):
-        """rowcol matches nearest_cell on a square north-up grid."""
+        """rowcol matches nearest_cell on a square north-up grid.
+
+        `nearest_cell` is a deprecated alias of `rowcol(points, clip=True)` now, so this
+        pins the alias against the canonical method during the deprecation window.
+        """
         engine = unit_dataset.cell.nearest_cell(DataFrame({"x": [2.5], "y": [1.5]}))
         assert unit_dataset.cell.rowcol(2.5, 1.5) == (
             int(engine[0, 0]),
