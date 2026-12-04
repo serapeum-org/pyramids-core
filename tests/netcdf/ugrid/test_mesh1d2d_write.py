@@ -28,7 +28,7 @@ from tests.netcdf.ugrid.conftest import (
 pytestmark = pytest.mark.core
 
 
-def _coupled(crs=4326) -> Mesh1d2d:
+def _coupled(crs=4326, contact_ids=None) -> Mesh1d2d:
     """A 3-node chain coupled to a 2-face surface by two contacts."""
     chain = Mesh1d.from_arrays(
         np.array([0.0, 1.0, 2.0]),
@@ -50,6 +50,7 @@ def _coupled(crs=4326) -> Mesh1d2d:
         mesh2d=surface,
         contact_1d_node=np.array([0, 2]),
         contact_2d_face=np.array([0, 1]),
+        contact_ids=contact_ids,
         crs=crs,
     )
 
@@ -81,6 +82,20 @@ class TestMesh1d2dToFile:
         table = read_mdarray(out, "link1d2d")
         assert table.shape == (2, 2), table.shape
         np.testing.assert_array_equal(table, np.array([[0, 0], [2, 1]]))
+
+    def test_contact_ids_round_trip_when_given(self, tmp_path):
+        """Per-contact ids are serialised as ``link1d2d_ids`` when the model carries them."""
+        out = tmp_path / "coupled_ids.nc"
+        _coupled(contact_ids=np.array([10, 20])).to_file(out)
+        np.testing.assert_array_equal(
+            read_mdarray(out, "link1d2d_ids"), np.array([10, 20])
+        )
+
+    def test_no_contact_ids_writes_no_id_variable(self, tmp_path):
+        """A model without contact ids writes no ``link1d2d_ids`` variable."""
+        out = tmp_path / "coupled_noids.nc"
+        _coupled(contact_ids=None).to_file(out)
+        assert "link1d2d_ids" not in mdarray_names(out)
 
     def test_crs_written_once(self, tmp_path):
         """A single ``crs`` grid-mapping variable is written for the coupled model."""

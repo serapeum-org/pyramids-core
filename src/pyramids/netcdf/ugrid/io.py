@@ -825,9 +825,11 @@ def write_ugrid_1d2d(
     surface (:func:`write_ugrid_topology`), and a ``mesh_topology_contact`` variable
     ``link1d2d`` holding the ``(n_contact, 2)`` index table -- column 0 the 1D node, column 1
     the 2D face, both 0-based positional with ``start_index: 0`` -- whose ``contact`` attribute
-    names the two topologies and their locations (issue #1738). The two topologies share the
-    ``Two`` dimension and a single ``crs`` grid-mapping variable, written once here rather than
-    by either sub-topology (which run with ``write_crs=False``).
+    names the two topologies and their locations (issue #1738). When the model carries per-contact
+    ids, they are written as a ``link1d2d_ids`` variable (integer or string, matching the ids'
+    dtype). The two topologies share the ``Two`` dimension and a single ``crs`` grid-mapping
+    variable, written once here rather than by either sub-topology (which run with
+    ``write_crs=False``).
 
     Args:
         rg: GDAL root group to write into.
@@ -864,6 +866,22 @@ def write_ugrid_1d2d(
             "start_index": 0,
         },
     )
+
+    if model.contact_ids is not None:
+        ids = np.asarray(model.contact_ids)
+        if np.issubdtype(ids.dtype, np.integer):
+            id_arr = rg.CreateMDArray(
+                "link1d2d_ids",
+                [n_contact_dim],
+                gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+            )
+            id_arr.Write(ids.astype(np.int64))
+        else:
+            id_arr = rg.CreateMDArray(
+                "link1d2d_ids", [n_contact_dim], gdal.ExtendedDataType.CreateString()
+            )
+            id_arr.Write([str(value) for value in ids.tolist()])
+        write_attributes_to_md_array(id_arr, {"long_name": "contact (link) identifier"})
 
     if crs_wkt is not None:
         _write_crs_variable(
