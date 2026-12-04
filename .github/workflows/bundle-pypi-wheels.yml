@@ -262,7 +262,7 @@ jobs:
       # one artifact name.
       - name: Upload the source distfiles for the cache seeder
         if: >-
-          success() && matrix.arch == 'x86_64'
+          success() && github.event_name == 'push' && matrix.arch == 'x86_64'
           && steps.distfiles-restore.outputs.cache-hit != 'true'
           && steps.glibc-stack-cache.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -279,7 +279,8 @@ jobs:
 
       - name: Upload the built GDAL stack for the cache seeder
         if: >-
-          success() && steps.glibc-stack-cache.outputs.cache-hit != 'true'
+          success() && github.event_name == 'push'
+          && steps.glibc-stack-cache.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cacheseed-glibc-stack-${{ matrix.arch }}
@@ -327,7 +328,10 @@ jobs:
     # from cache uploads nothing, and a missing artifact must leave the key
     # untouched rather than fail the run or seed an empty entry.
     needs: [build-linux-wheels, build-musl-wheels]
-    if: github.event_name == 'push'
+    # !cancelled() rather than a bare event test: a job whose `needs` failed is
+    # skipped by default, so one flaky leg would otherwise forfeit the caches
+    # the other leg built. Each payload is independently conditional anyway.
+    if: "!cancelled() && github.event_name == 'push'"
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -534,7 +538,8 @@ jobs:
       # degrades to the previous set rather than a cold re-download.
       - name: Upload the built GDAL stack for the cache seeder
         if: >-
-          success() && steps.musl-stack-cache.outputs.cache-hit != 'true'
+          success() && github.event_name == 'push'
+          && steps.musl-stack-cache.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cacheseed-musl-stack-${{ matrix.arch }}
@@ -744,8 +749,12 @@ jobs:
       # instead of relying on the artifact action to rebuild it.
       - name: Stage the vcpkg payloads for the cache seeder
         id: stage-vcpkg
+        # Must never fail the job: the actions/cache/save this replaced could
+        # not, and the wheels-winarm64 artifact the release gate requires is
+        # uploaded after it. A failed tar costs a cold build, not a release.
+        continue-on-error: true
         if: >-
-          success()
+          success() && github.event_name == 'push'
           && (steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
           || steps.vcpkg-downloads-restore.outputs.cache-hit != 'true')
         shell: bash
@@ -764,7 +773,8 @@ jobs:
 
       - name: Upload the vcpkg installed tree for the cache seeder
         if: >-
-          success() && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
+          success() && github.event_name == 'push'
+          && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cacheseed-vcpkg-installed
@@ -774,7 +784,7 @@ jobs:
 
       - name: Upload the vcpkg downloaded assets for the cache seeder
         if: >-
-          success()
+          success() && github.event_name == 'push'
           && steps.vcpkg-downloads-restore.outputs.cache-hit != 'true'
           && steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -808,7 +818,10 @@ jobs:
     # Runs on windows-11-arm to match the build job: the cache entries are
     # keyed to absolute C:\vcpkg paths and must be created on a Windows runner.
     needs: [build-winarm64-wheels]
-    if: github.event_name == 'push'
+    # !cancelled() rather than a bare event test: a job whose `needs` failed is
+    # skipped by default, so one flaky leg would otherwise forfeit the caches
+    # the other leg built. Each payload is independently conditional anyway.
+    if: "!cancelled() && github.event_name == 'push'"
     permissions:
       contents: read
     runs-on: windows-11-arm
