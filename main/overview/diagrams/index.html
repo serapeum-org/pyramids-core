@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8801,7 +8801,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     }
     class engines_Cell {
         +get_cell_coords · cell_area
-        +nearest_cell
+        +rowcol · xy
     }
     class engines_Vectorize {
         +to_geodataframe · translate

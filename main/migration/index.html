@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8609,6 +8609,34 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 </table>
 <h2 id="dataset"><a class="toclink" href="#dataset">dataset</a><a class="headerlink" href="#dataset" title="Permanent link">#</a></h2>
 <h3 id="unreleased_1"><a class="toclink" href="#unreleased_1">unreleased</a><a class="headerlink" href="#unreleased_1" title="Permanent link">#</a></h3>
+<p><strong><code>cell.rowcol</code> is now the one world-to-array-index method (issue #1693).</strong> "Which grid cell is this
+coordinate in?" was offered five ways that disagreed. <code>rowcol</code> — the only one that inverts the exact affine —
+absorbed the rest.</p>
+<ul>
+<li><strong><code>rowcol</code> takes a point table.</strong> Alongside scalars and sequences it now accepts a <code>FeatureCollection</code>, a
+  <code>GeoDataFrame</code> (POINT geometry read directly) or a <code>DataFrame</code> with <code>x</code>/<code>y</code> columns, passed as the only
+  positional argument, and returns an <code>(N, 2)</code> array of <code>[row, col]</code>. The container follows the input, so the
+  scalar/sequence contracts are unchanged.</li>
+<li><strong><code>rowcol</code> gained <code>clip=</code>.</strong> <code>clip=True</code> clamps the indices onto the grid, so a point outside the raster
+  reports its nearest edge cell; the default <code>clip=False</code> still reports the honest out-of-range index.</li>
+<li><strong><code>nearest_cell</code> and <code>map_to_array_coordinates</code> are deprecated</strong> (removal 0.90.0) — use
+  <code>rowcol(points, clip=True)</code>, which takes the same tables and returns the same <code>(N, 2)</code> indices.</li>
+<li><strong>Breaking: a coordinate exactly on a cell boundary now resolves to the cell that contains it.</strong> Under the
+  half-open convention a boundary belongs to the upper/right cell. <code>nearest_cell</code>'s per-axis <code>argmin</code> resolved
+  such ties downward, so it returned the neighbour: feeding <code>get_cell_coords(location="corner")</code> back through it
+  gave columns <code>[0, 0, 1, 2]</code> for the first four corners of row 0 instead of <code>[0, 1, 2, 3]</code>. Indices for
+  boundary-exact coordinates therefore shift by one. Coordinates strictly inside a cell, and coordinates outside
+  the grid, are unaffected. This also applies to <code>extract(mask=&lt;points&gt;)</code>. The rule holds to the floating-point
+  accuracy of the coordinates: on a rotated grid a cell corner is not exactly representable, so a coordinate the
+  forward transform produced carries a rounding residue and flooring at an exact boundary can turn it into a
+  one-cell difference. The inversion itself is exact to within a bit, so this is irreducible at the boundary.</li>
+<li><strong>Breaking: rotated grids are now indexed correctly.</strong> The per-axis coordinate search could not represent a
+  sheared lattice and mis-indexed it; inverting the affine resolves it. On a 4x4 rotated grid, round-tripping
+  every cell centre went from 3 of 16 wrong to 0 of 16.</li>
+<li>The private inversions (<code>world_to_pixel</code>, <code>Window.from_bounds</code>) now route through <code>GeoTransform.invert</code>.
+  <code>world_to_pixel</code> raises <code>ValueError</code> on a singular geotransform where it previously died with an opaque GDAL
+  <code>TypeError</code>; <code>Window.from_bounds</code> keeps its existing <code>ValueError</code> wording.</li>
+</ul>
 <p><strong><code>apply</code> and <code>map_blocks</code> are co-located on the <code>analysis</code> engine and differentiated (issue #1690).</strong> The two
 "run a function over a raster" methods have incompatible <code>func</code> contracts — <code>apply</code> hands <code>func</code> a flat array of a
 band's <strong>domain</strong> cells (no-data stripped), <code>map_blocks</code> hands it a whole 2-D <strong>tile</strong> (no-data included, same
@@ -8667,7 +8695,7 @@ default: <code>array_to_map_coordinates</code> defaulted to cell corners, <code>
 </tr>
 <tr>
 <td><code>map_to_array_coordinates</code></td>
-<td><code>nearest_cell</code></td>
+<td><code>nearest_cell</code> (itself superseded — see the #1693 entry above)</td>
 </tr>
 <tr>
 <td><code>array_to_map_coordinates</code></td>
