@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -22342,7 +22342,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-2666" name="__codelineno-0-2666"></a>            <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-2667" name="__codelineno-0-2667"></a>            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
 <a id="__codelineno-0-2668" name="__codelineno-0-2668"></a>        <span class="p">)</span>
-<a id="__codelineno-0-2669" name="__codelineno-0-2669"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">warped_view</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+<a id="__codelineno-0-2669" name="__codelineno-0-2669"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">_warped_view_impl</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 <a id="__codelineno-0-2670" name="__codelineno-0-2670"></a>
 <a id="__codelineno-0-2671" name="__codelineno-0-2671"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">set_crs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <a id="__codelineno-0-2672" name="__codelineno-0-2672"></a><span class="w">        </span><span class="sd">"""Facade — delegates to :meth:`Spatial.set_crs &lt;pyramids.dataset.engines.Spatial.set_crs&gt;`."""</span>
@@ -34736,7 +34736,7 @@ Use it to drop down to raw matplotlib:</p>
 <a id="__codelineno-0-2666" name="__codelineno-0-2666"></a>        <span class="ne">DeprecationWarning</span><span class="p">,</span>
 <a id="__codelineno-0-2667" name="__codelineno-0-2667"></a>        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
 <a id="__codelineno-0-2668" name="__codelineno-0-2668"></a>    <span class="p">)</span>
-<a id="__codelineno-0-2669" name="__codelineno-0-2669"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">warped_view</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+<a id="__codelineno-0-2669" name="__codelineno-0-2669"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">_warped_view_impl</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
