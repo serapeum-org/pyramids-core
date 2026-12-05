@@ -17,7 +17,13 @@ from pyproj import CRS
 
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
 from pyramids.netcdf.ugrid.dataset import MeshDataset
-from pyramids.netcdf.ugrid.io import write_ugrid_topology
+from pyramids.netcdf.ugrid.io import parse_layer_coordinate, write_ugrid_topology
+from pyramids.netcdf.ugrid.models import (
+    LAYER_COORDINATE_STANDARD_NAMES,
+    LayerCoordinate,
+    MeshVariable,
+    VolumeTopology,
+)
 from tests.netcdf.ugrid.conftest import two_triangle_mesh
 
 pytestmark = pytest.mark.core
@@ -30,8 +36,10 @@ def _write_fm_map(
     *,
     layered: bool = True,
     standard_name: str = "ocean_sigma_coordinate",
-    units: str = "1",
+    units: str | None = "1",
+    positive: object = "up",
     coordinate_values: np.ndarray | None = None,
+    interface_values: np.ndarray | None = None,
 ) -> None:
     """Write a synthetic D-Flow FM map: a 2-face surface, optionally with a layer axis.
 
@@ -40,8 +48,12 @@ def _write_fm_map(
         layered: Write the ``nmesh2d_layer`` dimension, its vertical coordinate and a layered
             ``(time, layer, face)`` result. ``False`` writes a plain 2-D map.
         standard_name: ``standard_name`` of the vertical coordinate variable.
-        units: ``units`` of the vertical coordinate variable.
+        units: ``units`` of the vertical coordinate variable, or ``None`` to declare none.
+        positive: ``positive`` attribute of the vertical coordinate variable. Not typed as
+            ``str`` so a malformed numeric value can be written.
         coordinate_values: The coordinate values; defaults to four sigma levels.
+        interface_values: Layer *interface* coordinates to write alongside the centres, under
+            the same ``standard_name`` -- what a real 3-D FM map does. ``None`` writes none.
     """
     mesh = two_triangle_mesh()
     values = _SIGMA if coordinate_values is None else coordinate_values
@@ -72,15 +84,34 @@ def _write_fm_map(
             gdal.ExtendedDataType.Create(gdal.GDT_Float64),
         )
         coord.Write(np.ascontiguousarray(values, dtype=np.float64))
-        write_attributes_to_md_array(
-            coord,
-            {
-                "standard_name": standard_name,
-                "long_name": "layer coordinate",
-                "units": units,
-                "positive": "up",
-            },
-        )
+        coord_attrs = {
+            "standard_name": standard_name,
+            "long_name": "layer coordinate",
+            "positive": positive,
+        }
+        if units is not None:
+            coord_attrs["units"] = units
+        write_attributes_to_md_array(coord, coord_attrs)
+        if interface_values is not None:
+            iface_dim = rg.CreateDimension(
+                "nmesh2d_interface", None, None, int(interface_values.size)
+            )
+            iface = rg.CreateMDArray(
+                "mesh2d_interface_sigma",
+                [iface_dim],
+                gdal.ExtendedDataType.Create(gdal.GDT_Float64),
+            )
+            iface.Write(np.ascontiguousarray(interface_values, dtype=np.float64))
+            write_attributes_to_md_array(
+                iface,
+                {
+                    "standard_name": standard_name,
+                    "long_name": "layer interface coordinate",
+                    "units": "1",
+                    "positive": "up",
+                },
+            )
+            handles += [iface, iface_dim]
         sa1 = rg.CreateMDArray(
             "mesh2d_sa1",
             [time_dim, layer_dim, face_dim],
@@ -192,3 +223,219 @@ class TestUniformLayerContractUnchanged:
         assert md.n_layer == 4, md.n_layer
         assert md.data_vars["mesh2d_sa1"].data.shape == (3, 4, 2)
         assert md.selection.isel_layer(1).data_vars["mesh2d_sa1"].data.shape == (3, 2)
+
+
+def _mem_layer_group(
+    values: np.ndarray, attrs: dict, *, extra_2d: bool = False
+) -> tuple[gdal.Dataset, gdal.Group]:
+    """Build an in-memory multidimensional group holding one candidate coordinate.
+
+    GDAL's ``MEM`` driver has no CF semantics, so it keeps ``units`` as a plain attribute and
+    leaves :meth:`MDArray.GetUnit` empty -- the driver shape
+    :func:`~pyramids.netcdf.ugrid.io.parse_layer_coordinate` falls back for, which the netCDF
+    driver cannot reproduce because it promotes ``units`` to the first-class unit.
+
+    Args:
+        values: The 1-D coordinate values.
+        attrs: Attributes to write onto the coordinate array.
+        extra_2d: Also write a two-dimensional array carrying the same ``standard_name``.
+
+    Returns:
+        tuple: The dataset (held so the group stays alive) and its root group.
+    """
+    ds = gdal.GetDriverByName("MEM").CreateMultiDimensional("layer_candidates")
+    rg = ds.GetRootGroup()
+    layer_dim = rg.CreateDimension("layer", None, None, int(values.size))
+    coord = rg.CreateMDArray(
+        "sigma", [layer_dim], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    )
+    coord.Write(np.ascontiguousarray(values, dtype=np.float64))
+    write_attributes_to_md_array(coord, attrs)
+    if extra_2d:
+        face_dim = rg.CreateDimension("face", None, None, 2)
+        block = rg.CreateMDArray(
+            "sigma_block",
+            [layer_dim, face_dim],
+            gdal.ExtendedDataType.Create(gdal.GDT_Float64),
+        )
+        block.Write(np.zeros((int(values.size), 2)))
+        write_attributes_to_md_array(block, dict(attrs))
+    return ds, rg
+
+
+class TestLayerCoordinateCandidateSelection:
+    """Which array `parse_layer_coordinate` picks, and how it reads its metadata (#1743)."""
+
+    def test_layer_centres_win_over_the_interfaces(self, tmp_path):
+        """With centres and interfaces under one ``standard_name``, the shortest wins."""
+        out = tmp_path / "fm3d_iface.nc"
+        _write_fm_map(out, interface_values=np.array([-1.0, -0.75, -0.5, -0.25, 0.0]))
+        md = MeshDataset.read_file(out)
+        coord = md.layer_coordinate
+        assert coord.name == "mesh2d_layer_sigma", (
+            f"the layer centres must win over the n+1 interfaces, got {coord.name!r}"
+        )
+        assert coord.n_layer == md.n_layer == 4, coord
+        np.testing.assert_allclose(coord.values, _SIGMA)
+
+    def test_a_two_dimensional_candidate_is_skipped(self):
+        """An array claiming the ``standard_name`` but not 1-D is not a layer coordinate."""
+        attrs = {"standard_name": "ocean_sigma_coordinate", "units": "1"}
+        ds, rg = _mem_layer_group(_SIGMA, attrs, extra_2d=True)
+        coord = parse_layer_coordinate(rg)
+        assert coord.name == "sigma", (
+            f"the 2-D array must be skipped, got {coord.name!r}"
+        )
+        assert coord.n_layer == 4, coord
+        del rg, ds
+
+    def test_units_fall_back_to_the_attribute_when_the_unit_is_unset(self):
+        """A driver that leaves ``GetUnit`` empty still yields ``units`` from the attribute."""
+        attrs = {
+            "standard_name": "ocean_sigma_coordinate",
+            "units": "1",
+            "positive": "up",
+        }
+        ds, rg = _mem_layer_group(_SIGMA, attrs)
+        coord = parse_layer_coordinate(rg)
+        assert coord.units == "1", (
+            f"units must fall back to the attribute, got {coord.units!r}"
+        )
+        assert coord.positive == "up", coord
+        del rg, ds
+
+    def test_a_file_without_a_vertical_coordinate_yields_none(self):
+        """A group whose only 1-D array declares no matching ``standard_name`` yields ``None``."""
+        ds, rg = _mem_layer_group(_SIGMA, {"standard_name": "sea_water_salinity"})
+        assert parse_layer_coordinate(rg) is None, "a non-vertical array must not match"
+        del rg, ds
+
+    def test_units_are_none_when_the_file_declares_none(self, tmp_path):
+        """An undeclared ``units`` reads as ``None``, not as the empty string."""
+        out = tmp_path / "fm3d_nounits.nc"
+        _write_fm_map(out, units=None)
+        coord = MeshDataset.read_file(out).layer_coordinate
+        assert coord.units is None, (
+            f"expected None for an absent unit, got {coord.units!r}"
+        )
+
+    def test_a_non_string_positive_is_discarded(self, tmp_path):
+        """A numeric ``positive`` is not a CF sense, so it is dropped rather than carried."""
+        out = tmp_path / "fm3d_badpositive.nc"
+        _write_fm_map(out, positive=1)
+        coord = MeshDataset.read_file(out).layer_coordinate
+        assert coord.positive is None, (
+            f"expected None for a numeric sense, got {coord.positive!r}"
+        )
+        np.testing.assert_allclose(coord.values, _SIGMA)
+
+
+class TestLayerCoordinateDerivations:
+    """Which derivations carry the coordinate and which drop it (#1743)."""
+
+    @pytest.fixture
+    def layered(self, tmp_path) -> MeshDataset:
+        """A 3-D map read back off disk, carrying a four-level sigma coordinate.
+
+        Returns:
+            MeshDataset: The dataset under test.
+        """
+        out = tmp_path / "fm3d.nc"
+        _write_fm_map(out)
+        return MeshDataset.read_file(out)
+
+    def test_copy_carries_the_coordinate(self, layered):
+        """A deep copy preserves the vertical axis, so it keeps the coordinate."""
+        assert layered.copy().layer_coordinate is layered.layer_coordinate, (
+            "copy must carry the layer coordinate"
+        )
+
+    @pytest.mark.parametrize(
+        "edit",
+        [
+            pytest.param(
+                lambda md: md.set_global_attribute("source", "test"), id="set_global"
+            ),
+            pytest.param(
+                lambda md: md.delete_global_attribute("institution"), id="delete_global"
+            ),
+        ],
+    )
+    def test_attribute_edits_carry_the_coordinate(self, layered, edit):
+        """Editing a global attribute touches no axis, so the coordinate survives.
+
+        Args:
+            layered: The 3-D dataset fixture.
+            edit: The attribute edit to apply.
+        """
+        assert edit(layered).layer_coordinate is layered.layer_coordinate, (
+            "a global-attribute edit must carry the layer coordinate"
+        )
+
+    def test_an_element_subset_drops_the_coordinate(self, layered):
+        """A spatial subset rebuilds the elements, so the coordinate is dropped, not carried."""
+        subset = layered.spatial.crop(bbox=(0.0, 0.0, 0.8, 0.8))
+        assert subset.mesh.n_face == 1, subset.mesh.n_face
+        assert subset.layer_coordinate is None, (
+            f"an element subset must drop the coordinate, got {subset.layer_coordinate}"
+        )
+
+    def test_collapsing_a_ragged_layer_drops_the_coordinate(self):
+        """The layer-removing ragged path drops the coordinate along with the volume topology."""
+        topology = VolumeTopology(
+            layer_count=np.array([2, 1]), volume_offset=np.array([0, 2, 3])
+        )
+        variable = MeshVariable(
+            name="sal",
+            location="volume",
+            mesh_name="mesh2d",
+            shape=(3,),
+            dimensions=("mesh2d_nVolumes",),
+            _data=np.arange(3.0),
+        )
+        md = MeshDataset(
+            two_triangle_mesh(),
+            {"sal": variable},
+            {},
+            volume_topology=topology,
+            layer_coordinate=LayerCoordinate(
+                values=np.array([-0.75, -0.25]),
+                standard_name="ocean_sigma_coordinate",
+            ),
+        )
+        collapsed = md.selection.collapse_layer(0)
+        assert collapsed.volume_topology is None, collapsed.volume_topology
+        assert collapsed.layer_coordinate is None, (
+            f"collapsing the layer axis must drop the coordinate, got "
+            f"{collapsed.layer_coordinate}"
+        )
+
+
+class TestLayerCoordinateModel:
+    """The :class:`LayerCoordinate` value object itself (#1743)."""
+
+    def test_n_layer_counts_the_values_of_an_in_memory_coordinate(self):
+        """A coordinate built in memory reports one layer per value."""
+        coord = LayerCoordinate(
+            values=np.array([-0.875, -0.625, -0.375, -0.125]),
+            standard_name="ocean_sigma_coordinate",
+            units="1",
+            positive="up",
+        )
+        assert coord.n_layer == 4, f"expected 4 layer centres, got {coord.n_layer}"
+
+    def test_metadata_is_optional(self):
+        """Only ``values`` is required; every metadata field defaults to ``None``."""
+        coord = LayerCoordinate(values=np.array([-0.5]))
+        assert coord.n_layer == 1, coord.n_layer
+        assert coord.standard_name is None, coord.standard_name
+        assert coord.units is None, coord.units
+        assert coord.positive is None, coord.positive
+        assert coord.name is None, coord.name
+
+    def test_the_exported_standard_names_are_the_two_cf_vertical_forms(self):
+        """The matched ``standard_name`` set is the sigma / z-level pair, in that order."""
+        assert LAYER_COORDINATE_STANDARD_NAMES == (
+            "ocean_sigma_coordinate",
+            "ocean_zlevel_coordinate",
+        ), LAYER_COORDINATE_STANDARD_NAMES
