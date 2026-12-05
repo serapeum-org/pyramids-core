@@ -91,8 +91,9 @@ def _branch_layer_without(*omit: str) -> gdal.Group:
         *omit: Suffixes to leave out, e.g. ``"branch_id"`` or ``"edge_length"``.
 
     Returns:
-        gdal.Group: The root group of an in-memory multidimensional store. The store is kept
-        alive by the group's own reference to it.
+        gdal.Group: The root group of an in-memory multidimensional store, which owns the arrays
+        built below and stays readable without a handle on the dataset. It holds no Python
+        back-reference to that dataset -- ``GetRootGroup`` sets none -- so do not rely on one.
     """
     store = gdal.GetDriverByName("MEM").CreateMultiDimensional("branch_layer")
     rg = store.GetRootGroup()
