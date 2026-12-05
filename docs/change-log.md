@@ -1,5 +1,38 @@
 ﻿# Change log
 
+## 0.85.0 (2026-12-05)
+
+### BREAKING CHANGE
+
+- a coordinate lying exactly on a cell boundary now resolves to
+the cell that contains it -- the upper/right one under the half-open convention
+-- where nearest_cell resolved such ties to the neighbour below/left. Indices
+for boundary-exact coordinates shift by one, and this also applies to
+extract(mask=<points>). Rotated grids are indexed differently because they are
+now indexed correctly. Coordinates strictly inside a cell, and coordinates
+outside the grid, are unchanged. cell.nearest_cell and
+cell.map_to_array_coordinates (and the ds.nearest_cell /
+ds.map_to_array_coordinates facades) are deprecated and will be removed in
+0.90.0; use rowcol(points, clip=True).
+
+### Feat
+
+- **ugrid**: add mesh-model and UGRID serialization primitives (#1744)
+- **collection**: add whole-axis reduce(op) and rename reduce_time to resample (#1730)
+
+### Fix
+
+- **ci**: rotate the vcpkg cache key on its ports and gate saves to push (#1735)
+
+### Refactor
+
+- **dataset**: unify world-to-array-index on cell.rowcol (#1734)
+- **analysis**: co-locate apply and map_blocks and differentiate them (#1731)
+
+### Perf
+
+- **collection**: add a lazy/dask path for the eager along-time analytics (#1733)
+
 ## 0.84.0 (2026-12-02)
 
 ### BREAKING CHANGE
