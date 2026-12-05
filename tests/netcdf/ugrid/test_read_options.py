@@ -261,6 +261,34 @@ class TestTheWholeReadSurfaceSharesTheChannel:
         ], driver.read_options
 
 
+class TestWriteOptionsNeedARealDriver:
+    """Naming the built-in writer must refuse options, not swallow them (#1749)."""
+
+    @pytest.mark.parametrize("reserved", ["ugrid", "netcdf", "  UGRID  "])
+    def test_options_with_the_built_in_writer_named_are_rejected(
+        self, tmp_path, reserved
+    ):
+        """The built-in writer interprets no format options, whichever way it was named.
+
+        The bare write already refuses them. The reserved-name route skipped that check, so
+        ``to_file(p, driver="ugrid", precision="single")`` wrote the file and dropped the
+        option -- the silent-ignore this refusal exists to prevent.
+
+        Args:
+            reserved: A reserved driver name, including padded and differently-cased spellings.
+        """
+        out = tmp_path / "opts.nc"
+        with pytest.raises(TypeError, match="built-in"):
+            _surface().io.to_file(out, driver=reserved, precision="single")
+        assert not out.exists(), "a refused write must not leave a file behind"
+
+    def test_the_built_in_writer_named_still_writes_without_options(self, tmp_path):
+        """The refusal must not break the plain reserved-name write."""
+        out = tmp_path / "plain.nc"
+        _surface().io.to_file(out, driver="ugrid")
+        assert out.exists()
+
+
 class TestReadOptionsNeedADriver:
     """Options are a driver channel, mirroring the write side's rejection (#1749)."""
 

@@ -84,8 +84,9 @@ class _MeshIO(_MeshEngine):
                 topologies (issue #1752). :meth:`to_bytes` resolves it identically.
             **options: Format-specific settings for the driver, passed through uninterpreted
                 (for example Selafin endianness, or PLY ascii versus binary). The built-in
-                writer takes none, so passing any without a ``driver`` raises ``TypeError``
-                rather than dropping them silently.
+                writer takes none, so passing any raises ``TypeError`` rather than dropping
+                them silently -- both without a ``driver`` and with one naming that same
+                writer (``"ugrid"`` / ``"netcdf"``).
 
         Raises:
             DriverNotExistError: If ``driver`` names a driver that is not installed.

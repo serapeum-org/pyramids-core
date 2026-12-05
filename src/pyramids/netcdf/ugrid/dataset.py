@@ -1661,7 +1661,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Args:
             path: Output file path.
             driver: Name of the driver to write with.
-            options: Format-specific settings, passed to the driver uninterpreted.
+            options: Format-specific settings, passed to the driver uninterpreted. A reserved
+                name routes back to the built-in writer, which interprets none, so a non-empty
+                mapping is refused there rather than silently dropped (issue #1749).
             network: Branch network for a reserved driver name, which routes back to the
                 built-in UGRID writer. Resolved there against the one the dataset carries,
                 exactly as the bare write does (issue #1752). A third-party driver owns its own
@@ -1677,6 +1679,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 mesh that is not 1D is refused there, before the output is opened (issue #1752).
         """
         if driver.strip().lower() in RESERVED_NAMES:
+            if options:
+                # The bare write refuses format options because the built-in writer interprets
+                # none; naming that same writer must refuse them too, or they are swallowed and
+                # the file is written as if the caller had never asked (issue #1749). Raised
+                # before the writer opens the output, so nothing is left behind.
+                raise TypeError(
+                    f"to_file() got unexpected keyword argument(s) {sorted(options)}; "
+                    f"`driver={driver!r}` names the built-in UGRID writer, which interprets "
+                    f"no format options. Drop them, or name a driver that declares them."
+                )
             # Through the same resolution the bare write uses: naming the built-in writer must
             # not lose a carried branch layer that `to_file()` would have written (issue #1752).
             self._write_ugrid_netcdf(
