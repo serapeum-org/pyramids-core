@@ -501,9 +501,12 @@ cibuildwheel --only cp312-win_arm64
 `.github/workflows/bundle-pypi-wheels.yml`. The
 `ci/setup-gdal-from-pixi.{sh,ps1}` and `ci/setup-gdal-micromamba.sh` scripts
 read them and fetch that exact release with an authenticated
-`gh release download` — not through `pixi.sh/install.sh` or `micro.mamba.pm`,
-both of which download anonymously and get HTTP 429 from the shared
-Actions-runner IP pool (#1551).
+`gh release download`. Neither upstream installer is used, for two different
+reasons: `pixi.sh/install.{sh,ps1}` downloads the release anonymously and drew
+HTTP 429 from the shared Actions-runner IP pool (#1552, PR #1551), while
+`micro.mamba.pm` was dropped because its bytes could not be verified at all —
+it served a tarball straight into `tar`, and that redirector plus its S3
+backing store is a second thing to trust (#1553).
 
 **A version alone does not pin what gets executed.** A release asset is
 mutable: it can be deleted and re-uploaded under the same `v<version>` tag
@@ -525,8 +528,10 @@ too, because the build suffix does not track the version (`2.6.1` → `2.6.1-0`,
 `2.6.2` → `2.6.2-1`).
 
 `tests/guards/test_toolchain_pins.py` asserts the pinned version has a digest
-for every platform the scripts can resolve, so a half-finished bump fails in
-the unit suite rather than 30 minutes into a macOS leg.
+for each of pixi's three assets and for every `HOST_PLATFORM` the micromamba
+script can resolve — the micromamba list is read out of the script, pixi's
+three are named in the test — so a half-finished bump fails in the unit suite
+rather than 30 minutes into a macOS leg.
 
 Only macOS and Windows consume these pins now: their cibuildwheel runs
 `before-all` on the host and inherits the env directly. The Linux builds
