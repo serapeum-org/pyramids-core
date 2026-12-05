@@ -330,6 +330,54 @@ class TestOpenMfdataset:
             "sort": True,
         }, f"options were not forwarded verbatim: {captured['kwargs']!r}"
 
+    def test_a_lazy_read_forwards_read_options_to_the_backend(
+        self, tmp_path, monkeypatch
+    ):
+        """Read options must reach the backend, not stop at core's lazy entry point.
+
+        Test scenario:
+            The eager arm forwards options through ``read_file``; the lazy arm hands the paths
+            to the backend instead, so the options have to travel with them or a format that
+            needs ``crs=`` is unusable with ``chunks=``.
+        """
+        self._write_run(tmp_path, dated=True)
+        captured = {}
+
+        class _Backend:
+            def open_mesh_mfdataset(self, resolved, **kwargs):
+                captured["kwargs"] = kwargs
+                return object()
+
+        monkeypatch.setattr(mesh_module, "require_compute_backend", lambda: _Backend())
+
+        MeshDataset.open_mfdataset(str(tmp_path / "run_*.nc"), chunks="auto", crs=28992)
+
+        assert captured["kwargs"].get("options") == {"crs": 28992}, (
+            f"read options never reached the backend: {captured['kwargs']!r}"
+        )
+
+    def test_a_backend_that_cannot_take_options_is_branded(self, tmp_path, monkeypatch):
+        """A backend predating read options gets a branded error, not a bare TypeError.
+
+        Test scenario:
+            Mirrors the ``sort=`` guard: an older backend passes the ``getattr`` probe and
+            would then fail in Python's argument binder, which says nothing actionable.
+        """
+        self._write_run(tmp_path, dated=True)
+
+        class _OldBackend:
+            def open_mesh_mfdataset(self, resolved, *, chunks, driver, mesh_name, sort):
+                return object()
+
+        monkeypatch.setattr(
+            mesh_module, "require_compute_backend", lambda: _OldBackend()
+        )
+
+        with pytest.raises(OptionalPackageDoesNotExist, match="options"):
+            MeshDataset.open_mfdataset(
+                str(tmp_path / "run_*.nc"), chunks="auto", crs=28992
+            )
+
     def test_a_lazy_read_without_a_backend_is_branded(self, tmp_path, monkeypatch):
         """No backend installed surfaces the seam's own branded error, not an AttributeError."""
         self._write_run(tmp_path, dated=True)

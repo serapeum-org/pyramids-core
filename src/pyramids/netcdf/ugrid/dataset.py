@@ -2303,9 +2303,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             sort: Forwarded for the backend to apply. Core cannot pre-sort without opening
                 every file, which would defeat the lazy read, but the backend opens them all
                 regardless -- so it is the layer that can order them for free.
-            **options: Format-specific read settings, forwarded to the backend uninterpreted,
-                the same channel the eager arm gives the driver through ``read_file``
-                (issue #1749).
+            **options: Format-specific read settings, handed to the backend as a single
+                ``options=`` mapping -- not splatted, so a format option named ``chunks`` or
+                ``sort`` cannot collide with the backend's own arguments. Passed only when
+                non-empty, so a backend predating it is called exactly as before. This is the
+                lazy counterpart of the channel the eager arm gives the driver through
+                ``read_file`` (issue #1749).
 
         Returns:
             The backend's lazily-backed mesh object.
@@ -2313,6 +2316,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Raises:
             OptionalPackageDoesNotExist: No backend is installed, the installed one does not
                 provide ``open_mesh_mfdataset``, or it provides one that cannot accept ``sort``.
+                Also raised when read options are supplied and that method cannot accept
+                ``options=`` -- the same signature check ``sort`` gets, so an older backend
+                reports an actionable error rather than failing in Python's argument binder
+                (issue #1749).
                 The signature is checked as well as the name, so a backend predating the
                 ``sort`` argument is refused with this branded error rather than a bare
                 ``TypeError`` from the argument binder. The message names the backend that was
@@ -2334,8 +2341,29 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 "to order the files (for the first-party one: `pip install -U pyramids-lazy`). "
                 "Omit chunks= to read eagerly."
             )
+        # Only widen the call when the caller supplied options, so a backend predating them --
+        # and the published `open_mesh_mfdataset(paths, *, chunks, driver, mesh_name, sort)`
+        # contract -- is still called exactly as before (issue #1749). Passed as one mapping
+        # rather than splatted, so a format option named `chunks` or `sort` cannot collide with
+        # the backend's own arguments.
+        if not options:
+            return forwarder(
+                resolved, chunks=chunks, driver=driver, mesh_name=mesh_name, sort=sort
+            )
+        if not accepts_keyword(forwarder, "options"):
+            raise OptionalPackageDoesNotExist(
+                "the installed compute backend provides `open_mesh_mfdataset` but not its "
+                "`options=` argument, so core cannot pass read options to a lazy multi-file "
+                "read (for the first-party one: upgrade `pyramids-lazy`). Drop the options, "
+                "or read eagerly without `chunks=`."
+            )
         return forwarder(
-            resolved, chunks=chunks, driver=driver, mesh_name=mesh_name, sort=sort
+            resolved,
+            chunks=chunks,
+            driver=driver,
+            mesh_name=mesh_name,
+            sort=sort,
+            options=options,
         )
 
     @classmethod
