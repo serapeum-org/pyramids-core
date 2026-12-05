@@ -14,8 +14,11 @@ import pytest
 from osgeo import gdal
 
 from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid._drivers import MESH_DRIVER_API_VERSION
 from pyramids.netcdf.ugrid.branches import Network
+from pyramids.netcdf.ugrid.io import parse_network1d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+from pyramids.netcdf.ugrid.models import MeshVariable
 from tests.netcdf.ugrid.conftest import (
     make_two_triangle_ds,
     md_attrs,
@@ -36,16 +39,118 @@ def _dataset() -> MeshDataset:
     )
 
 
-def _network() -> Network:
-    """A two-branch network sharing the dataset's CRS."""
+def _network(branch_ids=("A", "B"), edge_length=(2.0, 2.0)) -> Network:
+    """A two-branch network sharing the dataset's CRS.
+
+    Args:
+        branch_ids: The two branch identifiers. Strings by default (the Deltares idiom);
+            integers exercise the parser's numeric arm.
+        edge_length: The two declared branch lengths, or ``None`` for a layer that declares
+            none.
+
+    Returns:
+        Network: The two-branch network.
+    """
     return Network(
-        branch_ids=["A", "B"],
+        branch_ids=list(branch_ids),
         geom_x=np.array([0.0, 1.0, 2.0, 0.0, 0.0]),
         geom_y=np.array([0.0, 0.0, 0.0, 1.0, 3.0]),
         vertices_per_branch=np.array([3, 2]),
-        edge_length=np.array([2.0, 2.0]),
+        edge_length=None if edge_length is None else np.array(edge_length, dtype=float),
         crs=4326,
     )
+
+
+def _parsed(path, mesh_name: str = "network1d") -> Network | None:
+    """Parse the branch layer out of a written file, closing the store afterwards.
+
+    Args:
+        path: The written NetCDF file.
+        mesh_name: The branch-layer topology name to look for.
+
+    Returns:
+        Network | None: Whatever :func:`parse_network1d` answered.
+    """
+    ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    try:
+        parsed = parse_network1d(ds.GetRootGroup(), mesh_name)
+    finally:
+        ds = None
+    return parsed
+
+
+def _branch_layer_without(*omit: str) -> gdal.Group:
+    """Build an in-memory ``network1d`` branch layer missing the named variables.
+
+    The writer always emits ``network1d_branch_id``, so the parser's positional-numbering
+    fallback is only reachable from a group that was not built by it -- a real driver reading
+    a third-party file that declares geometry but no identifiers.
+
+    Args:
+        *omit: Suffixes to leave out, e.g. ``"branch_id"`` or ``"edge_length"``.
+
+    Returns:
+        gdal.Group: The root group of an in-memory multidimensional store. The store is kept
+        alive by the group's own reference to it.
+    """
+    store = gdal.GetDriverByName("MEM").CreateMultiDimensional("branch_layer")
+    rg = store.GetRootGroup()
+    branch_dim = rg.CreateDimension("network1d_nBranches", None, None, 2)
+    vertex_dim = rg.CreateDimension("network1d_nGeometryNodes", None, None, 5)
+    f64 = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    for name, values in (
+        ("geom_x", np.array([0.0, 1.0, 2.0, 0.0, 0.0])),
+        ("geom_y", np.array([0.0, 0.0, 0.0, 1.0, 3.0])),
+    ):
+        rg.CreateMDArray(f"network1d_{name}", [vertex_dim], f64).Write(values)
+    rg.CreateMDArray(
+        "network1d_geom_node_count",
+        [branch_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Int32),
+    ).Write(np.array([3, 2], dtype=np.int32))
+    if "branch_id" not in omit:
+        rg.CreateMDArray(
+            "network1d_branch_id",
+            [branch_dim],
+            gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+        ).Write(np.array([7, 9], dtype=np.int64))
+    if "edge_length" not in omit:
+        rg.CreateMDArray("network1d_edge_length", [branch_dim], f64).Write(
+            np.array([2.0, 2.0])
+        )
+    return rg
+
+
+class _AttachNodeResultsDriver:
+    """A results-only driver attaching one node variable, for the derivation test.
+
+    The shared ``RecordingMeshDriver`` reads a mesh; this one carries values and no topology,
+    which is the ``attach_data`` route. It skips the element-count check real drivers make,
+    because the mesh here is a 1D chain with no faces.
+    """
+
+    name = "attach1dres"
+    long_name = "1D node results (fake)"
+    suffixes = (".res",)
+    api_version = MESH_DRIVER_API_VERSION
+    capabilities = frozenset({"needs_mesh", "read_data"})
+
+    def can_open(self, path: str) -> bool:
+        """Claim any file offered."""
+        return True
+
+    def read_data(self, path, dataset, *, lazy=True):
+        """Return one zero-filled node variable sized to the dataset's mesh."""
+        n_node = dataset.mesh.n_node
+        return {
+            "discharge": MeshVariable(
+                name="discharge",
+                location="node",
+                mesh_name=dataset.mesh_name,
+                shape=(n_node,),
+                _data=np.zeros(n_node),
+            )
+        }
 
 
 class TestMesh1dWritesItsNetwork:
@@ -80,17 +185,11 @@ class TestNetworkParsedBack:
     """``io.parse_network1d`` is the read counterpart of the branch-layer writer (#1752)."""
 
     def test_network_round_trips_through_the_parser(self, tmp_path):
-        """A written branch layer parses back with its geometry, ids and counts intact."""
-        from pyramids.netcdf.ugrid.io import parse_network1d
-
+        """A written branch layer parses back with its geometry, ids, counts and lengths."""
         out = tmp_path / "net.nc"
         source = _network()
         _dataset().io.to_file(out, network=source)
-        ds = gdal.OpenEx(str(out), gdal.OF_MULTIDIM_RASTER)
-        try:
-            back = parse_network1d(ds.GetRootGroup(), "network1d")
-        finally:
-            ds = None
+        back = _parsed(out)
         assert back is not None, "the branch layer must parse back"
         assert list(back.branch_ids) == list(source.branch_ids), back.branch_ids
         np.testing.assert_allclose(back.geom_x, source.geom_x)
@@ -98,18 +197,58 @@ class TestNetworkParsedBack:
         np.testing.assert_array_equal(
             back.vertices_per_branch, source.vertices_per_branch
         )
+        np.testing.assert_allclose(back.edge_length, source.edge_length)
 
     def test_a_file_without_a_branch_layer_parses_to_none(self, tmp_path):
         """A plain mesh1d file carries no branch layer, so the parser answers ``None``."""
-        from pyramids.netcdf.ugrid.io import parse_network1d
-
         out = tmp_path / "plain.nc"
         _dataset().io.to_file(out)
-        ds = gdal.OpenEx(str(out), gdal.OF_MULTIDIM_RASTER)
-        try:
-            assert parse_network1d(ds.GetRootGroup(), "network1d") is None
-        finally:
-            ds = None
+        assert _parsed(out) is None
+
+    def test_integer_branch_ids_parse_back_as_numbers(self, tmp_path):
+        """Integer ids take the numeric read arm, not the string one, and stay integers.
+
+        The writer stores integer ids as an ``Int64`` array and strings as a string array, and
+        the two need different GDAL reads: ``ReadAsArray`` rejects a string buffer, so the
+        parser branches on the declared data-type class. With only string ids exercised, the
+        numeric arm never ran.
+        """
+        out = tmp_path / "net_intids.nc"
+        _dataset().io.to_file(out, network=_network(branch_ids=(7, 9)))
+        back = _parsed(out)
+        assert back is not None, "the branch layer must parse back"
+        assert [int(value) for value in back.branch_ids] == [7, 9], back.branch_ids
+
+    def test_a_layer_without_edge_length_parses_to_a_none_length(self, tmp_path):
+        """``edge_length`` is optional: a layer declaring none parses to ``None``, not zeros."""
+        out = tmp_path / "net_nolength.nc"
+        _dataset().io.to_file(out, network=_network(edge_length=None))
+        back = _parsed(out)
+        assert back is not None, "the branch layer must parse back"
+        assert back.edge_length is None, back.edge_length
+
+    def test_a_layer_without_branch_ids_is_numbered_positionally(self):
+        """A branch layer declaring no ids gets ``0..n-1``, so branch order still resolves.
+
+        Only reachable from a group pyramids did not write -- its own writer always emits
+        ``network1d_branch_id`` -- so this builds the layer by hand, the way a driver reading
+        a third-party 1D file hands one over.
+        """
+        back = parse_network1d(_branch_layer_without("branch_id"), "network1d")
+        assert back is not None, "geometry and counts alone are enough to parse"
+        assert list(back.branch_ids) == [0, 1], back.branch_ids
+        assert back.n_branch == 2, back.n_branch
+
+    def test_a_hand_built_layer_keeps_its_declared_ids(self):
+        """The same hand-built layer *with* ids keeps them, so the fallback is not a default.
+
+        Guards the positional numbering against becoming unconditional: an inverted
+        ``ids_arr is None`` check would still pass the test above on its own.
+        """
+        back = parse_network1d(_branch_layer_without(), "network1d")
+        assert back is not None, "the hand-built layer must parse"
+        assert [int(value) for value in back.branch_ids] == [7, 9], back.branch_ids
+        np.testing.assert_allclose(back.edge_length, np.array([2.0, 2.0]))
 
 
 class TestDatasetCarriesItsNetwork:
@@ -172,6 +311,60 @@ class TestDatasetCarriesItsNetwork:
         topos = mesh_topologies(out)
         assert topos.get("network1d") == 1, topos
         assert len(topos) == 2, topos
+
+    @pytest.mark.parametrize(
+        "derive",
+        [
+            pytest.param(lambda ds: ds.copy(), id="copy"),
+            pytest.param(
+                lambda ds: ds.set_global_attribute("title", "run 1"), id="set_attribute"
+            ),
+            pytest.param(
+                lambda ds: ds.delete_global_attribute("title"), id="delete_attribute"
+            ),
+        ],
+    )
+    def test_a_derivation_carries_the_network_forward(self, derive):
+        """Deriving a new dataset keeps the branch layer, which is the property's contract.
+
+        Every derivation rebuilds the dataset through the constructor, so each one has to pass
+        ``network=`` along or the branch layer is silently dropped and the derived dataset can
+        no longer write its own ``network1d``.
+
+        Args:
+            derive: A callable taking the carrying dataset and returning a derived one.
+        """
+        net = _network()
+        carried = MeshDataset(
+            mesh=_dataset().mesh,
+            data_variables={},
+            global_attributes={"title": "run 0"},
+            crs_wkt=None,
+            network=net,
+        )
+        assert derive(carried).network is net, "the derivation dropped the branch layer"
+
+    def test_attaching_data_carries_the_network_forward(self, tmp_path, registered):
+        """``attach_data`` rebuilds the dataset too, so it must keep the branch layer as well.
+
+        The fourth derivation, and the one a 1D workflow actually hits: read the model, attach
+        a results file, write it back. Dropping the network here would lose ``network1d`` on
+        exactly that round trip.
+        """
+        registered(_AttachNodeResultsDriver())
+        results = tmp_path / "run.res"
+        results.write_bytes(b"")
+        net = _network()
+        carried = MeshDataset(
+            mesh=_dataset().mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=None,
+            network=net,
+        )
+        attached = carried.variables.attach_data(results, driver="attach1dres")
+        assert "discharge" in attached.variable_names, attached.variable_names
+        assert attached.network is net, "attach_data dropped the branch layer"
 
 
 class TestCombined1dWrite:

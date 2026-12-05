@@ -76,18 +76,37 @@ class TestMesh1d2dToFile:
         assert table.shape == (2, 2), table.shape
         np.testing.assert_array_equal(table, np.array([[0, 0], [2, 1]]))
 
-    def test_the_contact_variable_points_at_its_ids_variable(self, tmp_path):
+    @pytest.mark.parametrize(
+        "contact_ids",
+        [
+            pytest.param(np.array(["L1", "L2"]), id="string_ids"),
+            pytest.param(np.array([10, 20]), id="integer_ids"),
+        ],
+    )
+    def test_the_contact_variable_points_at_its_ids_variable(
+        self, tmp_path, contact_ids
+    ):
         """``link1d2d`` carries a ``contact_ids`` attribute naming the ids variable (#1751).
 
         How the UGRID contacts convention makes ids discoverable: a reader finds them by the
         pointer attribute on the contact variable, not by guessing the name. Both independent
         Deltares writers (HYDROLIB-core, delft3dfmpy) emit exactly this attribute, so a file
         without it reads back with no ids even when the ids array is present.
+
+        Both id dtypes are checked because the ids array itself is written by two different
+        arms (an ``Int64`` array or a string one) while the pointer is written once before
+        them: the pointer must name a variable that exists either way.
+
+        Args:
+            contact_ids: The per-contact identifiers the model carries.
         """
         out = tmp_path / "coupled_ids.nc"
-        _coupled(contact_ids=np.array(["L1", "L2"])).to_file(out)
+        _coupled(contact_ids=contact_ids).to_file(out)
         attrs = md_attrs(out, "link1d2d")
         assert attrs.get("contact_ids") == "link1d2d_ids", attrs
+        assert attrs["contact_ids"] in mdarray_names(out), (
+            f"the pointer must name a variable the file carries: {mdarray_names(out)}"
+        )
 
     def test_no_ids_means_no_pointer_attribute(self, tmp_path):
         """A model with no contact ids writes neither the array nor the pointer."""

@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from pyramids.netcdf.ugrid.branches import Network
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.mesh import Mesh2d
@@ -118,6 +119,37 @@ class TestReadOptionsReachTheDriver:
         registered(driver)
         Mesh1d.read_file(netcdf_path, driver="optrec1d", crs=4326)
         assert driver.read_options == [{"crs": 4326}], driver.read_options
+
+    def test_the_driver_only_entries_forward_too(self, netcdf_path, registered):
+        """``Network.read_file`` forwards options through the shared driver-only helper.
+
+        ``Network``, ``Mesh1d2d`` and ``Mesh3d`` all read through the one
+        ``_read_object_through_driver`` helper, so a single entry point exercises the
+        forwarding for all three; ``Network`` is the cheapest to fake, since the object it
+        hands back is plain branch geometry. ``MeshDataset`` and ``Mesh1d`` take the other
+        route (they resolve the driver themselves) and are covered above.
+        """
+
+        class _NetworkOptionDriver(_OptionDriver):
+            name = "optrecnet"
+
+            def read(self, path, mesh_name=None, lazy=True, **options):
+                """Record the call and its options, then hand back a one-branch network."""
+                self.read_calls.append((path, mesh_name))
+                self.read_options.append(dict(options))
+                return Network(
+                    branch_ids=["A"],
+                    geom_x=np.array([0.0, 1.0]),
+                    geom_y=np.array([0.0, 0.0]),
+                    vertices_per_branch=np.array([2]),
+                )
+
+        driver = _NetworkOptionDriver()
+        registered(driver)
+        Network.read_file(netcdf_path, driver="optrecnet", crs=28992, strict=True)
+        assert driver.read_options == [{"crs": 28992, "strict": True}], (
+            driver.read_options
+        )
 
 
 class TestReadOptionsNeedADriver:
