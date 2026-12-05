@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from osgeo import gdal
+from pyproj import CRS
 
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid._drivers import MESH_DRIVER_API_VERSION
@@ -322,6 +323,12 @@ class TestDatasetCarriesItsNetwork:
             pytest.param(
                 lambda ds: ds.delete_global_attribute("title"), id="delete_attribute"
             ),
+            pytest.param(
+                lambda ds: ds.variables.with_variable(
+                    "h", np.array([1.0, 2.0]), location="edge"
+                ),
+                id="with_variable",
+            ),
         ],
     )
     def test_a_derivation_carries_the_network_forward(self, derive):
@@ -343,6 +350,30 @@ class TestDatasetCarriesItsNetwork:
             network=net,
         )
         assert derive(carried).network is net, "the derivation dropped the branch layer"
+
+    def test_reprojecting_carries_the_network_and_transforms_its_geometry(self):
+        """Reprojecting must move the branch geometry with the mesh, not drop or strand it.
+
+        Carrying the network untouched would be worse than dropping it: ``Network._crs``
+        describes the vertex coordinates, so an unreprojected branch layer would sit in the old
+        CRS inside a dataset that claims the new one. The declared ``edge_length`` is a physical
+        per-branch length rather than a coordinate, so it travels unchanged.
+        """
+        net = _network()
+        carried = MeshDataset(
+            mesh=_dataset().mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=CRS.from_epsg(4326).to_wkt(),
+            network=net,
+        )
+        result = carried.spatial.to_crs(3857)
+        assert result.network is not None, "reprojection dropped the branch layer"
+        assert result.network.geom_x[1] != pytest.approx(net.geom_x[1]), (
+            "the branch geometry was carried unreprojected"
+        )
+        assert result.network.crs.to_epsg() == 3857
+        assert result.network.edge_length == pytest.approx(net.edge_length)
 
     def test_attaching_data_carries_the_network_forward(self, tmp_path, registered):
         """``attach_data`` rebuilds the dataset too, so it must keep the branch layer as well.

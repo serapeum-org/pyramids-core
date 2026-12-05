@@ -3826,6 +3826,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             file_name=self._file_name,
             volume_topology=self._volume_topology,
             layer_coordinate=coordinate,
+            # `_rebuild` is the funnel behind every variable/selection derivation, so the branch
+            # layer has to travel here or a 1D model loses `network1d` the moment a variable is
+            # added or a time window selected -- the defect #1752 was filed for.
+            network=self._network,
         )
 
     def _require_temporal(self, operation: str) -> list[str]:
