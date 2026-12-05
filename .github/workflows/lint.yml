@@ -108,9 +108,10 @@ jobs:
         env:
           MPLBACKEND: Agg
         # `-o filterwarnings=` clears pyproject's `error::DeprecationWarning:pyramids\..*`, which
-        # governs the test suite. This job asks whether the shipped examples still run; dozens of
-        # them demonstrate deprecated members on purpose, and a docstring's warning never reaches a
-        # consumer's suite. Migrating those examples is a separate docs task.
+        # governs the test suite. This job asks whether the shipped examples still run; 133 of them
+        # demonstrate deprecated members, and a docstring's warning never reaches a consumer's
+        # suite. Migrating those examples is tracked in #1757 -- drop this override once it lands,
+        # and the sweep then guards against a new example reaching for a deprecated member.
         run: >-
           pixi run -e e2e pytest --doctest-modules src -p no:cacheprovider
           -o filterwarnings=

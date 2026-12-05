@@ -160,6 +160,9 @@ repos:
         always_run: true
         # The entry hardcodes `--doctest-modules src`, so staged filenames would land
         # unused in sys.argv[2:]. Match pytest-check: run the fixed sweep, pass no names.
+        # `-o filterwarnings=` clears pyproject's `error::DeprecationWarning:pyramids\..*` for
+        # this sweep: 133 shipped examples still demonstrate deprecated members (#1757). Drop
+        # the override once that lands, so a new example reaching for one fails here.
         pass_filenames: false
 
   - repo: local
