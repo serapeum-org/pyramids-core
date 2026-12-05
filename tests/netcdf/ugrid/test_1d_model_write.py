@@ -201,6 +201,27 @@ class TestNetworkParsedBack:
         )
         np.testing.assert_allclose(back.edge_length, source.edge_length)
 
+    def test_the_parsed_network_carries_the_crs_the_writer_wrote(self, tmp_path):
+        """The writer emits a ``crs`` variable, so its counterpart must read it back.
+
+        Losing it hands a driver a branch layer with no CRS inside a dataset that has one, and
+        ``Network.to_geodataframe()`` -- the user-facing view of the layer -- comes back
+        unprojected.
+        """
+        out = tmp_path / "net_crs.nc"
+        ds = MeshDataset(
+            mesh=_dataset().mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=CRS.from_epsg(28992).to_wkt(),
+        )
+        ds.io.to_file(out, network=_network())
+        back = _parsed(out)
+        assert back is not None, "the branch layer must parse back"
+        assert back.crs is not None, "the parsed network lost the CRS the file declares"
+        assert back.crs.to_epsg() == 28992, back.crs
+        assert back.to_geodataframe().crs.to_epsg() == 28992
+
     def test_a_file_without_a_branch_layer_parses_to_none(self, tmp_path):
         """A plain mesh1d file carries no branch layer, so the parser answers ``None``."""
         out = tmp_path / "plain.nc"

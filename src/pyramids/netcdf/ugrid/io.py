@@ -1352,6 +1352,35 @@ def _dimension_list(
     return dim_list
 
 
+def _network_crs_wkt(rg: gdal.Group) -> str | None:
+    """Resolve the CRS WKT a branch layer's file declares, or ``None`` when it declares none.
+
+    :func:`write_ugrid_network1d` emits the grid mapping through :func:`_write_crs_variable`, as
+    a variable named ``crs`` carrying ``crs_wkt`` / ``spatial_ref``. Reads the same candidate
+    names :func:`_detect_crs` scans, and resolves each through
+    :func:`_crs_wkt_from_grid_mapping_attrs`, so a CF ``grid_mapping_name`` is honoured too
+    rather than only a stored WKT (issue #1752).
+
+    Args:
+        rg: Root group of an open multidimensional store.
+
+    Returns:
+        str | None: The WKT, or ``None`` if no candidate variable carries a CRS signal.
+    """
+    result = None
+    for candidate in ("projected_coordinate_system", "crs", "spatial_ref"):
+        # `open_mdarray` answers None for a name the group lacks; `rg.OpenMDArray` raises
+        # `RuntimeError` instead, which is how the first draft of this broke 7 tests.
+        arr = open_mdarray(rg, candidate)
+        if arr is None:
+            continue
+        matched, wkt = _crs_wkt_from_grid_mapping_attrs(_read_attributes(arr))
+        if matched:
+            result = wkt
+            break
+    return result
+
+
 def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | None:
     """Rebuild a :class:`Network` from a branch layer in the root group, or ``None`` (#1752).
 
@@ -1501,6 +1530,10 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
         edge_length=None
         if length_arr is None
         else np.asarray(length_arr.ReadAsArray()),
+        # The writer emits the grid mapping, so its counterpart reads it: without this the
+        # branch layer arrives CRS-less inside a dataset that has one, and
+        # `Network.to_geodataframe()` yields an unprojected frame (issue #1752).
+        crs=_network_crs_wkt(rg),
     )
 
 
