@@ -536,7 +536,9 @@ class MeshDataset(_MeshFacades):
         volume_topology = parse_volume_topology(rg, topo_info.mesh_name)
         # The uniform-layer vertical coordinate (sigma / z-level), matched on its CF
         # standard_name because this reads foreign files (issue #1743).
-        layer_coordinate = parse_layer_coordinate(rg)
+        layer_coordinate = parse_layer_coordinate(
+            rg, topo_info.mesh_name, [topo.mesh_name for topo in topologies]
+        )
         # Decode the CF time coordinate onto the temporal variables, so `time_values` answers
         # real datetimes instead of positional indices wherever the file supplies the stamps
         # (issue #1381). Inert for a file with no CF time units.

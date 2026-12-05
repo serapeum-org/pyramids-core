@@ -282,7 +282,7 @@ class TestLayerCoordinateCandidateSelection:
         """An array claiming the ``standard_name`` but not 1-D is not a layer coordinate."""
         attrs = {"standard_name": "ocean_sigma_coordinate", "units": "1"}
         ds, rg = _mem_layer_group(_SIGMA, attrs, extra_2d=True)
-        coord = parse_layer_coordinate(rg)
+        coord = parse_layer_coordinate(rg, "mesh2d")
         assert coord.name == "sigma", (
             f"the 2-D array must be skipped, got {coord.name!r}"
         )
@@ -297,7 +297,7 @@ class TestLayerCoordinateCandidateSelection:
             "positive": "up",
         }
         ds, rg = _mem_layer_group(_SIGMA, attrs)
-        coord = parse_layer_coordinate(rg)
+        coord = parse_layer_coordinate(rg, "mesh2d")
         assert coord.units == "1", (
             f"units must fall back to the attribute, got {coord.units!r}"
         )
@@ -307,7 +307,9 @@ class TestLayerCoordinateCandidateSelection:
     def test_a_file_without_a_vertical_coordinate_yields_none(self):
         """A group whose only 1-D array declares no matching ``standard_name`` yields ``None``."""
         ds, rg = _mem_layer_group(_SIGMA, {"standard_name": "sea_water_salinity"})
-        assert parse_layer_coordinate(rg) is None, "a non-vertical array must not match"
+        assert parse_layer_coordinate(rg, "mesh2d") is None, (
+            "a non-vertical array must not match"
+        )
         del rg, ds
 
     def test_units_are_none_when_the_file_declares_none(self, tmp_path):
@@ -328,6 +330,73 @@ class TestLayerCoordinateCandidateSelection:
             f"expected None for a numeric sense, got {coord.positive!r}"
         )
         np.testing.assert_allclose(coord.values, _SIGMA)
+
+
+def _mem_two_mesh_group(
+    *, include_mesh2d: bool = True
+) -> tuple[gdal.Dataset, gdal.Group]:
+    """Build an in-memory group whose candidates are qualified by two different mesh names.
+
+    D-Flow FM qualifies both the variable and its dimension with the mesh name
+    (``mesh2d_layer_sigma`` over ``nmesh2d_layer``), which is what lets a reader tell two
+    topologies' vertical coordinates apart.
+
+    Args:
+        include_mesh2d: Also write the ``mesh2d`` candidate (4 values). ``False`` leaves only
+            the ``mesh1d`` one (3 values), i.e. a file where the read mesh has no coordinate.
+
+    Returns:
+        tuple: The dataset (held so the group stays alive) and its root group.
+    """
+    ds = gdal.GetDriverByName("MEM").CreateMultiDimensional("two_mesh")
+    rg = ds.GetRootGroup()
+    attrs = {"standard_name": "ocean_sigma_coordinate", "units": "1", "positive": "up"}
+    dim_1d = rg.CreateDimension("nmesh1d_layer", None, None, 3)
+    one = rg.CreateMDArray(
+        "mesh1d_layer_sigma", [dim_1d], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    )
+    one.Write(np.array([-0.8, -0.5, -0.2]))
+    write_attributes_to_md_array(one, dict(attrs))
+    if include_mesh2d:
+        dim_2d = rg.CreateDimension("nmesh2d_layer", None, None, 4)
+        two = rg.CreateMDArray(
+            "mesh2d_layer_sigma",
+            [dim_2d],
+            gdal.ExtendedDataType.Create(gdal.GDT_Float64),
+        )
+        two.Write(np.ascontiguousarray(_SIGMA))
+        write_attributes_to_md_array(two, dict(attrs))
+    return ds, rg
+
+
+class TestLayerCoordinateMeshScoping:
+    """A multi-topology file must not hand one mesh's coordinate to another (#1743)."""
+
+    def test_the_read_mesh_gets_its_own_candidate(self):
+        """With both meshes' coordinates present, each mesh resolves to its own."""
+        ds, rg = _mem_two_mesh_group()
+        try:
+            two = parse_layer_coordinate(rg, "mesh2d", ("mesh1d", "mesh2d"))
+            one = parse_layer_coordinate(rg, "mesh1d", ("mesh1d", "mesh2d"))
+        finally:
+            del rg
+            ds = None
+        assert two.name == "mesh2d_layer_sigma", two
+        np.testing.assert_allclose(two.values, _SIGMA)
+        assert one.name == "mesh1d_layer_sigma", one
+        assert one.n_layer == 3, one
+
+    def test_a_mesh_without_its_own_candidate_gets_none(self):
+        """A mesh whose file-mates own every candidate gets none, not another's."""
+        ds, rg = _mem_two_mesh_group(include_mesh2d=False)
+        try:
+            picked = parse_layer_coordinate(rg, "mesh2d", ("mesh1d", "mesh2d"))
+        finally:
+            del rg
+            ds = None
+        assert picked is None, (
+            f"mesh2d must not inherit mesh1d's coordinate, got {picked}"
+        )
 
 
 class TestLayerCoordinateDerivations:
