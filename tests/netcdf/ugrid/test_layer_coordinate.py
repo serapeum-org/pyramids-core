@@ -458,6 +458,31 @@ class TestLayerCoordinateDerivations:
         )
         np.testing.assert_allclose(reprojected.layer_coordinate.values, _SIGMA)
 
+    def test_sel_layer_resolves_against_the_file_coordinate(self, layered):
+        """``sel_layer`` matches a real sigma value, not just a layer position."""
+        picked = layered.selection.sel_layer(-0.625)
+        expected = layered.selection.isel_layer(1)
+        np.testing.assert_allclose(
+            picked.data_vars["mesh2d_sa1"].data, expected.data_vars["mesh2d_sa1"].data
+        )
+
+    def test_sel_layer_rejects_a_value_not_in_the_coordinate(self, layered):
+        """An unknown value names the coordinate it was matched against."""
+        with pytest.raises(ValueError, match="-0.875"):
+            layered.selection.sel_layer(42.0)
+
+    def test_sel_layer_still_selects_by_position_without_a_coordinate(self, tmp_path):
+        """With no vertical coordinate in the file, positional selection is unchanged."""
+        out = tmp_path / "fm3d_nocoord.nc"
+        _write_fm_map(out, standard_name="sea_water_salinity")
+        md = MeshDataset.read_file(out)
+        assert md.layer_coordinate is None, md.layer_coordinate
+        picked = md.selection.sel_layer(1)
+        expected = md.selection.isel_layer(1)
+        np.testing.assert_allclose(
+            picked.data_vars["mesh2d_sa1"].data, expected.data_vars["mesh2d_sa1"].data
+        )
+
     def test_isel_layer_slices_the_coordinate(self, layered):
         """Selecting a subset of layers slices the coordinate to match, not leaves it stale."""
         picked = layered.selection.isel_layer(slice(0, 2))

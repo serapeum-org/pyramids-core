@@ -1304,10 +1304,13 @@ class _MeshSelection(_MeshEngine):
     def sel_layer(self, value: Any) -> MeshDataset:
         """Select along the layer axis by coordinate value.
 
-        Matches ``value`` against :attr:`layer_values`, falling back to layer positions when
-        no layer coordinate is present -- which is the usual case, since the reader does not
-        populate `layer_values` (see :attr:`layer_values`). So on a mesh read from a file,
-        ``sel_layer(1)`` selects layer position 1.
+        Resolves ``value`` in three steps: a caller-supplied :attr:`layer_values` attribute
+        first, then the file's own vertical coordinate
+        (:attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` -- the
+        ``ocean_sigma_coordinate`` / ``ocean_zlevel_coordinate`` the reader populates, issue
+        #1743), then layer positions. So a 3-D file that declares sigma levels selects by
+        sigma value, and one that declares no vertical coordinate still selects by position:
+        ``sel_layer(1)`` picks layer position 1.
 
         It resolves to a single position and so always collapses the layer axis, which means
         the result's :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` is
@@ -1332,7 +1335,16 @@ class _MeshSelection(_MeshEngine):
         # Read the property once: it walks every variable, so evaluating it twice walked
         # them twice.
         stored = self._ds.layer_values
-        coords = stored if stored is not None else list(range(count))
+        coordinate = self._ds.layer_coordinate
+        if stored is not None:
+            coords = stored
+        elif coordinate is not None:
+            # The file's own CF vertical coordinate (issue #1743). Without this the reader
+            # populated real sigma / z-level values that `sel_layer` could not see, so a
+            # selection by depth fell through to positions and raised.
+            coords = np.asarray(coordinate.values).tolist()
+        else:
+            coords = list(range(count))
         if value not in coords:
             raise ValueError(
                 f"sel_layer: layer value {value!r} not found in the layer coordinate "
