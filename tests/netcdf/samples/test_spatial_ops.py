@@ -51,6 +51,22 @@ def test_warped_view_changes_crs(sample):
         nc.close()
 
 
+def test_warped_view_warns_that_it_is_deprecated(sample):
+    """``warped_view`` is removed in 0.90.0, so calling it must say so.
+
+    `NetCDF.warped_view` overrides `Dataset.warped_view`, so the base facade's warning is
+    never reached and this override has to carry its own. Nothing asserted that before, which
+    is how re-pointing the body at `_warped_view_impl` silenced a public deprecated method
+    without any test noticing.
+    """
+    nc = NetCDF.read_file(sample(TOS))
+    try:
+        with pytest.warns(DeprecationWarning, match="warped_view"):
+            nc.get_variable("tos").warped_view(3857)
+    finally:
+        nc.close()
+
+
 def test_resample_changes_cell_size(sample):
     """``resample`` changes the cell size of a variable view (regression for issue #588)."""
     nc = NetCDF.read_file(sample(TOS))
