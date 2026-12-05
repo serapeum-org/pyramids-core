@@ -313,6 +313,10 @@ markers = [
     # Not an extras gate: `@pytest.mark.samples(*flags)` narrows a NetCDF sample-file test to the
     # sample files carrying those capability flags (see tests/netcdf/samples/conftest.py).
     "samples: narrow a NetCDF sample-file test to the files carrying the given capability flags",
+    # Opt out of the first-party deprecation filter in tests/conftest.py. Only for a test that
+    # legitimately executes pyramids code which warns — e.g. the doctest runner, whose examples
+    # are attributed to the module under test, including one that documents a deprecated feature.
+    "allow_first_party_deprecation: test may emit a DeprecationWarning attributed to pyramids itself",
 ]
 
 
