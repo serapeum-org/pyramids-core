@@ -1693,7 +1693,9 @@ class TestDictPayloadIsUntrustedThroughout:
         """
         container = _cube([1.0, 2.0, 3.0, 4.0])
         monkeypatch.setattr(
-            type(container), "attrs", property(lambda self: {1: "a", "1": "b"})
+            type(container),
+            "global_attributes",
+            property(lambda self: {1: "a", "1": "b"}),
         )
 
         with pytest.raises(ValueError, match="keys collide"):

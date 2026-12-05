@@ -155,7 +155,7 @@ class _Vector(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 10), cell_size=1.0, epsg=4326),
                 ... )
-                >>> contours = ds.contour(interval=2.0)
+                >>> contours = ds.vector.contour(interval=2.0)
                 >>> sorted(contours["elev"].tolist())
                 [2.0, 4.0, 6.0, 8.0]
                 >>> contours.geometry.geom_type.unique().tolist()
@@ -171,7 +171,7 @@ class _Vector(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 10), cell_size=1.0, epsg=4326),
                 ... )
-                >>> contours = ds.contour(fixed_levels=[3.0, 5.0, 7.0])
+                >>> contours = ds.vector.contour(fixed_levels=[3.0, 5.0, 7.0])
                 >>> len(contours)
                 3
 
@@ -721,11 +721,11 @@ class _Vector(_Engine["Dataset"]):
                                 Data type: float32
                                 File: ...
                     <BLANKLINE>
-                    >>> dataset.scale = [0.1]
+                    >>> dataset.bands.scale = [0.1]
 
                 - now lets unscale the dataset values.
 
-                    >>> unscaled_dataset = dataset.translate(unscale=True)
+                    >>> unscaled_dataset = dataset.vector.translate(unscale=True)
                     >>> print(unscaled_dataset) # doctest: +SKIP
                     <BLANKLINE>
                                 Top Left Corner: (0.0, 0.0)
@@ -742,7 +742,7 @@ class _Vector(_Engine["Dataset"]):
                                 Data type: float32
                                 File:
                     <BLANKLINE>
-                    >>> print(unscaled_dataset.read_array()) # doctest: +SKIP
+                    >>> print(unscaled_dataset.io.read_array()) # doctest: +SKIP
                     [[0.5 0.5 0.3 0.4 0.2]
                      [0.2 0.5 0.5 0.8 0.5]
                      [0.7 0.5 0.6 0.1 0.2]
@@ -782,13 +782,13 @@ class _Vector(_Engine["Dataset"]):
 
                 - check if the offset has been set.
 
-                    >>> print(dataset.offset)
+                    >>> print(dataset.bands.offset)
                     [100.0]
 
                 - now lets unscale the dataset values.
 
-                    >>> unscaled_dataset = dataset.translate(unscale=True)
-                    >>> print(unscaled_dataset.read_array()) # doctest: +SKIP
+                    >>> unscaled_dataset = dataset.vector.translate(unscale=True)
+                    >>> print(unscaled_dataset.io.read_array()) # doctest: +SKIP
                     [[105. 105. 103. 104. 102.]
                      [102. 105. 105. 108. 105.]
                      [107. 105. 106. 101. 102.]
@@ -797,7 +797,7 @@ class _Vector(_Engine["Dataset"]):
 
                 - as you see, all the values have been shifted by 100. now if you check the offset of the dataset
 
-                    >>> print(unscaled_dataset.offset)
+                    >>> print(unscaled_dataset.bands.offset)
                     [0]
 
             Offset and Scale together:
@@ -811,19 +811,19 @@ class _Vector(_Engine["Dataset"]):
                 - set the offset to 100, and a scale of 0.1.
 
                     >>> dataset.bands.offset = [100]
-                    >>> dataset.scale = [0.1]
+                    >>> dataset.bands.scale = [0.1]
 
                 - check if the offset has been set.
 
-                    >>> print(dataset.offset)
+                    >>> print(dataset.bands.offset)
                     [100.0]
-                    >>> print(dataset.scale)
+                    >>> print(dataset.bands.scale)
                     [0.1]
 
                 - now lets unscale the dataset values.
 
-                    >>> unscaled_dataset = dataset.translate(unscale=True)
-                    >>> print(unscaled_dataset.read_array()) # doctest: +SKIP
+                    >>> unscaled_dataset = dataset.vector.translate(unscale=True)
+                    >>> print(unscaled_dataset.io.read_array()) # doctest: +SKIP
                     [[100.5 100.5 100.3 100.4 100.2]
                      [100.2 100.5 100.5 100.8 100.5]
                      [100.7 100.5 100.6 100.1 100.2]
@@ -833,9 +833,9 @@ class _Vector(_Engine["Dataset"]):
                 - Now you can see that the values were multiplied first by the scale; then the offset value was added.
                     `value * scale + offset`
 
-                    >>> print(unscaled_dataset.offset)
+                    >>> print(unscaled_dataset.bands.offset)
                     [0]
-                    >>> print(unscaled_dataset.scale)
+                    >>> print(unscaled_dataset.bands.scale)
                     [1.0]
 
         Scale between two values:
@@ -846,11 +846,11 @@ class _Vector(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),
                 ... )
-                >>> print(dataset.stats()) # doctest: +SKIP
+                >>> print(dataset.analysis.stats()) # doctest: +SKIP
                         min  max  mean      std
                 Band_1  1.0  9.0   4.0  2.19089
-                >>> scaled_dataset = dataset.translate(scaleParams=[[1, 9, 0, 255]], outputType=gdal.GDT_Byte)
-                >>> print(scaled_dataset.read_array()) # doctest: +SKIP
+                >>> scaled_dataset = dataset.vector.translate(scaleParams=[[1, 9, 0, 255]], outputType=gdal.GDT_Byte)
+                >>> print(scaled_dataset.io.read_array()) # doctest: +SKIP
                 [[128 128  64  96  32]
                  [ 32 128 128 223 128]
                  [191 128 159   0  32]
@@ -1058,7 +1058,7 @@ class _Vector(_Engine["Dataset"]):
               ```python
               >>> lower_value = 2
               >>> upper_value = 4
-              >>> cluster_array, count, position, values = dataset.cluster(lower_value, upper_value)
+              >>> cluster_array, count, position, values = dataset.vector.cluster(lower_value, upper_value)
 
               ```
             - The first returned output is a binary array with 1 indicating that the cell value is inside the
@@ -1173,7 +1173,7 @@ class _Vector(_Engine["Dataset"]):
 
             - Now, let's cluster the connected equal cells into polygons.
               ```python
-              >>> gdf = dataset.to_polygons()
+              >>> gdf = dataset.vector.to_polygons()
               >>> print(gdf)  # doctest: +SKIP
                   Band_1                                           geometry
               0        3  POLYGON ((0 0, 0 -0.05, 0.05 -0.05, 0.05 0, 0 0))

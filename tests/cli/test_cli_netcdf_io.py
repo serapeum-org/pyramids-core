@@ -259,3 +259,38 @@ class TestLazyExtraContract:
         assert "pip install pyramids-lazy" in err, (
             f"error should name the backend install command, got: {err!r}"
         )
+
+
+class TestNcToZarrNonRasterVariable:
+    """`nc export zarr` refuses a variable GDAL exposes as a labeled array."""
+
+    pytestmark = pytest.mark.core
+
+    def test_labeled_array_variable_is_refused_by_name(self, tmp_path, capsys):
+        """A non-raster variable exits 1 with the "not exposable" message, not an AttributeError.
+
+        Test scenario:
+            `AerosolOpticalThickness` in the 3-D sample file comes back from `get_variable`
+            as a `LabeledArray`, which carries no `io` engine. The command must turn that
+            into the one-line user error rather than letting the attribute access escape.
+            This is the guard's false arm, which nothing covered before (#1698).
+        """
+        source = _DATA / "cf__40v__1d28-2d9-3d3__nc4.nc"
+        out = str(tmp_path / "store.zarr")
+        argv = [
+            "nc",
+            "export",
+            "zarr",
+            str(source),
+            out,
+            "--var",
+            "AerosolOpticalThickness",
+        ]
+        assert main(argv) == 1, "a labeled-array variable must exit 1"
+        err = capsys.readouterr().err
+        assert "not exposable as a raster plane" in err, (
+            f"error must name the labeled-array cause, got: {err!r}"
+        )
+        assert "AttributeError" not in err, (
+            f"the guard must pre-empt the attribute access: {err!r}"
+        )

@@ -16,12 +16,19 @@ from pyramids.cli import main
 pytestmark = pytest.mark.core
 
 
-class _FakeDataset:
-    """A stand-in raster whose ``to_file`` just touches the output path."""
+class _FakeIO:
+    """A stand-in io engine whose ``to_file`` just touches the output path."""
 
     def to_file(self, path):
         with open(path, "wb"):
             pass
+
+
+class _FakeDataset:
+    """A stand-in raster that writes through an ``io`` engine, as the real one does."""
+
+    def __init__(self):
+        self.io = _FakeIO()
 
 
 class _FakeFeatureCollection:

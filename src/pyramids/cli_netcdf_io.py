@@ -106,12 +106,12 @@ def _cmd_nc_to_zarr(args: argparse.Namespace) -> int:
     refuse_existing(args.output, args.overwrite)
     nc = NetCDF.read_file(args.file)
     variable = nc.get_variable(args.var)
-    if not hasattr(variable, "to_zarr"):
+    if not hasattr(variable, "io"):
         raise ValueError(
             f"variable {args.var!r} is not exposable as a raster plane "
             f"(GDAL returned a labeled array); it cannot be written to Zarr."
         )
-    variable.to_zarr(args.output)
+    variable.io.to_zarr(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 

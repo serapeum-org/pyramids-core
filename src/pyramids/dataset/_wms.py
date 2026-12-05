@@ -777,7 +777,7 @@ def from_wms(
     ds = dataset_cls(mem, access="write")
     ds = _reproject_tail(ds, output_crs, resample)
     if output is not None:
-        ds.to_file(output)
+        ds.io.to_file(output)
     return ds
 
 
@@ -886,7 +886,7 @@ def from_wmts(
     ds = dataset_cls(mem, access="write")
     ds = _reproject_tail(ds, output_crs, resample)
     if output is not None:
-        ds.to_file(output)
+        ds.io.to_file(output)
     return ds
 
 

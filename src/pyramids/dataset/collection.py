@@ -629,6 +629,31 @@ def _unpack_lazy_timestep(
     return apply_unpack(stored, scale, offset)
 
 
+def _engine_call(method_name: str, dataset: Dataset, *args: Any, **kwargs: Any) -> Any:
+    """Resolve a dotted engine path on `dataset` and call it.
+
+    Module-level so it stays picklable for `dask`. The compute backend's `delayed` seam
+    pickles this callable to the worker **by reference**, so a bound engine method cannot go
+    in its place: `_Engine.__reduce__` reduces any engine to a `_Placeholder`, which carries
+    none of the engine's methods, so the graph fails on the worker under the `processes` and
+    `distributed` schedulers while passing under the threaded default. `ops/reproject.py`'s
+    `_align_sync` exists for the same reason (#1698).
+
+    Args:
+        method_name: Dotted engine path to resolve, e.g. `"spatial.crop"`.
+        dataset: The timestep to resolve it on and call it against.
+        *args: Positional arguments forwarded to the resolved method.
+        **kwargs: Keyword arguments forwarded to the resolved method.
+
+    Returns:
+        Whatever the resolved engine method returns.
+    """
+    bound: Any = dataset
+    for part in method_name.split("."):
+        bound = getattr(bound, part)
+    return bound(*args, **kwargs)
+
+
 def _named_op(method_name: str, *args: Any, **kwargs: Any):
     """A per-timestep callable that dispatches `Dataset.<method_name>`.
 
@@ -637,14 +662,16 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
     named `Dataset` method built that callable by hand, each with its own inline
     `dask` import for the deferred arm.
 
-    `method_name` may be a dotted path to reach an engine method directly
-    (`"analysis.apply"`) rather than a `Dataset` facade — this is how `apply`
-    targets `dataset.analysis.apply` instead of the deprecated `Dataset.apply`
-    facade, so the fan-out does not emit a `DeprecationWarning` per timestep (#1690).
+    `method_name` is a dotted path that reaches the engine method directly
+    (`"spatial.crop"`, `"analysis.apply"`) rather than the same-named `Dataset` facade,
+    every one of which is deprecated. Dispatching through the facade emitted one
+    `DeprecationWarning` *per timestep*, attributed to this module, which no downstream
+    caller could act on (#1690, #1698). Always name the engine path, never the bare
+    attribute: the bare form resolves to the deprecated facade.
 
     Args:
-        method_name: Method to call on each timestep — a `Dataset` attribute
-            (`"crop"`, `"to_crs"`, ...) or a dotted engine path (`"analysis.apply"`).
+        method_name: Dotted engine path to call on each timestep (`"spatial.crop"`,
+            `"spatial.align"`, `"spatial.to_crs"`, `"analysis.apply"`).
         *args: Positional arguments forwarded to the per-timestep call.
         **kwargs: Keyword arguments forwarded to the per-timestep call.
 
@@ -653,14 +680,11 @@ def _named_op(method_name: str, *args: Any, **kwargs: Any):
     """
 
     def per_step(dataset: Dataset, do_compute: bool) -> Any:
-        bound: Any = dataset
-        for part in method_name.split("."):
-            bound = getattr(bound, part)
         if do_compute:
-            return bound(*args, **kwargs)
+            return _engine_call(method_name, dataset, *args, **kwargs)
         return require_backend_method(
             "delayed", "DatasetCollection operations (compute=False)"
-        )(bound, *args, **kwargs)
+        )(_engine_call, method_name, dataset, *args, **kwargs)
 
     return per_step
 
@@ -5906,7 +5930,7 @@ class DatasetCollection(CFHistoryMixin):
             # A target CRS with no EPSG code (orthographic / Robinson / …) cannot go
             # through Reprojector (int-EPSG only); reproject each timestep directly.
             per_step = _named_op(
-                "to_crs",
+                "spatial.to_crs",
                 to_epsg,
                 method=method,
                 maintain_alignment=maintain_alignment,
@@ -6023,7 +6047,9 @@ class DatasetCollection(CFHistoryMixin):
                 "crop requires a `mask` or a `bbox` (west, south, east, north)"
             )
         return self._apply_operator(
-            _named_op("crop", mask, touch=touch), inplace=inplace, compute=compute
+            _named_op("spatial.crop", mask, touch=touch),
+            inplace=inplace,
+            compute=compute,
         )
 
     @stamps_history(
@@ -6109,7 +6135,7 @@ class DatasetCollection(CFHistoryMixin):
                 return op(ds, compute=do_compute)
         else:
             # A reference with no EPSG code can't go through Aligner; align directly.
-            per_step = _named_op("align", alignment_src, method=method)
+            per_step = _named_op("spatial.align", alignment_src, method=method)
 
         return self._apply_operator(per_step, inplace=inplace, compute=compute)
 
@@ -6434,8 +6460,8 @@ class DatasetCollection(CFHistoryMixin):
         """Deprecated alias — group every dataset's values by a class raster.
 
         .. deprecated::
-            Superseded by :meth:`Dataset.zonal_stats`, which accepts a categorical raster as its zones. Call
-            ``ds.zonal_stats(classes_map, raw_values=True)`` per dataset instead. This alias still returns the
+            Superseded by :meth:`_Analysis.zonal_stats`, which accepts a categorical raster as its zones. Call
+            ``ds.analysis.zonal_stats(classes_map, raw_values=True)`` per dataset instead. This alias still returns the
             merged ``dict[class, list]`` and will be removed in 0.90.0.
 
         Args:

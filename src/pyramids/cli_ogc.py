@@ -46,7 +46,7 @@ def _cmd_fetch_wms(args: argparse.Namespace) -> int:
     else:
         kwargs["resolution"] = args.resolution
     ds = Dataset.from_wms(args.url, **kwargs)
-    ds.to_file(args.output)
+    ds.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -66,7 +66,7 @@ def _cmd_fetch_wcs(args: argparse.Namespace) -> int:
     if args.crs:
         kwargs["crs"] = args.crs
     ds = Dataset.from_wcs(args.url, **kwargs)
-    ds.to_file(args.output)
+    ds.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -99,7 +99,7 @@ def _cmd_fetch_wmts(args: argparse.Namespace) -> int:
     if args.output_crs:
         kwargs["output_crs"] = args.output_crs
     ds = Dataset.from_wmts(args.endpoint, **kwargs)
-    ds.to_file(args.output)
+    ds.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -127,7 +127,7 @@ def _cmd_fetch_ogc_coverages(args: argparse.Namespace) -> int:
     if args.output_crs:
         kwargs["output_crs"] = args.output_crs
     ds = Dataset.from_ogc_coverages(args.endpoint, **kwargs)
-    ds.to_file(args.output)
+    ds.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 

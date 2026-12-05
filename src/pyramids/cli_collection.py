@@ -225,7 +225,7 @@ def _cmd_collection_stats(args: argparse.Namespace) -> int:
         array,
         no_data_value=base.no_data_value[0],
         geo_ref=GeoReference(geo=base.geotransform, epsg=crs_spec(base.epsg, base.crs)),
-    ).to_file(args.output)
+    ).io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -257,7 +257,7 @@ def _cmd_collection_resample(args: argparse.Namespace) -> int:
     with ProgressReporter(args, total, label="windows") as progress:
         for index, (label, dataset) in enumerate(windows):
             path = os.path.join(args.output, args.pattern.format(i=index))
-            dataset.to_file(path)
+            dataset.io.to_file(path)
             # The progress bar (stderr) replaces the per-window log only when they would
             # collide on one interactive terminal — i.e. progress is drawing AND stdout is
             # itself a tty. When stdout is redirected to a file/pipe, keep the log so the
