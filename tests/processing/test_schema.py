@@ -2,7 +2,7 @@
 
 import pytest
 
-from pyramids.processing.schema import Parameter, ToolMetadata
+from pyramids.processing.schema import Parameter, ToolMetadata, validate_parameters
 
 
 class TestParameter:
@@ -160,6 +160,59 @@ class TestParameter:
         spec.validate("out.tif")
         spec.validate(tmp_path / "out.tif")
 
+    @pytest.mark.parametrize("value", [3857, "EPSG:4326", object()])
+    def test_validate_crs_accepts_any_form(self, value):
+        """A CRS parameter accepts an EPSG code, a string, or an opaque object.
+
+        Args:
+            value: a CRS form the engine's ``sr_from_user_input`` would accept.
+
+        Test scenario:
+            An int code, an authority string, and a stand-in pyproj/osr object all
+            pass schema validation (a malformed value is left for the engine).
+        """
+        Parameter("crs", "CRS").validate(value)
+
+    @pytest.mark.parametrize("value", [None, True, False])
+    def test_validate_crs_rejects_none_and_bool(self, value):
+        """A CRS parameter rejects ``None`` and booleans.
+
+        Args:
+            value: a value that is categorically not a CRS.
+
+        Test scenario:
+            ``None`` and either boolean raise ValueError naming the parameter.
+        """
+        with pytest.raises(ValueError, match="expects CRS"):
+            Parameter("crs", "CRS").validate(value)
+
+    @pytest.mark.parametrize(
+        "parameter_type, value, expected",
+        [
+            ("CRS", 3857, True),
+            ("CRS", "EPSG:4326", True),
+            ("CRS", object(), False),
+            ("CRS", True, False),
+            ("Float", 2.5, True),
+            ("Raster", "r.tif", False),
+        ],
+    )
+    def test_is_value_serializable(self, parameter_type, value, expected):
+        """``is_value_serializable`` is value-based for CRS and type-based otherwise.
+
+        Args:
+            parameter_type: the parameter's declared type.
+            value: the value being judged.
+            expected: whether it can be written to a pipeline file.
+
+        Test scenario:
+            A CRS int/str is serializable while an opaque object (or a bool) is not;
+            a non-CRS parameter falls back to its type-level ``is_serializable``.
+        """
+        param = Parameter("p", parameter_type)
+        result = param.is_value_serializable(value)
+        assert result is expected, f"{parameter_type}/{value!r}: expected {expected}, got {result}"
+
     @pytest.mark.parametrize(
         "parameter_type, raw, expected",
         [
@@ -309,3 +362,123 @@ class TestToolMetadata:
             A parameterless tool's help mentions '(none)'.
         """
         assert "(none)" in ToolMetadata("t", "Dataset", "Dataset").help()
+
+    def test_init_deprecated_for_unknown_raises(self):
+        """A deprecated alias must point at a declared parameter.
+
+        Test scenario:
+            Declaring an alias whose ``deprecated_for`` names no sibling parameter
+            raises ValueError at construction, naming both.
+        """
+        with pytest.raises(ValueError, match="deprecated alias"):
+            ToolMetadata(
+                "t",
+                "Dataset",
+                "Dataset",
+                (Parameter("old", "Integer", deprecated_for="nope"),),
+            )
+
+    def test_normalize_parameters_translates_alias(self):
+        """A deprecated alias is renamed to its canonical parameter.
+
+        Test scenario:
+            A spec spelling the alias comes back spelled canonically, and the
+            translated alias Parameter is reported for the caller to warn on.
+        """
+        tool = ToolMetadata(
+            "t",
+            "Dataset",
+            "Dataset",
+            (
+                Parameter("crs", "CRS", optional=False),
+                Parameter("to_epsg", "CRS", deprecated_for="crs"),
+            ),
+        )
+        normalized, applied = tool.normalize_parameters({"to_epsg": 3857})
+        assert normalized == {"crs": 3857}, normalized
+        assert [p.name for p in applied] == ["to_epsg"], applied
+
+    def test_normalize_parameters_no_alias_is_noop(self):
+        """A spec already spelled canonically is returned unchanged.
+
+        Test scenario:
+            With only the canonical name present, nothing is translated and no
+            alias is reported.
+        """
+        tool = ToolMetadata(
+            "t",
+            "Dataset",
+            "Dataset",
+            (
+                Parameter("crs", "CRS", optional=False),
+                Parameter("to_epsg", "CRS", deprecated_for="crs"),
+            ),
+        )
+        normalized, applied = tool.normalize_parameters({"crs": 3857})
+        assert normalized == {"crs": 3857}, normalized
+        assert applied == [], applied
+
+    def test_normalize_parameters_both_raises(self):
+        """Supplying both the alias and the canonical name is rejected.
+
+        Test scenario:
+            ``{"crs": .., "to_epsg": ..}`` raises ValueError naming both spellings.
+        """
+        tool = ToolMetadata(
+            "t",
+            "Dataset",
+            "Dataset",
+            (
+                Parameter("crs", "CRS", optional=False),
+                Parameter("to_epsg", "CRS", deprecated_for="crs"),
+            ),
+        )
+        with pytest.raises(ValueError, match="either 'crs' or its deprecated alias"):
+            tool.normalize_parameters({"crs": 3857, "to_epsg": 3857})
+
+
+class TestValidateParametersAliasAware:
+    """``validate_parameters`` treats a deprecated alias as satisfying its canonical."""
+
+    @staticmethod
+    def _tool() -> ToolMetadata:
+        """A tool with a required ``crs`` and its deprecated ``to_epsg`` alias."""
+        return ToolMetadata(
+            "t",
+            "Dataset",
+            "Dataset",
+            (
+                Parameter("crs", "CRS", optional=False),
+                Parameter("to_epsg", "CRS", deprecated_for="crs"),
+            ),
+        )
+
+    def test_alias_satisfies_required_canonical(self):
+        """Spelling only the deprecated alias satisfies the required canonical param.
+
+        Test scenario:
+            ``{"to_epsg": 3857}`` validates even though ``crs`` is absent, because
+            the alias points at it.
+        """
+        validate_parameters(self._tool(), {"to_epsg": 3857})
+
+    def test_missing_when_neither_alias_nor_canonical(self):
+        """An empty spec still reports the required canonical parameter as missing.
+
+        Test scenario:
+            ``{}`` raises ValueError naming ``crs`` as the missing required param.
+        """
+        with pytest.raises(ValueError, match="missing required parameter.*crs"):
+            validate_parameters(self._tool(), {})
+
+    def test_for_serialization_rejects_opaque_crs(self):
+        """A CRS object is rejected under ``for_serialization`` but an int is not.
+
+        Test scenario:
+            ``{"crs": 3857}`` serializes; ``{"crs": object()}`` raises the
+            not-pipeline-serializable error.
+        """
+        tool = self._tool()
+        validate_parameters(tool, {"crs": 3857}, for_serialization=True)
+        with pytest.raises(ValueError, match="not\n?.*serializable|not pipeline-serializable"):
+            validate_parameters(tool, {"crs": object()}, for_serialization=True)
