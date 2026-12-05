@@ -17,7 +17,11 @@ from pyproj import CRS
 
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
 from pyramids.netcdf.ugrid.dataset import MeshDataset
-from pyramids.netcdf.ugrid.io import parse_layer_coordinate, write_ugrid_topology
+from pyramids.netcdf.ugrid.io import (
+    _owned_by_mesh,
+    parse_layer_coordinate,
+    write_ugrid_topology,
+)
 from pyramids.netcdf.ugrid.models import (
     LAYER_COORDINATE_STANDARD_NAMES,
     LayerCoordinate,
@@ -331,6 +335,109 @@ class TestLayerCoordinateCandidateSelection:
         )
         np.testing.assert_allclose(coord.values, _SIGMA)
 
+    def test_an_unopenable_name_is_skipped_rather_than_raising(self):
+        """A name the enumeration advertises but cannot open is skipped, not fatal.
+
+        The scan opens every array in the root group, so one unopenable name would otherwise
+        abort the whole read; it goes through ``open_mdarray``, which folds GDAL's
+        ``RuntimeError`` into ``None``.
+        """
+        attrs = {"standard_name": "ocean_sigma_coordinate", "units": "1"}
+        ds, rg = _mem_layer_group(_SIGMA, attrs)
+        coord = parse_layer_coordinate(
+            _GroupWithAGhostName(rg, "not_an_array"), "mesh2d"
+        )
+        assert coord is not None, "the ghost name must not hide the real candidate"
+        assert coord.name == "sigma", f"expected the real array, got {coord.name!r}"
+        del rg, ds
+
+
+class _GroupWithAGhostName:
+    """A root group that advertises one array name it cannot open.
+
+    Delegates everything the scan uses to a real GDAL group, so only the unopenable name is
+    synthetic.
+    """
+
+    def __init__(self, group: gdal.Group, ghost: str) -> None:
+        """Wrap ``group``, adding ``ghost`` to the names it enumerates.
+
+        Args:
+            group: The real root group to delegate to.
+            ghost: An array name that does not exist in ``group``.
+        """
+        self._group = group
+        self._ghost = ghost
+
+    def GetMDArrayNames(self) -> list[str]:  # noqa: N802 - mirrors the GDAL API
+        """The real group's array names, with the ghost name first.
+
+        Returns:
+            list: The advertised names.
+        """
+        return [self._ghost, *(self._group.GetMDArrayNames() or [])]
+
+    def OpenMDArray(self, name: str):  # noqa: N802 - mirrors the GDAL API
+        """Open ``name`` on the real group.
+
+        Args:
+            name: The array name to open.
+
+        Returns:
+            The opened array, or ``None`` for the ghost name.
+        """
+        return self._group.OpenMDArray(name)
+
+
+class TestOwnedByMesh:
+    """The ownership predicate `parse_layer_coordinate` scopes its candidates with (#1743)."""
+
+    @pytest.mark.parametrize(
+        "var_name, dim_name, mesh_name, expected",
+        [
+            pytest.param(
+                "mesh2d_layer_sigma", "nmesh2d_layer", "mesh2d", True, id="variable"
+            ),
+            pytest.param("sigma", "nmesh2d_layer", "mesh2d", True, id="dimension_only"),
+            pytest.param("sigma", "layer", "mesh2d", False, id="unqualified"),
+            pytest.param(
+                "mesh1d_layer_sigma",
+                "nmesh1d_layer",
+                "mesh2d",
+                False,
+                id="another_mesh",
+            ),
+            pytest.param(
+                "mesh2d_layer_sigma",
+                "nmesh2d_layer",
+                "mesh",
+                False,
+                id="prefix_of_a_mesh",
+            ),
+        ],
+    )
+    def test_ownership_is_decided_on_the_mesh_prefix(
+        self, var_name, dim_name, mesh_name, expected
+    ):
+        """Either half may carry the ``<mesh>_`` prefix, and a bare substring does not count.
+
+        Args:
+            var_name: The candidate array's name.
+            dim_name: The name of the candidate's single dimension.
+            mesh_name: The mesh to test ownership against.
+            expected: Whether the candidate belongs to ``mesh_name``.
+
+        Test scenario:
+            The last case is the reason the predicate matches ``f"{mesh_name}_"`` rather than
+            ``mesh_name``: a mesh called ``mesh`` is a substring of both ``mesh2d_layer_sigma``
+            and ``nmesh2d_layer``, yet owns neither.
+        """
+        result = _owned_by_mesh(var_name, dim_name, mesh_name)
+        assert result is expected, (
+            f"_owned_by_mesh({var_name!r}, {dim_name!r}, {mesh_name!r}) should be "
+            f"{expected}, got {result}"
+        )
+
 
 def _mem_two_mesh_group(
     *, include_mesh2d: bool = True
@@ -397,6 +504,50 @@ class TestLayerCoordinateMeshScoping:
         assert picked is None, (
             f"mesh2d must not inherit mesh1d's coordinate, got {picked}"
         )
+
+    def test_a_mesh_whose_name_prefixes_another_claims_neither_candidate(self):
+        """A mesh called ``mesh`` owns no candidate of ``mesh1d`` or ``mesh2d``.
+
+        Test scenario:
+            ``mesh`` is a substring of every name in the file -- ``mesh1d_layer_sigma`` over
+            ``nmesh1d_layer`` and ``mesh2d_layer_sigma`` over ``nmesh2d_layer`` -- so a
+            substring test would hand it the shortest of the two. Matching on the ``mesh_``
+            prefix instead leaves both owned by the meshes that declared them, and ``mesh``
+            gets ``None``.
+        """
+        ds, rg = _mem_two_mesh_group()
+        try:
+            picked = parse_layer_coordinate(rg, "mesh", ("mesh", "mesh1d", "mesh2d"))
+        finally:
+            del rg
+            ds = None
+        assert picked is None, (
+            f"a name that merely prefixes mesh1d / mesh2d must claim neither, got {picked}"
+        )
+
+    def test_without_the_file_s_mesh_names_a_qualified_candidate_counts_as_unqualified(
+        self,
+    ):
+        """The empty ``known_mesh_names`` default reads a qualified candidate as the file's one.
+
+        Test scenario:
+            Same group as :meth:`test_a_mesh_without_its_own_candidate_gets_none` -- only
+            ``mesh1d``'s coordinate is present -- but the file's mesh names are not supplied.
+            With no other mesh known to exist, nothing can be told apart from an unqualified
+            array, so the candidate is taken rather than discarded. This is the single-topology
+            path: a reader that passes the names gets the stricter answer.
+        """
+        ds, rg = _mem_two_mesh_group(include_mesh2d=False)
+        try:
+            picked = parse_layer_coordinate(rg, "mesh2d")
+        finally:
+            del rg
+            ds = None
+        assert picked is not None, (
+            "with no known mesh names the lone candidate must be treated as unqualified"
+        )
+        assert picked.name == "mesh1d_layer_sigma", picked
+        np.testing.assert_allclose(picked.values, [-0.8, -0.5, -0.2])
 
 
 class TestLayerCoordinateDerivations:
@@ -469,6 +620,33 @@ class TestLayerCoordinateDerivations:
         np.testing.assert_allclose(
             picked.data_vars["mesh2d_sa1"].data, expected.data_vars["mesh2d_sa1"].data
         )
+
+    def test_sel_layer_prefers_supplied_layer_values_over_the_file_coordinate(
+        self, layered
+    ):
+        """A caller-supplied ``layer_values`` attribute outranks the file's sigma coordinate.
+
+        Test scenario:
+            The dataset carries both: four real sigma centres read off the file and a
+            ``layer_values`` attribute a caller attached to the layered variable. Resolution
+            must use the attribute, so a sigma value is no longer selectable.
+        """
+        layered.data_vars["mesh2d_sa1"].attributes["layer_values"] = [
+            10.0,
+            20.0,
+            30.0,
+            40.0,
+        ]
+        assert layered.layer_coordinate is not None, (
+            "the file coordinate must still be there"
+        )
+        picked = layered.selection.sel_layer(20.0)
+        expected = layered.selection.isel_layer(1)
+        np.testing.assert_allclose(
+            picked.data_vars["mesh2d_sa1"].data, expected.data_vars["mesh2d_sa1"].data
+        )
+        with pytest.raises(ValueError, match="20.0"):
+            layered.selection.sel_layer(-0.625)
 
     def test_sel_layer_rejects_a_value_not_in_the_coordinate(self, layered):
         """An unknown value names the coordinate it was matched against."""
@@ -558,6 +736,48 @@ class TestLayerCoordinateModel:
         assert coord.units is None, coord.units
         assert coord.positive is None, coord.positive
         assert coord.name is None, coord.name
+
+    @pytest.mark.parametrize(
+        "values",
+        [
+            pytest.param([-0.9, -0.5, -0.1], id="list"),
+            pytest.param((-0.9, -0.5, -0.1), id="tuple"),
+            pytest.param(np.array([-9, -5, -1], dtype=np.int32), id="int_array"),
+        ],
+    )
+    def test_values_are_coerced_to_a_one_dimensional_float64_array(self, values):
+        """Whatever ``values`` is built from, it is stored as a 1-D ``float64`` array.
+
+        Args:
+            values: The input the coordinate is constructed from.
+
+        Test scenario:
+            A coordinate read from a file already holds a float array; one built from a list or
+            an integer array must expose the same type, so the shape and dtype do not vary by
+            provenance.
+        """
+        coord = LayerCoordinate(values=values, standard_name="ocean_sigma_coordinate")
+        assert isinstance(coord.values, np.ndarray), (
+            f"values must be coerced to an ndarray, got {type(coord.values).__name__}"
+        )
+        assert coord.values.dtype == np.float64, (
+            f"expected float64, got {coord.values.dtype}"
+        )
+        assert coord.values.ndim == 1, f"expected 1-D, got {coord.values.ndim}-D"
+        assert coord.n_layer == 3, f"expected 3 layer centres, got {coord.n_layer}"
+
+    def test_a_multi_dimensional_values_is_rejected(self):
+        """A 2-D ``values`` raises, because it would make ``n_layer`` meaningless.
+
+        Test scenario:
+            ``n_layer`` is ``values.size``, so a ``(2, 3)`` input would silently report six
+            layers. The error names the rank and the shape it was given.
+        """
+        with pytest.raises(ValueError, match="must be a 1-D array") as exc_info:
+            LayerCoordinate(values=np.zeros((2, 3)))
+        message = str(exc_info.value)
+        assert "2-D" in message, f"the error should name the rank, got: {message}"
+        assert "(2, 3)" in message, f"the error should name the shape, got: {message}"
 
     def test_the_exported_standard_names_are_the_two_cf_vertical_forms(self):
         """The matched ``standard_name`` set is the sigma / z-level pair, in that order."""
