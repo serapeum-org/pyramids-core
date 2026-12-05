@@ -2666,7 +2666,7 @@ class Dataset(RasterBase):
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.spatial.warped_view(*args, **kwargs)
+        return self.spatial._warped_view_impl(*args, **kwargs)
 
     def set_crs(self, *args, **kwargs):
         """Facade — delegates to :meth:`Spatial.set_crs <pyramids.dataset.engines.Spatial.set_crs>`."""

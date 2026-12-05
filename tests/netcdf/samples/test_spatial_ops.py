@@ -1,5 +1,7 @@
 """Spatial operations: crop, to_crs, reproject_variable, warped_view, resample."""
 
+import warnings
+
 import pytest
 
 from pyramids.netcdf import NetCDF
@@ -47,6 +49,46 @@ def test_warped_view_changes_crs(sample):
         view = nc.get_variable("tos").warped_view(3857)
         assert isinstance(view, NetCDF)
         assert view.epsg == 3857
+    finally:
+        nc.close()
+
+
+def test_warped_view_warns_that_it_is_deprecated(sample):
+    """``warped_view`` is removed in 0.90.0, so calling it must say so.
+
+    `NetCDF.warped_view` overrides `Dataset.warped_view`, so the base facade's warning is
+    never reached and this override has to carry its own. Nothing asserted that before, which
+    is how re-pointing the body at `_warped_view_impl` silenced a public deprecated method
+    without any test noticing.
+    """
+    nc = NetCDF.read_file(sample(TOS))
+    try:
+        # `get_variable` outside the block: only the call under test may be the source of the
+        # warning the block asserts on (SonarCloud python:S9088).
+        variable = nc.get_variable("tos")
+        with pytest.warns(DeprecationWarning, match="warped_view"):
+            variable.warped_view(3857)
+    finally:
+        nc.close()
+
+
+def test_warped_view_on_a_root_container_raises_without_warning(sample):
+    """A root container is rejected, and rejecting it says nothing about deprecation.
+
+    The deprecation notice sits after the container guard, so a call that is going to be
+    refused raises exactly as it did before — the caller gets one clear error rather than a
+    warning about a method they are being told not to use this way anyway.
+    """
+    nc = NetCDF.read_file(sample(TOS))
+    try:
+        with warnings.catch_warnings(record=True) as records:
+            warnings.simplefilter("always")
+            with pytest.raises(ValueError, match="single variable"):
+                nc.warped_view(3857)
+        leaked = [w for w in records if issubclass(w.category, DeprecationWarning)]
+        assert leaked == [], (
+            f"a refused call should not warn, got {[str(w.message) for w in leaked]}"
+        )
     finally:
         nc.close()
 

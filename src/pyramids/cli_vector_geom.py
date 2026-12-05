@@ -65,9 +65,20 @@ def _cmd_vector_buffer(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
+    # Segments-per-quadrant goes POSITIONALLY, because its keyword name differs across the
+    # supported geopandas range and neither name works on both:
+    #   older: buffer(self, distance, resolution=16, **kwargs) -- `quad_segs=` falls into
+    #          **kwargs and collides with the `quad_segs=resolution` it forwards to shapely
+    #          ("got multiple values for keyword argument 'quad_segs'")
+    #   newer: buffer(self, distance, quad_segs=None, ...)     -- `resolution=` falls into
+    #          **kwargs and raises a DeprecationWarning attributed to this file, so a user of
+    #          `pyramids vector buffer` saw a notice about an argument they never named (#1698)
+    # The second parameter means segments-per-quadrant in both, so positional is correct
+    # everywhere and warns nowhere. The `--resolution` flag keeps its name: renaming it would
+    # break callers' scripts, and its help ("segments per quadrant") already says what it is.
     result = fc.buffer(
         args.distance,
-        resolution=args.resolution,
+        args.resolution,
         cap_style=args.cap_style,
         join_style=args.join_style,
     )

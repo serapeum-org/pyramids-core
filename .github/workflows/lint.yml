@@ -105,13 +105,14 @@ jobs:
         # The same check as the `doctest` pre-commit hook: run the shipped `>>>` examples
         # in src. MPLBACKEND=Agg forces the headless matplotlib backend so no example
         # opens a GUI window; -p no:cacheprovider disables the pytest cache plugin.
-        # The filterwarnings rule turns a pyramids DeprecationWarning into an error, so a
-        # docstring example that reaches for a deprecated member fails here (#1757).
+        # pyproject's `filterwarnings = error::DeprecationWarning:pyramids\..*` reaches these
+        # doctest items too, so a docstring example that reaches for a deprecated member fails
+        # here. #1757 migrated the shipped examples, so the `-o filterwarnings=` override that
+        # used to clear this rule for the sweep is gone and the sweep inherits it unchanged.
         env:
           MPLBACKEND: Agg
         run: >-
           pixi run -e e2e pytest --doctest-modules src -p no:cacheprovider
-          -o 'filterwarnings=error::DeprecationWarning:pyramids\..*'
 
   # The repo's secret gate. gitleaks is the single secret scanner (it replaced
   # detect-secrets). The pre-commit hook only scans staged changes, which are empty in

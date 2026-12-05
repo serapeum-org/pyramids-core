@@ -292,6 +292,29 @@ style = [
 env = ["MPLBACKEND=Agg"]
 pythonpath = ["src"]
 testpaths = ["tests"]
+# A `DeprecationWarning` attributed to a module inside `pyramids` is an error.
+#
+# The library deprecates its own members, so when pyramids' own `src/` calls one the warning
+# fires from inside the installed package. Downstream that reads as
+# `site-packages/pyramids/...: DeprecationWarning`, which no consumer can act on or silence --
+# the whole cost of the defect lands on them. This turns such a leak into a failure here (#1698).
+#
+# The `module` field is matched against the module that *issues* the warning, which for a
+# `stacklevel=2` deprecation is the caller. So a leak from `src/` matches `pyramids.…` and
+# errors, while a test calling a deprecated member on purpose is attributed to its own test
+# module and still just warns -- no marks needed on the hundreds of tests that exercise the
+# deprecated surface deliberately. A test that *does* legitimately drive pyramids code into its
+# own deprecation opts out with `@pytest.mark.filterwarnings("default::DeprecationWarning")`,
+# which pytest applies after these config filters and so takes precedence.
+#
+# This governs the test suite, and it now also governs the two `--doctest-modules src` sweeps
+# (the `static` CI job and the `doctest` pre-commit hook). Config filters reach doctest items --
+# `doctest` sets each example's `__name__` to the module under test, so an example's warning is
+# attributed to `pyramids.…` just as library code is. #1757 migrated the 133 shipped `>>>`
+# examples that used to demonstrate deprecated members, so the `-o filterwarnings=` overrides that
+# once exempted those sweeps are gone and a docstring example reaching for a deprecated member now
+# fails the sweep.
+filterwarnings = ['error::DeprecationWarning:pyramids\..*']
 timeout = 300
 faulthandler_timeout = 120
 markers = [
