@@ -1548,7 +1548,7 @@ def parse_layer_coordinate(
 
     Scans the root group for a one-dimensional array whose CF ``standard_name`` is one of
     :data:`~pyramids.netcdf.ugrid.models.LAYER_COORDINATE_STANDARD_NAMES` --
-    ``ocean_sigma_coordinate`` or ``ocean_zlevel_coordinate`` -- and rebuilds it as a
+    any CF vertical ``standard_name`` the project recognises -- and rebuilds it as a
     :class:`~pyramids.netcdf.ugrid.models.LayerCoordinate` with the metadata needed to
     interpret it (``units`` and the ``positive`` sense).
 

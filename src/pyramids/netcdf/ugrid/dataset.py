@@ -304,7 +304,7 @@ class MeshDataset(_MeshFacades):
                 default) for a 2-D mesh or a uniform-layer 3-D one, where the dense
                 ``(layer, element)`` path applies and :attr:`n_volume` answers ``None``.
             layer_coordinate: The vertical coordinate of a uniform-layer 3-D mesh's layer
-                centres -- the ``ocean_sigma_coordinate`` / ``ocean_zlevel_coordinate`` the file
+                centres -- the ``ocean_sigma_coordinate`` / ``depth`` / other CF vertical name the file
                 declares (issue #1743). ``None`` (the default) for a 2-D mesh, or a 3-D one that
                 declares no vertical coordinate. The ragged counterpart is
                 :attr:`VolumeTopology.layer_z`; the two never apply at once.
@@ -2652,7 +2652,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """The vertical coordinate of the layer centres, or ``None`` when the file declares none.
 
         A 3-D map describes its layers with a CF vertical coordinate -- an
-        ``ocean_sigma_coordinate`` (terrain-following) or an ``ocean_zlevel_coordinate`` (fixed
+        ``ocean_sigma_coordinate`` (terrain-following) or a ``depth`` / ``altitude`` level (fixed
         depths). :attr:`n_layer` answers *how many* layers a variable has; this answers *where*
         they are, so a layered result can be interpreted rather than merely indexed (issue #1743).
 

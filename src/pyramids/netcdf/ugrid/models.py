@@ -15,6 +15,7 @@ from typing import Any, cast
 import numpy as np
 from osgeo import gdal
 
+from pyramids.base.crs import VERTICAL_STANDARD_NAMES
 from pyramids.netcdf._mdim import open_mdarray
 
 #: Default UGRID mesh-topology variable name used when a file/in-memory mesh has no
@@ -401,10 +402,12 @@ def _read_time_slab(
     return result
 
 
-#: CF ``standard_name`` values that mark a variable as a mesh's vertical layer coordinate.
-#: Sigma is the terrain-following form D-Flow FM writes by default; z-level is the fixed-depth
-#: alternative. Both describe the layer *centres* of a uniform-layer 3-D mesh (issue #1743).
-LAYER_COORDINATE_STANDARD_NAMES = ("ocean_sigma_coordinate", "ocean_zlevel_coordinate")
+#: CF ``standard_name`` values that mark a variable as a mesh's vertical layer coordinate
+#: (issue #1743). Deliberately the project's existing curated set rather than a second list:
+#: a bespoke tuple here already drifted once, advertising ``ocean_zlevel_coordinate``, which is
+#: not in the CF standard-name table at all -- so a fixed-depth map declaring ``depth`` read
+#: back with no coordinate. Sorted for a deterministic repr.
+LAYER_COORDINATE_STANDARD_NAMES = tuple(sorted(VERTICAL_STANDARD_NAMES))
 
 
 @dataclass(frozen=True, eq=False)
@@ -413,7 +416,8 @@ class LayerCoordinate:
 
     A 3-D hydrodynamic map (D-Flow FM and friends) puts its results on ``n`` vertical layers and
     describes those layers with a CF vertical coordinate variable -- an ``ocean_sigma_coordinate``
-    (terrain-following, dimensionless) or an ``ocean_zlevel_coordinate`` (fixed depths, metres).
+    (terrain-following, dimensionless), a ``depth`` / ``altitude`` level (fixed depths, metres),
+    or any other CF vertical ``standard_name`` the project recognises.
     Without it a reader knows a variable has four layers but not what depths they are.
 
     This is the **uniform**-layer home for that coordinate, the counterpart of
@@ -468,7 +472,7 @@ class LayerCoordinate:
             >>> from pyramids.netcdf.ugrid.models import LayerCoordinate
             >>> coord = LayerCoordinate(
             ...     values=np.array([-20.0, -10.0, -2.5]),
-            ...     standard_name="ocean_zlevel_coordinate",
+            ...     standard_name="depth",
             ... )
             >>> [float(value) for value in coord.values]
             [-20.0, -10.0, -2.5]

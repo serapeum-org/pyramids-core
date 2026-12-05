@@ -1307,7 +1307,7 @@ class _MeshSelection(_MeshEngine):
         Resolves ``value`` in three steps: a caller-supplied :attr:`layer_values` attribute
         first, then the file's own vertical coordinate
         (:attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` -- the
-        ``ocean_sigma_coordinate`` / ``ocean_zlevel_coordinate`` the reader populates, issue
+        ``ocean_sigma_coordinate`` / ``depth`` / other CF vertical name the reader populates, issue
         #1743), then layer positions. So a 3-D file that declares sigma levels selects by
         sigma value, and one that declares no vertical coordinate still selects by position:
         ``sel_layer(1)`` picks layer position 1.

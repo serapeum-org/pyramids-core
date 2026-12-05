@@ -185,19 +185,38 @@ class TestLayerCoordinateRead:
         md = MeshDataset.read_file(out)
         assert md.layer_coordinate.n_layer == md.n_layer == 4, md.layer_coordinate
 
-    def test_zlevel_coordinate_is_surfaced(self, tmp_path):
-        """An ``ocean_zlevel_coordinate`` is recognised as well as the sigma form."""
-        out = tmp_path / "fm3d_z.nc"
+    @pytest.mark.parametrize(
+        "standard_name",
+        ["depth", "altitude", "ocean_s_coordinate", "ocean_sigma_coordinate"],
+    )
+    def test_real_cf_vertical_names_are_surfaced(self, tmp_path, standard_name):
+        """Every CF vertical ``standard_name`` the project recognises is matched (#1743 M1).
+
+        These are names that exist in the CF standard-name table. ``ocean_zlevel_coordinate``,
+        matched by an earlier revision, does not -- so a fixed-depth map declaring ``depth``
+        read back with no coordinate at all.
+
+        Args:
+            tmp_path: pytest temporary directory.
+            standard_name: The CF vertical standard name under test.
+        """
+        out = tmp_path / f"fm3d_{standard_name}.nc"
+        values = np.array([-30.0, -20.0, -10.0, -2.5])
         _write_fm_map(
-            out,
-            standard_name="ocean_zlevel_coordinate",
-            units="m",
-            coordinate_values=np.array([-30.0, -20.0, -10.0, -2.5]),
+            out, standard_name=standard_name, units="m", coordinate_values=values
         )
         coord = MeshDataset.read_file(out).layer_coordinate
-        assert coord.standard_name == "ocean_zlevel_coordinate", coord
-        assert coord.units == "m", coord
-        np.testing.assert_allclose(coord.values, np.array([-30.0, -20.0, -10.0, -2.5]))
+        assert coord is not None, (
+            f"{standard_name} must be recognised as a layer coordinate"
+        )
+        assert coord.standard_name == standard_name, coord
+        np.testing.assert_allclose(coord.values, values)
+
+    def test_the_invented_zlevel_name_is_not_matched(self, tmp_path):
+        """``ocean_zlevel_coordinate`` is not a CF name, so it must not be advertised."""
+        from pyramids.netcdf.ugrid.models import LAYER_COORDINATE_STANDARD_NAMES
+
+        assert "ocean_zlevel_coordinate" not in LAYER_COORDINATE_STANDARD_NAMES
 
     def test_two_dimensional_map_has_no_layer_coordinate(self, tmp_path):
         """A 2-D map carries no vertical coordinate, so the attribute answers ``None``."""
@@ -801,9 +820,15 @@ class TestLayerCoordinateModel:
         assert "2-D" in message, f"the error should name the rank, got: {message}"
         assert "(2, 3)" in message, f"the error should name the shape, got: {message}"
 
-    def test_the_exported_standard_names_are_the_two_cf_vertical_forms(self):
-        """The matched ``standard_name`` set is the sigma / z-level pair, in that order."""
-        assert LAYER_COORDINATE_STANDARD_NAMES == (
-            "ocean_sigma_coordinate",
-            "ocean_zlevel_coordinate",
-        ), LAYER_COORDINATE_STANDARD_NAMES
+    def test_the_matched_names_are_the_projects_curated_cf_vertical_set(self):
+        """The matched names are the project's one CF vertical set, not a second list (#1743 M1).
+
+        Asserted against ``base.crs.VERTICAL_STANDARD_NAMES`` rather than a literal, so the two
+        cannot drift apart again -- a bespoke tuple here previously advertised
+        ``ocean_zlevel_coordinate``, which is not a CF standard name.
+        """
+        from pyramids.base.crs import VERTICAL_STANDARD_NAMES
+
+        assert LAYER_COORDINATE_STANDARD_NAMES == tuple(sorted(VERTICAL_STANDARD_NAMES))
+        assert "ocean_sigma_coordinate" in LAYER_COORDINATE_STANDARD_NAMES
+        assert "depth" in LAYER_COORDINATE_STANDARD_NAMES

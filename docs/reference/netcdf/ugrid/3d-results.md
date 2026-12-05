@@ -80,7 +80,7 @@ no `VolumeTopology` is set.
 A uniform-layer 3-D map — every column the same layer count, which is what D-Flow FM writes —
 has no `VolumeTopology`, so it has no `layer_z`. Its vertical coordinate instead comes back as
 `layer_coordinate`, read from whichever variable the file declares with a CF
-`ocean_sigma_coordinate` or `ocean_zlevel_coordinate` `standard_name`:
+`ocean_sigma_coordinate`, `depth`, `altitude` or another CF vertical `standard_name`:
 
 ```python
 ds = MeshDataset.read_file("fm3d_map.nc")
