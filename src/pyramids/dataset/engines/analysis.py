@@ -3051,6 +3051,12 @@ class _Analysis(_Engine["Dataset"]):
         """
         tags = getattr(ds, "metadata", None)
         if not isinstance(tags, Mapping):
+            # `global_attributes` first: on a NetCDF, `attrs` is its deprecated alias, and
+            # reading it here attributed the warning to this module, where the caller could do
+            # nothing about it (#1698). `attrs` stays as the fallback for a foreign,
+            # xarray-shaped object, which is the only thing that still spells it that way.
+            tags = getattr(ds, "global_attributes", None)
+        if not isinstance(tags, Mapping):
             tags = getattr(ds, "attrs", None)
         return dict(tags) if isinstance(tags, Mapping) else {}
 
