@@ -40,12 +40,14 @@ from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH1D_NAME,
     DEFAULT_MESH3D_NAME,
     DEFAULT_MESH_NAME,
+    LAYER_COORDINATE_STANDARD_NAMES,
     PYRAMIDS_ROLE_ATTR,
     VOLUME_ROLE_INTERFACE_Z,
     VOLUME_ROLE_LAYER_COUNT,
     VOLUME_ROLE_LAYER_Z,
     VOLUME_ROLE_VOLUME_OFFSET,
     BoundaryNodeString,
+    LayerCoordinate,
     MeshGroup,
     MeshTopologyInfo,
     MeshVariable,
@@ -1516,6 +1518,62 @@ def write_volume_topology(
             iface_arr, {PYRAMIDS_ROLE_ATTR: VOLUME_ROLE_INTERFACE_Z}
         )
         iface_arr.Write(np.asarray(volume_topology.interface_z, dtype=np.float64))
+
+
+def parse_layer_coordinate(rg: gdal.Group) -> LayerCoordinate | None:
+    """Read a uniform-layer mesh's vertical coordinate from the root group, or ``None`` (#1743).
+
+    Scans the root group for a one-dimensional array whose CF ``standard_name`` is one of
+    :data:`~pyramids.netcdf.ugrid.models.LAYER_COORDINATE_STANDARD_NAMES` --
+    ``ocean_sigma_coordinate`` or ``ocean_zlevel_coordinate`` -- and rebuilds it as a
+    :class:`~pyramids.netcdf.ugrid.models.LayerCoordinate` with the metadata needed to
+    interpret it (``units`` and the ``positive`` sense).
+
+    The coordinate is matched on its ``standard_name`` rather than a reserved variable name,
+    because this reads *foreign* files: D-Flow FM names it ``mesh2d_layer_sigma``, another code
+    names it something else, and only the CF attribute is portable.
+
+    A 3-D file often declares the layer **interfaces** as well as the centres, under the same
+    ``standard_name`` and one value longer. The centres are what the layered results sit on, so
+    when several candidates match, the shortest wins; ties keep the first in file order. A file
+    with no such array -- a 2-D mesh, or a 3-D one that declares no vertical coordinate --
+    yields ``None``.
+
+    Args:
+        rg: GDAL root group.
+
+    Returns:
+        LayerCoordinate | None: The parsed coordinate, or ``None`` when the file carries none.
+    """
+    candidates = []
+    for name in rg.GetMDArrayNames() or []:
+        arr = rg.OpenMDArray(name)
+        if arr is None or len(arr.GetDimensions()) != 1:
+            continue
+        attrs = _read_attributes(arr)
+        standard_name = attrs.get("standard_name")
+        if standard_name not in LAYER_COORDINATE_STANDARD_NAMES:
+            continue
+        values = np.asarray(arr.ReadAsArray())
+        # GDAL's netCDF driver maps the CF `units` attribute onto the array's first-class unit,
+        # so it is absent from the attribute map; fall back to the attribute for a driver that
+        # does expose it there. An empty unit means "unset", not "the empty string".
+        attr_units = attrs.get("units")
+        unit = arr.GetUnit() or (attr_units if isinstance(attr_units, str) else None)
+        positive = attrs.get("positive")
+        candidates.append(
+            LayerCoordinate(
+                values=values,
+                # It matched a member of the tuple of names above, so it is a `str`.
+                standard_name=str(standard_name),
+                units=unit or None,
+                positive=positive if isinstance(positive, str) else None,
+                name=name,
+            )
+        )
+    if not candidates:
+        return None
+    return min(candidates, key=lambda coord: coord.n_layer)
 
 
 def parse_volume_topology(rg: gdal.Group, mesh_name: str) -> VolumeTopology | None:

@@ -401,6 +401,73 @@ def _read_time_slab(
     return result
 
 
+#: CF ``standard_name`` values that mark a variable as a mesh's vertical layer coordinate.
+#: Sigma is the terrain-following form D-Flow FM writes by default; z-level is the fixed-depth
+#: alternative. Both describe the layer *centres* of a uniform-layer 3-D mesh (issue #1743).
+LAYER_COORDINATE_STANDARD_NAMES = ("ocean_sigma_coordinate", "ocean_zlevel_coordinate")
+
+
+@dataclass(frozen=True, eq=False)
+class LayerCoordinate:
+    """The vertical coordinate of a uniform-layer 3-D mesh's layer centres (issue #1743).
+
+    A 3-D hydrodynamic map (D-Flow FM and friends) puts its results on ``n`` vertical layers and
+    describes those layers with a CF vertical coordinate variable -- an ``ocean_sigma_coordinate``
+    (terrain-following, dimensionless) or an ``ocean_zlevel_coordinate`` (fixed depths, metres).
+    Without it a reader knows a variable has four layers but not what depths they are.
+
+    This is the **uniform**-layer home for that coordinate, the counterpart of
+    :attr:`VolumeTopology.layer_z`, which carries the per-volume vertical coordinate of a
+    **ragged** mesh. The two never apply at once: a mesh whose columns all carry the same layer
+    count has no :class:`VolumeTopology`, and so had nowhere to hold these values before.
+
+    ``eq=False`` because :attr:`values` is a NumPy array, whose ``==`` is elementwise -- a
+    generated ``__eq__`` would raise on truth-testing rather than compare.
+
+    Attributes:
+        values: ``(n_layer,)`` float -- the coordinate of each layer centre, in file order.
+        standard_name: The CF ``standard_name`` the file declared, e.g.
+            ``"ocean_sigma_coordinate"``, or ``None`` when it declared none.
+        units: The CF ``units``, e.g. ``"1"`` for sigma or ``"m"`` for a z-level, or ``None``.
+        positive: The CF ``positive`` sense -- ``"up"`` or ``"down"`` -- or ``None``. Needed to
+            read the sign of the values correctly.
+        name: The source variable's name, e.g. ``"mesh2d_layer_sigma"``, or ``None`` for a
+            coordinate built in memory.
+    """
+
+    values: np.ndarray
+    standard_name: str | None = None
+    units: str | None = None
+    positive: str | None = None
+    name: str | None = None
+
+    @property
+    def n_layer(self) -> int:
+        """The number of layer centres the coordinate describes.
+
+        Returns:
+            int: ``values.size`` -- one entry per layer centre, so this matches
+            :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.n_layer` for a well-formed file.
+
+        Examples:
+            - Four sigma levels:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid.models import LayerCoordinate
+                >>> coord = LayerCoordinate(
+                ...     values=np.array([-0.875, -0.625, -0.375, -0.125]),
+                ...     standard_name="ocean_sigma_coordinate",
+                ...     units="1",
+                ...     positive="up",
+                ... )
+                >>> coord.n_layer
+                4
+
+                ```
+        """
+        return int(np.asarray(self.values).size)
+
+
 @dataclass(frozen=True, eq=False)
 class BoundaryNodeString:
     """An ordered, named, typed boundary node-string a mesh file declares (issue #1741).
