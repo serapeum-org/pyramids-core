@@ -1481,24 +1481,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"to_file() got unexpected keyword argument(s) "
                 f"{sorted(options)}; format options apply to a `driver=` write only."
             )
-        # Local import: `mesh1d` imports from this module, so a module-level import is a cycle.
-        from pyramids.netcdf.ugrid.mesh1d import Mesh1d
-
-        # An explicit `network=` wins; otherwise fall back to one the dataset carries, so a
-        # read -> write keeps the branch layer without the caller re-supplying it (#1752).
-        # Resolved BEFORE the guard below, so a carried network is validated exactly like an
-        # explicit one -- otherwise it skipped the check and reached the 1D writer, which fails
-        # deeper and far less legibly.
-        network = network if network is not None else self._network
-        # Validate the mesh type here, before the writer creates the output file: a rejected
-        # write must not create a stray file or truncate whatever sits at `path`.
-        if network is not None and not isinstance(self._mesh, Mesh1d):
-            raise TypeError(
-                "writing with an associated `network` is only valid for a 1D dataset "
-                f"(mesh is {type(self._mesh).__name__}); drop `network` for a 2D mesh."
-            )
         # `network` (combined 1D write, #1739) defaults to None, which is the plain
         # single-topology write.
+        network = self._resolve_write_network(network)
         self._write_ugrid_netcdf(Path(path), network=network)
 
     def to_bytes(self) -> bytes:
@@ -1516,7 +1501,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         with tempfile.NamedTemporaryFile(suffix=".nc", delete=False) as tmp:
             tmp_path = Path(tmp.name)
         try:
-            self._write_ugrid_netcdf(tmp_path)
+            # Through the same resolution as `to_file`: the two serialisers of one dataset
+            # must not disagree about the branch layer (`to_bytes` is documented as the
+            # in-memory counterpart of `to_file`).
+            self._write_ugrid_netcdf(
+                tmp_path, network=self._resolve_write_network(None)
+            )
             data = tmp_path.read_bytes()
         finally:
             try:
@@ -1524,6 +1514,40 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             except PermissionError:
                 pass
         return data
+
+    def _resolve_write_network(self, network: Network | None) -> Network | None:
+        """Resolve and validate the branch network a write should emit.
+
+        An explicit ``network=`` wins; otherwise the one the dataset carries is used, so a
+        read -> write keeps the branch layer without the caller re-supplying it (issue #1752).
+        Shared by ``to_file`` and ``to_bytes`` so the two serialisers of one dataset cannot
+        disagree about what they emit.
+
+        Args:
+            network: The caller's explicit network, or ``None`` to fall back to the carried one.
+
+        Returns:
+            Network | None: The network to write, or ``None`` for a plain single-topology write.
+
+        Raises:
+            TypeError: If a network (explicit or carried) is paired with a non-1D mesh. Checked
+                before the writer opens the output, so a rejected write neither creates a stray
+                file nor truncates whatever sits at the destination. Resolving first means a
+                carried network is validated exactly like an explicit one -- otherwise it
+                skipped the check and reached the 1D writer, which fails deeper and far less
+                legibly.
+        """
+        # Local import: `mesh1d` imports from this module, so a module-level import is a cycle
+        # (the module-scope one above is TYPE_CHECKING-only, so unavailable at runtime).
+        from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
+        resolved = network if network is not None else self._network
+        if resolved is not None and not isinstance(self._mesh, Mesh1d):
+            raise TypeError(
+                "writing with an associated `network` is only valid for a 1D dataset "
+                f"(mesh is {type(self._mesh).__name__}); drop `network` for a 2D mesh."
+            )
+        return resolved
 
     def _write_ugrid_netcdf(self, path: Path, network: Network | None = None) -> None:
         """Write UGRID-compliant NetCDF through GDAL's multidimensional API.

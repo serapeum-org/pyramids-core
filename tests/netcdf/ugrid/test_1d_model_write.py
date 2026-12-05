@@ -351,6 +351,29 @@ class TestDatasetCarriesItsNetwork:
         )
         assert derive(carried).network is net, "the derivation dropped the branch layer"
 
+    def test_to_bytes_writes_the_carried_network_like_to_file(self, tmp_path):
+        """The two serialisers of one dataset must not disagree about the branch layer.
+
+        ``io.to_bytes`` is documented as the in-memory counterpart of ``io.to_file``, so a
+        caller who uploads a 1D model to object storage must not silently ship a file missing
+        its ``network1d`` while writing the same dataset to disk keeps it.
+        """
+        carried = MeshDataset(
+            mesh=_dataset().mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=None,
+            network=_network(),
+        )
+        on_disk = tmp_path / "file.nc"
+        carried.io.to_file(on_disk)
+        from_bytes = tmp_path / "bytes.nc"
+        from_bytes.write_bytes(carried.io.to_bytes())
+        assert mesh_topologies(from_bytes) == mesh_topologies(on_disk), (
+            "to_bytes and to_file disagree about the carried network"
+        )
+        assert "network1d" in mesh_topologies(from_bytes)
+
     def test_reprojecting_carries_the_network_and_transforms_its_geometry(self):
         """Reprojecting must move the branch geometry with the mesh, not drop or strand it.
 
