@@ -66,6 +66,18 @@ class TestWarpedViewDeprecation:
             view = src_dataset.spatial.warped_view(3857)
         assert view.epsg == 3857
 
+    def test_the_dataset_facade_warns_too(self, src_dataset):
+        """`ds.warped_view` carries its own notice, not just the engine method's.
+
+        The test above exercises the engine; `TestWarpedView` below exercises the facade but
+        sits under `ignore::DeprecationWarning`, so nothing asserted the facade warns. Deleting
+        its `warnings.warn` left the whole suite green, which is how the `NetCDF` override lost
+        the same notice earlier on this branch (#1698).
+        """
+        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
+            view = src_dataset.warped_view(3857)
+        assert view.epsg == 3857
+
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
 class TestWarpedView:

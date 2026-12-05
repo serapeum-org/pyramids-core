@@ -292,6 +292,31 @@ style = [
 env = ["MPLBACKEND=Agg"]
 pythonpath = ["src"]
 testpaths = ["tests"]
+# A `DeprecationWarning` attributed to a module inside `pyramids` is an error.
+#
+# The library deprecates its own members, so when pyramids' own `src/` calls one the warning
+# fires from inside the installed package. Downstream that reads as
+# `site-packages/pyramids/...: DeprecationWarning`, which no consumer can act on or silence --
+# the whole cost of the defect lands on them. This turns such a leak into a failure here (#1698).
+#
+# The `module` field is matched against the module that *issues* the warning, which for a
+# `stacklevel=2` deprecation is the caller. So a leak from `src/` matches `pyramids.…` and
+# errors, while a test calling a deprecated member on purpose is attributed to its own test
+# module and still just warns -- no marks needed on the hundreds of tests that exercise the
+# deprecated surface deliberately. A test that *does* legitimately drive pyramids code into its
+# own deprecation opts out with `@pytest.mark.filterwarnings("default::DeprecationWarning")`,
+# which pytest applies after these config filters and so takes precedence.
+#
+# This governs the test suite. It deliberately does NOT govern the two `--doctest-modules src`
+# sweeps (the `static` CI job and the `doctest` pre-commit hook), which clear it with
+# `-o filterwarnings=`. Config filters DO reach doctest items -- `doctest` sets each example's
+# `__name__` to the module under test, so an example's warning is attributed to `pyramids.…` just
+# as library code is, and with the filter on those sweeps give 132 failed / 781 passed instead of
+# the baseline 3 / 910. 133 shipped `>>>` examples still demonstrate deprecated members, tracked
+# in #1757 -- a docs job of its own, and unlike a leak from library code a docstring's warning
+# never reaches a consumer's suite. Those sweeps ask "do the examples run", not "is the library
+# leak-free". Drop the two overrides once #1757 lands.
+filterwarnings = ['error::DeprecationWarning:pyramids\..*']
 timeout = 300
 faulthandler_timeout = 120
 markers = [

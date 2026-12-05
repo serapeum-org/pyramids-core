@@ -896,6 +896,12 @@ class _Spatial(_Engine["Dataset"]):
     ) -> Dataset:
         """Return a lazy, reprojected **view** of the dataset (no pixels warped yet).
 
+        .. deprecated::
+            Use ``to_crs(crs, ..., multithread=True)``; its default
+            (``maintain_alignment=False``) already returns the same lazy read-only warped
+            VRT, and only ``maintain_alignment=True`` materialises the result. Removed in
+            0.90.0.
+
         Builds an in-memory warped VRT: nothing is resampled until a window is
         read, and a windowed read warps **only that window**. This is the lazy
         counterpart of :meth:`to_crs` — prefer it for tile serving, partial
@@ -986,6 +992,33 @@ class _Spatial(_Engine["Dataset"]):
             DeprecationWarning,
             stacklevel=2,
         )
+        return self._warped_view_impl(crs, method, cell_size=cell_size, bbox=bbox)
+
+    def _warped_view_impl(
+        self,
+        crs: int | str | Any,
+        method: str = DEFAULT_RESAMPLING,
+        *,
+        cell_size: float | tuple[float, float] | None = None,
+        bbox: tuple[float, float, float, float] | None = None,
+    ) -> Dataset:
+        """The body of :meth:`warped_view`, without its deprecation warning.
+
+        The deprecated facades (`Dataset.warped_view`, `NetCDF.warped_view`) carry their own
+        warning and then land here. Routing them through `warped_view` instead made its
+        `stacklevel=2` warning land on the facade -- that is, on a pyramids file -- so a caller
+        got one warning they could act on and one they could not (#1698). Same split as
+        `io.map_blocks` / `_map_blocks_impl` (#1690).
+
+        Args:
+            crs: Target CRS, as an EPSG code or any pyproj-acceptable spec.
+            method: Resampling method name.
+            cell_size: Output cell size; `None` keeps the source resolution.
+            bbox: Output bounds to pin, as `(west, south, east, north)`.
+
+        Returns:
+            Dataset: A lazy read-only warped VRT view.
+        """
         # The lazy, bbox-croppable, multithreaded case of to_crs: its default
         # (maintain_alignment=False) already builds a pinned read-only warped VRT via
         # warp_to_dataset(format="VRT"); warped_view only pins outputBounds + multithread.

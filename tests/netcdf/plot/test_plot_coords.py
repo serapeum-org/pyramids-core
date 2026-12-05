@@ -159,6 +159,13 @@ class TestNetCDFPlotDimResolverFallbacks:
         )
 
 
+# These render `XLAT`/`XLONG`-style coords on purpose, which is exactly what
+# `_CurvilinearCoords._from_conventional` deprecates: the model-specific name heuristics
+# (WRF/ROMS/NEMO/RASM) are domain knowledge rather than a GIS convention. The warning is raised
+# four frames inside the resolution chain, so it is attributed to `_plot.py` and trips the
+# `error::DeprecationWarning:pyramids\..*` filter in pyproject.toml. Testing the heuristic means
+# triggering it, so the class downgrades the warning for itself.
+@pytest.mark.filterwarnings("default::DeprecationWarning")
 class TestCurvilinearCoords:
     """PR-3 — curvilinear coord detection and ``kind=`` dispatch in NetCDFBase.plot.
 
