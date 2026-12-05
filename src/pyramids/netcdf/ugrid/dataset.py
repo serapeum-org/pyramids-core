@@ -2662,11 +2662,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         A derivation keeps it when the vertical axis survives and adjusts it when it does not,
         so the coordinate never describes layers the result has lost. :meth:`copy`, attribute
-        edits, data attachment and a **spatial** subset all keep it — renumbering elements does
-        not move layers. ``selection.isel_layer`` slices it to the layers it selected, or drops
-        it when a scalar index collapses the axis, and the ragged layer-collapse path drops it
-        with the volume topology. This differs from :attr:`volume_topology`, which a spatial
-        subset must drop because it maps *faces* to volumes and those indices move.
+        edits, data attachment, a **spatial** subset and a **reprojection**
+        (``spatial.to_crs``) all keep it — renumbering or moving elements does not move layers,
+        and a reprojected mesh's layers sit at the same sigma levels or depths as before.
+        ``selection.isel_layer`` slices it to the layers it selected, or drops it when a scalar
+        index collapses the axis; ``selection.sel_layer`` resolves to a single layer and so
+        always drops it; and the ragged layer-collapse path drops it with the volume topology.
+        This differs from :attr:`volume_topology`, which a spatial subset must drop because it
+        maps *faces* to volumes and those indices move — a reprojection, which renumbers
+        nothing, keeps that too.
 
         Returns:
             LayerCoordinate | None: The parsed vertical coordinate, or ``None``.

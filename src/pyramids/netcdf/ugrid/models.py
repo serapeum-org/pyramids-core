@@ -425,7 +425,10 @@ class LayerCoordinate:
     generated ``__eq__`` would raise on truth-testing rather than compare.
 
     Attributes:
-        values: ``(n_layer,)`` float -- the coordinate of each layer centre, in file order.
+        values: ``(n_layer,)`` ``float64`` -- the coordinate of each layer centre, in file
+            order. Whatever it is built from (a list, a tuple, an integer array, the float
+            array the reader hands over) is coerced to a 1-D ``float64`` array at
+            construction, so the shape and dtype do not vary by provenance.
         standard_name: The CF ``standard_name`` the file declared, e.g.
             ``"ocean_sigma_coordinate"``, or ``None`` when it declared none.
         units: The CF ``units``, e.g. ``"1"`` for sigma or ``"m"`` for a z-level, or ``None``.
@@ -433,6 +436,11 @@ class LayerCoordinate:
             read the sign of the values correctly.
         name: The source variable's name, e.g. ``"mesh2d_layer_sigma"``, or ``None`` for a
             coordinate built in memory.
+
+    Raises:
+        ValueError: ``values`` is not one-dimensional. A 2-D input would make
+            :attr:`n_layer` -- which counts the values -- report the whole block rather than
+            the layers, so it is refused at construction instead.
 
     Examples:
         - Four terrain-following sigma layers, as a D-Flow FM map declares them:
@@ -466,6 +474,29 @@ class LayerCoordinate:
             [-20.0, -10.0, -2.5]
             >>> coord.units is None and coord.name is None
             True
+
+            ```
+        - A plain list is coerced to a 1-D ``float64`` array, so a coordinate built in memory
+            reads exactly like one read off a file:
+            ```python
+            >>> from pyramids.netcdf.ugrid.models import LayerCoordinate
+            >>> coord = LayerCoordinate(values=[-9, -5, -1])
+            >>> coord.values.dtype
+            dtype('float64')
+            >>> coord.values.tolist()
+            [-9.0, -5.0, -1.0]
+            >>> coord.n_layer
+            3
+
+            ```
+        - A multi-dimensional ``values`` is refused at construction:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid.models import LayerCoordinate
+            >>> LayerCoordinate(values=np.zeros((2, 3)))
+            Traceback (most recent call last):
+                ...
+            ValueError: LayerCoordinate: values must be a 1-D array of layer centres, got 2-D with shape (2, 3).
 
             ```
 

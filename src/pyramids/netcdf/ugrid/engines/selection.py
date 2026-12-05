@@ -1325,6 +1325,66 @@ class _MeshSelection(_MeshEngine):
 
         Raises:
             ValueError: No layer dimension, or the value is not among the layer coordinates.
+
+        Examples:
+            - Select by sigma value on a mesh that declares a vertical coordinate; the layer
+                axis collapses, so the coordinate is dropped with it:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import (
+                ...     LayerCoordinate, Mesh2d, MeshDataset, MeshVariable
+                ... )
+                >>> mesh = Mesh2d(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> salinity = MeshVariable(
+                ...     name="salinity", location="face", mesh_name="mesh2d", shape=(4, 2),
+                ...     dimensions=("nmesh2d_layer", "mesh2d_nFaces"),
+                ... ).with_data(np.arange(8.0).reshape(4, 2))
+                >>> md = MeshDataset(
+                ...     mesh, {"salinity": salinity}, {},
+                ...     layer_coordinate=LayerCoordinate(
+                ...         values=[-0.875, -0.625, -0.375, -0.125],
+                ...         standard_name="ocean_sigma_coordinate", units="1", positive="up",
+                ...     ),
+                ... )
+                >>> picked = md.selection.sel_layer(-0.375)
+                >>> picked["salinity"].data.tolist()
+                [4.0, 5.0]
+                >>> picked.n_layer is None and picked.layer_coordinate is None
+                True
+
+                ```
+            - With no vertical coordinate the value is a layer *position*, and a value the
+                coordinate does not carry is refused:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import Mesh2d, MeshDataset, MeshVariable
+                >>> mesh = Mesh2d(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> salinity = MeshVariable(
+                ...     name="salinity", location="face", mesh_name="mesh2d", shape=(4, 2),
+                ...     dimensions=("nmesh2d_layer", "mesh2d_nFaces"),
+                ... ).with_data(np.arange(8.0).reshape(4, 2))
+                >>> md = MeshDataset(mesh, {"salinity": salinity}, {})
+                >>> md.selection.sel_layer(1)["salinity"].data.tolist()
+                [2.0, 3.0]
+                >>> md.selection.sel_layer(-0.375)
+                Traceback (most recent call last):
+                    ...
+                ValueError: sel_layer: layer value -0.375 not found in the layer coordinate [0, 1, 2, 3].
+
+                ```
+
+        See Also:
+            isel_layer: Select by layer position, keeping the axis for a ``slice`` or sequence.
+            pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate: The vertical coordinate
+                this resolves against.
         """
         count = self._ds.n_layer
         if count is None:

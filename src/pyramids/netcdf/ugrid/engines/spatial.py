@@ -218,7 +218,14 @@ class _MeshSpatial(_MeshEngine):
 
         Uses pyproj.Transformer to reproject node coordinates.
         Face/edge center coordinates are recomputed after reprojection.
-        Data values are preserved — only coordinates change.
+        Data values are preserved — only the *horizontal* coordinates change.
+
+        The **vertical** coordinate is not one of them: a reprojection moves nodes, not layers,
+        so the result carries this mesh's
+        :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` -- its sigma levels
+        or z-levels, with their ``units`` and ``positive`` sense -- unchanged (issue #1743), and
+        its :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.volume_topology` with it, since
+        renumbering nothing leaves the face-to-volume map valid.
 
         Args:
             to_epsg: The target CRS, in any form `pyproj.CRS.from_user_input` accepts — an
@@ -270,6 +277,38 @@ class _MeshSpatial(_MeshEngine):
                 True
                 >>> "Robinson" in robinson.crs.name
                 True
+
+                ```
+            - The nodes move, the sigma levels do not (#1743):
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import (
+                ...     LayerCoordinate, Mesh2d, MeshDataset, MeshVariable
+                ... )
+                >>> mesh = Mesh2d(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> salinity = MeshVariable(
+                ...     name="salinity", location="face", mesh_name="mesh2d", shape=(4, 2),
+                ...     dimensions=("nmesh2d_layer", "mesh2d_nFaces"),
+                ... ).with_data(np.arange(8.0).reshape(4, 2))
+                >>> md = MeshDataset(
+                ...     mesh, {"salinity": salinity}, {},
+                ...     layer_coordinate=LayerCoordinate(
+                ...         values=[-0.875, -0.625, -0.375, -0.125],
+                ...         standard_name="ocean_sigma_coordinate", units="1", positive="up",
+                ...     ),
+                ... )
+                >>> md.spatial.set_crs(epsg=4326)
+                >>> moved = md.spatial.to_crs("EPSG:3857")
+                >>> round(float(moved.mesh.node_x[1]), 2)
+                111319.49
+                >>> moved.layer_coordinate.values.tolist()
+                [-0.875, -0.625, -0.375, -0.125]
+                >>> moved.layer_coordinate.units, moved.layer_coordinate.positive
+                ('1', 'up')
 
                 ```
         """
