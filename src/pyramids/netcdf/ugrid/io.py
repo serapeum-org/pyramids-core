@@ -1378,7 +1378,9 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
         geom_x=np.asarray(geom_x.ReadAsArray()),
         geom_y=np.asarray(geom_y.ReadAsArray()),
         vertices_per_branch=np.asarray(counts.ReadAsArray()),
-        edge_length=None if length_arr is None else np.asarray(length_arr.ReadAsArray()),
+        edge_length=None
+        if length_arr is None
+        else np.asarray(length_arr.ReadAsArray()),
     )
 
 
