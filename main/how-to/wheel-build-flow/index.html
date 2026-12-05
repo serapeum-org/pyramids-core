@@ -9064,15 +9064,34 @@ so the next person doesn't have to rediscover them):</p>
 <li><strong>actions/cache is a 10 GB pool per repo</strong>: several generations of ~1 GB
   uncompressed stack tars evicted each other; the tars are gzipped and keyed on
   the build scripts' hash + GDAL version + libc flavor + arch.</li>
-<li><strong>Only <code>push</code> writes a cache</strong> (#1717): every <code>actions/cache/save</code> is gated to
-  <code>push</code>, plus <code>workflow_run</code> for the SHA-verified distfile/asset caches. Pull
-  requests and <code>workflow_dispatch</code> runs restore but never save, because
-  <code>workflow_dispatch</code> checks out a caller-chosen <code>inputs.branch</code> while running in
-  the default branch's cache scope. Consequence for PR builds: the stack caches
-  carry no <code>restore-keys</code>, so a PR that edits <code>ci/source-build/config.sh</code> or
-  <code>build-gdal-stack.sh</code> rotates the key, restores nothing, and pays the cold
-  ~60 min on both Linux legs on <em>every</em> push to that PR. PRs that leave those
-  scripts alone still restore <code>main</code>'s entry and run warm.</li>
+<li><strong>The build jobs never write a cache</strong> (#1717): they only
+  <code>actions/cache/restore</code>. Each uploads its payload as a <code>cacheseed-*</code> artifact
+  and two dedicated jobs, <code>seed-linux-caches</code> and <code>seed-windows-caches</code>, do the
+  <code>actions/cache/save</code>. Those two check out with no <code>ref:</code> and run only on
+  <code>push</code> to the default branch.</li>
+</ul>
+<p>The reason is CodeQL's <code>actions/cache-poisoning</code> rule. It matches a job that
+  contains <em>both</em> an untrusted checkout and a cache-writing step, identifies the
+  write by <code>uses:</code> alone (<code>actions/cache</code> or <code>actions/cache/save</code>;
+  <code>actions/cache/restore</code> is not one) and never reads the step's <code>if</code> — so no
+  condition on a save can clear it. The untrusted half is
+  <code>needs.resolve-ref.outputs.ref</code>: on <code>workflow_dispatch</code> that is the
+  caller-chosen <code>inputs.branch</code>, while the run sits in the default branch's
+  cache scope. Moving the write out is the only fix that keeps that input.</p>
+<p>Two consequences worth knowing:</p>
+<ul>
+<li><strong>A key-rotating PR cold-builds every push.</strong> The stack caches carry no
+    <code>restore-keys</code>, so a PR that edits <code>ci/source-build/config.sh</code> or
+    <code>build-gdal-stack.sh</code> rotates the key, restores nothing, and pays the cold
+    ~60 min on both Linux legs on <em>every</em> push to that PR. PRs that leave those
+    scripts alone still restore <code>main</code>'s entry and run warm. A prefix fallback
+    would remove the cost but would let a stack built from different pins be
+    restored, so it is deliberately absent.</li>
+<li><strong>Releases no longer seed the distfile and vcpkg-download caches.</strong> Those
+    saves used to run on <code>workflow_run</code> too, as outage insurance for the ~26
+    tarballs from ~30 hosts. The seeding jobs are <code>push</code>-only, so a release now
+    consumes those caches without refreshing them; the keys are refreshed by the
+    next push to <code>main</code> instead.</li>
 <li><strong>Single-host upstreams time out</strong>: tukaani.org (xz) went dark mid-burn-in;
   xz is fetched from its GitHub release mirror (SHA256-verified either way).</li>
 <li><strong>macos-14 runners SIGKILL xcodebuild</strong> regardless of which Xcode is
