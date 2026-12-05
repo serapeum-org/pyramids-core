@@ -341,3 +341,37 @@ class TestPublicExports:
         assert VC is NetCDF, "variable.NetCDF must be the same object"
         assert VV is Variable, "variable.Variable must be the same object"
         assert issubclass(NetCDF, NetCDFBase) and issubclass(Variable, NetCDFBase)
+
+
+class TestTheContainerRename:
+    """Pin #1759: NetCDF is the container, NetCDFBase the base, Container a deprecated alias."""
+
+    def test_variable_is_not_the_container_type(self, variable):
+        """``isinstance(variable, NetCDF)`` is False after the rename (#1759).
+
+        Test scenario:
+            ``NetCDF`` now names the concrete whole-file container, so a ``Variable`` is
+            no longer an instance of it -- the breaking change #1759 documents. Callers
+            that meant "any netcdf object" must switch to ``NetCDFBase``, which still
+            answers True.
+        """
+        assert not isinstance(variable, NetCDF), (
+            "a Variable must not be an instance of the container type NetCDF"
+        )
+        assert isinstance(variable, NetCDFBase), (
+            "NetCDFBase remains the any-netcdf-object isinstance check"
+        )
+
+    def test_container_alias_resolves_to_netcdf_with_a_warning(self):
+        """``pyramids.netcdf.Container`` warns and yields ``NetCDF`` (#1759).
+
+        Test scenario:
+            ``Container`` is kept as a deprecated alias of the renamed ``NetCDF`` so old
+            imports keep working for one release; accessing it emits a
+            ``DeprecationWarning`` and hands back the very same class object.
+        """
+        import pyramids.netcdf as ncpkg
+
+        with pytest.warns(DeprecationWarning, match="Container is renamed"):
+            alias = ncpkg.Container
+        assert alias is NetCDF, "Container must be a deprecated alias of NetCDF"
