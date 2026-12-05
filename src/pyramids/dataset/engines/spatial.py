@@ -896,6 +896,12 @@ class _Spatial(_Engine["Dataset"]):
     ) -> Dataset:
         """Return a lazy, reprojected **view** of the dataset (no pixels warped yet).
 
+        .. deprecated::
+            Use ``to_crs(crs, ..., multithread=True)``; its default
+            (``maintain_alignment=False``) already returns the same lazy read-only warped
+            VRT, and only ``maintain_alignment=True`` materialises the result. Removed in
+            0.90.0.
+
         Builds an in-memory warped VRT: nothing is resampled until a window is
         read, and a windowed read warps **only that window**. This is the lazy
         counterpart of :meth:`to_crs` — prefer it for tile serving, partial

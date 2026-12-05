@@ -9194,10 +9194,17 @@ class NetCDF(CFHistoryMixin, Dataset):
     ) -> NetCDF:
         """Return a lazy, reprojected view of a **variable subset**.
 
-        Delegates to :meth:`pyramids.dataset.Dataset.warped_view` and re-wraps
-        the VRT-backed result as `NetCDF`, preserving the variable-subset
+        .. deprecated::
+            Use ``to_crs(crs, ..., multithread=True)``; its default
+            (``maintain_alignment=False``) already returns the same lazy read-only warped
+            VRT. Removed in 0.90.0.
+
+        Re-wraps the VRT-backed result as `NetCDF`, preserving the variable-subset
         metadata (band dims, scale/offset, parent reference) so `sel()` and
-        `read_array(unpack=True)` keep working on the view.
+        `read_array(unpack=True)` keep working on the view. The warp itself is built by
+        the spatial engine's internal body rather than by the deprecated
+        :meth:`pyramids.dataset.Dataset.warped_view` facade, so calling this emits one
+        deprecation — this one — and not a second attributed to pyramids itself.
 
         A **root MDIM container** cannot be viewed lazily: a warped VRT is a
         classic single-variable raster, and warping every variable eagerly
