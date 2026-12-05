@@ -7,7 +7,7 @@ could neither return one from a file (``_read_through_driver``'s type gate only 
 * ``Network.read_file`` — driver dispatch carrying ``expected=Network``, exercised with a fake
   driver exactly as ``Mesh1d`` / ``Mesh1d2d`` are;
 * ``Network.to_file`` — serialising the branch layer (flat branch geometry, per-branch vertex
-  counts, branch ids, optional edge lengths, CRS) to UGRID NetCDFBase. The built-in reader builds
+  counts, branch ids, optional edge lengths, CRS) to UGRID NetCDF. The built-in reader builds
   a ``Mesh2d``, so the written structure is asserted through GDAL's multidimensional API.
 """
 

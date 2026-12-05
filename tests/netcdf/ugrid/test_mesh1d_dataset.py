@@ -150,7 +150,7 @@ class TestDisplayAndMetadataOnA1dMesh:
 # must refuse a 1D mesh with the clean ``_require_mesh2d`` TypeError rather than leak an
 # ``AttributeError`` from a face-only helper (issue #1652). Audited by calling the whole public
 # surface of all ten engines on a 1D dataset; this is the subset that must refuse. ``io.to_file``
-# and ``io.to_bytes`` are NOT here: a 1D mesh now writes UGRID NetCDFBase (issue #1700); their 1D
+# and ``io.to_bytes`` are NOT here: a 1D mesh now writes UGRID NetCDF (issue #1700); their 1D
 # behaviour is covered positively in ``test_write_1d.py``.
 _FACE_ONLY_OPS = [
     ("io.to_dataset", lambda d: d.io.to_dataset("s1", cell_size=0.5)),

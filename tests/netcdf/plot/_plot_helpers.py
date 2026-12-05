@@ -119,7 +119,7 @@ def _make_ensemble_nc():
 
 
 def _make_3d_nc_anon_dim():
-    """Build a 3-D NetCDFBase whose band dim is not a time-coded name.
+    """Build a 3-D NetCDF whose band dim is not a time-coded name.
 
     Returns:
         NetCDFBase: NetCDF whose variable has a single ``alpha`` band dim
@@ -231,7 +231,7 @@ def _make_curvilinear_nc(
     n_times: int | None = None,
     coord_ndim: int | tuple[int, int] = 2,
 ):
-    """Build a NetCDFBase whose container advertises curvilinear coords.
+    """Build a NetCDF whose container advertises curvilinear coords.
 
     Args:
         rows: Number of latitude rows.

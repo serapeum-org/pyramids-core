@@ -2576,7 +2576,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             warnings.warn(
                 "Directly constructing NetCDFBase is deprecated and will stop returning a "
                 "usable instance in a future major release. Open a store with "
-                "NetCDFBase.read_file(...) / NetCDFBase.from_array(...) (returns a "
+                "NetCDF.read_file(...) / NetCDF.from_array(...) (returns a "
                 "NetCDF) and extract variables with container.get_variable(...) "
                 "(returns a Variable). NetCDFBase remains an isinstance-compatible base "
                 "for one major version.",

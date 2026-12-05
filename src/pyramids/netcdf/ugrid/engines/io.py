@@ -65,7 +65,7 @@ class _MeshIO(_MeshEngine):
             driver: Name of a registered **mesh** driver to write with, as declared by the
                 plugin providing it (see :func:`~pyramids.netcdf.ugrid.mesh_drivers`) — not a
                 GDAL driver short name, which is what ``driver`` means elsewhere in pyramids.
-                ``None`` (the default) writes UGRID NetCDFBase through the built-in writer, and
+                ``None`` (the default) writes UGRID NetCDF through the built-in writer, and
                 the output format is never inferred from ``path``'s suffix.
             network: Optional branch :class:`~pyramids.netcdf.ugrid.branches.Network` to write
                 alongside a 1D discretisation, so the ``network1d`` branch layer and the
@@ -84,7 +84,7 @@ class _MeshIO(_MeshEngine):
         return self._ds._to_file_impl(path, driver, network=network, **options)
 
     def to_bytes(self) -> bytes:
-        """Serialise the dataset to an in-memory UGRID NetCDFBase buffer.
+        """Serialise the dataset to an in-memory UGRID NetCDF buffer.
 
         Writes through a temporary file because GDAL's NetCDF driver
         does not support ``/vsimem/`` for multidimensional creation.

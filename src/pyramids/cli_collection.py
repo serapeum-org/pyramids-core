@@ -851,7 +851,7 @@ def _add_from_point(csub: argparse._SubParsersAction) -> None:
         "point",
         help="build a point-centred STAC cube (needs the [stac] extra + a live endpoint)",
     )
-    c.add_argument("output", help="destination NetCDFBase cube path")
+    c.add_argument("output", help="destination NetCDF cube path")
     c.add_argument(
         "--lat", type=float, required=True, help="centre latitude (EPSG:4326)"
     )
@@ -910,7 +910,7 @@ def _add_from_stac(csub: argparse._SubParsersAction) -> None:
         help="build a cube from a saved STAC ItemCollection / item-list JSON file",
     )
     c.add_argument("items", help="path to a STAC ItemCollection / item-list JSON file")
-    c.add_argument("output", help="destination NetCDFBase cube path")
+    c.add_argument("output", help="destination NetCDF cube path")
     c.add_argument(
         "--asset",
         required=True,

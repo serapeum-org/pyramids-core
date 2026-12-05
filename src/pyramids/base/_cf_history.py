@@ -1,4 +1,4 @@
-"""Accumulating CF ``history`` provenance for written NetCDFBase cubes.
+"""Accumulating CF ``history`` provenance for written NetCDF cubes.
 
 CF readers that see a ``Conventions`` tag expect a companion ``history`` global
 attribute — a newest-last, timestamped log of the processing steps that produced

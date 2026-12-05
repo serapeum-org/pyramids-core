@@ -281,7 +281,7 @@ class TestCollectionImportStac:
     pytestmark = pytest.mark.core
 
     def test_writes_a_cube_from_a_feature_collection(self, tmp_path):
-        """A FeatureCollection of local-asset items writes a non-empty NetCDFBase cube."""
+        """A FeatureCollection of local-asset items writes a non-empty NetCDF cube."""
         items = _items_json(tmp_path, _local_items(tmp_path))
         out = str(tmp_path / "cube.nc")
         assert (

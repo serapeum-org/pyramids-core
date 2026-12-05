@@ -91,7 +91,7 @@ class TestNarrowedExceptionPropagation:
     """CON-9 narrowed `except RuntimeError` blocks let unexpected exceptions propagate (gap G9)."""
 
     def _nc_with_fake_root_group(self, group_names_side_effect):
-        """A NetCDFBase whose root group's `GetGroupNames` raises the given exception.
+        """A NetCDF whose root group's `GetGroupNames` raises the given exception.
 
         Args:
             group_names_side_effect: Exception instance to raise from `GetGroupNames`.

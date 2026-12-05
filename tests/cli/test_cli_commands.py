@@ -606,7 +606,7 @@ class TestConvertCommand:
         assert "Traceback" not in err, "tracebacks must not leak to users"
 
 
-# A classic-mode NetCDFBase whose GDAL handle exposes 4 subdatasets (Band1..Band4).
+# A classic-mode NetCDF whose GDAL handle exposes 4 subdatasets (Band1..Band4).
 _NETCDF_CONTAINER = str(
     Path(__file__).parents[1] / "data" / "netcdf" / "cf__6v__1d2-2d4__geog__y-asc.nc"
 )

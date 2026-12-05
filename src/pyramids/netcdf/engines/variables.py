@@ -290,7 +290,7 @@ class _Variables(_Engine["NetCDFBase"]):
         *,
         copy: bool = True,
     ):
-        """Copy MDArray variables from another NetCDFBase into this container.
+        """Copy MDArray variables from another NetCDF into this container.
 
         Args:
             dataset: Source NetCDF dataset whose variables will be copied.
@@ -1173,7 +1173,7 @@ def from_dataframe(
     no_data_value: Any = np.nan,
     path: str | Path | None = None,
 ) -> NetCDF:
-    """Rebuild a NetCDFBase cube from a `MultiIndex` DataFrame — the inverse of `to_dataframe`.
+    """Rebuild a NetCDF cube from a `MultiIndex` DataFrame — the inverse of `to_dataframe`.
 
     The frame must be indexed by its dimensions, the two innermost index levels being the
     `(y, x)` grid axes and any outer levels the band dimensions; each non-index column

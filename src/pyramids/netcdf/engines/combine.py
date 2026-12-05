@@ -329,7 +329,7 @@ def _checked(objs: Any, caller: str) -> list[NetCDFBase]:
     strangers = [one for one in cubes if not hasattr(one, "_band_dim_names")]
     if strangers:
         raise ValueError(
-            f"{caller}() joins NetCDFBase cubes — containers or variables — and was given "
+            f"{caller}() joins NetCDF cubes — containers or variables — and was given "
             f"{type(strangers[0]).__name__}. Read the file with NetCDFBase.read_file(), or "
             f"take a variable with get_variable()."
         )

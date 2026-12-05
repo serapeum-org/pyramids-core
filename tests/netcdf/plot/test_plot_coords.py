@@ -133,7 +133,7 @@ class TestNetCDFPlotDimResolverFallbacks:
         """``time=`` returns the first band dim when no candidate name matches.
 
         Test scenario:
-            Build a NetCDFBase whose band dim is ``alpha`` — none of the
+            Build a NetCDF whose band dim is ``alpha`` — none of the
             time-coded candidates (``time``, ``valid_time``, ``t``)
             are present. The resolver must fall back to
             ``_band_dim_names[0]`` and pin the slice via
@@ -162,7 +162,7 @@ class TestNetCDFPlotDimResolverFallbacks:
 class TestCurvilinearCoords:
     """PR-3 — curvilinear coord detection and ``kind=`` dispatch in NetCDFBase.plot.
 
-    Each test renders a synthetic NetCDFBase whose parent container exposes
+    Each test renders a synthetic NetCDF whose parent container exposes
     2-D ``XLAT``/``XLONG``-style coord variables via patched
     ``variable_names`` / ``_read_variable``. The :meth:`NetCDFBase.plot`
     surface should resolve those coords, hand them to cleopatra as

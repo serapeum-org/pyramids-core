@@ -106,7 +106,7 @@ class TestConvertCalendar:
     """`pyramids nc convert-calendar`."""
 
     def test_recasts_time_axis(self, tmp_path):
-        """The output re-reads as a NetCDFBase that keeps its 24 monthly steps."""
+        """The output re-reads as a NetCDF that keeps its 24 monthly steps."""
         out = str(tmp_path / "cc.nc")
         rc = run(["convert-calendar", str(_NC_TIME24), out, "--calendar", "noleap"])
         assert rc == 0

@@ -1,6 +1,6 @@
 """Driver dispatch for `Mesh1d.read_file` (issue #1351).
 
-A NetCDFBase suffix short-circuits ahead of driver discovery inside `_detected_read_driver`, so a
+A NetCDF suffix short-circuits ahead of driver discovery inside `_detected_read_driver`, so a
 `.nc` carrying a 1D network never reached the plugin able to read it: `can_open` was not
 called even once. `MeshDataset.read_file` recovers from that short-circuit through
 `_netcdf_fallback_driver`; these tests cover `Mesh1d.read_file` doing the same, and the
@@ -358,7 +358,7 @@ class TestNoDriverMessage:
     def test_a_non_netcdf_suffix_gets_no_surface_mesh_pointer(
         self, tmp_path, registered
     ):
-        """The `MeshDataset.read_file` line is for a NetCDFBase suffix only.
+        """The `MeshDataset.read_file` line is for a NetCDF suffix only.
 
         Test scenario:
             The pointer exists because a `.nc` handed to the 1D entry point is most likely a

@@ -63,7 +63,7 @@ class TestNetCDFAxisClassification:
 
     @staticmethod
     def _write_utm_with_aux_lonlat(path):
-        """Write a UTM NetCDFBase whose only degrees are 2-D auxiliary coordinates.
+        """Write a UTM NetCDF whose only degrees are 2-D auxiliary coordinates.
 
         The auxiliary arrays are named through `coordinates`, which is what makes
         them evidence. Without them the classic reader answers "no CRS" from the

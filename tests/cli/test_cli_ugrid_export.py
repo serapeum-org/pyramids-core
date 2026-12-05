@@ -155,7 +155,7 @@ class TestToFile:
     """`pyramids mesh export file`."""
 
     def test_round_trips(self, tmp_path):
-        """export file re-writes a readable UGRID NetCDFBase."""
+        """export file re-writes a readable UGRID NetCDF."""
         out = str(tmp_path / "copy.nc")
         assert _dispatch(["mesh", "export", "file", str(_MESH), out]) == 0
         assert set(MeshDataset.read_file(out).variable_names)

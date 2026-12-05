@@ -332,7 +332,7 @@ class TestLoadAsset:
         assert ds.band_count == 9, f"Expected 9 bands, got {ds.band_count}"
 
     def test_loads_netcdf_as_netcdf(self):
-        """A NetCDFBase asset opens as a NetCDFBase container.
+        """A NetCDFBase asset opens as a NetCDF container.
 
         Test scenario:
             An Item + key pointing at the noah NetCDFBase yields a NetCDFBase.

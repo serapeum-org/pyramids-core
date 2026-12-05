@@ -102,7 +102,7 @@ def _selected(build: Callable[[], NetCDFBase]) -> NetCDFBase:
 
 
 def _cmd_nc_isel(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc isel`` — select bands by position into a new NetCDFBase.
+    """Handle ``pyramids nc isel`` — select bands by position into a new NetCDF.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``index``, ``drop``, ``overwrite``.

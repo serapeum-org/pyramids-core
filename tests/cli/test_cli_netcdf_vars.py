@@ -40,7 +40,7 @@ def _half_extent_mask(nc_path: str, out_path: str) -> str:
     """Write a polygon vector covering the lower-left quarter of ``nc_path``'s extent.
 
     Args:
-        nc_path: The NetCDFBase whose extent the mask is derived from.
+        nc_path: The NetCDF whose extent the mask is derived from.
         out_path: Where the GeoJSON mask is written.
 
     Returns:

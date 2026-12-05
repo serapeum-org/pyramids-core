@@ -1,7 +1,7 @@
 """NetCDF variable- and dimension-management commands for the ``pyramids nc`` group.
 
 Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`: rename or remove a variable
-(`rename-var`/`remove-var`), copy a variable in from another NetCDFBase (`add-var`), write a
+(`rename-var`/`remove-var`), copy a variable in from another NetCDF (`add-var`), write a
 raster in as a variable (`set-var`), crop one variable to a vector mask (`crop-var`),
 reproject or resample one variable in place (`reproject-var`/`resample-var`), lift one
 variable onto a new length-one band dimension (`expand-dims`), restamp existing band
@@ -309,7 +309,7 @@ def _cmd_nc_squeeze(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_add_var(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc add-var`` — copy variables in from another NetCDFBase.
+    """Handle ``pyramids nc add-var`` — copy variables in from another NetCDF.
 
     The base file is read read-only; ``add_variable`` copies the requested variable(s)
     of ``--source`` into an in-memory copy of it, which is written to ``output`` (the
@@ -559,14 +559,10 @@ def add_nc_vars_commands(
     nc_sqz.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_sqz.set_defaults(func=_cmd_nc_squeeze)
 
-    nc_adv = ncsub.add_parser(
-        "add-var", help="copy variables in from another NetCDFBase"
-    )
+    nc_adv = ncsub.add_parser("add-var", help="copy variables in from another NetCDF")
     nc_adv.add_argument("file", help=_HELP_NC_FILE)
     nc_adv.add_argument("output", help=_HELP_OUTPUT)
-    nc_adv.add_argument(
-        "--source", required=True, help="NetCDFBase to copy variables from"
-    )
+    nc_adv.add_argument("--source", required=True, help="NetCDF to copy variables from")
     nc_adv.add_argument(
         "--var", default=None, help="one variable to copy (default: all of the source)"
     )

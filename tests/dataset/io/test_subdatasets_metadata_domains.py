@@ -26,7 +26,7 @@ from pyramids.netcdf.netcdf import _reconstruct_netcdf
 
 pytestmark = pytest.mark.core
 
-# A classic-mode NetCDFBase whose GDAL handle exposes 4 subdatasets (Band1..Band4).
+# A classic-mode NetCDF whose GDAL handle exposes 4 subdatasets (Band1..Band4).
 NETCDF_CONTAINER = (
     Path(__file__).parents[2] / "data" / "netcdf" / "cf__6v__1d2-2d4__geog__y-asc.nc"
 )

@@ -48,7 +48,7 @@ _HELP_DRIVER = "OGR driver (default: inferred from the extension)"
 def _cmd_mesh_to_file(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh export file`` — re-write a mesh through a writer.
 
-    Round-trips the mesh to UGRID NetCDFBase, or, with ``--driver``, through a
+    Round-trips the mesh to UGRID NetCDF, or, with ``--driver``, through a
     registered third-party mesh driver (2DM, Selafin, PLY, …).
 
     Args:
@@ -212,7 +212,7 @@ def _cmd_mesh_to_image(args: argparse.Namespace) -> int:
 
 
 def _cmd_mesh_to_bytes(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh export bytes`` — serialise the mesh to a UGRID NetCDFBase buffer.
+    """Handle ``pyramids mesh export bytes`` — serialise the mesh to a UGRID NetCDF buffer.
 
     Writes the encoded bytes to ``output`` when given, else to stdout so they can
     be piped.
@@ -440,9 +440,7 @@ def _add_to_file(msub: argparse._SubParsersAction) -> None:
     Args:
         msub: The ``mesh`` sub-parser action.
     """
-    parser = msub.add_parser(
-        "file", help="re-write a mesh (UGRID NetCDFBase or a driver)"
-    )
+    parser = msub.add_parser("file", help="re-write a mesh (UGRID NetCDF or a driver)")
     parser.add_argument("file", help=_HELP_MESH_FILE)
     parser.add_argument("output", help=_HELP_MESH_OUTPUT)
     parser.add_argument(
@@ -583,7 +581,7 @@ def _add_to_bytes(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-parser action.
     """
     parser = msub.add_parser(
-        "bytes", help="serialise the mesh to a UGRID NetCDFBase byte buffer"
+        "bytes", help="serialise the mesh to a UGRID NetCDF byte buffer"
     )
     parser.add_argument("file", help=_HELP_MESH_FILE)
     parser.add_argument(

@@ -2467,7 +2467,7 @@ class TestAttachResolutionOrder:
 
 
 class NetcdfDriver(FakeDriver):
-    """A driver claiming the NetCDFBase suffix, like a 3Di or TUFLOW FV reader.
+    """A driver claiming the NetCDF suffix, like a 3Di or TUFLOW FV reader.
 
     The case the fallback exists for: the built-in reader opens the file as NetCDFBase, finds no
     UGRID topology, and only then is this consulted.
@@ -2554,7 +2554,7 @@ class TestNetcdfDriverFallback:
     def test_unclaimed_netcdf_still_raises_the_original_value_error(
         self, tmp_path, registered
     ):
-        """No driver claims `.nc`, so a non-UGRID NetCDFBase keeps raising the ValueError it always did.
+        """No driver claims `.nc`, so a non-UGRID NetCDF keeps raising the ValueError it always did.
 
         The error type for a plain NetCDFBase with no plugin installed is unchanged: existing
         callers that `except ValueError` on "No UGRID mesh topology" keep working.
@@ -2605,7 +2605,7 @@ class TestNetcdfDriverFallback:
     def test_mesh_names_reraises_when_no_driver_claims_the_netcdf(
         self, tmp_path, registered
     ):
-        """`mesh_names` on a non-UGRID NetCDFBase no driver claims keeps raising, not swallowing."""
+        """`mesh_names` on a non-UGRID NetCDF no driver claims keeps raising, not swallowing."""
         registered(FakeDriver())  # claims `.fake`, not `.nc`
         target = tmp_path / "plain.nc"
         _plain_netcdf(str(target))
@@ -2615,7 +2615,7 @@ class TestNetcdfDriverFallback:
     def test_read_all_reraises_when_no_driver_claims_the_netcdf(
         self, tmp_path, registered
     ):
-        """`read_all` on a non-UGRID NetCDFBase no driver claims keeps raising, not swallowing."""
+        """`read_all` on a non-UGRID NetCDF no driver claims keeps raising, not swallowing."""
         registered(FakeDriver())  # claims `.fake`, not `.nc`
         target = tmp_path / "plain.nc"
         _plain_netcdf(str(target))
@@ -2647,15 +2647,15 @@ class TestNetcdfDriverFallback:
         )
 
     def test_fallback_driver_ignores_a_non_netcdf_suffix(self, registered):
-        """The fallback is for NetCDFBase suffixes only; any other suffix resolves to no driver.
+        """The fallback is for NetCDF suffixes only; any other suffix resolves to no driver.
 
         Guards the branch reached when the built-in reader's ``NoMeshTopologyError`` comes from
-        the step-4 fall-through (a non-NetCDFBase suffix nothing claimed), where re-running
+        the step-4 fall-through (a non-NetCDF suffix nothing claimed), where re-running
         discovery would be pointless -- detection already found nothing.
         """
         registered(NetcdfDriver())  # claims `.nc`
         assert _netcdf_fallback_driver("model.slf", None) is None, (
-            "a non-NetCDFBase suffix must not resolve to a NetCDF driver"
+            "a non-NetCDF suffix must not resolve to a NetCDF driver"
         )
 
     def test_reserved_driver_name_does_not_fall_back(self, tmp_path, registered):

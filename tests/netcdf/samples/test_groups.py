@@ -19,7 +19,7 @@ def test_group_names_nonempty(sample_name, sample):
 
 @pytest.mark.samples("groups")
 def test_get_group_returns_navigable_netcdf(sample_name, sample):
-    """``get_group`` returns a NetCDFBase whose variables are accessible."""
+    """``get_group`` returns a NetCDF whose variables are accessible."""
     nc = NetCDFBase.read_file(sample(sample_name))
     try:
         group = nc.get_group(nc.group_names[0])

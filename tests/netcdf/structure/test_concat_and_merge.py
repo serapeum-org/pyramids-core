@@ -246,7 +246,7 @@ class TestConcatRefusals:
             `int` in the list surfaced as `AttributeError: 'int' object has no attribute
             '_band_dim_names'` from deep inside the join.
         """
-        with pytest.raises(ValueError, match=r"concat\(\) joins NetCDFBase cubes"):
+        with pytest.raises(ValueError, match=r"concat\(\) joins NetCDF cubes"):
             NetCDFBase.concat([1, 2], "time")
 
     def test_a_dimension_the_cubes_lack(self):
@@ -425,7 +425,7 @@ class TestMerge:
 
     def test_something_that_is_not_a_cube(self):
         """`merge` refuses the same way `concat` does, and names the type."""
-        with pytest.raises(ValueError, match=r"merge\(\) joins NetCDFBase cubes"):
+        with pytest.raises(ValueError, match=r"merge\(\) joins NetCDF cubes"):
             NetCDFBase.merge([1, 2])
 
     def test_a_different_grid_is_refused(self):

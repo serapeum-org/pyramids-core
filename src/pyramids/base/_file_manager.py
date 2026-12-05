@@ -141,7 +141,7 @@ def gdal_raster_open(
 
 
 def gdal_mdarray_open(path: str, access: str = "read_only", **_: Any) -> gdal.Dataset:
-    """Open a multidimensional raster (NetCDFBase, HDF5, Zarr) via :func:`gdal.OpenEx`.
+    """Open a multidimensional raster (NetCDF, HDF5, Zarr) via :func:`gdal.OpenEx`.
 
     Equivalent to :func:`gdal_raster_open` but uses
     :data:`gdal.OF_MULTIDIM_RASTER`, which is required for group /

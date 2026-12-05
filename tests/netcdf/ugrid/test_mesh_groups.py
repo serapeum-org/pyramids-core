@@ -84,7 +84,7 @@ class TestMeshGroupModel:
 
 
 class TestMeshGroupWrite:
-    """UGRID NetCDFBase serialisation of named groups."""
+    """UGRID NetCDF serialisation of named groups."""
 
     def test_round_trips_members_and_kind(self, tmp_path):
         """Each group writes its 0-based members and its entity kind + name."""

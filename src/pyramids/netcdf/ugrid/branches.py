@@ -400,7 +400,7 @@ class Network:
         )
 
     def to_file(self, path: str | Path, mesh_name: str = DEFAULT_NETWORK_NAME) -> None:
-        """Write this branch network to UGRID NetCDFBase (issue #1702).
+        """Write this branch network to UGRID NetCDF (issue #1702).
 
         Serialises the branch layer -- the flat branch-vertex geometry, the per-branch vertex
         counts, the branch identifiers, the optional per-branch declared lengths, and the CRS

@@ -33,7 +33,7 @@ _HELP_DST_NETCDF = "destination NetCDF path"
 
 
 def _cmd_nc_convert(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc export convert`` — re-write a file as a NetCDFBase.
+    """Handle ``pyramids nc export convert`` — re-write a file as a NetCDF.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``overwrite``.
@@ -313,7 +313,7 @@ def add_nc_io_commands(
         export_sub: The ``nc export`` subgroup's ``add_subparsers`` action (writers).
         import_sub: The ``nc import`` subgroup's ``add_subparsers`` action (readers).
     """
-    nc_conv = export_sub.add_parser("convert", help="re-write a file as a NetCDFBase")
+    nc_conv = export_sub.add_parser("convert", help="re-write a file as a NetCDF")
     nc_conv.add_argument("file", help=_HELP_NC_FILE)
     nc_conv.add_argument("output", help=_HELP_DST_NETCDF)
     nc_conv.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)

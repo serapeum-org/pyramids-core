@@ -3,7 +3,7 @@
 A `MultiIndex` DataFrame that names its axes — the innermost two the `(y, x)` grid, any
 outer levels the band axis/dimensions — describes a regular raster grid without carrying its
 georeferencing. Turning such a frame back into an array means the same three steps whether the
-caller rebuilds a raster `Dataset` or a NetCDFBase cube: read the axis names, recover the affine
+caller rebuilds a raster `Dataset` or a NetCDF cube: read the axis names, recover the affine
 geotransform from the cell centres (a regular grid is required), and reindex the frame onto the
 full Cartesian product so each value column reshapes to the grid.
 

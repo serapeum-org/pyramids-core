@@ -939,7 +939,7 @@ class TestLiveOpenDAP:
     VAR = os.environ.get("PYRAMIDS_OPENDAP_VAR", "air")
 
     def test_read_opendap_schema(self):
-        """A dods:// URL opens as a NetCDFBase and its variable schema is read without a full download."""
+        """A dods:// URL opens as a NetCDF and its variable schema is read without a full download."""
         nc = NetCDFBase.read_file(self.URL)
         assert self.VAR in list(nc.variables), (
             f"{self.VAR!r} not in {list(nc.variables)[:8]}"

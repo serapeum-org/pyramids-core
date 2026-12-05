@@ -486,7 +486,7 @@ def add_nc_cftime_commands(
     nc_ic.add_argument("file", help=_HELP_NC_FILE)
     nc_ic.add_argument("output", help=_HELP_OUTPUT)
     nc_ic.add_argument(
-        "--target", required=True, help="NetCDFBase whose time axis to interpolate onto"
+        "--target", required=True, help="NetCDF whose time axis to interpolate onto"
     )
     nc_ic.add_argument("--dim", default="time", help=_HELP_DIM)
     nc_ic.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
@@ -629,7 +629,7 @@ def add_nc_cftime_commands(
     nc_il.add_argument(
         "--target",
         required=True,
-        help="NetCDFBase whose band coordinates to interpolate onto",
+        help="NetCDF whose band coordinates to interpolate onto",
     )
     nc_il.add_argument("--method", default="linear", help=_HELP_METHOD)
     nc_il.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)

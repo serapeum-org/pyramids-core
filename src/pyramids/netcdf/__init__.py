@@ -1,4 +1,4 @@
-"""NetCDFBase subpackage for pyramids."""
+"""NetCDF subpackage for pyramids."""
 
 from __future__ import annotations
 

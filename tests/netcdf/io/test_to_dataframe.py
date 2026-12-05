@@ -292,7 +292,7 @@ class TestAPackedVariable:
 
     @staticmethod
     def _packed(tmp_path) -> str:
-        """A one-band NetCDFBase whose band carries `scale_factor`, `add_offset` and a fill.
+        """A one-band NetCDF whose band carries `scale_factor`, `add_offset` and a fill.
 
         Args:
             tmp_path: pytest's temporary directory.

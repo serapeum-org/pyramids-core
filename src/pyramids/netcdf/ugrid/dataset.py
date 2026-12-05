@@ -1,4 +1,4 @@
-"""MeshDataset — top-level container for UGRID NetCDFBase mesh data.
+"""MeshDataset — top-level container for UGRID NetCDF mesh data.
 
 Combines mesh topology, data variables, metadata, and provides
 the user-facing API for reading, inspecting, and operating on
@@ -251,7 +251,7 @@ class MeshDataset(_MeshFacades):
     :class:`~pyramids.dataset.Dataset` and the vector :class:`~pyramids.feature.FeatureCollection`.
 
     Combines a mesh topology (:class:`~pyramids.netcdf.ugrid.mesh.Mesh2d`), data variables,
-    global attributes and a CRS into one object with GIS-aware operations. The UGRID NetCDFBase
+    global attributes and a CRS into one object with GIS-aware operations. The UGRID NetCDF
     convention is one format it reads and writes (:meth:`read_file` / :meth:`to_file`), not
     its identity. Does NOT inherit from Dataset or RasterBase -- the raster paradigm does not
     apply to unstructured meshes.
@@ -354,9 +354,9 @@ class MeshDataset(_MeshFacades):
     ) -> MeshDataset:
         """Open a mesh file.
 
-        UGRID NetCDFBase is read here. Any other format — 2DM, Selafin, DFSU, XMDF, … — is read by a
+        UGRID NetCDF is read here. Any other format — 2DM, Selafin, DFSU, XMDF, … — is read by a
         third-party driver registered into the ``pyramids.mesh_drivers`` entry-point group. A
-        non-NetCDFBase suffix is dispatched by detection; a NetCDFBase suffix is read by the built-in
+        non-NetCDF suffix is dispatched by detection; a NetCDF suffix is read by the built-in
         reader first, and only a file that opens but carries no UGRID topology falls back to a
         driver claiming that suffix. Either way a successful UGRID read triggers no driver
         discovery, so a ``.nc`` read still pays nothing.
@@ -364,7 +364,7 @@ class MeshDataset(_MeshFacades):
         Resolution order:
 
         1. ``driver`` given — that driver, or an error. Never falls back.
-        2. A ``/vsi`` path or a NetCDFBase suffix — the built-in UGRID reader. If a NetCDFBase-suffixed
+        2. A ``/vsi`` path or a NetCDF suffix — the built-in UGRID reader. If a NetCDFBase-suffixed
            file opens but declares no UGRID topology, a registered driver claiming that suffix
            is tried before giving up, so 3Di, TUFLOW FV and other NetCDFBase-based formats are
            reachable; discovery runs only after the built-in read has already failed.
@@ -436,7 +436,7 @@ class MeshDataset(_MeshFacades):
         """Read a UGRID NetCDF file through GDAL's multidimensional API.
 
         The built-in reader, unchanged from before driver dispatch existed. It is reached both
-        for a NetCDFBase suffix and as the fallback when no registered driver claims a file.
+        for a NetCDF suffix and as the fallback when no registered driver claims a file.
 
         Args:
             path: Path to the file, or a GDAL virtual-filesystem name.
@@ -500,7 +500,7 @@ class MeshDataset(_MeshFacades):
             # and both `read_file` and `read_all` get it. A driver-backed file never reaches this:
             # it raised `NoMeshTopologyError` above, and `lazy` is forwarded to the driver instead.
             raise TypeError(
-                "lazy=False is not supported for UGRID NetCDFBase: the built-in reader always defers "
+                "lazy=False is not supported for UGRID NetCDF: the built-in reader always defers "
                 "variable values to first access. Call `.load_array()` on a variable to read it "
                 "now."
             )
@@ -2105,7 +2105,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         otherwise, so this is how a caller discovers what else is in there.
 
         Dispatch mirrors :meth:`read_file` exactly, including the short-circuit that keeps a
-        NetCDFBase suffix from triggering driver discovery. Every driver is asked, not only those
+        NetCDF suffix from triggering driver discovery. Every driver is asked, not only those
         declaring ``multi_mesh``: a single-mesh format answers with a one-item list, which is
         the right answer rather than an error.
 
@@ -6706,7 +6706,7 @@ def _unknown_driver_message(driver: str) -> str:
     available = ", ".join(sorted(installed)) or "none installed"
     result = (
         f"No mesh driver named {driver!r} is installed.\n"
-        f"  Built-in reader: 'ugrid' (UGRID NetCDFBase)\n"
+        f"  Built-in reader: 'ugrid' (UGRID NetCDF)\n"
         f"  Plugin drivers : {available}\n"
         f"  Install a mesh driver plugin to read 2DM, Selafin, DFSU, XMDF, PLY and more."
     )
@@ -6780,7 +6780,7 @@ def _open_multidim(opened_name: str, reported: str, wrap_unreadable: bool) -> An
     Raises:
         IsADirectoryError: The path is a directory that no driver claimed.
         UnsupportedMeshFormatError: GDAL refused a file that reached here as a fallback.
-        RuntimeError: GDAL refused a file that reached here by its own NetCDFBase suffix.
+        RuntimeError: GDAL refused a file that reached here by its own NetCDF suffix.
         ValueError: GDAL answered ``None`` rather than raising, which needs
             ``gdal.DontUseExceptions()`` to have been called process-wide.
     """
@@ -6883,7 +6883,7 @@ def _netcdf_fallback_driver(
 
     Consulted **only** after :meth:`MeshDataset._read_ugrid_netcdf` raises
     :class:`NoMeshTopologyError` — a ``.nc`` that opened but carries no UGRID topology, as a
-    3Di or TUFLOW FV result does. A NetCDFBase suffix otherwise short-circuits ahead of discovery
+    3Di or TUFLOW FV result does. A NetCDF suffix otherwise short-circuits ahead of discovery
     (see :func:`_detected_read_driver`), so running discovery here, and nowhere earlier, is
     what lets such a format be dispatched to while a successful UGRID read still pays nothing:
     discovery runs only once the built-in read has already failed.
@@ -6903,8 +6903,8 @@ def _netcdf_fallback_driver(
             ``"MeshDataset"``.
 
     Returns:
-        The first driver claiming the NetCDFBase suffix whose ``can_open`` accepts the file, or
-        ``None`` — an explicit ``driver``, a ``/vsi`` path, no NetCDFBase suffix, or none claims it —
+        The first driver claiming the NetCDF suffix whose ``can_open`` accepts the file, or
+        ``None`` — an explicit ``driver``, a ``/vsi`` path, no NetCDF suffix, or none claims it —
         in which case the caller re-raises the original :class:`NoMeshTopologyError`.
 
     Raises:
@@ -6943,7 +6943,7 @@ def _resolve_read_driver(
         driver: An explicitly requested driver name, or ``None`` to detect.
         expected: The class the calling entry point returns, forwarded to
             :func:`_needs_mesh_error`. Defaults to ``"MeshDataset"``. A
-            :class:`Mesh1d` caller reaches this function for every non-NetCDFBase suffix,
+            :class:`Mesh1d` caller reaches this function for every non-NetCDF suffix,
             which is the route the ``needs_mesh`` formats actually use -- an SMS ``.dat``,
             an XMDF or an XDMF -- so without it the advice named an ``attach_data`` that
             :class:`Mesh1d` does not have.
@@ -7118,7 +7118,7 @@ def _read_object_through_driver(
     are driver-only, like :meth:`Mesh1d.read_file`: pyramids' built-in UGRID reader builds a
     :class:`Mesh2d` whatever topology dimension a file declares, so a standalone branch layer
     or a coupled 1D2D model always comes from a plugin. This mirrors
-    ``Mesh1d.read_file``'s resolve-fallback-dispatch -- a NetCDFBase suffix short-circuits ahead
+    ``Mesh1d.read_file``'s resolve-fallback-dispatch -- a NetCDF suffix short-circuits ahead
     of driver discovery, so the NetCDFBase fallback runs here at resolution time rather than
     after a built-in read fails (there is none to fail).
 

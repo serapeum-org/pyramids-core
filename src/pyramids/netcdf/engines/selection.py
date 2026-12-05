@@ -6744,7 +6744,7 @@ def _donor_band_layout(
     """
     if not isinstance(other, Dataset) or not hasattr(other, "_band_dim_names"):
         raise TypeError(
-            f"{caller}() takes the band layout from another NetCDFBase cube, not from "
+            f"{caller}() takes the band layout from another NetCDF cube, not from "
             f"{type(other).__name__}."
         )
     # The `hasattr` above is the real check -- a plain `Dataset` has no band surface -- so

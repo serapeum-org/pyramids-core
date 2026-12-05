@@ -317,7 +317,7 @@ class TestBroadcastLikeRefusals:
         plain = Dataset.from_array(np.full((NY, NX), 1.0), geo_ref=_geo_ref())
         mask = _flat()
 
-        with pytest.raises(TypeError, match="NetCDFBase cube"):
+        with pytest.raises(TypeError, match="NetCDF cube"):
             mask.broadcast_like(plain)
 
 

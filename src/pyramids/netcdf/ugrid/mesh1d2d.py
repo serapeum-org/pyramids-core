@@ -330,7 +330,7 @@ class Mesh1d2d:
         mesh1d_name: str = DEFAULT_MESH1D_NAME,
         mesh2d_name: str = DEFAULT_MESH_NAME,
     ) -> None:
-        """Write this coupled 1D2D model to UGRID NetCDFBase (issue #1738).
+        """Write this coupled 1D2D model to UGRID NetCDF (issue #1738).
 
         Serialises both meshes and their contacts into one file: the ``mesh1d``
         discretisation, the ``mesh2d`` surface, and a ``link1d2d`` ``mesh_topology_contact``

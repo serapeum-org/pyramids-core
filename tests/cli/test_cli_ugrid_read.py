@@ -1,7 +1,7 @@
 """Tests for the ``pyramids mesh`` read / construct verbs (UGRID).
 
 Each verb is a thin wrapper over a :class:`pyramids.netcdf.ugrid.MeshDataset`
-constructor classmethod that writes a UGRID NetCDFBase. The registrator is wired onto
+constructor classmethod that writes a UGRID NetCDF. The registrator is wired onto
 a throwaway parser (the orchestrator wires it into ``add_ugrid_commands`` in
 production), so these tests do not depend on the top-level CLI assembly.
 """

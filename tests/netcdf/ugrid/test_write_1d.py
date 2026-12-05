@@ -1,4 +1,4 @@
-"""#1700: write a 1D ``MeshDataset`` / ``Mesh1d`` to UGRID NetCDFBase.
+"""#1700: write a 1D ``MeshDataset`` / ``Mesh1d`` to UGRID NetCDF.
 
 Before this, ``MeshDataset.io.to_file`` routed every write through ``_require_mesh2d`` and
 raised ``TypeError`` on a 1D mesh, and ``write_ugrid_topology`` was hardwired to 2D
@@ -174,11 +174,11 @@ class TestWrite1dMeshDataset:
 
         Test scenario:
             Before #1700 ``io.to_bytes`` shared the face-only ``_require_mesh2d`` gate and
-            raised on a 1D mesh; it must now return a non-empty NetCDFBase byte string.
+            raised on a 1D mesh; it must now return a non-empty NetCDF byte string.
         """
         raw = chain_1d.io.to_bytes()
         assert isinstance(raw, bytes), type(raw)
-        assert len(raw) > 0, "to_bytes must return a non-empty NetCDFBase byte string"
+        assert len(raw) > 0, "to_bytes must return a non-empty NetCDF byte string"
 
     def test_crs_variable_is_written(self, chain_1d, tmp_path):
         """A grid-mapping / CRS variable is written for the dataset's EPSG.

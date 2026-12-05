@@ -1,6 +1,6 @@
 """Discovery of third-party mesh file-format drivers.
 
-pyramids reads and writes UGRID NetCDFBase itself. Every other unstructured-mesh format — 2DM,
+pyramids reads and writes UGRID NetCDF itself. Every other unstructured-mesh format — 2DM,
 Selafin, DFSU, XMDF, PLY and the rest — is read by a separate distribution that registers a
 driver into the ``pyramids.mesh_drivers`` entry-point group. This module is the reading side of
 that contract: it resolves the group, validates what it finds, and hands the drivers to
@@ -17,7 +17,7 @@ Three properties matter enough to state outright, because each is load-bearing:
   distribution, so nothing on the UGRID read path triggers it: a ``.nc`` read, a ``/vsi``
   path and a plain :meth:`MeshDataset.info` all short-circuit before reaching here, and a
   guard test asserts the cache stays cold through them. It does run when a caller asks for
-  it directly -- a non-NetCDFBase suffix, an explicit ``driver=``, or ``info(drivers=True)`` --
+  it directly -- a non-NetCDF suffix, an explicit ``driver=``, or ``info(drivers=True)`` --
   and the result is then cached for the life of the process.
 - **Every failure is a warning, never an exception.** A plugin that raises on import, declares a
   future API version or collides on a name is skipped. One broken third-party package cannot stop
@@ -121,7 +121,7 @@ class NoMeshTopologyError(ValueError):
     Raised by the built-in reader when GDAL opens a file but it carries no UGRID topology at
     all — as a 3Di or TUFLOW FV ``.nc`` result does. Its own subtype rather than a bare
     ``ValueError`` so :meth:`MeshDataset.read_file` can fall back to a driver claiming the
-    NetCDFBase suffix on **this** failure alone, without also catching a wrong ``mesh_name`` or a
+    NetCDF suffix on **this** failure alone, without also catching a wrong ``mesh_name`` or a
     GDAL open error. Subclasses :class:`ValueError`, so ``except ValueError`` and the error
     message are both unchanged for callers that never register a driver.
     """
@@ -489,7 +489,7 @@ def describe_drivers() -> list[str]:
     # cannot leave this listing quietly stale.
     builtin_capabilities = " ".join(sorted(CAPABILITIES - {"needs_mesh"}))
     lines = [
-        f"ugrid (built-in)  UGRID NetCDFBase  {builtin_suffixes}  [{builtin_capabilities}]"
+        f"ugrid (built-in)  UGRID NetCDF  {builtin_suffixes}  [{builtin_capabilities}]"
     ]
     for driver in mesh_drivers().values():
         suffixes = " ".join(driver.suffixes)

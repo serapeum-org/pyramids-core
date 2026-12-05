@@ -256,7 +256,7 @@ class TestLoadResource:
         assert ds.band_count == 9, f"Expected 9 bands, got {ds.band_count}"
 
     def test_loads_netcdf(self):
-        """A NetCDFBase loads as a NetCDFBase container.
+        """A NetCDFBase loads as a NetCDF container.
 
         Test scenario:
             The noah NetCDFBase returns a NetCDFBase.
@@ -376,7 +376,7 @@ class TestLoadResource:
 
         Test scenario:
             ``.nc4`` is a recognised data format, so a zip of a single ``.nc4``
-            opens as a NetCDFBase instead of returning the extraction directory
+            opens as a NetCDF instead of returning the extraction directory
             (regression for the ``_PRIMARY_EXTS`` gap).
         """
         zp = tmp_path / "cube.zip"

@@ -1,4 +1,4 @@
-"""#1738: write a coupled ``Mesh1d2d`` to UGRID NetCDFBase.
+"""#1738: write a coupled ``Mesh1d2d`` to UGRID NetCDF.
 
 ``Mesh1d2d`` could be read (``read_file``, #1701) but not written. ``to_file`` must now emit
 the ``mesh1d`` discretisation, the ``mesh2d`` surface, and a ``mesh_topology_contact``

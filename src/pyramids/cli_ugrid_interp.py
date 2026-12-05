@@ -27,7 +27,7 @@ from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
 from pyramids.netcdf.ugrid import MeshDataset
 
 _HELP_MESH_FILE = "UGRID NetCDF path"
-_HELP_OUTPUT = "destination mesh path (.nc keeps it a UGRID NetCDFBase)"
+_HELP_OUTPUT = "destination mesh path (.nc keeps it a UGRID NetCDF)"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "data variable to act on; required only when the mesh has >1 data variable"
 _HELP_DIM = "the dimension to operate along (default: the time dimension)"
