@@ -1,5 +1,7 @@
 """Spatial operations: crop, to_crs, reproject_variable, warped_view, resample."""
 
+import warnings
+
 import pytest
 
 from pyramids.netcdf import NetCDF
@@ -63,6 +65,27 @@ def test_warped_view_warns_that_it_is_deprecated(sample):
     try:
         with pytest.warns(DeprecationWarning, match="warped_view"):
             nc.get_variable("tos").warped_view(3857)
+    finally:
+        nc.close()
+
+
+def test_warped_view_on_a_root_container_raises_without_warning(sample):
+    """A root container is rejected, and rejecting it says nothing about deprecation.
+
+    The deprecation notice sits after the container guard, so a call that is going to be
+    refused raises exactly as it did before — the caller gets one clear error rather than a
+    warning about a method they are being told not to use this way anyway.
+    """
+    nc = NetCDF.read_file(sample(TOS))
+    try:
+        with warnings.catch_warnings(record=True) as records:
+            warnings.simplefilter("always")
+            with pytest.raises(ValueError, match="single variable"):
+                nc.warped_view(3857)
+        leaked = [w for w in records if issubclass(w.category, DeprecationWarning)]
+        assert leaked == [], (
+            f"a refused call should not warn, got {[str(w.message) for w in leaked]}"
+        )
     finally:
         nc.close()
 

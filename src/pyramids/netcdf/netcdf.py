@@ -9224,6 +9224,12 @@ class NetCDF(CFHistoryMixin, Dataset):
         See Also:
             NetCDF.to_crs: The eager reprojection (handles whole containers).
         """
+        if self._is_root_container:
+            raise ValueError(
+                "warped_view works on a single variable, not a root NetCDF "
+                "container — call get_variable(<name>) first and warp that, "
+                "or use to_crs() for an eager whole-container reprojection."
+            )
         # This override shadows `Dataset.warped_view`, so the base facade's deprecation is never
         # reached and the notice has to be raised here. It used to arrive by accident, from
         # `Spatial.warped_view` one frame down, which also meant it was attributed to this file
@@ -9234,12 +9240,6 @@ class NetCDF(CFHistoryMixin, Dataset):
             DeprecationWarning,
             stacklevel=2,
         )
-        if self._is_root_container:
-            raise ValueError(
-                "warped_view works on a single variable, not a root NetCDF "
-                "container — call get_variable(<name>) first and warp that, "
-                "or use to_crs() for an eager whole-container reprojection."
-            )
         # warped_view builds a VRT over self.raster and warps it with windowed reads. A bottom-up
         # variable's raster is a reversed AsClassicDataset view, which cannot service those reads
         # (arrayStartIdx), and a geostationary view carries a raw scan-angle geotransform. Materialize
