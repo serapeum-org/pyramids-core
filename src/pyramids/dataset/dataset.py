@@ -8232,7 +8232,7 @@ class Dataset(RasterBase):
                     band.DeleteNoDataValue()
                 else:
                     band.SetNoDataValue(float(resolved_nd))
-            obj = cls._concrete_cls()(dst, access="write")
+            obj = cls(dst, access="write")
 
         obj.band_names = out_names
         obj._raster.FlushCache()
