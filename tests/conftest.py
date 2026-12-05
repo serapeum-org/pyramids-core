@@ -489,8 +489,11 @@ _FIRST_PARTY_MODULE = r"pyramids\..*"
 def pytest_runtest_call(item):
     """Error on any `DeprecationWarning` attributed to a module inside `pyramids`.
 
-    Doctests are exempt, as is anything marked `allow_first_party_deprecation` — the opt-out
-    for a test that *runs* doctests itself rather than being collected as one.
+    Three things are exempt. A test carrying its own `filterwarnings` mark has already stated
+    what it wants done with warnings, and this filter is installed last, so without the check it
+    would silently override that intent. Anything marked `allow_first_party_deprecation` is the
+    explicit opt-out, for a test that *runs* doctests itself rather than being collected as one,
+    or that exercises a known leak tracked elsewhere. And doctests:
     `doctest` sets the example's `__name__` to the module under test, so
     an example is attributed to `pyramids.…` exactly like library code is — which means a
     docstring that *documents a deprecated member* would fail here. `_Spatial.warped_view` is
@@ -504,8 +507,10 @@ def pytest_runtest_call(item):
     Yields:
         None: Runs the test, with the first-party-leak filter installed unless it is a doctest.
     """
-    exempt = isinstance(item, pytest.DoctestItem) or (
-        "allow_first_party_deprecation" in item.keywords
+    exempt = (
+        isinstance(item, pytest.DoctestItem)
+        or "allow_first_party_deprecation" in item.keywords
+        or "filterwarnings" in item.keywords
     )
     if not exempt:
         warnings.filterwarnings(

@@ -9235,7 +9235,9 @@ class NetCDF(CFHistoryMixin, Dataset):
         # (arrayStartIdx), and a geostationary view carries a raw scan-angle geotransform. Materialize
         # first so the warp sees a plain MEM raster with the corrected geotransform.
         self._materialize_md_view()
-        pinned = self.spatial.warped_view(crs, method, cell_size=cell_size, bbox=bbox)
+        pinned = self.spatial._warped_view_impl(
+            crs, method, cell_size=cell_size, bbox=bbox
+        )
         result = self._preserve_netcdf_metadata(pinned)
         # `Spatial.warped_view` builds the view through `self._ds.__class__`, so
         # `pinned` is already a NetCDF and `_preserve_netcdf_metadata` returns it
