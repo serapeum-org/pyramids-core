@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8940,7 +8940,7 @@ registry["slope"]  # a single entry (one ToolMetadata)</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[2]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>ToolMetadata(name='slope', input_type='Dataset', output_type='Array', parameters=(Parameter(name='band', parameter_type='Integer', default=0, optional=True, description='Zero-based band index.', choices=None, serializable=None), Parameter(name='units', parameter_type='OptionList', default='degrees', optional=True, description='Slope units.', choices=('degrees', 'radians'), serializable=None)), description='Terrain slope from an elevation raster.', method='terrain.slope')</pre>
+<pre>ToolMetadata(name='slope', input_type='Dataset', output_type='Array', parameters=(Parameter(name='band', parameter_type='Integer', default=0, optional=True, description='Zero-based band index.', choices=None, serializable=None, deprecated_for=None), Parameter(name='units', parameter_type='OptionList', default='degrees', optional=True, description='Slope units.', choices=('degrees', 'radians'), serializable=None, deprecated_for=None)), description='Terrain slope from an elevation raster.', method='terrain.slope')</pre>
 </div>
 </div>
 </div>
@@ -9144,8 +9144,8 @@ registry_table</div>
 <td>to_crs</td>
 <td>Dataset</td>
 <td>Dataset</td>
-<td>to_epsg, method, cell_size</td>
-<td>Reproject a raster to a target EPSG.</td>
+<td>crs, to_epsg, method, cell_size</td>
+<td>Reproject a raster to a target CRS.</td>
 </tr>
 <tr>
 <th>11</th>
@@ -9425,7 +9425,7 @@ slope_raster.plot(title="Slope of the interpolated gauge surface")</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[6]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x724f4156c050&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fa60b170050&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9511,7 +9511,7 @@ dem.plot(title="Rhine DEM (filled)")</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[7]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x724f4129a490&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fa60ae9a490&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9601,7 +9601,7 @@ hillshaded.plot(title="Hillshade of the smoothed DEM", cmap="gray")</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[8]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x724f4129a5d0&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fa60ae9a5d0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9954,7 +9954,7 @@ len(batch.outputs), len(batch.failures)</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[13]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x724f41299f90&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fa60ae99f90&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -10152,13 +10152,13 @@ pd.DataFrame(
 <th>0</th>
 <td>interpolate_to_raster</td>
 <td>{'column': 'y', 'cell_size': 2000.0}</td>
-<td>0.0152</td>
+<td>0.0107</td>
 </tr>
 <tr>
 <th>1</th>
 <td>slope</td>
 <td>{}</td>
-<td>0.0009</td>
+<td>0.0007</td>
 </tr>
 </tbody>
 </table>
