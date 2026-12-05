@@ -220,8 +220,23 @@ class TestRun:
     @pytest.mark.parametrize(
         "tool, parameters",
         [
-            ("to_crs", {"to_epsg": 3857}),
-            ("to_crs", {"to_epsg": 3857, "method": "bilinear", "cell_size": 200000.0}),
+            # `to_epsg` is what registry.py:121 advertises for this tool, and it is the
+            # keyword `spatial.to_crs` deprecates in favour of `crs=` (removal 0.90.0). The
+            # runner forwards the parameter, so the warning is attributed to runner.py and a
+            # pipeline using the documented name cannot act on it, and `validate_parameters`
+            # rejects `crs`, so the tool breaks outright at 0.90.0. Fixing it is an API change to
+            # the tool catalog — out of scope for the filter that found it. Tracked in #1753 —
+            # remove these markers when it is fixed.
+            pytest.param(
+                "to_crs",
+                {"to_epsg": 3857},
+                marks=pytest.mark.allow_first_party_deprecation,
+            ),
+            pytest.param(
+                "to_crs",
+                {"to_epsg": 3857, "method": "bilinear", "cell_size": 200000.0},
+                marks=pytest.mark.allow_first_party_deprecation,
+            ),
             ("resample", {"cell_size": 2.0}),
             ("resample", {"cell_size": 2.0, "method": "average"}),
             ("slope", {"band": 0, "units": "radians"}),

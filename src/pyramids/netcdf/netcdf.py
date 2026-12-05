@@ -9224,6 +9224,16 @@ class NetCDF(CFHistoryMixin, Dataset):
         See Also:
             NetCDF.to_crs: The eager reprojection (handles whole containers).
         """
+        # This override shadows `Dataset.warped_view`, so the base facade's deprecation is never
+        # reached and the notice has to be raised here. It used to arrive by accident, from
+        # `Spatial.warped_view` one frame down, which also meant it was attributed to this file
+        # rather than to the caller (#1698).
+        warnings.warn(
+            "`warped_view` is deprecated and will be removed in 0.90.0; use "
+            "`to_crs(crs, ..., multithread=True)` (warped_view is itself deprecated).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         if self._is_root_container:
             raise ValueError(
                 "warped_view works on a single variable, not a root NetCDF "
@@ -9235,9 +9245,11 @@ class NetCDF(CFHistoryMixin, Dataset):
         # (arrayStartIdx), and a geostationary view carries a raw scan-angle geotransform. Materialize
         # first so the warp sees a plain MEM raster with the corrected geotransform.
         self._materialize_md_view()
-        pinned = self.spatial.warped_view(crs, method, cell_size=cell_size, bbox=bbox)
+        pinned = self.spatial._warped_view_impl(
+            crs, method, cell_size=cell_size, bbox=bbox
+        )
         result = self._preserve_netcdf_metadata(pinned)
-        # `Spatial.warped_view` builds the view through `self._ds.__class__`, so
+        # `_warped_view_impl` builds the view through `self._ds.__class__`, so
         # `pinned` is already a NetCDF and `_preserve_netcdf_metadata` returns it
         # unchanged -- the pin it set is already on `result`. Re-pinning only if
         # that ever stops holding keeps the guarantee (the VRT must not outlive
