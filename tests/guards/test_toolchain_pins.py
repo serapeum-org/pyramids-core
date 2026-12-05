@@ -220,3 +220,34 @@ class TestAVersionBumpForcesTheVerificationMaterialToBeRefreshed:
             f"icu-pin-check.yml mirrors the wheel build's toolchain pins so it exercises the same "
             f"setup; these have drifted (wheel, icu-check): {drifted}"
         )
+
+
+class TestEveryToolchainDownloadSurvivesATransientBlip:
+    """All three fetches run on legs where one failed download costs the whole job.
+
+    The macOS x86_64 leg is a ~30-minute cross-compile, so a single transient `gh` failure during
+    before-all throws that time away. #1552 added the retry to the pixi fetch for exactly that
+    reason; this pins the micromamba fetch to the same shape, since it runs on that same leg.
+    """
+
+    @pytest.mark.parametrize(
+        ("path", "command"),
+        [
+            (_PIXI_SH, "gh release download"),
+            (_MAMBA_SH, "gh release download"),
+        ],
+        ids=["pixi-sh", "micromamba-sh"],
+    )
+    def test_the_download_is_retried(self, path: Path, command: str):
+        """Each shell fetch sits inside a three-attempt loop with a backoff."""
+        text = path.read_text(encoding="utf-8")
+        loop = re.search(r"for attempt in 1 2 3; do(.*?)^done", text, re.S | re.M)
+
+        assert loop, f"{path.name} has no `for attempt in 1 2 3` retry loop"
+        assert command in loop.group(1), (
+            f"{path.name} has a retry loop but `{command}` is outside it, so the download itself is "
+            f"not retried"
+        )
+        assert "sleep $(( attempt * 10 ))" in loop.group(1), (
+            f"{path.name}'s retry loop has no backoff between attempts"
+        )

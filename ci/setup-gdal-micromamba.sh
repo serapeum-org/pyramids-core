@@ -116,14 +116,25 @@ MAMBA_ASSET="micromamba-${HOST_PLATFORM}"
 MAMBA_DLDIR="${BUILD_PREFIX}/bin/.micromamba-download"
 rm -rf "${MAMBA_DLDIR}"
 mkdir -p "${MAMBA_DLDIR}"
-echo "--- Installing micromamba ${MICROMAMBA_VERSION} for ${HOST_PLATFORM} (${MAMBA_TAG}) ---"
 # Authenticated, like the pixi download in the calling script: an anonymous release
-# download from the shared Actions-runner IP pool gets HTTP 429 (#1551).
-if ! gh release download "${MAMBA_TAG}" --repo mamba-org/micromamba-releases \
-    --pattern "${MAMBA_ASSET}" --dir "${MAMBA_DLDIR}" --clobber \
-    || [ ! -f "${MAMBA_DLDIR}/${MAMBA_ASSET}" ]; then
-    echo "ERROR: micromamba download failed (ensure gh is authenticated via GH_TOKEN or" >&2
-    echo "  'gh auth login', and that ${MAMBA_TAG} ships ${MAMBA_ASSET})" >&2
+# download from the shared Actions-runner IP pool gets HTTP 429 (#1552, PR #1551).
+# Retried three times with the same backoff as the pixi fetch: this runs on the
+# 30-minute x86_64 cross-compile, where a single transient blip would red the leg.
+mamba_installed=0
+for attempt in 1 2 3; do
+    echo "--- Installing micromamba ${MICROMAMBA_VERSION} for ${HOST_PLATFORM}" \
+        "(${MAMBA_TAG}, attempt ${attempt}) ---"
+    if gh release download "${MAMBA_TAG}" --repo mamba-org/micromamba-releases \
+        --pattern "${MAMBA_ASSET}" --dir "${MAMBA_DLDIR}" --clobber \
+        && [ -f "${MAMBA_DLDIR}/${MAMBA_ASSET}" ]; then
+        mamba_installed=1
+        break
+    fi
+    [ "${attempt}" -lt 3 ] && sleep $(( attempt * 10 ))
+done
+if [ "${mamba_installed}" != 1 ]; then
+    echo "ERROR: micromamba download failed after 3 attempts (ensure gh is authenticated via" >&2
+    echo "  GH_TOKEN or 'gh auth login', and that ${MAMBA_TAG} ships ${MAMBA_ASSET})" >&2
     exit 1
 fi
 
