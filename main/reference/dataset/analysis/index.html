@@ -21432,7 +21432,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-5221" name="__codelineno-0-5221"></a><span class="sd">        .. deprecated::</span>
 <a id="__codelineno-0-5222" name="__codelineno-0-5222"></a><span class="sd">            `overlay` is superseded by :meth:`zonal_stats`, which accepts a categorical raster as its zones and</span>
 <a id="__codelineno-0-5223" name="__codelineno-0-5223"></a><span class="sd">            returns a :class:`geopandas.GeoDataFrame`. Use</span>
-<a id="__codelineno-0-5224" name="__codelineno-0-5224"></a><span class="sd">            ``ds.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This</span>
+<a id="__codelineno-0-5224" name="__codelineno-0-5224"></a><span class="sd">            ``ds.analysis.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This</span>
 <a id="__codelineno-0-5225" name="__codelineno-0-5225"></a><span class="sd">            alias still returns the old ``dict[class, list]`` and will be removed in 0.90.0.</span>
 <a id="__codelineno-0-5226" name="__codelineno-0-5226"></a>
 <a id="__codelineno-0-5227" name="__codelineno-0-5227"></a><span class="sd">        Args:</span>
@@ -21790,7 +21790,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-5579" name="__codelineno-0-5579"></a>        <span class="p">)</span>
 <a id="__codelineno-0-5580" name="__codelineno-0-5580"></a>        <span class="c1"># The mask is always single-band (the one extracted band flagged as 2 / nodata),</span>
 <a id="__codelineno-0-5581" name="__codelineno-0-5581"></a>        <span class="c1"># so polygonise its first band regardless of the source band index.</span>
-<a id="__codelineno-0-5582" name="__codelineno-0-5582"></a>        <span class="n">gdf</span> <span class="o">=</span> <span class="n">new_dataset</span><span class="o">.</span><span class="n">to_polygons</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-0-5582" name="__codelineno-0-5582"></a>        <span class="n">gdf</span> <span class="o">=</span> <span class="n">new_dataset</span><span class="o">.</span><span class="n">vector</span><span class="o">.</span><span class="n">to_polygons</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <a id="__codelineno-0-5583" name="__codelineno-0-5583"></a>        <span class="n">names</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span>
 <a id="__codelineno-0-5584" name="__codelineno-0-5584"></a>        <span class="n">col_name</span> <span class="o">=</span> <span class="n">names</span><span class="p">[</span><span class="n">band</span><span class="p">]</span> <span class="k">if</span> <span class="n">band</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"Band_</span><span class="si">{</span><span class="n">band</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span>
 <a id="__codelineno-0-5585" name="__codelineno-0-5585"></a>        <span class="n">gdf</span> <span class="o">=</span> <span class="n">gdf</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="p">{</span><span class="s2">"Band_1"</span><span class="p">:</span> <span class="n">col_name</span><span class="p">})</span>
@@ -22554,7 +22554,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-6343" name="__codelineno-0-6343"></a><span class="sd">                ...     arr,</span>
 <a id="__codelineno-0-6344" name="__codelineno-0-6344"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-6345" name="__codelineno-0-6345"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-6346" name="__codelineno-0-6346"></a><span class="sd">                &gt;&gt;&gt; img = ds.to_image(band=0, cmap="viridis")  # doctest: +SKIP</span>
+<a id="__codelineno-0-6346" name="__codelineno-0-6346"></a><span class="sd">                &gt;&gt;&gt; img = ds.analysis.to_image(band=0, cmap="viridis")  # doctest: +SKIP</span>
 <a id="__codelineno-0-6347" name="__codelineno-0-6347"></a><span class="sd">                &gt;&gt;&gt; img.size  # (width, height) == (columns, rows)  # doctest: +SKIP</span>
 <a id="__codelineno-0-6348" name="__codelineno-0-6348"></a><span class="sd">                (8, 6)</span>
 <a id="__codelineno-0-6349" name="__codelineno-0-6349"></a><span class="sd">                &gt;&gt;&gt; img.save("band0.png")  # doctest: +SKIP</span>
@@ -34136,7 +34136,7 @@ not overlap its extent.</p>
 <p>.. deprecated::
     <code>overlay</code> is superseded by :meth:<code>zonal_stats</code>, which accepts a categorical raster as its zones and
     returns a :class:<code>geopandas.GeoDataFrame</code>. Use
-    <code>ds.zonal_stats(classes_map, raw_values=True)</code> and read its <code>raw_values</code> column instead. This
+    <code>ds.analysis.zonal_stats(classes_map, raw_values=True)</code> and read its <code>raw_values</code> column instead. This
     alias still returns the old <code>dict[class, list]</code> and will be removed in 0.90.0.</p>
 
 
@@ -34308,7 +34308,7 @@ not overlap its extent.</p>
 <a id="__codelineno-0-5221" name="__codelineno-0-5221"></a><span class="sd">    .. deprecated::</span>
 <a id="__codelineno-0-5222" name="__codelineno-0-5222"></a><span class="sd">        `overlay` is superseded by :meth:`zonal_stats`, which accepts a categorical raster as its zones and</span>
 <a id="__codelineno-0-5223" name="__codelineno-0-5223"></a><span class="sd">        returns a :class:`geopandas.GeoDataFrame`. Use</span>
-<a id="__codelineno-0-5224" name="__codelineno-0-5224"></a><span class="sd">        ``ds.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This</span>
+<a id="__codelineno-0-5224" name="__codelineno-0-5224"></a><span class="sd">        ``ds.analysis.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This</span>
 <a id="__codelineno-0-5225" name="__codelineno-0-5225"></a><span class="sd">        alias still returns the old ``dict[class, list]`` and will be removed in 0.90.0.</span>
 <a id="__codelineno-0-5226" name="__codelineno-0-5226"></a>
 <a id="__codelineno-0-5227" name="__codelineno-0-5227"></a><span class="sd">    Args:</span>
@@ -35533,7 +35533,7 @@ footprint is exact.</p>
 <a id="__codelineno-0-5579" name="__codelineno-0-5579"></a>    <span class="p">)</span>
 <a id="__codelineno-0-5580" name="__codelineno-0-5580"></a>    <span class="c1"># The mask is always single-band (the one extracted band flagged as 2 / nodata),</span>
 <a id="__codelineno-0-5581" name="__codelineno-0-5581"></a>    <span class="c1"># so polygonise its first band regardless of the source band index.</span>
-<a id="__codelineno-0-5582" name="__codelineno-0-5582"></a>    <span class="n">gdf</span> <span class="o">=</span> <span class="n">new_dataset</span><span class="o">.</span><span class="n">to_polygons</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-0-5582" name="__codelineno-0-5582"></a>    <span class="n">gdf</span> <span class="o">=</span> <span class="n">new_dataset</span><span class="o">.</span><span class="n">vector</span><span class="o">.</span><span class="n">to_polygons</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <a id="__codelineno-0-5583" name="__codelineno-0-5583"></a>    <span class="n">names</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span>
 <a id="__codelineno-0-5584" name="__codelineno-0-5584"></a>    <span class="n">col_name</span> <span class="o">=</span> <span class="n">names</span><span class="p">[</span><span class="n">band</span><span class="p">]</span> <span class="k">if</span> <span class="n">band</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"Band_</span><span class="si">{</span><span class="n">band</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span>
 <a id="__codelineno-0-5585" name="__codelineno-0-5585"></a>    <span class="n">gdf</span> <span class="o">=</span> <span class="n">gdf</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="p">{</span><span class="s2">"Band_1"</span><span class="p">:</span> <span class="n">col_name</span><span class="p">})</span>
@@ -37807,7 +37807,7 @@ after masking the no-data value, <code>exclude_value</code>, and
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">arr</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">img</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">to_image</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s2">"viridis"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">img</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">to_image</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s2">"viridis"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">img</span><span class="o">.</span><span class="n">size</span>  <span class="c1"># (width, height) == (columns, rows)  # doctest: +SKIP</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">img</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"band0.png"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
@@ -37965,7 +37965,7 @@ after masking the no-data value, <code>exclude_value</code>, and
 <a id="__codelineno-0-6343" name="__codelineno-0-6343"></a><span class="sd">            ...     arr,</span>
 <a id="__codelineno-0-6344" name="__codelineno-0-6344"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-6345" name="__codelineno-0-6345"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-6346" name="__codelineno-0-6346"></a><span class="sd">            &gt;&gt;&gt; img = ds.to_image(band=0, cmap="viridis")  # doctest: +SKIP</span>
+<a id="__codelineno-0-6346" name="__codelineno-0-6346"></a><span class="sd">            &gt;&gt;&gt; img = ds.analysis.to_image(band=0, cmap="viridis")  # doctest: +SKIP</span>
 <a id="__codelineno-0-6347" name="__codelineno-0-6347"></a><span class="sd">            &gt;&gt;&gt; img.size  # (width, height) == (columns, rows)  # doctest: +SKIP</span>
 <a id="__codelineno-0-6348" name="__codelineno-0-6348"></a><span class="sd">            (8, 6)</span>
 <a id="__codelineno-0-6349" name="__codelineno-0-6349"></a><span class="sd">            &gt;&gt;&gt; img.save("band0.png")  # doctest: +SKIP</span>

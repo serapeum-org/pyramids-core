@@ -11325,7 +11325,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-748" name="__codelineno-0-748"></a><span class="sd">              ... )</span>
 <a id="__codelineno-0-749" name="__codelineno-0-749"></a><span class="sd">              &gt;&gt;&gt; dataset.epsg</span>
 <a id="__codelineno-0-750" name="__codelineno-0-750"></a><span class="sd">              4326</span>
-<a id="__codelineno-0-751" name="__codelineno-0-751"></a><span class="sd">              &gt;&gt;&gt; reprojected = dataset.to_crs(3857)</span>
+<a id="__codelineno-0-751" name="__codelineno-0-751"></a><span class="sd">              &gt;&gt;&gt; reprojected = dataset.spatial.to_crs(3857)</span>
 <a id="__codelineno-0-752" name="__codelineno-0-752"></a><span class="sd">              &gt;&gt;&gt; reprojected.epsg</span>
 <a id="__codelineno-0-753" name="__codelineno-0-753"></a><span class="sd">              3857</span>
 <a id="__codelineno-0-754" name="__codelineno-0-754"></a><span class="sd">              &gt;&gt;&gt; reprojected.band_count</span>
@@ -11344,7 +11344,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-767" name="__codelineno-0-767"></a><span class="sd">              ...     arr,</span>
 <a id="__codelineno-0-768" name="__codelineno-0-768"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-769" name="__codelineno-0-769"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-770" name="__codelineno-0-770"></a><span class="sd">              &gt;&gt;&gt; robinson = dataset.to_crs("ESRI:54030")</span>
+<a id="__codelineno-0-770" name="__codelineno-0-770"></a><span class="sd">              &gt;&gt;&gt; robinson = dataset.spatial.to_crs("ESRI:54030")</span>
 <a id="__codelineno-0-771" name="__codelineno-0-771"></a><span class="sd">              &gt;&gt;&gt; "Robinson" in osr.SpatialReference(wkt=robinson.crs).GetName()</span>
 <a id="__codelineno-0-772" name="__codelineno-0-772"></a><span class="sd">              True</span>
 <a id="__codelineno-0-773" name="__codelineno-0-773"></a>
@@ -11362,7 +11362,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-785" name="__codelineno-0-785"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-786" name="__codelineno-0-786"></a><span class="sd">              ... )</span>
 <a id="__codelineno-0-787" name="__codelineno-0-787"></a><span class="sd">              &gt;&gt;&gt; proj4 = "+proj=ortho +lat_0=39 +lon_0=-9 +datum=WGS84 +units=m +no_defs"</span>
-<a id="__codelineno-0-788" name="__codelineno-0-788"></a><span class="sd">              &gt;&gt;&gt; ortho = dataset.to_crs(proj4)</span>
+<a id="__codelineno-0-788" name="__codelineno-0-788"></a><span class="sd">              &gt;&gt;&gt; ortho = dataset.spatial.to_crs(proj4)</span>
 <a id="__codelineno-0-789" name="__codelineno-0-789"></a><span class="sd">              &gt;&gt;&gt; osr.SpatialReference(wkt=ortho.crs).IsProjected()</span>
 <a id="__codelineno-0-790" name="__codelineno-0-790"></a><span class="sd">              1</span>
 <a id="__codelineno-0-791" name="__codelineno-0-791"></a><span class="sd">              &gt;&gt;&gt; ortho.epsg is None  # a bespoke projection has no EPSG code</span>
@@ -11384,10 +11384,10 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-807" name="__codelineno-0-807"></a><span class="sd">              ...     arr,</span>
 <a id="__codelineno-0-808" name="__codelineno-0-808"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(10.0, 60.5), cell_size=0.1, epsg=4326),</span>
 <a id="__codelineno-0-809" name="__codelineno-0-809"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-810" name="__codelineno-0-810"></a><span class="sd">              &gt;&gt;&gt; default_warp = dataset.to_crs(3857)</span>
+<a id="__codelineno-0-810" name="__codelineno-0-810"></a><span class="sd">              &gt;&gt;&gt; default_warp = dataset.spatial.to_crs(3857)</span>
 <a id="__codelineno-0-811" name="__codelineno-0-811"></a><span class="sd">              &gt;&gt;&gt; (default_warp.rows, default_warp.columns)</span>
 <a id="__codelineno-0-812" name="__codelineno-0-812"></a><span class="sd">              (13, 6)</span>
-<a id="__codelineno-0-813" name="__codelineno-0-813"></a><span class="sd">              &gt;&gt;&gt; aligned = dataset.to_crs(3857, maintain_alignment=True)</span>
+<a id="__codelineno-0-813" name="__codelineno-0-813"></a><span class="sd">              &gt;&gt;&gt; aligned = dataset.spatial.to_crs(3857, maintain_alignment=True)</span>
 <a id="__codelineno-0-814" name="__codelineno-0-814"></a><span class="sd">              &gt;&gt;&gt; (aligned.rows, aligned.columns)</span>
 <a id="__codelineno-0-815" name="__codelineno-0-815"></a><span class="sd">              (10, 10)</span>
 <a id="__codelineno-0-816" name="__codelineno-0-816"></a>
@@ -11527,11 +11527,11 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-950" name="__codelineno-0-950"></a><span class="sd">                ...     np.random.rand(8, 8).astype("float32"),</span>
 <a id="__codelineno-0-951" name="__codelineno-0-951"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=0.01, epsg=4326),</span>
 <a id="__codelineno-0-952" name="__codelineno-0-952"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-953" name="__codelineno-0-953"></a><span class="sd">                &gt;&gt;&gt; view = src.warped_view(3857)</span>
+<a id="__codelineno-0-953" name="__codelineno-0-953"></a><span class="sd">                &gt;&gt;&gt; view = src.spatial.warped_view(3857)</span>
 <a id="__codelineno-0-954" name="__codelineno-0-954"></a><span class="sd">                &gt;&gt;&gt; view.epsg</span>
 <a id="__codelineno-0-955" name="__codelineno-0-955"></a><span class="sd">                3857</span>
-<a id="__codelineno-0-956" name="__codelineno-0-956"></a><span class="sd">                &gt;&gt;&gt; eager = src.to_crs(3857)</span>
-<a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="sd">                &gt;&gt;&gt; bool(np.allclose(view.read_array(), eager.read_array()))</span>
+<a id="__codelineno-0-956" name="__codelineno-0-956"></a><span class="sd">                &gt;&gt;&gt; eager = src.spatial.to_crs(3857)</span>
+<a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="sd">                &gt;&gt;&gt; bool(np.allclose(view.io.read_array(), eager.io.read_array()))</span>
 <a id="__codelineno-0-958" name="__codelineno-0-958"></a><span class="sd">                True</span>
 <a id="__codelineno-0-959" name="__codelineno-0-959"></a>
 <a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">                ```</span>
@@ -11543,9 +11543,9 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-966" name="__codelineno-0-966"></a><span class="sd">                ...     np.ones((4, 4), dtype="float32"),</span>
 <a id="__codelineno-0-967" name="__codelineno-0-967"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=0.01, epsg=4326),</span>
 <a id="__codelineno-0-968" name="__codelineno-0-968"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-969" name="__codelineno-0-969"></a><span class="sd">                &gt;&gt;&gt; view = src.warped_view(3857)</span>
+<a id="__codelineno-0-969" name="__codelineno-0-969"></a><span class="sd">                &gt;&gt;&gt; view = src.spatial.warped_view(3857)</span>
 <a id="__codelineno-0-970" name="__codelineno-0-970"></a><span class="sd">                &gt;&gt;&gt; del src</span>
-<a id="__codelineno-0-971" name="__codelineno-0-971"></a><span class="sd">                &gt;&gt;&gt; view.read_array().shape == (view.rows, view.columns)</span>
+<a id="__codelineno-0-971" name="__codelineno-0-971"></a><span class="sd">                &gt;&gt;&gt; view.io.read_array().shape == (view.rows, view.columns)</span>
 <a id="__codelineno-0-972" name="__codelineno-0-972"></a><span class="sd">                True</span>
 <a id="__codelineno-0-973" name="__codelineno-0-973"></a>
 <a id="__codelineno-0-974" name="__codelineno-0-974"></a><span class="sd">                ```</span>
@@ -11625,12 +11625,12 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-1048" name="__codelineno-0-1048"></a><span class="sd">                ...     no_data_value=-9999.0,</span>
 <a id="__codelineno-0-1049" name="__codelineno-0-1049"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.5), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-1050" name="__codelineno-0-1050"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1051" name="__codelineno-0-1051"></a><span class="sd">                &gt;&gt;&gt; shifted = ds.wrap_longitude()</span>
+<a id="__codelineno-0-1051" name="__codelineno-0-1051"></a><span class="sd">                &gt;&gt;&gt; shifted = ds.spatial.wrap_longitude()</span>
 <a id="__codelineno-0-1052" name="__codelineno-0-1052"></a><span class="sd">                &gt;&gt;&gt; shifted.top_left_corner[0]</span>
 <a id="__codelineno-0-1053" name="__codelineno-0-1053"></a><span class="sd">                -180.0</span>
 <a id="__codelineno-0-1054" name="__codelineno-0-1054"></a><span class="sd">                &gt;&gt;&gt; bool(shifted.lon.max() &lt; 180)</span>
 <a id="__codelineno-0-1055" name="__codelineno-0-1055"></a><span class="sd">                True</span>
-<a id="__codelineno-0-1056" name="__codelineno-0-1056"></a><span class="sd">                &gt;&gt;&gt; shifted.read_array(band=0).shape</span>
+<a id="__codelineno-0-1056" name="__codelineno-0-1056"></a><span class="sd">                &gt;&gt;&gt; shifted.io.read_array(band=0).shape</span>
 <a id="__codelineno-0-1057" name="__codelineno-0-1057"></a><span class="sd">                (1, 360)</span>
 <a id="__codelineno-0-1058" name="__codelineno-0-1058"></a>
 <a id="__codelineno-0-1059" name="__codelineno-0-1059"></a><span class="sd">                ```</span>
@@ -11643,7 +11643,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-1066" name="__codelineno-0-1066"></a><span class="sd">                ...     no_data_value=-9999.0,</span>
 <a id="__codelineno-0-1067" name="__codelineno-0-1067"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),</span>
 <a id="__codelineno-0-1068" name="__codelineno-0-1068"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1069" name="__codelineno-0-1069"></a><span class="sd">                &gt;&gt;&gt; ds.wrap_longitude()  # doctest: +ELLIPSIS</span>
+<a id="__codelineno-0-1069" name="__codelineno-0-1069"></a><span class="sd">                &gt;&gt;&gt; ds.spatial.wrap_longitude()  # doctest: +ELLIPSIS</span>
 <a id="__codelineno-0-1070" name="__codelineno-0-1070"></a><span class="sd">                Traceback (most recent call last):</span>
 <a id="__codelineno-0-1071" name="__codelineno-0-1071"></a><span class="sd">                    ...</span>
 <a id="__codelineno-0-1072" name="__codelineno-0-1072"></a><span class="sd">                ValueError: wrap_longitude requires a global grid ...</span>
@@ -11825,7 +11825,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-1248" name="__codelineno-0-1248"></a><span class="sd">              ... )</span>
 <a id="__codelineno-0-1249" name="__codelineno-0-1249"></a><span class="sd">              &gt;&gt;&gt; (dataset.rows, dataset.columns, dataset.band_count)</span>
 <a id="__codelineno-0-1250" name="__codelineno-0-1250"></a><span class="sd">              (10, 10, 4)</span>
-<a id="__codelineno-0-1251" name="__codelineno-0-1251"></a><span class="sd">              &gt;&gt;&gt; resampled = dataset.resample(cell_size=0.1)</span>
+<a id="__codelineno-0-1251" name="__codelineno-0-1251"></a><span class="sd">              &gt;&gt;&gt; resampled = dataset.spatial.resample(cell_size=0.1)</span>
 <a id="__codelineno-0-1252" name="__codelineno-0-1252"></a><span class="sd">              &gt;&gt;&gt; (resampled.rows, resampled.columns, resampled.band_count, resampled.epsg)</span>
 <a id="__codelineno-0-1253" name="__codelineno-0-1253"></a><span class="sd">              (5, 5, 4, 4326)</span>
 <a id="__codelineno-0-1254" name="__codelineno-0-1254"></a><span class="sd">              &gt;&gt;&gt; resampled.geotransform[1]</span>
@@ -11955,7 +11955,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-1378" name="__codelineno-0-1378"></a><span class="sd">                ...     no_data_value=-9999.0,</span>
 <a id="__codelineno-0-1379" name="__codelineno-0-1379"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(10.0, 50.0), cell_size=0.5, epsg=4326),</span>
 <a id="__codelineno-0-1380" name="__codelineno-0-1380"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1381" name="__codelineno-0-1381"></a><span class="sd">                &gt;&gt;&gt; result = ds.to_crs(4326, maintain_alignment=True)</span>
+<a id="__codelineno-0-1381" name="__codelineno-0-1381"></a><span class="sd">                &gt;&gt;&gt; result = ds.spatial.to_crs(4326, maintain_alignment=True)</span>
 <a id="__codelineno-0-1382" name="__codelineno-0-1382"></a><span class="sd">                &gt;&gt;&gt; result.geotransform == ds.geotransform</span>
 <a id="__codelineno-0-1383" name="__codelineno-0-1383"></a><span class="sd">                True</span>
 <a id="__codelineno-0-1384" name="__codelineno-0-1384"></a><span class="sd">                &gt;&gt;&gt; (result.rows, result.columns) == (ds.rows, ds.columns)</span>
@@ -11975,7 +11975,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-1398" name="__codelineno-0-1398"></a><span class="sd">                ...     no_data_value=-9999.0,</span>
 <a id="__codelineno-0-1399" name="__codelineno-0-1399"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(10.0, 60.5), cell_size=0.1, epsg=4326),</span>
 <a id="__codelineno-0-1400" name="__codelineno-0-1400"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">                &gt;&gt;&gt; result = ds.to_crs(3857, maintain_alignment=True)</span>
+<a id="__codelineno-0-1401" name="__codelineno-0-1401"></a><span class="sd">                &gt;&gt;&gt; result = ds.spatial.to_crs(3857, maintain_alignment=True)</span>
 <a id="__codelineno-0-1402" name="__codelineno-0-1402"></a><span class="sd">                &gt;&gt;&gt; result.epsg</span>
 <a id="__codelineno-0-1403" name="__codelineno-0-1403"></a><span class="sd">                3857</span>
 <a id="__codelineno-0-1404" name="__codelineno-0-1404"></a><span class="sd">                &gt;&gt;&gt; abs(result.geotransform[5]) &gt; abs(result.geotransform[1])</span>
@@ -12722,7 +12722,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2145" name="__codelineno-0-2145"></a><span class="sd">              &gt;&gt;&gt; geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)</span>
 <a id="__codelineno-0-2146" name="__codelineno-0-2146"></a><span class="sd">              &gt;&gt;&gt; a = Dataset.from_array(np.zeros((20, 20), "float32"), geo_ref=geo_ref)</span>
 <a id="__codelineno-0-2147" name="__codelineno-0-2147"></a><span class="sd">              &gt;&gt;&gt; b = Dataset.from_array(np.ones((20, 20), "float32"), geo_ref=geo_ref)</span>
-<a id="__codelineno-0-2148" name="__codelineno-0-2148"></a><span class="sd">              &gt;&gt;&gt; a.same_grid(b)</span>
+<a id="__codelineno-0-2148" name="__codelineno-0-2148"></a><span class="sd">              &gt;&gt;&gt; a.spatial.same_grid(b)</span>
 <a id="__codelineno-0-2149" name="__codelineno-0-2149"></a><span class="sd">              True</span>
 <a id="__codelineno-0-2150" name="__codelineno-0-2150"></a>
 <a id="__codelineno-0-2151" name="__codelineno-0-2151"></a><span class="sd">              ```</span>
@@ -12741,9 +12741,9 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2164" name="__codelineno-0-2164"></a><span class="sd">              ...     np.zeros((4, 4), "float32"),</span>
 <a id="__codelineno-0-2165" name="__codelineno-0-2165"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.5, epsg=4326),</span>
 <a id="__codelineno-0-2166" name="__codelineno-0-2166"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-2167" name="__codelineno-0-2167"></a><span class="sd">              &gt;&gt;&gt; here.same_grid(coarse)</span>
+<a id="__codelineno-0-2167" name="__codelineno-0-2167"></a><span class="sd">              &gt;&gt;&gt; here.spatial.same_grid(coarse)</span>
 <a id="__codelineno-0-2168" name="__codelineno-0-2168"></a><span class="sd">              False</span>
-<a id="__codelineno-0-2169" name="__codelineno-0-2169"></a><span class="sd">              &gt;&gt;&gt; here.same_grid(coarse.align(here))</span>
+<a id="__codelineno-0-2169" name="__codelineno-0-2169"></a><span class="sd">              &gt;&gt;&gt; here.spatial.same_grid(coarse.spatial.align(here))</span>
 <a id="__codelineno-0-2170" name="__codelineno-0-2170"></a><span class="sd">              True</span>
 <a id="__codelineno-0-2171" name="__codelineno-0-2171"></a>
 <a id="__codelineno-0-2172" name="__codelineno-0-2172"></a><span class="sd">              ```</span>
@@ -12761,7 +12761,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2184" name="__codelineno-0-2184"></a><span class="sd">              ...     np.zeros((4, 4), "float32"),</span>
 <a id="__codelineno-0-2185" name="__codelineno-0-2185"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=3857),</span>
 <a id="__codelineno-0-2186" name="__codelineno-0-2186"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-2187" name="__codelineno-0-2187"></a><span class="sd">              &gt;&gt;&gt; lonlat.same_grid(projected)</span>
+<a id="__codelineno-0-2187" name="__codelineno-0-2187"></a><span class="sd">              &gt;&gt;&gt; lonlat.spatial.same_grid(projected)</span>
 <a id="__codelineno-0-2188" name="__codelineno-0-2188"></a><span class="sd">              False</span>
 <a id="__codelineno-0-2189" name="__codelineno-0-2189"></a>
 <a id="__codelineno-0-2190" name="__codelineno-0-2190"></a><span class="sd">              ```</span>
@@ -12899,7 +12899,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2322" name="__codelineno-0-2322"></a><span class="sd">              ...     np.random.rand(10, 10),</span>
 <a id="__codelineno-0-2323" name="__codelineno-0-2323"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(-0.1, 0.1), cell_size=0.07, epsg=4326),</span>
 <a id="__codelineno-0-2324" name="__codelineno-0-2324"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-2325" name="__codelineno-0-2325"></a><span class="sd">              &gt;&gt;&gt; aligned = target.align(source)</span>
+<a id="__codelineno-0-2325" name="__codelineno-0-2325"></a><span class="sd">              &gt;&gt;&gt; aligned = target.spatial.align(source)</span>
 <a id="__codelineno-0-2326" name="__codelineno-0-2326"></a><span class="sd">              &gt;&gt;&gt; (aligned.rows, aligned.columns, aligned.geotransform[1], aligned.epsg)</span>
 <a id="__codelineno-0-2327" name="__codelineno-0-2327"></a><span class="sd">              (5, 5, 0.05, 4326)</span>
 <a id="__codelineno-0-2328" name="__codelineno-0-2328"></a>
@@ -12921,7 +12921,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2344" name="__codelineno-0-2344"></a><span class="sd">              ...     np.zeros((10, 10), dtype=np.float32),</span>
 <a id="__codelineno-0-2345" name="__codelineno-0-2345"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.025, epsg=4326),</span>
 <a id="__codelineno-0-2346" name="__codelineno-0-2346"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-2347" name="__codelineno-0-2347"></a><span class="sd">              &gt;&gt;&gt; aligned = source.align(template, method="bilinear")</span>
+<a id="__codelineno-0-2347" name="__codelineno-0-2347"></a><span class="sd">              &gt;&gt;&gt; aligned = source.spatial.align(template, method="bilinear")</span>
 <a id="__codelineno-0-2348" name="__codelineno-0-2348"></a><span class="sd">              &gt;&gt;&gt; (aligned.rows, aligned.columns, aligned.epsg)</span>
 <a id="__codelineno-0-2349" name="__codelineno-0-2349"></a><span class="sd">              (10, 10, 4326)</span>
 <a id="__codelineno-0-2350" name="__codelineno-0-2350"></a>
@@ -13881,7 +13881,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-3304" name="__codelineno-0-3304"></a><span class="sd">            - Pass the `geodataframe` to the crop method using the `mask` parameter.</span>
 <a id="__codelineno-0-3305" name="__codelineno-0-3305"></a>
 <a id="__codelineno-0-3306" name="__codelineno-0-3306"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-3307" name="__codelineno-0-3307"></a><span class="sd">              &gt;&gt;&gt; cropped_dataset = dataset.crop(mask=mask)</span>
+<a id="__codelineno-0-3307" name="__codelineno-0-3307"></a><span class="sd">              &gt;&gt;&gt; cropped_dataset = dataset.spatial.crop(mask=mask)</span>
 <a id="__codelineno-0-3308" name="__codelineno-0-3308"></a>
 <a id="__codelineno-0-3309" name="__codelineno-0-3309"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-3310" name="__codelineno-0-3310"></a><span class="sd">            - Check the cropped dataset:</span>
@@ -13891,7 +13891,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-3314" name="__codelineno-0-3314"></a><span class="sd">              (4, 2, 2)</span>
 <a id="__codelineno-0-3315" name="__codelineno-0-3315"></a><span class="sd">              &gt;&gt;&gt; print(cropped_dataset.geotransform)</span>
 <a id="__codelineno-0-3316" name="__codelineno-0-3316"></a><span class="sd">              (0.1, 0.05, 0.0, -0.1, 0.0, -0.05)</span>
-<a id="__codelineno-0-3317" name="__codelineno-0-3317"></a><span class="sd">              &gt;&gt;&gt; print(cropped_dataset.read_array(band=0))# doctest: +SKIP</span>
+<a id="__codelineno-0-3317" name="__codelineno-0-3317"></a><span class="sd">              &gt;&gt;&gt; print(cropped_dataset.io.read_array(band=0))# doctest: +SKIP</span>
 <a id="__codelineno-0-3318" name="__codelineno-0-3318"></a><span class="sd">              [[0.00921161 0.90841171]</span>
 <a id="__codelineno-0-3319" name="__codelineno-0-3319"></a><span class="sd">               [0.355636   0.18650262]]</span>
 <a id="__codelineno-0-3320" name="__codelineno-0-3320"></a><span class="sd">              &gt;&gt;&gt; print(arr[0, 2:4, 2:4])# doctest: +SKIP</span>
@@ -13914,7 +13914,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-3337" name="__codelineno-0-3337"></a><span class="sd">            - Then use the mask dataset to crop the dataset.</span>
 <a id="__codelineno-0-3338" name="__codelineno-0-3338"></a>
 <a id="__codelineno-0-3339" name="__codelineno-0-3339"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-3340" name="__codelineno-0-3340"></a><span class="sd">              &gt;&gt;&gt; cropped_dataset_2 = dataset.crop(mask=mask_dataset)</span>
+<a id="__codelineno-0-3340" name="__codelineno-0-3340"></a><span class="sd">              &gt;&gt;&gt; cropped_dataset_2 = dataset.spatial.crop(mask=mask_dataset)</span>
 <a id="__codelineno-0-3341" name="__codelineno-0-3341"></a><span class="sd">              &gt;&gt;&gt; print(cropped_dataset_2.shape)</span>
 <a id="__codelineno-0-3342" name="__codelineno-0-3342"></a><span class="sd">              (4, 2, 2)</span>
 <a id="__codelineno-0-3343" name="__codelineno-0-3343"></a>
@@ -13924,7 +13924,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-3347" name="__codelineno-0-3347"></a><span class="sd">              ```python</span>
 <a id="__codelineno-0-3348" name="__codelineno-0-3348"></a><span class="sd">              &gt;&gt;&gt; print(cropped_dataset_2.geotransform)</span>
 <a id="__codelineno-0-3349" name="__codelineno-0-3349"></a><span class="sd">              (0.1, 0.05, 0.0, -0.1, 0.0, -0.05)</span>
-<a id="__codelineno-0-3350" name="__codelineno-0-3350"></a><span class="sd">              &gt;&gt;&gt; print(cropped_dataset_2.read_array(band=0))# doctest: +SKIP</span>
+<a id="__codelineno-0-3350" name="__codelineno-0-3350"></a><span class="sd">              &gt;&gt;&gt; print(cropped_dataset_2.io.read_array(band=0))# doctest: +SKIP</span>
 <a id="__codelineno-0-3351" name="__codelineno-0-3351"></a><span class="sd">              [[0.00921161 0.90841171]</span>
 <a id="__codelineno-0-3352" name="__codelineno-0-3352"></a><span class="sd">               [0.355636   0.18650262]]</span>
 <a id="__codelineno-0-3353" name="__codelineno-0-3353"></a><span class="sd">              &gt;&gt;&gt; print(arr[0, 2:4, 2:4])# doctest: +SKIP</span>
@@ -13945,7 +13945,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-3368" name="__codelineno-0-3368"></a><span class="sd">              ...     arr_int,</span>
 <a id="__codelineno-0-3369" name="__codelineno-0-3369"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),</span>
 <a id="__codelineno-0-3370" name="__codelineno-0-3370"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-3371" name="__codelineno-0-3371"></a><span class="sd">              &gt;&gt;&gt; cropped_bbox = dataset_bbox.crop(bbox=(0.1, -0.2, 0.2, -0.1))</span>
+<a id="__codelineno-0-3371" name="__codelineno-0-3371"></a><span class="sd">              &gt;&gt;&gt; cropped_bbox = dataset_bbox.spatial.crop(bbox=(0.1, -0.2, 0.2, -0.1))</span>
 <a id="__codelineno-0-3372" name="__codelineno-0-3372"></a><span class="sd">              &gt;&gt;&gt; cropped_bbox.shape</span>
 <a id="__codelineno-0-3373" name="__codelineno-0-3373"></a><span class="sd">              (1, 2, 2)</span>
 <a id="__codelineno-0-3374" name="__codelineno-0-3374"></a><span class="sd">              &gt;&gt;&gt; cropped_bbox.epsg</span>
@@ -13964,7 +13964,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-3387" name="__codelineno-0-3387"></a><span class="sd">              ...     np.arange(180 * 360, dtype="float32").reshape(180, 360),</span>
 <a id="__codelineno-0-3388" name="__codelineno-0-3388"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(-180.0, 90.0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-3389" name="__codelineno-0-3389"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-3390" name="__codelineno-0-3390"></a><span class="sd">              &gt;&gt;&gt; strip = grid.crop(bbox=(170.0, -10.0, -170.0, 10.0))</span>
+<a id="__codelineno-0-3390" name="__codelineno-0-3390"></a><span class="sd">              &gt;&gt;&gt; strip = grid.spatial.crop(bbox=(170.0, -10.0, -170.0, 10.0))</span>
 <a id="__codelineno-0-3391" name="__codelineno-0-3391"></a><span class="sd">              &gt;&gt;&gt; strip.shape</span>
 <a id="__codelineno-0-3392" name="__codelineno-0-3392"></a><span class="sd">              (1, 20, 20)</span>
 <a id="__codelineno-0-3393" name="__codelineno-0-3393"></a><span class="sd">              &gt;&gt;&gt; strip.total_bounds.tolist()</span>
@@ -13984,7 +13984,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-3407" name="__codelineno-0-3407"></a><span class="sd">              ... )</span>
 <a id="__codelineno-0-3408" name="__codelineno-0-3408"></a><span class="sd">              &gt;&gt;&gt; fc = FeatureCollection.from_bbox((0.0, -0.1, 0.1, 0.0), epsg=4326)</span>
 <a id="__codelineno-0-3409" name="__codelineno-0-3409"></a><span class="sd">              &gt;&gt;&gt; try:</span>
-<a id="__codelineno-0-3410" name="__codelineno-0-3410"></a><span class="sd">              ...     dataset_excl.crop(mask=fc, bbox=(0.0, -0.1, 0.1, 0.0))</span>
+<a id="__codelineno-0-3410" name="__codelineno-0-3410"></a><span class="sd">              ...     dataset_excl.spatial.crop(mask=fc, bbox=(0.0, -0.1, 0.1, 0.0))</span>
 <a id="__codelineno-0-3411" name="__codelineno-0-3411"></a><span class="sd">              ... except ValueError as exc:</span>
 <a id="__codelineno-0-3412" name="__codelineno-0-3412"></a><span class="sd">              ...     print("not both" in str(exc))</span>
 <a id="__codelineno-0-3413" name="__codelineno-0-3413"></a><span class="sd">              True</span>
@@ -14560,7 +14560,7 @@ since it accepts any CRS form, not just an EPSG code. Passing both raises.</p>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span> <span class="p">)</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">epsg</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="mi">4326</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">reprojected</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">reprojected</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">reprojected</span><span class="o">.</span><span class="n">epsg</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="mi">3857</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">reprojected</span><span class="o">.</span><span class="n">band_count</span>
@@ -14576,7 +14576,7 @@ since it accepts any CRS form, not just an EPSG code. Passing both raises.</p>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span>     <span class="n">arr</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">robinson</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="s2">"ESRI:54030"</span><span class="p">)</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">robinson</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="s2">"ESRI:54030"</span><span class="p">)</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="s2">"Robinson"</span> <span class="ow">in</span> <span class="n">osr</span><span class="o">.</span><span class="n">SpatialReference</span><span class="p">(</span><span class="n">wkt</span><span class="o">=</span><span class="n">robinson</span><span class="o">.</span><span class="n">crs</span><span class="p">)</span><span class="o">.</span><span class="n">GetName</span><span class="p">()</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="kc">True</span>
 </code></pre></div>
@@ -14591,7 +14591,7 @@ since it accepts any CRS form, not just an EPSG code. Passing both raises.</p>
 <a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="o">...</span> <span class="p">)</span>
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">proj4</span> <span class="o">=</span> <span class="s2">"+proj=ortho +lat_0=39 +lon_0=-9 +datum=WGS84 +units=m +no_defs"</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ortho</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="n">proj4</span><span class="p">)</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ortho</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="n">proj4</span><span class="p">)</span>
 <a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">osr</span><span class="o">.</span><span class="n">SpatialReference</span><span class="p">(</span><span class="n">wkt</span><span class="o">=</span><span class="n">ortho</span><span class="o">.</span><span class="n">crs</span><span class="p">)</span><span class="o">.</span><span class="n">IsProjected</span><span class="p">()</span>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="mi">1</span>
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ortho</span><span class="o">.</span><span class="n">epsg</span> <span class="ow">is</span> <span class="kc">None</span>  <span class="c1"># a bespoke projection has no EPSG code</span>
@@ -14610,10 +14610,10 @@ since it accepts any CRS form, not just an EPSG code. Passing both raises.</p>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="o">...</span>     <span class="n">arr</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">60.5</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">default_warp</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">default_warp</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
 <a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">(</span><span class="n">default_warp</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span> <span class="n">default_warp</span><span class="o">.</span><span class="n">columns</span><span class="p">)</span>
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="p">(</span><span class="mi">13</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">aligned</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">3857</span><span class="p">,</span> <span class="n">maintain_alignment</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">aligned</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">3857</span><span class="p">,</span> <span class="n">maintain_alignment</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">(</span><span class="n">aligned</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span> <span class="n">aligned</span><span class="o">.</span><span class="n">columns</span><span class="p">)</span>
 <a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span>
 </code></pre></div>
@@ -14935,7 +14935,7 @@ since it accepts any CRS form, not just an EPSG code. Passing both raises.</p>
 <a id="__codelineno-0-748" name="__codelineno-0-748"></a><span class="sd">          ... )</span>
 <a id="__codelineno-0-749" name="__codelineno-0-749"></a><span class="sd">          &gt;&gt;&gt; dataset.epsg</span>
 <a id="__codelineno-0-750" name="__codelineno-0-750"></a><span class="sd">          4326</span>
-<a id="__codelineno-0-751" name="__codelineno-0-751"></a><span class="sd">          &gt;&gt;&gt; reprojected = dataset.to_crs(3857)</span>
+<a id="__codelineno-0-751" name="__codelineno-0-751"></a><span class="sd">          &gt;&gt;&gt; reprojected = dataset.spatial.to_crs(3857)</span>
 <a id="__codelineno-0-752" name="__codelineno-0-752"></a><span class="sd">          &gt;&gt;&gt; reprojected.epsg</span>
 <a id="__codelineno-0-753" name="__codelineno-0-753"></a><span class="sd">          3857</span>
 <a id="__codelineno-0-754" name="__codelineno-0-754"></a><span class="sd">          &gt;&gt;&gt; reprojected.band_count</span>
@@ -14954,7 +14954,7 @@ since it accepts any CRS form, not just an EPSG code. Passing both raises.</p>
 <a id="__codelineno-0-767" name="__codelineno-0-767"></a><span class="sd">          ...     arr,</span>
 <a id="__codelineno-0-768" name="__codelineno-0-768"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-769" name="__codelineno-0-769"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-770" name="__codelineno-0-770"></a><span class="sd">          &gt;&gt;&gt; robinson = dataset.to_crs("ESRI:54030")</span>
+<a id="__codelineno-0-770" name="__codelineno-0-770"></a><span class="sd">          &gt;&gt;&gt; robinson = dataset.spatial.to_crs("ESRI:54030")</span>
 <a id="__codelineno-0-771" name="__codelineno-0-771"></a><span class="sd">          &gt;&gt;&gt; "Robinson" in osr.SpatialReference(wkt=robinson.crs).GetName()</span>
 <a id="__codelineno-0-772" name="__codelineno-0-772"></a><span class="sd">          True</span>
 <a id="__codelineno-0-773" name="__codelineno-0-773"></a>
@@ -14972,7 +14972,7 @@ since it accepts any CRS form, not just an EPSG code. Passing both raises.</p>
 <a id="__codelineno-0-785" name="__codelineno-0-785"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-786" name="__codelineno-0-786"></a><span class="sd">          ... )</span>
 <a id="__codelineno-0-787" name="__codelineno-0-787"></a><span class="sd">          &gt;&gt;&gt; proj4 = "+proj=ortho +lat_0=39 +lon_0=-9 +datum=WGS84 +units=m +no_defs"</span>
-<a id="__codelineno-0-788" name="__codelineno-0-788"></a><span class="sd">          &gt;&gt;&gt; ortho = dataset.to_crs(proj4)</span>
+<a id="__codelineno-0-788" name="__codelineno-0-788"></a><span class="sd">          &gt;&gt;&gt; ortho = dataset.spatial.to_crs(proj4)</span>
 <a id="__codelineno-0-789" name="__codelineno-0-789"></a><span class="sd">          &gt;&gt;&gt; osr.SpatialReference(wkt=ortho.crs).IsProjected()</span>
 <a id="__codelineno-0-790" name="__codelineno-0-790"></a><span class="sd">          1</span>
 <a id="__codelineno-0-791" name="__codelineno-0-791"></a><span class="sd">          &gt;&gt;&gt; ortho.epsg is None  # a bespoke projection has no EPSG code</span>
@@ -14994,10 +14994,10 @@ since it accepts any CRS form, not just an EPSG code. Passing both raises.</p>
 <a id="__codelineno-0-807" name="__codelineno-0-807"></a><span class="sd">          ...     arr,</span>
 <a id="__codelineno-0-808" name="__codelineno-0-808"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(10.0, 60.5), cell_size=0.1, epsg=4326),</span>
 <a id="__codelineno-0-809" name="__codelineno-0-809"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-810" name="__codelineno-0-810"></a><span class="sd">          &gt;&gt;&gt; default_warp = dataset.to_crs(3857)</span>
+<a id="__codelineno-0-810" name="__codelineno-0-810"></a><span class="sd">          &gt;&gt;&gt; default_warp = dataset.spatial.to_crs(3857)</span>
 <a id="__codelineno-0-811" name="__codelineno-0-811"></a><span class="sd">          &gt;&gt;&gt; (default_warp.rows, default_warp.columns)</span>
 <a id="__codelineno-0-812" name="__codelineno-0-812"></a><span class="sd">          (13, 6)</span>
-<a id="__codelineno-0-813" name="__codelineno-0-813"></a><span class="sd">          &gt;&gt;&gt; aligned = dataset.to_crs(3857, maintain_alignment=True)</span>
+<a id="__codelineno-0-813" name="__codelineno-0-813"></a><span class="sd">          &gt;&gt;&gt; aligned = dataset.spatial.to_crs(3857, maintain_alignment=True)</span>
 <a id="__codelineno-0-814" name="__codelineno-0-814"></a><span class="sd">          &gt;&gt;&gt; (aligned.rows, aligned.columns)</span>
 <a id="__codelineno-0-815" name="__codelineno-0-815"></a><span class="sd">          (10, 10)</span>
 <a id="__codelineno-0-816" name="__codelineno-0-816"></a>
@@ -15286,11 +15286,11 @@ was given.</p>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">rand</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">view</span> <span class="o">=</span> <span class="n">src</span><span class="o">.</span><span class="n">warped_view</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">view</span> <span class="o">=</span> <span class="n">src</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">warped_view</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">view</span><span class="o">.</span><span class="n">epsg</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="mi">3857</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">eager</span> <span class="o">=</span> <span class="n">src</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">bool</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span><span class="n">view</span><span class="o">.</span><span class="n">read_array</span><span class="p">(),</span> <span class="n">eager</span><span class="o">.</span><span class="n">read_array</span><span class="p">()))</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">eager</span> <span class="o">=</span> <span class="n">src</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">bool</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span><span class="n">view</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(),</span> <span class="n">eager</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()))</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="kc">True</span>
 </code></pre></div></li>
 <li>The view holds its source alive (safe to drop the original):
@@ -15300,9 +15300,9 @@ was given.</p>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">view</span> <span class="o">=</span> <span class="n">src</span><span class="o">.</span><span class="n">warped_view</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">view</span> <span class="o">=</span> <span class="n">src</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">warped_view</span><span class="p">(</span><span class="mi">3857</span><span class="p">)</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="k">del</span> <span class="n">src</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">view</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span><span class="o">.</span><span class="n">shape</span> <span class="o">==</span> <span class="p">(</span><span class="n">view</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span> <span class="n">view</span><span class="o">.</span><span class="n">columns</span><span class="p">)</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">view</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span><span class="o">.</span><span class="n">shape</span> <span class="o">==</span> <span class="p">(</span><span class="n">view</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span> <span class="n">view</span><span class="o">.</span><span class="n">columns</span><span class="p">)</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="kc">True</span>
 </code></pre></div></li>
 </ul>
@@ -15487,11 +15487,11 @@ was given.</p>
 <a id="__codelineno-0-950" name="__codelineno-0-950"></a><span class="sd">            ...     np.random.rand(8, 8).astype("float32"),</span>
 <a id="__codelineno-0-951" name="__codelineno-0-951"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=0.01, epsg=4326),</span>
 <a id="__codelineno-0-952" name="__codelineno-0-952"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-953" name="__codelineno-0-953"></a><span class="sd">            &gt;&gt;&gt; view = src.warped_view(3857)</span>
+<a id="__codelineno-0-953" name="__codelineno-0-953"></a><span class="sd">            &gt;&gt;&gt; view = src.spatial.warped_view(3857)</span>
 <a id="__codelineno-0-954" name="__codelineno-0-954"></a><span class="sd">            &gt;&gt;&gt; view.epsg</span>
 <a id="__codelineno-0-955" name="__codelineno-0-955"></a><span class="sd">            3857</span>
-<a id="__codelineno-0-956" name="__codelineno-0-956"></a><span class="sd">            &gt;&gt;&gt; eager = src.to_crs(3857)</span>
-<a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="sd">            &gt;&gt;&gt; bool(np.allclose(view.read_array(), eager.read_array()))</span>
+<a id="__codelineno-0-956" name="__codelineno-0-956"></a><span class="sd">            &gt;&gt;&gt; eager = src.spatial.to_crs(3857)</span>
+<a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="sd">            &gt;&gt;&gt; bool(np.allclose(view.io.read_array(), eager.io.read_array()))</span>
 <a id="__codelineno-0-958" name="__codelineno-0-958"></a><span class="sd">            True</span>
 <a id="__codelineno-0-959" name="__codelineno-0-959"></a>
 <a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">            ```</span>
@@ -15503,9 +15503,9 @@ was given.</p>
 <a id="__codelineno-0-966" name="__codelineno-0-966"></a><span class="sd">            ...     np.ones((4, 4), dtype="float32"),</span>
 <a id="__codelineno-0-967" name="__codelineno-0-967"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=0.01, epsg=4326),</span>
 <a id="__codelineno-0-968" name="__codelineno-0-968"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-969" name="__codelineno-0-969"></a><span class="sd">            &gt;&gt;&gt; view = src.warped_view(3857)</span>
+<a id="__codelineno-0-969" name="__codelineno-0-969"></a><span class="sd">            &gt;&gt;&gt; view = src.spatial.warped_view(3857)</span>
 <a id="__codelineno-0-970" name="__codelineno-0-970"></a><span class="sd">            &gt;&gt;&gt; del src</span>
-<a id="__codelineno-0-971" name="__codelineno-0-971"></a><span class="sd">            &gt;&gt;&gt; view.read_array().shape == (view.rows, view.columns)</span>
+<a id="__codelineno-0-971" name="__codelineno-0-971"></a><span class="sd">            &gt;&gt;&gt; view.io.read_array().shape == (view.rows, view.columns)</span>
 <a id="__codelineno-0-972" name="__codelineno-0-972"></a><span class="sd">            True</span>
 <a id="__codelineno-0-973" name="__codelineno-0-973"></a>
 <a id="__codelineno-0-974" name="__codelineno-0-974"></a><span class="sd">            ```</span>
@@ -15624,12 +15624,12 @@ Regional windows and grids already in the -180/180 frame are rejected.</p>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span>     <span class="n">no_data_value</span><span class="o">=-</span><span class="mf">9999.0</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">shifted</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">wrap_longitude</span><span class="p">()</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">shifted</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">wrap_longitude</span><span class="p">()</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">shifted</span><span class="o">.</span><span class="n">top_left_corner</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">-</span><span class="mf">180.0</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">bool</span><span class="p">(</span><span class="n">shifted</span><span class="o">.</span><span class="n">lon</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mi">180</span><span class="p">)</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="kc">True</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">shifted</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">shape</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">shifted</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">shape</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">360</span><span class="p">)</span>
 </code></pre></div></li>
 <li>A raster that does not span the globe raises <code>ValueError</code>:
@@ -15640,7 +15640,7 @@ Regional windows and grids already in the -180/180 frame are rejected.</p>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">...</span>     <span class="n">no_data_value</span><span class="o">=-</span><span class="mf">9999.0</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">wrap_longitude</span><span class="p">()</span>  <span class="c1"># doctest: +ELLIPSIS</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">wrap_longitude</span><span class="p">()</span>  <span class="c1"># doctest: +ELLIPSIS</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="n">Traceback</span> <span class="p">(</span><span class="n">most</span> <span class="n">recent</span> <span class="n">call</span> <span class="n">last</span><span class="p">):</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    <span class="o">...</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="ne">ValueError</span><span class="p">:</span> <span class="n">wrap_longitude</span> <span class="n">requires</span> <span class="n">a</span> <span class="k">global</span> <span class="n">grid</span> <span class="o">...</span>
@@ -15807,12 +15807,12 @@ Regional windows and grids already in the -180/180 frame are rejected.</p>
 <a id="__codelineno-0-1048" name="__codelineno-0-1048"></a><span class="sd">            ...     no_data_value=-9999.0,</span>
 <a id="__codelineno-0-1049" name="__codelineno-0-1049"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.5), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-1050" name="__codelineno-0-1050"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1051" name="__codelineno-0-1051"></a><span class="sd">            &gt;&gt;&gt; shifted = ds.wrap_longitude()</span>
+<a id="__codelineno-0-1051" name="__codelineno-0-1051"></a><span class="sd">            &gt;&gt;&gt; shifted = ds.spatial.wrap_longitude()</span>
 <a id="__codelineno-0-1052" name="__codelineno-0-1052"></a><span class="sd">            &gt;&gt;&gt; shifted.top_left_corner[0]</span>
 <a id="__codelineno-0-1053" name="__codelineno-0-1053"></a><span class="sd">            -180.0</span>
 <a id="__codelineno-0-1054" name="__codelineno-0-1054"></a><span class="sd">            &gt;&gt;&gt; bool(shifted.lon.max() &lt; 180)</span>
 <a id="__codelineno-0-1055" name="__codelineno-0-1055"></a><span class="sd">            True</span>
-<a id="__codelineno-0-1056" name="__codelineno-0-1056"></a><span class="sd">            &gt;&gt;&gt; shifted.read_array(band=0).shape</span>
+<a id="__codelineno-0-1056" name="__codelineno-0-1056"></a><span class="sd">            &gt;&gt;&gt; shifted.io.read_array(band=0).shape</span>
 <a id="__codelineno-0-1057" name="__codelineno-0-1057"></a><span class="sd">            (1, 360)</span>
 <a id="__codelineno-0-1058" name="__codelineno-0-1058"></a>
 <a id="__codelineno-0-1059" name="__codelineno-0-1059"></a><span class="sd">            ```</span>
@@ -15825,7 +15825,7 @@ Regional windows and grids already in the -180/180 frame are rejected.</p>
 <a id="__codelineno-0-1066" name="__codelineno-0-1066"></a><span class="sd">            ...     no_data_value=-9999.0,</span>
 <a id="__codelineno-0-1067" name="__codelineno-0-1067"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),</span>
 <a id="__codelineno-0-1068" name="__codelineno-0-1068"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1069" name="__codelineno-0-1069"></a><span class="sd">            &gt;&gt;&gt; ds.wrap_longitude()  # doctest: +ELLIPSIS</span>
+<a id="__codelineno-0-1069" name="__codelineno-0-1069"></a><span class="sd">            &gt;&gt;&gt; ds.spatial.wrap_longitude()  # doctest: +ELLIPSIS</span>
 <a id="__codelineno-0-1070" name="__codelineno-0-1070"></a><span class="sd">            Traceback (most recent call last):</span>
 <a id="__codelineno-0-1071" name="__codelineno-0-1071"></a><span class="sd">                ...</span>
 <a id="__codelineno-0-1072" name="__codelineno-0-1072"></a><span class="sd">            ValueError: wrap_longitude requires a global grid ...</span>
@@ -16031,7 +16031,7 @@ carry a no-data marker.</p>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span> <span class="p">)</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">(</span><span class="n">dataset</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span> <span class="n">dataset</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="n">dataset</span><span class="o">.</span><span class="n">band_count</span><span class="p">)</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">resampled</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">resample</span><span class="p">(</span><span class="n">cell_size</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">resampled</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">resample</span><span class="p">(</span><span class="n">cell_size</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">(</span><span class="n">resampled</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span> <span class="n">resampled</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="n">resampled</span><span class="o">.</span><span class="n">band_count</span><span class="p">,</span> <span class="n">resampled</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">4326</span><span class="p">)</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">resampled</span><span class="o">.</span><span class="n">geotransform</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
@@ -16209,7 +16209,7 @@ carry a no-data marker.</p>
 <a id="__codelineno-0-1248" name="__codelineno-0-1248"></a><span class="sd">          ... )</span>
 <a id="__codelineno-0-1249" name="__codelineno-0-1249"></a><span class="sd">          &gt;&gt;&gt; (dataset.rows, dataset.columns, dataset.band_count)</span>
 <a id="__codelineno-0-1250" name="__codelineno-0-1250"></a><span class="sd">          (10, 10, 4)</span>
-<a id="__codelineno-0-1251" name="__codelineno-0-1251"></a><span class="sd">          &gt;&gt;&gt; resampled = dataset.resample(cell_size=0.1)</span>
+<a id="__codelineno-0-1251" name="__codelineno-0-1251"></a><span class="sd">          &gt;&gt;&gt; resampled = dataset.spatial.resample(cell_size=0.1)</span>
 <a id="__codelineno-0-1252" name="__codelineno-0-1252"></a><span class="sd">          &gt;&gt;&gt; (resampled.rows, resampled.columns, resampled.band_count, resampled.epsg)</span>
 <a id="__codelineno-0-1253" name="__codelineno-0-1253"></a><span class="sd">          (5, 5, 4, 4326)</span>
 <a id="__codelineno-0-1254" name="__codelineno-0-1254"></a><span class="sd">          &gt;&gt;&gt; resampled.geotransform[1]</span>
@@ -16651,7 +16651,7 @@ CRS unless <code>compare_crs=False</code>.</p>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">geo_ref</span> <span class="o">=</span> <span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.25</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">a</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">),</span> <span class="s2">"float32"</span><span class="p">),</span> <span class="n">geo_ref</span><span class="o">=</span><span class="n">geo_ref</span><span class="p">)</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">b</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">),</span> <span class="s2">"float32"</span><span class="p">),</span> <span class="n">geo_ref</span><span class="o">=</span><span class="n">geo_ref</span><span class="p">)</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">a</span><span class="o">.</span><span class="n">same_grid</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">a</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">same_grid</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="kc">True</span>
 </code></pre></div>
 <ul>
@@ -16668,9 +16668,9 @@ CRS unless <code>compare_crs=False</code>.</p>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">here</span><span class="o">.</span><span class="n">same_grid</span><span class="p">(</span><span class="n">coarse</span><span class="p">)</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">here</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">same_grid</span><span class="p">(</span><span class="n">coarse</span><span class="p">)</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="kc">False</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">here</span><span class="o">.</span><span class="n">same_grid</span><span class="p">(</span><span class="n">coarse</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">here</span><span class="p">))</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">here</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">same_grid</span><span class="p">(</span><span class="n">coarse</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">here</span><span class="p">))</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="kc">True</span>
 </code></pre></div>
 <ul>
@@ -16686,7 +16686,7 @@ CRS unless <code>compare_crs=False</code>.</p>
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.25</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">3857</span><span class="p">),</span>
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">lonlat</span><span class="o">.</span><span class="n">same_grid</span><span class="p">(</span><span class="n">projected</span><span class="p">)</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">lonlat</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">same_grid</span><span class="p">(</span><span class="n">projected</span><span class="p">)</span>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="kc">False</span>
 </code></pre></div>
 
@@ -16862,7 +16862,7 @@ Analysis.combine: Combines two rasters cell by cell, and raises
 <a id="__codelineno-0-2145" name="__codelineno-0-2145"></a><span class="sd">          &gt;&gt;&gt; geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)</span>
 <a id="__codelineno-0-2146" name="__codelineno-0-2146"></a><span class="sd">          &gt;&gt;&gt; a = Dataset.from_array(np.zeros((20, 20), "float32"), geo_ref=geo_ref)</span>
 <a id="__codelineno-0-2147" name="__codelineno-0-2147"></a><span class="sd">          &gt;&gt;&gt; b = Dataset.from_array(np.ones((20, 20), "float32"), geo_ref=geo_ref)</span>
-<a id="__codelineno-0-2148" name="__codelineno-0-2148"></a><span class="sd">          &gt;&gt;&gt; a.same_grid(b)</span>
+<a id="__codelineno-0-2148" name="__codelineno-0-2148"></a><span class="sd">          &gt;&gt;&gt; a.spatial.same_grid(b)</span>
 <a id="__codelineno-0-2149" name="__codelineno-0-2149"></a><span class="sd">          True</span>
 <a id="__codelineno-0-2150" name="__codelineno-0-2150"></a>
 <a id="__codelineno-0-2151" name="__codelineno-0-2151"></a><span class="sd">          ```</span>
@@ -16881,9 +16881,9 @@ Analysis.combine: Combines two rasters cell by cell, and raises
 <a id="__codelineno-0-2164" name="__codelineno-0-2164"></a><span class="sd">          ...     np.zeros((4, 4), "float32"),</span>
 <a id="__codelineno-0-2165" name="__codelineno-0-2165"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.5, epsg=4326),</span>
 <a id="__codelineno-0-2166" name="__codelineno-0-2166"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-2167" name="__codelineno-0-2167"></a><span class="sd">          &gt;&gt;&gt; here.same_grid(coarse)</span>
+<a id="__codelineno-0-2167" name="__codelineno-0-2167"></a><span class="sd">          &gt;&gt;&gt; here.spatial.same_grid(coarse)</span>
 <a id="__codelineno-0-2168" name="__codelineno-0-2168"></a><span class="sd">          False</span>
-<a id="__codelineno-0-2169" name="__codelineno-0-2169"></a><span class="sd">          &gt;&gt;&gt; here.same_grid(coarse.align(here))</span>
+<a id="__codelineno-0-2169" name="__codelineno-0-2169"></a><span class="sd">          &gt;&gt;&gt; here.spatial.same_grid(coarse.spatial.align(here))</span>
 <a id="__codelineno-0-2170" name="__codelineno-0-2170"></a><span class="sd">          True</span>
 <a id="__codelineno-0-2171" name="__codelineno-0-2171"></a>
 <a id="__codelineno-0-2172" name="__codelineno-0-2172"></a><span class="sd">          ```</span>
@@ -16901,7 +16901,7 @@ Analysis.combine: Combines two rasters cell by cell, and raises
 <a id="__codelineno-0-2184" name="__codelineno-0-2184"></a><span class="sd">          ...     np.zeros((4, 4), "float32"),</span>
 <a id="__codelineno-0-2185" name="__codelineno-0-2185"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=3857),</span>
 <a id="__codelineno-0-2186" name="__codelineno-0-2186"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-2187" name="__codelineno-0-2187"></a><span class="sd">          &gt;&gt;&gt; lonlat.same_grid(projected)</span>
+<a id="__codelineno-0-2187" name="__codelineno-0-2187"></a><span class="sd">          &gt;&gt;&gt; lonlat.spatial.same_grid(projected)</span>
 <a id="__codelineno-0-2188" name="__codelineno-0-2188"></a><span class="sd">          False</span>
 <a id="__codelineno-0-2189" name="__codelineno-0-2189"></a>
 <a id="__codelineno-0-2190" name="__codelineno-0-2190"></a><span class="sd">          ```</span>
@@ -17114,7 +17114,7 @@ exclude, so every cell — including a sentinel fill such as 9999 — is treated
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">rand</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.07</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">aligned</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">aligned</span> <span class="o">=</span> <span class="n">target</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">(</span><span class="n">aligned</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span> <span class="n">aligned</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="n">aligned</span><span class="o">.</span><span class="n">geotransform</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">aligned</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">,</span> <span class="mi">4326</span><span class="p">)</span>
 </code></pre></div>
@@ -17133,7 +17133,7 @@ exclude, so every cell — including a sentinel fill such as 9999 — is treated
 <a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">),</span>
 <a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.025</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">aligned</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">template</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bilinear"</span><span class="p">)</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">aligned</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">template</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"bilinear"</span><span class="p">)</span>
 <a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">(</span><span class="n">aligned</span><span class="o">.</span><span class="n">rows</span><span class="p">,</span> <span class="n">aligned</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="n">aligned</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
 <a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">4326</span><span class="p">)</span>
 </code></pre></div>
@@ -17484,7 +17484,7 @@ pyramids will not assume WGS 84 for an unprojected grid
 <a id="__codelineno-0-2322" name="__codelineno-0-2322"></a><span class="sd">          ...     np.random.rand(10, 10),</span>
 <a id="__codelineno-0-2323" name="__codelineno-0-2323"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(-0.1, 0.1), cell_size=0.07, epsg=4326),</span>
 <a id="__codelineno-0-2324" name="__codelineno-0-2324"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-2325" name="__codelineno-0-2325"></a><span class="sd">          &gt;&gt;&gt; aligned = target.align(source)</span>
+<a id="__codelineno-0-2325" name="__codelineno-0-2325"></a><span class="sd">          &gt;&gt;&gt; aligned = target.spatial.align(source)</span>
 <a id="__codelineno-0-2326" name="__codelineno-0-2326"></a><span class="sd">          &gt;&gt;&gt; (aligned.rows, aligned.columns, aligned.geotransform[1], aligned.epsg)</span>
 <a id="__codelineno-0-2327" name="__codelineno-0-2327"></a><span class="sd">          (5, 5, 0.05, 4326)</span>
 <a id="__codelineno-0-2328" name="__codelineno-0-2328"></a>
@@ -17506,7 +17506,7 @@ pyramids will not assume WGS 84 for an unprojected grid
 <a id="__codelineno-0-2344" name="__codelineno-0-2344"></a><span class="sd">          ...     np.zeros((10, 10), dtype=np.float32),</span>
 <a id="__codelineno-0-2345" name="__codelineno-0-2345"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.025, epsg=4326),</span>
 <a id="__codelineno-0-2346" name="__codelineno-0-2346"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-2347" name="__codelineno-0-2347"></a><span class="sd">          &gt;&gt;&gt; aligned = source.align(template, method="bilinear")</span>
+<a id="__codelineno-0-2347" name="__codelineno-0-2347"></a><span class="sd">          &gt;&gt;&gt; aligned = source.spatial.align(template, method="bilinear")</span>
 <a id="__codelineno-0-2348" name="__codelineno-0-2348"></a><span class="sd">          &gt;&gt;&gt; (aligned.rows, aligned.columns, aligned.epsg)</span>
 <a id="__codelineno-0-2349" name="__codelineno-0-2349"></a><span class="sd">          (10, 10, 4326)</span>
 <a id="__codelineno-0-2350" name="__codelineno-0-2350"></a>
@@ -17861,14 +17861,14 @@ derive from <code>ValueError</code>.</p>
 <ul>
 <li>Pass the <code>geodataframe</code> to the crop method using the <code>mask</code> parameter.</li>
 </ul>
-<p><div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cropped_dataset</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">mask</span><span class="o">=</span><span class="n">mask</span><span class="p">)</span>
+<p><div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cropped_dataset</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">mask</span><span class="o">=</span><span class="n">mask</span><span class="p">)</span>
 </code></pre></div>
 - Check the cropped dataset:</p>
 <p><div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">cropped_dataset</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">cropped_dataset</span><span class="o">.</span><span class="n">geotransform</span><span class="p">)</span>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.05</span><span class="p">)</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">cropped_dataset</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span><span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">cropped_dataset</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span><span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">[[</span><span class="mf">0.00921161</span> <span class="mf">0.90841171</span><span class="p">]</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a> <span class="p">[</span><span class="mf">0.355636</span>   <span class="mf">0.18650262</span><span class="p">]]</span>
 <a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">arr</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span><span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span><span class="mi">4</span><span class="p">])</span><span class="c1"># doctest: +SKIP</span>
@@ -17886,14 +17886,14 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="o">...</span> <span class="p">)</span>
 </code></pre></div>
 - Then use the mask dataset to crop the dataset.</p>
-<p><div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cropped_dataset_2</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">mask</span><span class="o">=</span><span class="n">mask_dataset</span><span class="p">)</span>
+<p><div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cropped_dataset_2</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">mask</span><span class="o">=</span><span class="n">mask_dataset</span><span class="p">)</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">cropped_dataset_2</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
 </code></pre></div>
 - Check the cropped dataset:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">cropped_dataset_2</span><span class="o">.</span><span class="n">geotransform</span><span class="p">)</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.05</span><span class="p">)</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">cropped_dataset_2</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span><span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">cropped_dataset_2</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span><span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="p">[[</span><span class="mf">0.00921161</span> <span class="mf">0.90841171</span><span class="p">]</span>
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a> <span class="p">[</span><span class="mf">0.355636</span>   <span class="mf">0.18650262</span><span class="p">]]</span>
 <a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">arr</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span><span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span><span class="mi">4</span><span class="p">])</span><span class="c1"># doctest: +SKIP</span>
@@ -17912,7 +17912,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="o">...</span>     <span class="n">arr_int</span><span class="p">,</span>
 <a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cropped_bbox</span> <span class="o">=</span> <span class="n">dataset_bbox</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.1</span><span class="p">))</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cropped_bbox</span> <span class="o">=</span> <span class="n">dataset_bbox</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.1</span><span class="p">))</span>
 <a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cropped_bbox</span><span class="o">.</span><span class="n">shape</span>
 <a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
 <a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cropped_bbox</span><span class="o">.</span><span class="n">epsg</span>
@@ -17929,7 +17929,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">180</span> <span class="o">*</span> <span class="mi">360</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"float32"</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">180</span><span class="p">,</span> <span class="mi">360</span><span class="p">),</span>
 <a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mf">180.0</span><span class="p">,</span> <span class="mf">90.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">strip</span> <span class="o">=</span> <span class="n">grid</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="p">(</span><span class="mf">170.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">10.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">170.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">))</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">strip</span> <span class="o">=</span> <span class="n">grid</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="p">(</span><span class="mf">170.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">10.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">170.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">))</span>
 <a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">strip</span><span class="o">.</span><span class="n">shape</span>
 <a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">20</span><span class="p">)</span>
 <a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">strip</span><span class="o">.</span><span class="n">total_bounds</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
@@ -17947,7 +17947,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="o">...</span> <span class="p">)</span>
 <a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">fc</span> <span class="o">=</span> <span class="n">FeatureCollection</span><span class="o">.</span><span class="n">from_bbox</span><span class="p">((</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">)</span>
 <a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="k">try</span><span class="p">:</span>
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="o">...</span>     <span class="n">dataset_excl</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">mask</span><span class="o">=</span><span class="n">fc</span><span class="p">,</span> <span class="n">bbox</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="o">...</span>     <span class="n">dataset_excl</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="n">mask</span><span class="o">=</span><span class="n">fc</span><span class="p">,</span> <span class="n">bbox</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span>
 <a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="o">...</span> <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
 <a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="o">...</span>     <span class="nb">print</span><span class="p">(</span><span class="s2">"not both"</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">))</span>
 <a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="kc">True</span>
@@ -18371,7 +18371,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-0-3304" name="__codelineno-0-3304"></a><span class="sd">        - Pass the `geodataframe` to the crop method using the `mask` parameter.</span>
 <a id="__codelineno-0-3305" name="__codelineno-0-3305"></a>
 <a id="__codelineno-0-3306" name="__codelineno-0-3306"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-3307" name="__codelineno-0-3307"></a><span class="sd">          &gt;&gt;&gt; cropped_dataset = dataset.crop(mask=mask)</span>
+<a id="__codelineno-0-3307" name="__codelineno-0-3307"></a><span class="sd">          &gt;&gt;&gt; cropped_dataset = dataset.spatial.crop(mask=mask)</span>
 <a id="__codelineno-0-3308" name="__codelineno-0-3308"></a>
 <a id="__codelineno-0-3309" name="__codelineno-0-3309"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-3310" name="__codelineno-0-3310"></a><span class="sd">        - Check the cropped dataset:</span>
@@ -18381,7 +18381,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-0-3314" name="__codelineno-0-3314"></a><span class="sd">          (4, 2, 2)</span>
 <a id="__codelineno-0-3315" name="__codelineno-0-3315"></a><span class="sd">          &gt;&gt;&gt; print(cropped_dataset.geotransform)</span>
 <a id="__codelineno-0-3316" name="__codelineno-0-3316"></a><span class="sd">          (0.1, 0.05, 0.0, -0.1, 0.0, -0.05)</span>
-<a id="__codelineno-0-3317" name="__codelineno-0-3317"></a><span class="sd">          &gt;&gt;&gt; print(cropped_dataset.read_array(band=0))# doctest: +SKIP</span>
+<a id="__codelineno-0-3317" name="__codelineno-0-3317"></a><span class="sd">          &gt;&gt;&gt; print(cropped_dataset.io.read_array(band=0))# doctest: +SKIP</span>
 <a id="__codelineno-0-3318" name="__codelineno-0-3318"></a><span class="sd">          [[0.00921161 0.90841171]</span>
 <a id="__codelineno-0-3319" name="__codelineno-0-3319"></a><span class="sd">           [0.355636   0.18650262]]</span>
 <a id="__codelineno-0-3320" name="__codelineno-0-3320"></a><span class="sd">          &gt;&gt;&gt; print(arr[0, 2:4, 2:4])# doctest: +SKIP</span>
@@ -18404,7 +18404,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-0-3337" name="__codelineno-0-3337"></a><span class="sd">        - Then use the mask dataset to crop the dataset.</span>
 <a id="__codelineno-0-3338" name="__codelineno-0-3338"></a>
 <a id="__codelineno-0-3339" name="__codelineno-0-3339"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-3340" name="__codelineno-0-3340"></a><span class="sd">          &gt;&gt;&gt; cropped_dataset_2 = dataset.crop(mask=mask_dataset)</span>
+<a id="__codelineno-0-3340" name="__codelineno-0-3340"></a><span class="sd">          &gt;&gt;&gt; cropped_dataset_2 = dataset.spatial.crop(mask=mask_dataset)</span>
 <a id="__codelineno-0-3341" name="__codelineno-0-3341"></a><span class="sd">          &gt;&gt;&gt; print(cropped_dataset_2.shape)</span>
 <a id="__codelineno-0-3342" name="__codelineno-0-3342"></a><span class="sd">          (4, 2, 2)</span>
 <a id="__codelineno-0-3343" name="__codelineno-0-3343"></a>
@@ -18414,7 +18414,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-0-3347" name="__codelineno-0-3347"></a><span class="sd">          ```python</span>
 <a id="__codelineno-0-3348" name="__codelineno-0-3348"></a><span class="sd">          &gt;&gt;&gt; print(cropped_dataset_2.geotransform)</span>
 <a id="__codelineno-0-3349" name="__codelineno-0-3349"></a><span class="sd">          (0.1, 0.05, 0.0, -0.1, 0.0, -0.05)</span>
-<a id="__codelineno-0-3350" name="__codelineno-0-3350"></a><span class="sd">          &gt;&gt;&gt; print(cropped_dataset_2.read_array(band=0))# doctest: +SKIP</span>
+<a id="__codelineno-0-3350" name="__codelineno-0-3350"></a><span class="sd">          &gt;&gt;&gt; print(cropped_dataset_2.io.read_array(band=0))# doctest: +SKIP</span>
 <a id="__codelineno-0-3351" name="__codelineno-0-3351"></a><span class="sd">          [[0.00921161 0.90841171]</span>
 <a id="__codelineno-0-3352" name="__codelineno-0-3352"></a><span class="sd">           [0.355636   0.18650262]]</span>
 <a id="__codelineno-0-3353" name="__codelineno-0-3353"></a><span class="sd">          &gt;&gt;&gt; print(arr[0, 2:4, 2:4])# doctest: +SKIP</span>
@@ -18435,7 +18435,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-0-3368" name="__codelineno-0-3368"></a><span class="sd">          ...     arr_int,</span>
 <a id="__codelineno-0-3369" name="__codelineno-0-3369"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),</span>
 <a id="__codelineno-0-3370" name="__codelineno-0-3370"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-3371" name="__codelineno-0-3371"></a><span class="sd">          &gt;&gt;&gt; cropped_bbox = dataset_bbox.crop(bbox=(0.1, -0.2, 0.2, -0.1))</span>
+<a id="__codelineno-0-3371" name="__codelineno-0-3371"></a><span class="sd">          &gt;&gt;&gt; cropped_bbox = dataset_bbox.spatial.crop(bbox=(0.1, -0.2, 0.2, -0.1))</span>
 <a id="__codelineno-0-3372" name="__codelineno-0-3372"></a><span class="sd">          &gt;&gt;&gt; cropped_bbox.shape</span>
 <a id="__codelineno-0-3373" name="__codelineno-0-3373"></a><span class="sd">          (1, 2, 2)</span>
 <a id="__codelineno-0-3374" name="__codelineno-0-3374"></a><span class="sd">          &gt;&gt;&gt; cropped_bbox.epsg</span>
@@ -18454,7 +18454,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-0-3387" name="__codelineno-0-3387"></a><span class="sd">          ...     np.arange(180 * 360, dtype="float32").reshape(180, 360),</span>
 <a id="__codelineno-0-3388" name="__codelineno-0-3388"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(-180.0, 90.0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-3389" name="__codelineno-0-3389"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-3390" name="__codelineno-0-3390"></a><span class="sd">          &gt;&gt;&gt; strip = grid.crop(bbox=(170.0, -10.0, -170.0, 10.0))</span>
+<a id="__codelineno-0-3390" name="__codelineno-0-3390"></a><span class="sd">          &gt;&gt;&gt; strip = grid.spatial.crop(bbox=(170.0, -10.0, -170.0, 10.0))</span>
 <a id="__codelineno-0-3391" name="__codelineno-0-3391"></a><span class="sd">          &gt;&gt;&gt; strip.shape</span>
 <a id="__codelineno-0-3392" name="__codelineno-0-3392"></a><span class="sd">          (1, 20, 20)</span>
 <a id="__codelineno-0-3393" name="__codelineno-0-3393"></a><span class="sd">          &gt;&gt;&gt; strip.total_bounds.tolist()</span>
@@ -18474,7 +18474,7 @@ derive from <code>ValueError</code>.</p>
 <a id="__codelineno-0-3407" name="__codelineno-0-3407"></a><span class="sd">          ... )</span>
 <a id="__codelineno-0-3408" name="__codelineno-0-3408"></a><span class="sd">          &gt;&gt;&gt; fc = FeatureCollection.from_bbox((0.0, -0.1, 0.1, 0.0), epsg=4326)</span>
 <a id="__codelineno-0-3409" name="__codelineno-0-3409"></a><span class="sd">          &gt;&gt;&gt; try:</span>
-<a id="__codelineno-0-3410" name="__codelineno-0-3410"></a><span class="sd">          ...     dataset_excl.crop(mask=fc, bbox=(0.0, -0.1, 0.1, 0.0))</span>
+<a id="__codelineno-0-3410" name="__codelineno-0-3410"></a><span class="sd">          ...     dataset_excl.spatial.crop(mask=fc, bbox=(0.0, -0.1, 0.1, 0.0))</span>
 <a id="__codelineno-0-3411" name="__codelineno-0-3411"></a><span class="sd">          ... except ValueError as exc:</span>
 <a id="__codelineno-0-3412" name="__codelineno-0-3412"></a><span class="sd">          ...     print("not both" in str(exc))</span>
 <a id="__codelineno-0-3413" name="__codelineno-0-3413"></a><span class="sd">          True</span>
