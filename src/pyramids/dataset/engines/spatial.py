@@ -748,7 +748,7 @@ class _Spatial(_Engine["Dataset"]):
               ... )
               >>> dataset.epsg
               4326
-              >>> reprojected = dataset.to_crs(3857)
+              >>> reprojected = dataset.spatial.to_crs(3857)
               >>> reprojected.epsg
               3857
               >>> reprojected.band_count
@@ -767,7 +767,7 @@ class _Spatial(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326),
               ... )
-              >>> robinson = dataset.to_crs("ESRI:54030")
+              >>> robinson = dataset.spatial.to_crs("ESRI:54030")
               >>> "Robinson" in osr.SpatialReference(wkt=robinson.crs).GetName()
               True
 
@@ -785,7 +785,7 @@ class _Spatial(_Engine["Dataset"]):
               ...     geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326),
               ... )
               >>> proj4 = "+proj=ortho +lat_0=39 +lon_0=-9 +datum=WGS84 +units=m +no_defs"
-              >>> ortho = dataset.to_crs(proj4)
+              >>> ortho = dataset.spatial.to_crs(proj4)
               >>> osr.SpatialReference(wkt=ortho.crs).IsProjected()
               1
               >>> ortho.epsg is None  # a bespoke projection has no EPSG code
@@ -807,10 +807,10 @@ class _Spatial(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=(10.0, 60.5), cell_size=0.1, epsg=4326),
               ... )
-              >>> default_warp = dataset.to_crs(3857)
+              >>> default_warp = dataset.spatial.to_crs(3857)
               >>> (default_warp.rows, default_warp.columns)
               (13, 6)
-              >>> aligned = dataset.to_crs(3857, maintain_alignment=True)
+              >>> aligned = dataset.spatial.to_crs(3857, maintain_alignment=True)
               >>> (aligned.rows, aligned.columns)
               (10, 10)
 
@@ -950,11 +950,11 @@ class _Spatial(_Engine["Dataset"]):
                 ...     np.random.rand(8, 8).astype("float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=0.01, epsg=4326),
                 ... )
-                >>> view = src.warped_view(3857)
+                >>> view = src.spatial.warped_view(3857)
                 >>> view.epsg
                 3857
-                >>> eager = src.to_crs(3857)
-                >>> bool(np.allclose(view.read_array(), eager.read_array()))
+                >>> eager = src.spatial.to_crs(3857)
+                >>> bool(np.allclose(view.io.read_array(), eager.io.read_array()))
                 True
 
                 ```
@@ -966,9 +966,9 @@ class _Spatial(_Engine["Dataset"]):
                 ...     np.ones((4, 4), dtype="float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=0.01, epsg=4326),
                 ... )
-                >>> view = src.warped_view(3857)
+                >>> view = src.spatial.warped_view(3857)
                 >>> del src
-                >>> view.read_array().shape == (view.rows, view.columns)
+                >>> view.io.read_array().shape == (view.rows, view.columns)
                 True
 
                 ```
@@ -1048,12 +1048,12 @@ class _Spatial(_Engine["Dataset"]):
                 ...     no_data_value=-9999.0,
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.5), cell_size=1.0, epsg=4326),
                 ... )
-                >>> shifted = ds.wrap_longitude()
+                >>> shifted = ds.spatial.wrap_longitude()
                 >>> shifted.top_left_corner[0]
                 -180.0
                 >>> bool(shifted.lon.max() < 180)
                 True
-                >>> shifted.read_array(band=0).shape
+                >>> shifted.io.read_array(band=0).shape
                 (1, 360)
 
                 ```
@@ -1066,7 +1066,7 @@ class _Spatial(_Engine["Dataset"]):
                 ...     no_data_value=-9999.0,
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),
                 ... )
-                >>> ds.wrap_longitude()  # doctest: +ELLIPSIS
+                >>> ds.spatial.wrap_longitude()  # doctest: +ELLIPSIS
                 Traceback (most recent call last):
                     ...
                 ValueError: wrap_longitude requires a global grid ...
@@ -1248,7 +1248,7 @@ class _Spatial(_Engine["Dataset"]):
               ... )
               >>> (dataset.rows, dataset.columns, dataset.band_count)
               (10, 10, 4)
-              >>> resampled = dataset.resample(cell_size=0.1)
+              >>> resampled = dataset.spatial.resample(cell_size=0.1)
               >>> (resampled.rows, resampled.columns, resampled.band_count, resampled.epsg)
               (5, 5, 4, 4326)
               >>> resampled.geotransform[1]
@@ -1378,7 +1378,7 @@ class _Spatial(_Engine["Dataset"]):
                 ...     no_data_value=-9999.0,
                 ...     geo_ref=GeoReference(top_left_corner=(10.0, 50.0), cell_size=0.5, epsg=4326),
                 ... )
-                >>> result = ds.to_crs(4326, maintain_alignment=True)
+                >>> result = ds.spatial.to_crs(4326, maintain_alignment=True)
                 >>> result.geotransform == ds.geotransform
                 True
                 >>> (result.rows, result.columns) == (ds.rows, ds.columns)
@@ -1398,7 +1398,7 @@ class _Spatial(_Engine["Dataset"]):
                 ...     no_data_value=-9999.0,
                 ...     geo_ref=GeoReference(top_left_corner=(10.0, 60.5), cell_size=0.1, epsg=4326),
                 ... )
-                >>> result = ds.to_crs(3857, maintain_alignment=True)
+                >>> result = ds.spatial.to_crs(3857, maintain_alignment=True)
                 >>> result.epsg
                 3857
                 >>> abs(result.geotransform[5]) > abs(result.geotransform[1])
@@ -2145,7 +2145,7 @@ class _Spatial(_Engine["Dataset"]):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> a = Dataset.from_array(np.zeros((20, 20), "float32"), geo_ref=geo_ref)
               >>> b = Dataset.from_array(np.ones((20, 20), "float32"), geo_ref=geo_ref)
-              >>> a.same_grid(b)
+              >>> a.spatial.same_grid(b)
               True
 
               ```
@@ -2164,9 +2164,9 @@ class _Spatial(_Engine["Dataset"]):
               ...     np.zeros((4, 4), "float32"),
               ...     geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.5, epsg=4326),
               ... )
-              >>> here.same_grid(coarse)
+              >>> here.spatial.same_grid(coarse)
               False
-              >>> here.same_grid(coarse.align(here))
+              >>> here.spatial.same_grid(coarse.spatial.align(here))
               True
 
               ```
@@ -2184,7 +2184,7 @@ class _Spatial(_Engine["Dataset"]):
               ...     np.zeros((4, 4), "float32"),
               ...     geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=3857),
               ... )
-              >>> lonlat.same_grid(projected)
+              >>> lonlat.spatial.same_grid(projected)
               False
 
               ```
@@ -2322,7 +2322,7 @@ class _Spatial(_Engine["Dataset"]):
               ...     np.random.rand(10, 10),
               ...     geo_ref=GeoReference(top_left_corner=(-0.1, 0.1), cell_size=0.07, epsg=4326),
               ... )
-              >>> aligned = target.align(source)
+              >>> aligned = target.spatial.align(source)
               >>> (aligned.rows, aligned.columns, aligned.geotransform[1], aligned.epsg)
               (5, 5, 0.05, 4326)
 
@@ -2344,7 +2344,7 @@ class _Spatial(_Engine["Dataset"]):
               ...     np.zeros((10, 10), dtype=np.float32),
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.025, epsg=4326),
               ... )
-              >>> aligned = source.align(template, method="bilinear")
+              >>> aligned = source.spatial.align(template, method="bilinear")
               >>> (aligned.rows, aligned.columns, aligned.epsg)
               (10, 10, 4326)
 
@@ -3304,7 +3304,7 @@ class _Spatial(_Engine["Dataset"]):
             - Pass the `geodataframe` to the crop method using the `mask` parameter.
 
               ```python
-              >>> cropped_dataset = dataset.crop(mask=mask)
+              >>> cropped_dataset = dataset.spatial.crop(mask=mask)
 
               ```
             - Check the cropped dataset:
@@ -3314,7 +3314,7 @@ class _Spatial(_Engine["Dataset"]):
               (4, 2, 2)
               >>> print(cropped_dataset.geotransform)
               (0.1, 0.05, 0.0, -0.1, 0.0, -0.05)
-              >>> print(cropped_dataset.read_array(band=0))# doctest: +SKIP
+              >>> print(cropped_dataset.io.read_array(band=0))# doctest: +SKIP
               [[0.00921161 0.90841171]
                [0.355636   0.18650262]]
               >>> print(arr[0, 2:4, 2:4])# doctest: +SKIP
@@ -3337,7 +3337,7 @@ class _Spatial(_Engine["Dataset"]):
             - Then use the mask dataset to crop the dataset.
 
               ```python
-              >>> cropped_dataset_2 = dataset.crop(mask=mask_dataset)
+              >>> cropped_dataset_2 = dataset.spatial.crop(mask=mask_dataset)
               >>> print(cropped_dataset_2.shape)
               (4, 2, 2)
 
@@ -3347,7 +3347,7 @@ class _Spatial(_Engine["Dataset"]):
               ```python
               >>> print(cropped_dataset_2.geotransform)
               (0.1, 0.05, 0.0, -0.1, 0.0, -0.05)
-              >>> print(cropped_dataset_2.read_array(band=0))# doctest: +SKIP
+              >>> print(cropped_dataset_2.io.read_array(band=0))# doctest: +SKIP
               [[0.00921161 0.90841171]
                [0.355636   0.18650262]]
               >>> print(arr[0, 2:4, 2:4])# doctest: +SKIP
@@ -3368,7 +3368,7 @@ class _Spatial(_Engine["Dataset"]):
               ...     arr_int,
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
               ... )
-              >>> cropped_bbox = dataset_bbox.crop(bbox=(0.1, -0.2, 0.2, -0.1))
+              >>> cropped_bbox = dataset_bbox.spatial.crop(bbox=(0.1, -0.2, 0.2, -0.1))
               >>> cropped_bbox.shape
               (1, 2, 2)
               >>> cropped_bbox.epsg
@@ -3387,7 +3387,7 @@ class _Spatial(_Engine["Dataset"]):
               ...     np.arange(180 * 360, dtype="float32").reshape(180, 360),
               ...     geo_ref=GeoReference(top_left_corner=(-180.0, 90.0), cell_size=1.0, epsg=4326),
               ... )
-              >>> strip = grid.crop(bbox=(170.0, -10.0, -170.0, 10.0))
+              >>> strip = grid.spatial.crop(bbox=(170.0, -10.0, -170.0, 10.0))
               >>> strip.shape
               (1, 20, 20)
               >>> strip.total_bounds.tolist()
@@ -3407,7 +3407,7 @@ class _Spatial(_Engine["Dataset"]):
               ... )
               >>> fc = FeatureCollection.from_bbox((0.0, -0.1, 0.1, 0.0), epsg=4326)
               >>> try:
-              ...     dataset_excl.crop(mask=fc, bbox=(0.0, -0.1, 0.1, 0.0))
+              ...     dataset_excl.spatial.crop(mask=fc, bbox=(0.0, -0.1, 0.1, 0.0))
               ... except ValueError as exc:
               ...     print("not both" in str(exc))
               True
