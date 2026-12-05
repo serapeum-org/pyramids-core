@@ -63,8 +63,11 @@ def test_warped_view_warns_that_it_is_deprecated(sample):
     """
     nc = NetCDF.read_file(sample(TOS))
     try:
+        # `get_variable` outside the block: only the call under test may be the source of the
+        # warning the block asserts on (SonarCloud python:S9088).
+        variable = nc.get_variable("tos")
         with pytest.warns(DeprecationWarning, match="warped_view"):
-            nc.get_variable("tos").warped_view(3857)
+            variable.warped_view(3857)
     finally:
         nc.close()
 
