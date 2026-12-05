@@ -12947,7 +12947,7 @@ one-column-per-band view.</p>
         <p>Single-band or multi-band raster dataset (GeoTIFF, etc.).</p>
 <p>Wraps a GDAL dataset with spatial operations (crop, reproject, align,
 mosaic), band-level I/O, and no-data handling. For NetCDF files use
-the :class:<code>~pyramids.netcdf.NetCDF</code> subclass; for temporal stacks of
+the :class:<code>~pyramids.netcdf.NetCDFBase</code> subclass; for temporal stacks of
 rasters use :class:<code>~pyramids.dataset.DatasetCollection</code>.</p>
 <p>The public-API families are exposed as collaborator instances
 (<code>ds.io</code>, <code>ds.spatial</code>, <code>ds.bands</code>, <code>ds.analysis</code>,
@@ -20497,7 +20497,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-821" name="__codelineno-0-821"></a>
 <a id="__codelineno-0-822" name="__codelineno-0-822"></a><span class="sd">    Wraps a GDAL dataset with spatial operations (crop, reproject, align,</span>
 <a id="__codelineno-0-823" name="__codelineno-0-823"></a><span class="sd">    mosaic), band-level I/O, and no-data handling. For NetCDF files use</span>
-<a id="__codelineno-0-824" name="__codelineno-0-824"></a><span class="sd">    the :class:`~pyramids.netcdf.NetCDF` subclass; for temporal stacks of</span>
+<a id="__codelineno-0-824" name="__codelineno-0-824"></a><span class="sd">    the :class:`~pyramids.netcdf.NetCDFBase` subclass; for temporal stacks of</span>
 <a id="__codelineno-0-825" name="__codelineno-0-825"></a><span class="sd">    rasters use :class:`~pyramids.dataset.DatasetCollection`.</span>
 <a id="__codelineno-0-826" name="__codelineno-0-826"></a>
 <a id="__codelineno-0-827" name="__codelineno-0-827"></a><span class="sd">    The public-API families are exposed as collaborator instances</span>
@@ -20512,15 +20512,15 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-836" name="__codelineno-0-836"></a>    <span class="c1"># Instance attributes assigned outside ``__init__`` — lazily by the io</span>
 <a id="__codelineno-0-837" name="__codelineno-0-837"></a>    <span class="c1"># engine (``_backend``), by warp/georef operations (``_warp_source``),</span>
 <a id="__codelineno-0-838" name="__codelineno-0-838"></a>    <span class="c1"># by the bytes/VSI round-trip (``_vsimem_path``), or on the base</span>
-<a id="__codelineno-0-839" name="__codelineno-0-839"></a>    <span class="c1"># ``Dataset`` that ``NetCDF`` produces for a flattened band axis (the</span>
+<a id="__codelineno-0-839" name="__codelineno-0-839"></a>    <span class="c1"># ``Dataset`` that ``NetCDFBase`` produces for a flattened band axis (the</span>
 <a id="__codelineno-0-840" name="__codelineno-0-840"></a>    <span class="c1"># ``_band_dim_*`` / ``_variable_attrs`` group, also initialised in</span>
-<a id="__codelineno-0-841" name="__codelineno-0-841"></a>    <span class="c1"># ``NetCDF.__init__``). Declared here so the checker knows the surface;</span>
+<a id="__codelineno-0-841" name="__codelineno-0-841"></a>    <span class="c1"># ``NetCDFBase.__init__``). Declared here so the checker knows the surface;</span>
 <a id="__codelineno-0-842" name="__codelineno-0-842"></a>    <span class="c1"># the runtime values are set where each is produced.</span>
 <a id="__codelineno-0-843" name="__codelineno-0-843"></a>    <span class="n">_backend</span><span class="p">:</span> <span class="nb">str</span>
 <a id="__codelineno-0-844" name="__codelineno-0-844"></a>    <span class="c1"># Strong reference to the *source GDAL raster* a warped VRT reads through, kept</span>
 <a id="__codelineno-0-845" name="__codelineno-0-845"></a>    <span class="c1"># so it outlives the VRT. It must not be the pyramids `Dataset`: engines reach</span>
 <a id="__codelineno-0-846" name="__codelineno-0-846"></a>    <span class="c1"># their parent through a `weakref.proxy`, so pinning that would keep nothing</span>
-<a id="__codelineno-0-847" name="__codelineno-0-847"></a>    <span class="c1"># alive. `NetCDF.warped_view` carries this across when it re-wraps a view.</span>
+<a id="__codelineno-0-847" name="__codelineno-0-847"></a>    <span class="c1"># alive. `NetCDFBase.warped_view` carries this across when it re-wraps a view.</span>
 <a id="__codelineno-0-848" name="__codelineno-0-848"></a>    <span class="n">_warp_source</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Dataset</span> <span class="o">|</span> <span class="kc">None</span>
 <a id="__codelineno-0-849" name="__codelineno-0-849"></a>    <span class="n">_vsimem_path</span><span class="p">:</span> <span class="nb">str</span>
 <a id="__codelineno-0-850" name="__codelineno-0-850"></a>    <span class="n">_band_dim_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
@@ -20642,31 +20642,31 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-966" name="__codelineno-0-966"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_read_array</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
 <a id="__codelineno-0-967" name="__codelineno-0-967"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated polymorphic read.</span>
 <a id="__codelineno-0-968" name="__codelineno-0-968"></a>
-<a id="__codelineno-0-969" name="__codelineno-0-969"></a><span class="sd">        First-party code that may hold either a `Dataset` or a `NetCDF` must not call the</span>
+<a id="__codelineno-0-969" name="__codelineno-0-969"></a><span class="sd">        First-party code that may hold either a `Dataset` or a `NetCDFBase` must not call the</span>
 <a id="__codelineno-0-970" name="__codelineno-0-970"></a><span class="sd">        deprecated `read_array` facade (it would warn) nor `io.read_array` directly (it would</span>
-<a id="__codelineno-0-971" name="__codelineno-0-971"></a><span class="sd">        skip the `NetCDF.read_array` variable/dimension/lazy override). A plain `Dataset` reads</span>
-<a id="__codelineno-0-972" name="__codelineno-0-972"></a><span class="sd">        through its io engine; `NetCDF` overrides this to route to its own `read_array`.</span>
+<a id="__codelineno-0-971" name="__codelineno-0-971"></a><span class="sd">        skip the `NetCDFBase.read_array` variable/dimension/lazy override). A plain `Dataset` reads</span>
+<a id="__codelineno-0-972" name="__codelineno-0-972"></a><span class="sd">        through its io engine; `NetCDFBase` overrides this to route to its own `read_array`.</span>
 <a id="__codelineno-0-973" name="__codelineno-0-973"></a><span class="sd">        """</span>
 <a id="__codelineno-0-974" name="__codelineno-0-974"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 <a id="__codelineno-0-975" name="__codelineno-0-975"></a>
 <a id="__codelineno-0-976" name="__codelineno-0-976"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_band_scale</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
-<a id="__codelineno-0-977" name="__codelineno-0-977"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated band-scale read (`NetCDF` overrides for CF-packing)."""</span>
+<a id="__codelineno-0-977" name="__codelineno-0-977"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated band-scale read (`NetCDFBase` overrides for CF-packing)."""</span>
 <a id="__codelineno-0-978" name="__codelineno-0-978"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">scale</span>
 <a id="__codelineno-0-979" name="__codelineno-0-979"></a>
 <a id="__codelineno-0-980" name="__codelineno-0-980"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_band_offset</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
-<a id="__codelineno-0-981" name="__codelineno-0-981"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated band-offset read (`NetCDF` overrides for CF-packing)."""</span>
+<a id="__codelineno-0-981" name="__codelineno-0-981"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated band-offset read (`NetCDFBase` overrides for CF-packing)."""</span>
 <a id="__codelineno-0-982" name="__codelineno-0-982"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">offset</span>
 <a id="__codelineno-0-983" name="__codelineno-0-983"></a>
 <a id="__codelineno-0-984" name="__codelineno-0-984"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_crop</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-<a id="__codelineno-0-985" name="__codelineno-0-985"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated crop (`NetCDF` overrides for multidim/curvilinear grids)."""</span>
+<a id="__codelineno-0-985" name="__codelineno-0-985"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated crop (`NetCDFBase` overrides for multidim/curvilinear grids)."""</span>
 <a id="__codelineno-0-986" name="__codelineno-0-986"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">crop</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 <a id="__codelineno-0-987" name="__codelineno-0-987"></a>
 <a id="__codelineno-0-988" name="__codelineno-0-988"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_to_crs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-<a id="__codelineno-0-989" name="__codelineno-0-989"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated reproject (`NetCDF` overrides to materialize a multidim view)."""</span>
+<a id="__codelineno-0-989" name="__codelineno-0-989"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated reproject (`NetCDFBase` overrides to materialize a multidim view)."""</span>
 <a id="__codelineno-0-990" name="__codelineno-0-990"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 <a id="__codelineno-0-991" name="__codelineno-0-991"></a>
 <a id="__codelineno-0-992" name="__codelineno-0-992"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_zonal_stats</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-<a id="__codelineno-0-993" name="__codelineno-0-993"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated zonal stats (`NetCDF` overrides with its container guard)."""</span>
+<a id="__codelineno-0-993" name="__codelineno-0-993"></a><span class="w">        </span><span class="sd">"""Internal, non-deprecated zonal stats (`NetCDFBase` overrides with its container guard)."""</span>
 <a id="__codelineno-0-994" name="__codelineno-0-994"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">zonal_stats</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 <a id="__codelineno-0-995" name="__codelineno-0-995"></a>
 <a id="__codelineno-0-996" name="__codelineno-0-996"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_update_inplace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">src</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Dataset</span><span class="p">,</span> <span class="n">access</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -20674,10 +20674,10 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-998" name="__codelineno-0-998"></a>
 <a id="__codelineno-0-999" name="__codelineno-0-999"></a><span class="sd">        Creates a fresh instance of `type(self)` and copies its</span>
 <a id="__codelineno-0-1000" name="__codelineno-0-1000"></a><span class="sd">        internal state into `self`. Using `type(self)` rather</span>
-<a id="__codelineno-0-1001" name="__codelineno-0-1001"></a><span class="sd">        than the literal `Dataset` is what keeps a NetCDF instance</span>
-<a id="__codelineno-0-1002" name="__codelineno-0-1002"></a><span class="sd">        a NetCDF after any in-place op (set_crs, change_no_data_value,</span>
+<a id="__codelineno-0-1001" name="__codelineno-0-1001"></a><span class="sd">        than the literal `Dataset` is what keeps a NetCDFBase instance</span>
+<a id="__codelineno-0-1002" name="__codelineno-0-1002"></a><span class="sd">        a NetCDFBase after any in-place op (set_crs, change_no_data_value,</span>
 <a id="__codelineno-0-1003" name="__codelineno-0-1003"></a><span class="sd">        apply(inplace=True), to_file). Subclasses that carry extra</span>
-<a id="__codelineno-0-1004" name="__codelineno-0-1004"></a><span class="sd">        state across the swap (e.g. NetCDF's variable-subset</span>
+<a id="__codelineno-0-1004" name="__codelineno-0-1004"></a><span class="sd">        state across the swap (e.g. NetCDFBase's variable-subset</span>
 <a id="__codelineno-0-1005" name="__codelineno-0-1005"></a><span class="sd">        attributes) override this method.</span>
 <a id="__codelineno-0-1006" name="__codelineno-0-1006"></a>
 <a id="__codelineno-0-1007" name="__codelineno-0-1007"></a><span class="sd">        Before the swap, the prior handle (``self._raster``) is</span>
@@ -21767,7 +21767,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-2091" name="__codelineno-0-2091"></a>
 <a id="__codelineno-0-2092" name="__codelineno-0-2092"></a><span class="sd">        See Also:</span>
 <a id="__codelineno-0-2093" name="__codelineno-0-2093"></a><span class="sd">            plot: One band, statically.</span>
-<a id="__codelineno-0-2094" name="__codelineno-0-2094"></a><span class="sd">            NetCDF.animate: Along a cube's own dimension rather than bands.</span>
+<a id="__codelineno-0-2094" name="__codelineno-0-2094"></a><span class="sd">            NetCDFBase.animate: Along a cube's own dimension rather than bands.</span>
 <a id="__codelineno-0-2095" name="__codelineno-0-2095"></a><span class="sd">        """</span>
 <a id="__codelineno-0-2096" name="__codelineno-0-2096"></a>        <span class="k">if</span> <span class="n">backend</span> <span class="o">!=</span> <span class="s2">"matplotlib"</span><span class="p">:</span>
 <a id="__codelineno-0-2097" name="__codelineno-0-2097"></a>            <span class="n">forwarded</span> <span class="o">=</span> <span class="n">forward_kwargs</span><span class="p">(</span>
@@ -22102,7 +22102,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-2426" name="__codelineno-0-2426"></a><span class="sd">        Called after an in-place compute (`apply(inplace=True)`, `fill(inplace=True)`),</span>
 <a id="__codelineno-0-2427" name="__codelineno-0-2427"></a><span class="sd">        once `_update_inplace` has swapped the computed raster in. That raster holds</span>
 <a id="__codelineno-0-2428" name="__codelineno-0-2428"></a><span class="sd">        physical values and declares no packing on its bands, so for a plain `Dataset`</span>
-<a id="__codelineno-0-2429" name="__codelineno-0-2429"></a><span class="sd">        there is nothing left to forget and this does nothing. `NetCDF` overrides it,</span>
+<a id="__codelineno-0-2429" name="__codelineno-0-2429"></a><span class="sd">        there is nothing left to forget and this does nothing. `NetCDFBase` overrides it,</span>
 <a id="__codelineno-0-2430" name="__codelineno-0-2430"></a><span class="sd">        because a variable also carries the recipe in Python -- which `_update_inplace`</span>
 <a id="__codelineno-0-2431" name="__codelineno-0-2431"></a><span class="sd">        preserves -- and `_effective_packing` would otherwise apply it to the</span>
 <a id="__codelineno-0-2432" name="__codelineno-0-2432"></a><span class="sd">        already-physical values on the next read.</span>
@@ -22116,10 +22116,10 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-2440" name="__codelineno-0-2440"></a><span class="sd">        `stats`, `get_histogram`, `plot_histogram`, the domain reads behind `apply` and</span>
 <a id="__codelineno-0-2441" name="__codelineno-0-2441"></a><span class="sd">        `combine`, `stream_transform`, `map_blocks`, `zonal_stats`, the sentinel</span>
 <a id="__codelineno-0-2442" name="__codelineno-0-2442"></a><span class="sd">        conversion in `_Analysis._physical_no_data`, and the writers that carry or spend</span>
-<a id="__codelineno-0-2443" name="__codelineno-0-2443"></a><span class="sd">        the recipe (`to_zarr`, `DatasetCollection.to_netcdf`, `NetCDF.set_variable`) --</span>
+<a id="__codelineno-0-2443" name="__codelineno-0-2443"></a><span class="sd">        the recipe (`to_zarr`, `DatasetCollection.to_netcdf`, `NetCDFBase.set_variable`) --</span>
 <a id="__codelineno-0-2444" name="__codelineno-0-2444"></a><span class="sd">        so they cannot resolve it differently and report the same band in different</span>
 <a id="__codelineno-0-2445" name="__codelineno-0-2445"></a><span class="sd">        units. For a plain raster the band's own `GetScale` / `GetOffset` are the whole</span>
-<a id="__codelineno-0-2446" name="__codelineno-0-2446"></a><span class="sd">        story; `NetCDF` overrides this because a variable can also carry the pair in</span>
+<a id="__codelineno-0-2446" name="__codelineno-0-2446"></a><span class="sd">        story; `NetCDFBase` overrides this because a variable can also carry the pair in</span>
 <a id="__codelineno-0-2447" name="__codelineno-0-2447"></a><span class="sd">        Python, and the two can disagree. The public `scale` / `offset` properties are</span>
 <a id="__codelineno-0-2448" name="__codelineno-0-2448"></a><span class="sd">        not this: they report the band's slots, normalised.</span>
 <a id="__codelineno-0-2449" name="__codelineno-0-2449"></a>
@@ -22329,7 +22329,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-2653" name="__codelineno-0-2653"></a><span class="w">        </span><span class="sd">"""The Dataset whose GDAL handle carries the ``GEOLOCATION`` domain.</span>
 <a id="__codelineno-0-2654" name="__codelineno-0-2654"></a>
 <a id="__codelineno-0-2655" name="__codelineno-0-2655"></a><span class="sd">        A base raster carries its geolocation arrays on its own handle, so the</span>
-<a id="__codelineno-0-2656" name="__codelineno-0-2656"></a><span class="sd">        default is ``self``. ``NetCDF`` overrides this to reopen the classic GDAL</span>
+<a id="__codelineno-0-2656" name="__codelineno-0-2656"></a><span class="sd">        default is ``self``. ``NetCDFBase`` overrides this to reopen the classic GDAL</span>
 <a id="__codelineno-0-2657" name="__codelineno-0-2657"></a><span class="sd">        handle, on which the domain is exposed (the multidimensional view drops it).</span>
 <a id="__codelineno-0-2658" name="__codelineno-0-2658"></a><span class="sd">        """</span>
 <a id="__codelineno-0-2659" name="__codelineno-0-2659"></a>        <span class="k">return</span> <span class="bp">self</span>
@@ -22431,7 +22431,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-2755" name="__codelineno-0-2755"></a><span class="w">        </span><span class="sd">"""The backing raster, made window-readable first, for a `CreateCopy`.</span>
 <a id="__codelineno-0-2756" name="__codelineno-0-2756"></a>
 <a id="__codelineno-0-2757" name="__codelineno-0-2757"></a><span class="sd">        `CreateCopy` reads the source block by block, so it hits the same</span>
-<a id="__codelineno-0-2758" name="__codelineno-0-2758"></a><span class="sd">        partial-window restriction every other eager read does: a NetCDF</span>
+<a id="__codelineno-0-2758" name="__codelineno-0-2758"></a><span class="sd">        partial-window restriction every other eager read does: a NetCDFBase</span>
 <a id="__codelineno-0-2759" name="__codelineno-0-2759"></a><span class="sd">        variable subset backed by a reversed multidimensional view raises</span>
 <a id="__codelineno-0-2760" name="__codelineno-0-2760"></a><span class="sd">        `arrayStartIdx[...] + (count-1)*arrayStep &gt;= &lt;dim&gt;` part-way through</span>
 <a id="__codelineno-0-2761" name="__codelineno-0-2761"></a><span class="sd">        the copy. Reading through this property instead of `self._raster`</span>
@@ -22450,7 +22450,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-2774" name="__codelineno-0-2774"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_materialize_md_view</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-2775" name="__codelineno-0-2775"></a><span class="w">        </span><span class="sd">"""Make the backing raster window-readable. No-op for an ordinary raster.</span>
 <a id="__codelineno-0-2776" name="__codelineno-0-2776"></a>
-<a id="__codelineno-0-2777" name="__codelineno-0-2777"></a><span class="sd">        Hook overridden by :class:`pyramids.netcdf.NetCDF`, whose variable subsets are backed by a</span>
+<a id="__codelineno-0-2777" name="__codelineno-0-2777"></a><span class="sd">        Hook overridden by :class:`pyramids.netcdf.NetCDFBase`, whose variable subsets are backed by a</span>
 <a id="__codelineno-0-2778" name="__codelineno-0-2778"></a><span class="sd">        GDAL multidimensional ``AsClassicDataset`` view that GDAL &gt;= 3.13 cannot read with a partial</span>
 <a id="__codelineno-0-2779" name="__codelineno-0-2779"></a><span class="sd">        window (it raises ``arrayStartIdx[...] &gt;= &lt;dim&gt;``). The override replaces that view with a</span>
 <a id="__codelineno-0-2780" name="__codelineno-0-2780"></a><span class="sd">        materialised in-memory raster. A plain :class:`Dataset` is already window-readable, so this</span>
@@ -22873,13 +22873,13 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-3197" name="__codelineno-0-3197"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_infer_cf_crs</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <a id="__codelineno-0-3198" name="__codelineno-0-3198"></a><span class="w">        </span><span class="sd">"""WGS 84 WKT when CF metadata says this is a lat/lon grid, else ``""``.</span>
 <a id="__codelineno-0-3199" name="__codelineno-0-3199"></a>
-<a id="__codelineno-0-3200" name="__codelineno-0-3200"></a><span class="sd">        A CF NetCDF opened through the *classic* driver reports no projection but</span>
+<a id="__codelineno-0-3200" name="__codelineno-0-3200"></a><span class="sd">        A CF NetCDFBase opened through the *classic* driver reports no projection but</span>
 <a id="__codelineno-0-3201" name="__codelineno-0-3201"></a><span class="sd">        exposes its coordinate metadata as ``&lt;var&gt;#units`` / ``&lt;var&gt;#axis``.</span>
 <a id="__codelineno-0-3202" name="__codelineno-0-3202"></a><span class="sd">        Degrees east/north on a coordinate there mean a geographic grid by CF</span>
 <a id="__codelineno-0-3203" name="__codelineno-0-3203"></a><span class="sd">        convention, so read it as WGS 84 rather than as ungeoreferenced (ARC-26).</span>
 <a id="__codelineno-0-3204" name="__codelineno-0-3204"></a><span class="sd">        Any other unprojected raster still reports no CRS.</span>
 <a id="__codelineno-0-3205" name="__codelineno-0-3205"></a>
-<a id="__codelineno-0-3206" name="__codelineno-0-3206"></a><span class="sd">        The multidim equivalent is :meth:`pyramids.netcdf.NetCDF._cf_geographic_crs`,</span>
+<a id="__codelineno-0-3206" name="__codelineno-0-3206"></a><span class="sd">        The multidim equivalent is :meth:`pyramids.netcdf.NetCDFBase._cf_geographic_crs`,</span>
 <a id="__codelineno-0-3207" name="__codelineno-0-3207"></a><span class="sd">        which reads the same evidence off the GDAL group API instead of off</span>
 <a id="__codelineno-0-3208" name="__codelineno-0-3208"></a><span class="sd">        flattened metadata keys.</span>
 <a id="__codelineno-0-3209" name="__codelineno-0-3209"></a>
@@ -23325,7 +23325,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-3649" name="__codelineno-0-3649"></a>
 <a id="__codelineno-0-3650" name="__codelineno-0-3650"></a><span class="sd">        A hook: `_Analysis._combine` calls it on the left operand after the grid and band-count</span>
 <a id="__codelineno-0-3651" name="__codelineno-0-3651"></a><span class="sd">        checks, and hands what it returns to `_label_combined`. A plain raster has no band</span>
-<a id="__codelineno-0-3652" name="__codelineno-0-3652"></a><span class="sd">        dimensions, so it checks nothing and names no source; `NetCDF` overrides it.</span>
+<a id="__codelineno-0-3652" name="__codelineno-0-3652"></a><span class="sd">        dimensions, so it checks nothing and names no source; `NetCDFBase` overrides it.</span>
 <a id="__codelineno-0-3653" name="__codelineno-0-3653"></a>
 <a id="__codelineno-0-3654" name="__codelineno-0-3654"></a><span class="sd">        Args:</span>
 <a id="__codelineno-0-3655" name="__codelineno-0-3655"></a><span class="sd">            other: The right operand, or `None` when `_Analysis._fold` combines this raster with</span>
@@ -23340,7 +23340,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-3664" name="__codelineno-0-3664"></a><span class="w">        </span><span class="sd">"""Label a combined result with its operands' band layout, after `_Analysis._combine`.</span>
 <a id="__codelineno-0-3665" name="__codelineno-0-3665"></a>
 <a id="__codelineno-0-3666" name="__codelineno-0-3666"></a><span class="sd">        A hook, paired with `_combine_layout_source`. A plain raster has no layout to carry;</span>
-<a id="__codelineno-0-3667" name="__codelineno-0-3667"></a><span class="sd">        `NetCDF` overrides it.</span>
+<a id="__codelineno-0-3667" name="__codelineno-0-3667"></a><span class="sd">        `NetCDFBase` overrides it.</span>
 <a id="__codelineno-0-3668" name="__codelineno-0-3668"></a>
 <a id="__codelineno-0-3669" name="__codelineno-0-3669"></a><span class="sd">        Args:</span>
 <a id="__codelineno-0-3670" name="__codelineno-0-3670"></a><span class="sd">            result: The combined raster.</span>
@@ -23383,7 +23383,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-3707" name="__codelineno-0-3707"></a><span class="sd">        `ds / 1` is deliberately not one of them — true division widens an integer</span>
 <a id="__codelineno-0-3708" name="__codelineno-0-3708"></a><span class="sd">        band to `float64` everywhere else, and absorbing it would make this the one</span>
 <a id="__codelineno-0-3709" name="__codelineno-0-3709"></a><span class="sd">        division that does not. The short-circuit also runs before anything reads a</span>
-<a id="__codelineno-0-3710" name="__codelineno-0-3710"></a><span class="sd">        band, so a NetCDF root container answers `c + 0` with a copy where `c * 2`</span>
+<a id="__codelineno-0-3710" name="__codelineno-0-3710"></a><span class="sd">        band, so a NetCDFBase root container answers `c + 0` with a copy where `c * 2`</span>
 <a id="__codelineno-0-3711" name="__codelineno-0-3711"></a><span class="sd">        raises its container guard — see :func:`_is_identity`.</span>
 <a id="__codelineno-0-3712" name="__codelineno-0-3712"></a>
 <a id="__codelineno-0-3713" name="__codelineno-0-3713"></a><span class="sd">        `bool` is declined deliberately: `True` is a `Real` equal to `1`, and</span>
@@ -23445,7 +23445,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-3769" name="__codelineno-0-3769"></a>            <span class="k">if</span> <span class="n">_is_identity</span><span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="n">scalar</span><span class="p">):</span>
 <a id="__codelineno-0-3770" name="__codelineno-0-3770"></a>                <span class="c1"># `ds + 0` and `ds * 1` are no-ops, so they answer with the raster</span>
 <a id="__codelineno-0-3771" name="__codelineno-0-3771"></a>                <span class="c1"># unchanged -- the same short-circuit `__radd__` and `__rmul__` apply</span>
-<a id="__codelineno-0-3772" name="__codelineno-0-3772"></a>                <span class="c1"># from the left. It runs before anything touches a band, so a NetCDF</span>
+<a id="__codelineno-0-3772" name="__codelineno-0-3772"></a>                <span class="c1"># from the left. It runs before anything touches a band, so a NetCDFBase</span>
 <a id="__codelineno-0-3773" name="__codelineno-0-3773"></a>                <span class="c1"># root container answers with a copy where `c * 2` raises its</span>
 <a id="__codelineno-0-3774" name="__codelineno-0-3774"></a>                <span class="c1"># container guard: `sum([container])` has always worked that way, and</span>
 <a id="__codelineno-0-3775" name="__codelineno-0-3775"></a>                <span class="c1"># absorbing from one side only is what this exists to prevent.</span>
@@ -24720,10 +24720,10 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-5044" name="__codelineno-0-5044"></a><span class="sd">        env, and open options). The parent's open options are reapplied verbatim to</span>
 <a id="__codelineno-0-5045" name="__codelineno-0-5045"></a><span class="sd">        the child open. If the parent is open in update mode the child is opened in</span>
 <a id="__codelineno-0-5046" name="__codelineno-0-5046"></a><span class="sd">        update mode too; not every driver supports updating a subdataset connection</span>
-<a id="__codelineno-0-5047" name="__codelineno-0-5047"></a><span class="sd">        string, so a write-mode open can fail for some containers. For a ``NetCDF``</span>
+<a id="__codelineno-0-5047" name="__codelineno-0-5047"></a><span class="sd">        string, so a write-mode open can fail for some containers. For a ``NetCDFBase``</span>
 <a id="__codelineno-0-5048" name="__codelineno-0-5048"></a><span class="sd">        container, use</span>
-<a id="__codelineno-0-5049" name="__codelineno-0-5049"></a><span class="sd">        :meth:`~pyramids.netcdf.netcdf.NetCDF.get_variable` / ``NetCDF.variables``</span>
-<a id="__codelineno-0-5050" name="__codelineno-0-5050"></a><span class="sd">        instead when you want the multidimensional, ``NetCDF``-preserving view of a</span>
+<a id="__codelineno-0-5049" name="__codelineno-0-5049"></a><span class="sd">        :meth:`~pyramids.netcdf.netcdf.NetCDFBase.get_variable` / ``NetCDFBase.variables``</span>
+<a id="__codelineno-0-5050" name="__codelineno-0-5050"></a><span class="sd">        instead when you want the multidimensional, ``NetCDFBase``-preserving view of a</span>
 <a id="__codelineno-0-5051" name="__codelineno-0-5051"></a><span class="sd">        variable — those handle the multidim open a raw subdataset string cannot.</span>
 <a id="__codelineno-0-5052" name="__codelineno-0-5052"></a>
 <a id="__codelineno-0-5053" name="__codelineno-0-5053"></a><span class="sd">        Args:</span>
@@ -24861,7 +24861,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-5185" name="__codelineno-0-5185"></a><span class="sd">        :meth:`copy`, a `CreateCopy` write -- carries the recipe along with them instead,</span>
 <a id="__codelineno-0-5186" name="__codelineno-0-5186"></a><span class="sd">        and stays consistent that way.</span>
 <a id="__codelineno-0-5187" name="__codelineno-0-5187"></a>
-<a id="__codelineno-0-5188" name="__codelineno-0-5188"></a><span class="sd">        This reports each GDAL band's own slot. `NetCDF` overrides it to report the</span>
+<a id="__codelineno-0-5188" name="__codelineno-0-5188"></a><span class="sd">        This reports each GDAL band's own slot. `NetCDFBase` overrides it to report the</span>
 <a id="__codelineno-0-5189" name="__codelineno-0-5189"></a><span class="sd">        variable's own `_scale` when it carries one, since a read applies that ahead of</span>
 <a id="__codelineno-0-5190" name="__codelineno-0-5190"></a><span class="sd">        the band's (see `_effective_packing`) -- so on every class the property names the</span>
 <a id="__codelineno-0-5191" name="__codelineno-0-5191"></a><span class="sd">        factor the values are actually unpacked with.</span>
@@ -24898,7 +24898,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-5222" name="__codelineno-0-5222"></a>
 <a id="__codelineno-0-5223" name="__codelineno-0-5223"></a><span class="sd">        The additive half of the CF packing, `real = stored * scale + offset`. See</span>
 <a id="__codelineno-0-5224" name="__codelineno-0-5224"></a><span class="sd">        :attr:`scale` for how the stored form and the values' meaning are kept apart;</span>
-<a id="__codelineno-0-5225" name="__codelineno-0-5225"></a><span class="sd">        like it, `NetCDF` reports the variable's own `_offset` when it carries one.</span>
+<a id="__codelineno-0-5225" name="__codelineno-0-5225"></a><span class="sd">        like it, `NetCDFBase` reports the variable's own `_offset` when it carries one.</span>
 <a id="__codelineno-0-5226" name="__codelineno-0-5226"></a>
 <a id="__codelineno-0-5227" name="__codelineno-0-5227"></a><span class="sd">        Returns:</span>
 <a id="__codelineno-0-5228" name="__codelineno-0-5228"></a><span class="sd">            list[float]: One offset per band; `0` where a band is not packed.</span>
@@ -25157,7 +25157,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-5481" name="__codelineno-0-5481"></a><span class="sd">        correct even when cells are not square (pixel width != pixel height). Reads the</span>
 <a id="__codelineno-0-5482" name="__codelineno-0-5482"></a><span class="sd">        cached ``_geotransform`` (like :attr:`top_left_corner`) rather than the</span>
 <a id="__codelineno-0-5483" name="__codelineno-0-5483"></a><span class="sd">        ``geotransform`` property, so subclasses that derive ``geotransform`` from</span>
-<a id="__codelineno-0-5484" name="__codelineno-0-5484"></a><span class="sd">        ``lon``/``lat`` (e.g. :class:`~pyramids.netcdf.NetCDF`) do not recurse.</span>
+<a id="__codelineno-0-5484" name="__codelineno-0-5484"></a><span class="sd">        ``lon``/``lat`` (e.g. :class:`~pyramids.netcdf.NetCDFBase`) do not recurse.</span>
 <a id="__codelineno-0-5485" name="__codelineno-0-5485"></a>
 <a id="__codelineno-0-5486" name="__codelineno-0-5486"></a><span class="sd">        Examples:</span>
 <a id="__codelineno-0-5487" name="__codelineno-0-5487"></a><span class="sd">            - Read the column-centre longitudes of a small raster:</span>
@@ -25194,7 +25194,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-5518" name="__codelineno-0-5518"></a><span class="sd">        ``geotransform[1]``. Reads the cached ``_geotransform`` (like</span>
 <a id="__codelineno-0-5519" name="__codelineno-0-5519"></a><span class="sd">        :attr:`top_left_corner`) rather than the ``geotransform`` property, so</span>
 <a id="__codelineno-0-5520" name="__codelineno-0-5520"></a><span class="sd">        subclasses that derive ``geotransform`` from ``lon``/``lat`` (e.g.</span>
-<a id="__codelineno-0-5521" name="__codelineno-0-5521"></a><span class="sd">        :class:`~pyramids.netcdf.NetCDF`) do not recurse.</span>
+<a id="__codelineno-0-5521" name="__codelineno-0-5521"></a><span class="sd">        :class:`~pyramids.netcdf.NetCDFBase`) do not recurse.</span>
 <a id="__codelineno-0-5522" name="__codelineno-0-5522"></a>
 <a id="__codelineno-0-5523" name="__codelineno-0-5523"></a><span class="sd">        Examples:</span>
 <a id="__codelineno-0-5524" name="__codelineno-0-5524"></a><span class="sd">            - A north-up raster's row-centre latitudes decrease from north to south:</span>
@@ -25585,7 +25585,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-5909" name="__codelineno-0-5909"></a>
 <a id="__codelineno-0-5910" name="__codelineno-0-5910"></a><span class="sd">        Args:</span>
 <a id="__codelineno-0-5911" name="__codelineno-0-5911"></a><span class="sd">            data: Raw bytes of a raster (GeoTIFF, ASCII grid, ...). For</span>
-<a id="__codelineno-0-5912" name="__codelineno-0-5912"></a><span class="sd">                NetCDF bytes use :meth:`pyramids.netcdf.NetCDF.from_bytes`.</span>
+<a id="__codelineno-0-5912" name="__codelineno-0-5912"></a><span class="sd">                NetCDFBase bytes use :meth:`pyramids.netcdf.NetCDFBase.from_bytes`.</span>
 <a id="__codelineno-0-5913" name="__codelineno-0-5913"></a><span class="sd">            suffix: Extension hint for GDAL's driver detection. Needed</span>
 <a id="__codelineno-0-5914" name="__codelineno-0-5914"></a><span class="sd">                only for headerless formats (e.g. ESRI ASCII grid:</span>
 <a id="__codelineno-0-5915" name="__codelineno-0-5915"></a><span class="sd">                ``suffix=".asc"``); GDAL sniffs anything with a magic</span>
@@ -25654,7 +25654,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-5978" name="__codelineno-0-5978"></a><span class="sd">        See Also:</span>
 <a id="__codelineno-0-5979" name="__codelineno-0-5979"></a><span class="sd">            - :meth:`read_file`: open a raster from a path or URL.</span>
 <a id="__codelineno-0-5980" name="__codelineno-0-5980"></a><span class="sd">            - :meth:`to_file`: write an in-memory dataset to disk.</span>
-<a id="__codelineno-0-5981" name="__codelineno-0-5981"></a><span class="sd">            - :meth:`pyramids.netcdf.NetCDF.from_bytes`: the NetCDF variant.</span>
+<a id="__codelineno-0-5981" name="__codelineno-0-5981"></a><span class="sd">            - :meth:`pyramids.netcdf.NetCDFBase.from_bytes`: the NetCDFBase variant.</span>
 <a id="__codelineno-0-5982" name="__codelineno-0-5982"></a><span class="sd">        """</span>
 <a id="__codelineno-0-5983" name="__codelineno-0-5983"></a>        <span class="n">src</span><span class="p">,</span> <span class="n">vsi_path</span> <span class="o">=</span> <span class="n">_io</span><span class="o">.</span><span class="n">bytes_to_gdal</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">suffix</span><span class="o">=</span><span class="n">suffix</span><span class="p">,</span> <span class="n">read_only</span><span class="o">=</span><span class="n">read_only</span><span class="p">)</span>
 <a id="__codelineno-0-5984" name="__codelineno-0-5984"></a>        <span class="k">try</span><span class="p">:</span>
@@ -26426,10 +26426,10 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-6750" name="__codelineno-0-6750"></a><span class="w">        </span><span class="sd">"""The concrete class to instantiate when wrapping a newly built GDAL dataset.</span>
 <a id="__codelineno-0-6751" name="__codelineno-0-6751"></a>
 <a id="__codelineno-0-6752" name="__codelineno-0-6752"></a><span class="sd">        A creation entry point (`create`, `empty_like`, `from_features`, …) builds a raw</span>
-<a id="__codelineno-0-6753" name="__codelineno-0-6753"></a><span class="sd">        GDAL handle and wraps it with this class. `Dataset` wraps it as itself; `NetCDF`</span>
-<a id="__codelineno-0-6754" name="__codelineno-0-6754"></a><span class="sd">        overrides this to return `Container`, so the inherited constructors yield the</span>
-<a id="__codelineno-0-6755" name="__codelineno-0-6755"></a><span class="sd">        concrete type the API-1 split (#614) promises rather than a bare `NetCDF` — which</span>
-<a id="__codelineno-0-6756" name="__codelineno-0-6756"></a><span class="sd">        would also trip the "directly constructing NetCDF" deprecation (#1754).</span>
+<a id="__codelineno-0-6753" name="__codelineno-0-6753"></a><span class="sd">        GDAL handle and wraps it with this class. `Dataset` wraps it as itself; `NetCDFBase`</span>
+<a id="__codelineno-0-6754" name="__codelineno-0-6754"></a><span class="sd">        overrides this to return `NetCDF`, so the inherited constructors yield the</span>
+<a id="__codelineno-0-6755" name="__codelineno-0-6755"></a><span class="sd">        concrete type the API-1 split (#614) promises rather than a bare `NetCDFBase` — which</span>
+<a id="__codelineno-0-6756" name="__codelineno-0-6756"></a><span class="sd">        would also trip the "directly constructing NetCDFBase" deprecation (#1754).</span>
 <a id="__codelineno-0-6757" name="__codelineno-0-6757"></a><span class="sd">        """</span>
 <a id="__codelineno-0-6758" name="__codelineno-0-6758"></a>        <span class="k">return</span> <span class="bp">cls</span>
 <a id="__codelineno-0-6759" name="__codelineno-0-6759"></a>
@@ -27329,9 +27329,9 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-7653" name="__codelineno-0-7653"></a><span class="sd">        north-up.</span>
 <a id="__codelineno-0-7654" name="__codelineno-0-7654"></a>
 <a id="__codelineno-0-7655" name="__codelineno-0-7655"></a><span class="sd">        A raster's bands are positional, so — unlike</span>
-<a id="__codelineno-0-7656" name="__codelineno-0-7656"></a><span class="sd">        :meth:`pyramids.netcdf.NetCDF.from_dataframe` — this takes a **single** value column</span>
+<a id="__codelineno-0-7656" name="__codelineno-0-7656"></a><span class="sd">        :meth:`pyramids.netcdf.NetCDFBase.from_dataframe` — this takes a **single** value column</span>
 <a id="__codelineno-0-7657" name="__codelineno-0-7657"></a><span class="sd">        (the band axis lives in the index); a multi-column frame is refused with a pointer to</span>
-<a id="__codelineno-0-7658" name="__codelineno-0-7658"></a><span class="sd">        ``NetCDF.from_dataframe``.</span>
+<a id="__codelineno-0-7658" name="__codelineno-0-7658"></a><span class="sd">        ``NetCDFBase.from_dataframe``.</span>
 <a id="__codelineno-0-7659" name="__codelineno-0-7659"></a>
 <a id="__codelineno-0-7660" name="__codelineno-0-7660"></a><span class="sd">        Args:</span>
 <a id="__codelineno-0-7661" name="__codelineno-0-7661"></a><span class="sd">            df: A DataFrame on a ``pandas.MultiIndex`` of at least two named levels — the</span>
@@ -27383,14 +27383,14 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-7707" name="__codelineno-0-7707"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
 <a id="__codelineno-0-7708" name="__codelineno-0-7708"></a>                <span class="s2">"Dataset.from_dataframe() expects a single value column — a raster's bands "</span>
 <a id="__codelineno-0-7709" name="__codelineno-0-7709"></a>                <span class="sa">f</span><span class="s2">"live in the index, not in columns — but the frame has </span><span class="si">{</span><span class="n">columns</span><span class="si">}</span><span class="s2">. For a "</span>
-<a id="__codelineno-0-7710" name="__codelineno-0-7710"></a>                <span class="s2">"multi-variable table use NetCDF.from_dataframe()."</span>
+<a id="__codelineno-0-7710" name="__codelineno-0-7710"></a>                <span class="s2">"multi-variable table use NetCDFBase.from_dataframe()."</span>
 <a id="__codelineno-0-7711" name="__codelineno-0-7711"></a>            <span class="p">)</span>
 <a id="__codelineno-0-7712" name="__codelineno-0-7712"></a>        <span class="n">band_names</span><span class="p">,</span> <span class="n">row_name</span><span class="p">,</span> <span class="n">col_name</span> <span class="o">=</span> <span class="n">frame_axes</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
 <a id="__codelineno-0-7713" name="__codelineno-0-7713"></a>        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">band_names</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
 <a id="__codelineno-0-7714" name="__codelineno-0-7714"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
 <a id="__codelineno-0-7715" name="__codelineno-0-7715"></a>                <span class="s2">"Dataset.from_dataframe() expects at most one band index level (band, y, x), "</span>
 <a id="__codelineno-0-7716" name="__codelineno-0-7716"></a>                <span class="sa">f</span><span class="s2">"but got band levels </span><span class="si">{</span><span class="n">band_names</span><span class="si">}</span><span class="s2">. For several band dimensions use "</span>
-<a id="__codelineno-0-7717" name="__codelineno-0-7717"></a>                <span class="s2">"NetCDF.from_dataframe()."</span>
+<a id="__codelineno-0-7717" name="__codelineno-0-7717"></a>                <span class="s2">"NetCDFBase.from_dataframe()."</span>
 <a id="__codelineno-0-7718" name="__codelineno-0-7718"></a>            <span class="p">)</span>
 <a id="__codelineno-0-7719" name="__codelineno-0-7719"></a>        <span class="n">check_no_duplicate_index</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
 <a id="__codelineno-0-7720" name="__codelineno-0-7720"></a>        <span class="n">_band_coords</span><span class="p">,</span> <span class="n">_y_coords</span><span class="p">,</span> <span class="n">_x_coords</span><span class="p">,</span> <span class="n">geo</span><span class="p">,</span> <span class="n">ordered</span><span class="p">,</span> <span class="n">shape</span> <span class="o">=</span> <span class="n">reshape_to_grid</span><span class="p">(</span>
@@ -27433,7 +27433,7 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-7757" name="__codelineno-0-7757"></a><span class="sd">                ``.nc`` -&gt; netCDF, …). A ``.nc`` destination here writes a</span>
 <a id="__codelineno-0-7758" name="__codelineno-0-7758"></a><span class="sd">                *classic* single-variable netCDF through the plain GDAL raster</span>
 <a id="__codelineno-0-7759" name="__codelineno-0-7759"></a><span class="sd">                API; for a multi-variable, CF-attributed store use</span>
-<a id="__codelineno-0-7760" name="__codelineno-0-7760"></a><span class="sd">                :meth:`pyramids.netcdf.NetCDF.from_array`, which goes through</span>
+<a id="__codelineno-0-7760" name="__codelineno-0-7760"></a><span class="sd">                :meth:`pyramids.netcdf.NetCDFBase.from_array`, which goes through</span>
 <a id="__codelineno-0-7761" name="__codelineno-0-7761"></a><span class="sd">                the multidimensional path.</span>
 <a id="__codelineno-0-7762" name="__codelineno-0-7762"></a>
 <a id="__codelineno-0-7763" name="__codelineno-0-7763"></a><span class="sd">        Returns:</span>
@@ -27812,13 +27812,13 @@ release deterministic on Windows.</p>
 <a id="__codelineno-0-8136" name="__codelineno-0-8136"></a>                <span class="c1"># the template first to avoid truncating wider inputs (e.g. a float</span>
 <a id="__codelineno-0-8137" name="__codelineno-0-8137"></a>                <span class="c1"># band onto an int template).</span>
 <a id="__codelineno-0-8138" name="__codelineno-0-8138"></a>                <span class="c1"># `Dataset.from_array`, not `cls.from_array`: same reason as</span>
-<a id="__codelineno-0-8139" name="__codelineno-0-8139"></a>                <span class="c1"># `convert_units`. On a NetCDF subclass the override returns a</span>
-<a id="__codelineno-0-8140" name="__codelineno-0-8140"></a>                <span class="c1"># bandless Container, and this template is then read band-wise.</span>
+<a id="__codelineno-0-8139" name="__codelineno-0-8139"></a>                <span class="c1"># `convert_units`. On a NetCDFBase subclass the override returns a</span>
+<a id="__codelineno-0-8140" name="__codelineno-0-8140"></a>                <span class="c1"># bandless NetCDF, and this template is then read band-wise.</span>
 <a id="__codelineno-0-8141" name="__codelineno-0-8141"></a>                <span class="n">grid_template</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-0-8142" name="__codelineno-0-8142"></a>                    <span class="n">template</span><span class="o">.</span><span class="n">_read_array</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">unpack</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span>
 <a id="__codelineno-0-8143" name="__codelineno-0-8143"></a>                        <span class="n">target_np_dtype</span><span class="p">,</span> <span class="n">copy</span><span class="o">=</span><span class="kc">False</span>
 <a id="__codelineno-0-8144" name="__codelineno-0-8144"></a>                    <span class="p">),</span>
-<a id="__codelineno-0-8145" name="__codelineno-0-8145"></a>                    <span class="c1"># epsg is None only for a no-EPSG CRS reported as such (a NetCDF</span>
+<a id="__codelineno-0-8145" name="__codelineno-0-8145"></a>                    <span class="c1"># epsg is None only for a no-EPSG CRS reported as such (a NetCDFBase</span>
 <a id="__codelineno-0-8146" name="__codelineno-0-8146"></a>                    <span class="c1"># geostationary grid); from_array raises CRSError on None, so</span>
 <a id="__codelineno-0-8147" name="__codelineno-0-8147"></a>                    <span class="c1"># fall back to the WKT. No-op for a plain Dataset (#706).</span>
 <a id="__codelineno-0-8148" name="__codelineno-0-8148"></a>                    <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span>
@@ -29165,7 +29165,7 @@ packing (<code>scale == 1</code>), which is what :meth:<code>apply</code> and
 :meth:<code>from_array</code> produce. An operation that copies the <em>stored</em> bytes --
 :meth:<code>copy</code>, a <code>CreateCopy</code> write -- carries the recipe along with them instead,
 and stays consistent that way.</p>
-<p>This reports each GDAL band's own slot. <code>NetCDF</code> overrides it to report the
+<p>This reports each GDAL band's own slot. <code>NetCDFBase</code> overrides it to report the
 variable's own <code>_scale</code> when it carries one, since a read applies that ahead of
 the band's (see <code>_effective_packing</code>) -- so on every class the property names the
 factor the values are actually unpacked with.</p>
@@ -29217,7 +29217,7 @@ factor the values are actually unpacked with.</p>
         <p>Facade — delegates to :attr:<code>Bands.offset &lt;pyramids.dataset.engines.Bands.offset&gt;</code>.</p>
 <p>The additive half of the CF packing, <code>real = stored * scale + offset</code>. See
 :attr:<code>scale</code> for how the stored form and the values' meaning are kept apart;
-like it, <code>NetCDF</code> reports the variable's own <code>_offset</code> when it carries one.</p>
+like it, <code>NetCDFBase</code> reports the variable's own <code>_offset</code> when it carries one.</p>
 
 
     <p><span class="doc-section-title">Returns:</span></p>
@@ -29407,7 +29407,7 @@ deprecated :attr:<code>bbox</code> returns the same box as a plain <code>list</c
 correct even when cells are not square (pixel width != pixel height). Reads the
 cached <code>_geotransform</code> (like :attr:<code>top_left_corner</code>) rather than the
 <code>geotransform</code> property, so subclasses that derive <code>geotransform</code> from
-<code>lon</code>/<code>lat</code> (e.g. :class:<code>~pyramids.netcdf.NetCDF</code>) do not recurse.</p>
+<code>lon</code>/<code>lat</code> (e.g. :class:<code>~pyramids.netcdf.NetCDFBase</code>) do not recurse.</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>
@@ -29461,7 +29461,7 @@ for non-square cells and honours the step's sign — a north-up raster (negative
 <code>geotransform[1]</code>. Reads the cached <code>_geotransform</code> (like
 :attr:<code>top_left_corner</code>) rather than the <code>geotransform</code> property, so
 subclasses that derive <code>geotransform</code> from <code>lon</code>/<code>lat</code> (e.g.
-:class:<code>~pyramids.netcdf.NetCDF</code>) do not recurse.</p>
+:class:<code>~pyramids.netcdf.NetCDFBase</code>) do not recurse.</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>
@@ -33329,7 +33329,7 @@ does not match the frames.</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <p>plot: One band, statically.
-NetCDF.animate: Along a cube's own dimension rather than bands.</p>
+NetCDFBase.animate: Along a cube's own dimension rather than bands.</p>
 </details>
 
             <details class="mkdocstrings-source">
@@ -33452,7 +33452,7 @@ NetCDF.animate: Along a cube's own dimension rather than bands.</p>
 <a id="__codelineno-0-2091" name="__codelineno-0-2091"></a>
 <a id="__codelineno-0-2092" name="__codelineno-0-2092"></a><span class="sd">    See Also:</span>
 <a id="__codelineno-0-2093" name="__codelineno-0-2093"></a><span class="sd">        plot: One band, statically.</span>
-<a id="__codelineno-0-2094" name="__codelineno-0-2094"></a><span class="sd">        NetCDF.animate: Along a cube's own dimension rather than bands.</span>
+<a id="__codelineno-0-2094" name="__codelineno-0-2094"></a><span class="sd">        NetCDFBase.animate: Along a cube's own dimension rather than bands.</span>
 <a id="__codelineno-0-2095" name="__codelineno-0-2095"></a><span class="sd">    """</span>
 <a id="__codelineno-0-2096" name="__codelineno-0-2096"></a>    <span class="k">if</span> <span class="n">backend</span> <span class="o">!=</span> <span class="s2">"matplotlib"</span><span class="p">:</span>
 <a id="__codelineno-0-2097" name="__codelineno-0-2097"></a>        <span class="n">forwarded</span> <span class="o">=</span> <span class="n">forward_kwargs</span><span class="p">(</span>
@@ -41202,10 +41202,10 @@ a classic-mode raster reference, so it is opened as an ordinary raster
 env, and open options). The parent's open options are reapplied verbatim to
 the child open. If the parent is open in update mode the child is opened in
 update mode too; not every driver supports updating a subdataset connection
-string, so a write-mode open can fail for some containers. For a <code>NetCDF</code>
+string, so a write-mode open can fail for some containers. For a <code>NetCDFBase</code>
 container, use
-:meth:<code>~pyramids.netcdf.netcdf.NetCDF.get_variable</code> / <code>NetCDF.variables</code>
-instead when you want the multidimensional, <code>NetCDF</code>-preserving view of a
+:meth:<code>~pyramids.netcdf.netcdf.NetCDFBase.get_variable</code> / <code>NetCDFBase.variables</code>
+instead when you want the multidimensional, <code>NetCDFBase</code>-preserving view of a
 variable — those handle the multidim open a raw subdataset string cannot.</p>
 
 
@@ -41387,10 +41387,10 @@ subdatasets.</p>
 <a id="__codelineno-0-5044" name="__codelineno-0-5044"></a><span class="sd">    env, and open options). The parent's open options are reapplied verbatim to</span>
 <a id="__codelineno-0-5045" name="__codelineno-0-5045"></a><span class="sd">    the child open. If the parent is open in update mode the child is opened in</span>
 <a id="__codelineno-0-5046" name="__codelineno-0-5046"></a><span class="sd">    update mode too; not every driver supports updating a subdataset connection</span>
-<a id="__codelineno-0-5047" name="__codelineno-0-5047"></a><span class="sd">    string, so a write-mode open can fail for some containers. For a ``NetCDF``</span>
+<a id="__codelineno-0-5047" name="__codelineno-0-5047"></a><span class="sd">    string, so a write-mode open can fail for some containers. For a ``NetCDFBase``</span>
 <a id="__codelineno-0-5048" name="__codelineno-0-5048"></a><span class="sd">    container, use</span>
-<a id="__codelineno-0-5049" name="__codelineno-0-5049"></a><span class="sd">    :meth:`~pyramids.netcdf.netcdf.NetCDF.get_variable` / ``NetCDF.variables``</span>
-<a id="__codelineno-0-5050" name="__codelineno-0-5050"></a><span class="sd">    instead when you want the multidimensional, ``NetCDF``-preserving view of a</span>
+<a id="__codelineno-0-5049" name="__codelineno-0-5049"></a><span class="sd">    :meth:`~pyramids.netcdf.netcdf.NetCDFBase.get_variable` / ``NetCDFBase.variables``</span>
+<a id="__codelineno-0-5050" name="__codelineno-0-5050"></a><span class="sd">    instead when you want the multidimensional, ``NetCDFBase``-preserving view of a</span>
 <a id="__codelineno-0-5051" name="__codelineno-0-5051"></a><span class="sd">    variable — those handle the multidim open a raw subdataset string cannot.</span>
 <a id="__codelineno-0-5052" name="__codelineno-0-5052"></a>
 <a id="__codelineno-0-5053" name="__codelineno-0-5053"></a><span class="sd">    Args:</span>
@@ -42890,7 +42890,7 @@ disk before sending it to another process.</p>
             <td>
               <div class="doc-md-description">
                 <p>Raw bytes of a raster (GeoTIFF, ASCII grid, ...). For
-NetCDF bytes use :meth:<code>pyramids.netcdf.NetCDF.from_bytes</code>.</p>
+NetCDFBase bytes use :meth:<code>pyramids.netcdf.NetCDFBase.from_bytes</code>.</p>
               </div>
             </td>
             <td>
@@ -43061,7 +43061,7 @@ truncated payload, or a headerless format without a
   <ul>
 <li>:meth:<code>read_file</code>: open a raster from a path or URL.</li>
 <li>:meth:<code>to_file</code>: write an in-memory dataset to disk.</li>
-<li>:meth:<code>pyramids.netcdf.NetCDF.from_bytes</code>: the NetCDF variant.</li>
+<li>:meth:<code>pyramids.netcdf.NetCDFBase.from_bytes</code>: the NetCDFBase variant.</li>
 </ul>
 </details>
 
@@ -43216,7 +43216,7 @@ truncated payload, or a headerless format without a
 <a id="__codelineno-0-5909" name="__codelineno-0-5909"></a>
 <a id="__codelineno-0-5910" name="__codelineno-0-5910"></a><span class="sd">    Args:</span>
 <a id="__codelineno-0-5911" name="__codelineno-0-5911"></a><span class="sd">        data: Raw bytes of a raster (GeoTIFF, ASCII grid, ...). For</span>
-<a id="__codelineno-0-5912" name="__codelineno-0-5912"></a><span class="sd">            NetCDF bytes use :meth:`pyramids.netcdf.NetCDF.from_bytes`.</span>
+<a id="__codelineno-0-5912" name="__codelineno-0-5912"></a><span class="sd">            NetCDFBase bytes use :meth:`pyramids.netcdf.NetCDFBase.from_bytes`.</span>
 <a id="__codelineno-0-5913" name="__codelineno-0-5913"></a><span class="sd">        suffix: Extension hint for GDAL's driver detection. Needed</span>
 <a id="__codelineno-0-5914" name="__codelineno-0-5914"></a><span class="sd">            only for headerless formats (e.g. ESRI ASCII grid:</span>
 <a id="__codelineno-0-5915" name="__codelineno-0-5915"></a><span class="sd">            ``suffix=".asc"``); GDAL sniffs anything with a magic</span>
@@ -43285,7 +43285,7 @@ truncated payload, or a headerless format without a
 <a id="__codelineno-0-5978" name="__codelineno-0-5978"></a><span class="sd">    See Also:</span>
 <a id="__codelineno-0-5979" name="__codelineno-0-5979"></a><span class="sd">        - :meth:`read_file`: open a raster from a path or URL.</span>
 <a id="__codelineno-0-5980" name="__codelineno-0-5980"></a><span class="sd">        - :meth:`to_file`: write an in-memory dataset to disk.</span>
-<a id="__codelineno-0-5981" name="__codelineno-0-5981"></a><span class="sd">        - :meth:`pyramids.netcdf.NetCDF.from_bytes`: the NetCDF variant.</span>
+<a id="__codelineno-0-5981" name="__codelineno-0-5981"></a><span class="sd">        - :meth:`pyramids.netcdf.NetCDFBase.from_bytes`: the NetCDFBase variant.</span>
 <a id="__codelineno-0-5982" name="__codelineno-0-5982"></a><span class="sd">    """</span>
 <a id="__codelineno-0-5983" name="__codelineno-0-5983"></a>    <span class="n">src</span><span class="p">,</span> <span class="n">vsi_path</span> <span class="o">=</span> <span class="n">_io</span><span class="o">.</span><span class="n">bytes_to_gdal</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">suffix</span><span class="o">=</span><span class="n">suffix</span><span class="p">,</span> <span class="n">read_only</span><span class="o">=</span><span class="n">read_only</span><span class="p">)</span>
 <a id="__codelineno-0-5984" name="__codelineno-0-5984"></a>    <span class="k">try</span><span class="p">:</span>
@@ -49891,9 +49891,9 @@ the <code>x</code> / <code>y</code> cell centres (a regular grid is required; a 
 single-column axis is refused) and the CRS is taken from <code>crs</code>. The result is always
 north-up.</p>
 <p>A raster's bands are positional, so — unlike
-:meth:<code>pyramids.netcdf.NetCDF.from_dataframe</code> — this takes a <strong>single</strong> value column
+:meth:<code>pyramids.netcdf.NetCDFBase.from_dataframe</code> — this takes a <strong>single</strong> value column
 (the band axis lives in the index); a multi-column frame is refused with a pointer to
-<code>NetCDF.from_dataframe</code>.</p>
+<code>NetCDFBase.from_dataframe</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -50210,9 +50210,9 @@ duplicate rows; or the <code>x</code> / <code>y</code> axis is irregular or sing
 <a id="__codelineno-0-7653" name="__codelineno-0-7653"></a><span class="sd">    north-up.</span>
 <a id="__codelineno-0-7654" name="__codelineno-0-7654"></a>
 <a id="__codelineno-0-7655" name="__codelineno-0-7655"></a><span class="sd">    A raster's bands are positional, so — unlike</span>
-<a id="__codelineno-0-7656" name="__codelineno-0-7656"></a><span class="sd">    :meth:`pyramids.netcdf.NetCDF.from_dataframe` — this takes a **single** value column</span>
+<a id="__codelineno-0-7656" name="__codelineno-0-7656"></a><span class="sd">    :meth:`pyramids.netcdf.NetCDFBase.from_dataframe` — this takes a **single** value column</span>
 <a id="__codelineno-0-7657" name="__codelineno-0-7657"></a><span class="sd">    (the band axis lives in the index); a multi-column frame is refused with a pointer to</span>
-<a id="__codelineno-0-7658" name="__codelineno-0-7658"></a><span class="sd">    ``NetCDF.from_dataframe``.</span>
+<a id="__codelineno-0-7658" name="__codelineno-0-7658"></a><span class="sd">    ``NetCDFBase.from_dataframe``.</span>
 <a id="__codelineno-0-7659" name="__codelineno-0-7659"></a>
 <a id="__codelineno-0-7660" name="__codelineno-0-7660"></a><span class="sd">    Args:</span>
 <a id="__codelineno-0-7661" name="__codelineno-0-7661"></a><span class="sd">        df: A DataFrame on a ``pandas.MultiIndex`` of at least two named levels — the</span>
@@ -50264,14 +50264,14 @@ duplicate rows; or the <code>x</code> / <code>y</code> axis is irregular or sing
 <a id="__codelineno-0-7707" name="__codelineno-0-7707"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
 <a id="__codelineno-0-7708" name="__codelineno-0-7708"></a>            <span class="s2">"Dataset.from_dataframe() expects a single value column — a raster's bands "</span>
 <a id="__codelineno-0-7709" name="__codelineno-0-7709"></a>            <span class="sa">f</span><span class="s2">"live in the index, not in columns — but the frame has </span><span class="si">{</span><span class="n">columns</span><span class="si">}</span><span class="s2">. For a "</span>
-<a id="__codelineno-0-7710" name="__codelineno-0-7710"></a>            <span class="s2">"multi-variable table use NetCDF.from_dataframe()."</span>
+<a id="__codelineno-0-7710" name="__codelineno-0-7710"></a>            <span class="s2">"multi-variable table use NetCDFBase.from_dataframe()."</span>
 <a id="__codelineno-0-7711" name="__codelineno-0-7711"></a>        <span class="p">)</span>
 <a id="__codelineno-0-7712" name="__codelineno-0-7712"></a>    <span class="n">band_names</span><span class="p">,</span> <span class="n">row_name</span><span class="p">,</span> <span class="n">col_name</span> <span class="o">=</span> <span class="n">frame_axes</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
 <a id="__codelineno-0-7713" name="__codelineno-0-7713"></a>    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">band_names</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
 <a id="__codelineno-0-7714" name="__codelineno-0-7714"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
 <a id="__codelineno-0-7715" name="__codelineno-0-7715"></a>            <span class="s2">"Dataset.from_dataframe() expects at most one band index level (band, y, x), "</span>
 <a id="__codelineno-0-7716" name="__codelineno-0-7716"></a>            <span class="sa">f</span><span class="s2">"but got band levels </span><span class="si">{</span><span class="n">band_names</span><span class="si">}</span><span class="s2">. For several band dimensions use "</span>
-<a id="__codelineno-0-7717" name="__codelineno-0-7717"></a>            <span class="s2">"NetCDF.from_dataframe()."</span>
+<a id="__codelineno-0-7717" name="__codelineno-0-7717"></a>            <span class="s2">"NetCDFBase.from_dataframe()."</span>
 <a id="__codelineno-0-7718" name="__codelineno-0-7718"></a>        <span class="p">)</span>
 <a id="__codelineno-0-7719" name="__codelineno-0-7719"></a>    <span class="n">check_no_duplicate_index</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
 <a id="__codelineno-0-7720" name="__codelineno-0-7720"></a>    <span class="n">_band_coords</span><span class="p">,</span> <span class="n">_y_coords</span><span class="p">,</span> <span class="n">_x_coords</span><span class="p">,</span> <span class="n">geo</span><span class="p">,</span> <span class="n">ordered</span><span class="p">,</span> <span class="n">shape</span> <span class="o">=</span> <span class="n">reshape_to_grid</span><span class="p">(</span>
@@ -50386,7 +50386,7 @@ otherwise the extension selects the driver (<code>.tif</code> -&gt; GTiff,
 <code>.nc</code> -&gt; netCDF, …). A <code>.nc</code> destination here writes a
 <em>classic</em> single-variable netCDF through the plain GDAL raster
 API; for a multi-variable, CF-attributed store use
-:meth:<code>pyramids.netcdf.NetCDF.from_array</code>, which goes through
+:meth:<code>pyramids.netcdf.NetCDFBase.from_array</code>, which goes through
 the multidimensional path.</p>
               </div>
             </td>
@@ -50668,7 +50668,7 @@ with <code>Create</code>.</p>
 <a id="__codelineno-0-7757" name="__codelineno-0-7757"></a><span class="sd">            ``.nc`` -&gt; netCDF, …). A ``.nc`` destination here writes a</span>
 <a id="__codelineno-0-7758" name="__codelineno-0-7758"></a><span class="sd">            *classic* single-variable netCDF through the plain GDAL raster</span>
 <a id="__codelineno-0-7759" name="__codelineno-0-7759"></a><span class="sd">            API; for a multi-variable, CF-attributed store use</span>
-<a id="__codelineno-0-7760" name="__codelineno-0-7760"></a><span class="sd">            :meth:`pyramids.netcdf.NetCDF.from_array`, which goes through</span>
+<a id="__codelineno-0-7760" name="__codelineno-0-7760"></a><span class="sd">            :meth:`pyramids.netcdf.NetCDFBase.from_array`, which goes through</span>
 <a id="__codelineno-0-7761" name="__codelineno-0-7761"></a><span class="sd">            the multidimensional path.</span>
 <a id="__codelineno-0-7762" name="__codelineno-0-7762"></a>
 <a id="__codelineno-0-7763" name="__codelineno-0-7763"></a><span class="sd">    Returns:</span>
@@ -51920,13 +51920,13 @@ take.</p>
 <a id="__codelineno-0-8136" name="__codelineno-0-8136"></a>            <span class="c1"># the template first to avoid truncating wider inputs (e.g. a float</span>
 <a id="__codelineno-0-8137" name="__codelineno-0-8137"></a>            <span class="c1"># band onto an int template).</span>
 <a id="__codelineno-0-8138" name="__codelineno-0-8138"></a>            <span class="c1"># `Dataset.from_array`, not `cls.from_array`: same reason as</span>
-<a id="__codelineno-0-8139" name="__codelineno-0-8139"></a>            <span class="c1"># `convert_units`. On a NetCDF subclass the override returns a</span>
-<a id="__codelineno-0-8140" name="__codelineno-0-8140"></a>            <span class="c1"># bandless Container, and this template is then read band-wise.</span>
+<a id="__codelineno-0-8139" name="__codelineno-0-8139"></a>            <span class="c1"># `convert_units`. On a NetCDFBase subclass the override returns a</span>
+<a id="__codelineno-0-8140" name="__codelineno-0-8140"></a>            <span class="c1"># bandless NetCDF, and this template is then read band-wise.</span>
 <a id="__codelineno-0-8141" name="__codelineno-0-8141"></a>            <span class="n">grid_template</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-0-8142" name="__codelineno-0-8142"></a>                <span class="n">template</span><span class="o">.</span><span class="n">_read_array</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">unpack</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span>
 <a id="__codelineno-0-8143" name="__codelineno-0-8143"></a>                    <span class="n">target_np_dtype</span><span class="p">,</span> <span class="n">copy</span><span class="o">=</span><span class="kc">False</span>
 <a id="__codelineno-0-8144" name="__codelineno-0-8144"></a>                <span class="p">),</span>
-<a id="__codelineno-0-8145" name="__codelineno-0-8145"></a>                <span class="c1"># epsg is None only for a no-EPSG CRS reported as such (a NetCDF</span>
+<a id="__codelineno-0-8145" name="__codelineno-0-8145"></a>                <span class="c1"># epsg is None only for a no-EPSG CRS reported as such (a NetCDFBase</span>
 <a id="__codelineno-0-8146" name="__codelineno-0-8146"></a>                <span class="c1"># geostationary grid); from_array raises CRSError on None, so</span>
 <a id="__codelineno-0-8147" name="__codelineno-0-8147"></a>                <span class="c1"># fall back to the WKT. No-op for a plain Dataset (#706).</span>
 <a id="__codelineno-0-8148" name="__codelineno-0-8148"></a>                <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span>

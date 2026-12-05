@@ -16227,7 +16227,7 @@ to construct one.")``.
 <a id="__codelineno-0-1107" name="__codelineno-0-1107"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_base</span> <span class="o">=</span> <span class="n">src</span>
 <a id="__codelineno-0-1108" name="__codelineno-0-1108"></a>        <span class="c1"># CF `history` provenance chain (#1706): a collection starts with an empty chain</span>
 <a id="__codelineno-0-1109" name="__codelineno-0-1109"></a>        <span class="c1"># (it is built from rasters, not read from a CF file); mutating ops append lines</span>
-<a id="__codelineno-0-1110" name="__codelineno-0-1110"></a>        <span class="c1"># and the cube writer stamps them onto the written NetCDF. A result an op builds</span>
+<a id="__codelineno-0-1110" name="__codelineno-0-1110"></a>        <span class="c1"># and the cube writer stamps them onto the written NetCDFBase. A result an op builds</span>
 <a id="__codelineno-0-1111" name="__codelineno-0-1111"></a>        <span class="c1"># inherits this chain via `CFHistoryMixin._inherit_cf_history`.</span>
 <a id="__codelineno-0-1112" name="__codelineno-0-1112"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_init_cf_history</span><span class="p">()</span>
 <a id="__codelineno-0-1113" name="__codelineno-0-1113"></a>        <span class="c1"># Materialised before anything reads it: the credential gate below</span>
@@ -17174,7 +17174,7 @@ to construct one.")``.
 <a id="__codelineno-0-2054" name="__codelineno-0-2054"></a>
 <a id="__codelineno-0-2055" name="__codelineno-0-2055"></a><span class="sd">        Fits a degree-``deg`` polynomial through each pixel's time series with</span>
 <a id="__codelineno-0-2056" name="__codelineno-0-2056"></a><span class="sd">        :func:`~pyramids.base._timeseries.polyfit_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2057" name="__codelineno-0-2057"></a><span class="sd">        :meth:`NetCDF.polyfit &lt;pyramids.netcdf.NetCDF.polyfit&gt;` — and returns its coefficients</span>
+<a id="__codelineno-0-2057" name="__codelineno-0-2057"></a><span class="sd">        :meth:`NetCDFBase.polyfit &lt;pyramids.netcdf.NetCDFBase.polyfit&gt;` — and returns its coefficients</span>
 <a id="__codelineno-0-2058" name="__codelineno-0-2058"></a><span class="sd">        as a grid-attached :class:`~pyramids.dataset.Dataset`. A linear fit (``deg=1``) is the</span>
 <a id="__codelineno-0-2059" name="__codelineno-0-2059"></a><span class="sd">        plain trend map; higher degrees capture curvature.</span>
 <a id="__codelineno-0-2060" name="__codelineno-0-2060"></a>
@@ -17216,7 +17216,7 @@ to construct one.")``.
 <a id="__codelineno-0-2096" name="__codelineno-0-2096"></a>
 <a id="__codelineno-0-2097" name="__codelineno-0-2097"></a><span class="sd">        Ranks every pixel's value against its own time series with</span>
 <a id="__codelineno-0-2098" name="__codelineno-0-2098"></a><span class="sd">        :func:`~pyramids.base._timeseries.rank_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2099" name="__codelineno-0-2099"></a><span class="sd">        :meth:`NetCDF.rank &lt;pyramids.netcdf.NetCDF.rank&gt;`. Because the operation **keeps the</span>
+<a id="__codelineno-0-2099" name="__codelineno-0-2099"></a><span class="sd">        :meth:`NetCDFBase.rank &lt;pyramids.netcdf.NetCDFBase.rank&gt;`. Because the operation **keeps the</span>
 <a id="__codelineno-0-2100" name="__codelineno-0-2100"></a><span class="sd">        time axis** (each step gets a rank), it returns a new :class:`DatasetCollection` of the</span>
 <a id="__codelineno-0-2101" name="__codelineno-0-2101"></a><span class="sd">        same length rather than a single grid.</span>
 <a id="__codelineno-0-2102" name="__codelineno-0-2102"></a>
@@ -17250,7 +17250,7 @@ to construct one.")``.
 <a id="__codelineno-0-2130" name="__codelineno-0-2130"></a>
 <a id="__codelineno-0-2131" name="__codelineno-0-2131"></a><span class="sd">        The step-to-step change over the stack (``x[t] - x[t-1]`` for ``n=1``), via</span>
 <a id="__codelineno-0-2132" name="__codelineno-0-2132"></a><span class="sd">        :func:`~pyramids.base._reductions.diff_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2133" name="__codelineno-0-2133"></a><span class="sd">        :meth:`NetCDF.diff &lt;pyramids.netcdf.NetCDF.diff&gt;`. The returned collection has ``n``</span>
+<a id="__codelineno-0-2133" name="__codelineno-0-2133"></a><span class="sd">        :meth:`NetCDFBase.diff &lt;pyramids.netcdf.NetCDFBase.diff&gt;`. The returned collection has ``n``</span>
 <a id="__codelineno-0-2134" name="__codelineno-0-2134"></a><span class="sd">        fewer steps, each labelled with the **later** step of the pair it was built from</span>
 <a id="__codelineno-0-2135" name="__codelineno-0-2135"></a><span class="sd">        (``times[n:]``), matching xarray's ``diff`` labelling.</span>
 <a id="__codelineno-0-2136" name="__codelineno-0-2136"></a>
@@ -17295,7 +17295,7 @@ to construct one.")``.
 <a id="__codelineno-0-2175" name="__codelineno-0-2175"></a>
 <a id="__codelineno-0-2176" name="__codelineno-0-2176"></a><span class="sd">        The cumulative sum of each pixel's series through</span>
 <a id="__codelineno-0-2177" name="__codelineno-0-2177"></a><span class="sd">        :func:`~pyramids.base._reductions.cumsum_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2178" name="__codelineno-0-2178"></a><span class="sd">        :meth:`NetCDF.cumsum &lt;pyramids.netcdf.NetCDF.cumsum&gt;`. Because the running total **keeps</span>
+<a id="__codelineno-0-2178" name="__codelineno-0-2178"></a><span class="sd">        :meth:`NetCDFBase.cumsum &lt;pyramids.netcdf.NetCDFBase.cumsum&gt;`. Because the running total **keeps</span>
 <a id="__codelineno-0-2179" name="__codelineno-0-2179"></a><span class="sd">        the time axis**, the result is a :class:`DatasetCollection` of the same length.</span>
 <a id="__codelineno-0-2180" name="__codelineno-0-2180"></a>
 <a id="__codelineno-0-2181" name="__codelineno-0-2181"></a><span class="sd">        By default the whole stack is totalled in memory with numpy; with the pyramids-lazy</span>
@@ -17329,7 +17329,7 @@ to construct one.")``.
 <a id="__codelineno-0-2209" name="__codelineno-0-2209"></a><span class="w">        </span><span class="sd">"""Carry each pixel's last valid value forward into the gaps after it, along time.</span>
 <a id="__codelineno-0-2210" name="__codelineno-0-2210"></a>
 <a id="__codelineno-0-2211" name="__codelineno-0-2211"></a><span class="sd">        Forward gap-fill through :func:`~pyramids.base._reductions.pushed` — the collection</span>
-<a id="__codelineno-0-2212" name="__codelineno-0-2212"></a><span class="sd">        sibling of :meth:`NetCDF.ffill &lt;pyramids.netcdf.NetCDF.ffill&gt;`. The stack keeps its</span>
+<a id="__codelineno-0-2212" name="__codelineno-0-2212"></a><span class="sd">        sibling of :meth:`NetCDFBase.ffill &lt;pyramids.netcdf.NetCDFBase.ffill&gt;`. The stack keeps its</span>
 <a id="__codelineno-0-2213" name="__codelineno-0-2213"></a><span class="sd">        length; only gaps change, and only those with a valid step before them — a gap before a</span>
 <a id="__codelineno-0-2214" name="__codelineno-0-2214"></a><span class="sd">        pixel's first valid step has nothing to take and stays a gap.</span>
 <a id="__codelineno-0-2215" name="__codelineno-0-2215"></a>
@@ -17358,7 +17358,7 @@ to construct one.")``.
 <a id="__codelineno-0-2238" name="__codelineno-0-2238"></a><span class="w">        </span><span class="sd">"""Carry each pixel's next valid value backward into the gaps before it, along time.</span>
 <a id="__codelineno-0-2239" name="__codelineno-0-2239"></a>
 <a id="__codelineno-0-2240" name="__codelineno-0-2240"></a><span class="sd">        Backward gap-fill through :func:`~pyramids.base._reductions.pushed` — the collection</span>
-<a id="__codelineno-0-2241" name="__codelineno-0-2241"></a><span class="sd">        sibling of :meth:`NetCDF.bfill &lt;pyramids.netcdf.NetCDF.bfill&gt;`. The mirror of</span>
+<a id="__codelineno-0-2241" name="__codelineno-0-2241"></a><span class="sd">        sibling of :meth:`NetCDFBase.bfill &lt;pyramids.netcdf.NetCDFBase.bfill&gt;`. The mirror of</span>
 <a id="__codelineno-0-2242" name="__codelineno-0-2242"></a><span class="sd">        :meth:`ffill`: a gap after a pixel's last valid step has nothing to take and stays a gap.</span>
 <a id="__codelineno-0-2243" name="__codelineno-0-2243"></a>
 <a id="__codelineno-0-2244" name="__codelineno-0-2244"></a><span class="sd">        Args:</span>
@@ -17385,7 +17385,7 @@ to construct one.")``.
 <a id="__codelineno-0-2265" name="__codelineno-0-2265"></a>
 <a id="__codelineno-0-2266" name="__codelineno-0-2266"></a><span class="sd">        Interpolates every interior gap from the valid steps around it through</span>
 <a id="__codelineno-0-2267" name="__codelineno-0-2267"></a><span class="sd">        :func:`~pyramids.base._reductions.interpolated` — the collection sibling of</span>
-<a id="__codelineno-0-2268" name="__codelineno-0-2268"></a><span class="sd">        :meth:`NetCDF.interpolate_na &lt;pyramids.netcdf.NetCDF.interpolate_na&gt;`. Leading and</span>
+<a id="__codelineno-0-2268" name="__codelineno-0-2268"></a><span class="sd">        :meth:`NetCDFBase.interpolate_na &lt;pyramids.netcdf.NetCDFBase.interpolate_na&gt;`. Leading and</span>
 <a id="__codelineno-0-2269" name="__codelineno-0-2269"></a><span class="sd">        trailing gaps (nothing to bracket them) stay gaps, as does any run longer than ``limit``.</span>
 <a id="__codelineno-0-2270" name="__codelineno-0-2270"></a><span class="sd">        The spacing of ``times`` is what the interpolation is measured along, so uneven steps</span>
 <a id="__codelineno-0-2271" name="__codelineno-0-2271"></a><span class="sd">        interpolate correctly.</span>
@@ -17436,7 +17436,7 @@ to construct one.")``.
 <a id="__codelineno-0-2316" name="__codelineno-0-2316"></a>
 <a id="__codelineno-0-2317" name="__codelineno-0-2317"></a><span class="sd">        Each step becomes the ``how`` statistic of the window of steps it owns, through</span>
 <a id="__codelineno-0-2318" name="__codelineno-0-2318"></a><span class="sd">        :func:`~pyramids.base._reductions.rolling_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2319" name="__codelineno-0-2319"></a><span class="sd">        :meth:`NetCDF.rolling &lt;pyramids.netcdf.NetCDF.rolling&gt;`. The window is counted in steps</span>
+<a id="__codelineno-0-2319" name="__codelineno-0-2319"></a><span class="sd">        :meth:`NetCDFBase.rolling &lt;pyramids.netcdf.NetCDFBase.rolling&gt;`. The window is counted in steps</span>
 <a id="__codelineno-0-2320" name="__codelineno-0-2320"></a><span class="sd">        (not time distance), ends at its step (or is centred on it), and is cut at the edges, so</span>
 <a id="__codelineno-0-2321" name="__codelineno-0-2321"></a><span class="sd">        the first steps own fewer cells. Because the operation **keeps the time axis**, the</span>
 <a id="__codelineno-0-2322" name="__codelineno-0-2322"></a><span class="sd">        result is a :class:`DatasetCollection` of the same length.</span>
@@ -17493,7 +17493,7 @@ to construct one.")``.
 <a id="__codelineno-0-2373" name="__codelineno-0-2373"></a>
 <a id="__codelineno-0-2374" name="__codelineno-0-2374"></a><span class="sd">        The instantaneous rate of change of each pixel's series through</span>
 <a id="__codelineno-0-2375" name="__codelineno-0-2375"></a><span class="sd">        :func:`~pyramids.base._timeseries.differentiate_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2376" name="__codelineno-0-2376"></a><span class="sd">        :meth:`NetCDF.differentiate &lt;pyramids.netcdf.NetCDF.differentiate&gt;`. Uses the spacing of</span>
+<a id="__codelineno-0-2376" name="__codelineno-0-2376"></a><span class="sd">        :meth:`NetCDFBase.differentiate &lt;pyramids.netcdf.NetCDFBase.differentiate&gt;`. Uses the spacing of</span>
 <a id="__codelineno-0-2377" name="__codelineno-0-2377"></a><span class="sd">        ``times`` (via :func:`numpy.gradient`), so an uneven cadence gives the right rate, and</span>
 <a id="__codelineno-0-2378" name="__codelineno-0-2378"></a><span class="sd">        the result keeps the time axis.</span>
 <a id="__codelineno-0-2379" name="__codelineno-0-2379"></a>
@@ -17530,7 +17530,7 @@ to construct one.")``.
 <a id="__codelineno-0-2410" name="__codelineno-0-2410"></a>
 <a id="__codelineno-0-2411" name="__codelineno-0-2411"></a><span class="sd">        The trapezoidal area under each pixel's series through</span>
 <a id="__codelineno-0-2412" name="__codelineno-0-2412"></a><span class="sd">        :func:`~pyramids.base._timeseries.integrate_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2413" name="__codelineno-0-2413"></a><span class="sd">        :meth:`NetCDF.integrate &lt;pyramids.netcdf.NetCDF.integrate&gt;`. The time axis is consumed,</span>
+<a id="__codelineno-0-2413" name="__codelineno-0-2413"></a><span class="sd">        :meth:`NetCDFBase.integrate &lt;pyramids.netcdf.NetCDFBase.integrate&gt;`. The time axis is consumed,</span>
 <a id="__codelineno-0-2414" name="__codelineno-0-2414"></a><span class="sd">        so the result is a single grid-attached :class:`~pyramids.dataset.Dataset`.</span>
 <a id="__codelineno-0-2415" name="__codelineno-0-2415"></a>
 <a id="__codelineno-0-2416" name="__codelineno-0-2416"></a><span class="sd">        The whole stack is read into memory and integrated with numpy — no ``[lazy]`` extra is</span>
@@ -17567,7 +17567,7 @@ to construct one.")``.
 <a id="__codelineno-0-2447" name="__codelineno-0-2447"></a>
 <a id="__codelineno-0-2448" name="__codelineno-0-2448"></a><span class="sd">        The running trapezoidal area of each pixel's series through</span>
 <a id="__codelineno-0-2449" name="__codelineno-0-2449"></a><span class="sd">        :func:`~pyramids.base._timeseries.cumulative_integrate_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2450" name="__codelineno-0-2450"></a><span class="sd">        :meth:`NetCDF.cumulative_integrate &lt;pyramids.netcdf.NetCDF.cumulative_integrate&gt;`. The</span>
+<a id="__codelineno-0-2450" name="__codelineno-0-2450"></a><span class="sd">        :meth:`NetCDFBase.cumulative_integrate &lt;pyramids.netcdf.NetCDFBase.cumulative_integrate&gt;`. The</span>
 <a id="__codelineno-0-2451" name="__codelineno-0-2451"></a><span class="sd">        first step is ``0`` (nothing accumulated yet) and the operation keeps the time axis, so</span>
 <a id="__codelineno-0-2452" name="__codelineno-0-2452"></a><span class="sd">        the result is a same-length :class:`DatasetCollection`.</span>
 <a id="__codelineno-0-2453" name="__codelineno-0-2453"></a>
@@ -17602,7 +17602,7 @@ to construct one.")``.
 <a id="__codelineno-0-2482" name="__codelineno-0-2482"></a>
 <a id="__codelineno-0-2483" name="__codelineno-0-2483"></a><span class="sd">        :meth:`polyfit`'s general case through</span>
 <a id="__codelineno-0-2484" name="__codelineno-0-2484"></a><span class="sd">        :func:`~pyramids.base._timeseries.curvefit_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2485" name="__codelineno-0-2485"></a><span class="sd">        :meth:`NetCDF.curvefit &lt;pyramids.netcdf.NetCDF.curvefit&gt;`. Each pixel is fitted in turn</span>
+<a id="__codelineno-0-2485" name="__codelineno-0-2485"></a><span class="sd">        :meth:`NetCDFBase.curvefit &lt;pyramids.netcdf.NetCDFBase.curvefit&gt;`. Each pixel is fitted in turn</span>
 <a id="__codelineno-0-2486" name="__codelineno-0-2486"></a><span class="sd">        (there is no closed form), and the fitted parameters land on a band axis, so the result</span>
 <a id="__codelineno-0-2487" name="__codelineno-0-2487"></a><span class="sd">        is one grid-attached :class:`~pyramids.dataset.Dataset` of ``n_params`` bands in ``p0``</span>
 <a id="__codelineno-0-2488" name="__codelineno-0-2488"></a><span class="sd">        order.</span>
@@ -17645,7 +17645,7 @@ to construct one.")``.
 <a id="__codelineno-0-2525" name="__codelineno-0-2525"></a>
 <a id="__codelineno-0-2526" name="__codelineno-0-2526"></a><span class="sd">        Puts each pixel's series onto new timestamps through</span>
 <a id="__codelineno-0-2527" name="__codelineno-0-2527"></a><span class="sd">        :func:`~pyramids.base._timeseries.interp_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2528" name="__codelineno-0-2528"></a><span class="sd">        :meth:`NetCDF.interp &lt;pyramids.netcdf.NetCDF.interp&gt;`. **Linear and non-extrapolating**: a</span>
+<a id="__codelineno-0-2528" name="__codelineno-0-2528"></a><span class="sd">        :meth:`NetCDFBase.interp &lt;pyramids.netcdf.NetCDFBase.interp&gt;`. **Linear and non-extrapolating**: a</span>
 <a id="__codelineno-0-2529" name="__codelineno-0-2529"></a><span class="sd">        target outside the span of ``times`` comes back ``NaN``. Gaps (``NaN`` and the declared</span>
 <a id="__codelineno-0-2530" name="__codelineno-0-2530"></a><span class="sd">        sentinel) are masked first, so a target next to a gap is ``NaN`` too rather than blended</span>
 <a id="__codelineno-0-2531" name="__codelineno-0-2531"></a><span class="sd">        with the gap. The result is a new :class:`DatasetCollection` of ``len(new_times)`` steps</span>
@@ -17685,7 +17685,7 @@ to construct one.")``.
 <a id="__codelineno-0-2565" name="__codelineno-0-2565"></a>            <span class="p">)</span>
 <a id="__codelineno-0-2566" name="__codelineno-0-2566"></a>        <span class="k">if</span> <span class="n">_coerce_time_index</span><span class="p">(</span><span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">isna</span><span class="p">()</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
 <a id="__codelineno-0-2567" name="__codelineno-0-2567"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">_UNPARSEABLE_TIMES_MSG</span><span class="p">)</span>
-<a id="__codelineno-0-2568" name="__codelineno-0-2568"></a>        <span class="c1"># Mask the declared sentinel to NaN first, as every peer method does (and the NetCDF</span>
+<a id="__codelineno-0-2568" name="__codelineno-0-2568"></a>        <span class="c1"># Mask the declared sentinel to NaN first, as every peer method does (and the NetCDFBase</span>
 <a id="__codelineno-0-2569" name="__codelineno-0-2569"></a>        <span class="c1"># `interp` sibling): otherwise `interp_axis` blends a `-9999` into the output as if it</span>
 <a id="__codelineno-0-2570" name="__codelineno-0-2570"></a>        <span class="c1"># were a measurement. A masked step is a gap, so `interp_axis` propagates NaN around it</span>
 <a id="__codelineno-0-2571" name="__codelineno-0-2571"></a>        <span class="c1"># rather than interpolating across it.</span>
@@ -17699,7 +17699,7 @@ to construct one.")``.
 <a id="__codelineno-0-2579" name="__codelineno-0-2579"></a><span class="w">        </span><span class="sd">"""Resample the stack onto another collection's time axis (linear).</span>
 <a id="__codelineno-0-2580" name="__codelineno-0-2580"></a>
 <a id="__codelineno-0-2581" name="__codelineno-0-2581"></a><span class="sd">        :meth:`interp` with ``new_times`` taken from ``other``'s :attr:`time` — the collection</span>
-<a id="__codelineno-0-2582" name="__codelineno-0-2582"></a><span class="sd">        sibling of :meth:`NetCDF.interp_like &lt;pyramids.netcdf.NetCDF.interp_like&gt;`. Useful to put</span>
+<a id="__codelineno-0-2582" name="__codelineno-0-2582"></a><span class="sd">        sibling of :meth:`NetCDFBase.interp_like &lt;pyramids.netcdf.NetCDFBase.interp_like&gt;`. Useful to put</span>
 <a id="__codelineno-0-2583" name="__codelineno-0-2583"></a><span class="sd">        two collections on a common time axis before combining them.</span>
 <a id="__codelineno-0-2584" name="__codelineno-0-2584"></a>
 <a id="__codelineno-0-2585" name="__codelineno-0-2585"></a><span class="sd">        Args:</span>
@@ -17733,7 +17733,7 @@ to construct one.")``.
 <a id="__codelineno-0-2613" name="__codelineno-0-2613"></a>
 <a id="__codelineno-0-2614" name="__codelineno-0-2614"></a><span class="sd">        Shifts every pixel's series ``periods`` steps through</span>
 <a id="__codelineno-0-2615" name="__codelineno-0-2615"></a><span class="sd">        :func:`~pyramids.base._reductions.shifted` — the collection sibling of</span>
-<a id="__codelineno-0-2616" name="__codelineno-0-2616"></a><span class="sd">        :meth:`NetCDF.shift &lt;pyramids.netcdf.NetCDF.shift&gt;`. The stack keeps its length and its</span>
+<a id="__codelineno-0-2616" name="__codelineno-0-2616"></a><span class="sd">        :meth:`NetCDFBase.shift &lt;pyramids.netcdf.NetCDFBase.shift&gt;`. The stack keeps its length and its</span>
 <a id="__codelineno-0-2617" name="__codelineno-0-2617"></a><span class="sd">        time axis; the vacated steps at the start (positive ``periods``) or end (negative) hold</span>
 <a id="__codelineno-0-2618" name="__codelineno-0-2618"></a><span class="sd">        ``fill_value``.</span>
 <a id="__codelineno-0-2619" name="__codelineno-0-2619"></a>
@@ -17775,7 +17775,7 @@ to construct one.")``.
 <a id="__codelineno-0-2655" name="__codelineno-0-2655"></a>
 <a id="__codelineno-0-2656" name="__codelineno-0-2656"></a><span class="sd">        The cumulative product of each pixel's series through</span>
 <a id="__codelineno-0-2657" name="__codelineno-0-2657"></a><span class="sd">        :func:`~pyramids.base._reductions.cumprod_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2658" name="__codelineno-0-2658"></a><span class="sd">        :meth:`NetCDF.cumprod &lt;pyramids.netcdf.NetCDF.cumprod&gt;` and the multiplicative twin of</span>
+<a id="__codelineno-0-2658" name="__codelineno-0-2658"></a><span class="sd">        :meth:`NetCDFBase.cumprod &lt;pyramids.netcdf.NetCDFBase.cumprod&gt;` and the multiplicative twin of</span>
 <a id="__codelineno-0-2659" name="__codelineno-0-2659"></a><span class="sd">        :meth:`cumsum`. Keeps the time axis.</span>
 <a id="__codelineno-0-2660" name="__codelineno-0-2660"></a>
 <a id="__codelineno-0-2661" name="__codelineno-0-2661"></a><span class="sd">        By default the whole stack is multiplied in memory with numpy; with the pyramids-lazy</span>
@@ -17810,7 +17810,7 @@ to construct one.")``.
 <a id="__codelineno-0-2690" name="__codelineno-0-2690"></a>
 <a id="__codelineno-0-2691" name="__codelineno-0-2691"></a><span class="sd">        Reduces each pixel's series with per-timestep ``weights`` through</span>
 <a id="__codelineno-0-2692" name="__codelineno-0-2692"></a><span class="sd">        :func:`~pyramids.base._reductions.weighted_statistic` — the collection sibling of</span>
-<a id="__codelineno-0-2693" name="__codelineno-0-2693"></a><span class="sd">        :meth:`NetCDF.weighted &lt;pyramids.netcdf.NetCDF.weighted&gt;`. The time axis is consumed, so</span>
+<a id="__codelineno-0-2693" name="__codelineno-0-2693"></a><span class="sd">        :meth:`NetCDFBase.weighted &lt;pyramids.netcdf.NetCDFBase.weighted&gt;`. The time axis is consumed, so</span>
 <a id="__codelineno-0-2694" name="__codelineno-0-2694"></a><span class="sd">        the result is one grid-attached :class:`~pyramids.dataset.Dataset` (e.g. a weighted mean</span>
 <a id="__codelineno-0-2695" name="__codelineno-0-2695"></a><span class="sd">        for unequal time spacing).</span>
 <a id="__codelineno-0-2696" name="__codelineno-0-2696"></a>
@@ -17866,7 +17866,7 @@ to construct one.")``.
 <a id="__codelineno-0-2746" name="__codelineno-0-2746"></a>
 <a id="__codelineno-0-2747" name="__codelineno-0-2747"></a><span class="sd">        Adds ``before`` steps at the start and ``after`` at the end, each filled with</span>
 <a id="__codelineno-0-2748" name="__codelineno-0-2748"></a><span class="sd">        ``constant_values`` — the collection sibling of</span>
-<a id="__codelineno-0-2749" name="__codelineno-0-2749"></a><span class="sd">        :meth:`NetCDF.pad &lt;pyramids.netcdf.NetCDF.pad&gt;`. The padded steps have no timestamp, so</span>
+<a id="__codelineno-0-2749" name="__codelineno-0-2749"></a><span class="sd">        :meth:`NetCDFBase.pad &lt;pyramids.netcdf.NetCDFBase.pad&gt;`. The padded steps have no timestamp, so</span>
 <a id="__codelineno-0-2750" name="__codelineno-0-2750"></a><span class="sd">        the returned collection carries **no** time axis (``time=None``); re-stamp it with</span>
 <a id="__codelineno-0-2751" name="__codelineno-0-2751"></a><span class="sd">        :attr:`time` if the caller knows the new coordinates.</span>
 <a id="__codelineno-0-2752" name="__codelineno-0-2752"></a>
@@ -17897,7 +17897,7 @@ to construct one.")``.
 <a id="__codelineno-0-2777" name="__codelineno-0-2777"></a><span class="w">        </span><span class="sd">"""Drop the timesteps whose grid is missing, a shorter collection.</span>
 <a id="__codelineno-0-2778" name="__codelineno-0-2778"></a>
 <a id="__codelineno-0-2779" name="__codelineno-0-2779"></a><span class="sd">        Removes timesteps along the stack through a per-step gap test — the collection sibling of</span>
-<a id="__codelineno-0-2780" name="__codelineno-0-2780"></a><span class="sd">        :meth:`NetCDF.dropna &lt;pyramids.netcdf.NetCDF.dropna&gt;`. The surviving steps keep their</span>
+<a id="__codelineno-0-2780" name="__codelineno-0-2780"></a><span class="sd">        :meth:`NetCDFBase.dropna &lt;pyramids.netcdf.NetCDFBase.dropna&gt;`. The surviving steps keep their</span>
 <a id="__codelineno-0-2781" name="__codelineno-0-2781"></a><span class="sd">        place and their :attr:`time` label.</span>
 <a id="__codelineno-0-2782" name="__codelineno-0-2782"></a>
 <a id="__codelineno-0-2783" name="__codelineno-0-2783"></a><span class="sd">        Args:</span>
@@ -17968,7 +17968,7 @@ to construct one.")``.
 <a id="__codelineno-0-2848" name="__codelineno-0-2848"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">argmax</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
 <a id="__codelineno-0-2849" name="__codelineno-0-2849"></a><span class="w">        </span><span class="sd">"""Per-pixel step index of the maximum over the stack, grid-attached.</span>
 <a id="__codelineno-0-2850" name="__codelineno-0-2850"></a>
-<a id="__codelineno-0-2851" name="__codelineno-0-2851"></a><span class="sd">        The collection sibling of :meth:`NetCDF.argmax &lt;pyramids.netcdf.NetCDF.argmax&gt;`: the</span>
+<a id="__codelineno-0-2851" name="__codelineno-0-2851"></a><span class="sd">        The collection sibling of :meth:`NetCDFBase.argmax &lt;pyramids.netcdf.NetCDFBase.argmax&gt;`: the</span>
 <a id="__codelineno-0-2852" name="__codelineno-0-2852"></a><span class="sd">        integer step at which each pixel is largest, gaps excluded. Needs no timestamps (the</span>
 <a id="__codelineno-0-2853" name="__codelineno-0-2853"></a><span class="sd">        answer is a position); use :meth:`idxmax` for the timestamp.</span>
 <a id="__codelineno-0-2854" name="__codelineno-0-2854"></a>
@@ -17987,7 +17987,7 @@ to construct one.")``.
 <a id="__codelineno-0-2867" name="__codelineno-0-2867"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">argmin</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
 <a id="__codelineno-0-2868" name="__codelineno-0-2868"></a><span class="w">        </span><span class="sd">"""Per-pixel step index of the minimum over the stack, grid-attached.</span>
 <a id="__codelineno-0-2869" name="__codelineno-0-2869"></a>
-<a id="__codelineno-0-2870" name="__codelineno-0-2870"></a><span class="sd">        The collection sibling of :meth:`NetCDF.argmin &lt;pyramids.netcdf.NetCDF.argmin&gt;`; the</span>
+<a id="__codelineno-0-2870" name="__codelineno-0-2870"></a><span class="sd">        The collection sibling of :meth:`NetCDFBase.argmin &lt;pyramids.netcdf.NetCDFBase.argmin&gt;`; the</span>
 <a id="__codelineno-0-2871" name="__codelineno-0-2871"></a><span class="sd">        minimum counterpart of :meth:`argmax`.</span>
 <a id="__codelineno-0-2872" name="__codelineno-0-2872"></a>
 <a id="__codelineno-0-2873" name="__codelineno-0-2873"></a><span class="sd">        Returns:</span>
@@ -17998,7 +17998,7 @@ to construct one.")``.
 <a id="__codelineno-0-2878" name="__codelineno-0-2878"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">idxmax</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">times</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
 <a id="__codelineno-0-2879" name="__codelineno-0-2879"></a><span class="w">        </span><span class="sd">"""Per-pixel day offset at which the maximum occurs, grid-attached.</span>
 <a id="__codelineno-0-2880" name="__codelineno-0-2880"></a>
-<a id="__codelineno-0-2881" name="__codelineno-0-2881"></a><span class="sd">        The collection sibling of :meth:`NetCDF.idxmax &lt;pyramids.netcdf.NetCDF.idxmax&gt;` and the</span>
+<a id="__codelineno-0-2881" name="__codelineno-0-2881"></a><span class="sd">        The collection sibling of :meth:`NetCDFBase.idxmax &lt;pyramids.netcdf.NetCDFBase.idxmax&gt;` and the</span>
 <a id="__codelineno-0-2882" name="__codelineno-0-2882"></a><span class="sd">        standard phenology map ("when does each pixel peak"). Reports the day offset from</span>
 <a id="__codelineno-0-2883" name="__codelineno-0-2883"></a><span class="sd">        ``times[0]`` at each pixel's maximum, gaps excluded.</span>
 <a id="__codelineno-0-2884" name="__codelineno-0-2884"></a>
@@ -18025,7 +18025,7 @@ to construct one.")``.
 <a id="__codelineno-0-2905" name="__codelineno-0-2905"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">idxmin</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">times</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
 <a id="__codelineno-0-2906" name="__codelineno-0-2906"></a><span class="w">        </span><span class="sd">"""Per-pixel day offset at which the minimum occurs, grid-attached.</span>
 <a id="__codelineno-0-2907" name="__codelineno-0-2907"></a>
-<a id="__codelineno-0-2908" name="__codelineno-0-2908"></a><span class="sd">        The collection sibling of :meth:`NetCDF.idxmin &lt;pyramids.netcdf.NetCDF.idxmin&gt;`; the</span>
+<a id="__codelineno-0-2908" name="__codelineno-0-2908"></a><span class="sd">        The collection sibling of :meth:`NetCDFBase.idxmin &lt;pyramids.netcdf.NetCDFBase.idxmin&gt;`; the</span>
 <a id="__codelineno-0-2909" name="__codelineno-0-2909"></a><span class="sd">        minimum counterpart of :meth:`idxmax`.</span>
 <a id="__codelineno-0-2910" name="__codelineno-0-2910"></a>
 <a id="__codelineno-0-2911" name="__codelineno-0-2911"></a><span class="sd">        Args:</span>
@@ -18045,7 +18045,7 @@ to construct one.")``.
 <a id="__codelineno-0-2925" name="__codelineno-0-2925"></a>
 <a id="__codelineno-0-2926" name="__codelineno-0-2926"></a><span class="sd">        Smooths each pixel's series with an EWM through</span>
 <a id="__codelineno-0-2927" name="__codelineno-0-2927"></a><span class="sd">        :func:`~pyramids.base._reductions.rolling_exp_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2928" name="__codelineno-0-2928"></a><span class="sd">        :meth:`NetCDF.rolling_exp &lt;pyramids.netcdf.NetCDF.rolling_exp&gt;` and :meth:`rolling`'s</span>
+<a id="__codelineno-0-2928" name="__codelineno-0-2928"></a><span class="sd">        :meth:`NetCDFBase.rolling_exp &lt;pyramids.netcdf.NetCDFBase.rolling_exp&gt;` and :meth:`rolling`'s</span>
 <a id="__codelineno-0-2929" name="__codelineno-0-2929"></a><span class="sd">        infinite-window counterpart. Every earlier step is weighted, decaying geometrically</span>
 <a id="__codelineno-0-2930" name="__codelineno-0-2930"></a><span class="sd">        (pandas' adjusted EWM), so unlike :meth:`rolling` it never fully forgets and loses no</span>
 <a id="__codelineno-0-2931" name="__codelineno-0-2931"></a><span class="sd">        edge steps. Keeps the time axis.</span>
@@ -18249,7 +18249,7 @@ to construct one.")``.
 <a id="__codelineno-0-3129" name="__codelineno-0-3129"></a><span class="sd">            ``source``'s georeferencing.</span>
 <a id="__codelineno-0-3130" name="__codelineno-0-3130"></a><span class="sd">        """</span>
 <a id="__codelineno-0-3131" name="__codelineno-0-3131"></a>        <span class="n">src</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_base</span> <span class="k">if</span> <span class="n">source</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">source</span>
-<a id="__codelineno-0-3132" name="__codelineno-0-3132"></a>        <span class="c1"># epsg is None only for a no-EPSG CRS reported as such (a NetCDF geostationary</span>
+<a id="__codelineno-0-3132" name="__codelineno-0-3132"></a>        <span class="c1"># epsg is None only for a no-EPSG CRS reported as such (a NetCDFBase geostationary</span>
 <a id="__codelineno-0-3133" name="__codelineno-0-3133"></a>        <span class="c1"># grid); from_array raises CRSError on None, so fall back to the WKT.</span>
 <a id="__codelineno-0-3134" name="__codelineno-0-3134"></a>        <span class="c1"># No-op for a plain Dataset (reports 4326) (#706).</span>
 <a id="__codelineno-0-3135" name="__codelineno-0-3135"></a>        <span class="k">return</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
@@ -18623,7 +18623,7 @@ to construct one.")``.
 <a id="__codelineno-0-3503" name="__codelineno-0-3503"></a><span class="sd">            RuntimeError: When the collection has no files list.</span>
 <a id="__codelineno-0-3504" name="__codelineno-0-3504"></a><span class="sd">        """</span>
 <a id="__codelineno-0-3505" name="__codelineno-0-3505"></a>        <span class="n">files</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_require_files</span><span class="p">(</span><span class="s2">"to_kerchunk"</span><span class="p">)</span>
-<a id="__codelineno-0-3506" name="__codelineno-0-3506"></a>        <span class="c1"># current backend only handles HDF5 / NetCDF. Detect</span>
+<a id="__codelineno-0-3506" name="__codelineno-0-3506"></a>        <span class="c1"># current backend only handles HDF5 / NetCDFBase. Detect</span>
 <a id="__codelineno-0-3507" name="__codelineno-0-3507"></a>        <span class="c1"># GeoTIFF inputs and raise a clear NotImplementedError rather</span>
 <a id="__codelineno-0-3508" name="__codelineno-0-3508"></a>        <span class="c1"># than letting kerchunk.hdf produce a confusing failure mode.</span>
 <a id="__codelineno-0-3509" name="__codelineno-0-3509"></a>        <span class="n">geotiff_exts</span> <span class="o">=</span> <span class="p">{</span><span class="s2">".tif"</span><span class="p">,</span> <span class="s2">".tiff"</span><span class="p">,</span> <span class="s2">".cog"</span><span class="p">}</span>
@@ -18634,7 +18634,7 @@ to construct one.")``.
 <a id="__codelineno-0-3514" name="__codelineno-0-3514"></a>        <span class="p">]</span>
 <a id="__codelineno-0-3515" name="__codelineno-0-3515"></a>        <span class="k">if</span> <span class="n">geotiff_files</span><span class="p">:</span>
 <a id="__codelineno-0-3516" name="__codelineno-0-3516"></a>            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
-<a id="__codelineno-0-3517" name="__codelineno-0-3517"></a>                <span class="s2">"to_kerchunk currently supports NetCDF / HDF5 source files "</span>
+<a id="__codelineno-0-3517" name="__codelineno-0-3517"></a>                <span class="s2">"to_kerchunk currently supports NetCDFBase / HDF5 source files "</span>
 <a id="__codelineno-0-3518" name="__codelineno-0-3518"></a>                <span class="s2">"only. GeoTIFF support requires kerchunk.tiff + the "</span>
 <a id="__codelineno-0-3519" name="__codelineno-0-3519"></a>                <span class="s2">"tifffile backend which is not yet wired up. Offending "</span>
 <a id="__codelineno-0-3520" name="__codelineno-0-3520"></a>                <span class="sa">f</span><span class="s2">"files: </span><span class="si">{</span><span class="n">geotiff_files</span><span class="p">[:</span><span class="mi">3</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
@@ -18731,13 +18731,13 @@ to construct one.")``.
 <a id="__codelineno-0-3611" name="__codelineno-0-3611"></a>        <span class="n">time_coords</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-3612" name="__codelineno-0-3612"></a>        <span class="n">var_per_band</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-0-3613" name="__codelineno-0-3613"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-3614" name="__codelineno-0-3614"></a><span class="w">        </span><span class="sd">"""Write the collection's ``(T, B, Y, X)`` cube to a single NetCDF.</span>
+<a id="__codelineno-0-3614" name="__codelineno-0-3614"></a><span class="w">        </span><span class="sd">"""Write the collection's ``(T, B, Y, X)`` cube to a single NetCDFBase.</span>
 <a id="__codelineno-0-3615" name="__codelineno-0-3615"></a>
 <a id="__codelineno-0-3616" name="__codelineno-0-3616"></a><span class="sd">        Streams the cube one timestep at a time into a GDAL</span>
-<a id="__codelineno-0-3617" name="__codelineno-0-3617"></a><span class="sd">        multidimensional NetCDF written by pyramids' own GDAL writer — no</span>
-<a id="__codelineno-0-3618" name="__codelineno-0-3618"></a><span class="sd">        third-party NetCDF engine plug-in, and the full T×B×Y×X array is</span>
+<a id="__codelineno-0-3617" name="__codelineno-0-3617"></a><span class="sd">        multidimensional NetCDFBase written by pyramids' own GDAL writer — no</span>
+<a id="__codelineno-0-3618" name="__codelineno-0-3618"></a><span class="sd">        third-party NetCDFBase engine plug-in, and the full T×B×Y×X array is</span>
 <a id="__codelineno-0-3619" name="__codelineno-0-3619"></a><span class="sd">        never held in memory (peak is a single timestep plus the</span>
-<a id="__codelineno-0-3620" name="__codelineno-0-3620"></a><span class="sd">        coordinate axes). The result is a self-describing NetCDF with one</span>
+<a id="__codelineno-0-3620" name="__codelineno-0-3620"></a><span class="sd">        coordinate axes). The result is a self-describing NetCDFBase with one</span>
 <a id="__codelineno-0-3621" name="__codelineno-0-3621"></a><span class="sd">        variable per band (``CF-1.8`` ``Conventions`` attr; geobox attached</span>
 <a id="__codelineno-0-3622" name="__codelineno-0-3622"></a><span class="sd">        as ``crs_wkt`` / ``GeoTransform`` root attrs).</span>
 <a id="__codelineno-0-3623" name="__codelineno-0-3623"></a>
@@ -18796,12 +18796,12 @@ to construct one.")``.
 <a id="__codelineno-0-3676" name="__codelineno-0-3676"></a><span class="sd">                file.</span>
 <a id="__codelineno-0-3677" name="__codelineno-0-3677"></a>
 <a id="__codelineno-0-3678" name="__codelineno-0-3678"></a><span class="sd">        Examples:</span>
-<a id="__codelineno-0-3679" name="__codelineno-0-3679"></a><span class="sd">            - Stack two single-band rasters into one NetCDF and reopen it:</span>
+<a id="__codelineno-0-3679" name="__codelineno-0-3679"></a><span class="sd">            - Stack two single-band rasters into one NetCDFBase and reopen it:</span>
 <a id="__codelineno-0-3680" name="__codelineno-0-3680"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-3681" name="__codelineno-0-3681"></a><span class="sd">                &gt;&gt;&gt; import os, tempfile</span>
 <a id="__codelineno-0-3682" name="__codelineno-0-3682"></a><span class="sd">                &gt;&gt;&gt; import numpy as np</span>
 <a id="__codelineno-0-3683" name="__codelineno-0-3683"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset, DatasetCollection, GeoReference</span>
-<a id="__codelineno-0-3684" name="__codelineno-0-3684"></a><span class="sd">                &gt;&gt;&gt; from pyramids.netcdf import NetCDF</span>
+<a id="__codelineno-0-3684" name="__codelineno-0-3684"></a><span class="sd">                &gt;&gt;&gt; from pyramids.netcdf import NetCDFBase</span>
 <a id="__codelineno-0-3685" name="__codelineno-0-3685"></a><span class="sd">                &gt;&gt;&gt; d = tempfile.mkdtemp()</span>
 <a id="__codelineno-0-3686" name="__codelineno-0-3686"></a><span class="sd">                &gt;&gt;&gt; paths = []</span>
 <a id="__codelineno-0-3687" name="__codelineno-0-3687"></a><span class="sd">                &gt;&gt;&gt; for i in range(2):</span>
@@ -18819,7 +18819,7 @@ to construct one.")``.
 <a id="__codelineno-0-3699" name="__codelineno-0-3699"></a><span class="sd">                &gt;&gt;&gt; col = DatasetCollection.from_files(paths)</span>
 <a id="__codelineno-0-3700" name="__codelineno-0-3700"></a><span class="sd">                &gt;&gt;&gt; out = os.path.join(d, "cube.nc")</span>
 <a id="__codelineno-0-3701" name="__codelineno-0-3701"></a><span class="sd">                &gt;&gt;&gt; col.to_netcdf(out)</span>
-<a id="__codelineno-0-3702" name="__codelineno-0-3702"></a><span class="sd">                &gt;&gt;&gt; nc = NetCDF.read_file(out)</span>
+<a id="__codelineno-0-3702" name="__codelineno-0-3702"></a><span class="sd">                &gt;&gt;&gt; nc = NetCDFBase.read_file(out)</span>
 <a id="__codelineno-0-3703" name="__codelineno-0-3703"></a><span class="sd">                &gt;&gt;&gt; "Band_1" in nc.variables</span>
 <a id="__codelineno-0-3704" name="__codelineno-0-3704"></a><span class="sd">                True</span>
 <a id="__codelineno-0-3705" name="__codelineno-0-3705"></a><span class="sd">                &gt;&gt;&gt; nc.epsg</span>
@@ -18832,7 +18832,7 @@ to construct one.")``.
 <a id="__codelineno-0-3712" name="__codelineno-0-3712"></a><span class="sd">                &gt;&gt;&gt; import os, tempfile</span>
 <a id="__codelineno-0-3713" name="__codelineno-0-3713"></a><span class="sd">                &gt;&gt;&gt; import numpy as np</span>
 <a id="__codelineno-0-3714" name="__codelineno-0-3714"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset, DatasetCollection, GeoReference</span>
-<a id="__codelineno-0-3715" name="__codelineno-0-3715"></a><span class="sd">                &gt;&gt;&gt; from pyramids.netcdf import NetCDF</span>
+<a id="__codelineno-0-3715" name="__codelineno-0-3715"></a><span class="sd">                &gt;&gt;&gt; from pyramids.netcdf import NetCDFBase</span>
 <a id="__codelineno-0-3716" name="__codelineno-0-3716"></a><span class="sd">                &gt;&gt;&gt; d = tempfile.mkdtemp()</span>
 <a id="__codelineno-0-3717" name="__codelineno-0-3717"></a><span class="sd">                &gt;&gt;&gt; paths = []</span>
 <a id="__codelineno-0-3718" name="__codelineno-0-3718"></a><span class="sd">                &gt;&gt;&gt; for i, scale in enumerate([0.5, 0.25]):</span>
@@ -18850,7 +18850,7 @@ to construct one.")``.
 <a id="__codelineno-0-3730" name="__codelineno-0-3730"></a><span class="sd">                ...     paths.append(p)</span>
 <a id="__codelineno-0-3731" name="__codelineno-0-3731"></a><span class="sd">                &gt;&gt;&gt; out = os.path.join(d, "cube.nc")</span>
 <a id="__codelineno-0-3732" name="__codelineno-0-3732"></a><span class="sd">                &gt;&gt;&gt; DatasetCollection.from_files(paths).to_netcdf(out)</span>
-<a id="__codelineno-0-3733" name="__codelineno-0-3733"></a><span class="sd">                &gt;&gt;&gt; band = NetCDF.read_file(out).get_variable("Band_1")</span>
+<a id="__codelineno-0-3733" name="__codelineno-0-3733"></a><span class="sd">                &gt;&gt;&gt; band = NetCDFBase.read_file(out).get_variable("Band_1")</span>
 <a id="__codelineno-0-3734" name="__codelineno-0-3734"></a><span class="sd">                &gt;&gt;&gt; band.dtype[0], band.read_array()[:, 0].tolist()</span>
 <a id="__codelineno-0-3735" name="__codelineno-0-3735"></a><span class="sd">                ('float64', [[50.0, nan], [25.0, nan]])</span>
 <a id="__codelineno-0-3736" name="__codelineno-0-3736"></a>
@@ -18861,8 +18861,8 @@ to construct one.")``.
 <a id="__codelineno-0-3741" name="__codelineno-0-3741"></a><span class="sd">              for very large cubes.</span>
 <a id="__codelineno-0-3742" name="__codelineno-0-3742"></a><span class="sd">            - :meth:`to_kerchunk`: emit a sidecar that points back at</span>
 <a id="__codelineno-0-3743" name="__codelineno-0-3743"></a><span class="sd">              the source files without rewriting data.</span>
-<a id="__codelineno-0-3744" name="__codelineno-0-3744"></a><span class="sd">            - :meth:`pyramids.netcdf.NetCDF.read_file`: reopen the</span>
-<a id="__codelineno-0-3745" name="__codelineno-0-3745"></a><span class="sd">              written file as a pyramids NetCDF.</span>
+<a id="__codelineno-0-3744" name="__codelineno-0-3744"></a><span class="sd">            - :meth:`pyramids.netcdf.NetCDFBase.read_file`: reopen the</span>
+<a id="__codelineno-0-3745" name="__codelineno-0-3745"></a><span class="sd">              written file as a pyramids NetCDFBase.</span>
 <a id="__codelineno-0-3746" name="__codelineno-0-3746"></a><span class="sd">        """</span>
 <a id="__codelineno-0-3747" name="__codelineno-0-3747"></a>        <span class="c1"># Inline import: pyramids.netcdf depends on pyramids.dataset.Dataset, so</span>
 <a id="__codelineno-0-3748" name="__codelineno-0-3748"></a>        <span class="c1"># hoisting this to the module top would form a circular import through</span>
@@ -20097,7 +20097,7 @@ to construct one.")``.
 <a id="__codelineno-0-4977" name="__codelineno-0-4977"></a>
 <a id="__codelineno-0-4978" name="__codelineno-0-4978"></a><span class="sd">        :meth:`plot` on a collection **is** the animation — it renders the stack of band</span>
 <a id="__codelineno-0-4979" name="__codelineno-0-4979"></a><span class="sd">        slices as frames rather than a single picture. This is that method under the name the</span>
-<a id="__codelineno-0-4980" name="__codelineno-0-4980"></a><span class="sd">        other classes use (:meth:`Dataset.animate`, :meth:`NetCDF.animate`,</span>
+<a id="__codelineno-0-4980" name="__codelineno-0-4980"></a><span class="sd">        other classes use (:meth:`Dataset.animate`, :meth:`NetCDFBase.animate`,</span>
 <a id="__codelineno-0-4981" name="__codelineno-0-4981"></a><span class="sd">        :meth:`MeshDataset.animate`), so the capability is discoverable by one name across</span>
 <a id="__codelineno-0-4982" name="__codelineno-0-4982"></a><span class="sd">        the four; the arguments and conventions are :meth:`plot`'s, documented there.</span>
 <a id="__codelineno-0-4983" name="__codelineno-0-4983"></a>
@@ -20216,7 +20216,7 @@ to construct one.")``.
 <a id="__codelineno-0-5096" name="__codelineno-0-5096"></a><span class="sd">        The duplicated ``ArrayGlyph`` construction that used to live</span>
 <a id="__codelineno-0-5097" name="__codelineno-0-5097"></a><span class="sd">        here is gone — the helper owns the cleopatra dispatch and the</span>
 <a id="__codelineno-0-5098" name="__codelineno-0-5098"></a><span class="sd">        same code path serves the single-frame ``Dataset.plot`` and the</span>
-<a id="__codelineno-0-5099" name="__codelineno-0-5099"></a><span class="sd">        multi-panel ``NetCDF.plot`` facets. See</span>
+<a id="__codelineno-0-5099" name="__codelineno-0-5099"></a><span class="sd">        multi-panel ``NetCDFBase.plot`` facets. See</span>
 <a id="__codelineno-0-5100" name="__codelineno-0-5100"></a><span class="sd">        :mod:`pyramids.dataset._plot_helpers` for the three-mode</span>
 <a id="__codelineno-0-5101" name="__codelineno-0-5101"></a><span class="sd">        contract.</span>
 <a id="__codelineno-0-5102" name="__codelineno-0-5102"></a>
@@ -22616,7 +22616,7 @@ workers. <code>None</code>/empty means no extra config.</p>
 <a id="__codelineno-0-1107" name="__codelineno-0-1107"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_base</span> <span class="o">=</span> <span class="n">src</span>
 <a id="__codelineno-0-1108" name="__codelineno-0-1108"></a>    <span class="c1"># CF `history` provenance chain (#1706): a collection starts with an empty chain</span>
 <a id="__codelineno-0-1109" name="__codelineno-0-1109"></a>    <span class="c1"># (it is built from rasters, not read from a CF file); mutating ops append lines</span>
-<a id="__codelineno-0-1110" name="__codelineno-0-1110"></a>    <span class="c1"># and the cube writer stamps them onto the written NetCDF. A result an op builds</span>
+<a id="__codelineno-0-1110" name="__codelineno-0-1110"></a>    <span class="c1"># and the cube writer stamps them onto the written NetCDFBase. A result an op builds</span>
 <a id="__codelineno-0-1111" name="__codelineno-0-1111"></a>    <span class="c1"># inherits this chain via `CFHistoryMixin._inherit_cf_history`.</span>
 <a id="__codelineno-0-1112" name="__codelineno-0-1112"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_init_cf_history</span><span class="p">()</span>
 <a id="__codelineno-0-1113" name="__codelineno-0-1113"></a>    <span class="c1"># Materialised before anything reads it: the credential gate below</span>
@@ -25192,7 +25192,7 @@ numpy's own parse <code>ValueError</code> rather than the "unparseable / NaT" me
         <p>Per-pixel least-squares polynomial fit over the stack, grid-attached.</p>
 <p>Fits a degree-<code>deg</code> polynomial through each pixel's time series with
 :func:<code>~pyramids.base._timeseries.polyfit_axis</code> — the collection sibling of
-:meth:<code>NetCDF.polyfit &lt;pyramids.netcdf.NetCDF.polyfit&gt;</code> — and returns its coefficients
+:meth:<code>NetCDFBase.polyfit &lt;pyramids.netcdf.NetCDFBase.polyfit&gt;</code> — and returns its coefficients
 as a grid-attached :class:<code>~pyramids.dataset.Dataset</code>. A linear fit (<code>deg=1</code>) is the
 plain trend map; higher degrees capture curvature.</p>
 <p>The whole stack is read into memory and fitted with numpy — no <code>[lazy]</code> extra is
@@ -25382,7 +25382,7 @@ unparseable / <code>NaT</code> entry, <code>deg</code> is negative, or the stack
 <a id="__codelineno-0-2054" name="__codelineno-0-2054"></a>
 <a id="__codelineno-0-2055" name="__codelineno-0-2055"></a><span class="sd">    Fits a degree-``deg`` polynomial through each pixel's time series with</span>
 <a id="__codelineno-0-2056" name="__codelineno-0-2056"></a><span class="sd">    :func:`~pyramids.base._timeseries.polyfit_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2057" name="__codelineno-0-2057"></a><span class="sd">    :meth:`NetCDF.polyfit &lt;pyramids.netcdf.NetCDF.polyfit&gt;` — and returns its coefficients</span>
+<a id="__codelineno-0-2057" name="__codelineno-0-2057"></a><span class="sd">    :meth:`NetCDFBase.polyfit &lt;pyramids.netcdf.NetCDFBase.polyfit&gt;` — and returns its coefficients</span>
 <a id="__codelineno-0-2058" name="__codelineno-0-2058"></a><span class="sd">    as a grid-attached :class:`~pyramids.dataset.Dataset`. A linear fit (``deg=1``) is the</span>
 <a id="__codelineno-0-2059" name="__codelineno-0-2059"></a><span class="sd">    plain trend map; higher degrees capture curvature.</span>
 <a id="__codelineno-0-2060" name="__codelineno-0-2060"></a>
@@ -25438,7 +25438,7 @@ unparseable / <code>NaT</code> entry, <code>deg</code> is negative, or the stack
         <p>Per-pixel rank of each step over the whole stack, a same-length collection.</p>
 <p>Ranks every pixel's value against its own time series with
 :func:<code>~pyramids.base._timeseries.rank_axis</code> — the collection sibling of
-:meth:<code>NetCDF.rank &lt;pyramids.netcdf.NetCDF.rank&gt;</code>. Because the operation <strong>keeps the
+:meth:<code>NetCDFBase.rank &lt;pyramids.netcdf.NetCDFBase.rank&gt;</code>. Because the operation <strong>keeps the
 time axis</strong> (each step gets a rank), it returns a new :class:<code>DatasetCollection</code> of the
 same length rather than a single grid.</p>
 <p>The whole stack is read into memory and reduced with numpy — no <code>[lazy]</code> extra is
@@ -25556,7 +25556,7 @@ the declared sentinel) are excluded rather than ranked — a gap stays <code>NaN
 <a id="__codelineno-0-2096" name="__codelineno-0-2096"></a>
 <a id="__codelineno-0-2097" name="__codelineno-0-2097"></a><span class="sd">    Ranks every pixel's value against its own time series with</span>
 <a id="__codelineno-0-2098" name="__codelineno-0-2098"></a><span class="sd">    :func:`~pyramids.base._timeseries.rank_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2099" name="__codelineno-0-2099"></a><span class="sd">    :meth:`NetCDF.rank &lt;pyramids.netcdf.NetCDF.rank&gt;`. Because the operation **keeps the</span>
+<a id="__codelineno-0-2099" name="__codelineno-0-2099"></a><span class="sd">    :meth:`NetCDFBase.rank &lt;pyramids.netcdf.NetCDFBase.rank&gt;`. Because the operation **keeps the</span>
 <a id="__codelineno-0-2100" name="__codelineno-0-2100"></a><span class="sd">    time axis** (each step gets a rank), it returns a new :class:`DatasetCollection` of the</span>
 <a id="__codelineno-0-2101" name="__codelineno-0-2101"></a><span class="sd">    same length rather than a single grid.</span>
 <a id="__codelineno-0-2102" name="__codelineno-0-2102"></a>
@@ -25602,7 +25602,7 @@ the declared sentinel) are excluded rather than ranked — a gap stays <code>NaN
         <p>Per-pixel discrete difference along time — the collection shortens by <code>n</code>.</p>
 <p>The step-to-step change over the stack (<code>x[t] - x[t-1]</code> for <code>n=1</code>), via
 :func:<code>~pyramids.base._reductions.diff_axis</code> — the collection sibling of
-:meth:<code>NetCDF.diff &lt;pyramids.netcdf.NetCDF.diff&gt;</code>. The returned collection has <code>n</code>
+:meth:<code>NetCDFBase.diff &lt;pyramids.netcdf.NetCDFBase.diff&gt;</code>. The returned collection has <code>n</code>
 fewer steps, each labelled with the <strong>later</strong> step of the pair it was built from
 (<code>times[n:]</code>), matching xarray's <code>diff</code> labelling.</p>
 <p>By default the whole stack is differenced in memory with numpy; with the pyramids-lazy
@@ -25796,7 +25796,7 @@ read. The result is identical either way.</p>
 <a id="__codelineno-0-2130" name="__codelineno-0-2130"></a>
 <a id="__codelineno-0-2131" name="__codelineno-0-2131"></a><span class="sd">    The step-to-step change over the stack (``x[t] - x[t-1]`` for ``n=1``), via</span>
 <a id="__codelineno-0-2132" name="__codelineno-0-2132"></a><span class="sd">    :func:`~pyramids.base._reductions.diff_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2133" name="__codelineno-0-2133"></a><span class="sd">    :meth:`NetCDF.diff &lt;pyramids.netcdf.NetCDF.diff&gt;`. The returned collection has ``n``</span>
+<a id="__codelineno-0-2133" name="__codelineno-0-2133"></a><span class="sd">    :meth:`NetCDFBase.diff &lt;pyramids.netcdf.NetCDFBase.diff&gt;`. The returned collection has ``n``</span>
 <a id="__codelineno-0-2134" name="__codelineno-0-2134"></a><span class="sd">    fewer steps, each labelled with the **later** step of the pair it was built from</span>
 <a id="__codelineno-0-2135" name="__codelineno-0-2135"></a><span class="sd">    (``times[n:]``), matching xarray's ``diff`` labelling.</span>
 <a id="__codelineno-0-2136" name="__codelineno-0-2136"></a>
@@ -25853,7 +25853,7 @@ read. The result is identical either way.</p>
         <p>Per-pixel running total along time, a same-length collection.</p>
 <p>The cumulative sum of each pixel's series through
 :func:<code>~pyramids.base._reductions.cumsum_axis</code> — the collection sibling of
-:meth:<code>NetCDF.cumsum &lt;pyramids.netcdf.NetCDF.cumsum&gt;</code>. Because the running total <strong>keeps
+:meth:<code>NetCDFBase.cumsum &lt;pyramids.netcdf.NetCDFBase.cumsum&gt;</code>. Because the running total <strong>keeps
 the time axis</strong>, the result is a :class:<code>DatasetCollection</code> of the same length.</p>
 <p>By default the whole stack is totalled in memory with numpy; with the pyramids-lazy
 backend installed it streams chunk-wise over :attr:<code>data</code> (see <code>lazy</code>).</p>
@@ -25996,7 +25996,7 @@ read. The result is identical either way.</p>
 <a id="__codelineno-0-2175" name="__codelineno-0-2175"></a>
 <a id="__codelineno-0-2176" name="__codelineno-0-2176"></a><span class="sd">    The cumulative sum of each pixel's series through</span>
 <a id="__codelineno-0-2177" name="__codelineno-0-2177"></a><span class="sd">    :func:`~pyramids.base._reductions.cumsum_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2178" name="__codelineno-0-2178"></a><span class="sd">    :meth:`NetCDF.cumsum &lt;pyramids.netcdf.NetCDF.cumsum&gt;`. Because the running total **keeps</span>
+<a id="__codelineno-0-2178" name="__codelineno-0-2178"></a><span class="sd">    :meth:`NetCDFBase.cumsum &lt;pyramids.netcdf.NetCDFBase.cumsum&gt;`. Because the running total **keeps</span>
 <a id="__codelineno-0-2179" name="__codelineno-0-2179"></a><span class="sd">    the time axis**, the result is a :class:`DatasetCollection` of the same length.</span>
 <a id="__codelineno-0-2180" name="__codelineno-0-2180"></a>
 <a id="__codelineno-0-2181" name="__codelineno-0-2181"></a><span class="sd">    By default the whole stack is totalled in memory with numpy; with the pyramids-lazy</span>
@@ -26044,7 +26044,7 @@ read. The result is identical either way.</p>
 
         <p>Carry each pixel's last valid value forward into the gaps after it, along time.</p>
 <p>Forward gap-fill through :func:<code>~pyramids.base._reductions.pushed</code> — the collection
-sibling of :meth:<code>NetCDF.ffill &lt;pyramids.netcdf.NetCDF.ffill&gt;</code>. The stack keeps its
+sibling of :meth:<code>NetCDFBase.ffill &lt;pyramids.netcdf.NetCDFBase.ffill&gt;</code>. The stack keeps its
 length; only gaps change, and only those with a valid step before them — a gap before a
 pixel's first valid step has nothing to take and stays a gap.</p>
 <p>The whole stack is read into memory and filled with numpy — no <code>[lazy]</code> extra is
@@ -26157,7 +26157,7 @@ A run longer than <code>limit</code> keeps the gaps beyond it.</p>
 <a id="__codelineno-0-2209" name="__codelineno-0-2209"></a><span class="w">    </span><span class="sd">"""Carry each pixel's last valid value forward into the gaps after it, along time.</span>
 <a id="__codelineno-0-2210" name="__codelineno-0-2210"></a>
 <a id="__codelineno-0-2211" name="__codelineno-0-2211"></a><span class="sd">    Forward gap-fill through :func:`~pyramids.base._reductions.pushed` — the collection</span>
-<a id="__codelineno-0-2212" name="__codelineno-0-2212"></a><span class="sd">    sibling of :meth:`NetCDF.ffill &lt;pyramids.netcdf.NetCDF.ffill&gt;`. The stack keeps its</span>
+<a id="__codelineno-0-2212" name="__codelineno-0-2212"></a><span class="sd">    sibling of :meth:`NetCDFBase.ffill &lt;pyramids.netcdf.NetCDFBase.ffill&gt;`. The stack keeps its</span>
 <a id="__codelineno-0-2213" name="__codelineno-0-2213"></a><span class="sd">    length; only gaps change, and only those with a valid step before them — a gap before a</span>
 <a id="__codelineno-0-2214" name="__codelineno-0-2214"></a><span class="sd">    pixel's first valid step has nothing to take and stays a gap.</span>
 <a id="__codelineno-0-2215" name="__codelineno-0-2215"></a>
@@ -26200,7 +26200,7 @@ A run longer than <code>limit</code> keeps the gaps beyond it.</p>
 
         <p>Carry each pixel's next valid value backward into the gaps before it, along time.</p>
 <p>Backward gap-fill through :func:<code>~pyramids.base._reductions.pushed</code> — the collection
-sibling of :meth:<code>NetCDF.bfill &lt;pyramids.netcdf.NetCDF.bfill&gt;</code>. The mirror of
+sibling of :meth:<code>NetCDFBase.bfill &lt;pyramids.netcdf.NetCDFBase.bfill&gt;</code>. The mirror of
 :meth:<code>ffill</code>: a gap after a pixel's last valid step has nothing to take and stays a gap.</p>
 
 
@@ -26304,7 +26304,7 @@ sibling of :meth:<code>NetCDF.bfill &lt;pyramids.netcdf.NetCDF.bfill&gt;</code>.
 <a id="__codelineno-0-2238" name="__codelineno-0-2238"></a><span class="w">    </span><span class="sd">"""Carry each pixel's next valid value backward into the gaps before it, along time.</span>
 <a id="__codelineno-0-2239" name="__codelineno-0-2239"></a>
 <a id="__codelineno-0-2240" name="__codelineno-0-2240"></a><span class="sd">    Backward gap-fill through :func:`~pyramids.base._reductions.pushed` — the collection</span>
-<a id="__codelineno-0-2241" name="__codelineno-0-2241"></a><span class="sd">    sibling of :meth:`NetCDF.bfill &lt;pyramids.netcdf.NetCDF.bfill&gt;`. The mirror of</span>
+<a id="__codelineno-0-2241" name="__codelineno-0-2241"></a><span class="sd">    sibling of :meth:`NetCDFBase.bfill &lt;pyramids.netcdf.NetCDFBase.bfill&gt;`. The mirror of</span>
 <a id="__codelineno-0-2242" name="__codelineno-0-2242"></a><span class="sd">    :meth:`ffill`: a gap after a pixel's last valid step has nothing to take and stays a gap.</span>
 <a id="__codelineno-0-2243" name="__codelineno-0-2243"></a>
 <a id="__codelineno-0-2244" name="__codelineno-0-2244"></a><span class="sd">    Args:</span>
@@ -26343,7 +26343,7 @@ sibling of :meth:<code>NetCDF.bfill &lt;pyramids.netcdf.NetCDF.bfill&gt;</code>.
         <p>Fill each pixel's interior gaps by interpolating along time, a same-length collection.</p>
 <p>Interpolates every interior gap from the valid steps around it through
 :func:<code>~pyramids.base._reductions.interpolated</code> — the collection sibling of
-:meth:<code>NetCDF.interpolate_na &lt;pyramids.netcdf.NetCDF.interpolate_na&gt;</code>. Leading and
+:meth:<code>NetCDFBase.interpolate_na &lt;pyramids.netcdf.NetCDFBase.interpolate_na&gt;</code>. Leading and
 trailing gaps (nothing to bracket them) stay gaps, as does any run longer than <code>limit</code>.
 The spacing of <code>times</code> is what the interpolation is measured along, so uneven steps
 interpolate correctly.</p>
@@ -26533,7 +26533,7 @@ unparseable / <code>NaT</code> entry, or <code>method</code> is not a supported 
 <a id="__codelineno-0-2265" name="__codelineno-0-2265"></a>
 <a id="__codelineno-0-2266" name="__codelineno-0-2266"></a><span class="sd">    Interpolates every interior gap from the valid steps around it through</span>
 <a id="__codelineno-0-2267" name="__codelineno-0-2267"></a><span class="sd">    :func:`~pyramids.base._reductions.interpolated` — the collection sibling of</span>
-<a id="__codelineno-0-2268" name="__codelineno-0-2268"></a><span class="sd">    :meth:`NetCDF.interpolate_na &lt;pyramids.netcdf.NetCDF.interpolate_na&gt;`. Leading and</span>
+<a id="__codelineno-0-2268" name="__codelineno-0-2268"></a><span class="sd">    :meth:`NetCDFBase.interpolate_na &lt;pyramids.netcdf.NetCDFBase.interpolate_na&gt;`. Leading and</span>
 <a id="__codelineno-0-2269" name="__codelineno-0-2269"></a><span class="sd">    trailing gaps (nothing to bracket them) stay gaps, as does any run longer than ``limit``.</span>
 <a id="__codelineno-0-2270" name="__codelineno-0-2270"></a><span class="sd">    The spacing of ``times`` is what the interpolation is measured along, so uneven steps</span>
 <a id="__codelineno-0-2271" name="__codelineno-0-2271"></a><span class="sd">    interpolate correctly.</span>
@@ -26589,7 +26589,7 @@ unparseable / <code>NaT</code> entry, or <code>method</code> is not a supported 
         <p>Per-pixel moving-window statistic along time, a same-length collection.</p>
 <p>Each step becomes the <code>how</code> statistic of the window of steps it owns, through
 :func:<code>~pyramids.base._reductions.rolling_axis</code> — the collection sibling of
-:meth:<code>NetCDF.rolling &lt;pyramids.netcdf.NetCDF.rolling&gt;</code>. The window is counted in steps
+:meth:<code>NetCDFBase.rolling &lt;pyramids.netcdf.NetCDFBase.rolling&gt;</code>. The window is counted in steps
 (not time distance), ends at its step (or is centred on it), and is cut at the edges, so
 the first steps own fewer cells. Because the operation <strong>keeps the time axis</strong>, the
 result is a :class:<code>DatasetCollection</code> of the same length.</p>
@@ -26872,7 +26872,7 @@ way — only the peak memory differs.</p>
 <a id="__codelineno-0-2316" name="__codelineno-0-2316"></a>
 <a id="__codelineno-0-2317" name="__codelineno-0-2317"></a><span class="sd">    Each step becomes the ``how`` statistic of the window of steps it owns, through</span>
 <a id="__codelineno-0-2318" name="__codelineno-0-2318"></a><span class="sd">    :func:`~pyramids.base._reductions.rolling_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2319" name="__codelineno-0-2319"></a><span class="sd">    :meth:`NetCDF.rolling &lt;pyramids.netcdf.NetCDF.rolling&gt;`. The window is counted in steps</span>
+<a id="__codelineno-0-2319" name="__codelineno-0-2319"></a><span class="sd">    :meth:`NetCDFBase.rolling &lt;pyramids.netcdf.NetCDFBase.rolling&gt;`. The window is counted in steps</span>
 <a id="__codelineno-0-2320" name="__codelineno-0-2320"></a><span class="sd">    (not time distance), ends at its step (or is centred on it), and is cut at the edges, so</span>
 <a id="__codelineno-0-2321" name="__codelineno-0-2321"></a><span class="sd">    the first steps own fewer cells. Because the operation **keeps the time axis**, the</span>
 <a id="__codelineno-0-2322" name="__codelineno-0-2322"></a><span class="sd">    result is a :class:`DatasetCollection` of the same length.</span>
@@ -26943,7 +26943,7 @@ way — only the peak memory differs.</p>
         <p>Per-pixel time derivative over the stack, a same-length collection.</p>
 <p>The instantaneous rate of change of each pixel's series through
 :func:<code>~pyramids.base._timeseries.differentiate_axis</code> — the collection sibling of
-:meth:<code>NetCDF.differentiate &lt;pyramids.netcdf.NetCDF.differentiate&gt;</code>. Uses the spacing of
+:meth:<code>NetCDFBase.differentiate &lt;pyramids.netcdf.NetCDFBase.differentiate&gt;</code>. Uses the spacing of
 <code>times</code> (via :func:<code>numpy.gradient</code>), so an uneven cadence gives the right rate, and
 the result keeps the time axis.</p>
 <p>The whole stack is read into memory and differentiated with numpy — no <code>[lazy]</code> extra
@@ -27090,7 +27090,7 @@ unparseable / <code>NaT</code> entry, or the stack has fewer than two steps.</p>
 <a id="__codelineno-0-2373" name="__codelineno-0-2373"></a>
 <a id="__codelineno-0-2374" name="__codelineno-0-2374"></a><span class="sd">    The instantaneous rate of change of each pixel's series through</span>
 <a id="__codelineno-0-2375" name="__codelineno-0-2375"></a><span class="sd">    :func:`~pyramids.base._timeseries.differentiate_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2376" name="__codelineno-0-2376"></a><span class="sd">    :meth:`NetCDF.differentiate &lt;pyramids.netcdf.NetCDF.differentiate&gt;`. Uses the spacing of</span>
+<a id="__codelineno-0-2376" name="__codelineno-0-2376"></a><span class="sd">    :meth:`NetCDFBase.differentiate &lt;pyramids.netcdf.NetCDFBase.differentiate&gt;`. Uses the spacing of</span>
 <a id="__codelineno-0-2377" name="__codelineno-0-2377"></a><span class="sd">    ``times`` (via :func:`numpy.gradient`), so an uneven cadence gives the right rate, and</span>
 <a id="__codelineno-0-2378" name="__codelineno-0-2378"></a><span class="sd">    the result keeps the time axis.</span>
 <a id="__codelineno-0-2379" name="__codelineno-0-2379"></a>
@@ -27141,7 +27141,7 @@ unparseable / <code>NaT</code> entry, or the stack has fewer than two steps.</p>
         <p>Per-pixel definite integral over the whole stack, grid-attached.</p>
 <p>The trapezoidal area under each pixel's series through
 :func:<code>~pyramids.base._timeseries.integrate_axis</code> — the collection sibling of
-:meth:<code>NetCDF.integrate &lt;pyramids.netcdf.NetCDF.integrate&gt;</code>. The time axis is consumed,
+:meth:<code>NetCDFBase.integrate &lt;pyramids.netcdf.NetCDFBase.integrate&gt;</code>. The time axis is consumed,
 so the result is a single grid-attached :class:<code>~pyramids.dataset.Dataset</code>.</p>
 <p>The whole stack is read into memory and integrated with numpy — no <code>[lazy]</code> extra is
 needed. A pixel whose series holds a gap comes back <code>NaN</code> (the integral spans a hole).</p>
@@ -27286,7 +27286,7 @@ unparseable / <code>NaT</code> entry, or the stack has fewer than two steps.</p>
 <a id="__codelineno-0-2410" name="__codelineno-0-2410"></a>
 <a id="__codelineno-0-2411" name="__codelineno-0-2411"></a><span class="sd">    The trapezoidal area under each pixel's series through</span>
 <a id="__codelineno-0-2412" name="__codelineno-0-2412"></a><span class="sd">    :func:`~pyramids.base._timeseries.integrate_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2413" name="__codelineno-0-2413"></a><span class="sd">    :meth:`NetCDF.integrate &lt;pyramids.netcdf.NetCDF.integrate&gt;`. The time axis is consumed,</span>
+<a id="__codelineno-0-2413" name="__codelineno-0-2413"></a><span class="sd">    :meth:`NetCDFBase.integrate &lt;pyramids.netcdf.NetCDFBase.integrate&gt;`. The time axis is consumed,</span>
 <a id="__codelineno-0-2414" name="__codelineno-0-2414"></a><span class="sd">    so the result is a single grid-attached :class:`~pyramids.dataset.Dataset`.</span>
 <a id="__codelineno-0-2415" name="__codelineno-0-2415"></a>
 <a id="__codelineno-0-2416" name="__codelineno-0-2416"></a><span class="sd">    The whole stack is read into memory and integrated with numpy — no ``[lazy]`` extra is</span>
@@ -27337,7 +27337,7 @@ unparseable / <code>NaT</code> entry, or the stack has fewer than two steps.</p>
         <p>Per-pixel running integral over the stack, a same-length collection.</p>
 <p>The running trapezoidal area of each pixel's series through
 :func:<code>~pyramids.base._timeseries.cumulative_integrate_axis</code> — the collection sibling of
-:meth:<code>NetCDF.cumulative_integrate &lt;pyramids.netcdf.NetCDF.cumulative_integrate&gt;</code>. The
+:meth:<code>NetCDFBase.cumulative_integrate &lt;pyramids.netcdf.NetCDFBase.cumulative_integrate&gt;</code>. The
 first step is <code>0</code> (nothing accumulated yet) and the operation keeps the time axis, so
 the result is a same-length :class:<code>DatasetCollection</code>.</p>
 <p>The whole stack is read into memory and integrated with numpy — no <code>[lazy]</code> extra is
@@ -27480,7 +27480,7 @@ unparseable / <code>NaT</code> entry, or the stack has fewer than two steps.</p>
 <a id="__codelineno-0-2447" name="__codelineno-0-2447"></a>
 <a id="__codelineno-0-2448" name="__codelineno-0-2448"></a><span class="sd">    The running trapezoidal area of each pixel's series through</span>
 <a id="__codelineno-0-2449" name="__codelineno-0-2449"></a><span class="sd">    :func:`~pyramids.base._timeseries.cumulative_integrate_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2450" name="__codelineno-0-2450"></a><span class="sd">    :meth:`NetCDF.cumulative_integrate &lt;pyramids.netcdf.NetCDF.cumulative_integrate&gt;`. The</span>
+<a id="__codelineno-0-2450" name="__codelineno-0-2450"></a><span class="sd">    :meth:`NetCDFBase.cumulative_integrate &lt;pyramids.netcdf.NetCDFBase.cumulative_integrate&gt;`. The</span>
 <a id="__codelineno-0-2451" name="__codelineno-0-2451"></a><span class="sd">    first step is ``0`` (nothing accumulated yet) and the operation keeps the time axis, so</span>
 <a id="__codelineno-0-2452" name="__codelineno-0-2452"></a><span class="sd">    the result is a same-length :class:`DatasetCollection`.</span>
 <a id="__codelineno-0-2453" name="__codelineno-0-2453"></a>
@@ -27529,7 +27529,7 @@ unparseable / <code>NaT</code> entry, or the stack has fewer than two steps.</p>
         <p>Per-pixel least-squares fit of an arbitrary model over the stack, grid-attached.</p>
 <p>:meth:<code>polyfit</code>'s general case through
 :func:<code>~pyramids.base._timeseries.curvefit_axis</code> — the collection sibling of
-:meth:<code>NetCDF.curvefit &lt;pyramids.netcdf.NetCDF.curvefit&gt;</code>. Each pixel is fitted in turn
+:meth:<code>NetCDFBase.curvefit &lt;pyramids.netcdf.NetCDFBase.curvefit&gt;</code>. Each pixel is fitted in turn
 (there is no closed form), and the fitted parameters land on a band axis, so the result
 is one grid-attached :class:<code>~pyramids.dataset.Dataset</code> of <code>n_params</code> bands in <code>p0</code>
 order.</p>
@@ -27727,7 +27727,7 @@ unparseable / <code>NaT</code> entry, or the parameter count cannot be determine
 <a id="__codelineno-0-2482" name="__codelineno-0-2482"></a>
 <a id="__codelineno-0-2483" name="__codelineno-0-2483"></a><span class="sd">    :meth:`polyfit`'s general case through</span>
 <a id="__codelineno-0-2484" name="__codelineno-0-2484"></a><span class="sd">    :func:`~pyramids.base._timeseries.curvefit_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2485" name="__codelineno-0-2485"></a><span class="sd">    :meth:`NetCDF.curvefit &lt;pyramids.netcdf.NetCDF.curvefit&gt;`. Each pixel is fitted in turn</span>
+<a id="__codelineno-0-2485" name="__codelineno-0-2485"></a><span class="sd">    :meth:`NetCDFBase.curvefit &lt;pyramids.netcdf.NetCDFBase.curvefit&gt;`. Each pixel is fitted in turn</span>
 <a id="__codelineno-0-2486" name="__codelineno-0-2486"></a><span class="sd">    (there is no closed form), and the fitted parameters land on a band axis, so the result</span>
 <a id="__codelineno-0-2487" name="__codelineno-0-2487"></a><span class="sd">    is one grid-attached :class:`~pyramids.dataset.Dataset` of ``n_params`` bands in ``p0``</span>
 <a id="__codelineno-0-2488" name="__codelineno-0-2488"></a><span class="sd">    order.</span>
@@ -27784,7 +27784,7 @@ unparseable / <code>NaT</code> entry, or the parameter count cannot be determine
         <p>Resample the stack onto <code>new_times</code> by per-pixel linear interpolation.</p>
 <p>Puts each pixel's series onto new timestamps through
 :func:<code>~pyramids.base._timeseries.interp_axis</code> — the collection sibling of
-:meth:<code>NetCDF.interp &lt;pyramids.netcdf.NetCDF.interp&gt;</code>. <strong>Linear and non-extrapolating</strong>: a
+:meth:<code>NetCDFBase.interp &lt;pyramids.netcdf.NetCDFBase.interp&gt;</code>. <strong>Linear and non-extrapolating</strong>: a
 target outside the span of <code>times</code> comes back <code>NaN</code>. Gaps (<code>NaN</code> and the declared
 sentinel) are masked first, so a target next to a gap is <code>NaN</code> too rather than blended
 with the gap. The result is a new :class:<code>DatasetCollection</code> of <code>len(new_times)</code> steps
@@ -27965,7 +27965,7 @@ stack has fewer than two steps to interpolate between.</p>
 <a id="__codelineno-0-2525" name="__codelineno-0-2525"></a>
 <a id="__codelineno-0-2526" name="__codelineno-0-2526"></a><span class="sd">    Puts each pixel's series onto new timestamps through</span>
 <a id="__codelineno-0-2527" name="__codelineno-0-2527"></a><span class="sd">    :func:`~pyramids.base._timeseries.interp_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2528" name="__codelineno-0-2528"></a><span class="sd">    :meth:`NetCDF.interp &lt;pyramids.netcdf.NetCDF.interp&gt;`. **Linear and non-extrapolating**: a</span>
+<a id="__codelineno-0-2528" name="__codelineno-0-2528"></a><span class="sd">    :meth:`NetCDFBase.interp &lt;pyramids.netcdf.NetCDFBase.interp&gt;`. **Linear and non-extrapolating**: a</span>
 <a id="__codelineno-0-2529" name="__codelineno-0-2529"></a><span class="sd">    target outside the span of ``times`` comes back ``NaN``. Gaps (``NaN`` and the declared</span>
 <a id="__codelineno-0-2530" name="__codelineno-0-2530"></a><span class="sd">    sentinel) are masked first, so a target next to a gap is ``NaN`` too rather than blended</span>
 <a id="__codelineno-0-2531" name="__codelineno-0-2531"></a><span class="sd">    with the gap. The result is a new :class:`DatasetCollection` of ``len(new_times)`` steps</span>
@@ -28005,7 +28005,7 @@ stack has fewer than two steps to interpolate between.</p>
 <a id="__codelineno-0-2565" name="__codelineno-0-2565"></a>        <span class="p">)</span>
 <a id="__codelineno-0-2566" name="__codelineno-0-2566"></a>    <span class="k">if</span> <span class="n">_coerce_time_index</span><span class="p">(</span><span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">isna</span><span class="p">()</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
 <a id="__codelineno-0-2567" name="__codelineno-0-2567"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">_UNPARSEABLE_TIMES_MSG</span><span class="p">)</span>
-<a id="__codelineno-0-2568" name="__codelineno-0-2568"></a>    <span class="c1"># Mask the declared sentinel to NaN first, as every peer method does (and the NetCDF</span>
+<a id="__codelineno-0-2568" name="__codelineno-0-2568"></a>    <span class="c1"># Mask the declared sentinel to NaN first, as every peer method does (and the NetCDFBase</span>
 <a id="__codelineno-0-2569" name="__codelineno-0-2569"></a>    <span class="c1"># `interp` sibling): otherwise `interp_axis` blends a `-9999` into the output as if it</span>
 <a id="__codelineno-0-2570" name="__codelineno-0-2570"></a>    <span class="c1"># were a measurement. A masked step is a gap, so `interp_axis` propagates NaN around it</span>
 <a id="__codelineno-0-2571" name="__codelineno-0-2571"></a>    <span class="c1"># rather than interpolating across it.</span>
@@ -28031,7 +28031,7 @@ stack has fewer than two steps to interpolate between.</p>
 
         <p>Resample the stack onto another collection's time axis (linear).</p>
 <p>:meth:<code>interp</code> with <code>new_times</code> taken from <code>other</code>'s :attr:<code>time</code> — the collection
-sibling of :meth:<code>NetCDF.interp_like &lt;pyramids.netcdf.NetCDF.interp_like&gt;</code>. Useful to put
+sibling of :meth:<code>NetCDFBase.interp_like &lt;pyramids.netcdf.NetCDFBase.interp_like&gt;</code>. Useful to put
 two collections on a common time axis before combining them.</p>
 
 
@@ -28176,7 +28176,7 @@ than two steps, or <code>other</code> carries no :attr:<code>time</code> axis.</
 <a id="__codelineno-0-2579" name="__codelineno-0-2579"></a><span class="w">    </span><span class="sd">"""Resample the stack onto another collection's time axis (linear).</span>
 <a id="__codelineno-0-2580" name="__codelineno-0-2580"></a>
 <a id="__codelineno-0-2581" name="__codelineno-0-2581"></a><span class="sd">    :meth:`interp` with ``new_times`` taken from ``other``'s :attr:`time` — the collection</span>
-<a id="__codelineno-0-2582" name="__codelineno-0-2582"></a><span class="sd">    sibling of :meth:`NetCDF.interp_like &lt;pyramids.netcdf.NetCDF.interp_like&gt;`. Useful to put</span>
+<a id="__codelineno-0-2582" name="__codelineno-0-2582"></a><span class="sd">    sibling of :meth:`NetCDFBase.interp_like &lt;pyramids.netcdf.NetCDFBase.interp_like&gt;`. Useful to put</span>
 <a id="__codelineno-0-2583" name="__codelineno-0-2583"></a><span class="sd">    two collections on a common time axis before combining them.</span>
 <a id="__codelineno-0-2584" name="__codelineno-0-2584"></a>
 <a id="__codelineno-0-2585" name="__codelineno-0-2585"></a><span class="sd">    Args:</span>
@@ -28222,7 +28222,7 @@ than two steps, or <code>other</code> carries no :attr:<code>time</code> axis.</
         <p>Move each pixel's values along time, a same-length collection.</p>
 <p>Shifts every pixel's series <code>periods</code> steps through
 :func:<code>~pyramids.base._reductions.shifted</code> — the collection sibling of
-:meth:<code>NetCDF.shift &lt;pyramids.netcdf.NetCDF.shift&gt;</code>. The stack keeps its length and its
+:meth:<code>NetCDFBase.shift &lt;pyramids.netcdf.NetCDFBase.shift&gt;</code>. The stack keeps its length and its
 time axis; the vacated steps at the start (positive <code>periods</code>) or end (negative) hold
 <code>fill_value</code>.</p>
 <p>By default the whole stack is shifted in memory with numpy; with the pyramids-lazy backend
@@ -28387,7 +28387,7 @@ read. The result is identical either way.</p>
 <a id="__codelineno-0-2613" name="__codelineno-0-2613"></a>
 <a id="__codelineno-0-2614" name="__codelineno-0-2614"></a><span class="sd">    Shifts every pixel's series ``periods`` steps through</span>
 <a id="__codelineno-0-2615" name="__codelineno-0-2615"></a><span class="sd">    :func:`~pyramids.base._reductions.shifted` — the collection sibling of</span>
-<a id="__codelineno-0-2616" name="__codelineno-0-2616"></a><span class="sd">    :meth:`NetCDF.shift &lt;pyramids.netcdf.NetCDF.shift&gt;`. The stack keeps its length and its</span>
+<a id="__codelineno-0-2616" name="__codelineno-0-2616"></a><span class="sd">    :meth:`NetCDFBase.shift &lt;pyramids.netcdf.NetCDFBase.shift&gt;`. The stack keeps its length and its</span>
 <a id="__codelineno-0-2617" name="__codelineno-0-2617"></a><span class="sd">    time axis; the vacated steps at the start (positive ``periods``) or end (negative) hold</span>
 <a id="__codelineno-0-2618" name="__codelineno-0-2618"></a><span class="sd">    ``fill_value``.</span>
 <a id="__codelineno-0-2619" name="__codelineno-0-2619"></a>
@@ -28441,7 +28441,7 @@ read. The result is identical either way.</p>
         <p>Per-pixel running product along time, a same-length collection.</p>
 <p>The cumulative product of each pixel's series through
 :func:<code>~pyramids.base._reductions.cumprod_axis</code> — the collection sibling of
-:meth:<code>NetCDF.cumprod &lt;pyramids.netcdf.NetCDF.cumprod&gt;</code> and the multiplicative twin of
+:meth:<code>NetCDFBase.cumprod &lt;pyramids.netcdf.NetCDFBase.cumprod&gt;</code> and the multiplicative twin of
 :meth:<code>cumsum</code>. Keeps the time axis.</p>
 <p>By default the whole stack is multiplied in memory with numpy; with the pyramids-lazy
 backend installed it streams chunk-wise over :attr:<code>data</code> (see <code>lazy</code>).</p>
@@ -28584,7 +28584,7 @@ read. The result is identical either way.</p>
 <a id="__codelineno-0-2655" name="__codelineno-0-2655"></a>
 <a id="__codelineno-0-2656" name="__codelineno-0-2656"></a><span class="sd">    The cumulative product of each pixel's series through</span>
 <a id="__codelineno-0-2657" name="__codelineno-0-2657"></a><span class="sd">    :func:`~pyramids.base._reductions.cumprod_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2658" name="__codelineno-0-2658"></a><span class="sd">    :meth:`NetCDF.cumprod &lt;pyramids.netcdf.NetCDF.cumprod&gt;` and the multiplicative twin of</span>
+<a id="__codelineno-0-2658" name="__codelineno-0-2658"></a><span class="sd">    :meth:`NetCDFBase.cumprod &lt;pyramids.netcdf.NetCDFBase.cumprod&gt;` and the multiplicative twin of</span>
 <a id="__codelineno-0-2659" name="__codelineno-0-2659"></a><span class="sd">    :meth:`cumsum`. Keeps the time axis.</span>
 <a id="__codelineno-0-2660" name="__codelineno-0-2660"></a>
 <a id="__codelineno-0-2661" name="__codelineno-0-2661"></a><span class="sd">    By default the whole stack is multiplied in memory with numpy; with the pyramids-lazy</span>
@@ -28633,7 +28633,7 @@ read. The result is identical either way.</p>
         <p>Per-pixel weighted reduction over the whole stack, grid-attached.</p>
 <p>Reduces each pixel's series with per-timestep <code>weights</code> through
 :func:<code>~pyramids.base._reductions.weighted_statistic</code> — the collection sibling of
-:meth:<code>NetCDF.weighted &lt;pyramids.netcdf.NetCDF.weighted&gt;</code>. The time axis is consumed, so
+:meth:<code>NetCDFBase.weighted &lt;pyramids.netcdf.NetCDFBase.weighted&gt;</code>. The time axis is consumed, so
 the result is one grid-attached :class:<code>~pyramids.dataset.Dataset</code> (e.g. a weighted mean
 for unequal time spacing).</p>
 <p>The whole stack is read into memory and reduced with numpy — no <code>[lazy]</code> extra is
@@ -28808,7 +28808,7 @@ or <code>"sum_of_weights"</code>.</p>
 <a id="__codelineno-0-2690" name="__codelineno-0-2690"></a>
 <a id="__codelineno-0-2691" name="__codelineno-0-2691"></a><span class="sd">    Reduces each pixel's series with per-timestep ``weights`` through</span>
 <a id="__codelineno-0-2692" name="__codelineno-0-2692"></a><span class="sd">    :func:`~pyramids.base._reductions.weighted_statistic` — the collection sibling of</span>
-<a id="__codelineno-0-2693" name="__codelineno-0-2693"></a><span class="sd">    :meth:`NetCDF.weighted &lt;pyramids.netcdf.NetCDF.weighted&gt;`. The time axis is consumed, so</span>
+<a id="__codelineno-0-2693" name="__codelineno-0-2693"></a><span class="sd">    :meth:`NetCDFBase.weighted &lt;pyramids.netcdf.NetCDFBase.weighted&gt;`. The time axis is consumed, so</span>
 <a id="__codelineno-0-2694" name="__codelineno-0-2694"></a><span class="sd">    the result is one grid-attached :class:`~pyramids.dataset.Dataset` (e.g. a weighted mean</span>
 <a id="__codelineno-0-2695" name="__codelineno-0-2695"></a><span class="sd">    for unequal time spacing).</span>
 <a id="__codelineno-0-2696" name="__codelineno-0-2696"></a>
@@ -28872,7 +28872,7 @@ or <code>"sum_of_weights"</code>.</p>
         <p>Pad the time axis with constant steps, a longer collection.</p>
 <p>Adds <code>before</code> steps at the start and <code>after</code> at the end, each filled with
 <code>constant_values</code> — the collection sibling of
-:meth:<code>NetCDF.pad &lt;pyramids.netcdf.NetCDF.pad&gt;</code>. The padded steps have no timestamp, so
+:meth:<code>NetCDFBase.pad &lt;pyramids.netcdf.NetCDFBase.pad&gt;</code>. The padded steps have no timestamp, so
 the returned collection carries <strong>no</strong> time axis (<code>time=None</code>); re-stamp it with
 :attr:<code>time</code> if the caller knows the new coordinates.</p>
 
@@ -29031,7 +29031,7 @@ NaN no-data).</p>
 <a id="__codelineno-0-2746" name="__codelineno-0-2746"></a>
 <a id="__codelineno-0-2747" name="__codelineno-0-2747"></a><span class="sd">    Adds ``before`` steps at the start and ``after`` at the end, each filled with</span>
 <a id="__codelineno-0-2748" name="__codelineno-0-2748"></a><span class="sd">    ``constant_values`` — the collection sibling of</span>
-<a id="__codelineno-0-2749" name="__codelineno-0-2749"></a><span class="sd">    :meth:`NetCDF.pad &lt;pyramids.netcdf.NetCDF.pad&gt;`. The padded steps have no timestamp, so</span>
+<a id="__codelineno-0-2749" name="__codelineno-0-2749"></a><span class="sd">    :meth:`NetCDFBase.pad &lt;pyramids.netcdf.NetCDFBase.pad&gt;`. The padded steps have no timestamp, so</span>
 <a id="__codelineno-0-2750" name="__codelineno-0-2750"></a><span class="sd">    the returned collection carries **no** time axis (``time=None``); re-stamp it with</span>
 <a id="__codelineno-0-2751" name="__codelineno-0-2751"></a><span class="sd">    :attr:`time` if the caller knows the new coordinates.</span>
 <a id="__codelineno-0-2752" name="__codelineno-0-2752"></a>
@@ -29076,7 +29076,7 @@ NaN no-data).</p>
 
         <p>Drop the timesteps whose grid is missing, a shorter collection.</p>
 <p>Removes timesteps along the stack through a per-step gap test — the collection sibling of
-:meth:<code>NetCDF.dropna &lt;pyramids.netcdf.NetCDF.dropna&gt;</code>. The surviving steps keep their
+:meth:<code>NetCDFBase.dropna &lt;pyramids.netcdf.NetCDFBase.dropna&gt;</code>. The surviving steps keep their
 place and their :attr:<code>time</code> label.</p>
 
 
@@ -29234,7 +29234,7 @@ only a step whose grid is <strong>entirely</strong> gap.</p>
 <a id="__codelineno-0-2777" name="__codelineno-0-2777"></a><span class="w">    </span><span class="sd">"""Drop the timesteps whose grid is missing, a shorter collection.</span>
 <a id="__codelineno-0-2778" name="__codelineno-0-2778"></a>
 <a id="__codelineno-0-2779" name="__codelineno-0-2779"></a><span class="sd">    Removes timesteps along the stack through a per-step gap test — the collection sibling of</span>
-<a id="__codelineno-0-2780" name="__codelineno-0-2780"></a><span class="sd">    :meth:`NetCDF.dropna &lt;pyramids.netcdf.NetCDF.dropna&gt;`. The surviving steps keep their</span>
+<a id="__codelineno-0-2780" name="__codelineno-0-2780"></a><span class="sd">    :meth:`NetCDFBase.dropna &lt;pyramids.netcdf.NetCDFBase.dropna&gt;`. The surviving steps keep their</span>
 <a id="__codelineno-0-2781" name="__codelineno-0-2781"></a><span class="sd">    place and their :attr:`time` label.</span>
 <a id="__codelineno-0-2782" name="__codelineno-0-2782"></a>
 <a id="__codelineno-0-2783" name="__codelineno-0-2783"></a><span class="sd">    Args:</span>
@@ -29291,7 +29291,7 @@ only a step whose grid is <strong>entirely</strong> gap.</p>
     <div class="doc doc-contents ">
 
         <p>Per-pixel step index of the maximum over the stack, grid-attached.</p>
-<p>The collection sibling of :meth:<code>NetCDF.argmax &lt;pyramids.netcdf.NetCDF.argmax&gt;</code>: the
+<p>The collection sibling of :meth:<code>NetCDFBase.argmax &lt;pyramids.netcdf.NetCDFBase.argmax&gt;</code>: the
 integer step at which each pixel is largest, gaps excluded. Needs no timestamps (the
 answer is a position); use :meth:<code>idxmax</code> for the timestamp.</p>
 
@@ -29359,7 +29359,7 @@ answer is a position); use :meth:<code>idxmax</code> for the timestamp.</p>
 <span class="normal"><a href="#__codelineno-0-2865">2865</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2848" name="__codelineno-0-2848"></a><span class="k">def</span><span class="w"> </span><span class="nf">argmax</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
 <a id="__codelineno-0-2849" name="__codelineno-0-2849"></a><span class="w">    </span><span class="sd">"""Per-pixel step index of the maximum over the stack, grid-attached.</span>
 <a id="__codelineno-0-2850" name="__codelineno-0-2850"></a>
-<a id="__codelineno-0-2851" name="__codelineno-0-2851"></a><span class="sd">    The collection sibling of :meth:`NetCDF.argmax &lt;pyramids.netcdf.NetCDF.argmax&gt;`: the</span>
+<a id="__codelineno-0-2851" name="__codelineno-0-2851"></a><span class="sd">    The collection sibling of :meth:`NetCDFBase.argmax &lt;pyramids.netcdf.NetCDFBase.argmax&gt;`: the</span>
 <a id="__codelineno-0-2852" name="__codelineno-0-2852"></a><span class="sd">    integer step at which each pixel is largest, gaps excluded. Needs no timestamps (the</span>
 <a id="__codelineno-0-2853" name="__codelineno-0-2853"></a><span class="sd">    answer is a position); use :meth:`idxmax` for the timestamp.</span>
 <a id="__codelineno-0-2854" name="__codelineno-0-2854"></a>
@@ -29392,7 +29392,7 @@ answer is a position); use :meth:<code>idxmax</code> for the timestamp.</p>
     <div class="doc doc-contents ">
 
         <p>Per-pixel step index of the minimum over the stack, grid-attached.</p>
-<p>The collection sibling of :meth:<code>NetCDF.argmin &lt;pyramids.netcdf.NetCDF.argmin&gt;</code>; the
+<p>The collection sibling of :meth:<code>NetCDFBase.argmin &lt;pyramids.netcdf.NetCDFBase.argmin&gt;</code>; the
 minimum counterpart of :meth:<code>argmax</code>.</p>
 
 
@@ -29433,7 +29433,7 @@ minimum counterpart of :meth:<code>argmax</code>.</p>
 <span class="normal"><a href="#__codelineno-0-2876">2876</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2867" name="__codelineno-0-2867"></a><span class="k">def</span><span class="w"> </span><span class="nf">argmin</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
 <a id="__codelineno-0-2868" name="__codelineno-0-2868"></a><span class="w">    </span><span class="sd">"""Per-pixel step index of the minimum over the stack, grid-attached.</span>
 <a id="__codelineno-0-2869" name="__codelineno-0-2869"></a>
-<a id="__codelineno-0-2870" name="__codelineno-0-2870"></a><span class="sd">    The collection sibling of :meth:`NetCDF.argmin &lt;pyramids.netcdf.NetCDF.argmin&gt;`; the</span>
+<a id="__codelineno-0-2870" name="__codelineno-0-2870"></a><span class="sd">    The collection sibling of :meth:`NetCDFBase.argmin &lt;pyramids.netcdf.NetCDFBase.argmin&gt;`; the</span>
 <a id="__codelineno-0-2871" name="__codelineno-0-2871"></a><span class="sd">    minimum counterpart of :meth:`argmax`.</span>
 <a id="__codelineno-0-2872" name="__codelineno-0-2872"></a>
 <a id="__codelineno-0-2873" name="__codelineno-0-2873"></a><span class="sd">    Returns:</span>
@@ -29458,7 +29458,7 @@ minimum counterpart of :meth:<code>argmax</code>.</p>
     <div class="doc doc-contents ">
 
         <p>Per-pixel day offset at which the maximum occurs, grid-attached.</p>
-<p>The collection sibling of :meth:<code>NetCDF.idxmax &lt;pyramids.netcdf.NetCDF.idxmax&gt;</code> and the
+<p>The collection sibling of :meth:<code>NetCDFBase.idxmax &lt;pyramids.netcdf.NetCDFBase.idxmax&gt;</code> and the
 standard phenology map ("when does each pixel peak"). Reports the day offset from
 <code>times[0]</code> at each pixel's maximum, gaps excluded.</p>
 
@@ -29590,7 +29590,7 @@ unparseable / <code>NaT</code> entry.</p>
 <span class="normal"><a href="#__codelineno-0-2903">2903</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2878" name="__codelineno-0-2878"></a><span class="k">def</span><span class="w"> </span><span class="nf">idxmax</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">times</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
 <a id="__codelineno-0-2879" name="__codelineno-0-2879"></a><span class="w">    </span><span class="sd">"""Per-pixel day offset at which the maximum occurs, grid-attached.</span>
 <a id="__codelineno-0-2880" name="__codelineno-0-2880"></a>
-<a id="__codelineno-0-2881" name="__codelineno-0-2881"></a><span class="sd">    The collection sibling of :meth:`NetCDF.idxmax &lt;pyramids.netcdf.NetCDF.idxmax&gt;` and the</span>
+<a id="__codelineno-0-2881" name="__codelineno-0-2881"></a><span class="sd">    The collection sibling of :meth:`NetCDFBase.idxmax &lt;pyramids.netcdf.NetCDFBase.idxmax&gt;` and the</span>
 <a id="__codelineno-0-2882" name="__codelineno-0-2882"></a><span class="sd">    standard phenology map ("when does each pixel peak"). Reports the day offset from</span>
 <a id="__codelineno-0-2883" name="__codelineno-0-2883"></a><span class="sd">    ``times[0]`` at each pixel's maximum, gaps excluded.</span>
 <a id="__codelineno-0-2884" name="__codelineno-0-2884"></a>
@@ -29631,7 +29631,7 @@ unparseable / <code>NaT</code> entry.</p>
     <div class="doc doc-contents ">
 
         <p>Per-pixel day offset at which the minimum occurs, grid-attached.</p>
-<p>The collection sibling of :meth:<code>NetCDF.idxmin &lt;pyramids.netcdf.NetCDF.idxmin&gt;</code>; the
+<p>The collection sibling of :meth:<code>NetCDFBase.idxmin &lt;pyramids.netcdf.NetCDFBase.idxmin&gt;</code>; the
 minimum counterpart of :meth:<code>idxmax</code>.</p>
 
 
@@ -29734,7 +29734,7 @@ unparseable / <code>NaT</code> entry.</p>
 <span class="normal"><a href="#__codelineno-0-2921">2921</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-2905" name="__codelineno-0-2905"></a><span class="k">def</span><span class="w"> </span><span class="nf">idxmin</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">times</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
 <a id="__codelineno-0-2906" name="__codelineno-0-2906"></a><span class="w">    </span><span class="sd">"""Per-pixel day offset at which the minimum occurs, grid-attached.</span>
 <a id="__codelineno-0-2907" name="__codelineno-0-2907"></a>
-<a id="__codelineno-0-2908" name="__codelineno-0-2908"></a><span class="sd">    The collection sibling of :meth:`NetCDF.idxmin &lt;pyramids.netcdf.NetCDF.idxmin&gt;`; the</span>
+<a id="__codelineno-0-2908" name="__codelineno-0-2908"></a><span class="sd">    The collection sibling of :meth:`NetCDFBase.idxmin &lt;pyramids.netcdf.NetCDFBase.idxmin&gt;`; the</span>
 <a id="__codelineno-0-2909" name="__codelineno-0-2909"></a><span class="sd">    minimum counterpart of :meth:`idxmax`.</span>
 <a id="__codelineno-0-2910" name="__codelineno-0-2910"></a>
 <a id="__codelineno-0-2911" name="__codelineno-0-2911"></a><span class="sd">    Args:</span>
@@ -29768,7 +29768,7 @@ unparseable / <code>NaT</code> entry.</p>
         <p>Per-pixel exponentially-weighted moving reduction along time, a same-length collection.</p>
 <p>Smooths each pixel's series with an EWM through
 :func:<code>~pyramids.base._reductions.rolling_exp_axis</code> — the collection sibling of
-:meth:<code>NetCDF.rolling_exp &lt;pyramids.netcdf.NetCDF.rolling_exp&gt;</code> and :meth:<code>rolling</code>'s
+:meth:<code>NetCDFBase.rolling_exp &lt;pyramids.netcdf.NetCDFBase.rolling_exp&gt;</code> and :meth:<code>rolling</code>'s
 infinite-window counterpart. Every earlier step is weighted, decaying geometrically
 (pandas' adjusted EWM), so unlike :meth:<code>rolling</code> it never fully forgets and loses no
 edge steps. Keeps the time axis.</p>
@@ -29936,7 +29936,7 @@ itself stays <code>NaN</code> (an unobserved scene is not fabricated); <code>std
 <a id="__codelineno-0-2925" name="__codelineno-0-2925"></a>
 <a id="__codelineno-0-2926" name="__codelineno-0-2926"></a><span class="sd">    Smooths each pixel's series with an EWM through</span>
 <a id="__codelineno-0-2927" name="__codelineno-0-2927"></a><span class="sd">    :func:`~pyramids.base._reductions.rolling_exp_axis` — the collection sibling of</span>
-<a id="__codelineno-0-2928" name="__codelineno-0-2928"></a><span class="sd">    :meth:`NetCDF.rolling_exp &lt;pyramids.netcdf.NetCDF.rolling_exp&gt;` and :meth:`rolling`'s</span>
+<a id="__codelineno-0-2928" name="__codelineno-0-2928"></a><span class="sd">    :meth:`NetCDFBase.rolling_exp &lt;pyramids.netcdf.NetCDFBase.rolling_exp&gt;` and :meth:`rolling`'s</span>
 <a id="__codelineno-0-2929" name="__codelineno-0-2929"></a><span class="sd">    infinite-window counterpart. Every earlier step is weighted, decaying geometrically</span>
 <a id="__codelineno-0-2930" name="__codelineno-0-2930"></a><span class="sd">    (pandas' adjusted EWM), so unlike :meth:`rolling` it never fully forgets and loses no</span>
 <a id="__codelineno-0-2931" name="__codelineno-0-2931"></a><span class="sd">    edge steps. Keeps the time axis.</span>
@@ -30795,7 +30795,7 @@ coordinates. Default <code>"time"</code>.</p>
 <a id="__codelineno-0-3503" name="__codelineno-0-3503"></a><span class="sd">        RuntimeError: When the collection has no files list.</span>
 <a id="__codelineno-0-3504" name="__codelineno-0-3504"></a><span class="sd">    """</span>
 <a id="__codelineno-0-3505" name="__codelineno-0-3505"></a>    <span class="n">files</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_require_files</span><span class="p">(</span><span class="s2">"to_kerchunk"</span><span class="p">)</span>
-<a id="__codelineno-0-3506" name="__codelineno-0-3506"></a>    <span class="c1"># current backend only handles HDF5 / NetCDF. Detect</span>
+<a id="__codelineno-0-3506" name="__codelineno-0-3506"></a>    <span class="c1"># current backend only handles HDF5 / NetCDFBase. Detect</span>
 <a id="__codelineno-0-3507" name="__codelineno-0-3507"></a>    <span class="c1"># GeoTIFF inputs and raise a clear NotImplementedError rather</span>
 <a id="__codelineno-0-3508" name="__codelineno-0-3508"></a>    <span class="c1"># than letting kerchunk.hdf produce a confusing failure mode.</span>
 <a id="__codelineno-0-3509" name="__codelineno-0-3509"></a>    <span class="n">geotiff_exts</span> <span class="o">=</span> <span class="p">{</span><span class="s2">".tif"</span><span class="p">,</span> <span class="s2">".tiff"</span><span class="p">,</span> <span class="s2">".cog"</span><span class="p">}</span>
@@ -30806,7 +30806,7 @@ coordinates. Default <code>"time"</code>.</p>
 <a id="__codelineno-0-3514" name="__codelineno-0-3514"></a>    <span class="p">]</span>
 <a id="__codelineno-0-3515" name="__codelineno-0-3515"></a>    <span class="k">if</span> <span class="n">geotiff_files</span><span class="p">:</span>
 <a id="__codelineno-0-3516" name="__codelineno-0-3516"></a>        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
-<a id="__codelineno-0-3517" name="__codelineno-0-3517"></a>            <span class="s2">"to_kerchunk currently supports NetCDF / HDF5 source files "</span>
+<a id="__codelineno-0-3517" name="__codelineno-0-3517"></a>            <span class="s2">"to_kerchunk currently supports NetCDFBase / HDF5 source files "</span>
 <a id="__codelineno-0-3518" name="__codelineno-0-3518"></a>            <span class="s2">"only. GeoTIFF support requires kerchunk.tiff + the "</span>
 <a id="__codelineno-0-3519" name="__codelineno-0-3519"></a>            <span class="s2">"tifffile backend which is not yet wired up. Offending "</span>
 <a id="__codelineno-0-3520" name="__codelineno-0-3520"></a>            <span class="sa">f</span><span class="s2">"files: </span><span class="si">{</span><span class="n">geotiff_files</span><span class="p">[:</span><span class="mi">3</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
@@ -31192,12 +31192,12 @@ installed.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Write the collection's <code>(T, B, Y, X)</code> cube to a single NetCDF.</p>
+        <p>Write the collection's <code>(T, B, Y, X)</code> cube to a single NetCDFBase.</p>
 <p>Streams the cube one timestep at a time into a GDAL
-multidimensional NetCDF written by pyramids' own GDAL writer — no
-third-party NetCDF engine plug-in, and the full T×B×Y×X array is
+multidimensional NetCDFBase written by pyramids' own GDAL writer — no
+third-party NetCDFBase engine plug-in, and the full T×B×Y×X array is
 never held in memory (peak is a single timestep plus the
-coordinate axes). The result is a self-describing NetCDF with one
+coordinate axes). The result is a self-describing NetCDFBase with one
 variable per band (<code>CF-1.8</code> <code>Conventions</code> attr; geobox attached
 as <code>crs_wkt</code> / <code>GeoTransform</code> root attrs).</p>
 <p>For very large cubes :meth:<code>to_zarr</code> is still preferred (chunked +
@@ -31365,11 +31365,11 @@ file.</p>
 
 <p><span class="doc-section-title">Examples:</span></p>
     <ul>
-<li>Stack two single-band rasters into one NetCDF and reopen it:
+<li>Stack two single-band rasters into one NetCDFBase and reopen it:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">tempfile</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span><span class="p">,</span> <span class="n">DatasetCollection</span><span class="p">,</span> <span class="n">GeoReference</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDF</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDFBase</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">d</span> <span class="o">=</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">()</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">paths</span> <span class="o">=</span> <span class="p">[]</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">):</span>
@@ -31387,7 +31387,7 @@ file.</p>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">col</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"cube.nc"</span><span class="p">)</span>
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">col</span><span class="o">.</span><span class="n">to_netcdf</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">nc</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">nc</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
 <a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="o">&gt;&gt;&gt;</span> <span class="s2">"Band_1"</span> <span class="ow">in</span> <span class="n">nc</span><span class="o">.</span><span class="n">variables</span>
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="kc">True</span>
 <a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">nc</span><span class="o">.</span><span class="n">epsg</span>
@@ -31398,7 +31398,7 @@ file.</p>
     <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">tempfile</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span><span class="p">,</span> <span class="n">DatasetCollection</span><span class="p">,</span> <span class="n">GeoReference</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDF</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDFBase</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">d</span> <span class="o">=</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">()</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">paths</span> <span class="o">=</span> <span class="p">[]</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">scale</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">([</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">]):</span>
@@ -31416,7 +31416,7 @@ file.</p>
 <a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="o">...</span>     <span class="n">paths</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
 <a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"cube.nc"</span><span class="p">)</span>
 <a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span><span class="o">.</span><span class="n">to_netcdf</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
-<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">band</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"Band_1"</span><span class="p">)</span>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">band</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"Band_1"</span><span class="p">)</span>
 <a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">band</span><span class="o">.</span><span class="n">dtype</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">band</span><span class="o">.</span><span class="n">read_array</span><span class="p">()[:,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
 <a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="p">(</span><span class="s1">'float64'</span><span class="p">,</span> <span class="p">[[</span><span class="mf">50.0</span><span class="p">,</span> <span class="n">nan</span><span class="p">],</span> <span class="p">[</span><span class="mf">25.0</span><span class="p">,</span> <span class="n">nan</span><span class="p">]])</span>
 </code></pre></div></li>
@@ -31430,8 +31430,8 @@ file.</p>
   for very large cubes.</li>
 <li>:meth:<code>to_kerchunk</code>: emit a sidecar that points back at
   the source files without rewriting data.</li>
-<li>:meth:<code>pyramids.netcdf.NetCDF.read_file</code>: reopen the
-  written file as a pyramids NetCDF.</li>
+<li>:meth:<code>pyramids.netcdf.NetCDFBase.read_file</code>: reopen the
+  written file as a pyramids NetCDFBase.</li>
 </ul>
 </details>
 
@@ -31597,13 +31597,13 @@ file.</p>
 <a id="__codelineno-0-3611" name="__codelineno-0-3611"></a>    <span class="n">time_coords</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-3612" name="__codelineno-0-3612"></a>    <span class="n">var_per_band</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-0-3613" name="__codelineno-0-3613"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-3614" name="__codelineno-0-3614"></a><span class="w">    </span><span class="sd">"""Write the collection's ``(T, B, Y, X)`` cube to a single NetCDF.</span>
+<a id="__codelineno-0-3614" name="__codelineno-0-3614"></a><span class="w">    </span><span class="sd">"""Write the collection's ``(T, B, Y, X)`` cube to a single NetCDFBase.</span>
 <a id="__codelineno-0-3615" name="__codelineno-0-3615"></a>
 <a id="__codelineno-0-3616" name="__codelineno-0-3616"></a><span class="sd">    Streams the cube one timestep at a time into a GDAL</span>
-<a id="__codelineno-0-3617" name="__codelineno-0-3617"></a><span class="sd">    multidimensional NetCDF written by pyramids' own GDAL writer — no</span>
-<a id="__codelineno-0-3618" name="__codelineno-0-3618"></a><span class="sd">    third-party NetCDF engine plug-in, and the full T×B×Y×X array is</span>
+<a id="__codelineno-0-3617" name="__codelineno-0-3617"></a><span class="sd">    multidimensional NetCDFBase written by pyramids' own GDAL writer — no</span>
+<a id="__codelineno-0-3618" name="__codelineno-0-3618"></a><span class="sd">    third-party NetCDFBase engine plug-in, and the full T×B×Y×X array is</span>
 <a id="__codelineno-0-3619" name="__codelineno-0-3619"></a><span class="sd">    never held in memory (peak is a single timestep plus the</span>
-<a id="__codelineno-0-3620" name="__codelineno-0-3620"></a><span class="sd">    coordinate axes). The result is a self-describing NetCDF with one</span>
+<a id="__codelineno-0-3620" name="__codelineno-0-3620"></a><span class="sd">    coordinate axes). The result is a self-describing NetCDFBase with one</span>
 <a id="__codelineno-0-3621" name="__codelineno-0-3621"></a><span class="sd">    variable per band (``CF-1.8`` ``Conventions`` attr; geobox attached</span>
 <a id="__codelineno-0-3622" name="__codelineno-0-3622"></a><span class="sd">    as ``crs_wkt`` / ``GeoTransform`` root attrs).</span>
 <a id="__codelineno-0-3623" name="__codelineno-0-3623"></a>
@@ -31662,12 +31662,12 @@ file.</p>
 <a id="__codelineno-0-3676" name="__codelineno-0-3676"></a><span class="sd">            file.</span>
 <a id="__codelineno-0-3677" name="__codelineno-0-3677"></a>
 <a id="__codelineno-0-3678" name="__codelineno-0-3678"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-3679" name="__codelineno-0-3679"></a><span class="sd">        - Stack two single-band rasters into one NetCDF and reopen it:</span>
+<a id="__codelineno-0-3679" name="__codelineno-0-3679"></a><span class="sd">        - Stack two single-band rasters into one NetCDFBase and reopen it:</span>
 <a id="__codelineno-0-3680" name="__codelineno-0-3680"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-3681" name="__codelineno-0-3681"></a><span class="sd">            &gt;&gt;&gt; import os, tempfile</span>
 <a id="__codelineno-0-3682" name="__codelineno-0-3682"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
 <a id="__codelineno-0-3683" name="__codelineno-0-3683"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset, DatasetCollection, GeoReference</span>
-<a id="__codelineno-0-3684" name="__codelineno-0-3684"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf import NetCDF</span>
+<a id="__codelineno-0-3684" name="__codelineno-0-3684"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf import NetCDFBase</span>
 <a id="__codelineno-0-3685" name="__codelineno-0-3685"></a><span class="sd">            &gt;&gt;&gt; d = tempfile.mkdtemp()</span>
 <a id="__codelineno-0-3686" name="__codelineno-0-3686"></a><span class="sd">            &gt;&gt;&gt; paths = []</span>
 <a id="__codelineno-0-3687" name="__codelineno-0-3687"></a><span class="sd">            &gt;&gt;&gt; for i in range(2):</span>
@@ -31685,7 +31685,7 @@ file.</p>
 <a id="__codelineno-0-3699" name="__codelineno-0-3699"></a><span class="sd">            &gt;&gt;&gt; col = DatasetCollection.from_files(paths)</span>
 <a id="__codelineno-0-3700" name="__codelineno-0-3700"></a><span class="sd">            &gt;&gt;&gt; out = os.path.join(d, "cube.nc")</span>
 <a id="__codelineno-0-3701" name="__codelineno-0-3701"></a><span class="sd">            &gt;&gt;&gt; col.to_netcdf(out)</span>
-<a id="__codelineno-0-3702" name="__codelineno-0-3702"></a><span class="sd">            &gt;&gt;&gt; nc = NetCDF.read_file(out)</span>
+<a id="__codelineno-0-3702" name="__codelineno-0-3702"></a><span class="sd">            &gt;&gt;&gt; nc = NetCDFBase.read_file(out)</span>
 <a id="__codelineno-0-3703" name="__codelineno-0-3703"></a><span class="sd">            &gt;&gt;&gt; "Band_1" in nc.variables</span>
 <a id="__codelineno-0-3704" name="__codelineno-0-3704"></a><span class="sd">            True</span>
 <a id="__codelineno-0-3705" name="__codelineno-0-3705"></a><span class="sd">            &gt;&gt;&gt; nc.epsg</span>
@@ -31698,7 +31698,7 @@ file.</p>
 <a id="__codelineno-0-3712" name="__codelineno-0-3712"></a><span class="sd">            &gt;&gt;&gt; import os, tempfile</span>
 <a id="__codelineno-0-3713" name="__codelineno-0-3713"></a><span class="sd">            &gt;&gt;&gt; import numpy as np</span>
 <a id="__codelineno-0-3714" name="__codelineno-0-3714"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset, DatasetCollection, GeoReference</span>
-<a id="__codelineno-0-3715" name="__codelineno-0-3715"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf import NetCDF</span>
+<a id="__codelineno-0-3715" name="__codelineno-0-3715"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf import NetCDFBase</span>
 <a id="__codelineno-0-3716" name="__codelineno-0-3716"></a><span class="sd">            &gt;&gt;&gt; d = tempfile.mkdtemp()</span>
 <a id="__codelineno-0-3717" name="__codelineno-0-3717"></a><span class="sd">            &gt;&gt;&gt; paths = []</span>
 <a id="__codelineno-0-3718" name="__codelineno-0-3718"></a><span class="sd">            &gt;&gt;&gt; for i, scale in enumerate([0.5, 0.25]):</span>
@@ -31716,7 +31716,7 @@ file.</p>
 <a id="__codelineno-0-3730" name="__codelineno-0-3730"></a><span class="sd">            ...     paths.append(p)</span>
 <a id="__codelineno-0-3731" name="__codelineno-0-3731"></a><span class="sd">            &gt;&gt;&gt; out = os.path.join(d, "cube.nc")</span>
 <a id="__codelineno-0-3732" name="__codelineno-0-3732"></a><span class="sd">            &gt;&gt;&gt; DatasetCollection.from_files(paths).to_netcdf(out)</span>
-<a id="__codelineno-0-3733" name="__codelineno-0-3733"></a><span class="sd">            &gt;&gt;&gt; band = NetCDF.read_file(out).get_variable("Band_1")</span>
+<a id="__codelineno-0-3733" name="__codelineno-0-3733"></a><span class="sd">            &gt;&gt;&gt; band = NetCDFBase.read_file(out).get_variable("Band_1")</span>
 <a id="__codelineno-0-3734" name="__codelineno-0-3734"></a><span class="sd">            &gt;&gt;&gt; band.dtype[0], band.read_array()[:, 0].tolist()</span>
 <a id="__codelineno-0-3735" name="__codelineno-0-3735"></a><span class="sd">            ('float64', [[50.0, nan], [25.0, nan]])</span>
 <a id="__codelineno-0-3736" name="__codelineno-0-3736"></a>
@@ -31727,8 +31727,8 @@ file.</p>
 <a id="__codelineno-0-3741" name="__codelineno-0-3741"></a><span class="sd">          for very large cubes.</span>
 <a id="__codelineno-0-3742" name="__codelineno-0-3742"></a><span class="sd">        - :meth:`to_kerchunk`: emit a sidecar that points back at</span>
 <a id="__codelineno-0-3743" name="__codelineno-0-3743"></a><span class="sd">          the source files without rewriting data.</span>
-<a id="__codelineno-0-3744" name="__codelineno-0-3744"></a><span class="sd">        - :meth:`pyramids.netcdf.NetCDF.read_file`: reopen the</span>
-<a id="__codelineno-0-3745" name="__codelineno-0-3745"></a><span class="sd">          written file as a pyramids NetCDF.</span>
+<a id="__codelineno-0-3744" name="__codelineno-0-3744"></a><span class="sd">        - :meth:`pyramids.netcdf.NetCDFBase.read_file`: reopen the</span>
+<a id="__codelineno-0-3745" name="__codelineno-0-3745"></a><span class="sd">          written file as a pyramids NetCDFBase.</span>
 <a id="__codelineno-0-3746" name="__codelineno-0-3746"></a><span class="sd">    """</span>
 <a id="__codelineno-0-3747" name="__codelineno-0-3747"></a>    <span class="c1"># Inline import: pyramids.netcdf depends on pyramids.dataset.Dataset, so</span>
 <a id="__codelineno-0-3748" name="__codelineno-0-3748"></a>    <span class="c1"># hoisting this to the module top would form a circular import through</span>
@@ -35796,7 +35796,7 @@ handles. Pixel values are not loaded; call
         <p>Animate the collection's rasters as successive frames (issue #1380).</p>
 <p>:meth:<code>plot</code> on a collection <strong>is</strong> the animation — it renders the stack of band
 slices as frames rather than a single picture. This is that method under the name the
-other classes use (:meth:<code>Dataset.animate</code>, :meth:<code>NetCDF.animate</code>,
+other classes use (:meth:<code>Dataset.animate</code>, :meth:<code>NetCDFBase.animate</code>,
 :meth:<code>MeshDataset.animate</code>), so the capability is discoverable by one name across
 the four; the arguments and conventions are :meth:<code>plot</code>'s, documented there.</p>
 
@@ -35902,7 +35902,7 @@ the four; the arguments and conventions are :meth:<code>plot</code>'s, documente
 <a id="__codelineno-0-4977" name="__codelineno-0-4977"></a>
 <a id="__codelineno-0-4978" name="__codelineno-0-4978"></a><span class="sd">    :meth:`plot` on a collection **is** the animation — it renders the stack of band</span>
 <a id="__codelineno-0-4979" name="__codelineno-0-4979"></a><span class="sd">    slices as frames rather than a single picture. This is that method under the name the</span>
-<a id="__codelineno-0-4980" name="__codelineno-0-4980"></a><span class="sd">    other classes use (:meth:`Dataset.animate`, :meth:`NetCDF.animate`,</span>
+<a id="__codelineno-0-4980" name="__codelineno-0-4980"></a><span class="sd">    other classes use (:meth:`Dataset.animate`, :meth:`NetCDFBase.animate`,</span>
 <a id="__codelineno-0-4981" name="__codelineno-0-4981"></a><span class="sd">    :meth:`MeshDataset.animate`), so the capability is discoverable by one name across</span>
 <a id="__codelineno-0-4982" name="__codelineno-0-4982"></a><span class="sd">    the four; the arguments and conventions are :meth:`plot`'s, documented there.</span>
 <a id="__codelineno-0-4983" name="__codelineno-0-4983"></a>
@@ -35953,7 +35953,7 @@ the helper composites the true-colour frames. Both forward to
 The duplicated <code>ArrayGlyph</code> construction that used to live
 here is gone — the helper owns the cleopatra dispatch and the
 same code path serves the single-frame <code>Dataset.plot</code> and the
-multi-panel <code>NetCDF.plot</code> facets. See
+multi-panel <code>NetCDFBase.plot</code> facets. See
 :mod:<code>pyramids.dataset._plot_helpers</code> for the three-mode
 contract.</p>
 
@@ -36826,7 +36826,7 @@ ignored.</p>
 <a id="__codelineno-0-5096" name="__codelineno-0-5096"></a><span class="sd">    The duplicated ``ArrayGlyph`` construction that used to live</span>
 <a id="__codelineno-0-5097" name="__codelineno-0-5097"></a><span class="sd">    here is gone — the helper owns the cleopatra dispatch and the</span>
 <a id="__codelineno-0-5098" name="__codelineno-0-5098"></a><span class="sd">    same code path serves the single-frame ``Dataset.plot`` and the</span>
-<a id="__codelineno-0-5099" name="__codelineno-0-5099"></a><span class="sd">    multi-panel ``NetCDF.plot`` facets. See</span>
+<a id="__codelineno-0-5099" name="__codelineno-0-5099"></a><span class="sd">    multi-panel ``NetCDFBase.plot`` facets. See</span>
 <a id="__codelineno-0-5100" name="__codelineno-0-5100"></a><span class="sd">    :mod:`pyramids.dataset._plot_helpers` for the three-mode</span>
 <a id="__codelineno-0-5101" name="__codelineno-0-5101"></a><span class="sd">    contract.</span>
 <a id="__codelineno-0-5102" name="__codelineno-0-5102"></a>

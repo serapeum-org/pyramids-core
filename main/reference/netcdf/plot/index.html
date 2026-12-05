@@ -8166,7 +8166,7 @@ signature and docstring are on the <a href="../">NetCDF Class</a> reference page
 
 
 
-        <p>Dimension selectors for :meth:<code>NetCDF.plot</code>.</p>
+        <p>Dimension selectors for :meth:<code>NetCDFBase.plot</code>.</p>
 <p>Groups the label-based dimension selectors that pin a multi-dim
 NetCDF variable to a single 2-D slice. All fields are optional;
 pass only the dims that need pinning. Convenience aliases
@@ -8231,7 +8231,7 @@ None.</p>
             <td>
               <div class="doc-md-description">
                 <p>Raw label selectors forwarded directly to
-:meth:<code>NetCDF.sel</code>. Keys must be valid band-dim names of
+:meth:<code>NetCDFBase.sel</code>. Keys must be valid band-dim names of
 the variable. Defaults to None.</p>
               </div>
             </td>
@@ -8247,15 +8247,15 @@ the variable. Defaults to None.</p>
 converted to the corresponding coord value via the
 variable's band-dim coord map; dims without coord values
 receive the int unchanged. Defaults to None.</p>
-<p><strong>Not the same thing as</strong> :meth:<code>NetCDF.isel</code>, despite the
+<p><strong>Not the same thing as</strong> :meth:<code>NetCDFBase.isel</code>, despite the
 name. This one converts an index to a label and then selects
 by label, so it takes a scalar <code>int</code> per dimension and
 nothing else — a list raises <code>TypeError: list indices must
-be integers</code>, where <code>NetCDF.isel</code> accepts lists, tuples,
+be integers</code>, where <code>NetCDFBase.isel</code> accepts lists, tuples,
 slices and negative indices. It also has no <code>tolerance</code>.
 Reconciling the two is deliberately left alone here: this
 selector is plot-only and changing it would change which
-frame a chart draws. Use <code>NetCDF.isel</code> for data selection.</p>
+frame a chart draws. Use <code>NetCDFBase.isel</code> for data selection.</p>
               </div>
             </td>
           </tr>
@@ -8476,7 +8476,7 @@ range with no nearest value. Defaults to None.</p>
 <span class="normal"><a href="#__codelineno-0-168">168</a></span>
 <span class="normal"><a href="#__codelineno-0-169">169</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-41" name="__codelineno-0-41"></a><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-0-42" name="__codelineno-0-42"></a><span class="k">class</span><span class="w"> </span><span class="nc">Selectors</span><span class="p">:</span>
-<a id="__codelineno-0-43" name="__codelineno-0-43"></a><span class="w">    </span><span class="sd">"""Dimension selectors for :meth:`NetCDF.plot`.</span>
+<a id="__codelineno-0-43" name="__codelineno-0-43"></a><span class="w">    </span><span class="sd">"""Dimension selectors for :meth:`NetCDFBase.plot`.</span>
 <a id="__codelineno-0-44" name="__codelineno-0-44"></a>
 <a id="__codelineno-0-45" name="__codelineno-0-45"></a><span class="sd">    Groups the label-based dimension selectors that pin a multi-dim</span>
 <a id="__codelineno-0-46" name="__codelineno-0-46"></a><span class="sd">    NetCDF variable to a single 2-D slice. All fields are optional;</span>
@@ -8495,22 +8495,22 @@ range with no nearest value. Defaults to None.</p>
 <a id="__codelineno-0-59" name="__codelineno-0-59"></a><span class="sd">            (``member`` / ``realization`` / ``ensemble``). Defaults to</span>
 <a id="__codelineno-0-60" name="__codelineno-0-60"></a><span class="sd">            None.</span>
 <a id="__codelineno-0-61" name="__codelineno-0-61"></a><span class="sd">        sel: Raw label selectors forwarded directly to</span>
-<a id="__codelineno-0-62" name="__codelineno-0-62"></a><span class="sd">            :meth:`NetCDF.sel`. Keys must be valid band-dim names of</span>
+<a id="__codelineno-0-62" name="__codelineno-0-62"></a><span class="sd">            :meth:`NetCDFBase.sel`. Keys must be valid band-dim names of</span>
 <a id="__codelineno-0-63" name="__codelineno-0-63"></a><span class="sd">            the variable. Defaults to None.</span>
 <a id="__codelineno-0-64" name="__codelineno-0-64"></a><span class="sd">        isel: Positional selectors keyed by dim name. Each int is</span>
 <a id="__codelineno-0-65" name="__codelineno-0-65"></a><span class="sd">            converted to the corresponding coord value via the</span>
 <a id="__codelineno-0-66" name="__codelineno-0-66"></a><span class="sd">            variable's band-dim coord map; dims without coord values</span>
 <a id="__codelineno-0-67" name="__codelineno-0-67"></a><span class="sd">            receive the int unchanged. Defaults to None.</span>
 <a id="__codelineno-0-68" name="__codelineno-0-68"></a>
-<a id="__codelineno-0-69" name="__codelineno-0-69"></a><span class="sd">            **Not the same thing as** :meth:`NetCDF.isel`, despite the</span>
+<a id="__codelineno-0-69" name="__codelineno-0-69"></a><span class="sd">            **Not the same thing as** :meth:`NetCDFBase.isel`, despite the</span>
 <a id="__codelineno-0-70" name="__codelineno-0-70"></a><span class="sd">            name. This one converts an index to a label and then selects</span>
 <a id="__codelineno-0-71" name="__codelineno-0-71"></a><span class="sd">            by label, so it takes a scalar `int` per dimension and</span>
 <a id="__codelineno-0-72" name="__codelineno-0-72"></a><span class="sd">            nothing else — a list raises `TypeError: list indices must</span>
-<a id="__codelineno-0-73" name="__codelineno-0-73"></a><span class="sd">            be integers`, where `NetCDF.isel` accepts lists, tuples,</span>
+<a id="__codelineno-0-73" name="__codelineno-0-73"></a><span class="sd">            be integers`, where `NetCDFBase.isel` accepts lists, tuples,</span>
 <a id="__codelineno-0-74" name="__codelineno-0-74"></a><span class="sd">            slices and negative indices. It also has no `tolerance`.</span>
 <a id="__codelineno-0-75" name="__codelineno-0-75"></a><span class="sd">            Reconciling the two is deliberately left alone here: this</span>
 <a id="__codelineno-0-76" name="__codelineno-0-76"></a><span class="sd">            selector is plot-only and changing it would change which</span>
-<a id="__codelineno-0-77" name="__codelineno-0-77"></a><span class="sd">            frame a chart draws. Use `NetCDF.isel` for data selection.</span>
+<a id="__codelineno-0-77" name="__codelineno-0-77"></a><span class="sd">            frame a chart draws. Use `NetCDFBase.isel` for data selection.</span>
 <a id="__codelineno-0-78" name="__codelineno-0-78"></a><span class="sd">        method: How the selectors above are matched — ``None`` (the</span>
 <a id="__codelineno-0-79" name="__codelineno-0-79"></a><span class="sd">            default) exactly, or ``"nearest"`` to snap to the closest</span>
 <a id="__codelineno-0-80" name="__codelineno-0-80"></a><span class="sd">            coordinate on the axis. It applies only to the dims whose</span>
@@ -8596,7 +8596,7 @@ range with no nearest value. Defaults to None.</p>
 <a id="__codelineno-0-160" name="__codelineno-0-160"></a>
 <a id="__codelineno-0-161" name="__codelineno-0-161"></a><span class="sd">        Raises:</span>
 <a id="__codelineno-0-162" name="__codelineno-0-162"></a><span class="sd">            ValueError: ``method`` is neither ``None`` nor ``"nearest"``. The wording</span>
-<a id="__codelineno-0-163" name="__codelineno-0-163"></a><span class="sd">                matches :meth:`NetCDF.sel`'s own guard, which would otherwise be the</span>
+<a id="__codelineno-0-163" name="__codelineno-0-163"></a><span class="sd">                matches :meth:`NetCDFBase.sel`'s own guard, which would otherwise be the</span>
 <a id="__codelineno-0-164" name="__codelineno-0-164"></a><span class="sd">                first thing to complain — several frames into the plot.</span>
 <a id="__codelineno-0-165" name="__codelineno-0-165"></a><span class="sd">        """</span>
 <a id="__codelineno-0-166" name="__codelineno-0-166"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">method</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">"nearest"</span><span class="p">):</span>
@@ -8649,7 +8649,7 @@ range with no nearest value. Defaults to None.</p>
             <td>
               <div class="doc-md-description">
                 <p><code>method</code> is neither <code>None</code> nor <code>"nearest"</code>. The wording
-matches :meth:<code>NetCDF.sel</code>'s own guard, which would otherwise be the
+matches :meth:<code>NetCDFBase.sel</code>'s own guard, which would otherwise be the
 first thing to complain — several frames into the plot.</p>
               </div>
             </td>
@@ -8676,7 +8676,7 @@ first thing to complain — several frames into the plot.</p>
 <a id="__codelineno-0-160" name="__codelineno-0-160"></a>
 <a id="__codelineno-0-161" name="__codelineno-0-161"></a><span class="sd">    Raises:</span>
 <a id="__codelineno-0-162" name="__codelineno-0-162"></a><span class="sd">        ValueError: ``method`` is neither ``None`` nor ``"nearest"``. The wording</span>
-<a id="__codelineno-0-163" name="__codelineno-0-163"></a><span class="sd">            matches :meth:`NetCDF.sel`'s own guard, which would otherwise be the</span>
+<a id="__codelineno-0-163" name="__codelineno-0-163"></a><span class="sd">            matches :meth:`NetCDFBase.sel`'s own guard, which would otherwise be the</span>
 <a id="__codelineno-0-164" name="__codelineno-0-164"></a><span class="sd">            first thing to complain — several frames into the plot.</span>
 <a id="__codelineno-0-165" name="__codelineno-0-165"></a><span class="sd">    """</span>
 <a id="__codelineno-0-166" name="__codelineno-0-166"></a>    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">method</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">"nearest"</span><span class="p">):</span>
@@ -8716,7 +8716,7 @@ first thing to complain — several frames into the plot.</p>
 
 
 
-        <p>How a NetCDF variable's spatial axes are interpreted, for :meth:<code>NetCDF.plot</code>.</p>
+        <p>How a NetCDF variable's spatial axes are interpreted, for :meth:<code>NetCDFBase.plot</code>.</p>
 <p>Groups the three axis-related plot options into one bag: an explicit curvilinear <code>(x, y)</code>
 2-D coordinate pair, or the names of the <code>x</code> / <code>y</code> dimensions when they cannot be
 auto-resolved from CF attributes. All fields default to <code>None</code> (auto-detect).</p>
@@ -8845,7 +8845,7 @@ Applying it requires re-resolving the variable from its parent container.</p>
 <span class="normal"><a href="#__codelineno-0-273">273</a></span>
 <span class="normal"><a href="#__codelineno-0-274">274</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-233" name="__codelineno-0-233"></a><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-0-234" name="__codelineno-0-234"></a><span class="k">class</span><span class="w"> </span><span class="nc">CoordinateSpec</span><span class="p">:</span>
-<a id="__codelineno-0-235" name="__codelineno-0-235"></a><span class="w">    </span><span class="sd">"""How a NetCDF variable's spatial axes are interpreted, for :meth:`NetCDF.plot`.</span>
+<a id="__codelineno-0-235" name="__codelineno-0-235"></a><span class="w">    </span><span class="sd">"""How a NetCDF variable's spatial axes are interpreted, for :meth:`NetCDFBase.plot`.</span>
 <a id="__codelineno-0-236" name="__codelineno-0-236"></a>
 <a id="__codelineno-0-237" name="__codelineno-0-237"></a><span class="sd">    Groups the three axis-related plot options into one bag: an explicit curvilinear ``(x, y)``</span>
 <a id="__codelineno-0-238" name="__codelineno-0-238"></a><span class="sd">    2-D coordinate pair, or the names of the ``x`` / ``y`` dimensions when they cannot be</span>
@@ -8928,8 +8928,8 @@ Applying it requires re-resolving the variable from its parent container.</p>
 
 
 
-        <p>Faceting specification for :meth:<code>NetCDF.plot</code>.</p>
-<p>When set, <code>NetCDF.plot</code> builds a stack of slices along the named
+        <p>Faceting specification for :meth:<code>NetCDFBase.plot</code>.</p>
+<p>When set, <code>NetCDFBase.plot</code> builds a stack of slices along the named
 dims and hands them to
 :meth:<code>cleopatra.glyphs.gridded.array_glyph.ArrayGlyph.facet</code>. At least one of
 <code>col</code> or <code>row</code> must be set; <code>row</code> alone (without <code>col</code>) is
@@ -9089,9 +9089,9 @@ set. Defaults to None.</p>
 <span class="normal"><a href="#__codelineno-0-229">229</a></span>
 <span class="normal"><a href="#__codelineno-0-230">230</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-172" name="__codelineno-0-172"></a><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-0-173" name="__codelineno-0-173"></a><span class="k">class</span><span class="w"> </span><span class="nc">FacetSpec</span><span class="p">:</span>
-<a id="__codelineno-0-174" name="__codelineno-0-174"></a><span class="w">    </span><span class="sd">"""Faceting specification for :meth:`NetCDF.plot`.</span>
+<a id="__codelineno-0-174" name="__codelineno-0-174"></a><span class="w">    </span><span class="sd">"""Faceting specification for :meth:`NetCDFBase.plot`.</span>
 <a id="__codelineno-0-175" name="__codelineno-0-175"></a>
-<a id="__codelineno-0-176" name="__codelineno-0-176"></a><span class="sd">    When set, ``NetCDF.plot`` builds a stack of slices along the named</span>
+<a id="__codelineno-0-176" name="__codelineno-0-176"></a><span class="sd">    When set, ``NetCDFBase.plot`` builds a stack of slices along the named</span>
 <a id="__codelineno-0-177" name="__codelineno-0-177"></a><span class="sd">    dims and hands them to</span>
 <a id="__codelineno-0-178" name="__codelineno-0-178"></a><span class="sd">    :meth:`cleopatra.glyphs.gridded.array_glyph.ArrayGlyph.facet`. At least one of</span>
 <a id="__codelineno-0-179" name="__codelineno-0-179"></a><span class="sd">    ``col`` or ``row`` must be set; ``row`` alone (without ``col``) is</span>

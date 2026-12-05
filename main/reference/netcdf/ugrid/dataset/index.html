@@ -17577,9 +17577,9 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-364" name="__codelineno-0-364"></a><span class="sd">        Resolution order:</span>
 <a id="__codelineno-0-365" name="__codelineno-0-365"></a>
 <a id="__codelineno-0-366" name="__codelineno-0-366"></a><span class="sd">        1. ``driver`` given — that driver, or an error. Never falls back.</span>
-<a id="__codelineno-0-367" name="__codelineno-0-367"></a><span class="sd">        2. A ``/vsi`` path or a NetCDF suffix — the built-in UGRID reader. If a NetCDF-suffixed</span>
+<a id="__codelineno-0-367" name="__codelineno-0-367"></a><span class="sd">        2. A ``/vsi`` path or a NetCDF suffix — the built-in UGRID reader. If a NetCDFBase-suffixed</span>
 <a id="__codelineno-0-368" name="__codelineno-0-368"></a><span class="sd">           file opens but declares no UGRID topology, a registered driver claiming that suffix</span>
-<a id="__codelineno-0-369" name="__codelineno-0-369"></a><span class="sd">           is tried before giving up, so 3Di, TUFLOW FV and other NetCDF-based formats are</span>
+<a id="__codelineno-0-369" name="__codelineno-0-369"></a><span class="sd">           is tried before giving up, so 3Di, TUFLOW FV and other NetCDFBase-based formats are</span>
 <a id="__codelineno-0-370" name="__codelineno-0-370"></a><span class="sd">           reachable; discovery runs only after the built-in read has already failed.</span>
 <a id="__codelineno-0-371" name="__codelineno-0-371"></a><span class="sd">        3. Otherwise a registered driver claiming the suffix whose ``can_open`` accepts the file.</span>
 <a id="__codelineno-0-372" name="__codelineno-0-372"></a><span class="sd">        4. Nothing claimed it — the built-in reader anyway, so a NetCDF file under an unusual</span>
@@ -17899,7 +17899,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-686" name="__codelineno-0-686"></a><span class="w">        </span><span class="sd">"""Names of all data variables, in insertion order.</span>
 <a id="__codelineno-0-687" name="__codelineno-0-687"></a>
 <a id="__codelineno-0-688" name="__codelineno-0-688"></a><span class="sd">        The list counterpart of :attr:`data_vars` (the ``{name: variable}`` mapping), named</span>
-<a id="__codelineno-0-689" name="__codelineno-0-689"></a><span class="sd">        to match the sibling :attr:`pyramids.netcdf.NetCDF.variable_names`.</span>
+<a id="__codelineno-0-689" name="__codelineno-0-689"></a><span class="sd">        to match the sibling :attr:`pyramids.netcdf.NetCDFBase.variable_names`.</span>
 <a id="__codelineno-0-690" name="__codelineno-0-690"></a>
 <a id="__codelineno-0-691" name="__codelineno-0-691"></a><span class="sd">        Returns:</span>
 <a id="__codelineno-0-692" name="__codelineno-0-692"></a><span class="sd">            list[str]: The data-variable names; empty when the mesh carries no data variables.</span>
@@ -17912,7 +17912,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-699" name="__codelineno-0-699"></a><span class="w">        </span><span class="sd">"""Deprecated alias for :attr:`variable_names`.</span>
 <a id="__codelineno-0-700" name="__codelineno-0-700"></a>
 <a id="__codelineno-0-701" name="__codelineno-0-701"></a><span class="sd">        Deprecated: Renamed to ``variable_names`` for parity with the sibling</span>
-<a id="__codelineno-0-702" name="__codelineno-0-702"></a><span class="sd">        :attr:`pyramids.netcdf.NetCDF.variable_names`.</span>
+<a id="__codelineno-0-702" name="__codelineno-0-702"></a><span class="sd">        :attr:`pyramids.netcdf.NetCDFBase.variable_names`.</span>
 <a id="__codelineno-0-703" name="__codelineno-0-703"></a>
 <a id="__codelineno-0-704" name="__codelineno-0-704"></a><span class="sd">        Returns:</span>
 <a id="__codelineno-0-705" name="__codelineno-0-705"></a><span class="sd">            list[str]: The names of all data variables.</span>
@@ -18693,7 +18693,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-1480" name="__codelineno-0-1480"></a>        <span class="k">return</span> <span class="n">data</span>
 <a id="__codelineno-0-1481" name="__codelineno-0-1481"></a>
 <a id="__codelineno-0-1482" name="__codelineno-0-1482"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_write_ugrid_netcdf</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">network</span><span class="p">:</span> <span class="n">Network</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="w">        </span><span class="sd">"""Write UGRID-compliant NetCDF through GDAL's multidimensional API.</span>
+<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="w">        </span><span class="sd">"""Write UGRID-compliant NetCDFBase through GDAL's multidimensional API.</span>
 <a id="__codelineno-0-1484" name="__codelineno-0-1484"></a>
 <a id="__codelineno-0-1485" name="__codelineno-0-1485"></a><span class="sd">        The built-in writer. It routes on the mesh's topology dimension: a 2D mesh goes</span>
 <a id="__codelineno-0-1486" name="__codelineno-0-1486"></a><span class="sd">        through :func:`write_ugrid_topology` (faces), a 1D mesh (:class:`Mesh1d`) through</span>
@@ -19178,7 +19178,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-1965" name="__codelineno-0-1965"></a><span class="sd">        raster can be fed to the mesh operations.</span>
 <a id="__codelineno-0-1966" name="__codelineno-0-1966"></a>
 <a id="__codelineno-0-1967" name="__codelineno-0-1967"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-1968" name="__codelineno-0-1968"></a><span class="sd">            dataset: The source raster (a pyramids ``Dataset`` / ``NetCDF`` variable).</span>
+<a id="__codelineno-0-1968" name="__codelineno-0-1968"></a><span class="sd">            dataset: The source raster (a pyramids ``Dataset`` / ``NetCDFBase`` variable).</span>
 <a id="__codelineno-0-1969" name="__codelineno-0-1969"></a><span class="sd">            band_names: Names for the per-face variables, one per band. Defaults to</span>
 <a id="__codelineno-0-1970" name="__codelineno-0-1970"></a><span class="sd">                ``band_1``, ``band_2``, ….</span>
 <a id="__codelineno-0-1971" name="__codelineno-0-1971"></a><span class="sd">            mesh_name: The topology name to stamp. Defaults to the package default.</span>
@@ -19628,7 +19628,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-2415" name="__codelineno-0-2415"></a><span class="sd">                vocabulary ``pyramids-lazy`` uses on its other chunked reads -- axis index, or</span>
 <a id="__codelineno-0-2416" name="__codelineno-0-2416"></a><span class="sd">                the case-insensitive aliases ``rows`` / ``cols`` / ``columns`` / ``bands``, never</span>
 <a id="__codelineno-0-2417" name="__codelineno-0-2417"></a><span class="sd">                a dimension name, so ``{0: 1}`` rather than ``{"time": 1}`` (see</span>
-<a id="__codelineno-0-2418" name="__codelineno-0-2418"></a><span class="sd">                :meth:`pyramids.netcdf.NetCDF.read_array`) -- but the installed backend's own</span>
+<a id="__codelineno-0-2418" name="__codelineno-0-2418"></a><span class="sd">                :meth:`pyramids.netcdf.NetCDFBase.read_array`) -- but the installed backend's own</span>
 <a id="__codelineno-0-2419" name="__codelineno-0-2419"></a><span class="sd">                documentation is what binds here, since this is its function to define. A</span>
 <a id="__codelineno-0-2420" name="__codelineno-0-2420"></a><span class="sd">                falsy value other than ``None`` -- ``{}``, ``""``, ``0``, ``False`` -- selects</span>
 <a id="__codelineno-0-2421" name="__codelineno-0-2421"></a><span class="sd">                neither path and raises :class:`ValueError` rather than dispatching lazily.</span>
@@ -19797,7 +19797,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-2584" name="__codelineno-0-2584"></a>                    <span class="n">path</span><span class="p">,</span> <span class="n">wrap_unreadable</span><span class="o">=</span><span class="ow">not</span> <span class="n">native</span>
 <a id="__codelineno-0-2585" name="__codelineno-0-2585"></a>                <span class="p">)</span>
 <a id="__codelineno-0-2586" name="__codelineno-0-2586"></a>            <span class="k">except</span> <span class="n">NoMeshTopologyError</span><span class="p">:</span>
-<a id="__codelineno-0-2587" name="__codelineno-0-2587"></a>                <span class="c1"># The file opened as NetCDF but declares no UGRID topology; fall back to a</span>
+<a id="__codelineno-0-2587" name="__codelineno-0-2587"></a>                <span class="c1"># The file opened as NetCDFBase but declares no UGRID topology; fall back to a</span>
 <a id="__codelineno-0-2588" name="__codelineno-0-2588"></a>                <span class="c1"># driver claiming the suffix, as read_file does. If none claims it, the</span>
 <a id="__codelineno-0-2589" name="__codelineno-0-2589"></a>                <span class="c1"># original error stands.</span>
 <a id="__codelineno-0-2590" name="__codelineno-0-2590"></a>                <span class="n">selected</span> <span class="o">=</span> <span class="n">_netcdf_fallback_driver</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">driver</span><span class="p">)</span>
@@ -20505,7 +20505,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-3292" name="__codelineno-0-3292"></a><span class="w">        </span><span class="sd">"""An independent deep copy of this dataset.</span>
 <a id="__codelineno-0-3293" name="__codelineno-0-3293"></a>
 <a id="__codelineno-0-3294" name="__codelineno-0-3294"></a><span class="sd">        Every variable's values are copied, so writing into the copy never shows in the</span>
-<a id="__codelineno-0-3295" name="__codelineno-0-3295"></a><span class="sd">        original — the counterpart of :meth:`pyramids.netcdf.NetCDF.copy`.</span>
+<a id="__codelineno-0-3295" name="__codelineno-0-3295"></a><span class="sd">        original — the counterpart of :meth:`pyramids.netcdf.NetCDFBase.copy`.</span>
 <a id="__codelineno-0-3296" name="__codelineno-0-3296"></a>
 <a id="__codelineno-0-3297" name="__codelineno-0-3297"></a><span class="sd">        Returns:</span>
 <a id="__codelineno-0-3298" name="__codelineno-0-3298"></a><span class="sd">            MeshDataset: The copy.</span>
@@ -20533,7 +20533,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-3320" name="__codelineno-0-3320"></a><span class="w">        </span><span class="sd">"""Read a UGRID mesh from an in-memory buffer.</span>
 <a id="__codelineno-0-3321" name="__codelineno-0-3321"></a>
 <a id="__codelineno-0-3322" name="__codelineno-0-3322"></a><span class="sd">        Writes ``data`` into GDAL's in-memory filesystem and reads it as a file, mirroring</span>
-<a id="__codelineno-0-3323" name="__codelineno-0-3323"></a><span class="sd">        :meth:`pyramids.netcdf.NetCDF.from_bytes` — for a mesh fetched over the network or</span>
+<a id="__codelineno-0-3323" name="__codelineno-0-3323"></a><span class="sd">        :meth:`pyramids.netcdf.NetCDFBase.from_bytes` — for a mesh fetched over the network or</span>
 <a id="__codelineno-0-3324" name="__codelineno-0-3324"></a><span class="sd">        held in a database blob. The values are materialised before the buffer is unlinked, so</span>
 <a id="__codelineno-0-3325" name="__codelineno-0-3325"></a><span class="sd">        the result does not depend on it.</span>
 <a id="__codelineno-0-3326" name="__codelineno-0-3326"></a>
@@ -20561,7 +20561,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-3348" name="__codelineno-0-3348"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">info</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">buf</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">drivers</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-3349" name="__codelineno-0-3349"></a><span class="w">        </span><span class="sd">"""Print a summary of the mesh, its variables and its attributes.</span>
 <a id="__codelineno-0-3350" name="__codelineno-0-3350"></a>
-<a id="__codelineno-0-3351" name="__codelineno-0-3351"></a><span class="sd">        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.info`: one readable block naming</span>
+<a id="__codelineno-0-3351" name="__codelineno-0-3351"></a><span class="sd">        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.info`: one readable block naming</span>
 <a id="__codelineno-0-3352" name="__codelineno-0-3352"></a><span class="sd">        the topology, the element counts, the CRS, and every data variable with its location,</span>
 <a id="__codelineno-0-3353" name="__codelineno-0-3353"></a><span class="sd">        dtype and shape.</span>
 <a id="__codelineno-0-3354" name="__codelineno-0-3354"></a>
@@ -20753,7 +20753,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-3540" name="__codelineno-0-3540"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
 <a id="__codelineno-0-3541" name="__codelineno-0-3541"></a><span class="w">        </span><span class="sd">"""A per-variable summary table over the whole mesh.</span>
 <a id="__codelineno-0-3542" name="__codelineno-0-3542"></a>
-<a id="__codelineno-0-3543" name="__codelineno-0-3543"></a><span class="sd">        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.summary`, built on the same shared</span>
+<a id="__codelineno-0-3543" name="__codelineno-0-3543"></a><span class="sd">        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.summary`, built on the same shared</span>
 <a id="__codelineno-0-3544" name="__codelineno-0-3544"></a><span class="sd">        assembly (:func:`pyramids.base._summary.variable_summary`) so the two classes answer in an</span>
 <a id="__codelineno-0-3545" name="__codelineno-0-3545"></a><span class="sd">        identical shape. Each variable is reduced over **all** of its samples — every element and,</span>
 <a id="__codelineno-0-3546" name="__codelineno-0-3546"></a><span class="sd">        for a temporal variable, every step — with the declared no-data value left out.</span>
@@ -22379,7 +22379,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-5166" name="__codelineno-0-5166"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">concat</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">others</span><span class="p">:</span> <span class="n">MeshDataset</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="n">MeshDataset</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">MeshDataset</span><span class="p">:</span>
 <a id="__codelineno-0-5167" name="__codelineno-0-5167"></a><span class="w">        </span><span class="sd">"""Concatenate same-topology datasets along time.</span>
 <a id="__codelineno-0-5168" name="__codelineno-0-5168"></a>
-<a id="__codelineno-0-5169" name="__codelineno-0-5169"></a><span class="sd">        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.concat`. Every dataset must sit</span>
+<a id="__codelineno-0-5169" name="__codelineno-0-5169"></a><span class="sd">        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.concat`. Every dataset must sit</span>
 <a id="__codelineno-0-5170" name="__codelineno-0-5170"></a><span class="sd">        on the same mesh. Each temporal variable's data is concatenated along its time axis</span>
 <a id="__codelineno-0-5171" name="__codelineno-0-5171"></a><span class="sd">        (and its ``time_values`` coordinate, when present); a static variable is taken from</span>
 <a id="__codelineno-0-5172" name="__codelineno-0-5172"></a><span class="sd">        ``self`` unchanged. The variable set must match across datasets.</span>
@@ -22439,7 +22439,7 @@ apply to unstructured meshes.</p>
 <a id="__codelineno-0-5226" name="__codelineno-0-5226"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshDataset</span><span class="p">:</span>
 <a id="__codelineno-0-5227" name="__codelineno-0-5227"></a><span class="w">        </span><span class="sd">"""Merge the variables of same-topology datasets into one.</span>
 <a id="__codelineno-0-5228" name="__codelineno-0-5228"></a>
-<a id="__codelineno-0-5229" name="__codelineno-0-5229"></a><span class="sd">        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.merge`. Every dataset must sit</span>
+<a id="__codelineno-0-5229" name="__codelineno-0-5229"></a><span class="sd">        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.merge`. Every dataset must sit</span>
 <a id="__codelineno-0-5230" name="__codelineno-0-5230"></a><span class="sd">        on the same mesh; the union of their variables is returned. A variable name present</span>
 <a id="__codelineno-0-5231" name="__codelineno-0-5231"></a><span class="sd">        in more than one dataset is a conflict and is refused.</span>
 <a id="__codelineno-0-5232" name="__codelineno-0-5232"></a>
@@ -23135,7 +23135,7 @@ dataset (matching the tuple :attr:<code>boundary_node_strings</code> hands back)
 
         <p>Names of all data variables, in insertion order.</p>
 <p>The list counterpart of :attr:<code>data_vars</code> (the <code>{name: variable}</code> mapping), named
-to match the sibling :attr:<code>pyramids.netcdf.NetCDF.variable_names</code>.</p>
+to match the sibling :attr:<code>pyramids.netcdf.NetCDFBase.variable_names</code>.</p>
 
 
     <p><span class="doc-section-title">Returns:</span></p>
@@ -23182,7 +23182,7 @@ to match the sibling :attr:<code>pyramids.netcdf.NetCDF.variable_names</code>.</
 
         <p>Deprecated alias for :attr:<code>variable_names</code>.</p>
 <p>Deprecated: Renamed to <code>variable_names</code> for parity with the sibling
-:attr:<code>pyramids.netcdf.NetCDF.variable_names</code>.</p>
+:attr:<code>pyramids.netcdf.NetCDFBase.variable_names</code>.</p>
 
 
     <p><span class="doc-section-title">Returns:</span></p>
@@ -26407,9 +26407,9 @@ discovery, so a <code>.nc</code> read still pays nothing.</p>
 <p>Resolution order:</p>
 <ol>
 <li><code>driver</code> given — that driver, or an error. Never falls back.</li>
-<li>A <code>/vsi</code> path or a NetCDF suffix — the built-in UGRID reader. If a NetCDF-suffixed
+<li>A <code>/vsi</code> path or a NetCDF suffix — the built-in UGRID reader. If a NetCDFBase-suffixed
    file opens but declares no UGRID topology, a registered driver claiming that suffix
-   is tried before giving up, so 3Di, TUFLOW FV and other NetCDF-based formats are
+   is tried before giving up, so 3Di, TUFLOW FV and other NetCDFBase-based formats are
    reachable; discovery runs only after the built-in read has already failed.</li>
 <li>Otherwise a registered driver claiming the suffix whose <code>can_open</code> accepts the file.</li>
 <li>Nothing claimed it — the built-in reader anyway, so a NetCDF file under an unusual
@@ -26717,9 +26717,9 @@ a topology the file does not declare.</p>
 <a id="__codelineno-0-364" name="__codelineno-0-364"></a><span class="sd">    Resolution order:</span>
 <a id="__codelineno-0-365" name="__codelineno-0-365"></a>
 <a id="__codelineno-0-366" name="__codelineno-0-366"></a><span class="sd">    1. ``driver`` given — that driver, or an error. Never falls back.</span>
-<a id="__codelineno-0-367" name="__codelineno-0-367"></a><span class="sd">    2. A ``/vsi`` path or a NetCDF suffix — the built-in UGRID reader. If a NetCDF-suffixed</span>
+<a id="__codelineno-0-367" name="__codelineno-0-367"></a><span class="sd">    2. A ``/vsi`` path or a NetCDF suffix — the built-in UGRID reader. If a NetCDFBase-suffixed</span>
 <a id="__codelineno-0-368" name="__codelineno-0-368"></a><span class="sd">       file opens but declares no UGRID topology, a registered driver claiming that suffix</span>
-<a id="__codelineno-0-369" name="__codelineno-0-369"></a><span class="sd">       is tried before giving up, so 3Di, TUFLOW FV and other NetCDF-based formats are</span>
+<a id="__codelineno-0-369" name="__codelineno-0-369"></a><span class="sd">       is tried before giving up, so 3Di, TUFLOW FV and other NetCDFBase-based formats are</span>
 <a id="__codelineno-0-370" name="__codelineno-0-370"></a><span class="sd">       reachable; discovery runs only after the built-in read has already failed.</span>
 <a id="__codelineno-0-371" name="__codelineno-0-371"></a><span class="sd">    3. Otherwise a registered driver claiming the suffix whose ``can_open`` accepts the file.</span>
 <a id="__codelineno-0-372" name="__codelineno-0-372"></a><span class="sd">    4. Nothing claimed it — the built-in reader anyway, so a NetCDF file under an unusual</span>
@@ -29650,7 +29650,7 @@ raster can be fed to the mesh operations.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The source raster (a pyramids <code>Dataset</code> / <code>NetCDF</code> variable).</p>
+                <p>The source raster (a pyramids <code>Dataset</code> / <code>NetCDFBase</code> variable).</p>
               </div>
             </td>
             <td>
@@ -29763,7 +29763,7 @@ raster can be fed to the mesh operations.</p>
 <a id="__codelineno-0-1965" name="__codelineno-0-1965"></a><span class="sd">    raster can be fed to the mesh operations.</span>
 <a id="__codelineno-0-1966" name="__codelineno-0-1966"></a>
 <a id="__codelineno-0-1967" name="__codelineno-0-1967"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1968" name="__codelineno-0-1968"></a><span class="sd">        dataset: The source raster (a pyramids ``Dataset`` / ``NetCDF`` variable).</span>
+<a id="__codelineno-0-1968" name="__codelineno-0-1968"></a><span class="sd">        dataset: The source raster (a pyramids ``Dataset`` / ``NetCDFBase`` variable).</span>
 <a id="__codelineno-0-1969" name="__codelineno-0-1969"></a><span class="sd">        band_names: Names for the per-face variables, one per band. Defaults to</span>
 <a id="__codelineno-0-1970" name="__codelineno-0-1970"></a><span class="sd">            ``band_1``, ``band_2``, ….</span>
 <a id="__codelineno-0-1971" name="__codelineno-0-1971"></a><span class="sd">        mesh_name: The topology name to stamp. Defaults to the package default.</span>
@@ -30701,7 +30701,7 @@ define, and core forwards the value without interpreting it. Expect the
 vocabulary <code>pyramids-lazy</code> uses on its other chunked reads -- axis index, or
 the case-insensitive aliases <code>rows</code> / <code>cols</code> / <code>columns</code> / <code>bands</code>, never
 a dimension name, so <code>{0: 1}</code> rather than <code>{"time": 1}</code> (see
-:meth:<code>pyramids.netcdf.NetCDF.read_array</code>) -- but the installed backend's own
+:meth:<code>pyramids.netcdf.NetCDFBase.read_array</code>) -- but the installed backend's own
 documentation is what binds here, since this is its function to define. A
 falsy value other than <code>None</code> -- <code>{}</code>, <code>""</code>, <code>0</code>, <code>False</code> -- selects
 neither path and raises :class:<code>ValueError</code> rather than dispatching lazily.</p>
@@ -31103,7 +31103,7 @@ concat: The time-axis join this performs, and its rules.</p>
 <a id="__codelineno-0-2415" name="__codelineno-0-2415"></a><span class="sd">            vocabulary ``pyramids-lazy`` uses on its other chunked reads -- axis index, or</span>
 <a id="__codelineno-0-2416" name="__codelineno-0-2416"></a><span class="sd">            the case-insensitive aliases ``rows`` / ``cols`` / ``columns`` / ``bands``, never</span>
 <a id="__codelineno-0-2417" name="__codelineno-0-2417"></a><span class="sd">            a dimension name, so ``{0: 1}`` rather than ``{"time": 1}`` (see</span>
-<a id="__codelineno-0-2418" name="__codelineno-0-2418"></a><span class="sd">            :meth:`pyramids.netcdf.NetCDF.read_array`) -- but the installed backend's own</span>
+<a id="__codelineno-0-2418" name="__codelineno-0-2418"></a><span class="sd">            :meth:`pyramids.netcdf.NetCDFBase.read_array`) -- but the installed backend's own</span>
 <a id="__codelineno-0-2419" name="__codelineno-0-2419"></a><span class="sd">            documentation is what binds here, since this is its function to define. A</span>
 <a id="__codelineno-0-2420" name="__codelineno-0-2420"></a><span class="sd">            falsy value other than ``None`` -- ``{}``, ``""``, ``0``, ``False`` -- selects</span>
 <a id="__codelineno-0-2421" name="__codelineno-0-2421"></a><span class="sd">            neither path and raises :class:`ValueError` rather than dispatching lazily.</span>
@@ -31550,7 +31550,7 @@ mode -- the same rejection :meth:<code>read_file</code> makes.</p>
 <a id="__codelineno-0-2584" name="__codelineno-0-2584"></a>                <span class="n">path</span><span class="p">,</span> <span class="n">wrap_unreadable</span><span class="o">=</span><span class="ow">not</span> <span class="n">native</span>
 <a id="__codelineno-0-2585" name="__codelineno-0-2585"></a>            <span class="p">)</span>
 <a id="__codelineno-0-2586" name="__codelineno-0-2586"></a>        <span class="k">except</span> <span class="n">NoMeshTopologyError</span><span class="p">:</span>
-<a id="__codelineno-0-2587" name="__codelineno-0-2587"></a>            <span class="c1"># The file opened as NetCDF but declares no UGRID topology; fall back to a</span>
+<a id="__codelineno-0-2587" name="__codelineno-0-2587"></a>            <span class="c1"># The file opened as NetCDFBase but declares no UGRID topology; fall back to a</span>
 <a id="__codelineno-0-2588" name="__codelineno-0-2588"></a>            <span class="c1"># driver claiming the suffix, as read_file does. If none claims it, the</span>
 <a id="__codelineno-0-2589" name="__codelineno-0-2589"></a>            <span class="c1"># original error stands.</span>
 <a id="__codelineno-0-2590" name="__codelineno-0-2590"></a>            <span class="n">selected</span> <span class="o">=</span> <span class="n">_netcdf_fallback_driver</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">driver</span><span class="p">)</span>
@@ -31749,7 +31749,7 @@ mode -- the same rejection :meth:<code>read_file</code> makes.</p>
 
         <p>An independent deep copy of this dataset.</p>
 <p>Every variable's values are copied, so writing into the copy never shows in the
-original — the counterpart of :meth:<code>pyramids.netcdf.NetCDF.copy</code>.</p>
+original — the counterpart of :meth:<code>pyramids.netcdf.NetCDFBase.copy</code>.</p>
 
 
     <p><span class="doc-section-title">Returns:</span></p>
@@ -31806,7 +31806,7 @@ original — the counterpart of :meth:<code>pyramids.netcdf.NetCDF.copy</code>.<
 <a id="__codelineno-0-3292" name="__codelineno-0-3292"></a><span class="w">    </span><span class="sd">"""An independent deep copy of this dataset.</span>
 <a id="__codelineno-0-3293" name="__codelineno-0-3293"></a>
 <a id="__codelineno-0-3294" name="__codelineno-0-3294"></a><span class="sd">    Every variable's values are copied, so writing into the copy never shows in the</span>
-<a id="__codelineno-0-3295" name="__codelineno-0-3295"></a><span class="sd">    original — the counterpart of :meth:`pyramids.netcdf.NetCDF.copy`.</span>
+<a id="__codelineno-0-3295" name="__codelineno-0-3295"></a><span class="sd">    original — the counterpart of :meth:`pyramids.netcdf.NetCDFBase.copy`.</span>
 <a id="__codelineno-0-3296" name="__codelineno-0-3296"></a>
 <a id="__codelineno-0-3297" name="__codelineno-0-3297"></a><span class="sd">    Returns:</span>
 <a id="__codelineno-0-3298" name="__codelineno-0-3298"></a><span class="sd">        MeshDataset: The copy.</span>
@@ -31851,7 +31851,7 @@ original — the counterpart of :meth:<code>pyramids.netcdf.NetCDF.copy</code>.<
 
         <p>Read a UGRID mesh from an in-memory buffer.</p>
 <p>Writes <code>data</code> into GDAL's in-memory filesystem and reads it as a file, mirroring
-:meth:<code>pyramids.netcdf.NetCDF.from_bytes</code> — for a mesh fetched over the network or
+:meth:<code>pyramids.netcdf.NetCDFBase.from_bytes</code> — for a mesh fetched over the network or
 held in a database blob. The values are materialised before the buffer is unlinked, so
 the result does not depend on it.</p>
 
@@ -31996,7 +31996,7 @@ in-memory path rather than the caller's bytes.</p>
 <a id="__codelineno-0-3320" name="__codelineno-0-3320"></a><span class="w">    </span><span class="sd">"""Read a UGRID mesh from an in-memory buffer.</span>
 <a id="__codelineno-0-3321" name="__codelineno-0-3321"></a>
 <a id="__codelineno-0-3322" name="__codelineno-0-3322"></a><span class="sd">    Writes ``data`` into GDAL's in-memory filesystem and reads it as a file, mirroring</span>
-<a id="__codelineno-0-3323" name="__codelineno-0-3323"></a><span class="sd">    :meth:`pyramids.netcdf.NetCDF.from_bytes` — for a mesh fetched over the network or</span>
+<a id="__codelineno-0-3323" name="__codelineno-0-3323"></a><span class="sd">    :meth:`pyramids.netcdf.NetCDFBase.from_bytes` — for a mesh fetched over the network or</span>
 <a id="__codelineno-0-3324" name="__codelineno-0-3324"></a><span class="sd">    held in a database blob. The values are materialised before the buffer is unlinked, so</span>
 <a id="__codelineno-0-3325" name="__codelineno-0-3325"></a><span class="sd">    the result does not depend on it.</span>
 <a id="__codelineno-0-3326" name="__codelineno-0-3326"></a>
@@ -32038,7 +32038,7 @@ in-memory path rather than the caller's bytes.</p>
     <div class="doc doc-contents ">
 
         <p>Print a summary of the mesh, its variables and its attributes.</p>
-<p>The mesh counterpart of :meth:<code>pyramids.netcdf.NetCDF.info</code>: one readable block naming
+<p>The mesh counterpart of :meth:<code>pyramids.netcdf.NetCDFBase.info</code>: one readable block naming
 the topology, the element counts, the CRS, and every data variable with its location,
 dtype and shape.</p>
 
@@ -32143,7 +32143,7 @@ dataset should not pay for.</p>
 <span class="normal"><a href="#__codelineno-0-3393">3393</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-3348" name="__codelineno-0-3348"></a><span class="k">def</span><span class="w"> </span><span class="nf">info</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">buf</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">drivers</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-3349" name="__codelineno-0-3349"></a><span class="w">    </span><span class="sd">"""Print a summary of the mesh, its variables and its attributes.</span>
 <a id="__codelineno-0-3350" name="__codelineno-0-3350"></a>
-<a id="__codelineno-0-3351" name="__codelineno-0-3351"></a><span class="sd">    The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.info`: one readable block naming</span>
+<a id="__codelineno-0-3351" name="__codelineno-0-3351"></a><span class="sd">    The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.info`: one readable block naming</span>
 <a id="__codelineno-0-3352" name="__codelineno-0-3352"></a><span class="sd">    the topology, the element counts, the CRS, and every data variable with its location,</span>
 <a id="__codelineno-0-3353" name="__codelineno-0-3353"></a><span class="sd">    dtype and shape.</span>
 <a id="__codelineno-0-3354" name="__codelineno-0-3354"></a>
@@ -32546,7 +32546,7 @@ mirroring the raster <code>delete_global_attribute</code>.</p>
     <div class="doc doc-contents ">
 
         <p>A per-variable summary table over the whole mesh.</p>
-<p>The mesh counterpart of :meth:<code>pyramids.netcdf.NetCDF.summary</code>, built on the same shared
+<p>The mesh counterpart of :meth:<code>pyramids.netcdf.NetCDFBase.summary</code>, built on the same shared
 assembly (:func:<code>pyramids.base._summary.variable_summary</code>) so the two classes answer in an
 identical shape. Each variable is reduced over <strong>all</strong> of its samples — every element and,
 for a temporal variable, every step — with the declared no-data value left out.</p>
@@ -32817,7 +32817,7 @@ default) takes every data variable. An unknown name raises <code>KeyError</code>
 <a id="__codelineno-0-3540" name="__codelineno-0-3540"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
 <a id="__codelineno-0-3541" name="__codelineno-0-3541"></a><span class="w">    </span><span class="sd">"""A per-variable summary table over the whole mesh.</span>
 <a id="__codelineno-0-3542" name="__codelineno-0-3542"></a>
-<a id="__codelineno-0-3543" name="__codelineno-0-3543"></a><span class="sd">    The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.summary`, built on the same shared</span>
+<a id="__codelineno-0-3543" name="__codelineno-0-3543"></a><span class="sd">    The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.summary`, built on the same shared</span>
 <a id="__codelineno-0-3544" name="__codelineno-0-3544"></a><span class="sd">    assembly (:func:`pyramids.base._summary.variable_summary`) so the two classes answer in an</span>
 <a id="__codelineno-0-3545" name="__codelineno-0-3545"></a><span class="sd">    identical shape. Each variable is reduced over **all** of its samples — every element and,</span>
 <a id="__codelineno-0-3546" name="__codelineno-0-3546"></a><span class="sd">    for a temporal variable, every step — with the declared no-data value left out.</span>
@@ -35396,7 +35396,7 @@ count from the end).</p>
     <div class="doc doc-contents ">
 
         <p>Concatenate same-topology datasets along time.</p>
-<p>The mesh counterpart of :meth:<code>pyramids.netcdf.NetCDF.concat</code>. Every dataset must sit
+<p>The mesh counterpart of :meth:<code>pyramids.netcdf.NetCDFBase.concat</code>. Every dataset must sit
 on the same mesh. Each temporal variable's data is concatenated along its time axis
 (and its <code>time_values</code> coordinate, when present); a static variable is taken from
 <code>self</code> unchanged. The variable set must match across datasets.</p>
@@ -35556,7 +35556,7 @@ loaded data.</p>
 <a id="__codelineno-0-5166" name="__codelineno-0-5166"></a><span class="k">def</span><span class="w"> </span><span class="nf">concat</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">others</span><span class="p">:</span> <span class="n">MeshDataset</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="n">MeshDataset</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">MeshDataset</span><span class="p">:</span>
 <a id="__codelineno-0-5167" name="__codelineno-0-5167"></a><span class="w">    </span><span class="sd">"""Concatenate same-topology datasets along time.</span>
 <a id="__codelineno-0-5168" name="__codelineno-0-5168"></a>
-<a id="__codelineno-0-5169" name="__codelineno-0-5169"></a><span class="sd">    The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.concat`. Every dataset must sit</span>
+<a id="__codelineno-0-5169" name="__codelineno-0-5169"></a><span class="sd">    The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.concat`. Every dataset must sit</span>
 <a id="__codelineno-0-5170" name="__codelineno-0-5170"></a><span class="sd">    on the same mesh. Each temporal variable's data is concatenated along its time axis</span>
 <a id="__codelineno-0-5171" name="__codelineno-0-5171"></a><span class="sd">    (and its ``time_values`` coordinate, when present); a static variable is taken from</span>
 <a id="__codelineno-0-5172" name="__codelineno-0-5172"></a><span class="sd">    ``self`` unchanged. The variable set must match across datasets.</span>
@@ -35624,7 +35624,7 @@ loaded data.</p>
     <div class="doc doc-contents ">
 
         <p>Merge the variables of same-topology datasets into one.</p>
-<p>The mesh counterpart of :meth:<code>pyramids.netcdf.NetCDF.merge</code>. Every dataset must sit
+<p>The mesh counterpart of :meth:<code>pyramids.netcdf.NetCDFBase.merge</code>. Every dataset must sit
 on the same mesh; the union of their variables is returned. A variable name present
 in more than one dataset is a conflict and is refused.</p>
 
@@ -35804,7 +35804,7 @@ spelling <code>MeshDataset.merge([a, b, c])</code>, <code>self</code> is <code>a
 <a id="__codelineno-0-5226" name="__codelineno-0-5226"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshDataset</span><span class="p">:</span>
 <a id="__codelineno-0-5227" name="__codelineno-0-5227"></a><span class="w">    </span><span class="sd">"""Merge the variables of same-topology datasets into one.</span>
 <a id="__codelineno-0-5228" name="__codelineno-0-5228"></a>
-<a id="__codelineno-0-5229" name="__codelineno-0-5229"></a><span class="sd">    The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.merge`. Every dataset must sit</span>
+<a id="__codelineno-0-5229" name="__codelineno-0-5229"></a><span class="sd">    The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.merge`. Every dataset must sit</span>
 <a id="__codelineno-0-5230" name="__codelineno-0-5230"></a><span class="sd">    on the same mesh; the union of their variables is returned. A variable name present</span>
 <a id="__codelineno-0-5231" name="__codelineno-0-5231"></a><span class="sd">    in more than one dataset is a conflict and is refused.</span>
 <a id="__codelineno-0-5232" name="__codelineno-0-5232"></a>

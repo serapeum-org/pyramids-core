@@ -8914,7 +8914,7 @@ a lazy VRT, download assets locally, and round-trip Items through GeoParquet.</p
 
     <div class="doc doc-contents first">
 
-        <p>Open a STAC asset as a pyramids <code>Dataset</code> / <code>NetCDF</code>, dispatched by type.</p>
+        <p>Open a STAC asset as a pyramids <code>Dataset</code> / <code>NetCDFBase</code>, dispatched by type.</p>
 <p>Takes a STAC <code>Item</code> + <code>asset_key</code> (or an <code>Asset</code> directly), resolves the
 asset href, and opens it with the right GDAL-backed reader chosen by the asset's
 <code>media_type</code> (with the href extension as a fallback):</p>
@@ -8936,7 +8936,7 @@ asset href, and opens it with the right GDAL-backed reader chosen by the asset's
 </tr>
 <tr>
 <td><code>application/x-netcdf</code> / <code>.nc</code> <code>.nc4</code> <code>.cdf</code></td>
-<td>:meth:<code>NetCDF.read_file</code></td>
+<td>:meth:<code>NetCDFBase.read_file</code></td>
 </tr>
 <tr>
 <td><code>application/wmo-grib2</code> / <code>.grib2</code> <code>.grb</code></td>
@@ -8944,7 +8944,7 @@ asset href, and opens it with the right GDAL-backed reader chosen by the asset's
 </tr>
 <tr>
 <td><code>application/vnd+zarr</code> / <code>.zarr</code></td>
-<td>:meth:<code>NetCDF.read_file</code> (GDAL Zarr)</td>
+<td>:meth:<code>NetCDFBase.read_file</code> (GDAL Zarr)</td>
 </tr>
 </tbody>
 </table>
@@ -9630,7 +9630,7 @@ request at all.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Open a STAC asset as a pyramids <code>Dataset</code> / <code>NetCDF</code>.</p>
+        <p>Open a STAC asset as a pyramids <code>Dataset</code> / <code>NetCDFBase</code>.</p>
 <p>Resolves the asset href, optionally rewrites it through a <code>signer</code>
 (a :class:<code>~pyramids.stac.signers.Signer</code>), then opens it with the
 GDAL-backed reader chosen by <code>media_type</code> / extension. When a signer is
@@ -9889,7 +9889,7 @@ that can apply to a bare asset dict.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>class:<code>~pyramids.netcdf.NetCDF</code> (a <code>Dataset</code> subclass) for</p>
+                <p>class:<code>~pyramids.netcdf.NetCDFBase</code> (a <code>Dataset</code> subclass) for</p>
               </div>
             </td>
           </tr>
@@ -9899,7 +9899,7 @@ that can apply to a bare asset dict.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>NetCDF / Zarr / GRIB assets.</p>
+                <p>NetCDFBase / Zarr / GRIB assets.</p>
               </div>
             </td>
           </tr>
@@ -10161,7 +10161,9 @@ that can apply to a bare asset dict.</p>
 <span class="normal"><a href="#__codelineno-0-862">862</a></span>
 <span class="normal"><a href="#__codelineno-0-863">863</a></span>
 <span class="normal"><a href="#__codelineno-0-864">864</a></span>
-<span class="normal"><a href="#__codelineno-0-865">865</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-694" name="__codelineno-0-694"></a><span class="k">def</span><span class="w"> </span><span class="nf">load_asset</span><span class="p">(</span>
+<span class="normal"><a href="#__codelineno-0-865">865</a></span>
+<span class="normal"><a href="#__codelineno-0-866">866</a></span>
+<span class="normal"><a href="#__codelineno-0-867">867</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-694" name="__codelineno-0-694"></a><span class="k">def</span><span class="w"> </span><span class="nf">load_asset</span><span class="p">(</span>
 <a id="__codelineno-0-695" name="__codelineno-0-695"></a>    <span class="n">item_or_asset</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
 <a id="__codelineno-0-696" name="__codelineno-0-696"></a>    <span class="n">asset_key</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-697" name="__codelineno-0-697"></a>    <span class="o">*</span><span class="p">,</span>
@@ -10174,7 +10176,7 @@ that can apply to a bare asset dict.</p>
 <a id="__codelineno-0-704" name="__codelineno-0-704"></a>    <span class="n">cfg</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-705" name="__codelineno-0-705"></a>    <span class="n">collection_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-706" name="__codelineno-0-706"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
-<a id="__codelineno-0-707" name="__codelineno-0-707"></a><span class="w">    </span><span class="sd">"""Open a STAC asset as a pyramids `Dataset` / `NetCDF`.</span>
+<a id="__codelineno-0-707" name="__codelineno-0-707"></a><span class="w">    </span><span class="sd">"""Open a STAC asset as a pyramids `Dataset` / `NetCDFBase`.</span>
 <a id="__codelineno-0-708" name="__codelineno-0-708"></a>
 <a id="__codelineno-0-709" name="__codelineno-0-709"></a><span class="sd">    Resolves the asset href, optionally rewrites it through a `signer`</span>
 <a id="__codelineno-0-710" name="__codelineno-0-710"></a><span class="sd">    (a :class:`~pyramids.stac.signers.Signer`), then opens it with the</span>
@@ -10247,8 +10249,8 @@ that can apply to a bare asset dict.</p>
 <a id="__codelineno-0-777" name="__codelineno-0-777"></a>
 <a id="__codelineno-0-778" name="__codelineno-0-778"></a><span class="sd">    Returns:</span>
 <a id="__codelineno-0-779" name="__codelineno-0-779"></a><span class="sd">        A :class:`~pyramids.dataset.Dataset` for COG/GeoTIFF assets, or a</span>
-<a id="__codelineno-0-780" name="__codelineno-0-780"></a><span class="sd">        :class:`~pyramids.netcdf.NetCDF` (a `Dataset` subclass) for</span>
-<a id="__codelineno-0-781" name="__codelineno-0-781"></a><span class="sd">        NetCDF / Zarr / GRIB assets.</span>
+<a id="__codelineno-0-780" name="__codelineno-0-780"></a><span class="sd">        :class:`~pyramids.netcdf.NetCDFBase` (a `Dataset` subclass) for</span>
+<a id="__codelineno-0-781" name="__codelineno-0-781"></a><span class="sd">        NetCDFBase / Zarr / GRIB assets.</span>
 <a id="__codelineno-0-782" name="__codelineno-0-782"></a>
 <a id="__codelineno-0-783" name="__codelineno-0-783"></a><span class="sd">    Raises:</span>
 <a id="__codelineno-0-784" name="__codelineno-0-784"></a><span class="sd">        KeyError: The asset is missing or has no href.</span>
@@ -10327,12 +10329,14 @@ that can apply to a bare asset dict.</p>
 <a id="__codelineno-0-857" name="__codelineno-0-857"></a>            <span class="n">result</span> <span class="o">=</span> <span class="n">_load_zarr</span><span class="p">(</span><span class="n">href</span><span class="p">)</span>
 <a id="__codelineno-0-858" name="__codelineno-0-858"></a>        <span class="k">else</span><span class="p">:</span>
 <a id="__codelineno-0-859" name="__codelineno-0-859"></a>            <span class="n">result</span> <span class="o">=</span> <span class="p">(</span>
-<a id="__codelineno-0-860" name="__codelineno-0-860"></a>                <span class="n">open_grib</span><span class="p">(</span><span class="n">href</span><span class="p">,</span> <span class="n">vsi</span><span class="o">=</span><span class="n">vsi</span><span class="p">)</span> <span class="k">if</span> <span class="n">engine</span> <span class="o">==</span> <span class="s2">"grib"</span> <span class="k">else</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">href</span><span class="p">)</span>
-<a id="__codelineno-0-861" name="__codelineno-0-861"></a>            <span class="p">)</span>
-<a id="__codelineno-0-862" name="__codelineno-0-862"></a>            <span class="c1"># Unlike Dataset.read_file these readers take no gdal_env=, so the</span>
-<a id="__codelineno-0-863" name="__codelineno-0-863"></a>            <span class="c1"># signer env is attached to the opened object instead.</span>
-<a id="__codelineno-0-864" name="__codelineno-0-864"></a>            <span class="n">_persist_gdal_env</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">signer_env</span><span class="p">)</span>
-<a id="__codelineno-0-865" name="__codelineno-0-865"></a>    <span class="k">return</span> <span class="n">cast</span><span class="p">(</span><span class="n">Dataset</span><span class="p">,</span> <span class="n">result</span><span class="p">)</span>
+<a id="__codelineno-0-860" name="__codelineno-0-860"></a>                <span class="n">open_grib</span><span class="p">(</span><span class="n">href</span><span class="p">,</span> <span class="n">vsi</span><span class="o">=</span><span class="n">vsi</span><span class="p">)</span>
+<a id="__codelineno-0-861" name="__codelineno-0-861"></a>                <span class="k">if</span> <span class="n">engine</span> <span class="o">==</span> <span class="s2">"grib"</span>
+<a id="__codelineno-0-862" name="__codelineno-0-862"></a>                <span class="k">else</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">href</span><span class="p">)</span>
+<a id="__codelineno-0-863" name="__codelineno-0-863"></a>            <span class="p">)</span>
+<a id="__codelineno-0-864" name="__codelineno-0-864"></a>            <span class="c1"># Unlike Dataset.read_file these readers take no gdal_env=, so the</span>
+<a id="__codelineno-0-865" name="__codelineno-0-865"></a>            <span class="c1"># signer env is attached to the opened object instead.</span>
+<a id="__codelineno-0-866" name="__codelineno-0-866"></a>            <span class="n">_persist_gdal_env</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">signer_env</span><span class="p">)</span>
+<a id="__codelineno-0-867" name="__codelineno-0-867"></a>    <span class="k">return</span> <span class="n">cast</span><span class="p">(</span><span class="n">Dataset</span><span class="p">,</span> <span class="n">result</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

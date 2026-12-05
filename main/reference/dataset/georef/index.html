@@ -9310,12 +9310,12 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-518" name="__codelineno-0-518"></a><span class="sd">        metadata domain. Returns the domain mapping (``X_DATASET``/``Y_DATASET``</span>
 <a id="__codelineno-0-519" name="__codelineno-0-519"></a><span class="sd">        pointing at the coordinate arrays, ``SRS``, band/offset/step keys) or</span>
 <a id="__codelineno-0-520" name="__codelineno-0-520"></a><span class="sd">        ``None`` when the dataset carries no such domain. Built on</span>
-<a id="__codelineno-0-521" name="__codelineno-0-521"></a><span class="sd">        :meth:`~pyramids.dataset.Dataset.get_metadata`; on a ``NetCDF`` variable</span>
+<a id="__codelineno-0-521" name="__codelineno-0-521"></a><span class="sd">        :meth:`~pyramids.dataset.Dataset.get_metadata`; on a ``NetCDFBase`` variable</span>
 <a id="__codelineno-0-522" name="__codelineno-0-522"></a><span class="sd">        the domain is read from the classic ``NETCDF:`` GDAL handle — on-disk **or**</span>
 <a id="__codelineno-0-523" name="__codelineno-0-523"></a><span class="sd">        ``/vsimem`` (see :meth:`Dataset._geolocation_source`) — so it reflects the</span>
 <a id="__codelineno-0-524" name="__codelineno-0-524"></a><span class="sd">        source file, not any in-place edits (geolocate before other spatial</span>
 <a id="__codelineno-0-525" name="__codelineno-0-525"></a><span class="sd">        operations), and is available for an in-memory (``from_bytes`` / ``/vsimem``)</span>
-<a id="__codelineno-0-526" name="__codelineno-0-526"></a><span class="sd">        NetCDF too (#1053).</span>
+<a id="__codelineno-0-526" name="__codelineno-0-526"></a><span class="sd">        NetCDFBase too (#1053).</span>
 <a id="__codelineno-0-527" name="__codelineno-0-527"></a>
 <a id="__codelineno-0-528" name="__codelineno-0-528"></a><span class="sd">        Returns:</span>
 <a id="__codelineno-0-529" name="__codelineno-0-529"></a><span class="sd">            dict[str, str] | None: The ``GEOLOCATION`` domain, or ``None``.</span>
@@ -9642,12 +9642,12 @@ curvilinear georeferencing model), exposed by GDAL as the <code>GEOLOCATION</cod
 metadata domain. Returns the domain mapping (<code>X_DATASET</code>/<code>Y_DATASET</code>
 pointing at the coordinate arrays, <code>SRS</code>, band/offset/step keys) or
 <code>None</code> when the dataset carries no such domain. Built on
-:meth:<code>~pyramids.dataset.Dataset.get_metadata</code>; on a <code>NetCDF</code> variable
+:meth:<code>~pyramids.dataset.Dataset.get_metadata</code>; on a <code>NetCDFBase</code> variable
 the domain is read from the classic <code>NETCDF:</code> GDAL handle — on-disk <strong>or</strong>
 <code>/vsimem</code> (see :meth:<code>Dataset._geolocation_source</code>) — so it reflects the
 source file, not any in-place edits (geolocate before other spatial
 operations), and is available for an in-memory (<code>from_bytes</code> / <code>/vsimem</code>)
-NetCDF too (#1053).</p>
+NetCDFBase too (#1053).</p>
 
 
     <p><span class="doc-section-title">Returns:</span></p>

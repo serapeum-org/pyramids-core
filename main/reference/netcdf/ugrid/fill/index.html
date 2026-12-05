@@ -7945,7 +7945,7 @@ shares its <code>Mesh2d</code> — a mutating fill on a copy would reach back in
 </ul>
 <p>Naming distinction (mesh space vs the time axis): these functions fill across
 mesh <strong>space</strong> using connectivity/geometry. Filling along the <strong>time</strong> axis is a
-separate operation (<code>interpolate_na(dim="time")</code> on the NetCDF side); it is not
+separate operation (<code>interpolate_na(dim="time")</code> on the NetCDFBase side); it is not
 what these functions do.</p>
 <p>The element axis is always the last axis (<code>-1</code>); any leading time/layer axes are
 broadcast over and filled <strong>per slab</strong> (each slab uses its own null mask). The

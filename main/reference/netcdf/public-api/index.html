@@ -83,7 +83,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#netcdf-public-api" class="md-skip">
+        <a href="#netcdfbase-the-shared-netcdf-public-api" class="md-skip">
           Skip to content
         </a>
       
@@ -8074,14 +8074,15 @@
   
 
 
-<h1 id="netcdf-public-api"><a class="toclink" href="#netcdf-public-api"><code>NetCDF</code> — public API</a><a class="headerlink" href="#netcdf-public-api" title="Permanent link">#</a></h1>
-<p>A one-line map of every public member the <code>NetCDF</code> class itself defines — 146 in all: 105 methods, 32 properties,
+<h1 id="netcdfbase-the-shared-netcdf-public-api"><a class="toclink" href="#netcdfbase-the-shared-netcdf-public-api"><code>NetCDFBase</code> — the shared NetCDF public API</a><a class="headerlink" href="#netcdfbase-the-shared-netcdf-public-api" title="Permanent link">#</a></h1>
+<p>A one-line map of every public member the <code>NetCDFBase</code> base class itself defines — inherited unchanged by both
+concrete types, <code>NetCDF</code> (the container) and <code>Variable</code> — 146 in all: 105 methods, 32 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (<code>__getitem__</code>, <code>__contains__</code>, <code>__iter__</code>,
 <code>__len__</code>). <code>concat</code> and <code>merge</code> are counted among the methods: each is callable on the class
 (<code>NetCDF.concat([a, b], dim)</code>) and on a cube (<code>a.concat([b], dim)</code>, which joins the
 receiver first). For the full signatures, arguments and examples, see the rendered
 <a href="../">NetCDF Class</a> reference; this page is the index you scan to find the member you want.</p>
-<p><code>NetCDF</code> extends <code>Dataset</code>, so it also inherits a further 163 public members it does not redefine — band
+<p><code>NetCDFBase</code> extends <code>Dataset</code>, so it also inherits a further 163 public members it does not redefine — band
 handling, the COG surface, the missing-data members (<code>where</code>, <code>fillna</code>, <code>isnull</code>, <code>notnull</code>, <code>equals</code>,
 <code>identical</code>), the cell-wise members (<code>clip</code>, <code>round</code>, <code>astype</code>, <code>isin</code>) and the rest of the raster API.
 147 of those are declared in <code>Dataset</code>'s own body and the
@@ -8090,9 +8091,10 @@ chain contributed by the <code>CFHistoryMixin</code> (shared with <code>DatasetC
 <a href="../../dataset/">Dataset reference</a> — the missing-data six under
 <a href="../../dataset/analysis/#missing-data-and-comparison">Missing data and comparison</a> and the four cell-wise
 members under <a href="../../dataset/analysis/#cell-wise-transforms">Cell-wise transforms</a>.</p>
-<p>Two object shapes share this class, and several members behave differently across them:</p>
+<p>Two concrete shapes share this base, and several members behave differently across them:</p>
 <ul>
-<li>a <strong>Container</strong> — what <code>read_file</code> / <code>from_bytes</code> / <code>from_array</code> return; <code>band_count == 0</code>; describes the file.</li>
+<li>a <strong><code>NetCDF</code></strong> (the container) — what <code>read_file</code> / <code>from_bytes</code> / <code>from_array</code> return; <code>band_count == 0</code>;
+  describes the file.</li>
 <li>a <strong>Variable</strong> — what <code>get_variable</code> / <code>variables[name]</code> / <code>sel</code> / <code>subset</code> return; <code>band_count &gt;= 1</code>;
   behaves as a single raster.</li>
 </ul>
@@ -8108,7 +8110,7 @@ members under <a href="../../dataset/analysis/#cell-wise-transforms">Cell-wise t
 <tbody>
 <tr>
 <td><code>read_file()</code></td>
-<td>Opens a <code>.nc</code> from a path, URL, or archive member; returns a Container.</td>
+<td>Opens a <code>.nc</code> from a path, URL, or archive member; returns a NetCDF.</td>
 </tr>
 <tr>
 <td><code>from_bytes()</code></td>
@@ -8116,15 +8118,15 @@ members under <a href="../../dataset/analysis/#cell-wise-transforms">Cell-wise t
 </tr>
 <tr>
 <td><code>from_array()</code></td>
-<td>Builds a Container from a NumPy array plus a geo-reference.</td>
+<td>Builds a NetCDF from a NumPy array plus a geo-reference.</td>
 </tr>
 <tr>
 <td><code>from_dataframe()</code></td>
-<td>Rebuilds a Container from a <code>MultiIndex</code> DataFrame — the inverse of <code>to_dataframe</code>.</td>
+<td>Rebuilds a NetCDF from a <code>MultiIndex</code> DataFrame — the inverse of <code>to_dataframe</code>.</td>
 </tr>
 <tr>
 <td><code>from_dict()</code></td>
-<td>Rebuilds a Container from a nested dict — the inverse of <code>to_dict</code>.</td>
+<td>Rebuilds a NetCDF from a nested dict — the inverse of <code>to_dict</code>.</td>
 </tr>
 <tr>
 <td><code>from_xarray()</code></td>
@@ -8211,11 +8213,11 @@ members under <a href="../../dataset/analysis/#cell-wise-transforms">Cell-wise t
 </tr>
 <tr>
 <td><code>get_group()</code></td>
-<td>Opens a netCDF-4 sub-group as its own Container, without copying data.</td>
+<td>Opens a netCDF-4 sub-group as its own NetCDF, without copying data.</td>
 </tr>
 <tr>
 <td><code>is_subset</code></td>
-<td>Whether this object is a single-variable subset rather than a Container.</td>
+<td>Whether this object is a single-variable subset rather than a NetCDF.</td>
 </tr>
 <tr>
 <td><code>is_md_array</code></td>
@@ -8312,7 +8314,7 @@ A variable with no raster plane is the exception — see each member's docstring
 </tr>
 <tr>
 <td><code>epsg</code></td>
-<td>EPSG code, resolved from the variables when asked of a Container.</td>
+<td>EPSG code, resolved from the variables when asked of a NetCDF.</td>
 </tr>
 <tr>
 <td><code>time_stamp</code></td>
@@ -8351,7 +8353,7 @@ A variable with no raster plane is the exception — see each member's docstring
 <tbody>
 <tr>
 <td><code>read_array()</code></td>
-<td>Reads eagerly, or lazily into dask with <code>chunks=</code>. Needs <code>variable=</code> on a Container.</td>
+<td>Reads eagerly, or lazily into dask with <code>chunks=</code>. Needs <code>variable=</code> on a NetCDF.</td>
 </tr>
 <tr>
 <td><code>chunk()</code></td>
@@ -8796,8 +8798,8 @@ A variable with no raster plane is the exception — see each member's docstring
 </table>
 <hr />
 <p><strong>"Variable only"</strong> marks the members that are container-guarded: they are <code>Dataset</code> operations that need a
-single raster, so calling them on a Container raises with a message pointing at <code>get_variable</code>. Two members
-are restricted only in part, noted in their own rows: <code>read_array()</code> needs <code>variable=</code> on a Container, and
+single raster, so calling them on a NetCDF raises with a message pointing at <code>get_variable</code>. Two members
+are restricted only in part, noted in their own rows: <code>read_array()</code> needs <code>variable=</code> on a NetCDF, and
 <code>crop()</code> accepts <code>chunks=</code> only on a Variable.</p>
 
 

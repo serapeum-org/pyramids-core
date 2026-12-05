@@ -8179,7 +8179,7 @@ Multidimensional API.</p>
 
     <div class="doc doc-contents first">
 
-        <p>Read and normalize all NetCDF MDIM metadata.</p>
+        <p>Read and normalize all NetCDFBase MDIM metadata.</p>
 <p>Accepts several source types and delegates to
 <code>MetadataBuilder</code> to produce a <code>NetCDFMetadata</code> instance.</p>
 
@@ -8207,7 +8207,7 @@ Multidimensional API.</p>
                 <p>The data source.
 Accepts a GDAL dataset directly, a file path (opened
 internally with <code>OF_MULTIDIM_RASTER</code>), or a pyramids
-<code>NetCDF</code>/<code>Dataset</code> instance whose internal
+<code>NetCDFBase</code>/<code>Dataset</code> instance whose internal
 <code>_raster</code> attribute is extracted automatically.</p>
               </div>
             </td>
@@ -8243,7 +8243,7 @@ not used to open the file.</p>
             <td>
               <div class="doc-md-description">
                 <p>Optional GDAL group to traverse from instead
-of the dataset's root group. A <code>NetCDF</code> group view
+of the dataset's root group. A <code>NetCDFBase</code> group view
 passes its working sub-group so the metadata is scoped
 to that group (ARC-12). Ignored for string/path sources.</p>
               </div>
@@ -8390,7 +8390,7 @@ opened as a multidimensional raster.</p>
 <a id="__codelineno-0-669" name="__codelineno-0-669"></a>    <span class="n">open_options</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-670" name="__codelineno-0-670"></a>    <span class="n">start_group</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Group</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-671" name="__codelineno-0-671"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NetCDFMetadata</span><span class="p">:</span>
-<a id="__codelineno-0-672" name="__codelineno-0-672"></a><span class="w">    </span><span class="sd">"""Read and normalize all NetCDF MDIM metadata.</span>
+<a id="__codelineno-0-672" name="__codelineno-0-672"></a><span class="w">    </span><span class="sd">"""Read and normalize all NetCDFBase MDIM metadata.</span>
 <a id="__codelineno-0-673" name="__codelineno-0-673"></a>
 <a id="__codelineno-0-674" name="__codelineno-0-674"></a><span class="sd">    Accepts several source types and delegates to</span>
 <a id="__codelineno-0-675" name="__codelineno-0-675"></a><span class="sd">    `MetadataBuilder` to produce a `NetCDFMetadata` instance.</span>
@@ -8399,13 +8399,13 @@ opened as a multidimensional raster.</p>
 <a id="__codelineno-0-678" name="__codelineno-0-678"></a><span class="sd">        source (gdal.Dataset | str | object): The data source.</span>
 <a id="__codelineno-0-679" name="__codelineno-0-679"></a><span class="sd">            Accepts a GDAL dataset directly, a file path (opened</span>
 <a id="__codelineno-0-680" name="__codelineno-0-680"></a><span class="sd">            internally with `OF_MULTIDIM_RASTER`), or a pyramids</span>
-<a id="__codelineno-0-681" name="__codelineno-0-681"></a><span class="sd">            `NetCDF`/`Dataset` instance whose internal</span>
+<a id="__codelineno-0-681" name="__codelineno-0-681"></a><span class="sd">            `NetCDFBase`/`Dataset` instance whose internal</span>
 <a id="__codelineno-0-682" name="__codelineno-0-682"></a><span class="sd">            `_raster` attribute is extracted automatically.</span>
 <a id="__codelineno-0-683" name="__codelineno-0-683"></a><span class="sd">        open_options: Optional dictionary of GDAL open-options.</span>
 <a id="__codelineno-0-684" name="__codelineno-0-684"></a><span class="sd">            Stored in the resulting metadata for provenance but</span>
 <a id="__codelineno-0-685" name="__codelineno-0-685"></a><span class="sd">            not used to open the file.</span>
 <a id="__codelineno-0-686" name="__codelineno-0-686"></a><span class="sd">        start_group: Optional GDAL group to traverse from instead</span>
-<a id="__codelineno-0-687" name="__codelineno-0-687"></a><span class="sd">            of the dataset's root group. A `NetCDF` group view</span>
+<a id="__codelineno-0-687" name="__codelineno-0-687"></a><span class="sd">            of the dataset's root group. A `NetCDFBase` group view</span>
 <a id="__codelineno-0-688" name="__codelineno-0-688"></a><span class="sd">            passes its working sub-group so the metadata is scoped</span>
 <a id="__codelineno-0-689" name="__codelineno-0-689"></a><span class="sd">            to that group (ARC-12). Ignored for string/path sources.</span>
 <a id="__codelineno-0-690" name="__codelineno-0-690"></a>

@@ -8075,7 +8075,7 @@ Convert the non-finite cells before sending one somewhere strict.</p>
 <a id="pyramids.netcdf.dict_io"></a>
     <div class="doc doc-contents first">
 
-        <p>The cube as plain Python objects: <code>NetCDF.to_dict</code> out, <code>NetCDF.from_dict</code> back.</p>
+        <p>The cube as plain Python objects: <code>NetCDFBase.to_dict</code> out, <code>NetCDFBase.from_dict</code> back.</p>
 <p>The methods are the public spelling. The module-level functions behind them are <code>cube_to_dict</code>
 and <code>cube_from_dict</code> rather than <code>to_dict</code> / <code>from_dict</code>, because <code>pyramids.netcdf</code> already
 exports a <code>to_dict</code> — <code>metadata.to_dict(NetCDFMetadata)</code>, a different function taking a different
@@ -8177,7 +8177,7 @@ so <code>from_array</code> cannot rebuild them, and <code>to_dict</code> drops t
                 <code>nc</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.NetCDF&lt;/code&gt; (&lt;code&gt;pyramids.netcdf.netcdf.NetCDF&lt;/code&gt;)" href="../#pyramids.netcdf.NetCDF">NetCDF</a></code>
+                  <code><span title="pyramids.netcdf.netcdf.NetCDFBase">NetCDFBase</span></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -8284,8 +8284,8 @@ only rebuild into an unreferenced cube.</p>
 <li>The four xarray keys, plus the one that carries the georeferencing:</li>
 </ul>
 <p><div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDF</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDFBase</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">geo</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span>     <span class="n">variable_name</span><span class="o">=</span><span class="s2">"t"</span><span class="p">,</span>
@@ -8301,8 +8301,8 @@ only rebuild into an unreferenced cube.</p>
 </code></pre></div>
 - The <code>pyramids</code> block is what xarray's schema has nowhere to put:</p>
 <p><div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDF</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDFBase</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">geo</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span>     <span class="n">variable_name</span><span class="o">=</span><span class="s2">"t"</span><span class="p">,</span>
@@ -8316,8 +8316,8 @@ only rebuild into an unreferenced cube.</p>
 </code></pre></div>
 - <code>data=False</code> keeps the shape and drops the values, for inspecting or diffing:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDF</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDFBase</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">geo</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="o">...</span>     <span class="n">variable_name</span><span class="o">=</span><span class="s2">"t"</span><span class="p">,</span>
@@ -8334,7 +8334,7 @@ only rebuild into an unreferenced cube.</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <p>cube_from_dict: Rebuilds a cube from what this returns.
-pyramids.netcdf.NetCDF.to_dataframe: The cube as a pandas frame instead, which is a
+pyramids.netcdf.NetCDFBase.to_dataframe: The cube as a pandas frame instead, which is a
     flat table rather than the structure.</p>
 </details>
 
@@ -8478,7 +8478,7 @@ pyramids.netcdf.NetCDF.to_dataframe: The cube as a pandas frame instead, which i
 <span class="normal"><a href="#__codelineno-0-541">541</a></span>
 <span class="normal"><a href="#__codelineno-0-542">542</a></span>
 <span class="normal"><a href="#__codelineno-0-543">543</a></span>
-<span class="normal"><a href="#__codelineno-0-544">544</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-406" name="__codelineno-0-406"></a><span class="k">def</span><span class="w"> </span><span class="nf">cube_to_dict</span><span class="p">(</span><span class="n">nc</span><span class="p">:</span> <span class="n">NetCDF</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal"><a href="#__codelineno-0-544">544</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-406" name="__codelineno-0-406"></a><span class="k">def</span><span class="w"> </span><span class="nf">cube_to_dict</span><span class="p">(</span><span class="n">nc</span><span class="p">:</span> <span class="n">NetCDFBase</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <a id="__codelineno-0-407" name="__codelineno-0-407"></a><span class="w">    </span><span class="sd">"""Export a cube's full structure as a nested dict.</span>
 <a id="__codelineno-0-408" name="__codelineno-0-408"></a>
 <a id="__codelineno-0-409" name="__codelineno-0-409"></a><span class="sd">    Args:</span>
@@ -8503,8 +8503,8 @@ pyramids.netcdf.NetCDF.to_dataframe: The cube as a pandas frame instead, which i
 <a id="__codelineno-0-428" name="__codelineno-0-428"></a>
 <a id="__codelineno-0-429" name="__codelineno-0-429"></a><span class="sd">          ```python</span>
 <a id="__codelineno-0-430" name="__codelineno-0-430"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-431" name="__codelineno-0-431"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF</span>
-<a id="__codelineno-0-432" name="__codelineno-0-432"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDF.from_array(</span>
+<a id="__codelineno-0-431" name="__codelineno-0-431"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase</span>
+<a id="__codelineno-0-432" name="__codelineno-0-432"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDFBase.from_array(</span>
 <a id="__codelineno-0-433" name="__codelineno-0-433"></a><span class="sd">          ...     np.array([1.0, 2.0]).reshape(2, 1, 1),</span>
 <a id="__codelineno-0-434" name="__codelineno-0-434"></a><span class="sd">          ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),</span>
 <a id="__codelineno-0-435" name="__codelineno-0-435"></a><span class="sd">          ...     variable_name="t",</span>
@@ -8523,8 +8523,8 @@ pyramids.netcdf.NetCDF.to_dataframe: The cube as a pandas frame instead, which i
 <a id="__codelineno-0-448" name="__codelineno-0-448"></a>
 <a id="__codelineno-0-449" name="__codelineno-0-449"></a><span class="sd">          ```python</span>
 <a id="__codelineno-0-450" name="__codelineno-0-450"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-451" name="__codelineno-0-451"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF</span>
-<a id="__codelineno-0-452" name="__codelineno-0-452"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDF.from_array(</span>
+<a id="__codelineno-0-451" name="__codelineno-0-451"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase</span>
+<a id="__codelineno-0-452" name="__codelineno-0-452"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDFBase.from_array(</span>
 <a id="__codelineno-0-453" name="__codelineno-0-453"></a><span class="sd">          ...     np.array([1.0, 2.0]).reshape(2, 1, 1),</span>
 <a id="__codelineno-0-454" name="__codelineno-0-454"></a><span class="sd">          ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),</span>
 <a id="__codelineno-0-455" name="__codelineno-0-455"></a><span class="sd">          ...     variable_name="t",</span>
@@ -8541,8 +8541,8 @@ pyramids.netcdf.NetCDF.to_dataframe: The cube as a pandas frame instead, which i
 <a id="__codelineno-0-466" name="__codelineno-0-466"></a>
 <a id="__codelineno-0-467" name="__codelineno-0-467"></a><span class="sd">          ```python</span>
 <a id="__codelineno-0-468" name="__codelineno-0-468"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-469" name="__codelineno-0-469"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF</span>
-<a id="__codelineno-0-470" name="__codelineno-0-470"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDF.from_array(</span>
+<a id="__codelineno-0-469" name="__codelineno-0-469"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase</span>
+<a id="__codelineno-0-470" name="__codelineno-0-470"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDFBase.from_array(</span>
 <a id="__codelineno-0-471" name="__codelineno-0-471"></a><span class="sd">          ...     np.array([1.0, 2.0]).reshape(2, 1, 1),</span>
 <a id="__codelineno-0-472" name="__codelineno-0-472"></a><span class="sd">          ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),</span>
 <a id="__codelineno-0-473" name="__codelineno-0-473"></a><span class="sd">          ...     variable_name="t",</span>
@@ -8558,7 +8558,7 @@ pyramids.netcdf.NetCDF.to_dataframe: The cube as a pandas frame instead, which i
 <a id="__codelineno-0-483" name="__codelineno-0-483"></a>
 <a id="__codelineno-0-484" name="__codelineno-0-484"></a><span class="sd">    See Also:</span>
 <a id="__codelineno-0-485" name="__codelineno-0-485"></a><span class="sd">        cube_from_dict: Rebuilds a cube from what this returns.</span>
-<a id="__codelineno-0-486" name="__codelineno-0-486"></a><span class="sd">        pyramids.netcdf.NetCDF.to_dataframe: The cube as a pandas frame instead, which is a</span>
+<a id="__codelineno-0-486" name="__codelineno-0-486"></a><span class="sd">        pyramids.netcdf.NetCDFBase.to_dataframe: The cube as a pandas frame instead, which is a</span>
 <a id="__codelineno-0-487" name="__codelineno-0-487"></a><span class="sd">            flat table rather than the structure.</span>
 <a id="__codelineno-0-488" name="__codelineno-0-488"></a><span class="sd">    """</span>
 <a id="__codelineno-0-489" name="__codelineno-0-489"></a>    <span class="n">pairs</span><span class="p">,</span> <span class="n">whole_cube</span><span class="p">,</span> <span class="n">skipped</span> <span class="o">=</span> <span class="n">_export_targets</span><span class="p">(</span><span class="n">nc</span><span class="p">)</span>
@@ -8680,8 +8680,8 @@ back an equivalent cube, georeferencing included.</p>
       </thead>
       <tbody>
           <tr class="doc-section-item">
-<td><code>Container</code></td>            <td>
-                  <code><span title="pyramids.netcdf.netcdf.Container">Container</span></code>
+<td><code>NetCDF</code></td>            <td>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;pyramids.netcdf.NetCDF&lt;/code&gt; (&lt;code&gt;pyramids.netcdf.netcdf.NetCDF&lt;/code&gt;)" href="../#pyramids.netcdf.NetCDF">NetCDF</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -8734,14 +8734,14 @@ its dimensions.</p>
 <li>The round trip, which is the contract: values and stamps come back:</li>
 </ul>
 <p><div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDF</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDFBase</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">geo</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span>     <span class="n">variable_name</span><span class="o">=</span><span class="s2">"t"</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span>     <span class="n">dims</span><span class="o">=</span><span class="n">ExtraDimensions</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"time"</span><span class="p">,</span> <span class="n">values</span><span class="o">=</span><span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">6.0</span><span class="p">]),</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">rebuilt</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cube</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">rebuilt</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cube</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">rebuilt</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">)</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rebuilt</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"t"</span><span class="p">)</span><span class="o">.</span><span class="n">coords</span><span class="p">[</span><span class="s2">"time"</span><span class="p">])</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
@@ -8749,14 +8749,14 @@ its dimensions.</p>
 </code></pre></div>
 - The georeferencing survives, which is why the schema carries it at all:</p>
 <p><div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDF</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDFBase</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">geo</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span>     <span class="n">variable_name</span><span class="o">=</span><span class="s2">"t"</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">...</span>     <span class="n">dims</span><span class="o">=</span><span class="n">ExtraDimensions</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"time"</span><span class="p">,</span> <span class="n">values</span><span class="o">=</span><span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">6.0</span><span class="p">]),</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">rebuilt</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cube</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">rebuilt</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cube</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">rebuilt</span><span class="o">.</span><span class="n">epsg</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="mi">4326</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">rebuilt</span><span class="o">.</span><span class="n">geotransform</span><span class="p">)</span>
@@ -8764,14 +8764,14 @@ its dimensions.</p>
 </code></pre></div>
 - A payload carrying structure only cannot be rebuilt, and says so:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDF</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExtraDimensions</span><span class="p">,</span> <span class="n">GeoReference</span><span class="p">,</span> <span class="n">NetCDFBase</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">geo</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="o">...</span>     <span class="n">variable_name</span><span class="o">=</span><span class="s2">"t"</span><span class="p">,</span>
 <a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="o">...</span>     <span class="n">dims</span><span class="o">=</span><span class="n">ExtraDimensions</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"time"</span><span class="p">,</span> <span class="n">values</span><span class="o">=</span><span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">6.0</span><span class="p">]),</span>
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cube</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>  <span class="c1"># doctest: +ELLIPSIS</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">cube</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>  <span class="c1"># doctest: +ELLIPSIS</span>
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="n">Traceback</span> <span class="p">(</span><span class="n">most</span> <span class="n">recent</span> <span class="n">call</span> <span class="n">last</span><span class="p">):</span>
 <a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="o">...</span>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="ne">ValueError</span><span class="p">:</span> <span class="n">from_dict</span><span class="p">()</span> <span class="n">needs</span> <span class="n">values</span> <span class="k">for</span> <span class="s1">'t'</span><span class="p">,</span> <span class="o">...</span> <span class="n">structure</span> <span class="n">only</span> <span class="ow">and</span> <span class="n">cannot</span> <span class="n">be</span> <span class="n">rebuilt</span><span class="o">.</span>
@@ -8781,7 +8781,7 @@ its dimensions.</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <p>cube_to_dict: Produces the payload this consumes.
-pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reason only
+pyramids.netcdf.NetCDFBase.from_array: The constructor this builds on, and the reason only
     the CF-recognised global attributes are restored.</p>
 </details>
 
@@ -8955,7 +8955,7 @@ pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reaso
 <span class="normal"><a href="#__codelineno-0-858">858</a></span>
 <span class="normal"><a href="#__codelineno-0-859">859</a></span>
 <span class="normal"><a href="#__codelineno-0-860">860</a></span>
-<span class="normal"><a href="#__codelineno-0-861">861</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-693" name="__codelineno-0-693"></a><span class="k">def</span><span class="w"> </span><span class="nf">cube_from_dict</span><span class="p">(</span><span class="n">payload</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Container</span><span class="p">:</span>
+<span class="normal"><a href="#__codelineno-0-861">861</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-693" name="__codelineno-0-693"></a><span class="k">def</span><span class="w"> </span><span class="nf">cube_from_dict</span><span class="p">(</span><span class="n">payload</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NetCDF</span><span class="p">:</span>
 <a id="__codelineno-0-694" name="__codelineno-0-694"></a><span class="w">    </span><span class="sd">"""Rebuild a cube from a nested dict as :func:`to_dict` produces.</span>
 <a id="__codelineno-0-695" name="__codelineno-0-695"></a>
 <a id="__codelineno-0-696" name="__codelineno-0-696"></a><span class="sd">    The acceptance criterion is the round trip, not the parse: `to_dict` then `from_dict` gives</span>
@@ -8965,7 +8965,7 @@ pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reaso
 <a id="__codelineno-0-700" name="__codelineno-0-700"></a><span class="sd">        payload: The dict to rebuild from.</span>
 <a id="__codelineno-0-701" name="__codelineno-0-701"></a>
 <a id="__codelineno-0-702" name="__codelineno-0-702"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-703" name="__codelineno-0-703"></a><span class="sd">        Container: The rebuilt cube.</span>
+<a id="__codelineno-0-703" name="__codelineno-0-703"></a><span class="sd">        NetCDF: The rebuilt cube.</span>
 <a id="__codelineno-0-704" name="__codelineno-0-704"></a>
 <a id="__codelineno-0-705" name="__codelineno-0-705"></a><span class="sd">    Raises:</span>
 <a id="__codelineno-0-706" name="__codelineno-0-706"></a><span class="sd">        TypeError: `payload` is not a dict, or its `pyramids` block is not a dict.</span>
@@ -8979,14 +8979,14 @@ pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reaso
 <a id="__codelineno-0-714" name="__codelineno-0-714"></a>
 <a id="__codelineno-0-715" name="__codelineno-0-715"></a><span class="sd">          ```python</span>
 <a id="__codelineno-0-716" name="__codelineno-0-716"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-717" name="__codelineno-0-717"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF</span>
-<a id="__codelineno-0-718" name="__codelineno-0-718"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDF.from_array(</span>
+<a id="__codelineno-0-717" name="__codelineno-0-717"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase</span>
+<a id="__codelineno-0-718" name="__codelineno-0-718"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDFBase.from_array(</span>
 <a id="__codelineno-0-719" name="__codelineno-0-719"></a><span class="sd">          ...     np.array([1.0, 2.0]).reshape(2, 1, 1),</span>
 <a id="__codelineno-0-720" name="__codelineno-0-720"></a><span class="sd">          ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),</span>
 <a id="__codelineno-0-721" name="__codelineno-0-721"></a><span class="sd">          ...     variable_name="t",</span>
 <a id="__codelineno-0-722" name="__codelineno-0-722"></a><span class="sd">          ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0]),</span>
 <a id="__codelineno-0-723" name="__codelineno-0-723"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-724" name="__codelineno-0-724"></a><span class="sd">          &gt;&gt;&gt; rebuilt = NetCDF.from_dict(cube.to_dict())</span>
+<a id="__codelineno-0-724" name="__codelineno-0-724"></a><span class="sd">          &gt;&gt;&gt; rebuilt = NetCDFBase.from_dict(cube.to_dict())</span>
 <a id="__codelineno-0-725" name="__codelineno-0-725"></a><span class="sd">          &gt;&gt;&gt; rebuilt.get_variable("t").read_array().ravel().tolist()</span>
 <a id="__codelineno-0-726" name="__codelineno-0-726"></a><span class="sd">          [1.0, 2.0]</span>
 <a id="__codelineno-0-727" name="__codelineno-0-727"></a><span class="sd">          &gt;&gt;&gt; np.asarray(rebuilt.get_variable("t").coords["time"]).tolist()</span>
@@ -8997,14 +8997,14 @@ pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reaso
 <a id="__codelineno-0-732" name="__codelineno-0-732"></a>
 <a id="__codelineno-0-733" name="__codelineno-0-733"></a><span class="sd">          ```python</span>
 <a id="__codelineno-0-734" name="__codelineno-0-734"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-735" name="__codelineno-0-735"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF</span>
-<a id="__codelineno-0-736" name="__codelineno-0-736"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDF.from_array(</span>
+<a id="__codelineno-0-735" name="__codelineno-0-735"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase</span>
+<a id="__codelineno-0-736" name="__codelineno-0-736"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDFBase.from_array(</span>
 <a id="__codelineno-0-737" name="__codelineno-0-737"></a><span class="sd">          ...     np.array([1.0, 2.0]).reshape(2, 1, 1),</span>
 <a id="__codelineno-0-738" name="__codelineno-0-738"></a><span class="sd">          ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),</span>
 <a id="__codelineno-0-739" name="__codelineno-0-739"></a><span class="sd">          ...     variable_name="t",</span>
 <a id="__codelineno-0-740" name="__codelineno-0-740"></a><span class="sd">          ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0]),</span>
 <a id="__codelineno-0-741" name="__codelineno-0-741"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-742" name="__codelineno-0-742"></a><span class="sd">          &gt;&gt;&gt; rebuilt = NetCDF.from_dict(cube.to_dict())</span>
+<a id="__codelineno-0-742" name="__codelineno-0-742"></a><span class="sd">          &gt;&gt;&gt; rebuilt = NetCDFBase.from_dict(cube.to_dict())</span>
 <a id="__codelineno-0-743" name="__codelineno-0-743"></a><span class="sd">          &gt;&gt;&gt; rebuilt.epsg</span>
 <a id="__codelineno-0-744" name="__codelineno-0-744"></a><span class="sd">          4326</span>
 <a id="__codelineno-0-745" name="__codelineno-0-745"></a><span class="sd">          &gt;&gt;&gt; tuple(rebuilt.geotransform)</span>
@@ -9015,14 +9015,14 @@ pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reaso
 <a id="__codelineno-0-750" name="__codelineno-0-750"></a>
 <a id="__codelineno-0-751" name="__codelineno-0-751"></a><span class="sd">          ```python</span>
 <a id="__codelineno-0-752" name="__codelineno-0-752"></a><span class="sd">          &gt;&gt;&gt; import numpy as np</span>
-<a id="__codelineno-0-753" name="__codelineno-0-753"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF</span>
-<a id="__codelineno-0-754" name="__codelineno-0-754"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDF.from_array(</span>
+<a id="__codelineno-0-753" name="__codelineno-0-753"></a><span class="sd">          &gt;&gt;&gt; from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase</span>
+<a id="__codelineno-0-754" name="__codelineno-0-754"></a><span class="sd">          &gt;&gt;&gt; cube = NetCDFBase.from_array(</span>
 <a id="__codelineno-0-755" name="__codelineno-0-755"></a><span class="sd">          ...     np.array([1.0, 2.0]).reshape(2, 1, 1),</span>
 <a id="__codelineno-0-756" name="__codelineno-0-756"></a><span class="sd">          ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),</span>
 <a id="__codelineno-0-757" name="__codelineno-0-757"></a><span class="sd">          ...     variable_name="t",</span>
 <a id="__codelineno-0-758" name="__codelineno-0-758"></a><span class="sd">          ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0]),</span>
 <a id="__codelineno-0-759" name="__codelineno-0-759"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-760" name="__codelineno-0-760"></a><span class="sd">          &gt;&gt;&gt; NetCDF.from_dict(cube.to_dict(data=False))  # doctest: +ELLIPSIS</span>
+<a id="__codelineno-0-760" name="__codelineno-0-760"></a><span class="sd">          &gt;&gt;&gt; NetCDFBase.from_dict(cube.to_dict(data=False))  # doctest: +ELLIPSIS</span>
 <a id="__codelineno-0-761" name="__codelineno-0-761"></a><span class="sd">          Traceback (most recent call last):</span>
 <a id="__codelineno-0-762" name="__codelineno-0-762"></a><span class="sd">              ...</span>
 <a id="__codelineno-0-763" name="__codelineno-0-763"></a><span class="sd">          ValueError: from_dict() needs values for 't', ... structure only and cannot be rebuilt.</span>
@@ -9031,12 +9031,12 @@ pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reaso
 <a id="__codelineno-0-766" name="__codelineno-0-766"></a>
 <a id="__codelineno-0-767" name="__codelineno-0-767"></a><span class="sd">    See Also:</span>
 <a id="__codelineno-0-768" name="__codelineno-0-768"></a><span class="sd">        cube_to_dict: Produces the payload this consumes.</span>
-<a id="__codelineno-0-769" name="__codelineno-0-769"></a><span class="sd">        pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reason only</span>
+<a id="__codelineno-0-769" name="__codelineno-0-769"></a><span class="sd">        pyramids.netcdf.NetCDFBase.from_array: The constructor this builds on, and the reason only</span>
 <a id="__codelineno-0-770" name="__codelineno-0-770"></a><span class="sd">            the CF-recognised global attributes are restored.</span>
 <a id="__codelineno-0-771" name="__codelineno-0-771"></a><span class="sd">    """</span>
 <a id="__codelineno-0-772" name="__codelineno-0-772"></a>    <span class="c1"># Local import breaks the netcdf.py &lt;-&gt; dict_io import cycle: netcdf.py's facades call these</span>
 <a id="__codelineno-0-773" name="__codelineno-0-773"></a>    <span class="c1"># functions, and the constructor here is netcdf.py's own.</span>
-<a id="__codelineno-0-774" name="__codelineno-0-774"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDF</span>
+<a id="__codelineno-0-774" name="__codelineno-0-774"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDFBase</span>
 <a id="__codelineno-0-775" name="__codelineno-0-775"></a>
 <a id="__codelineno-0-776" name="__codelineno-0-776"></a>    <span class="n">payload</span> <span class="o">=</span> <span class="n">_assert_payload</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span>
 <a id="__codelineno-0-777" name="__codelineno-0-777"></a>    <span class="n">dims</span> <span class="o">=</span> <span class="n">payload</span><span class="p">[</span><span class="s2">"dims"</span><span class="p">]</span>
@@ -9063,7 +9063,7 @@ pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reaso
 <a id="__codelineno-0-798" name="__codelineno-0-798"></a>    <span class="p">)</span>
 <a id="__codelineno-0-799" name="__codelineno-0-799"></a>    <span class="n">attributes</span> <span class="o">=</span> <span class="n">_cf_attributes</span><span class="p">(</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attrs"</span><span class="p">))</span>
 <a id="__codelineno-0-800" name="__codelineno-0-800"></a>    <span class="n">names_pair</span> <span class="o">=</span> <span class="p">(</span><span class="n">spatial</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">],</span> <span class="n">spatial</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">spatial</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">2</span> <span class="k">else</span> <span class="kc">None</span>
-<a id="__codelineno-0-801" name="__codelineno-0-801"></a>    <span class="n">pieces</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Container</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-0-801" name="__codelineno-0-801"></a>    <span class="n">pieces</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">NetCDF</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
 <a id="__codelineno-0-802" name="__codelineno-0-802"></a>    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">payload</span><span class="p">[</span><span class="s2">"data_vars"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
 <a id="__codelineno-0-803" name="__codelineno-0-803"></a>        <span class="n">array</span> <span class="o">=</span> <span class="n">_variable_array</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">name</span><span class="p">),</span> <span class="n">entry</span><span class="p">,</span> <span class="n">dims</span><span class="p">)</span>
 <a id="__codelineno-0-804" name="__codelineno-0-804"></a>        <span class="n">declared</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"dims"</span><span class="p">]]</span>
@@ -9107,7 +9107,7 @@ pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reaso
 <a id="__codelineno-0-842" name="__codelineno-0-842"></a>            <span class="k">if</span> <span class="n">band</span>
 <a id="__codelineno-0-843" name="__codelineno-0-843"></a>            <span class="k">else</span> <span class="kc">None</span>
 <a id="__codelineno-0-844" name="__codelineno-0-844"></a>        <span class="p">)</span>
-<a id="__codelineno-0-845" name="__codelineno-0-845"></a>        <span class="n">one</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
+<a id="__codelineno-0-845" name="__codelineno-0-845"></a>        <span class="n">one</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-0-846" name="__codelineno-0-846"></a>            <span class="n">array</span><span class="p">,</span>
 <a id="__codelineno-0-847" name="__codelineno-0-847"></a>            <span class="n">geo_ref</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
 <a id="__codelineno-0-848" name="__codelineno-0-848"></a>            <span class="n">no_data_value</span><span class="o">=</span><span class="n">sentinels</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">),</span>

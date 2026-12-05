@@ -8697,8 +8697,8 @@ default) writes it; <code>False</code> lets a composing writer (a coupled 1D2D o
 <a id="__codelineno-0-1372" name="__codelineno-0-1372"></a>        <span class="c1"># name + role regardless). Written here, before the data, with the other attributes —</span>
 <a id="__codelineno-0-1373" name="__codelineno-0-1373"></a>        <span class="c1"># matching the xarray bridge and the documented on-disk contract (review L2).</span>
 <a id="__codelineno-0-1374" name="__codelineno-0-1374"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"ancillary_variables"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">var</span><span class="o">.</span><span class="n">name</span><span class="si">}{</span><span class="n">ACTIVE_MASK_SUFFIX</span><span class="si">}</span><span class="s2">"</span>
-<a id="__codelineno-0-1375" name="__codelineno-0-1375"></a>    <span class="c1"># Attributes BEFORE the data; the order here is load-bearing. NetCDF refuses to define a</span>
-<a id="__codelineno-0-1376" name="__codelineno-0-1376"></a>    <span class="c1"># fill value once a variable holds data ("NetCDF: Attempt to define fill value when data</span>
+<a id="__codelineno-0-1375" name="__codelineno-0-1375"></a>    <span class="c1"># Attributes BEFORE the data; the order here is load-bearing. NetCDFBase refuses to define a</span>
+<a id="__codelineno-0-1376" name="__codelineno-0-1376"></a>    <span class="c1"># fill value once a variable holds data ("NetCDFBase: Attempt to define fill value when data</span>
 <a id="__codelineno-0-1377" name="__codelineno-0-1377"></a>    <span class="c1"># already exists"), and `write_attributes_to_md_array` swallows the failure as a DEBUG</span>
 <a id="__codelineno-0-1378" name="__codelineno-0-1378"></a>    <span class="c1"># log -- so writing the data first silently dropped every `_FillValue`, and a `-999`</span>
 <a id="__codelineno-0-1379" name="__codelineno-0-1379"></a>    <span class="c1"># sentinel read back as ordinary data.</span>

@@ -8148,7 +8148,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     <div class="doc doc-contents ">
 
         <p>The row dimension's name when nothing else names it — what an in-memory build gets.</p>
-<p><code>NetCDF.from_array</code> creates the axis with this name unless the caller passes
+<p><code>NetCDFBase.from_array</code> creates the axis with this name unless the caller passes
 <code>spatial_names</code>, and <code>_spatial_names</code> / <code>_public_spatial_names</code> fall back to it for a
 variable whose store declares no dimensions of its own. <code>weighted</code> also accepts it <em>beside</em>
 the store's own name, so <code>dims="y"</code> reaches the grid of a <code>latitude</code> / <code>longitude</code> store

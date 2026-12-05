@@ -8323,7 +8323,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 
 
 
-        <p>Top-level metadata model for a NetCDF MDIM dataset.</p>
+        <p>Top-level metadata model for a NetCDFBase MDIM dataset.</p>
 <p>Aggregates all structural and scientific metadata
 extracted from a NetCDF file opened through the GDAL
 multidimensional API: groups, variables,
@@ -8864,7 +8864,7 @@ StructuralInfo: Driver-level metadata.</p>
 <span class="normal"><a href="#__codelineno-0-958">958</a></span>
 <span class="normal"><a href="#__codelineno-0-959">959</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-696" name="__codelineno-0-696"></a><span class="nd">@dataclass</span>
 <a id="__codelineno-0-697" name="__codelineno-0-697"></a><span class="k">class</span><span class="w"> </span><span class="nc">NetCDFMetadata</span><span class="p">:</span>
-<a id="__codelineno-0-698" name="__codelineno-0-698"></a><span class="w">    </span><span class="sd">"""Top-level metadata model for a NetCDF MDIM dataset.</span>
+<a id="__codelineno-0-698" name="__codelineno-0-698"></a><span class="w">    </span><span class="sd">"""Top-level metadata model for a NetCDFBase MDIM dataset.</span>
 <a id="__codelineno-0-699" name="__codelineno-0-699"></a>
 <a id="__codelineno-0-700" name="__codelineno-0-700"></a><span class="sd">    Aggregates all structural and scientific metadata</span>
 <a id="__codelineno-0-701" name="__codelineno-0-701"></a><span class="sd">    extracted from a NetCDF file opened through the GDAL</span>
@@ -8973,7 +8973,7 @@ StructuralInfo: Driver-level metadata.</p>
 <a id="__codelineno-0-804" name="__codelineno-0-804"></a>    <span class="n">cf</span><span class="p">:</span> <span class="n">CFInfo</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <a id="__codelineno-0-805" name="__codelineno-0-805"></a>
 <a id="__codelineno-0-806" name="__codelineno-0-806"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__str__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<a id="__codelineno-0-807" name="__codelineno-0-807"></a><span class="w">        </span><span class="sd">"""Human-readable summary of the NetCDF structure."""</span>
+<a id="__codelineno-0-807" name="__codelineno-0-807"></a><span class="w">        </span><span class="sd">"""Human-readable summary of the NetCDFBase structure."""</span>
 <a id="__codelineno-0-808" name="__codelineno-0-808"></a>        <span class="n">dim_lines</span> <span class="o">=</span> <span class="p">[]</span>
 <a id="__codelineno-0-809" name="__codelineno-0-809"></a>        <span class="k">for</span> <span class="n">dim</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
 <a id="__codelineno-0-810" name="__codelineno-0-810"></a>            <span class="n">dim_lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"    </span><span class="si">{</span><span class="n">dim</span><span class="o">.</span><span class="n">name</span><span class="si">:</span><span class="s2">20s</span><span class="si">}</span><span class="s2"> size=</span><span class="si">{</span><span class="n">dim</span><span class="o">.</span><span class="n">size</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -9153,7 +9153,7 @@ StructuralInfo: Driver-level metadata.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Human-readable summary of the NetCDF structure.</p>
+        <p>Human-readable summary of the NetCDFBase structure.</p>
 
 
             <details class="mkdocstrings-source">
@@ -9190,7 +9190,7 @@ StructuralInfo: Driver-level metadata.</p>
 <span class="normal"><a href="#__codelineno-0-835">835</a></span>
 <span class="normal"><a href="#__codelineno-0-836">836</a></span>
 <span class="normal"><a href="#__codelineno-0-837">837</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-806" name="__codelineno-0-806"></a><span class="k">def</span><span class="w"> </span><span class="fm">__str__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<a id="__codelineno-0-807" name="__codelineno-0-807"></a><span class="w">    </span><span class="sd">"""Human-readable summary of the NetCDF structure."""</span>
+<a id="__codelineno-0-807" name="__codelineno-0-807"></a><span class="w">    </span><span class="sd">"""Human-readable summary of the NetCDFBase structure."""</span>
 <a id="__codelineno-0-808" name="__codelineno-0-808"></a>    <span class="n">dim_lines</span> <span class="o">=</span> <span class="p">[]</span>
 <a id="__codelineno-0-809" name="__codelineno-0-809"></a>    <span class="k">for</span> <span class="n">dim</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">dimensions</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
 <a id="__codelineno-0-810" name="__codelineno-0-810"></a>        <span class="n">dim_lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"    </span><span class="si">{</span><span class="n">dim</span><span class="o">.</span><span class="n">name</span><span class="si">:</span><span class="s2">20s</span><span class="si">}</span><span class="s2"> size=</span><span class="si">{</span><span class="n">dim</span><span class="o">.</span><span class="n">size</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>

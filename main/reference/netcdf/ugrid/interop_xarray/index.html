@@ -8105,7 +8105,7 @@ wraps the results.</p>
 <p><code>xarray</code>, <code>zarr</code> and <code>dask</code> are <strong>optional</strong> dependencies. None of them is imported at module
 scope: every guarded import happens inside the function that needs it, through
 :func:<code>pyramids.base._utils.import_xarray</code> / :func:<code>~pyramids.base._utils.require_optional</code> /
-:func:<code>~pyramids.base._utils.import_dask</code>, mirroring <code>NetCDF.to_xarray</code>. A missing package raises
+:func:<code>~pyramids.base._utils.import_dask</code>, mirroring <code>NetCDFBase.to_xarray</code>. A missing package raises
 :class:<code>pyramids.errors.OptionalPackageDoesNotExist</code>.</p>
 <p>The one encoding trap -- the connectivity <code>start_index</code> / <code>_FillValue</code> round-trip -- is handled
 by :func:<code>_connectivity_to_disk</code> / :func:<code>_connectivity_from_disk</code>, which mirror the write-side
@@ -8448,7 +8448,7 @@ grid mapping, so the result carries no georeferencing. Defaults to <code>None</c
 <a id="__codelineno-0-329" name="__codelineno-0-329"></a>
 <a id="__codelineno-0-330" name="__codelineno-0-330"></a>    <span class="c1"># The dummy topology and grid-mapping variables carry a length-1 dimension rather than</span>
 <a id="__codelineno-0-331" name="__codelineno-0-331"></a>    <span class="c1"># being true 0-d scalars. GDAL's multidimensional reader does not expose a dimensionless</span>
-<a id="__codelineno-0-332" name="__codelineno-0-332"></a>    <span class="c1"># variable as an array, so writing this dataset to NetCDF and reading it back -- with</span>
+<a id="__codelineno-0-332" name="__codelineno-0-332"></a>    <span class="c1"># variable as an array, so writing this dataset to NetCDFBase and reading it back -- with</span>
 <a id="__codelineno-0-333" name="__codelineno-0-333"></a>    <span class="c1"># `read_file`, or with any other GDAL-based UGRID reader -- found no topology variable at</span>
 <a id="__codelineno-0-334" name="__codelineno-0-334"></a>    <span class="c1"># all and reported the file as not being UGRID. pyramids' own writer uses the same</span>
 <a id="__codelineno-0-335" name="__codelineno-0-335"></a>    <span class="c1"># size-1 encoding.</span>
@@ -8520,7 +8520,7 @@ grid mapping, so the result carries no georeferencing. Defaults to <code>None</c
 <a id="__codelineno-0-401" name="__codelineno-0-401"></a>        <span class="n">data_vars</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">_build_data_array</span><span class="p">(</span><span class="n">xr</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">)</span>
 <a id="__codelineno-0-402" name="__codelineno-0-402"></a>        <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-403" name="__codelineno-0-403"></a>            <span class="c1"># The active (wet/dry) mask as an `&lt;var&gt;_active` companion, the xarray counterpart</span>
-<a id="__codelineno-0-404" name="__codelineno-0-404"></a>            <span class="c1"># of the NetCDF companion (issue #1331). The data variable above points at it via</span>
+<a id="__codelineno-0-404" name="__codelineno-0-404"></a>            <span class="c1"># of the NetCDFBase companion (issue #1331). The data variable above points at it via</span>
 <a id="__codelineno-0-405" name="__codelineno-0-405"></a>            <span class="c1"># its `ancillary_variables` attribute (set in `_build_data_array`).</span>
 <a id="__codelineno-0-406" name="__codelineno-0-406"></a>            <span class="n">data_vars</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}{</span><span class="n">ACTIVE_MASK_SUFFIX</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_active_mask_data_array</span><span class="p">(</span>
 <a id="__codelineno-0-407" name="__codelineno-0-407"></a>                <span class="n">xr</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span>

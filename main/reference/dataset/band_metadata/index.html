@@ -11002,7 +11002,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-632" name="__codelineno-0-632"></a>        <span class="n">count</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_count</span>
 <a id="__codelineno-0-633" name="__codelineno-0-633"></a>        <span class="k">if</span> <span class="n">count</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
 <a id="__codelineno-0-634" name="__codelineno-0-634"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-<a id="__codelineno-0-635" name="__codelineno-0-635"></a>                <span class="s2">"this dataset has no bands to select; if it is a NetCDF container, "</span>
+<a id="__codelineno-0-635" name="__codelineno-0-635"></a>                <span class="s2">"this dataset has no bands to select; if it is a NetCDFBase container, "</span>
 <a id="__codelineno-0-636" name="__codelineno-0-636"></a>                <span class="s2">"extract a variable first (e.g. with get_variable)."</span>
 <a id="__codelineno-0-637" name="__codelineno-0-637"></a>            <span class="p">)</span>
 <a id="__codelineno-0-638" name="__codelineno-0-638"></a>        <span class="n">names</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span>
@@ -11060,7 +11060,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-690" name="__codelineno-0-690"></a>
 <a id="__codelineno-0-691" name="__codelineno-0-691"></a><span class="sd">        The result is a **base** :class:`~pyramids.dataset.Dataset` even when called</span>
 <a id="__codelineno-0-692" name="__codelineno-0-692"></a><span class="sd">        on a subclass: a band subset is an ordinary classic-mode raster, so — as</span>
-<a id="__codelineno-0-693" name="__codelineno-0-693"></a><span class="sd">        with :meth:`~pyramids.dataset.Dataset.open_subdataset` — a ``NetCDF``</span>
+<a id="__codelineno-0-693" name="__codelineno-0-693"></a><span class="sd">        with :meth:`~pyramids.dataset.Dataset.open_subdataset` — a ``NetCDFBase``</span>
 <a id="__codelineno-0-694" name="__codelineno-0-694"></a><span class="sd">        variable subset is returned as a plain raster rather than a re-parsed</span>
 <a id="__codelineno-0-695" name="__codelineno-0-695"></a><span class="sd">        multidimensional view.</span>
 <a id="__codelineno-0-696" name="__codelineno-0-696"></a>
@@ -12102,7 +12102,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1732" name="__codelineno-0-1732"></a>
 <a id="__codelineno-0-1733" name="__codelineno-0-1733"></a><span class="sd">        That makes one rule across the three writers: none of them answers an</span>
 <a id="__codelineno-0-1734" name="__codelineno-0-1734"></a><span class="sd">        unstorable request with a storable number. They still differ in how</span>
-<a id="__codelineno-0-1735" name="__codelineno-0-1735"></a><span class="sd">        they say so -- `NetCDF._storable_no_data` collapses it to `None`, since</span>
+<a id="__codelineno-0-1735" name="__codelineno-0-1735"></a><span class="sd">        they say so -- `NetCDFBase._storable_no_data` collapses it to `None`, since</span>
 <a id="__codelineno-0-1736" name="__codelineno-0-1736"></a><span class="sd">        a rebuilt variable declares one scalar, while this path and the Zarr</span>
 <a id="__codelineno-0-1737" name="__codelineno-0-1737"></a><span class="sd">        writer hand the request back unchanged. Either way the band ends up</span>
 <a id="__codelineno-0-1738" name="__codelineno-0-1738"></a><span class="sd">        with nothing that marks a cell, which is the answer that matters.</span>
@@ -14348,7 +14348,7 @@ argument of :meth:<code>~pyramids.dataset.engines.IO.read_array</code>. Duplicat
 allowed (e.g. to expand a single band into an RGB triplet).</p>
 <p>The result is a <strong>base</strong> :class:<code>~pyramids.dataset.Dataset</code> even when called
 on a subclass: a band subset is an ordinary classic-mode raster, so — as
-with :meth:<code>~pyramids.dataset.Dataset.open_subdataset</code> — a <code>NetCDF</code>
+with :meth:<code>~pyramids.dataset.Dataset.open_subdataset</code> — a <code>NetCDFBase</code>
 variable subset is returned as a plain raster rather than a re-parsed
 multidimensional view.</p>
 
@@ -14567,7 +14567,7 @@ not among the band names.</p>
 <a id="__codelineno-0-690" name="__codelineno-0-690"></a>
 <a id="__codelineno-0-691" name="__codelineno-0-691"></a><span class="sd">    The result is a **base** :class:`~pyramids.dataset.Dataset` even when called</span>
 <a id="__codelineno-0-692" name="__codelineno-0-692"></a><span class="sd">    on a subclass: a band subset is an ordinary classic-mode raster, so — as</span>
-<a id="__codelineno-0-693" name="__codelineno-0-693"></a><span class="sd">    with :meth:`~pyramids.dataset.Dataset.open_subdataset` — a ``NetCDF``</span>
+<a id="__codelineno-0-693" name="__codelineno-0-693"></a><span class="sd">    with :meth:`~pyramids.dataset.Dataset.open_subdataset` — a ``NetCDFBase``</span>
 <a id="__codelineno-0-694" name="__codelineno-0-694"></a><span class="sd">    variable subset is returned as a plain raster rather than a re-parsed</span>
 <a id="__codelineno-0-695" name="__codelineno-0-695"></a><span class="sd">    multidimensional view.</span>
 <a id="__codelineno-0-696" name="__codelineno-0-696"></a>

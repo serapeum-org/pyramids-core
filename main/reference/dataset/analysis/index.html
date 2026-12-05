@@ -16706,7 +16706,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-487" name="__codelineno-0-487"></a>
 <a id="__codelineno-0-488" name="__codelineno-0-488"></a><span class="sd">        The pair is supplied by the owning dataset (`_effective_packing`) rather than</span>
 <a id="__codelineno-0-489" name="__codelineno-0-489"></a><span class="sd">        read off the GDAL band here. Reading the band directly made `stats` and</span>
-<a id="__codelineno-0-490" name="__codelineno-0-490"></a><span class="sd">        `read_array` resolve the packing from different places, and on a `NetCDF`</span>
+<a id="__codelineno-0-490" name="__codelineno-0-490"></a><span class="sd">        `read_array` resolve the packing from different places, and on a `NetCDFBase`</span>
 <a id="__codelineno-0-491" name="__codelineno-0-491"></a><span class="sd">        variable carrying `_scale` in Python over an unpacked band they answered 19.0</span>
 <a id="__codelineno-0-492" name="__codelineno-0-492"></a><span class="sd">        and 48.0 for the same maximum.</span>
 <a id="__codelineno-0-493" name="__codelineno-0-493"></a>
@@ -17110,7 +17110,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-891" name="__codelineno-0-891"></a><span class="sd">            inplace (bool):</span>
 <a id="__codelineno-0-892" name="__codelineno-0-892"></a><span class="sd">                If True, the original dataset will be modified. If False, a new dataset will be created.</span>
 <a id="__codelineno-0-893" name="__codelineno-0-893"></a><span class="sd">                Default is False. In place, the dataset's packing is spent along with its values: it</span>
-<a id="__codelineno-0-894" name="__codelineno-0-894"></a><span class="sd">                declares none afterwards, and a `NetCDF` variable drops its own `_scale` / `_offset`</span>
+<a id="__codelineno-0-894" name="__codelineno-0-894"></a><span class="sd">                declares none afterwards, and a `NetCDFBase` variable drops its own `_scale` / `_offset`</span>
 <a id="__codelineno-0-895" name="__codelineno-0-895"></a><span class="sd">                too, so the next read does not apply the recipe to the computed values a second time.</span>
 <a id="__codelineno-0-896" name="__codelineno-0-896"></a><span class="sd">            elementwise (bool):</span>
 <a id="__codelineno-0-897" name="__codelineno-0-897"></a><span class="sd">                Deprecated (removal 0.90.0) — use :meth:`map_blocks` for a streaming</span>
@@ -17289,7 +17289,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-1070" name="__codelineno-0-1070"></a>                <span class="n">func</span><span class="p">,</span> <span class="n">band</span><span class="p">,</span> <span class="n">buffer_fill</span><span class="p">,</span> <span class="n">dst_obj</span><span class="p">,</span> <span class="n">result_dtype</span>
 <a id="__codelineno-0-1071" name="__codelineno-0-1071"></a>            <span class="p">)</span>
 <a id="__codelineno-0-1072" name="__codelineno-0-1072"></a>        <span class="k">else</span><span class="p">:</span>
-<a id="__codelineno-0-1073" name="__codelineno-0-1073"></a>            <span class="c1"># `band=` as a keyword, never positional: NetCDF.read_array puts</span>
+<a id="__codelineno-0-1073" name="__codelineno-0-1073"></a>            <span class="c1"># `band=` as a keyword, never positional: NetCDFBase.read_array puts</span>
 <a id="__codelineno-0-1074" name="__codelineno-0-1074"></a>            <span class="c1"># `variable` first, so read_array(band) mis-binds on a variable view.</span>
 <a id="__codelineno-0-1075" name="__codelineno-0-1075"></a>            <span class="n">src_array</span><span class="p">,</span> <span class="n">domain_mask</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_domain_read</span><span class="p">(</span><span class="n">band</span><span class="p">)</span>
 <a id="__codelineno-0-1076" name="__codelineno-0-1076"></a>            <span class="n">new_array</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
@@ -17539,7 +17539,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-1320" name="__codelineno-0-1320"></a><span class="sd">        callers want a *mask*, and those build it in stored units through</span>
 <a id="__codelineno-0-1321" name="__codelineno-0-1321"></a><span class="sd">        `_domain_read`. A few instead need the sentinel as a *value*, because they</span>
 <a id="__codelineno-0-1322" name="__codelineno-0-1322"></a><span class="sd">        hand it to something that will do its own comparison against the physical</span>
-<a id="__codelineno-0-1323" name="__codelineno-0-1323"></a><span class="sd">        array — cleopatra's `exclude_value` (`plot`, the collection and NetCDF</span>
+<a id="__codelineno-0-1323" name="__codelineno-0-1323"></a><span class="sd">        array — cleopatra's `exclude_value` (`plot`, the collection and NetCDFBase</span>
 <a id="__codelineno-0-1324" name="__codelineno-0-1324"></a><span class="sd">        animations), `get_pixels2` / `get_indices2`'s exclude lists (`extract`,</span>
 <a id="__codelineno-0-1325" name="__codelineno-0-1325"></a><span class="sd">        `overlay`), the feature table `to_geodataframe` drops rows from, an</span>
 <a id="__codelineno-0-1326" name="__codelineno-0-1326"></a><span class="sd">        ASCII header, the terrain-RGB encoder, the focal kernels' gap search, or the</span>
@@ -17804,7 +17804,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-1585" name="__codelineno-0-1585"></a><span class="sd">        Only the **band** axis broadcasts: when one operand carries a single band it</span>
 <a id="__codelineno-0-1586" name="__codelineno-0-1586"></a><span class="sd">        applies to every band of the other, which is how a land mask, a per-cell</span>
 <a id="__codelineno-0-1587" name="__codelineno-0-1587"></a><span class="sd">        climatology or a DEM-derived factor reaches a whole stack. The result's bands,</span>
-<a id="__codelineno-0-1588" name="__codelineno-0-1588"></a><span class="sd">        band names and (on a `NetCDF`) band dimensions are the multi-band operand's,</span>
+<a id="__codelineno-0-1588" name="__codelineno-0-1588"></a><span class="sd">        band names and (on a `NetCDFBase`) band dimensions are the multi-band operand's,</span>
 <a id="__codelineno-0-1589" name="__codelineno-0-1589"></a><span class="sd">        whichever side it is on, and the single band is read once and stretched as a</span>
 <a id="__codelineno-0-1590" name="__codelineno-0-1590"></a><span class="sd">        view rather than tiled. The *spatial* axes never broadcast.</span>
 <a id="__codelineno-0-1591" name="__codelineno-0-1591"></a>
@@ -17825,7 +17825,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-1606" name="__codelineno-0-1606"></a><span class="sd">        operand's no-data cells are still found against its **stored** sentinel.</span>
 <a id="__codelineno-0-1607" name="__codelineno-0-1607"></a><span class="sd">        The result holds computed values and declares no packing.</span>
 <a id="__codelineno-0-1608" name="__codelineno-0-1608"></a>
-<a id="__codelineno-0-1609" name="__codelineno-0-1609"></a><span class="sd">        A `NetCDF` variable view combines like any other raster, and the result</span>
+<a id="__codelineno-0-1609" name="__codelineno-0-1609"></a><span class="sd">        A `NetCDFBase` variable view combines like any other raster, and the result</span>
 <a id="__codelineno-0-1610" name="__codelineno-0-1610"></a><span class="sd">        is built with the **left** operand's class -- the same rule</span>
 <a id="__codelineno-0-1611" name="__codelineno-0-1611"></a><span class="sd">        :meth:`apply` follows for its one operand -- so a `Variable` on the left</span>
 <a id="__codelineno-0-1612" name="__codelineno-0-1612"></a><span class="sd">        comes back as a `Variable` wrapping a plain in-memory raster, while the</span>
@@ -18157,7 +18157,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-1938" name="__codelineno-0-1938"></a><span class="sd">            AlignmentError: An operand does not share this dataset's grid.</span>
 <a id="__codelineno-0-1939" name="__codelineno-0-1939"></a>
 <a id="__codelineno-0-1940" name="__codelineno-0-1940"></a><span class="sd">        Notes:</span>
-<a id="__codelineno-0-1941" name="__codelineno-0-1941"></a><span class="sd">            - Band names and NetCDF band-dimension labels are **not** preserved</span>
+<a id="__codelineno-0-1941" name="__codelineno-0-1941"></a><span class="sd">            - Band names and NetCDFBase band-dimension labels are **not** preserved</span>
 <a id="__codelineno-0-1942" name="__codelineno-0-1942"></a><span class="sd">              (unlike :meth:`combine`): the result uses the classic</span>
 <a id="__codelineno-0-1943" name="__codelineno-0-1943"></a><span class="sd">              ``(bands, rows, cols)`` layout with default band names, because an</span>
 <a id="__codelineno-0-1944" name="__codelineno-0-1944"></a><span class="sd">              expression can change the band count and what the bands mean.</span>
@@ -18254,7 +18254,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-2035" name="__codelineno-0-2035"></a><span class="sd">        After the refusal checks and before either operand is read, it asks the left operand's</span>
 <a id="__codelineno-0-2036" name="__codelineno-0-2036"></a><span class="sd">        `_combine_layout_source` hook about the band layouts, and hands the answer, untouched, to</span>
 <a id="__codelineno-0-2037" name="__codelineno-0-2037"></a><span class="sd">        that operand's `_label_combined` once the result is built. A plain `Dataset` checks</span>
-<a id="__codelineno-0-2038" name="__codelineno-0-2038"></a><span class="sd">        nothing, answers `None` and labels nothing. A `NetCDF` refuses band dimensions that do not</span>
+<a id="__codelineno-0-2038" name="__codelineno-0-2038"></a><span class="sd">        nothing, answers `None` and labels nothing. A `NetCDFBase` refuses band dimensions that do not</span>
 <a id="__codelineno-0-2039" name="__codelineno-0-2039"></a><span class="sd">        pair up, answers with the operand whose layout describes the result (itself when it has</span>
 <a id="__codelineno-0-2040" name="__codelineno-0-2040"></a><span class="sd">        band dimensions, else `other` when that has them, else `None`), the dimensions whose</span>
 <a id="__codelineno-0-2041" name="__codelineno-0-2041"></a><span class="sd">        coordinates disagree and the partner to fill missing labels from, and labels the result</span>
@@ -18278,12 +18278,12 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-2059" name="__codelineno-0-2059"></a><span class="sd">        Returns:</span>
 <a id="__codelineno-0-2060" name="__codelineno-0-2060"></a><span class="sd">            Dataset: The combined raster, built with the **left** operand's class and</span>
 <a id="__codelineno-0-2061" name="__codelineno-0-2061"></a><span class="sd">            carrying this dataset's geotransform, CRS, metadata and band names, plus the band</span>
-<a id="__codelineno-0-2062" name="__codelineno-0-2062"></a><span class="sd">            dimensions `_label_combined` puts on a `NetCDF` result.</span>
+<a id="__codelineno-0-2062" name="__codelineno-0-2062"></a><span class="sd">            dimensions `_label_combined` puts on a `NetCDFBase` result.</span>
 <a id="__codelineno-0-2063" name="__codelineno-0-2063"></a>
 <a id="__codelineno-0-2064" name="__codelineno-0-2064"></a><span class="sd">        Raises:</span>
 <a id="__codelineno-0-2065" name="__codelineno-0-2065"></a><span class="sd">            TypeError: `other` is not a raster, or `func` is not callable.</span>
 <a id="__codelineno-0-2066" name="__codelineno-0-2066"></a><span class="sd">            AlignmentError: The operands do not share a grid/CRS.</span>
-<a id="__codelineno-0-2067" name="__codelineno-0-2067"></a><span class="sd">            ValueError: The band counts differ; a `NetCDF` left operand's band dimensions do</span>
+<a id="__codelineno-0-2067" name="__codelineno-0-2067"></a><span class="sd">            ValueError: The band counts differ; a `NetCDFBase` left operand's band dimensions do</span>
 <a id="__codelineno-0-2068" name="__codelineno-0-2068"></a><span class="sd">                not pair up with `other`'s (raised by `_combine_layout_source`); `band` is out</span>
 <a id="__codelineno-0-2069" name="__codelineno-0-2069"></a><span class="sd">                of range; an explicit `no_data_value` does not fit the result dtype, or no</span>
 <a id="__codelineno-0-2070" name="__codelineno-0-2070"></a><span class="sd">                candidate sentinel is both storable and absent from the result; `func` returned</span>
@@ -18359,7 +18359,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-2140" name="__codelineno-0-2140"></a>        <span class="c1"># are deliberately not carried -- `func` can change what the numbers</span>
 <a id="__codelineno-0-2141" name="__codelineno-0-2141"></a>        <span class="c1"># mean, and a ratio of two scaled bands is not on either input's scale.</span>
 <a id="__codelineno-0-2142" name="__codelineno-0-2142"></a>        <span class="c1"># Assigned through, not `dict(...)`: `Dataset.metadata` is a plain dict</span>
-<a id="__codelineno-0-2143" name="__codelineno-0-2143"></a>        <span class="c1"># but `NetCDF.metadata` is a `NetCDFMetadata`, which is not iterable --</span>
+<a id="__codelineno-0-2143" name="__codelineno-0-2143"></a>        <span class="c1"># but `NetCDFBase.metadata` is a `NetCDFMetadata`, which is not iterable --</span>
 <a id="__codelineno-0-2144" name="__codelineno-0-2144"></a>        <span class="c1"># coercing it turned every operator on a NetCDF variable into a</span>
 <a id="__codelineno-0-2145" name="__codelineno-0-2145"></a>        <span class="c1"># TypeError. Both setters accept their own type.</span>
 <a id="__codelineno-0-2146" name="__codelineno-0-2146"></a>        <span class="n">combined</span><span class="o">.</span><span class="n">metadata</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">metadata</span>
@@ -18591,7 +18591,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-2372" name="__codelineno-0-2372"></a><span class="sd">            otherwise — the per-band no-data sentinels aligned to its bands, and the</span>
 <a id="__codelineno-0-2373" name="__codelineno-0-2373"></a><span class="sd">            boolean domain mask shaped like the array.</span>
 <a id="__codelineno-0-2374" name="__codelineno-0-2374"></a><span class="sd">        """</span>
-<a id="__codelineno-0-2375" name="__codelineno-0-2375"></a>        <span class="c1"># `band=` as a keyword, never positional: NetCDF.read_array puts</span>
+<a id="__codelineno-0-2375" name="__codelineno-0-2375"></a>        <span class="c1"># `band=` as a keyword, never positional: NetCDFBase.read_array puts</span>
 <a id="__codelineno-0-2376" name="__codelineno-0-2376"></a>        <span class="c1"># `variable` first, so read_array(band) mis-binds on a variable view.</span>
 <a id="__codelineno-0-2377" name="__codelineno-0-2377"></a>        <span class="c1"># `squeeze=True` keeps the classic flattened `(bands, rows, cols)` raster view this</span>
 <a id="__codelineno-0-2378" name="__codelineno-0-2378"></a>        <span class="c1"># band-wise pipeline (and the GDAL write it feeds) relies on, rather than the</span>
@@ -18753,7 +18753,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-2534" name="__codelineno-0-2534"></a>                    <span class="n">NoDataCollisionWarning</span><span class="p">,</span>
 <a id="__codelineno-0-2535" name="__codelineno-0-2535"></a>                    <span class="c1"># The number of internal frames between here and the user differs by</span>
 <a id="__codelineno-0-2536" name="__codelineno-0-2536"></a>                    <span class="c1"># entry point: `ds.analysis.combine` is 4 out, while `nc.combine` routes</span>
-<a id="__codelineno-0-2537" name="__codelineno-0-2537"></a>                    <span class="c1"># through the `NetCDF.combine` override and is 5. Walk out to the first</span>
+<a id="__codelineno-0-2537" name="__codelineno-0-2537"></a>                    <span class="c1"># through the `NetCDFBase.combine` override and is 5. Walk out to the first</span>
 <a id="__codelineno-0-2538" name="__codelineno-0-2538"></a>                    <span class="c1"># non-pyramids frame so the warning blames the caller on either route.</span>
 <a id="__codelineno-0-2539" name="__codelineno-0-2539"></a>                    <span class="n">stacklevel</span><span class="o">=</span><span class="n">_caller_stacklevel</span><span class="p">(),</span>
 <a id="__codelineno-0-2540" name="__codelineno-0-2540"></a>                <span class="p">)</span>
@@ -18989,7 +18989,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-2770" name="__codelineno-0-2770"></a><span class="sd">                writing `True` into a band is never what was meant.</span>
 <a id="__codelineno-0-2771" name="__codelineno-0-2771"></a><span class="sd">            ValueError: An array condition's shape does not broadcast onto this raster's</span>
 <a id="__codelineno-0-2772" name="__codelineno-0-2772"></a><span class="sd">                cells; `drop` was asked for and the condition selected no cells at all,</span>
-<a id="__codelineno-0-2773" name="__codelineno-0-2773"></a><span class="sd">                which leaves no raster to build; or this is a `NetCDF` container, which has</span>
+<a id="__codelineno-0-2773" name="__codelineno-0-2773"></a><span class="sd">                which leaves no raster to build; or this is a `NetCDFBase` container, which has</span>
 <a id="__codelineno-0-2774" name="__codelineno-0-2774"></a><span class="sd">                no raster of its own — call it on one of its variables.</span>
 <a id="__codelineno-0-2775" name="__codelineno-0-2775"></a>
 <a id="__codelineno-0-2776" name="__codelineno-0-2776"></a><span class="sd">        Examples:</span>
@@ -19081,7 +19081,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-2862" name="__codelineno-0-2862"></a><span class="sd">        Attributes are ignored, as xarray ignores them here; :meth:`identical` is the one</span>
 <a id="__codelineno-0-2863" name="__codelineno-0-2863"></a><span class="sd">        that reads them.</span>
 <a id="__codelineno-0-2864" name="__codelineno-0-2864"></a>
-<a id="__codelineno-0-2865" name="__codelineno-0-2865"></a><span class="sd">        The cheap invariants are checked first — the band count, the grid, and a NetCDF's</span>
+<a id="__codelineno-0-2865" name="__codelineno-0-2865"></a><span class="sd">        The cheap invariants are checked first — the band count, the grid, and a NetCDFBase's</span>
 <a id="__codelineno-0-2866" name="__codelineno-0-2866"></a><span class="sd">        band dimensions and their coordinates — so two rasters that cannot possibly agree</span>
 <a id="__codelineno-0-2867" name="__codelineno-0-2867"></a><span class="sd">        are refused without reading a cell of either.</span>
 <a id="__codelineno-0-2868" name="__codelineno-0-2868"></a>
@@ -19096,7 +19096,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-2877" name="__codelineno-0-2877"></a><span class="sd">            bool: `True` when every cell agrees and every gap lines up.</span>
 <a id="__codelineno-0-2878" name="__codelineno-0-2878"></a>
 <a id="__codelineno-0-2879" name="__codelineno-0-2879"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-2880" name="__codelineno-0-2880"></a><span class="sd">            ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-2880" name="__codelineno-0-2880"></a><span class="sd">            ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-2881" name="__codelineno-0-2881"></a><span class="sd">                call it on one of its variables. Only the *receiver* is refused: a</span>
 <a id="__codelineno-0-2882" name="__codelineno-0-2882"></a><span class="sd">                variable answers `False` for a container passed as `other`.</span>
 <a id="__codelineno-0-2883" name="__codelineno-0-2883"></a>
@@ -19138,7 +19138,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-2919" name="__codelineno-0-2919"></a><span class="sd">            bool: `True` when `equals` holds and the attributes match as well.</span>
 <a id="__codelineno-0-2920" name="__codelineno-0-2920"></a>
 <a id="__codelineno-0-2921" name="__codelineno-0-2921"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-2922" name="__codelineno-0-2922"></a><span class="sd">            ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-2922" name="__codelineno-0-2922"></a><span class="sd">            ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-2923" name="__codelineno-0-2923"></a><span class="sd">                call it on one of its variables.</span>
 <a id="__codelineno-0-2924" name="__codelineno-0-2924"></a>
 <a id="__codelineno-0-2925" name="__codelineno-0-2925"></a><span class="sd">        Examples:</span>
@@ -19247,7 +19247,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-3028" name="__codelineno-0-3028"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_attribute_tags</span><span class="p">(</span><span class="n">ds</span><span class="p">:</span> <span class="n">Dataset</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <a id="__codelineno-0-3029" name="__codelineno-0-3029"></a><span class="w">        </span><span class="sd">"""The tags :meth:`identical` compares, whichever shape the raster keeps them in.</span>
 <a id="__codelineno-0-3030" name="__codelineno-0-3030"></a>
-<a id="__codelineno-0-3031" name="__codelineno-0-3031"></a><span class="sd">        A plain raster keeps them in `meta_data`, a `dict` of GDAL items. A `NetCDF`</span>
+<a id="__codelineno-0-3031" name="__codelineno-0-3031"></a><span class="sd">        A plain raster keeps them in `meta_data`, a `dict` of GDAL items. A `NetCDFBase`</span>
 <a id="__codelineno-0-3032" name="__codelineno-0-3032"></a><span class="sd">        variable's `meta_data` is a `NetCDFMetadata` — a structured snapshot of the whole</span>
 <a id="__codelineno-0-3033" name="__codelineno-0-3033"></a><span class="sd">        *store*, not of this variable — and `dict()` on it raises, which is what made</span>
 <a id="__codelineno-0-3034" name="__codelineno-0-3034"></a><span class="sd">        `identical` fail on every variable read from a file. Its own tags are</span>
@@ -19304,7 +19304,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-3085" name="__codelineno-0-3085"></a><span class="sd">            cannot hold `value`.</span>
 <a id="__codelineno-0-3086" name="__codelineno-0-3086"></a>
 <a id="__codelineno-0-3087" name="__codelineno-0-3087"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-3088" name="__codelineno-0-3088"></a><span class="sd">            ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-3088" name="__codelineno-0-3088"></a><span class="sd">            ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-3089" name="__codelineno-0-3089"></a><span class="sd">                call it on one of its variables.</span>
 <a id="__codelineno-0-3090" name="__codelineno-0-3090"></a>
 <a id="__codelineno-0-3091" name="__codelineno-0-3091"></a><span class="sd">        Examples:</span>
@@ -19366,7 +19366,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-3147" name="__codelineno-0-3147"></a><span class="sd">            could fail to judge.</span>
 <a id="__codelineno-0-3148" name="__codelineno-0-3148"></a>
 <a id="__codelineno-0-3149" name="__codelineno-0-3149"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-3150" name="__codelineno-0-3150"></a><span class="sd">            ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-3150" name="__codelineno-0-3150"></a><span class="sd">            ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-3151" name="__codelineno-0-3151"></a><span class="sd">                call it on one of its variables.</span>
 <a id="__codelineno-0-3152" name="__codelineno-0-3152"></a>
 <a id="__codelineno-0-3153" name="__codelineno-0-3153"></a><span class="sd">        Examples:</span>
@@ -19415,7 +19415,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-3196" name="__codelineno-0-3196"></a><span class="sd">            declaring no no-data value.</span>
 <a id="__codelineno-0-3197" name="__codelineno-0-3197"></a>
 <a id="__codelineno-0-3198" name="__codelineno-0-3198"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-3199" name="__codelineno-0-3199"></a><span class="sd">            ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-3199" name="__codelineno-0-3199"></a><span class="sd">            ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-3200" name="__codelineno-0-3200"></a><span class="sd">                call it on one of its variables.</span>
 <a id="__codelineno-0-3201" name="__codelineno-0-3201"></a>
 <a id="__codelineno-0-3202" name="__codelineno-0-3202"></a><span class="sd">        Examples:</span>
@@ -19498,7 +19498,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-3279" name="__codelineno-0-3279"></a>
 <a id="__codelineno-0-3280" name="__codelineno-0-3280"></a><span class="sd">        A raster condition goes through the same two checks an operator's right operand</span>
 <a id="__codelineno-0-3281" name="__codelineno-0-3281"></a><span class="sd">        does — the grid, so nothing is silently resampled, and the band layout, through the</span>
-<a id="__codelineno-0-3282" name="__codelineno-0-3282"></a><span class="sd">        hook that lets a `NetCDF` refuse band dimensions that do not pair up. Anything else</span>
+<a id="__codelineno-0-3282" name="__codelineno-0-3282"></a><span class="sd">        hook that lets a `NetCDFBase` refuse band dimensions that do not pair up. Anything else</span>
 <a id="__codelineno-0-3283" name="__codelineno-0-3283"></a><span class="sd">        is an array and has neither.</span>
 <a id="__codelineno-0-3284" name="__codelineno-0-3284"></a>
 <a id="__codelineno-0-3285" name="__codelineno-0-3285"></a><span class="sd">        The band-count rule here is **asymmetric**, unlike `combine`'s. A single-band</span>
@@ -19536,7 +19536,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-3317" name="__codelineno-0-3317"></a>        <span class="c1"># An array or a callable brings no layout of its own, which is the shape a fold</span>
 <a id="__codelineno-0-3318" name="__codelineno-0-3318"></a>        <span class="c1"># has: one operand, nothing to compare it with or fill labels from. Asking the</span>
 <a id="__codelineno-0-3319" name="__codelineno-0-3319"></a>        <span class="c1"># hook that way answers this raster's own layout, where passing `None` through</span>
-<a id="__codelineno-0-3320" name="__codelineno-0-3320"></a>        <span class="c1"># would leave `NetCDF._label_combined` unpacking it.</span>
+<a id="__codelineno-0-3320" name="__codelineno-0-3320"></a>        <span class="c1"># would leave `NetCDFBase._label_combined` unpacking it.</span>
 <a id="__codelineno-0-3321" name="__codelineno-0-3321"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_combine_layout_source</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 <a id="__codelineno-0-3322" name="__codelineno-0-3322"></a>
 <a id="__codelineno-0-3323" name="__codelineno-0-3323"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">clip</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">min</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">max</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
@@ -19855,7 +19855,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-3636" name="__codelineno-0-3636"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_identified</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_rebuilt</span><span class="p">(</span><span class="n">flags</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"uint8"</span><span class="p">),</span> <span class="kc">None</span><span class="p">))</span>
 <a id="__codelineno-0-3637" name="__codelineno-0-3637"></a>
 <a id="__codelineno-0-3638" name="__codelineno-0-3638"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_refuse_a_container</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">caller</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-3639" name="__codelineno-0-3639"></a><span class="w">        </span><span class="sd">"""Refuse a `NetCDF` container by name, since it has no raster of its own.</span>
+<a id="__codelineno-0-3639" name="__codelineno-0-3639"></a><span class="w">        </span><span class="sd">"""Refuse a `NetCDFBase` container by name, since it has no raster of its own.</span>
 <a id="__codelineno-0-3640" name="__codelineno-0-3640"></a>
 <a id="__codelineno-0-3641" name="__codelineno-0-3641"></a><span class="sd">        A container's raster is a placeholder — its variables hold the cells — so every</span>
 <a id="__codelineno-0-3642" name="__codelineno-0-3642"></a><span class="sd">        member here works on a variable. Without this the caller meets whichever internal</span>
@@ -20008,7 +20008,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-3789" name="__codelineno-0-3789"></a><span class="sd">        or flagged raster is still the same band of the same scene, and one that comes</span>
 <a id="__codelineno-0-3790" name="__codelineno-0-3790"></a><span class="sd">        back as `Band_1` with no tags has lost what told the caller which band it is.</span>
 <a id="__codelineno-0-3791" name="__codelineno-0-3791"></a>
-<a id="__codelineno-0-3792" name="__codelineno-0-3792"></a><span class="sd">        On a `NetCDF` variable the band **dimensions** are identity too — without them</span>
+<a id="__codelineno-0-3792" name="__codelineno-0-3792"></a><span class="sd">        On a `NetCDFBase` variable the band **dimensions** are identity too — without them</span>
 <a id="__codelineno-0-3793" name="__codelineno-0-3793"></a><span class="sd">        `sel` refuses the result — so the labelling hook runs as well. The layout taken is</span>
 <a id="__codelineno-0-3794" name="__codelineno-0-3794"></a><span class="sd">        the receiver's own: the shape a fold has, one operand with nothing to compare it</span>
 <a id="__codelineno-0-3795" name="__codelineno-0-3795"></a><span class="sd">        against. `where(drop=True)` is the one caller that shortens a dimension, and it</span>
@@ -21789,7 +21789,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-5570" name="__codelineno-0-5570"></a>        <span class="c1"># for any source nodata value. float32 keeps the mask lightweight.</span>
 <a id="__codelineno-0-5571" name="__codelineno-0-5571"></a>        <span class="n">arr</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">valid</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
 <a id="__codelineno-0-5572" name="__codelineno-0-5572"></a>        <span class="c1"># The scratch mask must be a plain raster Dataset that exposes GetRasterBand for</span>
-<a id="__codelineno-0-5573" name="__codelineno-0-5573"></a>        <span class="c1"># polygonisation. self._ds.from_array would build a bandless NetCDF</span>
+<a id="__codelineno-0-5573" name="__codelineno-0-5573"></a>        <span class="c1"># polygonisation. self._ds.from_array would build a bandless NetCDFBase</span>
 <a id="__codelineno-0-5574" name="__codelineno-0-5574"></a>        <span class="c1"># container for a variable view, so call the base Dataset classmethod explicitly.</span>
 <a id="__codelineno-0-5575" name="__codelineno-0-5575"></a>        <span class="c1"># Local import breaks the engines &lt;-&gt; Dataset import cycle.</span>
 <a id="__codelineno-0-5576" name="__codelineno-0-5576"></a>        <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
@@ -22822,7 +22822,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-6603" name="__codelineno-0-6603"></a>
 <a id="__codelineno-0-6604" name="__codelineno-0-6604"></a><span class="sd">        This is the generic rendering engine. It assumes ``band`` has already been resolved</span>
 <a id="__codelineno-0-6605" name="__codelineno-0-6605"></a><span class="sd">        by the caller (typically a per-class facade such as :meth:`Dataset.plot` or</span>
-<a id="__codelineno-0-6606" name="__codelineno-0-6606"></a><span class="sd">        :meth:`NetCDF.plot`). It does **not** apply any band-resolution policy (no RGB</span>
+<a id="__codelineno-0-6606" name="__codelineno-0-6606"></a><span class="sd">        :meth:`NetCDFBase.plot`). It does **not** apply any band-resolution policy (no RGB</span>
 <a id="__codelineno-0-6607" name="__codelineno-0-6607"></a><span class="sd">        heuristic, no `ColorInterpretation` lookup, no default-to-zero fallback) \u2014 those</span>
 <a id="__codelineno-0-6608" name="__codelineno-0-6608"></a><span class="sd">        are dataset-type-specific decisions that belong on the facades.</span>
 <a id="__codelineno-0-6609" name="__codelineno-0-6609"></a>
@@ -22847,7 +22847,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-6628" name="__codelineno-0-6628"></a><span class="sd">        helper. It resolves the data (``arr``), extent, exclude value,</span>
 <a id="__codelineno-0-6629" name="__codelineno-0-6629"></a><span class="sd">        and curvilinear coords from the underlying ``Dataset``, then</span>
 <a id="__codelineno-0-6630" name="__codelineno-0-6630"></a><span class="sd">        forwards to ``render_array(..., mode="plot", ...)`` for a</span>
-<a id="__codelineno-0-6631" name="__codelineno-0-6631"></a><span class="sd">        single 2-D slice or ``mode="facet"`` when ``NetCDF.plot``</span>
+<a id="__codelineno-0-6631" name="__codelineno-0-6631"></a><span class="sd">        single 2-D slice or ``mode="facet"`` when ``NetCDFBase.plot``</span>
 <a id="__codelineno-0-6632" name="__codelineno-0-6632"></a><span class="sd">        injects a pre-built ``_facet_stack`` and ``facet_kwargs``.</span>
 <a id="__codelineno-0-6633" name="__codelineno-0-6633"></a><span class="sd">        ``DatasetCollection.plot`` reuses the same helper with</span>
 <a id="__codelineno-0-6634" name="__codelineno-0-6634"></a><span class="sd">        ``mode="animate"``. The shared helper owns the actual</span>
@@ -22994,12 +22994,12 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-6775" name="__codelineno-0-6775"></a>        <span class="p">]</span>
 <a id="__codelineno-0-6776" name="__codelineno-0-6776"></a>        <span class="c1"># `coords` is the PR-3 curvilinear kwarg; the helper handles the</span>
 <a id="__codelineno-0-6777" name="__codelineno-0-6777"></a>        <span class="c1"># mutually-exclusive `extent` swap. `facet_kwargs` (PR-4) is</span>
-<a id="__codelineno-0-6778" name="__codelineno-0-6778"></a>        <span class="c1"># forwarded by `NetCDF.plot` to switch the helper to the</span>
+<a id="__codelineno-0-6778" name="__codelineno-0-6778"></a>        <span class="c1"># forwarded by `NetCDFBase.plot` to switch the helper to the</span>
 <a id="__codelineno-0-6779" name="__codelineno-0-6779"></a>        <span class="c1"># `mode="facet"` branch; the pre-built stack arrives alongside as</span>
 <a id="__codelineno-0-6780" name="__codelineno-0-6780"></a>        <span class="c1"># `_facet_stack` and its spatial extent as `_extent` (the facet</span>
 <a id="__codelineno-0-6781" name="__codelineno-0-6781"></a>        <span class="c1"># stack is *injected*, not read from `self._ds`, so the engine</span>
 <a id="__codelineno-0-6782" name="__codelineno-0-6782"></a>        <span class="c1"># can't derive the extent from `self._ds.total_bounds` — the caller must</span>
-<a id="__codelineno-0-6783" name="__codelineno-0-6783"></a>        <span class="c1"># supply it). `_chunks` (PR-5) is injected by `NetCDF.plot` to</span>
+<a id="__codelineno-0-6783" name="__codelineno-0-6783"></a>        <span class="c1"># supply it). `_chunks` (PR-5) is injected by `NetCDFBase.plot` to</span>
 <a id="__codelineno-0-6784" name="__codelineno-0-6784"></a>        <span class="c1"># switch the static-plot read path to the dask-backed lazy read;</span>
 <a id="__codelineno-0-6785" name="__codelineno-0-6785"></a>        <span class="c1"># only the rendered slice is materialised.</span>
 <a id="__codelineno-0-6786" name="__codelineno-0-6786"></a>        <span class="n">coords</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"coords"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
@@ -23200,7 +23200,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-6981" name="__codelineno-0-6981"></a>        <span class="k">return</span> <span class="n">arr</span>
 <a id="__codelineno-0-6982" name="__codelineno-0-6982"></a>
 <a id="__codelineno-0-6983" name="__codelineno-0-6983"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_read_plot_lazy_array</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">band</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">chunks</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<a id="__codelineno-0-6984" name="__codelineno-0-6984"></a><span class="w">        </span><span class="sd">"""Lazy-read path for :meth:`plot` (``_chunks`` injected by ``NetCDF.plot``).</span>
+<a id="__codelineno-0-6984" name="__codelineno-0-6984"></a><span class="w">        </span><span class="sd">"""Lazy-read path for :meth:`plot` (``_chunks`` injected by ``NetCDFBase.plot``).</span>
 <a id="__codelineno-0-6985" name="__codelineno-0-6985"></a>
 <a id="__codelineno-0-6986" name="__codelineno-0-6986"></a><span class="sd">        Builds a dask array of the variable and materialises only the requested</span>
 <a id="__codelineno-0-6987" name="__codelineno-0-6987"></a><span class="sd">        slice. ``read_array(chunks=...)`` keeps the variable's native</span>
@@ -23208,7 +23208,7 @@ its own <a href="../../../tutorials/lazy/lazy-raster/#zonal-statistics-datasetzo
 <a id="__codelineno-0-6989" name="__codelineno-0-6989"></a><span class="sd">        ``(-1, rows, cols)`` to match the eager ``read_array`` band flattening</span>
 <a id="__codelineno-0-6990" name="__codelineno-0-6990"></a><span class="sd">        before ``band`` indexes it; only that band's chunks are computed.</span>
 <a id="__codelineno-0-6991" name="__codelineno-0-6991"></a><span class="sd">        """</span>
-<a id="__codelineno-0-6992" name="__codelineno-0-6992"></a>        <span class="c1"># NOT `io.read_array`: the `chunks=` lazy routing is `NetCDF.read_array`'s</span>
+<a id="__codelineno-0-6992" name="__codelineno-0-6992"></a>        <span class="c1"># NOT `io.read_array`: the `chunks=` lazy routing is `NetCDFBase.read_array`'s</span>
 <a id="__codelineno-0-6993" name="__codelineno-0-6993"></a>        <span class="c1"># override (it builds the dask-backed variable read); the IO engine's read</span>
 <a id="__codelineno-0-6994" name="__codelineno-0-6994"></a>        <span class="c1"># has no lazy backend hook and would raise OptionalPackageDoesNotExist.</span>
 <a id="__codelineno-0-6995" name="__codelineno-0-6995"></a>        <span class="n">lazy</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">read_array</span><span class="p">(</span><span class="n">chunks</span><span class="o">=</span><span class="n">chunks</span><span class="p">)</span>
@@ -25263,7 +25263,7 @@ independently (its own domain mask, sentinel and probed dtype).</p>
               <div class="doc-md-description">
                 <p>If True, the original dataset will be modified. If False, a new dataset will be created.
 Default is False. In place, the dataset's packing is spent along with its values: it
-declares none afterwards, and a <code>NetCDF</code> variable drops its own <code>_scale</code> / <code>_offset</code>
+declares none afterwards, and a <code>NetCDFBase</code> variable drops its own <code>_scale</code> / <code>_offset</code>
 too, so the next read does not apply the recipe to the computed values a second time.</p>
               </div>
             </td>
@@ -25666,7 +25666,7 @@ back-reference, so it cannot satisfy an <code>is</code> identity check itself).<
 <a id="__codelineno-0-891" name="__codelineno-0-891"></a><span class="sd">        inplace (bool):</span>
 <a id="__codelineno-0-892" name="__codelineno-0-892"></a><span class="sd">            If True, the original dataset will be modified. If False, a new dataset will be created.</span>
 <a id="__codelineno-0-893" name="__codelineno-0-893"></a><span class="sd">            Default is False. In place, the dataset's packing is spent along with its values: it</span>
-<a id="__codelineno-0-894" name="__codelineno-0-894"></a><span class="sd">            declares none afterwards, and a `NetCDF` variable drops its own `_scale` / `_offset`</span>
+<a id="__codelineno-0-894" name="__codelineno-0-894"></a><span class="sd">            declares none afterwards, and a `NetCDFBase` variable drops its own `_scale` / `_offset`</span>
 <a id="__codelineno-0-895" name="__codelineno-0-895"></a><span class="sd">            too, so the next read does not apply the recipe to the computed values a second time.</span>
 <a id="__codelineno-0-896" name="__codelineno-0-896"></a><span class="sd">        elementwise (bool):</span>
 <a id="__codelineno-0-897" name="__codelineno-0-897"></a><span class="sd">            Deprecated (removal 0.90.0) — use :meth:`map_blocks` for a streaming</span>
@@ -26402,7 +26402,7 @@ way out.</p>
 <p>Only the <strong>band</strong> axis broadcasts: when one operand carries a single band it
 applies to every band of the other, which is how a land mask, a per-cell
 climatology or a DEM-derived factor reaches a whole stack. The result's bands,
-band names and (on a <code>NetCDF</code>) band dimensions are the multi-band operand's,
+band names and (on a <code>NetCDFBase</code>) band dimensions are the multi-band operand's,
 whichever side it is on, and the single band is read once and stretched as a
 view rather than tiled. The <em>spatial</em> axes never broadcast.</p>
 <p>The operands must already share a grid. <code>combine</code> does <strong>not</strong> resample:
@@ -26419,7 +26419,7 @@ raster tile by tile, or <code>read_array(chunks=)</code> and dask.</p>
 packed raster and an unpacked one combine in the same units, while each
 operand's no-data cells are still found against its <strong>stored</strong> sentinel.
 The result holds computed values and declares no packing.</p>
-<p>A <code>NetCDF</code> variable view combines like any other raster, and the result
+<p>A <code>NetCDFBase</code> variable view combines like any other raster, and the result
 is built with the <strong>left</strong> operand's class -- the same rule
 :meth:<code>apply</code> follows for its one operand -- so a <code>Variable</code> on the left
 comes back as a <code>Variable</code> wrapping a plain in-memory raster, while the
@@ -26983,7 +26983,7 @@ Spatial.align: Puts a mismatched raster onto this one's grid, which
 <a id="__codelineno-0-1585" name="__codelineno-0-1585"></a><span class="sd">    Only the **band** axis broadcasts: when one operand carries a single band it</span>
 <a id="__codelineno-0-1586" name="__codelineno-0-1586"></a><span class="sd">    applies to every band of the other, which is how a land mask, a per-cell</span>
 <a id="__codelineno-0-1587" name="__codelineno-0-1587"></a><span class="sd">    climatology or a DEM-derived factor reaches a whole stack. The result's bands,</span>
-<a id="__codelineno-0-1588" name="__codelineno-0-1588"></a><span class="sd">    band names and (on a `NetCDF`) band dimensions are the multi-band operand's,</span>
+<a id="__codelineno-0-1588" name="__codelineno-0-1588"></a><span class="sd">    band names and (on a `NetCDFBase`) band dimensions are the multi-band operand's,</span>
 <a id="__codelineno-0-1589" name="__codelineno-0-1589"></a><span class="sd">    whichever side it is on, and the single band is read once and stretched as a</span>
 <a id="__codelineno-0-1590" name="__codelineno-0-1590"></a><span class="sd">    view rather than tiled. The *spatial* axes never broadcast.</span>
 <a id="__codelineno-0-1591" name="__codelineno-0-1591"></a>
@@ -27004,7 +27004,7 @@ Spatial.align: Puts a mismatched raster onto this one's grid, which
 <a id="__codelineno-0-1606" name="__codelineno-0-1606"></a><span class="sd">    operand's no-data cells are still found against its **stored** sentinel.</span>
 <a id="__codelineno-0-1607" name="__codelineno-0-1607"></a><span class="sd">    The result holds computed values and declares no packing.</span>
 <a id="__codelineno-0-1608" name="__codelineno-0-1608"></a>
-<a id="__codelineno-0-1609" name="__codelineno-0-1609"></a><span class="sd">    A `NetCDF` variable view combines like any other raster, and the result</span>
+<a id="__codelineno-0-1609" name="__codelineno-0-1609"></a><span class="sd">    A `NetCDFBase` variable view combines like any other raster, and the result</span>
 <a id="__codelineno-0-1610" name="__codelineno-0-1610"></a><span class="sd">    is built with the **left** operand's class -- the same rule</span>
 <a id="__codelineno-0-1611" name="__codelineno-0-1611"></a><span class="sd">    :meth:`apply` follows for its one operand -- so a `Variable` on the left</span>
 <a id="__codelineno-0-1612" name="__codelineno-0-1612"></a><span class="sd">    comes back as a `Variable` wrapping a plain in-memory raster, while the</span>
@@ -27371,7 +27371,7 @@ disallowed expression element.</p>
 <details class="notes" open>
   <summary>Notes</summary>
   <ul>
-<li>Band names and NetCDF band-dimension labels are <strong>not</strong> preserved
+<li>Band names and NetCDFBase band-dimension labels are <strong>not</strong> preserved
   (unlike :meth:<code>combine</code>): the result uses the classic
   <code>(bands, rows, cols)</code> layout with default band names, because an
   expression can change the band count and what the bands mean.</li>
@@ -27580,7 +27580,7 @@ disallowed expression element.</p>
 <a id="__codelineno-0-1938" name="__codelineno-0-1938"></a><span class="sd">        AlignmentError: An operand does not share this dataset's grid.</span>
 <a id="__codelineno-0-1939" name="__codelineno-0-1939"></a>
 <a id="__codelineno-0-1940" name="__codelineno-0-1940"></a><span class="sd">    Notes:</span>
-<a id="__codelineno-0-1941" name="__codelineno-0-1941"></a><span class="sd">        - Band names and NetCDF band-dimension labels are **not** preserved</span>
+<a id="__codelineno-0-1941" name="__codelineno-0-1941"></a><span class="sd">        - Band names and NetCDFBase band-dimension labels are **not** preserved</span>
 <a id="__codelineno-0-1942" name="__codelineno-0-1942"></a><span class="sd">          (unlike :meth:`combine`): the result uses the classic</span>
 <a id="__codelineno-0-1943" name="__codelineno-0-1943"></a><span class="sd">          ``(bands, rows, cols)`` layout with default band names, because an</span>
 <a id="__codelineno-0-1944" name="__codelineno-0-1944"></a><span class="sd">          expression can change the band count and what the bands mean.</span>
@@ -28277,7 +28277,7 @@ writing <code>True</code> into a band is never what was meant.</p>
               <div class="doc-md-description">
                 <p>An array condition's shape does not broadcast onto this raster's
 cells; <code>drop</code> was asked for and the condition selected no cells at all,
-which leaves no raster to build; or this is a <code>NetCDF</code> container, which has
+which leaves no raster to build; or this is a <code>NetCDFBase</code> container, which has
 no raster of its own — call it on one of its variables.</p>
               </div>
             </td>
@@ -28553,7 +28553,7 @@ no raster of its own — call it on one of its variables.</p>
 <a id="__codelineno-0-2770" name="__codelineno-0-2770"></a><span class="sd">            writing `True` into a band is never what was meant.</span>
 <a id="__codelineno-0-2771" name="__codelineno-0-2771"></a><span class="sd">        ValueError: An array condition's shape does not broadcast onto this raster's</span>
 <a id="__codelineno-0-2772" name="__codelineno-0-2772"></a><span class="sd">            cells; `drop` was asked for and the condition selected no cells at all,</span>
-<a id="__codelineno-0-2773" name="__codelineno-0-2773"></a><span class="sd">            which leaves no raster to build; or this is a `NetCDF` container, which has</span>
+<a id="__codelineno-0-2773" name="__codelineno-0-2773"></a><span class="sd">            which leaves no raster to build; or this is a `NetCDFBase` container, which has</span>
 <a id="__codelineno-0-2774" name="__codelineno-0-2774"></a><span class="sd">            no raster of its own — call it on one of its variables.</span>
 <a id="__codelineno-0-2775" name="__codelineno-0-2775"></a>
 <a id="__codelineno-0-2776" name="__codelineno-0-2776"></a><span class="sd">    Examples:</span>
@@ -28657,7 +28657,7 @@ rasters different for marking the same missing cell with a different value, and
 would call a NaN unequal to itself.</p>
 <p>Attributes are ignored, as xarray ignores them here; :meth:<code>identical</code> is the one
 that reads them.</p>
-<p>The cheap invariants are checked first — the band count, the grid, and a NetCDF's
+<p>The cheap invariants are checked first — the band count, the grid, and a NetCDFBase's
 band dimensions and their coordinates — so two rasters that cannot possibly agree
 are refused without reading a cell of either.</p>
 
@@ -28735,7 +28735,7 @@ identity, so <code>a == b</code> is <code>False</code> for two equal rasters.</p
             </td>
             <td>
               <div class="doc-md-description">
-                <p>This is a <code>NetCDF</code> container, which has no raster of its own —
+                <p>This is a <code>NetCDFBase</code> container, which has no raster of its own —
 call it on one of its variables. Only the <em>receiver</em> is refused: a
 variable answers <code>False</code> for a container passed as <code>other</code>.</p>
               </div>
@@ -28824,7 +28824,7 @@ variable answers <code>False</code> for a container passed as <code>other</code>
 <a id="__codelineno-0-2862" name="__codelineno-0-2862"></a><span class="sd">    Attributes are ignored, as xarray ignores them here; :meth:`identical` is the one</span>
 <a id="__codelineno-0-2863" name="__codelineno-0-2863"></a><span class="sd">    that reads them.</span>
 <a id="__codelineno-0-2864" name="__codelineno-0-2864"></a>
-<a id="__codelineno-0-2865" name="__codelineno-0-2865"></a><span class="sd">    The cheap invariants are checked first — the band count, the grid, and a NetCDF's</span>
+<a id="__codelineno-0-2865" name="__codelineno-0-2865"></a><span class="sd">    The cheap invariants are checked first — the band count, the grid, and a NetCDFBase's</span>
 <a id="__codelineno-0-2866" name="__codelineno-0-2866"></a><span class="sd">    band dimensions and their coordinates — so two rasters that cannot possibly agree</span>
 <a id="__codelineno-0-2867" name="__codelineno-0-2867"></a><span class="sd">    are refused without reading a cell of either.</span>
 <a id="__codelineno-0-2868" name="__codelineno-0-2868"></a>
@@ -28839,7 +28839,7 @@ variable answers <code>False</code> for a container passed as <code>other</code>
 <a id="__codelineno-0-2877" name="__codelineno-0-2877"></a><span class="sd">        bool: `True` when every cell agrees and every gap lines up.</span>
 <a id="__codelineno-0-2878" name="__codelineno-0-2878"></a>
 <a id="__codelineno-0-2879" name="__codelineno-0-2879"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-2880" name="__codelineno-0-2880"></a><span class="sd">        ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-2880" name="__codelineno-0-2880"></a><span class="sd">        ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-2881" name="__codelineno-0-2881"></a><span class="sd">            call it on one of its variables. Only the *receiver* is refused: a</span>
 <a id="__codelineno-0-2882" name="__codelineno-0-2882"></a><span class="sd">            variable answers `False` for a container passed as `other`.</span>
 <a id="__codelineno-0-2883" name="__codelineno-0-2883"></a>
@@ -28957,7 +28957,7 @@ Compare <code>no_data_value</code> and <code>dtype</code> yourself when those ma
             </td>
             <td>
               <div class="doc-md-description">
-                <p>This is a <code>NetCDF</code> container, which has no raster of its own —
+                <p>This is a <code>NetCDFBase</code> container, which has no raster of its own —
 call it on one of its variables.</p>
               </div>
             </td>
@@ -29043,7 +29043,7 @@ call it on one of its variables.</p>
 <a id="__codelineno-0-2919" name="__codelineno-0-2919"></a><span class="sd">        bool: `True` when `equals` holds and the attributes match as well.</span>
 <a id="__codelineno-0-2920" name="__codelineno-0-2920"></a>
 <a id="__codelineno-0-2921" name="__codelineno-0-2921"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-2922" name="__codelineno-0-2922"></a><span class="sd">        ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-2922" name="__codelineno-0-2922"></a><span class="sd">        ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-2923" name="__codelineno-0-2923"></a><span class="sd">            call it on one of its variables.</span>
 <a id="__codelineno-0-2924" name="__codelineno-0-2924"></a>
 <a id="__codelineno-0-2925" name="__codelineno-0-2925"></a><span class="sd">    Examples:</span>
@@ -29191,7 +29191,7 @@ goes in — writing <code>1e300</code> straight into a <code>float32</code> band
             </td>
             <td>
               <div class="doc-md-description">
-                <p>This is a <code>NetCDF</code> container, which has no raster of its own —
+                <p>This is a <code>NetCDFBase</code> container, which has no raster of its own —
 call it on one of its variables.</p>
               </div>
             </td>
@@ -29321,7 +29321,7 @@ call it on one of its variables.</p>
 <a id="__codelineno-0-3085" name="__codelineno-0-3085"></a><span class="sd">        cannot hold `value`.</span>
 <a id="__codelineno-0-3086" name="__codelineno-0-3086"></a>
 <a id="__codelineno-0-3087" name="__codelineno-0-3087"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-3088" name="__codelineno-0-3088"></a><span class="sd">        ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-3088" name="__codelineno-0-3088"></a><span class="sd">        ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-3089" name="__codelineno-0-3089"></a><span class="sd">            call it on one of its variables.</span>
 <a id="__codelineno-0-3090" name="__codelineno-0-3090"></a>
 <a id="__codelineno-0-3091" name="__codelineno-0-3091"></a><span class="sd">    Examples:</span>
@@ -29450,7 +29450,7 @@ it differs only in flagging with a boolean array, which GDAL has no band type fo
             </td>
             <td>
               <div class="doc-md-description">
-                <p>This is a <code>NetCDF</code> container, which has no raster of its own —
+                <p>This is a <code>NetCDFBase</code> container, which has no raster of its own —
 call it on one of its variables.</p>
               </div>
             </td>
@@ -29555,7 +29555,7 @@ call it on one of its variables.</p>
 <a id="__codelineno-0-3147" name="__codelineno-0-3147"></a><span class="sd">        could fail to judge.</span>
 <a id="__codelineno-0-3148" name="__codelineno-0-3148"></a>
 <a id="__codelineno-0-3149" name="__codelineno-0-3149"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-3150" name="__codelineno-0-3150"></a><span class="sd">        ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-3150" name="__codelineno-0-3150"></a><span class="sd">        ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-3151" name="__codelineno-0-3151"></a><span class="sd">            call it on one of its variables.</span>
 <a id="__codelineno-0-3152" name="__codelineno-0-3152"></a>
 <a id="__codelineno-0-3153" name="__codelineno-0-3153"></a><span class="sd">    Examples:</span>
@@ -29662,7 +29662,7 @@ Selecting on it alone, <code>raster.where(raster.notnull())</code>, is a no-op.<
             </td>
             <td>
               <div class="doc-md-description">
-                <p>This is a <code>NetCDF</code> container, which has no raster of its own —
+                <p>This is a <code>NetCDFBase</code> container, which has no raster of its own —
 call it on one of its variables.</p>
               </div>
             </td>
@@ -29763,7 +29763,7 @@ call it on one of its variables.</p>
 <a id="__codelineno-0-3196" name="__codelineno-0-3196"></a><span class="sd">        declaring no no-data value.</span>
 <a id="__codelineno-0-3197" name="__codelineno-0-3197"></a>
 <a id="__codelineno-0-3198" name="__codelineno-0-3198"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-3199" name="__codelineno-0-3199"></a><span class="sd">        ValueError: This is a `NetCDF` container, which has no raster of its own —</span>
+<a id="__codelineno-0-3199" name="__codelineno-0-3199"></a><span class="sd">        ValueError: This is a `NetCDFBase` container, which has no raster of its own —</span>
 <a id="__codelineno-0-3200" name="__codelineno-0-3200"></a><span class="sd">            call it on one of its variables.</span>
 <a id="__codelineno-0-3201" name="__codelineno-0-3201"></a>
 <a id="__codelineno-0-3202" name="__codelineno-0-3202"></a><span class="sd">    Examples:</span>
@@ -35532,7 +35532,7 @@ footprint is exact.</p>
 <a id="__codelineno-0-5570" name="__codelineno-0-5570"></a>    <span class="c1"># for any source nodata value. float32 keeps the mask lightweight.</span>
 <a id="__codelineno-0-5571" name="__codelineno-0-5571"></a>    <span class="n">arr</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">valid</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
 <a id="__codelineno-0-5572" name="__codelineno-0-5572"></a>    <span class="c1"># The scratch mask must be a plain raster Dataset that exposes GetRasterBand for</span>
-<a id="__codelineno-0-5573" name="__codelineno-0-5573"></a>    <span class="c1"># polygonisation. self._ds.from_array would build a bandless NetCDF</span>
+<a id="__codelineno-0-5573" name="__codelineno-0-5573"></a>    <span class="c1"># polygonisation. self._ds.from_array would build a bandless NetCDFBase</span>
 <a id="__codelineno-0-5574" name="__codelineno-0-5574"></a>    <span class="c1"># container for a variable view, so call the base Dataset classmethod explicitly.</span>
 <a id="__codelineno-0-5575" name="__codelineno-0-5575"></a>    <span class="c1"># Local import breaks the engines &lt;-&gt; Dataset import cycle.</span>
 <a id="__codelineno-0-5576" name="__codelineno-0-5576"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
@@ -38658,7 +38658,7 @@ matplotlib colour.</p>
         <p>Plot the values/overviews of a given band.</p>
 <p>This is the generic rendering engine. It assumes <code>band</code> has already been resolved
 by the caller (typically a per-class facade such as :meth:<code>Dataset.plot</code> or
-:meth:<code>NetCDF.plot</code>). It does <strong>not</strong> apply any band-resolution policy (no RGB
+:meth:<code>NetCDFBase.plot</code>). It does <strong>not</strong> apply any band-resolution policy (no RGB
 heuristic, no <code>ColorInterpretation</code> lookup, no default-to-zero fallback) — those
 are dataset-type-specific decisions that belong on the facades.</p>
 <p>When the resolved band carries a GDAL colour table and the caller passes neither
@@ -38679,7 +38679,7 @@ shared :func:<code>pyramids.dataset._plot_helpers.render_array</code>
 helper. It resolves the data (<code>arr</code>), extent, exclude value,
 and curvilinear coords from the underlying <code>Dataset</code>, then
 forwards to <code>render_array(..., mode="plot", ...)</code> for a
-single 2-D slice or <code>mode="facet"</code> when <code>NetCDF.plot</code>
+single 2-D slice or <code>mode="facet"</code> when <code>NetCDFBase.plot</code>
 injects a pre-built <code>_facet_stack</code> and <code>facet_kwargs</code>.
 <code>DatasetCollection.plot</code> reuses the same helper with
 <code>mode="animate"</code>. The shared helper owns the actual
@@ -39256,7 +39256,7 @@ objects back as <code>cleo.fig</code> / <code>cleo.ax</code>. Default is <code>N
 <a id="__codelineno-0-6603" name="__codelineno-0-6603"></a>
 <a id="__codelineno-0-6604" name="__codelineno-0-6604"></a><span class="sd">    This is the generic rendering engine. It assumes ``band`` has already been resolved</span>
 <a id="__codelineno-0-6605" name="__codelineno-0-6605"></a><span class="sd">    by the caller (typically a per-class facade such as :meth:`Dataset.plot` or</span>
-<a id="__codelineno-0-6606" name="__codelineno-0-6606"></a><span class="sd">    :meth:`NetCDF.plot`). It does **not** apply any band-resolution policy (no RGB</span>
+<a id="__codelineno-0-6606" name="__codelineno-0-6606"></a><span class="sd">    :meth:`NetCDFBase.plot`). It does **not** apply any band-resolution policy (no RGB</span>
 <a id="__codelineno-0-6607" name="__codelineno-0-6607"></a><span class="sd">    heuristic, no `ColorInterpretation` lookup, no default-to-zero fallback) \u2014 those</span>
 <a id="__codelineno-0-6608" name="__codelineno-0-6608"></a><span class="sd">    are dataset-type-specific decisions that belong on the facades.</span>
 <a id="__codelineno-0-6609" name="__codelineno-0-6609"></a>
@@ -39281,7 +39281,7 @@ objects back as <code>cleo.fig</code> / <code>cleo.ax</code>. Default is <code>N
 <a id="__codelineno-0-6628" name="__codelineno-0-6628"></a><span class="sd">    helper. It resolves the data (``arr``), extent, exclude value,</span>
 <a id="__codelineno-0-6629" name="__codelineno-0-6629"></a><span class="sd">    and curvilinear coords from the underlying ``Dataset``, then</span>
 <a id="__codelineno-0-6630" name="__codelineno-0-6630"></a><span class="sd">    forwards to ``render_array(..., mode="plot", ...)`` for a</span>
-<a id="__codelineno-0-6631" name="__codelineno-0-6631"></a><span class="sd">    single 2-D slice or ``mode="facet"`` when ``NetCDF.plot``</span>
+<a id="__codelineno-0-6631" name="__codelineno-0-6631"></a><span class="sd">    single 2-D slice or ``mode="facet"`` when ``NetCDFBase.plot``</span>
 <a id="__codelineno-0-6632" name="__codelineno-0-6632"></a><span class="sd">    injects a pre-built ``_facet_stack`` and ``facet_kwargs``.</span>
 <a id="__codelineno-0-6633" name="__codelineno-0-6633"></a><span class="sd">    ``DatasetCollection.plot`` reuses the same helper with</span>
 <a id="__codelineno-0-6634" name="__codelineno-0-6634"></a><span class="sd">    ``mode="animate"``. The shared helper owns the actual</span>
@@ -39428,12 +39428,12 @@ objects back as <code>cleo.fig</code> / <code>cleo.ax</code>. Default is <code>N
 <a id="__codelineno-0-6775" name="__codelineno-0-6775"></a>    <span class="p">]</span>
 <a id="__codelineno-0-6776" name="__codelineno-0-6776"></a>    <span class="c1"># `coords` is the PR-3 curvilinear kwarg; the helper handles the</span>
 <a id="__codelineno-0-6777" name="__codelineno-0-6777"></a>    <span class="c1"># mutually-exclusive `extent` swap. `facet_kwargs` (PR-4) is</span>
-<a id="__codelineno-0-6778" name="__codelineno-0-6778"></a>    <span class="c1"># forwarded by `NetCDF.plot` to switch the helper to the</span>
+<a id="__codelineno-0-6778" name="__codelineno-0-6778"></a>    <span class="c1"># forwarded by `NetCDFBase.plot` to switch the helper to the</span>
 <a id="__codelineno-0-6779" name="__codelineno-0-6779"></a>    <span class="c1"># `mode="facet"` branch; the pre-built stack arrives alongside as</span>
 <a id="__codelineno-0-6780" name="__codelineno-0-6780"></a>    <span class="c1"># `_facet_stack` and its spatial extent as `_extent` (the facet</span>
 <a id="__codelineno-0-6781" name="__codelineno-0-6781"></a>    <span class="c1"># stack is *injected*, not read from `self._ds`, so the engine</span>
 <a id="__codelineno-0-6782" name="__codelineno-0-6782"></a>    <span class="c1"># can't derive the extent from `self._ds.total_bounds` — the caller must</span>
-<a id="__codelineno-0-6783" name="__codelineno-0-6783"></a>    <span class="c1"># supply it). `_chunks` (PR-5) is injected by `NetCDF.plot` to</span>
+<a id="__codelineno-0-6783" name="__codelineno-0-6783"></a>    <span class="c1"># supply it). `_chunks` (PR-5) is injected by `NetCDFBase.plot` to</span>
 <a id="__codelineno-0-6784" name="__codelineno-0-6784"></a>    <span class="c1"># switch the static-plot read path to the dask-backed lazy read;</span>
 <a id="__codelineno-0-6785" name="__codelineno-0-6785"></a>    <span class="c1"># only the rendered slice is materialised.</span>
 <a id="__codelineno-0-6786" name="__codelineno-0-6786"></a>    <span class="n">coords</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"coords"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>

@@ -8603,7 +8603,7 @@ module:</p>
 
     <div class="doc doc-contents first">
 
-        <p>UGRID (Unstructured Grid) NetCDF support for pyramids.</p>
+        <p>UGRID (Unstructured Grid) NetCDFBase support for pyramids.</p>
 <p>This subpackage provides classes for reading, writing, and operating
 on UGRID-compliant NetCDF files containing unstructured mesh data.</p>
 <p>Beyond the core data model (:class:<code>MeshDataset</code>, :class:<code>Mesh2d</code>, :class:<code>Mesh1d</code>) it
@@ -9686,7 +9686,7 @@ GDAL was the only reader.</p>
         <p>Return the installed mesh drivers, discovered once and cached.</p>
 <p>Discovery walks every installed distribution, so it runs on the first call only. Nothing on
 the UGRID read path calls it: a <code>.nc</code> read, a <code>/vsi</code> path and a plain
-:meth:<code>MeshDataset.info</code> all short-circuit first. An explicit <code>driver=</code>, a non-NetCDF
+:meth:<code>MeshDataset.info</code> all short-circuit first. An explicit <code>driver=</code>, a non-NetCDFBase
 suffix or <code>info(drivers=True)</code> does reach it.</p>
 
 
@@ -9830,7 +9830,7 @@ suffix or <code>info(drivers=True)</code> does reach it.</p>
 <a id="__codelineno-0-299" name="__codelineno-0-299"></a>
 <a id="__codelineno-0-300" name="__codelineno-0-300"></a><span class="sd">    Discovery walks every installed distribution, so it runs on the first call only. Nothing on</span>
 <a id="__codelineno-0-301" name="__codelineno-0-301"></a><span class="sd">    the UGRID read path calls it: a ``.nc`` read, a ``/vsi`` path and a plain</span>
-<a id="__codelineno-0-302" name="__codelineno-0-302"></a><span class="sd">    :meth:`MeshDataset.info` all short-circuit first. An explicit ``driver=``, a non-NetCDF</span>
+<a id="__codelineno-0-302" name="__codelineno-0-302"></a><span class="sd">    :meth:`MeshDataset.info` all short-circuit first. An explicit ``driver=``, a non-NetCDFBase</span>
 <a id="__codelineno-0-303" name="__codelineno-0-303"></a><span class="sd">    suffix or ``info(drivers=True)`` does reach it.</span>
 <a id="__codelineno-0-304" name="__codelineno-0-304"></a>
 <a id="__codelineno-0-305" name="__codelineno-0-305"></a><span class="sd">    Returns:</span>

@@ -11261,12 +11261,12 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-651" name="__codelineno-0-651"></a>            <span class="n">sr</span> <span class="o">=</span> <span class="n">sr_from_epsg</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="n">epsg</span><span class="p">))</span>
 <a id="__codelineno-0-652" name="__codelineno-0-652"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">SetProjection</span><span class="p">(</span><span class="n">sr</span><span class="o">.</span><span class="n">ExportToWkt</span><span class="p">())</span>
 <a id="__codelineno-0-653" name="__codelineno-0-653"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_epsg</span> <span class="o">=</span> <span class="n">epsg</span>
-<a id="__codelineno-0-654" name="__codelineno-0-654"></a>        <span class="c1"># A NetCDF container derives its CRS from its variables and memoises the</span>
+<a id="__codelineno-0-654" name="__codelineno-0-654"></a>        <span class="c1"># A NetCDFBase container derives its CRS from its variables and memoises the</span>
 <a id="__codelineno-0-655" name="__codelineno-0-655"></a>        <span class="c1"># result, so both caches are stale now. Without this, clearing a</span>
 <a id="__codelineno-0-656" name="__codelineno-0-656"></a>        <span class="c1"># container's CRS is a no-op: `_get_crs` falls straight back to the</span>
 <a id="__codelineno-0-657" name="__codelineno-0-657"></a>        <span class="c1"># cached borrowed value (ARC-26).</span>
 <a id="__codelineno-0-658" name="__codelineno-0-658"></a>        <span class="c1"># The inferred-CF cache exists on every Dataset; the container ones only</span>
-<a id="__codelineno-0-659" name="__codelineno-0-659"></a>        <span class="c1"># on NetCDF. All three derive from the projection just replaced.</span>
+<a id="__codelineno-0-659" name="__codelineno-0-659"></a>        <span class="c1"># on NetCDFBase. All three derive from the projection just replaced.</span>
 <a id="__codelineno-0-660" name="__codelineno-0-660"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_cf_crs_cache"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 <a id="__codelineno-0-661" name="__codelineno-0-661"></a>        <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="p">,</span> <span class="s2">"_container_crs_cache"</span><span class="p">):</span>
 <a id="__codelineno-0-662" name="__codelineno-0-662"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_container_crs_cache</span> <span class="o">=</span> <span class="kc">None</span>
@@ -12455,7 +12455,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-1845" name="__codelineno-0-1845"></a>
 <a id="__codelineno-0-1846" name="__codelineno-0-1846"></a><span class="sd">        What this is *not* is a guard for the netCDF fan-out. The fan-out</span>
 <a id="__codelineno-0-1847" name="__codelineno-0-1847"></a><span class="sd">        rebuilds a variable from whatever the crop declares</span>
-<a id="__codelineno-0-1848" name="__codelineno-0-1848"></a><span class="sd">        (`NetCDF._storable_no_data`), and it reads that from both paths alike</span>
+<a id="__codelineno-0-1848" name="__codelineno-0-1848"></a><span class="sd">        (`NetCDFBase._storable_no_data`), and it reads that from both paths alike</span>
 <a id="__codelineno-0-1849" name="__codelineno-0-1849"></a><span class="sd">        -- so a raster-mask crop of a variable whose file declares no no-data</span>
 <a id="__codelineno-0-1850" name="__codelineno-0-1850"></a><span class="sd">        already hands it a derived sentinel. Whether the two paths should be</span>
 <a id="__codelineno-0-1851" name="__codelineno-0-1851"></a><span class="sd">        made to agree, in which direction, is a question about that contract</span>
@@ -13089,9 +13089,9 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2479" name="__codelineno-0-2479"></a>        <span class="n">dst_obj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_crop_aligned</span><span class="p">(</span><span class="n">mask</span><span class="p">)</span>
 <a id="__codelineno-0-2480" name="__codelineno-0-2480"></a>
 <a id="__codelineno-0-2481" name="__codelineno-0-2481"></a>        <span class="c1"># Hand the trim the *base* Dataset, not the subclass. `_crop_aligned` builds its result as</span>
-<a id="__codelineno-0-2482" name="__codelineno-0-2482"></a>        <span class="c1"># `self._ds.__class__(...)`, so on a NetCDF receiver it is a NetCDF — and</span>
+<a id="__codelineno-0-2482" name="__codelineno-0-2482"></a>        <span class="c1"># `self._ds.__class__(...)`, so on a NetCDFBase receiver it is a NetCDFBase — and</span>
 <a id="__codelineno-0-2483" name="__codelineno-0-2483"></a>        <span class="c1"># Historically (#1073) this died with `TypeError: got an unexpected keyword</span>
-<a id="__codelineno-0-2484" name="__codelineno-0-2484"></a>        <span class="c1"># argument 'geo'`, because the NetCDF override took a different keyword set</span>
+<a id="__codelineno-0-2484" name="__codelineno-0-2484"></a>        <span class="c1"># argument 'geo'`, because the NetCDFBase override took a different keyword set</span>
 <a id="__codelineno-0-2485" name="__codelineno-0-2485"></a>        <span class="c1"># from the base. #1075 converged the signatures, so that specific divergence</span>
 <a id="__codelineno-0-2486" name="__codelineno-0-2486"></a>        <span class="c1"># is gone -- but a subclass may still override a constructor, so intermediate</span>
 <a id="__codelineno-0-2487" name="__codelineno-0-2487"></a>        <span class="c1"># GDAL results are still built through the base class rather than `type(self)`.</span>
@@ -13105,10 +13105,10 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2495" name="__codelineno-0-2495"></a><span class="w">        </span><span class="sd">"""The plain `Dataset` class sitting directly above `RasterBase` in `source`'s MRO.</span>
 <a id="__codelineno-0-2496" name="__codelineno-0-2496"></a>
 <a id="__codelineno-0-2497" name="__codelineno-0-2497"></a><span class="sd">        Intermediate GDAL results must not be built through a subclass: a subclass may override the</span>
-<a id="__codelineno-0-2498" name="__codelineno-0-2498"></a><span class="sd">        constructors shared raster code calls. `NetCDF.from_array` and the base now agree on a</span>
+<a id="__codelineno-0-2498" name="__codelineno-0-2498"></a><span class="sd">        constructors shared raster code calls. `NetCDFBase.from_array` and the base now agree on a</span>
 <a id="__codelineno-0-2499" name="__codelineno-0-2499"></a><span class="sd">        keyword-only `geo_ref` core (#1075), so that particular mismatch no longer bites; the</span>
-<a id="__codelineno-0-2500" name="__codelineno-0-2500"></a><span class="sd">        guard remains because an override may still narrow behaviour — `NetCDF.from_array`</span>
-<a id="__codelineno-0-2501" name="__codelineno-0-2501"></a><span class="sd">        returns a `Container` and adds `variable_name` / `dims` / `encoding` / `attrs`.</span>
+<a id="__codelineno-0-2500" name="__codelineno-0-2500"></a><span class="sd">        guard remains because an override may still narrow behaviour — `NetCDFBase.from_array`</span>
+<a id="__codelineno-0-2501" name="__codelineno-0-2501"></a><span class="sd">        returns a `NetCDF` and adds `variable_name` / `dims` / `encoding` / `attrs`.</span>
 <a id="__codelineno-0-2502" name="__codelineno-0-2502"></a>
 <a id="__codelineno-0-2503" name="__codelineno-0-2503"></a><span class="sd">        Args:</span>
 <a id="__codelineno-0-2504" name="__codelineno-0-2504"></a><span class="sd">            source: The class to walk, normally `type(some_dataset)`.</span>
@@ -13418,7 +13418,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2808" name="__codelineno-0-2808"></a>                <span class="c1"># terms through instead of writing zeros, so it stays correct</span>
 <a id="__codelineno-0-2809" name="__codelineno-0-2809"></a>                <span class="c1"># by construction rather than by the gate above.</span>
 <a id="__codelineno-0-2810" name="__codelineno-0-2810"></a>                <span class="n">new_gt</span> <span class="o">=</span> <span class="n">window</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_raster</span><span class="o">.</span><span class="n">GetGeoTransform</span><span class="p">())</span>
-<a id="__codelineno-0-2811" name="__codelineno-0-2811"></a>                <span class="c1"># Rebuild on the base Dataset class (never a subclass like NetCDF), whose</span>
+<a id="__codelineno-0-2811" name="__codelineno-0-2811"></a>                <span class="c1"># Rebuild on the base Dataset class (never a subclass like NetCDFBase), whose</span>
 <a id="__codelineno-0-2812" name="__codelineno-0-2812"></a>                <span class="c1"># from_array has the plain array-&gt;raster behaviour this path needs.</span>
 <a id="__codelineno-0-2813" name="__codelineno-0-2813"></a>                <span class="n">base_cls</span> <span class="o">=</span> <span class="n">_Spatial</span><span class="o">.</span><span class="n">_base_dataset_class</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="vm">__class__</span><span class="p">)</span>
 <a id="__codelineno-0-2814" name="__codelineno-0-2814"></a>                <span class="n">dst</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span>
@@ -13478,7 +13478,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-2868" name="__codelineno-0-2868"></a>        <span class="c1"># /vsimem/ through the internal OGR bridge. The path is unlinked</span>
 <a id="__codelineno-0-2869" name="__codelineno-0-2869"></a>        <span class="c1"># automatically when the with-block exits.</span>
 <a id="__codelineno-0-2870" name="__codelineno-0-2870"></a>        <span class="c1"># Intermediate GDAL warp results are built on the base Dataset class, never a subclass:</span>
-<a id="__codelineno-0-2871" name="__codelineno-0-2871"></a>        <span class="c1"># `_correct_wrap_cutline_error` calls `from_array`, whose NetCDF override takes a</span>
+<a id="__codelineno-0-2871" name="__codelineno-0-2871"></a>        <span class="c1"># `_correct_wrap_cutline_error` calls `from_array`, whose NetCDFBase override takes a</span>
 <a id="__codelineno-0-2872" name="__codelineno-0-2872"></a>        <span class="c1"># different signature. See `_base_dataset_class`.</span>
 <a id="__codelineno-0-2873" name="__codelineno-0-2873"></a>        <span class="n">base_cls</span> <span class="o">=</span> <span class="n">_Spatial</span><span class="o">.</span><span class="n">_base_dataset_class</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="vm">__class__</span><span class="p">)</span>
 <a id="__codelineno-0-2874" name="__codelineno-0-2874"></a>
@@ -13716,7 +13716,7 @@ answers that question differently from the raster-mask one.</p>
 <a id="__codelineno-0-3106" name="__codelineno-0-3106"></a><span class="sd">        Raises:</span>
 <a id="__codelineno-0-3107" name="__codelineno-0-3107"></a><span class="sd">            ValueError: The bbox does not overlap the dataset's longitude extent.</span>
 <a id="__codelineno-0-3108" name="__codelineno-0-3108"></a><span class="sd">        """</span>
-<a id="__codelineno-0-3109" name="__codelineno-0-3109"></a>        <span class="c1"># _crop_seam_halves is shared with the NetCDF Selection engine and returns</span>
+<a id="__codelineno-0-3109" name="__codelineno-0-3109"></a>        <span class="c1"># _crop_seam_halves is shared with the NetCDFBase Selection engine and returns</span>
 <a id="__codelineno-0-3110" name="__codelineno-0-3110"></a>        <span class="c1"># Any accordingly; here crop_half/merge_halves are both Dataset-returning,</span>
 <a id="__codelineno-0-3111" name="__codelineno-0-3111"></a>        <span class="c1"># so the result is a Dataset.</span>
 <a id="__codelineno-0-3112" name="__codelineno-0-3112"></a>        <span class="k">return</span> <span class="n">cast</span><span class="p">(</span>
@@ -14358,12 +14358,12 @@ code (<code>epsg</code>). Exactly one of the two must be supplied.</p>
 <a id="__codelineno-0-651" name="__codelineno-0-651"></a>        <span class="n">sr</span> <span class="o">=</span> <span class="n">sr_from_epsg</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="n">epsg</span><span class="p">))</span>
 <a id="__codelineno-0-652" name="__codelineno-0-652"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">SetProjection</span><span class="p">(</span><span class="n">sr</span><span class="o">.</span><span class="n">ExportToWkt</span><span class="p">())</span>
 <a id="__codelineno-0-653" name="__codelineno-0-653"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_epsg</span> <span class="o">=</span> <span class="n">epsg</span>
-<a id="__codelineno-0-654" name="__codelineno-0-654"></a>    <span class="c1"># A NetCDF container derives its CRS from its variables and memoises the</span>
+<a id="__codelineno-0-654" name="__codelineno-0-654"></a>    <span class="c1"># A NetCDFBase container derives its CRS from its variables and memoises the</span>
 <a id="__codelineno-0-655" name="__codelineno-0-655"></a>    <span class="c1"># result, so both caches are stale now. Without this, clearing a</span>
 <a id="__codelineno-0-656" name="__codelineno-0-656"></a>    <span class="c1"># container's CRS is a no-op: `_get_crs` falls straight back to the</span>
 <a id="__codelineno-0-657" name="__codelineno-0-657"></a>    <span class="c1"># cached borrowed value (ARC-26).</span>
 <a id="__codelineno-0-658" name="__codelineno-0-658"></a>    <span class="c1"># The inferred-CF cache exists on every Dataset; the container ones only</span>
-<a id="__codelineno-0-659" name="__codelineno-0-659"></a>    <span class="c1"># on NetCDF. All three derive from the projection just replaced.</span>
+<a id="__codelineno-0-659" name="__codelineno-0-659"></a>    <span class="c1"># on NetCDFBase. All three derive from the projection just replaced.</span>
 <a id="__codelineno-0-660" name="__codelineno-0-660"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_cf_crs_cache"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 <a id="__codelineno-0-661" name="__codelineno-0-661"></a>    <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="p">,</span> <span class="s2">"_container_crs_cache"</span><span class="p">):</span>
 <a id="__codelineno-0-662" name="__codelineno-0-662"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_container_crs_cache</span> <span class="o">=</span> <span class="kc">None</span>

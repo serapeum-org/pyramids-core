@@ -13666,7 +13666,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-677" name="__codelineno-0-677"></a><span class="sd">                Return real-world values by applying each band's CF packing</span>
 <a id="__codelineno-0-678" name="__codelineno-0-678"></a><span class="sd">                — `real = raw * scale + offset`, with the pair resolved by</span>
 <a id="__codelineno-0-679" name="__codelineno-0-679"></a><span class="sd">                `Dataset._effective_packing` (the band's `GetScale()` /</span>
-<a id="__codelineno-0-680" name="__codelineno-0-680"></a><span class="sd">                `GetOffset()`; a `NetCDF` variable's own `_scale` / `_offset`</span>
+<a id="__codelineno-0-680" name="__codelineno-0-680"></a><span class="sd">                `GetOffset()`; a `NetCDFBase` variable's own `_scale` / `_offset`</span>
 <a id="__codelineno-0-681" name="__codelineno-0-681"></a><span class="sd">                first). **Default `True`**: a packed raster answers in the</span>
 <a id="__codelineno-0-682" name="__codelineno-0-682"></a><span class="sd">                units its data is in, not in stored counts (#1124). Pass</span>
 <a id="__codelineno-0-683" name="__codelineno-0-683"></a><span class="sd">                `False` for the stored counts, which is what a caller copying,</span>
@@ -13728,14 +13728,14 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-739" name="__codelineno-0-739"></a><span class="sd">                window (`Window` or the x-first list) or absent. Any other</span>
 <a id="__codelineno-0-740" name="__codelineno-0-740"></a><span class="sd">                value raises `ValueError`. Default `"cover"`.</span>
 <a id="__codelineno-0-741" name="__codelineno-0-741"></a><span class="sd">            squeeze (bool, keyword-only): Accepted for signature</span>
-<a id="__codelineno-0-742" name="__codelineno-0-742"></a><span class="sd">                compatibility with :meth:`pyramids.netcdf.NetCDF.read_array`,</span>
+<a id="__codelineno-0-742" name="__codelineno-0-742"></a><span class="sd">                compatibility with :meth:`pyramids.netcdf.NetCDFBase.read_array`,</span>
 <a id="__codelineno-0-743" name="__codelineno-0-743"></a><span class="sd">                where it chooses between the classic flattened</span>
 <a id="__codelineno-0-744" name="__codelineno-0-744"></a><span class="sd">                `(bands, rows, cols)` layout and the dimension-preserving</span>
 <a id="__codelineno-0-745" name="__codelineno-0-745"></a><span class="sd">                `(*band_sizes, rows, cols)` one (#1226, #1241). A plain</span>
 <a id="__codelineno-0-746" name="__codelineno-0-746"></a><span class="sd">                raster has no band-dimension metadata, so the classic layout</span>
 <a id="__codelineno-0-747" name="__codelineno-0-747"></a><span class="sd">                is its only layout and this flag has no effect here — hence</span>
 <a id="__codelineno-0-748" name="__codelineno-0-748"></a><span class="sd">                the default `True` (classic), deliberately the opposite of the</span>
-<a id="__codelineno-0-749" name="__codelineno-0-749"></a><span class="sd">                `NetCDF` override's `False` (dimension-preserving). The value</span>
+<a id="__codelineno-0-749" name="__codelineno-0-749"></a><span class="sd">                `NetCDFBase` override's `False` (dimension-preserving). The value</span>
 <a id="__codelineno-0-750" name="__codelineno-0-750"></a><span class="sd">                is never consulted on this base path; only the override reads</span>
 <a id="__codelineno-0-751" name="__codelineno-0-751"></a><span class="sd">                it.</span>
 <a id="__codelineno-0-752" name="__codelineno-0-752"></a>
@@ -13955,7 +13955,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-966" name="__codelineno-0-966"></a>        <span class="p">)</span>
 <a id="__codelineno-0-967" name="__codelineno-0-967"></a>        <span class="c1"># Resolve the bbox CRS only when a bbox is actually given. resolve_read_window</span>
 <a id="__codelineno-0-968" name="__codelineno-0-968"></a>        <span class="c1"># ignores `crs` for a bbox-less read, and `self._ds.epsg` is not always a free</span>
-<a id="__codelineno-0-969" name="__codelineno-0-969"></a>        <span class="c1"># attribute read — on a NetCDF it can trigger a state-mutating full-variable</span>
+<a id="__codelineno-0-969" name="__codelineno-0-969"></a>        <span class="c1"># attribute read — on a NetCDFBase it can trigger a state-mutating full-variable</span>
 <a id="__codelineno-0-970" name="__codelineno-0-970"></a>        <span class="c1"># CRS scan — so evaluating it eagerly on every read would change behaviour on</span>
 <a id="__codelineno-0-971" name="__codelineno-0-971"></a>        <span class="c1"># the bbox=None path (the original only read it inside `if bbox is not None`).</span>
 <a id="__codelineno-0-972" name="__codelineno-0-972"></a>        <span class="k">if</span> <span class="n">bbox</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -13989,7 +13989,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-1000" name="__codelineno-0-1000"></a><span class="sd">        The pair comes from `Dataset._effective_packing`, the one resolver every</span>
 <a id="__codelineno-0-1001" name="__codelineno-0-1001"></a><span class="sd">        packing-aware path shares: the band's raw `GetScale()` / `GetOffset()` for a</span>
 <a id="__codelineno-0-1002" name="__codelineno-0-1002"></a><span class="sd">        plain raster (`None` when unset, unlike the normalising `Bands.scale` /</span>
-<a id="__codelineno-0-1003" name="__codelineno-0-1003"></a><span class="sd">        `Bands.offset`), and a `NetCDF` variable's own `_scale` / `_offset` ahead of</span>
+<a id="__codelineno-0-1003" name="__codelineno-0-1003"></a><span class="sd">        `Bands.offset`), and a `NetCDFBase` variable's own `_scale` / `_offset` ahead of</span>
 <a id="__codelineno-0-1004" name="__codelineno-0-1004"></a><span class="sd">        its band. The arithmetic goes through the shared</span>
 <a id="__codelineno-0-1005" name="__codelineno-0-1005"></a><span class="sd">        :func:`~pyramids.base._utils.apply_unpack` primitive, broadcasting a per-band</span>
 <a id="__codelineno-0-1006" name="__codelineno-0-1006"></a><span class="sd">        `(bands, 1, 1)` scale/offset for an all-bands (3-D) read, so it works the same</span>
@@ -14026,7 +14026,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-1037" name="__codelineno-0-1037"></a>
 <a id="__codelineno-0-1038" name="__codelineno-0-1038"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-1039" name="__codelineno-0-1039"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1040" name="__codelineno-0-1040"></a>        <span class="c1"># Through the dataset's own resolver, not straight off the GDAL band. A `NetCDF`</span>
+<a id="__codelineno-0-1040" name="__codelineno-0-1040"></a>        <span class="c1"># Through the dataset's own resolver, not straight off the GDAL band. A `NetCDFBase`</span>
 <a id="__codelineno-0-1041" name="__codelineno-0-1041"></a>        <span class="c1"># variable can carry its packing in `_scale` / `_offset` over a band that</span>
 <a id="__codelineno-0-1042" name="__codelineno-0-1042"></a>        <span class="c1"># declares none -- `sel()` builds exactly that, from raw `ReadAsArray` counts --</span>
 <a id="__codelineno-0-1043" name="__codelineno-0-1043"></a>        <span class="c1"># and reading the band here made `point`, `read_part`, `preview` and</span>
@@ -14470,7 +14470,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-1481" name="__codelineno-0-1481"></a>                <span class="n">lock</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-1482" name="__codelineno-0-1482"></a>                <span class="c1"># Release the parked handle when the returned dask array (which keeps this manager</span>
 <a id="__codelineno-0-1483" name="__codelineno-0-1483"></a>                <span class="c1"># alive through its chunk tasks) is dropped, rather than leaving it until LRU</span>
-<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a>                <span class="c1"># pressure or interpreter exit -- the same #727 handle lifetime the NetCDF lazy</span>
+<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a>                <span class="c1"># pressure or interpreter exit -- the same #727 handle lifetime the NetCDFBase lazy</span>
 <a id="__codelineno-0-1485" name="__codelineno-0-1485"></a>                <span class="c1"># path fixes, applied to the raster lazy reader.</span>
 <a id="__codelineno-0-1486" name="__codelineno-0-1486"></a>                <span class="n">auto_release</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-0-1487" name="__codelineno-0-1487"></a>            <span class="p">)</span>
@@ -15313,10 +15313,10 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2324" name="__codelineno-0-2324"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-2325" name="__codelineno-0-2325"></a><span class="sd">        """</span>
 <a id="__codelineno-0-2326" name="__codelineno-0-2326"></a>        <span class="c1"># Read through the `_IO` engine's own `read_array` (this raster's GDAL handle), NOT</span>
-<a id="__codelineno-0-2327" name="__codelineno-0-2327"></a>        <span class="c1"># the dataset-polymorphic `_read_array`. `to_xyz` is inherited unchanged by `NetCDF`</span>
+<a id="__codelineno-0-2327" name="__codelineno-0-2327"></a>        <span class="c1"># the dataset-polymorphic `_read_array`. `to_xyz` is inherited unchanged by `NetCDFBase`</span>
 <a id="__codelineno-0-2328" name="__codelineno-0-2328"></a>        <span class="c1"># (which does not override it) and historically read `ds.raster` via `gdal2xyz`, so</span>
-<a id="__codelineno-0-2329" name="__codelineno-0-2329"></a>        <span class="c1"># the flattener must read that same handle rather than `NetCDF._read_array`'s</span>
-<a id="__codelineno-0-2330" name="__codelineno-0-2330"></a>        <span class="c1"># variable-aware view, keeping the inherited `NetCDF.to_xyz` byte-identical. For a</span>
+<a id="__codelineno-0-2329" name="__codelineno-0-2329"></a>        <span class="c1"># the flattener must read that same handle rather than `NetCDFBase._read_array`'s</span>
+<a id="__codelineno-0-2330" name="__codelineno-0-2330"></a>        <span class="c1"># variable-aware view, keeping the inherited `NetCDFBase.to_xyz` byte-identical. For a</span>
 <a id="__codelineno-0-2331" name="__codelineno-0-2331"></a>        <span class="c1"># plain `Dataset` the two are the same method, so this is a no-op there.</span>
 <a id="__codelineno-0-2332" name="__codelineno-0-2332"></a>        <span class="c1"># `squeeze=True` collapses to the classic `(bands, rows, cols)` / `(rows, cols)`</span>
 <a id="__codelineno-0-2333" name="__codelineno-0-2333"></a>        <span class="c1"># the flatten expects, not the dimension-preserving default (#1241).</span>
@@ -15668,7 +15668,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2679" name="__codelineno-0-2679"></a>                <span class="sa">f</span><span class="s2">"driver </span><span class="si">{</span><span class="n">driver</span><span class="si">!r}</span><span class="s2"> does not support CreateCopy; choose a "</span>
 <a id="__codelineno-0-2680" name="__codelineno-0-2680"></a>                <span class="s2">"copy-capable single-file raster driver (e.g. GTiff, PNG)."</span>
 <a id="__codelineno-0-2681" name="__codelineno-0-2681"></a>            <span class="p">)</span>
-<a id="__codelineno-0-2682" name="__codelineno-0-2682"></a>        <span class="c1"># CreateCopy does tiled reads of the source; a NetCDF multidim view can't be window-read by</span>
+<a id="__codelineno-0-2682" name="__codelineno-0-2682"></a>        <span class="c1"># CreateCopy does tiled reads of the source; a NetCDFBase multidim view can't be window-read by</span>
 <a id="__codelineno-0-2683" name="__codelineno-0-2683"></a>        <span class="c1"># GDAL &gt;= 3.13, so materialise it first (no-op for an ordinary raster).</span>
 <a id="__codelineno-0-2684" name="__codelineno-0-2684"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_materialize_md_view</span><span class="p">()</span>
 <a id="__codelineno-0-2685" name="__codelineno-0-2685"></a>        <span class="n">extension</span> <span class="o">=</span> <span class="p">(</span>
@@ -15946,7 +15946,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-2957" name="__codelineno-0-2957"></a>        <span class="n">indices</span> <span class="o">=</span> <span class="p">(</span>
 <a id="__codelineno-0-2958" name="__codelineno-0-2958"></a>            <span class="p">[</span><span class="n">band</span><span class="p">]</span> <span class="k">if</span> <span class="n">band</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">RasterCount</span><span class="p">))</span>
 <a id="__codelineno-0-2959" name="__codelineno-0-2959"></a>        <span class="p">)</span>
-<a id="__codelineno-0-2960" name="__codelineno-0-2960"></a>        <span class="c1"># Through the dataset's own resolver, so a `NetCDF` variable that carries its</span>
+<a id="__codelineno-0-2960" name="__codelineno-0-2960"></a>        <span class="c1"># Through the dataset's own resolver, so a `NetCDFBase` variable that carries its</span>
 <a id="__codelineno-0-2961" name="__codelineno-0-2961"></a>        <span class="c1"># packing in Python rather than on the band is not read as unpacked here.</span>
 <a id="__codelineno-0-2962" name="__codelineno-0-2962"></a>        <span class="n">resolved</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_effective_packing</span><span class="p">(</span><span class="n">index</span><span class="p">)</span> <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">indices</span><span class="p">]</span>
 <a id="__codelineno-0-2963" name="__codelineno-0-2963"></a>        <span class="n">scales</span> <span class="o">=</span> <span class="p">[</span><span class="n">pair</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">pair</span> <span class="ow">in</span> <span class="n">resolved</span><span class="p">]</span>
@@ -16519,7 +16519,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-3530" name="__codelineno-0-3530"></a>                <span class="s2">"map_blocks_lazy"</span><span class="p">,</span> <span class="s2">"map_blocks(chunks=)"</span>
 <a id="__codelineno-0-3531" name="__codelineno-0-3531"></a>            <span class="p">)(</span><span class="n">func</span><span class="p">,</span> <span class="n">lazy_src</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">result_dtype</span><span class="p">,</span> <span class="o">**</span><span class="n">axis_kwargs</span><span class="p">)</span>
 <a id="__codelineno-0-3532" name="__codelineno-0-3532"></a>        <span class="k">else</span><span class="p">:</span>
-<a id="__codelineno-0-3533" name="__codelineno-0-3533"></a>            <span class="c1"># The eager tile loop below reads windows from the source; a NetCDF multidim view can't</span>
+<a id="__codelineno-0-3533" name="__codelineno-0-3533"></a>            <span class="c1"># The eager tile loop below reads windows from the source; a NetCDFBase multidim view can't</span>
 <a id="__codelineno-0-3534" name="__codelineno-0-3534"></a>            <span class="c1"># be window-read by GDAL &gt;= 3.13, so materialise it first (no-op for an ordinary raster).</span>
 <a id="__codelineno-0-3535" name="__codelineno-0-3535"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_materialize_md_view</span><span class="p">()</span>
 <a id="__codelineno-0-3536" name="__codelineno-0-3536"></a>            <span class="c1"># The eager arm reads through `read_array`, like the lazy one above and</span>
@@ -17867,7 +17867,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-4878" name="__codelineno-0-4878"></a><span class="sd">        `OVERVIEW_LEVEL` open option and wrapped in a VRT, so no pixels are read and</span>
 <a id="__codelineno-0-4879" name="__codelineno-0-4879"></a><span class="sd">        GDAL derives the scaled geotransform itself. Everything else is materialised</span>
 <a id="__codelineno-0-4880" name="__codelineno-0-4880"></a><span class="sd">        into an in-memory `Dataset`, with the geotransform scaled here: a handle GDAL</span>
-<a id="__codelineno-0-4881" name="__codelineno-0-4881"></a><span class="sd">        cannot reopen by name (a `from_array` raster with no path, a `NetCDF`</span>
+<a id="__codelineno-0-4881" name="__codelineno-0-4881"></a><span class="sd">        cannot reopen by name (a `from_array` raster with no path, a `NetCDFBase`</span>
 <a id="__codelineno-0-4882" name="__codelineno-0-4882"></a><span class="sd">        variable view), a name that no longer reopens to this grid, and any level GDAL</span>
 <a id="__codelineno-0-4883" name="__codelineno-0-4883"></a><span class="sd">        refuses to describe.</span>
 <a id="__codelineno-0-4884" name="__codelineno-0-4884"></a>
@@ -17881,9 +17881,9 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-4892" name="__codelineno-0-4892"></a><span class="sd">        `OverviewTargetError` for the same reason — a plain VRT has nowhere to put the</span>
 <a id="__codelineno-0-4893" name="__codelineno-0-4893"></a><span class="sd">        external sidecar it would need — while the materialised form builds its levels in</span>
 <a id="__codelineno-0-4894" name="__codelineno-0-4894"></a><span class="sd">        RAM and works. The `read_only` label stops pixel writes; metadata setters still work,</span>
-<a id="__codelineno-0-4895" name="__codelineno-0-4895"></a><span class="sd">        since a pathless handle cannot spill a PAM sidecar. A `NetCDF` variable view</span>
+<a id="__codelineno-0-4895" name="__codelineno-0-4895"></a><span class="sd">        since a pathless handle cannot spill a PAM sidecar. A `NetCDFBase` variable view</span>
 <a id="__codelineno-0-4896" name="__codelineno-0-4896"></a><span class="sd">        returns a plain `Dataset` — an overview level is an ordinary raster, not a</span>
-<a id="__codelineno-0-4897" name="__codelineno-0-4897"></a><span class="sd">        NetCDF container — and only a real mapping of dataset metadata is carried, so a</span>
+<a id="__codelineno-0-4897" name="__codelineno-0-4897"></a><span class="sd">        NetCDFBase container — and only a real mapping of dataset metadata is carried, so a</span>
 <a id="__codelineno-0-4898" name="__codelineno-0-4898"></a><span class="sd">        container's structured attributes stay behind. While the materialised form is</span>
 <a id="__codelineno-0-4899" name="__codelineno-0-4899"></a><span class="sd">        being built it holds the level's pixels three times over: the per-band reads,</span>
 <a id="__codelineno-0-4900" name="__codelineno-0-4900"></a><span class="sd">        the array stacked from them, and the in-memory raster written from that (twice</span>
@@ -18024,7 +18024,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-5035" name="__codelineno-0-5035"></a><span class="sd">        Neither backing path carries the band metadata on its own: GDAL's overview</span>
 <a id="__codelineno-0-5036" name="__codelineno-0-5036"></a><span class="sd">        dataset does not propagate it and `from_array` never sets it. Without it</span>
 <a id="__codelineno-0-5037" name="__codelineno-0-5037"></a><span class="sd">        a packed raster — a `scale`/`offset` pair, the norm for Sentinel, Landsat and CF</span>
-<a id="__codelineno-0-5038" name="__codelineno-0-5038"></a><span class="sd">        NetCDF — silently stops decoding to physical units the moment the overview is</span>
+<a id="__codelineno-0-5038" name="__codelineno-0-5038"></a><span class="sd">        NetCDFBase — silently stops decoding to physical units the moment the overview is</span>
 <a id="__codelineno-0-5039" name="__codelineno-0-5039"></a><span class="sd">        written out, and every band loses its name and units.</span>
 <a id="__codelineno-0-5040" name="__codelineno-0-5040"></a>
 <a id="__codelineno-0-5041" name="__codelineno-0-5041"></a><span class="sd">        The colour table and colour interpretation ride along too. The VRT path inherits</span>
@@ -18037,7 +18037,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-5048" name="__codelineno-0-5048"></a><span class="sd">            selection: The parent's 0-based band indices the overview holds, in order.</span>
 <a id="__codelineno-0-5049" name="__codelineno-0-5049"></a><span class="sd">        """</span>
 <a id="__codelineno-0-5050" name="__codelineno-0-5050"></a>        <span class="c1"># Each of these walks every band on access, so read them once instead of</span>
-<a id="__codelineno-0-5051" name="__codelineno-0-5051"></a>        <span class="c1"># indexing them inside the comprehension: at 400 bands -- an ordinary NetCDF</span>
+<a id="__codelineno-0-5051" name="__codelineno-0-5051"></a>        <span class="c1"># indexing them inside the comprehension: at 400 bands -- an ordinary NetCDFBase</span>
 <a id="__codelineno-0-5052" name="__codelineno-0-5052"></a>        <span class="c1"># time series, and the branch that gets here -- that difference measured in</span>
 <a id="__codelineno-0-5053" name="__codelineno-0-5053"></a>        <span class="c1"># seconds, not milliseconds.</span>
 <a id="__codelineno-0-5054" name="__codelineno-0-5054"></a>        <span class="n">band_names</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">band_names</span>
@@ -18058,7 +18058,7 @@ band statistics, a warp -- is comparing two different views of the raster.</p>
 <a id="__codelineno-0-5069" name="__codelineno-0-5069"></a>                <span class="n">source_band</span><span class="o">.</span><span class="n">GetRasterColorInterpretation</span><span class="p">()</span>
 <a id="__codelineno-0-5070" name="__codelineno-0-5070"></a>            <span class="p">)</span>
 <a id="__codelineno-0-5071" name="__codelineno-0-5071"></a>        <span class="n">meta_data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">metadata</span>
-<a id="__codelineno-0-5072" name="__codelineno-0-5072"></a>        <span class="c1"># A NetCDF exposes meta_data as a NetCDFMetadata, not a mapping, and the Dataset</span>
+<a id="__codelineno-0-5072" name="__codelineno-0-5072"></a>        <span class="c1"># A NetCDFBase exposes meta_data as a NetCDFMetadata, not a mapping, and the Dataset</span>
 <a id="__codelineno-0-5073" name="__codelineno-0-5073"></a>        <span class="c1"># setter iterates .items(). An overview level is a plain raster, so carry only a</span>
 <a id="__codelineno-0-5074" name="__codelineno-0-5074"></a>        <span class="c1"># real mapping and leave a container's structured attributes behind.</span>
 <a id="__codelineno-0-5075" name="__codelineno-0-5075"></a>        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">meta_data</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">meta_data</span><span class="p">:</span>
@@ -18673,7 +18673,7 @@ masks by its stored sentinel. Combining it with <code>chunks</code> or
                 <p>Return real-world values by applying each band's CF packing
 — <code>real = raw * scale + offset</code>, with the pair resolved by
 <code>Dataset._effective_packing</code> (the band's <code>GetScale()</code> /
-<code>GetOffset()</code>; a <code>NetCDF</code> variable's own <code>_scale</code> / <code>_offset</code>
+<code>GetOffset()</code>; a <code>NetCDFBase</code> variable's own <code>_scale</code> / <code>_offset</code>
 first). <strong>Default <code>True</code></strong>: a packed raster answers in the
 units its data is in, not in stored counts (#1124). Pass
 <code>False</code> for the stored counts, which is what a caller copying,
@@ -18776,14 +18776,14 @@ value raises <code>ValueError</code>. Default <code>"cover"</code>.</p>
             <td>
               <div class="doc-md-description">
                 <p>Accepted for signature
-compatibility with :meth:<code>pyramids.netcdf.NetCDF.read_array</code>,
+compatibility with :meth:<code>pyramids.netcdf.NetCDFBase.read_array</code>,
 where it chooses between the classic flattened
 <code>(bands, rows, cols)</code> layout and the dimension-preserving
 <code>(*band_sizes, rows, cols)</code> one (#1226, #1241). A plain
 raster has no band-dimension metadata, so the classic layout
 is its only layout and this flag has no effect here — hence
 the default <code>True</code> (classic), deliberately the opposite of the
-<code>NetCDF</code> override's <code>False</code> (dimension-preserving). The value
+<code>NetCDFBase</code> override's <code>False</code> (dimension-preserving). The value
 is never consulted on this base path; only the override reads
 it.</p>
               </div>
@@ -19739,7 +19739,7 @@ bbox) reprojects outside the target CRS's valid domain.</p>
 <a id="__codelineno-0-677" name="__codelineno-0-677"></a><span class="sd">            Return real-world values by applying each band's CF packing</span>
 <a id="__codelineno-0-678" name="__codelineno-0-678"></a><span class="sd">            — `real = raw * scale + offset`, with the pair resolved by</span>
 <a id="__codelineno-0-679" name="__codelineno-0-679"></a><span class="sd">            `Dataset._effective_packing` (the band's `GetScale()` /</span>
-<a id="__codelineno-0-680" name="__codelineno-0-680"></a><span class="sd">            `GetOffset()`; a `NetCDF` variable's own `_scale` / `_offset`</span>
+<a id="__codelineno-0-680" name="__codelineno-0-680"></a><span class="sd">            `GetOffset()`; a `NetCDFBase` variable's own `_scale` / `_offset`</span>
 <a id="__codelineno-0-681" name="__codelineno-0-681"></a><span class="sd">            first). **Default `True`**: a packed raster answers in the</span>
 <a id="__codelineno-0-682" name="__codelineno-0-682"></a><span class="sd">            units its data is in, not in stored counts (#1124). Pass</span>
 <a id="__codelineno-0-683" name="__codelineno-0-683"></a><span class="sd">            `False` for the stored counts, which is what a caller copying,</span>
@@ -19801,14 +19801,14 @@ bbox) reprojects outside the target CRS's valid domain.</p>
 <a id="__codelineno-0-739" name="__codelineno-0-739"></a><span class="sd">            window (`Window` or the x-first list) or absent. Any other</span>
 <a id="__codelineno-0-740" name="__codelineno-0-740"></a><span class="sd">            value raises `ValueError`. Default `"cover"`.</span>
 <a id="__codelineno-0-741" name="__codelineno-0-741"></a><span class="sd">        squeeze (bool, keyword-only): Accepted for signature</span>
-<a id="__codelineno-0-742" name="__codelineno-0-742"></a><span class="sd">            compatibility with :meth:`pyramids.netcdf.NetCDF.read_array`,</span>
+<a id="__codelineno-0-742" name="__codelineno-0-742"></a><span class="sd">            compatibility with :meth:`pyramids.netcdf.NetCDFBase.read_array`,</span>
 <a id="__codelineno-0-743" name="__codelineno-0-743"></a><span class="sd">            where it chooses between the classic flattened</span>
 <a id="__codelineno-0-744" name="__codelineno-0-744"></a><span class="sd">            `(bands, rows, cols)` layout and the dimension-preserving</span>
 <a id="__codelineno-0-745" name="__codelineno-0-745"></a><span class="sd">            `(*band_sizes, rows, cols)` one (#1226, #1241). A plain</span>
 <a id="__codelineno-0-746" name="__codelineno-0-746"></a><span class="sd">            raster has no band-dimension metadata, so the classic layout</span>
 <a id="__codelineno-0-747" name="__codelineno-0-747"></a><span class="sd">            is its only layout and this flag has no effect here — hence</span>
 <a id="__codelineno-0-748" name="__codelineno-0-748"></a><span class="sd">            the default `True` (classic), deliberately the opposite of the</span>
-<a id="__codelineno-0-749" name="__codelineno-0-749"></a><span class="sd">            `NetCDF` override's `False` (dimension-preserving). The value</span>
+<a id="__codelineno-0-749" name="__codelineno-0-749"></a><span class="sd">            `NetCDFBase` override's `False` (dimension-preserving). The value</span>
 <a id="__codelineno-0-750" name="__codelineno-0-750"></a><span class="sd">            is never consulted on this base path; only the override reads</span>
 <a id="__codelineno-0-751" name="__codelineno-0-751"></a><span class="sd">            it.</span>
 <a id="__codelineno-0-752" name="__codelineno-0-752"></a>
@@ -20028,7 +20028,7 @@ bbox) reprojects outside the target CRS's valid domain.</p>
 <a id="__codelineno-0-966" name="__codelineno-0-966"></a>    <span class="p">)</span>
 <a id="__codelineno-0-967" name="__codelineno-0-967"></a>    <span class="c1"># Resolve the bbox CRS only when a bbox is actually given. resolve_read_window</span>
 <a id="__codelineno-0-968" name="__codelineno-0-968"></a>    <span class="c1"># ignores `crs` for a bbox-less read, and `self._ds.epsg` is not always a free</span>
-<a id="__codelineno-0-969" name="__codelineno-0-969"></a>    <span class="c1"># attribute read — on a NetCDF it can trigger a state-mutating full-variable</span>
+<a id="__codelineno-0-969" name="__codelineno-0-969"></a>    <span class="c1"># attribute read — on a NetCDFBase it can trigger a state-mutating full-variable</span>
 <a id="__codelineno-0-970" name="__codelineno-0-970"></a>    <span class="c1"># CRS scan — so evaluating it eagerly on every read would change behaviour on</span>
 <a id="__codelineno-0-971" name="__codelineno-0-971"></a>    <span class="c1"># the bbox=None path (the original only read it inside `if bbox is not None`).</span>
 <a id="__codelineno-0-972" name="__codelineno-0-972"></a>    <span class="k">if</span> <span class="n">bbox</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -22480,7 +22480,7 @@ Dataset.to_cog_bytes: The COG-specific bytes serializer.</p>
 <a id="__codelineno-0-2679" name="__codelineno-0-2679"></a>            <span class="sa">f</span><span class="s2">"driver </span><span class="si">{</span><span class="n">driver</span><span class="si">!r}</span><span class="s2"> does not support CreateCopy; choose a "</span>
 <a id="__codelineno-0-2680" name="__codelineno-0-2680"></a>            <span class="s2">"copy-capable single-file raster driver (e.g. GTiff, PNG)."</span>
 <a id="__codelineno-0-2681" name="__codelineno-0-2681"></a>        <span class="p">)</span>
-<a id="__codelineno-0-2682" name="__codelineno-0-2682"></a>    <span class="c1"># CreateCopy does tiled reads of the source; a NetCDF multidim view can't be window-read by</span>
+<a id="__codelineno-0-2682" name="__codelineno-0-2682"></a>    <span class="c1"># CreateCopy does tiled reads of the source; a NetCDFBase multidim view can't be window-read by</span>
 <a id="__codelineno-0-2683" name="__codelineno-0-2683"></a>    <span class="c1"># GDAL &gt;= 3.13, so materialise it first (no-op for an ordinary raster).</span>
 <a id="__codelineno-0-2684" name="__codelineno-0-2684"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_ds</span><span class="o">.</span><span class="n">_materialize_md_view</span><span class="p">()</span>
 <a id="__codelineno-0-2685" name="__codelineno-0-2685"></a>    <span class="n">extension</span> <span class="o">=</span> <span class="p">(</span>
@@ -26752,7 +26752,7 @@ a <code>/vsimem/</code> raster, any <code>/vsi*</code> URL — is described lazi
 <code>OVERVIEW_LEVEL</code> open option and wrapped in a VRT, so no pixels are read and
 GDAL derives the scaled geotransform itself. Everything else is materialised
 into an in-memory <code>Dataset</code>, with the geotransform scaled here: a handle GDAL
-cannot reopen by name (a <code>from_array</code> raster with no path, a <code>NetCDF</code>
+cannot reopen by name (a <code>from_array</code> raster with no path, a <code>NetCDFBase</code>
 variable view), a name that no longer reopens to this grid, and any level GDAL
 refuses to describe.</p>
 <p>The result is a <strong>read-only view</strong> of the parent's pixels: it is detached from
@@ -26765,9 +26765,9 @@ need any of those. <code>create_overviews()</code> on the lazily described form 
 <code>OverviewTargetError</code> for the same reason — a plain VRT has nowhere to put the
 external sidecar it would need — while the materialised form builds its levels in
 RAM and works. The <code>read_only</code> label stops pixel writes; metadata setters still work,
-since a pathless handle cannot spill a PAM sidecar. A <code>NetCDF</code> variable view
+since a pathless handle cannot spill a PAM sidecar. A <code>NetCDFBase</code> variable view
 returns a plain <code>Dataset</code> — an overview level is an ordinary raster, not a
-NetCDF container — and only a real mapping of dataset metadata is carried, so a
+NetCDFBase container — and only a real mapping of dataset metadata is carried, so a
 container's structured attributes stay behind. While the materialised form is
 being built it holds the level's pixels three times over: the per-band reads,
 the array stacked from them, and the in-memory raster written from that (twice
@@ -27075,7 +27075,7 @@ will not replay when the VRT reopens its source.</p>
 <a id="__codelineno-0-4878" name="__codelineno-0-4878"></a><span class="sd">    `OVERVIEW_LEVEL` open option and wrapped in a VRT, so no pixels are read and</span>
 <a id="__codelineno-0-4879" name="__codelineno-0-4879"></a><span class="sd">    GDAL derives the scaled geotransform itself. Everything else is materialised</span>
 <a id="__codelineno-0-4880" name="__codelineno-0-4880"></a><span class="sd">    into an in-memory `Dataset`, with the geotransform scaled here: a handle GDAL</span>
-<a id="__codelineno-0-4881" name="__codelineno-0-4881"></a><span class="sd">    cannot reopen by name (a `from_array` raster with no path, a `NetCDF`</span>
+<a id="__codelineno-0-4881" name="__codelineno-0-4881"></a><span class="sd">    cannot reopen by name (a `from_array` raster with no path, a `NetCDFBase`</span>
 <a id="__codelineno-0-4882" name="__codelineno-0-4882"></a><span class="sd">    variable view), a name that no longer reopens to this grid, and any level GDAL</span>
 <a id="__codelineno-0-4883" name="__codelineno-0-4883"></a><span class="sd">    refuses to describe.</span>
 <a id="__codelineno-0-4884" name="__codelineno-0-4884"></a>
@@ -27089,9 +27089,9 @@ will not replay when the VRT reopens its source.</p>
 <a id="__codelineno-0-4892" name="__codelineno-0-4892"></a><span class="sd">    `OverviewTargetError` for the same reason — a plain VRT has nowhere to put the</span>
 <a id="__codelineno-0-4893" name="__codelineno-0-4893"></a><span class="sd">    external sidecar it would need — while the materialised form builds its levels in</span>
 <a id="__codelineno-0-4894" name="__codelineno-0-4894"></a><span class="sd">    RAM and works. The `read_only` label stops pixel writes; metadata setters still work,</span>
-<a id="__codelineno-0-4895" name="__codelineno-0-4895"></a><span class="sd">    since a pathless handle cannot spill a PAM sidecar. A `NetCDF` variable view</span>
+<a id="__codelineno-0-4895" name="__codelineno-0-4895"></a><span class="sd">    since a pathless handle cannot spill a PAM sidecar. A `NetCDFBase` variable view</span>
 <a id="__codelineno-0-4896" name="__codelineno-0-4896"></a><span class="sd">    returns a plain `Dataset` — an overview level is an ordinary raster, not a</span>
-<a id="__codelineno-0-4897" name="__codelineno-0-4897"></a><span class="sd">    NetCDF container — and only a real mapping of dataset metadata is carried, so a</span>
+<a id="__codelineno-0-4897" name="__codelineno-0-4897"></a><span class="sd">    NetCDFBase container — and only a real mapping of dataset metadata is carried, so a</span>
 <a id="__codelineno-0-4898" name="__codelineno-0-4898"></a><span class="sd">    container's structured attributes stay behind. While the materialised form is</span>
 <a id="__codelineno-0-4899" name="__codelineno-0-4899"></a><span class="sd">    being built it holds the level's pixels three times over: the per-band reads,</span>
 <a id="__codelineno-0-4900" name="__codelineno-0-4900"></a><span class="sd">    the array stacked from them, and the in-memory raster written from that (twice</span>
