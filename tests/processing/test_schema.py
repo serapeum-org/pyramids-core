@@ -211,7 +211,9 @@ class TestParameter:
         """
         param = Parameter("p", parameter_type)
         result = param.is_value_serializable(value)
-        assert result is expected, f"{parameter_type}/{value!r}: expected {expected}, got {result}"
+        assert result is expected, (
+            f"{parameter_type}/{value!r}: expected {expected}, got {result}"
+        )
 
     @pytest.mark.parametrize(
         "parameter_type, raw, expected",
@@ -480,5 +482,7 @@ class TestValidateParametersAliasAware:
         """
         tool = self._tool()
         validate_parameters(tool, {"crs": 3857}, for_serialization=True)
-        with pytest.raises(ValueError, match="not\n?.*serializable|not pipeline-serializable"):
+        with pytest.raises(
+            ValueError, match="not\n?.*serializable|not pipeline-serializable"
+        ):
             validate_parameters(tool, {"crs": object()}, for_serialization=True)

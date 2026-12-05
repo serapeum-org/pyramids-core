@@ -254,7 +254,10 @@ class ToolMetadata:
             raise ValueError(f"tool {self.name!r}: duplicate parameter names in {seen}")
         declared = set(seen)
         for param in self.parameters:
-            if param.deprecated_for is not None and param.deprecated_for not in declared:
+            if (
+                param.deprecated_for is not None
+                and param.deprecated_for not in declared
+            ):
                 raise ValueError(
                     f"tool {self.name!r}: parameter {param.name!r} is a deprecated alias "
                     f"for {param.deprecated_for!r}, which is not a declared parameter"
