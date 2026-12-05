@@ -1,4 +1,4 @@
-"""``DatasetCollection.to_netcdf`` writes a NetCDFBase without the optional peer dep.
+"""``DatasetCollection.to_netcdf`` writes a NetCDF without the optional peer dep.
 
 ``to_netcdf`` assembles its NetCDFBase straight from ``numpy`` arrays via pyramids'
 own GDAL multidimensional writer, so it must succeed even when the optional

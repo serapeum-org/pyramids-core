@@ -5,7 +5,7 @@ Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`: calendar conversion
 (`groupby-bins`, `rolling`, `rolling-exp`, `shift`, `reduce`, `coarsen`, `weighted`),
 the along-dimension calculus (`integrate`, `cumulative-integrate`, `differentiate`,
 `polyfit`, `cumulative`), and coordinate interpolation (`interp`, `interpolate-na`,
-`interp-like`). Each command reads a NetCDFBase, applies one
+`interp-like`). Each command reads a NetCDF, applies one
 :class:`~pyramids.netcdf.NetCDFBase` method along a dimension, and writes the resulting
 NetCDFBase to a new file. Reads go through the ``NetCDFBase`` class; no xarray is imported here
 (the methods may use it internally).
@@ -20,7 +20,7 @@ from pyramids.dataset import Dataset
 from pyramids.netcdf import NetCDFBase
 
 _HELP_NC_FILE = "NetCDF path"
-_HELP_OUTPUT = "destination path (.nc keeps it a NetCDFBase)"
+_HELP_OUTPUT = "destination path (.nc keeps it a NetCDF)"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_DIM = "the dimension to operate along"
 _HELP_HOW = "aggregation to apply (mean, sum, min, max, std, median, ...)"

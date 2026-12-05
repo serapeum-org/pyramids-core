@@ -229,7 +229,7 @@ class TestToFile:
         )
 
     def test_to_file_netcdf_roundtrip(self, tmp_path):
-        """to_file('.nc') must write a NetCDFBase that can be reopened.
+        """to_file('.nc') must write a NetCDF that can be reopened.
 
         Regression: the writer applied ``COMPRESS=DEFLATE`` to every driver,
         which forces the netCDF driver into the NC4C format. Some GDAL builds

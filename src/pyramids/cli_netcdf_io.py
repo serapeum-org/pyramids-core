@@ -1,7 +1,7 @@
 """NetCDFBase I/O export, construction, and combine commands for the ``pyramids nc`` group.
 
 Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`, split across two subgroups —
-``nc export`` (writers) and ``nc import`` (readers). Writers: round-trip to a NetCDFBase
+``nc export`` (writers) and ``nc import`` (readers). Writers: round-trip to a NetCDF
 (`convert`), tabular export (`dataframe`), a structured dump (`dict`), a per-variable
 Zarr store (`zarr`) and kerchunk reference manifests (`kerchunk`, `combine-kerchunk`).
 Readers: construction from a CSV / JSON dump (`dataframe`, `dict`);

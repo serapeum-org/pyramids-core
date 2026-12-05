@@ -5800,7 +5800,7 @@ class _Selection(_Engine["NetCDFBase"]):
         `(10.0, 4.0, 0, 60.0, 0, -4.0)` and a `cell_size` of `4.0`. Read `bounds` off the
         **variable** (`[10.0, 56.0, 14.0, 60.0]`, the source's own): a container's `bounds` come
         from its placeholder raster and describe no variable of it, weighted or not.
-        **Writing the result to a NetCDFBase loses the reduced axis' width**: the file records
+        **Writing the result to a NetCDF loses the reduced axis' width**: the file records
         coordinate *values*, and one value carries no spacing, so the reopened container reports
         a unit cell around that centre, and a variable taken from it falls back to index space
         altogether, since GDAL declines to georeference a one-pixel-wide subdataset. The values,

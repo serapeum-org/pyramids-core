@@ -378,7 +378,7 @@ class TestWriteMultidimNetcdf:
         coords = {"x": (np.array([0.0]), {})}
         data_vars = {"v": (("x",), np.array([1.0]), {})}
         monkeypatch.setattr(interop.gdal, "GetDriverByName", _fake)
-        with pytest.raises(RuntimeError, match="Failed to write NetCDFBase"):
+        with pytest.raises(RuntimeError, match="Failed to write NetCDF"):
             write_multidim_netcdf(path, dims, coords, data_vars, {})
 
 
@@ -657,7 +657,7 @@ class TestCreateCopyToNetcdf:
             lambda name: _NullCopyDriver() if name == "netCDF" else real(name),
         )
         target = str(tmp_path / "x.nc")
-        with pytest.raises(RuntimeError, match="Failed to write NetCDFBase"):
+        with pytest.raises(RuntimeError, match="Failed to write NetCDF"):
             _create_copy_to_netcdf(mem, target)
 
 

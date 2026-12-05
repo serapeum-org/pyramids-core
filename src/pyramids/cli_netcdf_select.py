@@ -24,7 +24,7 @@ from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
 from pyramids.netcdf import NetCDFBase
 
 _HELP_NC_FILE = "NetCDF path"
-_HELP_OUTPUT = "destination path (.nc keeps it a NetCDFBase)"
+_HELP_OUTPUT = "destination path (.nc keeps it a NetCDF)"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _METAVAR_DIM_N = "DIM=N"
 

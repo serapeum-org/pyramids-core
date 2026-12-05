@@ -24,7 +24,7 @@ def _cube(path: str, values: list[float], name: str = "t") -> str:
     """Write a clean single-variable HDF5 time cube and return ``path``.
 
     Args:
-        path: Where to write the NetCDFBase (HDF5/netCDF-4, so kerchunk can read it).
+        path: Where to write the NetCDF (HDF5/netCDF-4, so kerchunk can read it).
         values: One value per time step (a 1x1 grid per step).
         name: The data variable's name.
 

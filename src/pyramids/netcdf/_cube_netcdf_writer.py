@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 
 class CubeNetCDFWriter:
-    """Streams a :class:`DatasetCollection`'s ``(T, B, Y, X)`` cube to a NetCDFBase.
+    """Streams a :class:`DatasetCollection`'s ``(T, B, Y, X)`` cube to a NetCDF.
 
     Instantiate with the source collection and call :meth:`write`. The whole cube
     is never resident: each timestep is read, cast, and written as a slab, so peak

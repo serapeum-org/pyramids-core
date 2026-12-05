@@ -69,7 +69,7 @@ def _write_multidim(path, data_vars, coords):
         md.Write(np.ascontiguousarray(arr))
     dst = gdal.GetDriverByName("netCDF").CreateCopy(str(path), src, 0)
     if dst is None:
-        raise RuntimeError(f"Failed to write NetCDFBase to {path}")
+        raise RuntimeError(f"Failed to write NetCDF to {path}")
     dst.FlushCache()
     # Release the write handles before reopening — an open netCDF handle leaves the
     # on-disk file unrecognised by the reader.

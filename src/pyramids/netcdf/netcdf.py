@@ -9928,7 +9928,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 ```
 
         See Also:
-            - :meth:`from_bytes`: open a NetCDFBase from in-memory bytes.
+            - :meth:`from_bytes`: open a NetCDF from in-memory bytes.
             - :meth:`pyramids.dataset.Dataset.read_file`: the same
               ``vsi=`` / ``file_i=`` surface for GeoTIFFs.
         """
@@ -10037,7 +10037,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 ```
 
         See Also:
-            - :meth:`read_file`: open a NetCDFBase from a path or URL.
+            - :meth:`read_file`: open a NetCDF from a path or URL.
             - :meth:`pyramids.dataset.Dataset.from_bytes`: the GeoTIFF variant.
         """
         src, vsi_path = _io.bytes_to_gdal(
@@ -13389,7 +13389,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             self._manual_netcdf_copy(path)
         else:
             if dst is None:
-                raise RuntimeError(f"Failed to save NetCDFBase to {path}")
+                raise RuntimeError(f"Failed to save NetCDF to {path}")
             dst.FlushCache()
             dst = None
         if source_conventions is None:

@@ -886,7 +886,7 @@ def _parse_subdataset_key(raw: str) -> int | str:
 def _cmd_subdataset(args: argparse.Namespace) -> int:
     """Handle `pyramids raster subdataset` — extract one subdataset to a raster.
 
-    Opens one nested raster of a multi-subdataset container (a NetCDFBase/HDF store, a
+    Opens one nested raster of a multi-subdataset container (a NetCDF/HDF store, a
     multi-subdataset GeoTIFF, a Sentinel product, …) by index or name via
     :meth:`Dataset.open_subdataset` and writes it to `output`.
 
@@ -1088,7 +1088,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     subdataset = sub.add_parser(
         "subdataset", help="extract one subdataset of a container to a raster"
     )
-    subdataset.add_argument("input", help="container raster path (NetCDFBase/HDF, …)")
+    subdataset.add_argument("input", help="container raster path (NetCDF/HDF, …)")
     subdataset.add_argument(
         "key", help="0-based subdataset index (negatives allowed) or its full name"
     )

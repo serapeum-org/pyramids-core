@@ -892,7 +892,7 @@ class RasterBase(ABC):
     def subdatasets(self) -> list[SubDataset]:
         """The container's subdatasets (nested rasters), in GDAL's order.
 
-        A normal raster returns ``[]``. A *container* — a NetCDFBase/HDF/Zarr store, a
+        A normal raster returns ``[]``. A *container* — a NetCDF/HDF/Zarr store, a
         Sentinel-1/-2 product, a WMS endpoint — returns one entry per nested
         raster. Open one with
         :meth:`~pyramids.dataset.dataset.Dataset.open_subdataset` (keeps this

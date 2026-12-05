@@ -172,7 +172,7 @@ class TestIsZarrStoreEngineValidation:
             expected: Whether it selects the Zarr path.
 
         Test scenario:
-            ``zarr`` -> True; the NetCDFBase/HDF5 family -> False.
+            ``zarr`` -> True; the NetCDF/HDF5 family -> False.
         """
         path = "store.zarr" if expected else "store.nc"
         assert _is_zarr_store(path, engine) is expected, f"{engine} misclassified"

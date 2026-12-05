@@ -5743,7 +5743,7 @@ class Dataset(RasterBase):
                 a worker) reopen with the same options. Default ``None``.
             warn_on_container:
                 When the path opens to a *container* — a raster with no bands of
-                its own whose payload is a set of nested subdatasets (NetCDFBase/HDF/
+                its own whose payload is a set of nested subdatasets (NetCDF/HDF/
                 Zarr, GRIB, WMS/WMTS, a Sentinel product) — emit a
                 :class:`~pyramids.errors.ContainerRasterWarning` naming the
                 subdatasets, instead of silently returning a 0-band dataset. Use
@@ -5862,7 +5862,7 @@ class Dataset(RasterBase):
             subdatasets = dataset.subdatasets
             if subdatasets:
                 count = len(subdatasets)
-                # Cap the preview so a many-variable container (tens of NetCDFBase/HDF
+                # Cap the preview so a many-variable container (tens of NetCDF/HDF
                 # variables) does not produce an unbounded warning string.
                 shown = [redact_credentials(sub.name) for sub in subdatasets[:10]]
                 if count > len(shown):

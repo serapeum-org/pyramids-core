@@ -11,7 +11,7 @@ three offline sources via ``--source``: ``files`` (default — a glob or directo
 to :meth:`DatasetCollection.from_files`), ``zarr`` (a store opened with
 :meth:`~DatasetCollection.from_zarr`), and ``archive`` (a zip/tar opened with
 :meth:`~DatasetCollection.from_archive`). The ``import`` subgroup instead *constructs*
-a cube from a remote STAC source and writes it to NetCDFBase: ``point`` wraps the
+a cube from a remote STAC source and writes it to NetCDF: ``point`` wraps the
 point-centred :meth:`~DatasetCollection.from_point` (needs the ``[stac]`` extra and a
 live endpoint), and ``stac`` wraps :meth:`~DatasetCollection.from_stac` over a saved
 ItemCollection JSON (the shell-expressible subset of its options — callables and the
@@ -339,7 +339,7 @@ def _cmd_collection_to_cog(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_to_netcdf(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection export netcdf`` — write the (T,B,R,C) cube to NetCDFBase.
+    """Handle ``pyramids collection export netcdf`` — write the (T,B,R,C) cube to NetCDF.
 
     Args:
         args: Parsed args with ``glob`` / source options, ``output``, ``time_dim``,
@@ -377,7 +377,7 @@ def _cmd_collection_to_kerchunk(args: argparse.Namespace) -> int:
     """Handle ``pyramids collection export kerchunk`` — write a kerchunk reference JSON.
 
     Builds a single kerchunk reference over the stack's source files
-    (:meth:`DatasetCollection.to_kerchunk`); the sources must be NetCDFBase/HDF5.
+    (:meth:`DatasetCollection.to_kerchunk`); the sources must be NetCDF/HDF5.
 
     Args:
         args: Parsed args with ``glob`` / source options, ``output``,
@@ -742,7 +742,7 @@ def _add_to_cog(csub: argparse._SubParsersAction) -> None:
 
 
 def _add_to_netcdf(csub: argparse._SubParsersAction) -> None:
-    """Register the ``to-netcdf`` command (write the (T,B,R,C) cube to NetCDFBase)."""
+    """Register the ``to-netcdf`` command (write the (T,B,R,C) cube to NetCDF)."""
     c = csub.add_parser("netcdf", help="write the (T,B,R,C) cube to a NetCDF file")
     _add_open_args(c)
     c.add_argument("output", help="destination NetCDF path")
@@ -772,7 +772,7 @@ def _add_to_zarr(csub: argparse._SubParsersAction) -> None:
 def _add_to_kerchunk(csub: argparse._SubParsersAction) -> None:
     """Register the ``to-kerchunk`` command (write a kerchunk reference JSON)."""
     c = csub.add_parser(
-        "kerchunk", help="write a kerchunk reference JSON (NetCDFBase/HDF5 sources)"
+        "kerchunk", help="write a kerchunk reference JSON (NetCDF/HDF5 sources)"
     )
     _add_open_args(c)
     c.add_argument("output", help="destination kerchunk reference JSON path")

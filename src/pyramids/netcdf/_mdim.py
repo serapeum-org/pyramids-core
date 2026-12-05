@@ -38,7 +38,7 @@ def root_group(ds: gdal.Dataset, *, required: bool = False) -> gdal.Group | None
     Args:
         ds: An open GDAL dataset.
         required: When ``True``, raise :class:`ValueError` if the dataset exposes no
-            root group (i.e. it is not an MDIM NetCDFBase/HDF5/Zarr input) instead of
+            root group (i.e. it is not an MDIM NetCDF/HDF5/Zarr input) instead of
             returning ``None``.
 
     Returns:
@@ -68,7 +68,7 @@ def root_group(ds: gdal.Dataset, *, required: bool = False) -> gdal.Group | None
     if rg is None and required:
         raise ValueError(
             "Dataset has no root group; multidimensional reads require MDIM "
-            "(NetCDFBase/HDF5/Zarr) inputs."
+            "(NetCDF/HDF5/Zarr) inputs."
         )
     return rg
 

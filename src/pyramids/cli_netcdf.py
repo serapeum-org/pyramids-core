@@ -38,7 +38,7 @@ from pyramids.netcdf import NetCDFBase
 
 _HELP_NC_FILE = "NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_DST_NC = "destination path (.nc keeps it a NetCDFBase)"
+_HELP_DST_NC = "destination path (.nc keeps it a NetCDF)"
 
 
 def _cmd_nc_info(args: argparse.Namespace) -> int:
@@ -254,7 +254,7 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     mark_format_support(nc_groups)
 
     nc_gg = ncsub.add_parser(
-        "get-group", help="write one sub-group out as a NetCDFBase"
+        "get-group", help="write one sub-group out as a NetCDF"
     )
     nc_gg.add_argument("file", help=_HELP_NC_FILE)
     nc_gg.add_argument("output", help=_HELP_DST_NC)
@@ -325,7 +325,7 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
         add_group(ncsub, "calc", "CF/time/calendar and calculus"), nc_advanced
     )
     add_nc_io_commands(
-        add_group(ncsub, "export", "write a NetCDFBase to a file or format"),
+        add_group(ncsub, "export", "write a NetCDF to a file or format"),
         add_group(ncsub, "import", "read / combine NetCDFBase sources"),
     )
     add_nc_plot_commands(add_group(ncsub, "plot", "headless plotting"))

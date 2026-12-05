@@ -58,7 +58,7 @@ class _MeshIO(_MeshEngine):
 
         With ``driver``, writes through a registered third-party driver instead — 2DM, Selafin,
         PLY and others are writable. The output format is never inferred from the suffix, so
-        ``to_file("mesh.slf")`` still writes NetCDFBase; name the driver to change that.
+        ``to_file("mesh.slf")`` still writes NetCDF; name the driver to change that.
 
         Args:
             path: Output file path.

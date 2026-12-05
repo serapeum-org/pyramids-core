@@ -174,7 +174,7 @@ def _is_remote_url(source: str) -> bool:
 
 
 # Recognised store engines. ``"zarr"`` selects the Zarr path; the NetCDFBase / HDF5 family
-# names all open via GDAL's multidim NetCDFBase/HDF5 driver. Anything else (e.g. a typo) is
+# names all open via GDAL's multidim NetCDF/HDF5 driver. Anything else (e.g. a typo) is
 # rejected rather than silently treated as NetCDFBase (API-11).
 _VALID_ENGINES = ("zarr", "netcdf", "netcdf4", "hdf5", "h5netcdf")
 
@@ -322,7 +322,7 @@ class LabeledDataset:
         """Open a label-indexed NetCDFBase or Zarr store lazily via GDAL multidim.
 
         The store kind is inferred from `path` (`.zarr` -> Zarr, otherwise
-        NetCDFBase/HDF5) unless `engine` is given. Only metadata is read on open;
+        NetCDF/HDF5) unless `engine` is given. Only metadata is read on open;
         data is materialised lazily on the first slice. Remote `s3://` /
         `gs://` / `az://` URLs are read through GDAL's `/vsi*` filesystem —
         pass `anon=True` for an unsigned public bucket.
@@ -331,7 +331,7 @@ class LabeledDataset:
             path: Local path or a remote URL (`s3://`, `gs://`, ...).
             variables: Restrict to these data variables. `None` keeps all.
             group: Sub-group to open. `None` opens the root group.
-            engine: Force the store kind — `"zarr"`, or one of the NetCDFBase/HDF5 family
+            engine: Force the store kind — `"zarr"`, or one of the NetCDF/HDF5 family
                 names `"netcdf"` / `"netcdf4"` / `"hdf5"` / `"h5netcdf"` (all open via the
                 same GDAL multidim path). `None` infers from the path suffix. An
                 unrecognised value raises `ValueError`.

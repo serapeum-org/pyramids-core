@@ -273,7 +273,7 @@ class TestFromZarr:
         return store
 
     def test_round_trip(self, tmp_path):
-        """read zarr reads a store written by to_zarr and writes a NetCDFBase."""
+        """read zarr reads a store written by to_zarr and writes a NetCDF."""
         out = str(tmp_path / "fz.nc")
         assert _run(["mesh", "read", "zarr", self._store(tmp_path), out]) == 0
         assert MeshDataset.read_file(out).n_node > 0

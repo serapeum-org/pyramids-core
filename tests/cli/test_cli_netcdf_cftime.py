@@ -33,7 +33,7 @@ def _time_cube(path: str, values: list[float]) -> str:
     """Write a clean single-variable time cube (no CF bnds aux) and return ``path``.
 
     Args:
-        path: Where to write the NetCDFBase.
+        path: Where to write the NetCDF.
         values: One value per time step (a 1x1 grid per step).
 
     Returns:

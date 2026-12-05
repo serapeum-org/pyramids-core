@@ -382,7 +382,7 @@ class TestToBytes:
     """`pyramids mesh export bytes`."""
 
     def test_writes_file(self, tmp_path):
-        """export bytes writes the NetCDFBase buffer to a file."""
+        """export bytes writes the NetCDF buffer to a file."""
         out = str(tmp_path / "m.nc")
         assert _dispatch(["mesh", "export", "bytes", str(_MESH), out]) == 0
         assert Path(out).stat().st_size > 0

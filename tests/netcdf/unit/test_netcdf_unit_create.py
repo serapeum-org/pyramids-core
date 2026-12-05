@@ -72,7 +72,7 @@ class TestToFile:
         nc = make_2d_nc()
         with patch.object(gdal.Driver, "CreateCopy", return_value=None):
             out = str(tmp_path / "bad_output.nc")
-            with pytest.raises(RuntimeError, match="Failed to save NetCDFBase"):
+            with pytest.raises(RuntimeError, match="Failed to save NetCDF"):
                 nc.to_file(out)
 
 

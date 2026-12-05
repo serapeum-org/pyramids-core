@@ -2537,7 +2537,7 @@ def _create_copy_to_netcdf(mem_src: gdal.Dataset, path: str) -> None:
     """
     dst = gdal.GetDriverByName("netCDF").CreateCopy(path, mem_src, 0)
     if dst is None:
-        raise RuntimeError(f"Failed to write NetCDFBase to {path}")
+        raise RuntimeError(f"Failed to write NetCDF to {path}")
     dst.FlushCache()
     # Release the write handle here rather than relying on scope-exit GC: an
     # open netCDF write handle can leave the on-disk file unrecognised by a
@@ -2559,7 +2559,7 @@ def write_multidim_netcdf(
     in-memory GDAL multidimensional dataset via `_build_multidim` and copies it
     out with the netCDF driver — the same writer `NetCDFBase.from_xarray` uses, so a
     caller that already holds `numpy` arrays never has to build a
-    labeled-array dataset just to emit a NetCDFBase.
+    labeled-array dataset just to emit a NetCDF.
 
     Args:
         path: Output `.nc` path.

@@ -3487,7 +3487,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Currently routes through
         :func:`pyramids.netcdf._kerchunk_facade.combine_kerchunk`, which
-        handles NetCDFBase/HDF5 sources. GeoTIFF backing is a follow-on
+        handles NetCDF/HDF5 sources. GeoTIFF backing is a follow-on
         (kerchunk's tiff support requires `tifffile`).
 
         Args:
