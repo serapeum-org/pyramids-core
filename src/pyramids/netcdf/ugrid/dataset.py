@@ -2568,6 +2568,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 than core.
 
         Raises:
+            TypeError: Read options were given for a stack the built-in UGRID reader handles
+                itself, which interprets none -- the same refusal :meth:`read_file` makes, raised
+                per file by the eager arm (issue #1749).
             ValueError: ``paths`` is empty, or a glob pattern matches nothing. Raised before the
                 eager/lazy split, so it reports the same problem the same way on either path.
             FileNotFoundError: A resolved path does not exist. Also raised before the split.
@@ -2579,7 +2582,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             AlignmentError: A file sits on a different topology than the first (eager path).
             OptionalPackageDoesNotExist: ``chunks`` was given but no compute backend is
                 installed, the installed one does not provide ``open_mesh_mfdataset``, or it
-                provides one whose signature cannot accept ``sort``. Both the name and the
+                provides one whose signature cannot accept ``sort`` or, when read options are
+                given, ``options``. Both the name and the
                 signature are checked before the call, so an older backend is refused with this
                 branded error rather than a bare ``TypeError`` from the argument binder.
 
