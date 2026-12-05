@@ -237,7 +237,7 @@ class TestToFile:
         no reader (not even GDAL) could open. The fix scopes the GeoTIFF
         creation options to the GeoTIFF driver only.
         """
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
         arr = np.array(
             [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]],
@@ -251,13 +251,13 @@ class TestToFile:
         ds.io.to_file(path)
         assert path.exists(), "File should exist after to_file"
         # The whole point of the regression: the written file is readable again.
-        reopened = NetCDF.read_file(str(path))
-        assert reopened.variable_names, "NetCDF should expose at least one variable"
+        reopened = NetCDFBase.read_file(str(path))
+        assert reopened.variable_names, "NetCDFBase should expose at least one variable"
         values = reopened.get_variable(reopened.variable_names[0]).read_array()
         np.testing.assert_array_almost_equal(
             np.asarray(values).squeeze(),
             arr,
-            err_msg="NetCDF round-trip data differs from original",
+            err_msg="NetCDFBase round-trip data differs from original",
         )
 
     def test_to_file_geotiff_keeps_deflate(self, tmp_path):

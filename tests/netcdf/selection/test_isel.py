@@ -28,7 +28,7 @@ import pytest
 from numpy.testing import assert_array_equal
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -90,10 +90,10 @@ def _one_band_dim_variable():
     the ``-9999.0`` sentinel.
 
     Returns:
-        NetCDF: The ``temp`` variable subset, with ``time`` coordinates ``[0, 6, 12, 18, 24]``.
+        NetCDFBase: The ``temp`` variable subset, with ``time`` coordinates ``[0, 6, 12, 18, 24]``.
     """
     array = np.arange(60, dtype=np.float64).reshape(5, 3, 4)
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         arr=array,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0, 3.0, 0, -1.0)),
         variable_name="temp",
@@ -110,10 +110,10 @@ def _member_time_variable():
     scoped drop (drop only the just-indexed axes) apart from a blanket `squeeze()` (#1193).
 
     Returns:
-        NetCDF: The `ens` variable with band dims `(member, time)` sized `(1, 3)`.
+        NetCDFBase: The `ens` variable with band dims `(member, time)` sized `(1, 3)`.
     """
     array = np.arange(1 * 3 * NY * NX, dtype=np.float64).reshape(1, 3, NY, NX)
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         arr=array,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, float(NY), 0.0, -1.0)),
         variable_name="ens",
@@ -125,19 +125,19 @@ def _member_time_variable():
 @pytest.fixture(scope="module")
 def cube():
     """The synthetic 4-D ``temperature`` variable, with band dims ``(time, pressure_level)``."""
-    return NetCDF.read_file(CF_PATH).get_variable("temperature")
+    return NetCDFBase.read_file(CF_PATH).get_variable("temperature")
 
 
 @pytest.fixture(scope="module")
 def wrf_t():
     """WRF ``T`` — ``(Time, bottom_top, …)``, where ``bottom_top`` carries no coordinates."""
-    return NetCDF.read_file(WRF_PATH).get_variable("T")
+    return NetCDFBase.read_file(WRF_PATH).get_variable("T")
 
 
 @pytest.fixture(scope="module")
 def wrf_t2():
     """WRF ``T2`` — a single-band-dim variable, for the ``_band_dim_sizes`` tuple arithmetic."""
-    return NetCDF.read_file(WRF_PATH).get_variable("T2")
+    return NetCDFBase.read_file(WRF_PATH).get_variable("T2")
 
 
 class TestIselMatchesSelByPosition:
@@ -721,7 +721,7 @@ class TestIselErrors:
             A root container, which tracks no band dimensions, is cut by position and by
             label; both answer a container whose variables hold the selected step.
         """
-        container = NetCDF.read_file(CF_PATH)
+        container = NetCDFBase.read_file(CF_PATH)
         assert container._band_dim_names == (), (
             f"a root container must track no band dims, got {container._band_dim_names!r}"
         )
@@ -825,20 +825,20 @@ class TestIselErrors:
 
 
 class TestIselFacade:
-    """`NetCDF.isel` has to hand back a NetCDF, not a bare raster."""
+    """`NetCDFBase.isel` has to hand back a NetCDFBase, not a bare raster."""
 
     def test_the_result_keeps_the_netcdf_api(self, cube):
-        """The result is a ``NetCDF`` whose dimension coordinates are still readable.
+        """The result is a ``NetCDFBase`` whose dimension coordinates are still readable.
 
         Test scenario:
             The facade delegates to an engine that rebuilds the raster through
             `Dataset.from_array`; returning what that builds would strip `get_dimension_values`
-            and every other NetCDF-only method off the result and break chaining.
+            and every other NetCDFBase-only method off the result and break chaining.
         """
         result = cube.isel(time=0)
 
-        assert isinstance(result, NetCDF), (
-            f"isel must return a NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"isel must return a NetCDFBase, got {type(result).__name__}"
         )
         assert_array_equal(
             result.get_dimension_values("pressure_level"),

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from pyramids.netcdf import CoordinateSpec, NetCDF
+from pyramids.netcdf import CoordinateSpec, NetCDFBase
 from pyramids.netcdf._axis import axis_role_of_dimension
 from tests.netcdf.samples.conftest import AIR as CF
 
@@ -48,7 +48,7 @@ NONSTD = "cf__48v__1d17-3d21-4d10__y-asc.nc"
 
 def test_cf_auto_detection_resolves_lat_lon(sample):
     """On a CF file, the lat/lon dims are detected from their coordinate attributes."""
-    nc = NetCDF.read_file(sample(CF))
+    nc = NetCDFBase.read_file(sample(CF))
     try:
         md = nc._raster.GetRootGroup().OpenMDArray("air")
         roles = [axis_role_of_dimension(d) for d in md.GetDimensions()]
@@ -59,7 +59,7 @@ def test_cf_auto_detection_resolves_lat_lon(sample):
 
 def test_explicit_x_dim_y_dim_selects_plane(sample):
     """`x_dim`/`y_dim` pick the raster plane when the dimension order is non-standard (#T plane)."""
-    nc = NetCDF.read_file(sample(NONSTD))
+    nc = NetCDFBase.read_file(sample(NONSTD))
     try:
         var = nc.get_variable("T", x_dim="lon", y_dim="lat")
         assert var.read_array().shape[-2:] == (64, 128)  # (lat, lon)
@@ -75,7 +75,7 @@ def test_explicit_x_dim_y_dim_selects_plane(sample):
 
 def test_x_dim_y_dim_same_dimension_raises(sample):
     """Explicitly naming the same dimension for both axes is an error."""
-    nc = NetCDF.read_file(sample(NONSTD))
+    nc = NetCDFBase.read_file(sample(NONSTD))
     try:
         with pytest.raises(ValueError, match="different dimensions"):
             nc.get_variable("T", x_dim="lon", y_dim="lon")
@@ -89,7 +89,7 @@ def test_plot_with_x_dim_y_dim(sample):
     pytest.importorskip("cleopatra")
     plt = pytest.importorskip("matplotlib.pyplot")
 
-    nc = NetCDF.read_file(sample(NONSTD))
+    nc = NetCDFBase.read_file(sample(NONSTD))
     try:
         assert (
             nc.plot(variable="T", axes=CoordinateSpec(x_dim="lon", y_dim="lat"))

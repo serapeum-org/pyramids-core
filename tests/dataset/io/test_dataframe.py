@@ -6,8 +6,8 @@ with a single `values` column; `from_dataframe` is its inverse, reading the grid
 rebuilding the array, and inferring the geotransform from the `x` / `y` cell centres. The round
 trip `Dataset.from_dataframe(ds.to_dataframe(), crs=ds.epsg)` must reproduce `ds`.
 
-The grid-inference and reshape helpers are shared with `NetCDF.from_dataframe`
-(`pyramids.base._dataframe_grid`), so the refusal messages match the NetCDF suite; the
+The grid-inference and reshape helpers are shared with `NetCDFBase.from_dataframe`
+(`pyramids.base._dataframe_grid`), so the refusal messages match the NetCDFBase suite; the
 raster-only rules (a single value column, at most one band level) are tested here.
 
 Style: Google-style docstrings, <=120 char lines, no inline imports, descriptive assertions.
@@ -307,16 +307,16 @@ class TestFromDataframeRefusals:
     """Frames that cannot honestly become a georeferenced raster are refused."""
 
     def test_a_multi_column_frame_points_at_netcdf(self):
-        """More than one value column is a cube's job, so it raises pointing at NetCDF."""
+        """More than one value column is a cube's job, so it raises pointing at NetCDFBase."""
         frame = _raster(np.arange(8.0).reshape(2, 2, 2)).io.to_dataframe()
         frame["extra"] = frame["values"]
         with pytest.raises(
-            ValueError, match="single value column.*NetCDF.from_dataframe"
+            ValueError, match="single value column.*NetCDFBase.from_dataframe"
         ):
             Dataset.from_dataframe(frame)
 
     def test_more_than_one_band_level_points_at_netcdf(self):
-        """A frame with two band levels is a multi-dim cube, so it raises pointing at NetCDF."""
+        """A frame with two band levels is a multi-dim cube, so it raises pointing at NetCDFBase."""
         idx = pd.MultiIndex.from_product(
             [[0, 1], [0, 1], [2.0, 1.0], [0.0, 1.0]], names=["b1", "b2", "y", "x"]
         )

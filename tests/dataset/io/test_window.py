@@ -495,7 +495,7 @@ class TestBboxlessReadDoesNotResolveEpsg:
         """A ``bbox=None`` read resolves no CRS, so ``epsg`` is never accessed.
 
         Test scenario:
-            ``epsg`` is not always a free attribute read — on a ``NetCDF`` it can
+            ``epsg`` is not always a free attribute read — on a ``NetCDFBase`` it can
             trigger a state-mutating full-variable CRS scan. Make the property raise
             and confirm a plain full read still succeeds, proving ``read_array`` does
             not evaluate ``epsg`` when no ``bbox`` is given.

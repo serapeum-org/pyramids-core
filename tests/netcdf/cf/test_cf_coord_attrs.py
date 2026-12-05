@@ -10,7 +10,7 @@ from osgeo import gdal
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
 from pyramids.netcdf.cf import build_coordinate_attrs
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import GEO, SEED
 
 pytestmark = pytest.mark.core
@@ -106,7 +106,7 @@ class TestCreateDimensionCFAttrs:
             with axis=X, standard_name=longitude, units=degrees_east.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="temp",
@@ -128,7 +128,7 @@ class TestCreateDimensionCFAttrs:
             with axis=Y, standard_name=latitude, units=degrees_north.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="temp",
@@ -151,7 +151,7 @@ class TestCreateDimensionCFAttrs:
         """
         geo_utm = (500000.0, 100.0, 0, 3000000.0, 0, -100.0)
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=geo_utm, epsg=32637),
             variable_name="temp",
@@ -171,7 +171,7 @@ class TestCreateDimensionCFAttrs:
             a time coordinate with axis=T.
         """
         arr = np.random.default_rng(SEED).random((3, 5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="precip",
@@ -191,12 +191,12 @@ class TestCreateDimensionCFAttrs:
             attributes are preserved.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         out_path = str(tmp_path / "coord_attrs.nc")
         nc.to_file(out_path)
-        nc2 = NetCDF.read_file(out_path)
+        nc2 = NetCDFBase.read_file(out_path)
         rg = nc2._raster.GetRootGroup()
         x_arr = rg.OpenMDArray("x")
         x_attrs = (

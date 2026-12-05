@@ -1,7 +1,7 @@
 """Tests for CF convention write support (CF-1).
 
 Tests the new ``cf.py`` module functions and the CF global attribute
-parameters added to ``NetCDF.from_array`` and its engine helper
+parameters added to ``NetCDFBase.from_array`` and its engine helper
 ``_create_netcdf_from_array`` (in ``pyramids.netcdf.engines.variables``).
 
 Covers:
@@ -18,7 +18,7 @@ from osgeo import gdal
 
 from pyramids.netcdf import CFAttributes, ExtraDimensions, GeoReference
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import GEO, SEED
 
 pytestmark = pytest.mark.core
@@ -211,7 +211,7 @@ class TestWriteGlobalAttributes:
 
 
 class TestCreateFromArrayCFGlobalAttributes:
-    """Tests for CF global attributes in NetCDF.from_array."""
+    """Tests for CF global attributes in NetCDFBase.from_array."""
 
     def test_default_conventions_attribute(self):
         """from_array with no CF params sets Conventions=CF-1.8.
@@ -221,7 +221,7 @@ class TestCreateFromArrayCFGlobalAttributes:
             attribute on the root group.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         ga = nc.global_attributes
@@ -239,7 +239,7 @@ class TestCreateFromArrayCFGlobalAttributes:
             Passing title should add it to the global attributes.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -257,7 +257,7 @@ class TestCreateFromArrayCFGlobalAttributes:
             Passing institution should add it to global attributes.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -275,7 +275,7 @@ class TestCreateFromArrayCFGlobalAttributes:
             Passing source should add it to global attributes.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -293,7 +293,7 @@ class TestCreateFromArrayCFGlobalAttributes:
             Passing history should add it to global attributes.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -312,7 +312,7 @@ class TestCreateFromArrayCFGlobalAttributes:
             four attributes plus Conventions.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -348,7 +348,7 @@ class TestCreateFromArrayCFGlobalAttributes:
             only Conventions should be present.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         ga = nc.global_attributes
@@ -374,7 +374,7 @@ class TestCreateFromArrayCFGlobalAttributes:
             global attributes.
         """
         arr = np.random.default_rng(SEED).random((3, 5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="precip",
@@ -392,11 +392,11 @@ class TestCreateFromArrayCFGlobalAttributes:
 
         Test scenario:
             Calling from_array with only the original
-            parameters should produce a valid NetCDF with data
+            parameters should produce a valid NetCDFBase with data
             preserved.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="data"
         )
         var = nc.get_variable("data")
@@ -420,12 +420,12 @@ class TestCFGlobalAttributesRoundTrip:
             Conventions is still CF-1.8.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         out_path = str(tmp_path / "test_conventions.nc")
         nc.to_file(out_path)
-        nc2 = NetCDF.read_file(out_path)
+        nc2 = NetCDFBase.read_file(out_path)
         ga = nc2.global_attributes
         assert "Conventions" in ga, (
             f"Conventions lost after round-trip, got {list(ga.keys())}"
@@ -442,7 +442,7 @@ class TestCFGlobalAttributesRoundTrip:
             read back, verify all are preserved.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -455,7 +455,7 @@ class TestCFGlobalAttributesRoundTrip:
         )
         out_path = str(tmp_path / "test_all_attrs.nc")
         nc.to_file(out_path)
-        nc2 = NetCDF.read_file(out_path)
+        nc2 = NetCDFBase.read_file(out_path)
         ga = nc2.global_attributes
         assert ga.get("title") == "Round-trip test", (
             f"title lost after round-trip, got {ga.get('title')!r}"
@@ -480,7 +480,7 @@ class TestCFGlobalAttributesRoundTrip:
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
         out_path = str(tmp_path / "direct_write.nc")
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -488,7 +488,7 @@ class TestCFGlobalAttributesRoundTrip:
             attrs=CFAttributes(title="Direct write"),
         )
         nc.close()
-        nc2 = NetCDF.read_file(out_path)
+        nc2 = NetCDFBase.read_file(out_path)
         ga = nc2.global_attributes
         assert ga.get("Conventions") == "CF-1.8", (
             f"Conventions missing from disk round-trip, got {ga.get('Conventions')!r}"

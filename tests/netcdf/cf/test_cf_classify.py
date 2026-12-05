@@ -16,7 +16,7 @@ from pyramids.netcdf.cf import (
     parse_cell_methods,
     parse_conventions,
 )
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from pyramids.netcdf.utils import create_time_conversion_func
 from tests.netcdf.conftest import GEO, SEED, MockDim
 
@@ -436,7 +436,7 @@ class TestCFInfoOnMetadata:
     def test_meta_data_has_cf(self):
         """NetCDFMetadata.cf is not None after reading."""
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         md = nc.meta_data
@@ -446,7 +446,7 @@ class TestCFInfoOnMetadata:
     def test_cf_classifications(self):
         """CFInfo.classifications contains correct roles."""
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         md = nc.meta_data
@@ -457,7 +457,7 @@ class TestCFInfoOnMetadata:
     def test_cf_conventions_parsed(self):
         """CFInfo.conventions contains parsed Conventions attribute."""
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         md = nc.meta_data

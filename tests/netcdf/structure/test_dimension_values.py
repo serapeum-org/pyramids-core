@@ -1,4 +1,4 @@
-"""Tests for ``NetCDF.get_dimension_values`` — the coordinate accessor (issue #1125).
+"""Tests for ``NetCDFBase.get_dimension_values`` — the coordinate accessor (issue #1125).
 
 ``time`` had ``get_time_values`` / ``get_time_variable`` and the spatial axes come off
 the geotransform, but a non-spatial, non-time axis (``level``, ``depth``, ``member``)
@@ -22,7 +22,7 @@ from numpy.testing import assert_array_equal
 
 from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -34,13 +34,13 @@ LEVELS = [1000.0, 925.0, 850.0, 700.0]
 
 
 @pytest.fixture(scope="module")
-def coards_nc() -> NetCDF:
+def coards_nc() -> NetCDFBase:
     """The COARDS root container, which declares a 4-level vertical axis."""
-    return NetCDF.read_file(COARDS_PATH)
+    return NetCDFBase.read_file(COARDS_PATH)
 
 
 @pytest.fixture(scope="module")
-def coards_var(coards_nc) -> NetCDF:
+def coards_var(coards_nc) -> NetCDFBase:
     """The ``rhum`` variable subset of that container."""
     return coards_nc.get_variable("rhum")
 
@@ -84,7 +84,7 @@ class TestRootContainer:
             opposite ways. That is the documented contract — it matches `sel` and
             `to_xarray().coords` — and this pins it against a silent flip.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         lats = nc.get_dimension_values("lat")
         assert lats[0] < lats[-1], f"y-asc file should report ascending, got {lats}"
         gt = nc.get_variable("temperature").geotransform
@@ -164,7 +164,7 @@ class TestGetTimeValuesDelegation:
 
     def test_named_axis_still_reads(self):
         """The documented call still returns the raw offsets of the named axis."""
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         assert_array_equal(nc.get_time_values("time"), np.array([0.0, 6.0, 12.0, 18.0]))
 
     def test_absent_axis_is_none(self, coards_nc):
@@ -183,7 +183,7 @@ class TestInMemoryContainer:
             container and the variable it yields report the same coordinates.
         """
         arr = np.arange(60, dtype=np.float64).reshape(5, 3, 4)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 3.0, 0, -1.0)),
             variable_name="temp",
@@ -198,7 +198,7 @@ class TestInMemoryContainer:
     def test_unknown_name_on_a_subset_is_none(self):
         """A subset asked for a name it neither tracks nor declares answers ``None``."""
         arr = np.arange(60, dtype=np.float64).reshape(5, 3, 4)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 3.0, 0, -1.0)),
             variable_name="temp",
@@ -208,7 +208,7 @@ class TestInMemoryContainer:
 
 
 class TestSouthUpWritePath:
-    """A south-up geotransform reaches the NetCDF write path and emits an ascending y axis."""
+    """A south-up geotransform reaches the NetCDFBase write path and emits an ascending y axis."""
 
     def test_south_up_from_array_writes_an_ascending_y_coordinate(self, tmp_path):
         """A south-up (geotransform[5] > 0) input writes a y axis within its extent.
@@ -221,14 +221,14 @@ class TestSouthUpWritePath:
             wrote a descending axis below the extent ([-0.5, -1.5, -2.5]).
         """
         arr = np.arange(12, dtype=np.float64).reshape(3, 4)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 0.0, 0.0, 1.0), epsg=3857),
             variable_name="t",
         )
         path = tmp_path / "south_up.nc"
         nc.to_file(str(path))
-        y = np.asarray(NetCDF.read_file(str(path)).get_dimension_values("y"))
+        y = np.asarray(NetCDFBase.read_file(str(path)).get_dimension_values("y"))
 
         assert y[0] < y[-1], f"a south-up write must ascend, got {y.tolist()}"
         assert y.min() >= 0.0, f"y went below the 0..3 extent: {y.tolist()}"
@@ -247,7 +247,7 @@ class TestStringTypedCoordinateVariable:
             accessor used to surface a raw `RuntimeError: String buffer data type not
             supported`. The list-based read that `to_xarray` uses handles it.
         """
-        nc = NetCDF.read_file(WRF_PATH)
+        nc = NetCDFBase.read_file(WRF_PATH)
         values = nc.get_dimension_values("Time")
         assert list(values) == [
             "2000-01-24_12:00:00",
@@ -263,7 +263,7 @@ class TestStringTypedCoordinateVariable:
             file answered two different vocabularies for one dimension depending on which
             object was asked — and `sel(Time=<timestamp>)` found nothing.
         """
-        nc = NetCDF.read_file(WRF_PATH)
+        nc = NetCDFBase.read_file(WRF_PATH)
         var = nc.get_variable("IVGTYP")
         stamps = [
             "2000-01-24_12:00:00",
@@ -275,7 +275,7 @@ class TestStringTypedCoordinateVariable:
 
     def test_a_subset_selects_by_that_timestamp(self):
         """The coordinates a subset reports are the ones `sel` matches against."""
-        nc = NetCDF.read_file(WRF_PATH)
+        nc = NetCDFBase.read_file(WRF_PATH)
         var = nc.get_variable("IVGTYP")
         pinned = var.sel(Time="2000-01-24_13:00:00")
         assert list(pinned.get_dimension_values("Time")) == ["2000-01-24_13:00:00"]
@@ -296,7 +296,7 @@ class TestUnreadableIndexingVariable:
         def refuse(_md_array):
             raise RuntimeError("no read path available")
 
-        monkeypatch.setattr(NetCDF, "_md_array_to_numpy", staticmethod(refuse))
-        nc = NetCDF.read_file(WRF_PATH)
+        monkeypatch.setattr(NetCDFBase, "_md_array_to_numpy", staticmethod(refuse))
+        nc = NetCDFBase.read_file(WRF_PATH)
         var = nc.get_variable("IVGTYP")
         assert list(var.get_dimension_values("Time")) == [0, 1, 2]

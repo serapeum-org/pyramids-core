@@ -1,6 +1,6 @@
 """Smoke tests for the extracted :mod:`pyramids.netcdf._plot` module.
 
-These cover the wiring between :meth:`pyramids.netcdf.NetCDF.plot` (the
+These cover the wiring between :meth:`pyramids.netcdf.NetCDFBase.plot` (the
 public facade) and :class:`pyramids.netcdf._plot.NetCDFPlot` (the
 implementation engine). Rendering itself is exercised under ``-m plot``;
 here we only assert the delegation and module-boundary contract.
@@ -11,7 +11,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pyramids.netcdf
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf._plot import NetCDFPlot
 from tests.netcdf.conftest import make_plot_3d_nc
 
@@ -28,7 +28,7 @@ def test_netcdfplot_not_reexported_from_subpackage():
 
 
 def test_plot_facade_delegates_to_engine():
-    """``NetCDF.plot`` constructs a ``NetCDFPlot`` and calls ``.run``."""
+    """``NetCDFBase.plot`` constructs a ``NetCDFPlot`` and calls ``.run``."""
     nc = make_plot_3d_nc()
     sentinel = object()
     with patch.object(

@@ -1,6 +1,6 @@
 """Inherited Dataset/RasterBase API exercised through a NetCDF variable view.
 
-NetCDF subclasses Dataset, so it inherits ~119 raster methods. Many only work on a single variable
+NetCDFBase subclasses Dataset, so it inherits ~119 raster methods. Many only work on a single variable
 (a `get_variable()` view), not on the multi-variable container. This module drives every inherited
 property and every zero-argument inherited method against a real variable view to catch view-specific
 breakage (e.g. #588 resample, #592 color_table/footprint), plus a few argument-taking methods.
@@ -15,7 +15,7 @@ from osgeo import gdal
 
 from pyramids.base._errors import ReadOnlyError
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -101,7 +101,7 @@ INHERITED_NOARG_METHODS = [
 @pytest.fixture
 def tos_view(sample):
     """A single-variable Dataset-like view (tos) on which inherited raster ops are valid."""
-    nc = NetCDF.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
+    nc = NetCDFBase.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
     try:
         yield nc.get_variable("tos")
     finally:
@@ -151,14 +151,14 @@ def test_recreate_overviews_requires_write(sample, tmp_path):
     """
     work = shutil.copy(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"), tmp_path / "tos.nc")
 
-    builder = NetCDF.read_file(str(work))
+    builder = NetCDFBase.read_file(str(work))
     try:
         # build external overviews so they exist on the read-only reopen below
         builder.get_variable("tos").io.create_overviews()
     finally:
         builder.close()
 
-    nc = NetCDF.read_file(str(work))  # fresh read-only reopen sees the overviews
+    nc = NetCDFBase.read_file(str(work))  # fresh read-only reopen sees the overviews
     try:
         view = nc.get_variable("tos")
         with pytest.raises(ReadOnlyError):
@@ -192,7 +192,7 @@ def test_overview_ops_isolated_to_temp_copy(sample, tmp_path):
     before = set(data_dir.glob("*.ovr"))
 
     work = shutil.copy(src, tmp_path / "tos.nc")
-    nc = NetCDF.read_file(str(work))
+    nc = NetCDFBase.read_file(str(work))
     try:
         view = nc.get_variable("tos")
         view.io.create_overviews()
@@ -228,13 +228,13 @@ def test_overview_dataset_from_a_variable_view(sample, tmp_path):
     """A variable view's overview level comes back as a usable plain `Dataset`.
 
     Test scenario:
-        `NetCDF.meta_data` is a `NetCDFMetadata`, not a mapping, so carrying it onto
+        `NetCDFBase.meta_data` is a `NetCDFMetadata`, not a mapping, so carrying it onto
         the level crashed the `Dataset.meta_data` setter — expected: the level builds,
         halves the grid, and is a plain `Dataset` (an overview is an ordinary raster,
-        not a NetCDF container).
+        not a NetCDFBase container).
     """
     work = shutil.copy(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"), tmp_path / "tos.nc")
-    nc = NetCDF.read_file(str(work))
+    nc = NetCDFBase.read_file(str(work))
     overview = None
     try:
         view = nc.get_variable("tos")
@@ -277,7 +277,7 @@ def test_to_file_of_reversed_y_md_view_roundtrips(tos_view, tmp_path):
     tiled reads CreateCopy issues would raise ``arrayStartIdx[...] >= <dim>``.
     The write path calls ``_materialize_md_view()`` before the copy so the write
     succeeds and stays orientation-correct. This regression pins that guard — the
-    same one that keeps DatasetCollection.to_file safe for a NetCDF-subset slice.
+    same one that keeps DatasetCollection.to_file safe for a NetCDFBase-subset slice.
     """
     expected = np.asarray(tos_view.read_array(band=0))
     out = tmp_path / "tos_roundtrip.tif"
@@ -290,5 +290,5 @@ def test_to_file_of_reversed_y_md_view_roundtrips(tos_view, tmp_path):
     np.testing.assert_array_equal(
         reloaded,
         expected,
-        err_msg="reversed-Y NetCDF md-view did not round-trip through to_file",
+        err_msg="reversed-Y NetCDFBase md-view did not round-trip through to_file",
     )

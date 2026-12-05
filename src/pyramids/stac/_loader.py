@@ -1,4 +1,4 @@
-"""Open a STAC asset as a pyramids `Dataset` / `NetCDF`, dispatched by type.
+"""Open a STAC asset as a pyramids `Dataset` / `NetCDFBase`, dispatched by type.
 
 Takes a STAC `Item` + `asset_key` (or an `Asset` directly), resolves the
 asset href, and opens it with the right GDAL-backed reader chosen by the asset's
@@ -8,9 +8,9 @@ asset href, and opens it with the right GDAL-backed reader chosen by the asset's
 |-------------------------------------------------|---------------------------------|
 | `image/tiff...` / `.tif` `.tiff`          | :meth:`Dataset.read_file`       |
 | `image/jp2` / `.jp2` `.jpx`               | :meth:`Dataset.read_file`       |
-| `application/x-netcdf` / `.nc` `.nc4` `.cdf` | :meth:`NetCDF.read_file`     |
+| `application/x-netcdf` / `.nc` `.nc4` `.cdf` | :meth:`NetCDFBase.read_file`     |
 | `application/wmo-grib2` / `.grib2` `.grb` | :func:`pyramids.grib.open_grib` |
-| `application/vnd+zarr` / `.zarr`            | :meth:`NetCDF.read_file` (GDAL Zarr) |
+| `application/vnd+zarr` / `.zarr`            | :meth:`NetCDFBase.read_file` (GDAL Zarr) |
 
 Four opt-ins sit on top of that dispatch, all off by default so an existing read
 behaves exactly as before:
@@ -59,7 +59,7 @@ from pyramids.base._utils import import_zarr, lazy_backend_hint
 from pyramids.base.remote import CloudConfig, cloud_config_from_env, is_remote
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.grib import open_grib
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.stac._config import (
     AssetMetadataWarning,
     item_collection_id,
@@ -489,7 +489,7 @@ def _engine_for(media_type: str | None, href: str) -> str:
     if result is None:
         raise UnsupportedAssetError(
             f"Cannot determine a reader for media_type={media_type!r} and "
-            f"href={href!r}; supported: GeoTIFF/COG, JPEG2000, NetCDF, GRIB, Zarr."
+            f"href={href!r}; supported: GeoTIFF/COG, JPEG2000, NetCDFBase, GRIB, Zarr."
         )
     return result
 
@@ -508,7 +508,7 @@ def _open_config(
 
     * **Local assets** — the sidecars are free to read and often load-bearing
       (`.aux.xml` nodata, a world file, a `.prj`).
-    * **NetCDF / GRIB** — a remote one may still carry a PAM `.aux.xml` with a
+    * **NetCDFBase / GRIB** — a remote one may still carry a PAM `.aux.xml` with a
       no-data value, an SRS override or band statistics, and losing those
       silently changes what the reader returns.
     * **Zarr** — read by zarr/fsspec rather than GDAL, so GDAL config is inert,
@@ -536,7 +536,7 @@ def _open_config(
             'EMPTY_DIR'
 
             ```
-        - A remote NetCDF keeps its sidecars, so it takes the signer env only:
+        - A remote NetCDFBase keeps its sidecars, so it takes the signer env only:
             ```python
             >>> env = {"AWS_REQUEST_PAYER": "requester"}
             >>> _open_config("s3://b/cube.nc", "netcdf", env).as_gdal_config()
@@ -704,7 +704,7 @@ def load_asset(
     cfg: Any = None,
     collection_id: str | None = None,
 ) -> Dataset:
-    """Open a STAC asset as a pyramids `Dataset` / `NetCDF`.
+    """Open a STAC asset as a pyramids `Dataset` / `NetCDFBase`.
 
     Resolves the asset href, optionally rewrites it through a `signer`
     (a :class:`~pyramids.stac.signers.Signer`), then opens it with the
@@ -777,8 +777,8 @@ def load_asset(
 
     Returns:
         A :class:`~pyramids.dataset.Dataset` for COG/GeoTIFF assets, or a
-        :class:`~pyramids.netcdf.NetCDF` (a `Dataset` subclass) for
-        NetCDF / Zarr / GRIB assets.
+        :class:`~pyramids.netcdf.NetCDFBase` (a `Dataset` subclass) for
+        NetCDFBase / Zarr / GRIB assets.
 
     Raises:
         KeyError: The asset is missing or has no href.
@@ -857,7 +857,9 @@ def load_asset(
             result = _load_zarr(href)
         else:
             result = (
-                open_grib(href, vsi=vsi) if engine == "grib" else NetCDF.read_file(href)
+                open_grib(href, vsi=vsi)
+                if engine == "grib"
+                else NetCDFBase.read_file(href)
             )
             # Unlike Dataset.read_file these readers take no gdal_env=, so the
             # signer env is attached to the opened object instead.
@@ -960,7 +962,7 @@ def _apply_overrides(
 def _persist_gdal_env(result: Any, env: dict[str, str] | None) -> None:
     """Capture the signer env on a reader that could not take it at open time.
 
-    `Dataset.read_file` accepts `gdal_env=` directly, but the GRIB and NetCDF
+    `Dataset.read_file` accepts `gdal_env=` directly, but the GRIB and NetCDFBase
     readers do not widen their signatures for it. Both return a
     :class:`~pyramids.dataset.abstract_dataset.RasterBase`, which exposes
     :meth:`~pyramids.dataset.abstract_dataset.RasterBase.attach_gdal_env` for

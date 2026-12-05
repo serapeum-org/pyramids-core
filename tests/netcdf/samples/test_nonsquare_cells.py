@@ -10,7 +10,7 @@ import pytest
 from shapely.geometry import box
 
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from tests.netcdf.samples.conftest import TOS as NONSQUARE
 
 pytestmark = pytest.mark.core
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.core
 
 def test_geotransform_uses_separate_x_y_cells(sample):
     """The geotransform reports 2° for the X pixel and 1° for the Y pixel (not a single value)."""
-    nc = NetCDF.read_file(sample(NONSQUARE))
+    nc = NetCDFBase.read_file(sample(NONSQUARE))
     try:
         gt = nc.get_variable("tos").geotransform
         assert abs(gt[1]) == pytest.approx(2.0), f"X pixel should be 2°, got {gt[1]}"
@@ -29,7 +29,7 @@ def test_geotransform_uses_separate_x_y_cells(sample):
 
 def test_bounds_not_stretched_by_square_cell(sample):
     """Latitude bounds stay within the real -80..90 range, not the stretched -250 a square cell gave."""
-    nc = NetCDF.read_file(sample(NONSQUARE))
+    nc = NetCDFBase.read_file(sample(NONSQUARE))
     try:
         xmin, ymin, xmax, ymax = nc.get_variable("tos").total_bounds
         assert (round(ymin), round(ymax)) == (
@@ -46,7 +46,7 @@ def test_bounds_not_stretched_by_square_cell(sample):
 
 def test_crop_preserves_nonsquare_cells(sample):
     """Cropping a non-square grid keeps the 2° lon / 1° lat cells; latitude stays within -90..90."""
-    nc = NetCDF.read_file(sample(NONSQUARE))
+    nc = NetCDFBase.read_file(sample(NONSQUARE))
     try:
         v = nc.get_variable("tos")
         xmin, ymin, xmax, ymax = v.total_bounds

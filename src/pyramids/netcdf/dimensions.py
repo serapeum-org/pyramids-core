@@ -11,7 +11,7 @@ Number = int | float
 ROW_AXIS = "y"
 """The row dimension's name when nothing else names it — what an in-memory build gets.
 
-`NetCDF.from_array` creates the axis with this name unless the caller passes
+`NetCDFBase.from_array` creates the axis with this name unless the caller passes
 `spatial_names`, and `_spatial_names` / `_public_spatial_names` fall back to it for a
 variable whose store declares no dimensions of its own. `weighted` also accepts it *beside*
 the store's own name, so `dims="y"` reaches the grid of a `latitude` / `longitude` store

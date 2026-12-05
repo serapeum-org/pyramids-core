@@ -1,11 +1,11 @@
-"""Plotting (headless, Agg): NetCDF.plot across shapes + Selectors/FacetSpec, loose colour kwargs and band plots.
+"""Plotting (headless, Agg): NetCDFBase.plot across shapes + Selectors/FacetSpec, loose colour kwargs and band plots.
 
 Marked ``plot`` and run under the Agg backend; requires the optional viz dependency (cleopatra).
 """
 
 import pytest
 
-from pyramids.netcdf import FacetSpec, NetCDF, Selectors
+from pyramids.netcdf import FacetSpec, NetCDFBase, Selectors
 from tests.netcdf.samples.conftest import RHUM
 
 pytestmark = pytest.mark.plot
@@ -31,13 +31,18 @@ _PLOT_VAR = {
 }
 
 
+# One of the gridded samples (`none__17v__1d1-2d5-3d6-4d5__stag-str.nc`) carries
+# model-specific coordinate names, so plotting it hits the deprecated name heuristic in
+# `_CurvilinearCoords._from_conventional` and the warning is attributed to `_plot.py`. The
+# parametrization is data-driven over the sample files, so the downgrade goes on the test.
+@pytest.mark.filterwarnings("default::DeprecationWarning")
 @pytest.mark.samples("gridded")
 def test_plot_every_gridded_file(sample_name, sample):
     """``plot`` renders a 2-D slice of a data variable for every gridded shape without raising."""
     variable = _PLOT_VAR.get(sample_name)
     if variable is None:
         pytest.skip(f"{sample_name}: no curated plottable variable")
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         assert nc.plot(variable=variable) is not None
     finally:
@@ -47,7 +52,7 @@ def test_plot_every_gridded_file(sample_name, sample):
 
 def test_plot_with_colour_options(sample):
     """Loose colour kwargs (cmap / robust limits) are accepted by plot."""
-    nc = NetCDF.read_file(sample(RHUM))
+    nc = NetCDFBase.read_file(sample(RHUM))
     try:
         assert nc.plot(variable="rhum", cmap="viridis", robust=True) is not None
     finally:
@@ -57,7 +62,7 @@ def test_plot_with_colour_options(sample):
 
 def test_plot_with_selectors_pins_a_slice(sample):
     """``Selectors`` pinning all non-spatial dims yields a single 2-D plot."""
-    nc = NetCDF.read_file(sample(RHUM))
+    nc = NetCDFBase.read_file(sample(RHUM))
     try:
         result = nc.plot(
             variable="rhum", selectors=Selectors(isel={"time": 0, "level": 0})
@@ -70,7 +75,7 @@ def test_plot_with_selectors_pins_a_slice(sample):
 
 def test_plot_with_facet_grid(sample):
     """``FacetSpec`` produces a multi-panel facet grid across a band dimension."""
-    nc = NetCDF.read_file(sample(RHUM))
+    nc = NetCDFBase.read_file(sample(RHUM))
     try:
         result = nc.plot(variable="rhum", facet=FacetSpec(col="level", col_wrap=2))
         assert result is not None
@@ -81,7 +86,7 @@ def test_plot_with_facet_grid(sample):
 
 def test_plot_histogram(sample):
     """``plot_histogram`` renders a histogram of a variable view."""
-    nc = NetCDF.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
+    nc = NetCDFBase.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
     try:
         assert nc.get_variable("tos").glyph.histogram() is not None
     finally:
@@ -91,7 +96,7 @@ def test_plot_histogram(sample):
 
 def test_plot_vector_field(sample):
     """``plot_vector_field`` renders without raising on a variable view."""
-    nc = NetCDF.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
+    nc = NetCDFBase.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
     try:
         assert nc.get_variable("tos").glyph.vector_field() is not None
     finally:

@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from pyramids.cli_netcdf_select import add_nc_select_commands
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -44,12 +44,12 @@ def run(argv: list[str]) -> int:
 
 def _readback_variable_count(path: str) -> int:
     """How many data variables (i.e. kept bands) the written file exposes."""
-    return len(list(NetCDF.read_file(path).variable_names))
+    return len(list(NetCDFBase.read_file(path).variable_names))
 
 
 def _readback_time(path: str) -> int:
     """The length of the written file's ``time`` dimension."""
-    return NetCDF.read_file(path).dimension_sizes["time"]
+    return NetCDFBase.read_file(path).dimension_sizes["time"]
 
 
 class TestNcIsel:
@@ -268,7 +268,7 @@ class TestNcSubset:
             ["subset", str(_NC_WIDE), out, "--var", "ua", "--dim", "plev=0", OVERWRITE]
         )
         assert rc == 0
-        assert NetCDF.read_file(out).epsg is not None
+        assert NetCDFBase.read_file(out).epsg is not None
 
     def test_bbox_and_crs_window(self, tmp_path):
         """A --bbox in --crs crops the selected plane without error."""

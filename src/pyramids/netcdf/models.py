@@ -695,7 +695,7 @@ class CFInfo:
 
 @dataclass
 class NetCDFMetadata:
-    """Top-level metadata model for a NetCDF MDIM dataset.
+    """Top-level metadata model for a NetCDFBase MDIM dataset.
 
     Aggregates all structural and scientific metadata
     extracted from a NetCDF file opened through the GDAL
@@ -804,7 +804,7 @@ class NetCDFMetadata:
     cf: CFInfo | None = None
 
     def __str__(self) -> str:
-        """Human-readable summary of the NetCDF structure."""
+        """Human-readable summary of the NetCDFBase structure."""
         dim_lines = []
         for dim in self.dimensions.values():
             dim_lines.append(f"    {dim.name:20s} size={dim.size}")

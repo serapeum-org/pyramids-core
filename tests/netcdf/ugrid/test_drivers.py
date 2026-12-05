@@ -585,7 +585,7 @@ class TestReadDispatch:
     def test_netcdf_read_does_no_discovery(
         self, tmp_path, suffix, ugrid_convention_nc_path
     ):
-        """The performance contract: a NetCDF read must not walk every installed distribution.
+        """The performance contract: a NetCDFBase read must not walk every installed distribution.
 
         Asserted by watching the cache rather than by timing, so it cannot flake.
         """
@@ -1089,7 +1089,7 @@ class TestValidationIsContained:
     `_validate` reads attributes a plugin author controls, so it coerces values it has not
     type-checked — `suffix.startswith`, `set(capabilities)`. Running it outside the guarded
     block meant a plugin with `suffixes = (1,)` raised `AttributeError` straight out of
-    `read_file`, breaking every non-NetCDF read and contradicting the module's documented
+    `read_file`, breaking every non-NetCDFBase read and contradicting the module's documented
     "every failure is a warning, never an exception" guarantee.
     """
 
@@ -1673,7 +1673,7 @@ class TestNetwork1dEntryPoint:
         """There is no built-in 1D NetCDF reader, so say that rather than failing obscurely.
 
         pyramids' UGRID reader builds a `Mesh2d` whatever topology dimension a file declares,
-        so a 1D NetCDF has no native route. Since #1351 the fallback does consult a driver
+        so a 1D NetCDFBase has no native route. Since #1351 the fallback does consult a driver
         claiming `.nc` first, so this is the case where none is installed.
 
         Test scenario:
@@ -2469,7 +2469,7 @@ class TestAttachResolutionOrder:
 class NetcdfDriver(FakeDriver):
     """A driver claiming the NetCDF suffix, like a 3Di or TUFLOW FV reader.
 
-    The case the fallback exists for: the built-in reader opens the file as NetCDF, finds no
+    The case the fallback exists for: the built-in reader opens the file as NetCDFBase, finds no
     UGRID topology, and only then is this consulted.
     """
 
@@ -2497,7 +2497,7 @@ def _plain_netcdf(path: str) -> None:
 
 
 class TestNetcdfDriverFallback:
-    """A NetCDF-suffixed file the built-in reader cannot read falls back to a driver.
+    """A NetCDFBase-suffixed file the built-in reader cannot read falls back to a driver.
 
     The behaviour #1327 adds: a ``.nc`` that opens but carries no UGRID topology -- a 3Di or
     TUFLOW FV result -- reaches a driver claiming ``.nc``, while a real UGRID read still pays
@@ -2556,7 +2556,7 @@ class TestNetcdfDriverFallback:
     ):
         """No driver claims `.nc`, so a non-UGRID NetCDF keeps raising the ValueError it always did.
 
-        The error type for a plain NetCDF with no plugin installed is unchanged: existing
+        The error type for a plain NetCDFBase with no plugin installed is unchanged: existing
         callers that `except ValueError` on "No UGRID mesh topology" keep working.
         """
         registered(FakeDriver())  # claims `.fake`, not `.nc`
@@ -2565,7 +2565,7 @@ class TestNetcdfDriverFallback:
         with pytest.raises(ValueError, match="No UGRID mesh topology") as caught:
             MeshDataset.read_file(target)
         assert not isinstance(caught.value, FileFormatNotSupportedError), (
-            "an unclaimed NetCDF must stay a ValueError, not become UnsupportedMeshFormatError"
+            "an unclaimed NetCDFBase must stay a ValueError, not become UnsupportedMeshFormatError"
         )
 
     def test_a_wrong_mesh_name_does_not_fall_back(
@@ -2586,14 +2586,14 @@ class TestNetcdfDriverFallback:
         )
 
     def test_mesh_names_falls_back_to_the_driver(self, tmp_path, registered):
-        """`mesh_names` shares the fallback, so a driver-backed NetCDF lists its topologies."""
+        """`mesh_names` shares the fallback, so a driver-backed NetCDFBase lists its topologies."""
         registered(NetcdfDriver())
         target = tmp_path / "results.nc"
         _plain_netcdf(str(target))
         assert MeshDataset.mesh_names(target) == ["first", "second"]
 
     def test_read_all_falls_back_to_the_driver(self, tmp_path, registered):
-        """`read_all` shares the fallback, so every topology of a driver-backed NetCDF is read."""
+        """`read_all` shares the fallback, so every topology of a driver-backed NetCDFBase is read."""
         registered(NetcdfDriver())
         target = tmp_path / "results.nc"
         _plain_netcdf(str(target))

@@ -1,4 +1,4 @@
-"""Tests for NetCDF.sel() — time/dimension subsetting.
+"""Tests for NetCDFBase.sel() — time/dimension subsetting.
 
 Style: Google-style docstrings, <=120 char lines, no inline imports,
 single return statement, descriptive assertion messages.
@@ -9,20 +9,20 @@ import pytest
 from numpy.testing import assert_array_equal
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
 
 def _make_nc():
-    """Create a 3D NetCDF with known time coordinates [0, 6, 12, 18, 24].
+    """Create a 3D NetCDFBase with known time coordinates [0, 6, 12, 18, 24].
 
     Carries a -9999.0 no-data sentinel so preservation tests can pin the
     literal (the data values 0-59 never collide with it).
     """
     arr = np.arange(60, dtype=np.float64).reshape(5, 3, 4)
     geo = (0.0, 1.0, 0, 3.0, 0, -1.0)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=geo),
         variable_name="temp",
@@ -342,7 +342,7 @@ class TestSelErrors:
         """
         arr = np.ones((5, 8), dtype=np.float64)
         geo = (0.0, 1.0, 0, 5.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=geo), variable_name="flat"
         )
         var = nc.get_variable("flat")
@@ -433,7 +433,7 @@ class TestSelBoundary:
         """
         arr = np.arange(36, dtype=np.float64).reshape(3, 3, 4)
         geo = (0.0, 1.0, 0, 3.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=geo),
             variable_name="v",
@@ -560,22 +560,22 @@ class TestSelPreservation:
 
 
 class TestSelReturnsNetCDF:
-    """sel() returns a NetCDF with variable metadata preserved."""
+    """sel() returns a NetCDFBase with variable metadata preserved."""
 
     def test_result_is_netcdf(self):
-        """sel() should return a NetCDF, not a plain Dataset.
+        """sel() should return a NetCDFBase, not a plain Dataset.
 
         Test scenario:
-            The result must be a NetCDF so that chaining sel() and
+            The result must be a NetCDFBase so that chaining sel() and
             calling read_array(unpack=True) remain available.
         """
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
         nc = _make_nc()
         var = nc.get_variable("temp")
         result = var.sel(time=12)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_result_is_also_dataset(self):

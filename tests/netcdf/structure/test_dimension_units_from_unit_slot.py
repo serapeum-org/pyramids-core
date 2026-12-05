@@ -29,7 +29,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf._axis import detect_axis_indices
 from pyramids.netcdf.metadata import MetadataBuilder
 from pyramids.netcdf.models import DimensionInfo
@@ -179,7 +179,7 @@ class TestUnitSlotIsFoldedIn:
             `test_time_decodes_without_the_classic_topup` is the one that fails without the
             fold-in.
         """
-        nc = NetCDF.read_file(cf_time_path)
+        nc = NetCDFBase.read_file(cf_time_path)
         try:
             attrs = nc.meta_data.get_dimension("time").attrs
             assert attrs.get("units") == TIME_UNITS, (
@@ -227,14 +227,14 @@ class TestUnitSlotIsFoldedIn:
 
         Test scenario:
             Covers the user-facing symptom — `get_time_variable()` returning `None` — which
-            `NetCDF.read_file` cannot reach through the HDF5 driver directly, since it does not
+            `NetCDFBase.read_file` cannot reach through the HDF5 driver directly, since it does not
             expose `allowed_drivers`. An empty classic top-up is the state that driver leaves
             behind, so this reproduces the same condition one layer up.
         """
         monkeypatch.setattr(
             MetadataBuilder, "_read_classic_metadata_for_topup", lambda self: {}
         )
-        nc = NetCDF.read_file(cf_time_path)
+        nc = NetCDFBase.read_file(cf_time_path)
         try:
             attrs = nc.meta_data.get_dimension("time").attrs
             assert attrs.get("units") == TIME_UNITS, (
@@ -263,7 +263,7 @@ class TestNonTemporalDimension:
             so the parse must be guarded, or a wrong-dimension query becomes
             `ValueError: Unrecognized time units`.
         """
-        nc = NetCDF.read_file(cf_time_path)
+        nc = NetCDFBase.read_file(cf_time_path)
         try:
             assert nc.meta_data.get_dimension("lat").attrs.get("units") == (
                 "degrees_north"

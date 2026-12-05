@@ -18,7 +18,7 @@ import pytest
 from shapely.geometry import Polygon
 
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -56,7 +56,7 @@ class TestVariableCutlineCropSRS:
 
     def _crop(self):
         """Wrap ``tos`` to -180..180 and crop it by the Gulf/Caribbean polygon."""
-        nc = NetCDF.read_file(FIXTURE)
+        nc = NetCDFBase.read_file(FIXTURE)
         tos = nc.get_variable("tos").spatial.wrap_longitude()
         aoi = FeatureCollection(gpd.GeoDataFrame(geometry=[Polygon(REGION)], crs=4326))
         return tos.crop(aoi)

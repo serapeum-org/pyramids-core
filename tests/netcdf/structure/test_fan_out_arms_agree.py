@@ -45,7 +45,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -68,15 +68,15 @@ BOUNDS = DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"
 NO_FILL = DATA / "coards__4v__1d3-3d1__y-desc.nc"
 
 
-def _both_arms(fixture: Path, tmp_path: Path) -> tuple[NetCDF, NetCDF]:
+def _both_arms(fixture: Path, tmp_path: Path) -> tuple[NetCDFBase, NetCDFBase]:
     """Reproject one container both ways and return `(eager, streamed)`."""
-    eager = NetCDF.read_file(str(fixture)).to_crs(4326)
+    eager = NetCDFBase.read_file(str(fixture)).to_crs(4326)
     streamed_path = tmp_path / f"streamed_{fixture.name}"
-    NetCDF.read_file(str(fixture)).to_crs(4326, path=str(streamed_path))
-    return eager, NetCDF.read_file(str(streamed_path))
+    NetCDFBase.read_file(str(fixture)).to_crs(4326, path=str(streamed_path))
+    return eager, NetCDFBase.read_file(str(streamed_path))
 
 
-def _array_info(container: NetCDF, name: str) -> tuple[str, dict[str, str], str]:
+def _array_info(container: NetCDFBase, name: str) -> tuple[str, dict[str, str], str]:
     """Return `(dtype name, attributes, unit)` of one array of `container`."""
     md_arr = container._working_group().OpenMDArray(name)
     attrs = {a.GetName(): a.ReadAsString() for a in md_arr.GetAttributes()}
@@ -84,7 +84,7 @@ def _array_info(container: NetCDF, name: str) -> tuple[str, dict[str, str], str]
     return dtype, attrs, md_arr.GetUnit()
 
 
-def _effective_units(container: NetCDF, name: str) -> str:
+def _effective_units(container: NetCDFBase, name: str) -> str:
     """The array's CF units, wherever GDAL happens to have put them.
 
     A netCDF-backed store surfaces `units` in the MDArray's own unit slot and
@@ -211,7 +211,7 @@ class TestTheAxesDescribeThemselvesOnBothArms:
             since a carried spatial axis made the result report the source's
             grid rather than its own.
         """
-        source = NetCDF.read_file(str(BOUNDS))
+        source = NetCDFBase.read_file(str(BOUNDS))
         rg = source._working_group()
         axis = rg.OpenMDArray("time")
 
@@ -220,7 +220,7 @@ class TestTheAxesDescribeThemselvesOnBothArms:
             "the fixture's time axis has no unit, so the lift cannot be observed"
         )
 
-        attrs = NetCDF._aux_attrs_with_unit(axis)
+        attrs = NetCDFBase._aux_attrs_with_unit(axis)
 
         assert attrs.get("units") == axis.GetUnit(), (
             f"the lifted unit {axis.GetUnit()!r} was not restored to the "
@@ -325,7 +325,7 @@ class TestANonSpatialAxisKeepsItsOwnDtype:
             ],
             dtype=np.int64,
         )
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.arange(3 * 4 * 5, dtype=np.int16).reshape(3, 4, 5),
             geo_ref=GeoReference(
                 top_left_corner=(0.0, 10.0), cell_size=0.25, epsg=4326
@@ -350,7 +350,7 @@ class TestANonSpatialAxisKeepsItsOwnDtype:
             degree grid would collapse to whole degrees — the exact regression
             the float64 rule prevents.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.arange(3 * 4 * 5, dtype=np.int16).reshape(3, 4, 5),
             geo_ref=GeoReference(
                 top_left_corner=(0.0, 10.0), cell_size=0.25, epsg=4326
@@ -434,7 +434,7 @@ class TestNeitherArmInventsACoordinateArray:
         eager, streamed = _both_arms(GEOS, tmp_path)
         eager_path = tmp_path / "eager_geos.nc"
         eager.to_file(str(eager_path))
-        written = NetCDF.read_file(str(eager_path))
+        written = NetCDFBase.read_file(str(eager_path))
 
         eager_names = set(written._working_group().GetMDArrayNames() or [])
         streamed_names = set(streamed._working_group().GetMDArrayNames() or [])

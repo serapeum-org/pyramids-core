@@ -1,4 +1,4 @@
-"""Tests for NetCDF.update (container-only; in-place add/replace of variables).
+"""Tests for NetCDFBase.update (container-only; in-place add/replace of variables).
 
 Style: Google-style docstrings, <=120 char lines, no inline imports,
 single return statement, descriptive assertion messages.
@@ -10,7 +10,7 @@ from numpy.testing import assert_allclose
 
 from pyramids.base._errors import AlignmentError
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import SEED
 
 pytestmark = pytest.mark.core
@@ -22,7 +22,7 @@ OTHER_GEO = (100.0, 1.0, 0, 5.0, 0, -1.0)
 def _cube(name, geo=GEO, seed=SEED):
     """A one-variable cube with a `time` band dimension (length 3) on the given grid."""
     arr = np.random.default_rng(seed).random((3, 5, 8)).astype(np.float64)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=geo),
         variable_name=name,
@@ -33,7 +33,7 @@ def _cube(name, geo=GEO, seed=SEED):
 def _level_cube(name, length=2, geo=GEO):
     """A one-variable cube whose band dimension is `level`, of the given length."""
     arr = np.random.default_rng(length).random((length, 5, 8)).astype(np.float64)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=geo),
         variable_name=name,
@@ -116,7 +116,7 @@ class TestUpdateErrors:
     def test_update_rejects_an_unsupported_type(self):
         """A donor that is neither a container nor a mapping raises a typed error (L3)."""
         base = _cube("a")
-        with pytest.raises(TypeError, match="NetCDF container or a"):
+        with pytest.raises(TypeError, match="NetCDFBase container or a"):
             base.update([1, 2, 3])
 
     def test_two_donors_disagreeing_with_each_other_are_refused(self):
@@ -147,7 +147,7 @@ class TestUpdateErrors:
         holding only `a`, with no `time_5` dimension — is left untouched.
         """
         base = _cube("a")
-        donor = NetCDF.from_array(
+        donor = NetCDFBase.from_array(
             arr=np.random.default_rng(5).random((5, 5, 8)).astype(np.float64),
             geo_ref=GeoReference(geo=GEO),
             variable_name="b",

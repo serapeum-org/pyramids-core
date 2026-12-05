@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.netcdf import Variable
 
 pytestmark = pytest.mark.core
@@ -72,16 +72,16 @@ def _masked(values: np.ndarray | None = None) -> np.ndarray:
     return np.where(values == NDV, np.nan, values)
 
 
-def _container(values: np.ndarray | None = None) -> NetCDF:
+def _container(values: np.ndarray | None = None) -> NetCDFBase:
     """An in-memory container holding the stack as variable `v` over `time`.
 
     Args:
         values: The stack; `_values()` when omitted.
 
     Returns:
-        NetCDF: The container, `NDV` declared.
+        NetCDFBase: The container, `NDV` declared.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         _values() if values is None else values,
         geo_ref=GEO,
         variable_name="v",
@@ -143,7 +143,7 @@ def _expected(
     return np.stack(steps)
 
 
-def _read(result: NetCDF) -> np.ndarray:
+def _read(result: NetCDFBase) -> np.ndarray:
     """The values of a rolled container's `v`, or of a rolled variable, as float64 with NaN gaps.
 
     Args:
@@ -232,7 +232,7 @@ class TestRollingValues:
             Left undeclared, the NaN of a short window reads as a value to anything that
             masks by the declared no-data value.
         """
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.arange(float(NT)).reshape(NT, 1, 1),
             geo_ref=GEO,
             variable_name="t",
@@ -293,7 +293,7 @@ class TestRollingValues:
         """A `int16` band's rolling mean is float64, its no-data value skipped."""
         values = np.arange(NT * NY * NX, dtype="int16").reshape(NT, NY, NX)
         values[1, 0, 0] = -1
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="v",
@@ -329,7 +329,7 @@ class TestRollingLayout:
                 would show.
         """
         stack = np.random.default_rng(3).uniform(size=(NT, 3, 2, 2))
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             stack,
             geo_ref=GEO,
             variable_name="t",
@@ -345,7 +345,7 @@ class TestRollingLayout:
 
     def test_the_time_units_are_carried(self):
         """ERA5 `t2m` rolled over `valid_time` still selects its first day by date."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         result = variable.rolling("valid_time", 2, min_periods=1)
         assert result.sel(valid_time="2022-01-01").band_count == 4
 
@@ -370,7 +370,7 @@ class TestRollingReceivers:
 
     def test_an_auxiliary_spanning_the_dimension_is_carried(self):
         """ERA5's `expver` spans `valid_time`; rolling keeps its length, so it is kept, unwarned."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             result = container.rolling("valid_time", 2, min_periods=1)

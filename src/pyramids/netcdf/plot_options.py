@@ -1,6 +1,6 @@
-"""Frozen-dataclass option groups for :meth:`pyramids.netcdf.NetCDF.plot`.
+"""Frozen-dataclass option groups for :meth:`pyramids.netcdf.NetCDFBase.plot`.
 
-The :meth:`NetCDF.plot` method groups its NetCDF-specific keyword arguments into
+The :meth:`NetCDFBase.plot` method groups its NetCDFBase-specific keyword arguments into
 concern-aligned containers (colour and the render bags mirror :meth:`Dataset.plot`
 and come from cleopatra — `color`/`colorbar`/`data_style` plus the loose
 `cmap`/`vmin`/`vmax`/`robust`/`extend` kwargs — so they are *not* re-declared here):
@@ -15,11 +15,11 @@ and come from cleopatra — `color`/`colorbar`/`data_style` plus the loose
 
 Each dataclass is :func:`~dataclasses.dataclass` with ``frozen=True``
 so callers cannot mutate the option bag once it has been handed to
-:meth:`NetCDF.plot`. All fields are optional; pass only the ones that
+:meth:`NetCDFBase.plot`. All fields are optional; pass only the ones that
 matter to the call site.
 
 Examples:
-    - Build a label-based selector and forward it to ``NetCDF.plot``:
+    - Build a label-based selector and forward it to ``NetCDFBase.plot``:
 
         ```python
         >>> from pyramids.netcdf.plot_options import Selectors
@@ -40,7 +40,7 @@ from typing import Any, Literal
 
 @dataclass(frozen=True)
 class Selectors:
-    """Dimension selectors for :meth:`NetCDF.plot`.
+    """Dimension selectors for :meth:`NetCDFBase.plot`.
 
     Groups the label-based dimension selectors that pin a multi-dim
     NetCDF variable to a single 2-D slice. All fields are optional;
@@ -59,22 +59,22 @@ class Selectors:
             (``member`` / ``realization`` / ``ensemble``). Defaults to
             None.
         sel: Raw label selectors forwarded directly to
-            :meth:`NetCDF.sel`. Keys must be valid band-dim names of
+            :meth:`NetCDFBase.sel`. Keys must be valid band-dim names of
             the variable. Defaults to None.
         isel: Positional selectors keyed by dim name. Each int is
             converted to the corresponding coord value via the
             variable's band-dim coord map; dims without coord values
             receive the int unchanged. Defaults to None.
 
-            **Not the same thing as** :meth:`NetCDF.isel`, despite the
+            **Not the same thing as** :meth:`NetCDFBase.isel`, despite the
             name. This one converts an index to a label and then selects
             by label, so it takes a scalar `int` per dimension and
             nothing else — a list raises `TypeError: list indices must
-            be integers`, where `NetCDF.isel` accepts lists, tuples,
+            be integers`, where `NetCDFBase.isel` accepts lists, tuples,
             slices and negative indices. It also has no `tolerance`.
             Reconciling the two is deliberately left alone here: this
             selector is plot-only and changing it would change which
-            frame a chart draws. Use `NetCDF.isel` for data selection.
+            frame a chart draws. Use `NetCDFBase.isel` for data selection.
         method: How the selectors above are matched — ``None`` (the
             default) exactly, or ``"nearest"`` to snap to the closest
             coordinate on the axis. It applies only to the dims whose
@@ -160,7 +160,7 @@ class Selectors:
 
         Raises:
             ValueError: ``method`` is neither ``None`` nor ``"nearest"``. The wording
-                matches :meth:`NetCDF.sel`'s own guard, which would otherwise be the
+                matches :meth:`NetCDFBase.sel`'s own guard, which would otherwise be the
                 first thing to complain — several frames into the plot.
         """
         if self.method not in (None, "nearest"):
@@ -171,9 +171,9 @@ class Selectors:
 
 @dataclass(frozen=True)
 class FacetSpec:
-    """Faceting specification for :meth:`NetCDF.plot`.
+    """Faceting specification for :meth:`NetCDFBase.plot`.
 
-    When set, ``NetCDF.plot`` builds a stack of slices along the named
+    When set, ``NetCDFBase.plot`` builds a stack of slices along the named
     dims and hands them to
     :meth:`cleopatra.glyphs.gridded.array_glyph.ArrayGlyph.facet`. At least one of
     ``col`` or ``row`` must be set; ``row`` alone (without ``col``) is
@@ -232,7 +232,7 @@ class FacetSpec:
 
 @dataclass(frozen=True)
 class CoordinateSpec:
-    """How a NetCDF variable's spatial axes are interpreted, for :meth:`NetCDF.plot`.
+    """How a NetCDF variable's spatial axes are interpreted, for :meth:`NetCDFBase.plot`.
 
     Groups the three axis-related plot options into one bag: an explicit curvilinear ``(x, y)``
     2-D coordinate pair, or the names of the ``x`` / ``y`` dimensions when they cannot be

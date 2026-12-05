@@ -31,7 +31,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.collection import DatasetCollection
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import FacetSpec, NetCDF
+from pyramids.netcdf import FacetSpec, NetCDFBase
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import MeshDataset
 from pyramids.netcdf.ugrid.mesh import Mesh2d
@@ -373,15 +373,15 @@ def test_dataset_animate_routes_with_animate_flag(
     assert recorder.kwargs["interval"] == 120
 
 
-def _netcdf_container() -> NetCDF:
-    """A tiny in-memory single-variable NetCDF container for the facade dispatch tests."""
-    return NetCDF.from_array(
+def _netcdf_container() -> NetCDFBase:
+    """A tiny in-memory single-variable NetCDFBase container for the facade dispatch tests."""
+    return NetCDFBase.from_array(
         np.arange(16, dtype=np.float32).reshape(4, 4), geo_ref=GEO, variable_name="t2m"
     )
 
 
 def test_netcdf_plot_routes_to_backend(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``NetCDF.plot(backend=…)`` forwards the container, the variable and the agnostic kwargs."""
+    """``NetCDFBase.plot(backend=…)`` forwards the container, the variable and the agnostic kwargs."""
     recorder = _Recorder()
     monkeypatch.setattr(_plot_backends, "_CACHE", {"web": recorder})
     netcdf = _netcdf_container()

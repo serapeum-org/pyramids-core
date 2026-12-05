@@ -1804,7 +1804,7 @@ def _read_dim_names(md_arr: Any) -> list[str]:
 
 # Calendar carrying helpers, shared by the gridded `convert_calendar` /
 # `interp_calendar` and their UGRID counterparts (issue #1381). Pure calendar
-# arithmetic over cftime - no NetCDF, no GDAL - so both sides can import them.
+# arithmetic over cftime - no NetCDFBase, no GDAL - so both sides can import them.
 
 
 _CALENDAR_ALIGNMENTS = ("date", "year")
@@ -1963,7 +1963,7 @@ def _plan_calendar_conversion(
     rung above the `_carried_to_calendar` kernel: it runs the five argument checks, carries the
     dates, and re-encodes them against `units` so an epoch the target calendar has no day for is
     refused here rather than detonating at write time (issue #1381, D8). Pure cftime arithmetic
-    over already-decoded instants — no NetCDF, no mesh — so both hierarchies pass their own
+    over already-decoded instants — no NetCDFBase, no mesh — so both hierarchies pass their own
     decoded `(instants, units, calendar)` through the one implementation.
 
     Args:

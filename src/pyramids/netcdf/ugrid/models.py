@@ -851,7 +851,7 @@ class MeshVariable:
         """Select along the time axis by **integer position**, returning a `MeshVariable`.
 
         The variable-level counterpart of :meth:`MeshDataset.isel`, and the one selection verb
-        every selection-capable class in the package shares (`NetCDF`, `MeshDataset`,
+        every selection-capable class in the package shares (`NetCDFBase`, `MeshDataset`,
         `LabeledDataset`). Over time:
 
         - an `int` keeps that one step and **drops** the time dimension (the result is static,

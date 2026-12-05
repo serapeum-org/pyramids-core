@@ -1,4 +1,4 @@
-"""`NetCDF.geotransform` is derived once, then memoised.
+"""`NetCDFBase.geotransform` is derived once, then memoised.
 
 Deriving it reads the `lon` / `lat` MDArrays. `RasterBase.transform` reads the
 property on every access, and `xy` / `_get_indices` read `transform` per call,
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -71,7 +71,7 @@ class TestTheDerivedGeotransformIsCached:
             dropped the memo would derive six times while still answering the
             same.
         """
-        variable = NetCDF.read_file(str(SOURCE)).get_variable("temperature")
+        variable = NetCDFBase.read_file(str(SOURCE)).get_variable("temperature")
         counter = _CountingDerivation(variable._compute_geotransform)
         monkeypatch.setattr(variable, "_compute_geotransform", counter)
 
@@ -100,7 +100,7 @@ class TestTheDerivedGeotransformIsCached:
             past it to `_geotransform`: bypassing it would put the per-point
             coordinate re-read straight back.
         """
-        variable = NetCDF.read_file(str(SOURCE)).get_variable("temperature")
+        variable = NetCDFBase.read_file(str(SOURCE)).get_variable("temperature")
         assert variable._derived_geotransform is None, "the cache started warm"
 
         _ = variable.transform
@@ -118,7 +118,7 @@ class TestTheDerivedGeotransformIsCached:
             coordinate arrays is to get the real one, so caching the wrong one
             would be worse than not caching.
         """
-        variable = NetCDF.read_file(str(SOURCE)).get_variable("temperature")
+        variable = NetCDFBase.read_file(str(SOURCE)).get_variable("temperature")
 
         geotransform = tuple(variable.geotransform)
 
@@ -133,7 +133,7 @@ class TestTheDerivedGeotransformIsCached:
             Opening a container should not pay for a coordinate read it may
             never need.
         """
-        dataset = NetCDF.read_file(str(SOURCE))
+        dataset = NetCDFBase.read_file(str(SOURCE))
 
         assert dataset._derived_geotransform is None, (
             "opening derived a geotransform nobody asked for: "
@@ -153,7 +153,7 @@ class TestTheDerivedGeotransformIsCached:
             grid. Dropping the clear from `_replace_raster` leaves the old
             value memoised and fails here.
         """
-        variable = NetCDF.read_file(str(SOURCE)).get_variable("temperature")
+        variable = NetCDFBase.read_file(str(SOURCE)).get_variable("temperature")
         warm = tuple(variable.geotransform)
         assert warm != REPLACEMENT_GEOTRANSFORM, "the fixture already has the new grid"
         replacement = gdal.GetDriverByName("MEM").Create("", 4, 3, 1, gdal.GDT_Float32)
@@ -172,7 +172,7 @@ class TestTheDerivedGeotransformIsCached:
             `xy` and `rowcol` both read `transform`. A cell's centre
             converted to a coordinate and back has to return that cell.
         """
-        variable = NetCDF.read_file(str(SOURCE)).get_variable("temperature")
+        variable = NetCDFBase.read_file(str(SOURCE)).get_variable("temperature")
 
         x, y = variable.cell.xy(1, 2)
 

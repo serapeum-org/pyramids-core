@@ -1,8 +1,10 @@
 """Spatial operations: crop, to_crs, reproject_variable, warped_view, resample."""
 
+import warnings
+
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDF, NetCDFBase
 from tests.netcdf.samples.conftest import TOS
 
 pytestmark = pytest.mark.core
@@ -10,7 +12,7 @@ pytestmark = pytest.mark.core
 
 def test_crop_bbox_reduces_extent(sample):
     """``crop(bbox=...)`` shrinks the spatial extent of the variables."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         full_cols = nc.get_variable("tos").shape[-1]
         cropped = nc.crop(bbox=(0, -40, 60, 40))
@@ -21,7 +23,7 @@ def test_crop_bbox_reduces_extent(sample):
 
 def test_to_crs_reprojects_variables(sample):
     """``to_crs`` reprojects the container's variables to the target CRS."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         assert nc.get_variable("tos").epsg == 4326
         reprojected = nc.to_crs(3857)
@@ -32,7 +34,7 @@ def test_to_crs_reprojects_variables(sample):
 
 def test_reproject_variable_updates_crs(sample):
     """``reproject_variable`` reprojects one variable in place on a file-backed container (issue #587)."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         result = nc.reproject_variable("tos", 3857)
         assert result.get_variable("tos").epsg == 3857
@@ -42,18 +44,58 @@ def test_reproject_variable_updates_crs(sample):
 
 def test_warped_view_changes_crs(sample):
     """``warped_view`` yields a reprojected view of the container."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         view = nc.get_variable("tos").warped_view(3857)
-        assert isinstance(view, NetCDF)
+        assert isinstance(view, NetCDFBase)
         assert view.epsg == 3857
+    finally:
+        nc.close()
+
+
+def test_warped_view_warns_that_it_is_deprecated(sample):
+    """``warped_view`` is removed in 0.90.0, so calling it must say so.
+
+    `NetCDF.warped_view` overrides `Dataset.warped_view`, so the base facade's warning is
+    never reached and this override has to carry its own. Nothing asserted that before, which
+    is how re-pointing the body at `_warped_view_impl` silenced a public deprecated method
+    without any test noticing.
+    """
+    nc = NetCDF.read_file(sample(TOS))
+    try:
+        # `get_variable` outside the block: only the call under test may be the source of the
+        # warning the block asserts on (SonarCloud python:S9088).
+        variable = nc.get_variable("tos")
+        with pytest.warns(DeprecationWarning, match="warped_view"):
+            variable.warped_view(3857)
+    finally:
+        nc.close()
+
+
+def test_warped_view_on_a_root_container_raises_without_warning(sample):
+    """A root container is rejected, and rejecting it says nothing about deprecation.
+
+    The deprecation notice sits after the container guard, so a call that is going to be
+    refused raises exactly as it did before — the caller gets one clear error rather than a
+    warning about a method they are being told not to use this way anyway.
+    """
+    nc = NetCDF.read_file(sample(TOS))
+    try:
+        with warnings.catch_warnings(record=True) as records:
+            warnings.simplefilter("always")
+            with pytest.raises(ValueError, match="single variable"):
+                nc.warped_view(3857)
+        leaked = [w for w in records if issubclass(w.category, DeprecationWarning)]
+        assert leaked == [], (
+            f"a refused call should not warn, got {[str(w.message) for w in leaked]}"
+        )
     finally:
         nc.close()
 
 
 def test_resample_changes_cell_size(sample):
     """``resample`` changes the cell size of a variable view (regression for issue #588)."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         original = nc.cell_size
         resampled = nc.get_variable("tos").resample(original * 2)

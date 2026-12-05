@@ -1,6 +1,6 @@
 """Tests for the store-level container rebuild behind `rename_dims` / `drop_dims`.
 
-Covers what `NetCDF._rebuilt_container` and `_DimensionRemap` must keep faithful: sub-groups and
+Covers what `NetCDFBase._rebuilt_container` and `_DimensionRemap` must keep faithful: sub-groups and
 their variables, an ancestor group's coordinate arrays (and therefore the geotransform), group
 attributes, and the dimensions the result declares.
 
@@ -15,8 +15,8 @@ from osgeo import gdal, osr
 
 from pyramids.netcdf.netcdf import (
     _MAX_GROUP_DEPTH,
-    Container,
     NetCDF,
+    NetCDFBase,
     _DimensionRemap,
 )
 
@@ -63,7 +63,7 @@ def _nested_container():
     flag = sub.CreateMDArray("flag", [dim_time, dim_y, dim_x], f64)
     flag.Write(np.ones((2, 2, 2)))
     flag.SetSpatialRef(srs)
-    return Container(store)
+    return NetCDF(store)
 
 
 def _ancestor_coordinate_container():
@@ -100,7 +100,7 @@ def _ancestor_coordinate_container():
     other = group.CreateMDArray("other", [dim_rows, dim_y, dim_x], f64)
     other.Write(np.arange(12.0).reshape(3, 2, 2))
     other.SetSpatialRef(srs)
-    return Container(store)
+    return NetCDF(store)
 
 
 def _group_attributes(nc, group_name):
@@ -137,7 +137,7 @@ class TestRebuildKeepsSubGroups:
         holding one variable and no sub-groups at all — silent, irreversible loss on a
         documented operation.
         """
-        nc = NetCDF.read_file(GROUPS_FIXTURE)
+        nc = NetCDFBase.read_file(GROUPS_FIXTURE)
         before_variables = sorted(nc.variable_names)
         before_groups = sorted(nc.group_names)
         assert len(before_variables) == 29, (
@@ -211,7 +211,7 @@ class TestDropDimsTakesTheRebuild:
         `AttributeError: 'LabeledArray' object has no attribute '_band_dim_names'`, and the
         fallback with `remove_variable() cannot act on '<group>/<var>'`.
         """
-        nc = NetCDF.read_file(GROUPS_FIXTURE)
+        nc = NetCDFBase.read_file(GROUPS_FIXTURE)
         before = set(nc.variable_names)
         expected = _variables_off(nc, "recNum")
         assert expected, "precondition: at least one variable must survive the drop"
@@ -290,7 +290,7 @@ class TestRebuildDeclaresNoOrphanDimension:
         pressure axis — yet it used to be declared, and its coordinate array written, because
         every non-dropped source dimension was declared up front.
         """
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         assert "plev" in (nc.dimension_names or []), "precondition: plev is declared"
         out = nc.drop_dims("time")
         declared = set(out.dimension_names or [])
@@ -315,7 +315,7 @@ class TestRebuildDeclaresNoOrphanDimension:
 
     def test_a_rename_still_keeps_every_referenced_dimension(self):
         """On-demand creation must not lose an axis a survivor does use — the inventory holds."""
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         before = set(nc.dimension_names or [])
         out = nc.rename_dims(time="tt")
         after = set(out.dimension_names or [])
@@ -334,7 +334,7 @@ class TestRebuildKeepsGlobalAttributes:
         store with zero attributes, so whether `Conventions` / `title` / `history` survived
         depended on whether the mapping happened to be a no-op.
         """
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         before = nc.global_attributes
         assert len(before) == 18, (
             f"precondition: 18 global attributes, got {len(before)}"
@@ -346,7 +346,7 @@ class TestRebuildKeepsGlobalAttributes:
 
     def test_a_container_drop_keeps_every_global_attribute(self):
         """`drop_dims` keeps the group's attributes too — it takes the same rebuild."""
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         before = nc.global_attributes
         out = nc.drop_dims("time")
         assert out.global_attributes == before, (
@@ -355,11 +355,11 @@ class TestRebuildKeepsGlobalAttributes:
 
     def test_the_global_attributes_reach_the_written_file(self, tmp_path):
         """The carried attributes survive `to_file` + reload, where the loss used to be baked in."""
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         before = nc.global_attributes
         path = tmp_path / "renamed.nc"
         nc.rename_dims(time="tt").to_file(str(path))
-        reloaded = NetCDF.read_file(str(path)).global_attributes
+        reloaded = NetCDFBase.read_file(str(path)).global_attributes
         missing = {
             key: before[key] for key in before if reloaded.get(key) != before[key]
         }
@@ -385,7 +385,7 @@ class TestRebuildRewritesCfDimensionReferences:
         Copied verbatim it named a dimension the result no longer has, so a CF-aware reader
         resolving it against the renamed file found nothing.
         """
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         before = _string_attributes(nc, "tas")
         assert before["cell_methods"] == "time: mean (interval: 1 month)", (
             f"precondition: {before.get('cell_methods')!r}"
@@ -408,7 +408,7 @@ class TestRebuildRewritesCfDimensionReferences:
         Only whole-word matches are rewritten, which is what separates the dimension token in
         `cell_methods` from a variable whose name merely starts with it.
         """
-        out = NetCDF.read_file(CF_FIXTURE).rename_dims(time="tt")
+        out = NetCDFBase.read_file(CF_FIXTURE).rename_dims(time="tt")
         root = out._raster.GetRootGroup()
         assert "time_bnds" in (root.GetMDArrayNames() or []), (
             "precondition: the bounds array is kept under its own name"
@@ -419,14 +419,14 @@ class TestRebuildRewritesCfDimensionReferences:
 
     def test_an_exchange_rewrites_each_name_once(self):
         """Exchanging two names rewrites in one pass, so neither substitution undoes the other."""
-        out = NetCDF.read_file(CF_FIXTURE).rename_dims(time="plev", plev="time")
+        out = NetCDFBase.read_file(CF_FIXTURE).rename_dims(time="plev", plev="time")
         assert _string_attributes(out, "tas")["cell_methods"] == (
             "plev: mean (interval: 1 month)"
         ), f"got {_string_attributes(out, 'tas')['cell_methods']!r}"
 
     def test_a_drop_leaves_the_attribute_values_alone(self):
         """A drop renames nothing, so no attribute value is rewritten."""
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         before = _string_attributes(nc, "area")
         out = nc.drop_dims("time")
         assert _string_attributes(out, "area") == before, (
@@ -443,7 +443,7 @@ class TestRebuildGuards:
         The docstring has always said the two are not combined; before this guard the body
         happily applied them together.
         """
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         with pytest.raises(ValueError, match="either rename= or drop=, not both"):
             nc._rebuilt_container(rename={"time": "tt"}, drop={"plev"})
 
@@ -457,7 +457,7 @@ class TestRebuildGuards:
         dropped = source.GetRootGroup().CreateDimension("time", "", "", 2)
         destination = gdal.GetDriverByName("MEM").CreateMultiDimensional("")
         remap = _DimensionRemap(
-            destination.GetRootGroup(), {}, {"time"}, NetCDF._recreate_md_array
+            destination.GetRootGroup(), {}, {"time"}, NetCDFBase._recreate_md_array
         )
         spanning = source.GetRootGroup().CreateMDArray(
             "t", [dropped], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
@@ -471,14 +471,14 @@ class TestRebuildGuards:
     def test_the_array_copy_is_injected_not_imported(self):
         """`_DimensionRemap` carries coordinates through the callable it was handed (N3).
 
-        The value object used to call `NetCDF._recreate_md_array` by name although it is defined
+        The value object used to call `NetCDFBase._recreate_md_array` by name although it is defined
         before that class, which made it cyclically dependent on the class it serves.
         """
         calls = []
 
         def _record(dst_group, var_name, src_mdarray, dst_dims, dim_rename=None):
             calls.append(var_name)
-            return NetCDF._recreate_md_array(
+            return NetCDFBase._recreate_md_array(
                 dst_group, var_name, src_mdarray, dst_dims, dim_rename
             )
 
@@ -541,7 +541,7 @@ class TestRebuildCoordinateFallback:
         assert store.GetRootGroup().GetDimensions()[0].GetIndexingVariable() is None, (
             "precondition: the time dimension must have no indexing variable"
         )
-        out = Container(store).rename_dims(time="t")
+        out = NetCDF(store).rename_dims(time="t")
         assert "t" in (out.dimension_names or []), f"got {out.dimension_names}"
         assert_allclose(np.asarray(out.coords["t"]), [0.0, 6.0, 12.0])
 
@@ -561,7 +561,7 @@ class TestRebuildCarriesStringArrayAttributes:
             "flag_meanings", [3], gdal.ExtendedDataType.CreateString()
         )
         attribute.WriteStringArray(["low", "medium", "high"])
-        out = Container(store).rename_dims(time="t")
+        out = NetCDF(store).rename_dims(time="t")
         carried = out._raster.GetRootGroup().OpenMDArray("t2m")
         values = {
             attr.GetName(): attr.ReadAsStringArray()
@@ -586,7 +586,7 @@ class TestRebuildGroupNestingLimit:
         group = store.GetRootGroup()
         for level in range(_MAX_GROUP_DEPTH + 2):
             group = group.CreateGroup(f"g{level}")
-        container = Container(store)
+        container = NetCDF(store)
         with pytest.warns(UserWarning, match="Group nesting deeper than"):
             out = container.rename_dims(time="t")
         assert "t" in (out.dimension_names or []), (

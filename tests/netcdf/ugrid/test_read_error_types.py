@@ -73,7 +73,7 @@ class TestValidFileWithoutATopology:
     """The `ValueError` the readers really do raise."""
 
     def test_a_netcdf_with_no_mesh_is_a_value_error(self):
-        """A readable NetCDF that declares no UGRID topology raises `ValueError`.
+        """A readable NetCDFBase that declares no UGRID topology raises `ValueError`.
 
         Test scenario:
             This is the contrast case that keeps `ValueError` in the Raises blocks honest: a

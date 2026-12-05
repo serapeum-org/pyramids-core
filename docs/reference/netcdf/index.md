@@ -9,10 +9,12 @@ variable access, time dimension handling, and CF-compliant metadata.
 
 ## Object model — container vs. variable
 
-`read_file` (and `from_bytes` / `open_mfdataset`) return a **`Container`** — a `NetCDF` whose
-`band_count == 0` that describes the whole file. Pinning one variable with `get_variable`,
-`variables[name]`, `sel`, or `subset` returns a **`Variable`** — a `NetCDF` with `band_count >= 1`
-that behaves as a single raster. `get_group` opens a nested NetCDF-4 group as its own container.
+`read_file` (and `from_bytes` / `open_mfdataset`) return a **`NetCDF`** — the whole-file container, with
+`band_count == 0`, that describes the whole file. Pinning one variable with `get_variable`,
+`variables[name]`, `sel`, or `subset` returns a **`Variable`** with `band_count >= 1`
+that behaves as a single raster. Both are concrete subclasses of the abstract base **`NetCDFBase`**, so
+`isinstance(x, NetCDFBase)` is the "any netcdf object" check. `get_group` opens a nested NetCDF-4 group as its
+own container.
 
 A variable GDAL cannot expose as a raster — a 1-D array such as a bounds or coordinate series, or a
 string or compound array of any rank — comes back from `get_variable` and `variables[name]` as a
@@ -24,23 +26,24 @@ string or compound array of any rank — comes back from `get_variable` and `var
 flowchart LR
     F[(".nc file · bytes · many files")]
     F -->|"read_file · from_bytes · open_mfdataset"| C
-    C["Container<br/>NetCDF, band_count == 0<br/>describes the file"]
+    C["NetCDF<br/>container, band_count == 0<br/>describes the file"]
     C -->|get_group| C
     C -->|"get_variable · variables[name]<br/>sel · subset"| V
-    V["Variable<br/>NetCDF, band_count >= 1<br/>one variable as a raster"]
+    V["Variable<br/>band_count >= 1<br/>one variable as a raster"]
     C -->|"get_variable · variables[name]<br/>(1-D, string, compound)"| L
     L["LabeledArray<br/>values + dims + labels<br/>no raster operations"]
     V -->|plot| G(["cleopatra glyph"])
     C -. "read_array · crop · reduce · to_crs · to_file" .-> V
 ```
 
-`NetCDF` inherits `Dataset`'s eight engines and adds three of its own — `interop`, `varops`, and
-`selection` — which back the labeled-array interop, variable-mutation, and selection facades on the class:
+`NetCDFBase` inherits `Dataset`'s eight engines and adds three of its own — `interop`, `varops`, and
+`selection` — which back the labeled-array interop, variable-mutation, and selection facades shared by both
+concrete types:
 
 ```mermaid
 classDiagram
     class Dataset
-    class NetCDF {
+    class NetCDFBase {
       +interop : Interop
       +varops : Variables
       +selection : Selection
@@ -50,7 +53,7 @@ classDiagram
       +plot(variable, ...)
       +to_kerchunk(path)
     }
-    class Container
+    class NetCDF
     class Variable
     class Interop {
       +to_xarray()
@@ -78,13 +81,13 @@ classDiagram
       +idxmax()
       +weighted()
     }
-    Dataset <|-- NetCDF
-    NetCDF <|-- Container
-    NetCDF <|-- Variable
-    NetCDF *-- Interop : interop
-    NetCDF *-- Variables : varops
-    NetCDF *-- Selection : selection
-    note for Container "band_count == 0 · describes the file"
+    Dataset <|-- NetCDFBase
+    NetCDFBase <|-- NetCDF
+    NetCDFBase <|-- Variable
+    NetCDFBase *-- Interop : interop
+    NetCDFBase *-- Variables : varops
+    NetCDFBase *-- Selection : selection
+    note for NetCDF "band_count == 0 · describes the file"
     note for Variable "band_count >= 1 · one raster variable"
 ```
 

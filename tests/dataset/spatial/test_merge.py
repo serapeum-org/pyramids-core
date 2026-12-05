@@ -3629,7 +3629,7 @@ class TestBboxLongitudeConvention:
         """A -180..180 window resolves against a 0..360 mosaic.
 
         Test scenario:
-            Global grids from climate NetCDF commonly run 0..360 while callers write
+            Global grids from climate NetCDFBase commonly run 0..360 while callers write
             signed bboxes. Untranslated, the two overlap only partially and the clamp
             returned that sliver as a success — the eastern part of the requested
             area, with no error.

@@ -96,7 +96,7 @@ class TestRegisterDatasetAccessor:
                     self._ds = ds
 
     def test_collision_netcdf_engine_name(self, cleanup_accessors):
-        """A NetCDF engine name is reserved once pyramids.netcdf is imported."""
+        """A NetCDFBase engine name is reserved once pyramids.netcdf is imported."""
         import pyramids.netcdf  # noqa: F401  (populates the reserved set)
 
         with pytest.raises(ValueError, match="shadows"):
@@ -119,8 +119,8 @@ class TestRegisterDatasetAccessor:
         "reserved", ["variable_names", "get_variable", "to_xarray"]
     )
     def test_collision_netcdf_only_name(self, reserved, cleanup_accessors):
-        """A name defined only on NetCDF is rejected once pyramids.netcdf is imported."""
-        import pyramids.netcdf  # noqa: F401  (registers NetCDF as a Dataset subclass)
+        """A name defined only on NetCDFBase is rejected once pyramids.netcdf is imported."""
+        import pyramids.netcdf  # noqa: F401  (registers NetCDFBase as a Dataset subclass)
 
         class Bad:
             def __init__(self, ds):
@@ -131,7 +131,7 @@ class TestRegisterDatasetAccessor:
             decorator(Bad)
 
     def test_netcdf_engine_names_stay_reserved(self):
-        """The NetCDF engine names remain reserved (guards the dataset.py seed drift)."""
+        """The NetCDFBase engine names remain reserved (guards the dataset.py seed drift)."""
         import pyramids.netcdf  # noqa: F401
         from pyramids.dataset.dataset import _RESERVED_ACCESSOR_NAMES
         from pyramids.netcdf.netcdf import _NETCDF_COLLABORATOR_ATTRS
@@ -168,7 +168,7 @@ class TestRegisterDatasetAccessor:
 
 
 class TestAccessorLifecycle:
-    """Invalidation, NetCDF inheritance, and cycle-free lifetime."""
+    """Invalidation, NetCDFBase inheritance, and cycle-free lifetime."""
 
     def test_invalidated_on_update_inplace(self, plain, cleanup_accessors):
         """An in-place op that swaps the raster drops the cached accessor."""
@@ -191,8 +191,8 @@ class TestAccessorLifecycle:
         assert plain.epsg == 3857, "the in-place op still applied"
 
     def test_netcdf_inherits_accessor(self, cleanup_accessors):
-        """An accessor registered on Dataset is reachable on a NetCDF instance."""
-        from pyramids.netcdf import NetCDF
+        """An accessor registered on Dataset is reachable on a NetCDFBase instance."""
+        from pyramids.netcdf import NetCDFBase
 
         @register_dataset_accessor("summary8")
         class Summary:
@@ -202,7 +202,7 @@ class TestAccessorLifecycle:
             def n(self):
                 return self._ds.band_count
 
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc"
         ).get_variable("Tair")
         assert nc.summary8.n() == nc.band_count
@@ -226,8 +226,8 @@ class TestAccessorLifecycle:
         assert ref() is None, "the accessor's weak proxy must not leak the Dataset"
 
     def test_invalidated_on_update_inplace_netcdf(self, cleanup_accessors):
-        """The NetCDF `_update_inplace` override also drops the cached accessor."""
-        from pyramids.netcdf import NetCDF
+        """The NetCDFBase `_update_inplace` override also drops the cached accessor."""
+        from pyramids.netcdf import NetCDFBase
 
         built = []
 
@@ -237,17 +237,19 @@ class TestAccessorLifecycle:
                 built.append(1)
                 self._ds = ds
 
-        var = NetCDF.read_file(
+        var = NetCDFBase.read_file(
             "tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc"
         ).get_variable("Tair")
         _ = var.summary10
         assert "summary10" in var.__dict__
         assert built == [1]
-        var._update_inplace(var.raster)  # exercises the NetCDF override branch
-        assert "summary10" not in var.__dict__, "NetCDF override must drop the cache"
+        var._update_inplace(var.raster)  # exercises the NetCDFBase override branch
+        assert "summary10" not in var.__dict__, (
+            "NetCDFBase override must drop the cache"
+        )
         built.clear()
         _ = var.summary10
-        assert built == [1], "rebuilt fresh after the NetCDF swap"
+        assert built == [1], "rebuilt fresh after the NetCDFBase swap"
 
     def test_pickle_rebuilds_accessor(self, tmp_path, cleanup_accessors):
         """A cached accessor is not pickled and rebuilds lazily after unpickle."""

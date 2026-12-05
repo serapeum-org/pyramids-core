@@ -2,7 +2,7 @@
 
 `RasterBase.transform` built its `GeoTransform` from `_geotransform`, the value
 cached at construction, while `RasterBase.geotransform` is a property that
-`NetCDF` overrides to derive the affine from the file's CF coordinate variables.
+`NetCDFBase` overrides to derive the affine from the file's CF coordinate variables.
 For a netCDF container the cached value is GDAL's identity fallback, so the two
 disagreed on every one of them -- and code reading `transform` got pixel indices
 where it expected map coordinates.
@@ -21,7 +21,7 @@ import numpy as np
 import pytest
 
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -66,7 +66,7 @@ def test_transform_is_not_the_geotransform_cached_at_construction(fixture: str):
         the one made here, together with the map coordinate the affine puts the
         first pixel at: the defect placed it at the fallback's origin.
     """
-    dataset = NetCDF.read_file(str(DATA / fixture))
+    dataset = NetCDFBase.read_file(str(DATA / fixture))
 
     cached = tuple(dataset._geotransform)
     derived = tuple(dataset.geotransform)

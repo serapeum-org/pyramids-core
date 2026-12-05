@@ -3,7 +3,7 @@
 A rolling window that runs off the axis (or holds fewer than ``min_periods`` valid cells) has
 no statistic. When the variable declares a no-data sentinel, that gap must be stored *as the
 sentinel*, so the result's data and its ``nodata`` declaration agree -- the same contract the
-raster/datacube ``NetCDF.rolling`` keeps (``[-9999.0, 2.0, 4.0, 6.0]``). A bare NaN left behind
+raster/datacube ``NetCDFBase.rolling`` keeps (``[-9999.0, 2.0, 4.0, 6.0]``). A bare NaN left behind
 a ``nodata == -9999`` declaration is the D10 lie.
 """
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.ugrid import MeshDataset
 
 
@@ -52,7 +52,7 @@ class TestRollingSentinel:
     def test_parity_with_the_datacube(self, sentinel_mesh):
         # The same series through the raster/datacube rolling reads the gap as the sentinel;
         # the mesh must match cell for cell on the first face's column.
-        var = NetCDF.from_array(
+        var = NetCDFBase.from_array(
             np.array([1.0, 3.0, 5.0, 7.0]).reshape(4, 1, 1),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
             variable_name="t",

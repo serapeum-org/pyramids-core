@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 # `load_resource` / `sniff_format` live in `pyramids.io.sniff`, which imports the
-# Dataset, FeatureCollection and NetCDF readers (and, transitively, geopandas).
+# Dataset, FeatureCollection and NetCDFBase readers (and, transitively, geopandas).
 # Expose them lazily via PEP 562 module `__getattr__` so a bare `import
 # pyramids.io` stays light — that heavy stack is only pulled in when these
 # symbols are first accessed, mirroring what `pyramids/__init__.py` already does

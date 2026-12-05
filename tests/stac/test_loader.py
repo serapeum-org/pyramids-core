@@ -1,4 +1,4 @@
-"""Unit tests for pyramids.stac._loader (STAC asset → Dataset/NetCDF dispatch)."""
+"""Unit tests for pyramids.stac._loader (STAC asset → Dataset/NetCDFBase dispatch)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from osgeo import gdal, osr
 from pyramids.base._errors import StacAssetError, UnsupportedAssetError
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.stac import _loader
 from pyramids.stac._config import AssetMetadataWarning
 from pyramids.stac._loader import (
@@ -332,15 +332,15 @@ class TestLoadAsset:
         assert ds.band_count == 9, f"Expected 9 bands, got {ds.band_count}"
 
     def test_loads_netcdf_as_netcdf(self):
-        """A NetCDF asset opens as a NetCDF container.
+        """A NetCDFBase asset opens as a NetCDF container.
 
         Test scenario:
-            An Item + key pointing at the noah NetCDF yields a NetCDF.
+            An Item + key pointing at the noah NetCDFBase yields a NetCDFBase.
         """
         item = {"assets": {"v": {"href": _NETCDF, "type": "application/x-netcdf"}}}
         result = load_asset(item, "v")
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_loads_grib_via_open_grib(self, grib_asset):
@@ -572,7 +572,7 @@ class TestLoadAssetPersistsEnv:
         assert captured["gdal_env"] is None, f"unexpected env: {captured}"
 
     def test_non_gdal_engine_gets_the_env_attached(self, monkeypatch):
-        """GRIB / NetCDF readers take no gdal_env=, so it is attached after.
+        """GRIB / NetCDFBase readers take no gdal_env=, so it is attached after.
 
         Test scenario:
             The capture goes through the declared `attach_gdal_env` hook rather
@@ -633,7 +633,7 @@ class TestCfgOutsideTheGdalEngine:
             rather than dropped silently.
         """
         monkeypatch.setattr(
-            _loader.NetCDF, "read_file", staticmethod(lambda href, **_: "NC")
+            _loader.NetCDFBase, "read_file", staticmethod(lambda href, **_: "NC")
         )
         asset = {"href": _NETCDF, "type": "application/x-netcdf"}
         with pytest.warns(AssetMetadataWarning, match="netcdf") as caught:
@@ -681,7 +681,7 @@ class TestCfgOutsideTheGdalEngine:
             reporting them as skipped would be wrong.
         """
         monkeypatch.setattr(
-            _loader.NetCDF, "read_file", staticmethod(lambda href, **_: "NC")
+            _loader.NetCDFBase, "read_file", staticmethod(lambda href, **_: "NC")
         )
         item = {
             "collection": "c",
@@ -699,7 +699,7 @@ class TestCfgOutsideTheGdalEngine:
             silences this one, so one setting covers both.
         """
         monkeypatch.setattr(
-            _loader.NetCDF, "read_file", staticmethod(lambda href, **_: "NC")
+            _loader.NetCDFBase, "read_file", staticmethod(lambda href, **_: "NC")
         )
         cfg = {"*": {"assets": {"*": {"nodata": 0}}, "warnings": "ignore"}}
         load_asset({"href": _NETCDF, "type": "application/x-netcdf"}, cfg=cfg)
@@ -716,7 +716,7 @@ class TestCfgOutsideTheGdalEngine:
             and must not start warning.
         """
         monkeypatch.setattr(
-            _loader.NetCDF, "read_file", staticmethod(lambda href, **_: "NC")
+            _loader.NetCDFBase, "read_file", staticmethod(lambda href, **_: "NC")
         )
         asset = {
             "href": _NETCDF,
@@ -927,7 +927,7 @@ class TestOverridesAreResolvedOncePerRead:
             interchangeable.
         """
         monkeypatch.setattr(
-            _loader.NetCDF, "read_file", staticmethod(lambda href, **_: "NC")
+            _loader.NetCDFBase, "read_file", staticmethod(lambda href, **_: "NC")
         )
         asset = {"href": _NETCDF, "type": "application/x-netcdf"}
         with pytest.warns(AssetMetadataWarning):

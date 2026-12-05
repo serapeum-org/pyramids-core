@@ -20,11 +20,11 @@ import numpy as np
 import pytest
 from osgeo import gdal, osr
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.cf import write_attributes_to_md_array
 from pyramids.netcdf.engines._along_dim import _TakeSteps
 from pyramids.netcdf.engines.selection import _gridded_band_dimensions
-from pyramids.netcdf.netcdf import Container
+from pyramids.netcdf.netcdf import NetCDF
 
 NY, NX = 2, 3
 GEO = (0.0, 1.0, 0.0, 2.0, 0.0, -1.0)
@@ -40,7 +40,7 @@ def _geo_ref() -> GeoReference:
     return GeoReference(geo=GEO, epsg=4326)
 
 
-def _cube(stamps: list[float], *, name: str = "v") -> NetCDF:
+def _cube(stamps: list[float], *, name: str = "v") -> NetCDFBase:
     """A one-variable container on a `time` axis stamped `stamps`.
 
     Args:
@@ -48,10 +48,10 @@ def _cube(stamps: list[float], *, name: str = "v") -> NetCDF:
         name: The variable's name.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
     planes = np.stack([np.full((NY, NX), float(index)) for index in range(len(stamps))])
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         planes,
         geo_ref=_geo_ref(),
         variable_name=name,
@@ -113,7 +113,7 @@ class TestTheAuxiliaryDropWarning:
             warning names the member, the auxiliary and the dimension, and `qc` is absent from
             the result.
         """
-        container = Container(_store_with_an_auxiliary_on_time())
+        container = NetCDF(_store_with_an_auxiliary_on_time())
         assert "qc" in container.variable_names, "precondition: qc is present"
 
         with pytest.warns(UserWarning) as caught:
@@ -133,7 +133,7 @@ class TestTheAuxiliaryDropWarning:
         Test scenario:
             The same conversion leaves `t` with two of its three steps.
         """
-        container = Container(_store_with_an_auxiliary_on_time())
+        container = NetCDF(_store_with_an_auxiliary_on_time())
 
         with pytest.warns(UserWarning):
             converted = container.convert_calendar("noleap")
@@ -148,7 +148,7 @@ class TestTheAuxiliaryDropWarning:
             `align_on="year"` drops no step, so `qc` is carried over and nothing warns —
             asserted by promoting the warning to an error.
         """
-        container = Container(_store_with_an_auxiliary_on_time())
+        container = NetCDF(_store_with_an_auxiliary_on_time())
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
@@ -166,7 +166,7 @@ class TestTheAuxiliaryDropWarning:
             and names `squeeze()`. Built at one step rather than cut down to it, because the
             cut would already have dropped `qc` and left nothing for squeeze to drop.
         """
-        container = Container(_store_with_an_auxiliary_on_time([58.0]))
+        container = NetCDF(_store_with_an_auxiliary_on_time([58.0]))
         assert "qc" in container.variable_names, "precondition: qc is present"
 
         with pytest.warns(UserWarning) as caught:
@@ -194,7 +194,7 @@ class TestTheThreeShareOneGate:
             A plain 2-D container declares only `y` / `x`, so each member refuses it by name
             rather than failing further in.
         """
-        flat = NetCDF.from_array(
+        flat = NetCDFBase.from_array(
             np.ones((NY, NX)), geo_ref=_geo_ref(), variable_name="v"
         )
         call = {
@@ -251,14 +251,14 @@ class TestTheThreeShareOneGate:
 class TestSeveralKeywordsCompose:
     """Each keyword narrows a different axis of the same band grid."""
 
-    def _two_axis_container(self) -> NetCDF:
+    def _two_axis_container(self) -> NetCDFBase:
         """A `(time: 3, level: 2)` container.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
         planes = np.arange(3.0 * 2 * NY * NX).reshape(3, 2, NY, NX)
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             planes,
             geo_ref=_geo_ref(),
             variable_name="v",
@@ -305,7 +305,7 @@ class TestSeveralKeywordsCompose:
             its own axis intact.
         """
         container = self._two_axis_container()
-        donor = NetCDF.from_array(
+        donor = NetCDFBase.from_array(
             np.arange(2.0 * NY * NX).reshape(2, NY, NX),
             geo_ref=_geo_ref(),
             variable_name="u",
@@ -399,7 +399,7 @@ class TestAHierarchicalStoresRoot:
         Test scenario:
             `dimension_sizes` on the root is empty while the gridded variable has `time`.
         """
-        root = Container(_grouped_store())
+        root = NetCDF(_grouped_store())
 
         assert root.dimension_sizes == {}, (
             f"the root should declare nothing of its own, got {root.dimension_sizes}"
@@ -438,8 +438,8 @@ class TestAHierarchicalStoresRoot:
             Each member answers on the root with the same inventory as `cumsum`, the
             pre-existing member closest to it.
         """
-        root = Container(_grouped_store())
-        reference = Container(_grouped_store()).cumsum("time").variable_names
+        root = NetCDF(_grouped_store())
+        reference = NetCDF(_grouped_store()).cumsum("time").variable_names
         call = {
             "isel": lambda: root.isel(time=0),
             "sel": lambda: root.sel(time=1.0),
@@ -463,7 +463,7 @@ class TestAHierarchicalStoresRoot:
             fails and the note above needs revisiting.
         """
         for member in ("reduce", "cumsum"):
-            root = Container(_grouped_store())
+            root = NetCDF(_grouped_store())
             result = (
                 root.reduce("time", "mean")
                 if member == "reduce"
@@ -485,7 +485,7 @@ class TestAHierarchicalStoresRoot:
             rebuilt grouped store names and nests its variables is pre-existing behaviour and
             not what this finding was about.
         """
-        root = Container(_grouped_store())
+        root = NetCDF(_grouped_store())
 
         direct = root.cumsum("time")
         through = root.cumulative("time").sum()
@@ -532,7 +532,7 @@ class TestAnAxisWithNoCoordinateArray:
         Test scenario:
             A container whose `time` has no coordinate array is cut by position.
         """
-        container = Container(_store_without_a_time_coordinate())
+        container = NetCDF(_store_without_a_time_coordinate())
 
         cut = container.isel(time=[0, 2])
 
@@ -549,7 +549,7 @@ class TestAnAxisWithNoCoordinateArray:
         Test scenario:
             `sel(time=...)` is refused, pointing at `isel` instead.
         """
-        container = Container(_store_without_a_time_coordinate())
+        container = NetCDF(_store_without_a_time_coordinate())
 
         with pytest.raises(ValueError, match="isel"):
             container.sel(time=1.0)
@@ -561,7 +561,7 @@ class TestAnAxisWithNoCoordinateArray:
             `differentiate` is refused, asking for coordinates rather than for interpolation —
             the wording round 1's L4 corrected.
         """
-        container = Container(_store_without_a_time_coordinate())
+        container = NetCDF(_store_without_a_time_coordinate())
 
         with pytest.raises(ValueError, match="measure the spacing from"):
             container.differentiate("time")
@@ -592,7 +592,7 @@ class TestAPackedVariableKeepsItsUnits:
         Test scenario:
             `p2t` declares a non-identity `(scale, offset)`.
         """
-        variable = NetCDF.read_file(str(self.PACKED)).get_variable("p2t")
+        variable = NetCDFBase.read_file(str(self.PACKED)).get_variable("p2t")
 
         scale, offset = variable._effective_packing(0)
         assert scale not in (None, 1.0), (
@@ -611,13 +611,13 @@ class TestAPackedVariableKeepsItsUnits:
             variable answered 273.9663 K).
         """
         through_variable = np.asarray(
-            NetCDF.read_file(str(self.PACKED))
+            NetCDFBase.read_file(str(self.PACKED))
             .get_variable("p2t")
             .isel(time=[0, 2])
             .read_array()
         )
         through_container = np.asarray(
-            NetCDF.read_file(str(self.PACKED))
+            NetCDFBase.read_file(str(self.PACKED))
             .isel(time=[0, 2])
             .get_variable("p2t")
             .read_array()
@@ -635,15 +635,15 @@ class TestAPackedVariableKeepsItsUnits:
             A label cut through the container matches the equivalent positional cut through the
             variable.
         """
-        stamps = NetCDF.read_file(str(self.PACKED)).get_dimension_values("time")
+        stamps = NetCDFBase.read_file(str(self.PACKED)).get_dimension_values("time")
         through_variable = np.asarray(
-            NetCDF.read_file(str(self.PACKED))
+            NetCDFBase.read_file(str(self.PACKED))
             .get_variable("p2t")
             .isel(time=[0])
             .read_array()
         )
         through_container = np.asarray(
-            NetCDF.read_file(str(self.PACKED))
+            NetCDFBase.read_file(str(self.PACKED))
             .sel(time=float(stamps[0]))
             .get_variable("p2t")
             .read_array()
@@ -664,7 +664,7 @@ class TestAPackedVariableKeepsItsUnits:
             The cut's values span the same order of magnitude as the sentinel it declares —
             kelvin, not int16 counts.
         """
-        cut = NetCDF.read_file(str(self.PACKED)).isel(time=[0]).get_variable("p2t")
+        cut = NetCDFBase.read_file(str(self.PACKED)).isel(time=[0]).get_variable("p2t")
         values = np.asarray(cut.read_array(), dtype="float64")
         finite = values[np.isfinite(values)]
 
@@ -678,7 +678,7 @@ class TestAPackedVariableKeepsItsUnits:
 class TestANoOpSqueezeKeepsAViewsIdentity:
     """`get_group(...).squeeze()` must stay in the group (round 2, H1).
 
-    Round 1 replaced a `weakref.proxy` return with a fresh `Container` — and dropped the three
+    Round 1 replaced a `weakref.proxy` return with a fresh `NetCDF` — and dropped the three
     fields `get_group` sets to identify a view, so the result was the **store root**: same type,
     wrong group, and a `get_variable` that fails on the root's group-qualified inventory. Round
     1's test used a flat container and could not see it.
@@ -691,7 +691,7 @@ class TestANoOpSqueezeKeepsAViewsIdentity:
             A view on `inner` whose dimensions are all longer than one is squeezed; the result
             still reports the view's own single variable `t`, not the root's `inner/t`.
         """
-        view = Container(_grouped_store()).get_group("inner")
+        view = NetCDF(_grouped_store()).get_group("inner")
         assert view.variable_names == ["t"], "precondition: the view sees its own name"
 
         result = view.squeeze()
@@ -711,7 +711,7 @@ class TestANoOpSqueezeKeepsAViewsIdentity:
             `get_variable('t')` works on the result, where before it raised about the root's
             group-qualified inventory.
         """
-        result = Container(_grouped_store()).get_group("inner").squeeze()
+        result = NetCDF(_grouped_store()).get_group("inner").squeeze()
         gc.collect()
 
         assert result.get_variable("t")._band_dim_sizes == (3,), (
@@ -767,15 +767,15 @@ class TestTheBandInventoryIsReadFromTheDeclaration:
         Test scenario:
             Resolving the inventory makes no `get_variable` call at all.
         """
-        container = Container(_store_with_an_auxiliary_on_time())
+        container = NetCDF(_store_with_an_auxiliary_on_time())
         calls: list[str] = []
-        original = NetCDF.get_variable
+        original = NetCDFBase.get_variable
 
         def spy(self, name, *args, **kwargs):
             calls.append(name)
             return original(self, name, *args, **kwargs)
 
-        monkeypatch.setattr(NetCDF, "get_variable", spy)
+        monkeypatch.setattr(NetCDFBase, "get_variable", spy)
         _gridded_band_dimensions(container, "probe")
 
         assert calls == [], f"the gate should read no variable, but built {calls}"
@@ -788,7 +788,7 @@ class TestTheBandInventoryIsReadFromTheDeclaration:
             lengths, rather than silently bounding everything by 3 and reporting
             "index 4 is out of range ... of length 3".
         """
-        root = Container(_two_groups_disagreeing_on_time())
+        root = NetCDF(_two_groups_disagreeing_on_time())
 
         with pytest.raises(ValueError, match=r"\{'time': \[3, 5\]\}"):
             root.isel(time=4)
@@ -799,7 +799,7 @@ class TestTheBandInventoryIsReadFromTheDeclaration:
         Test scenario:
             A root whose single group declares `time: 3` resolves to exactly that.
         """
-        root = Container(_grouped_store())
+        root = NetCDF(_grouped_store())
 
         assert _gridded_band_dimensions(root, "probe") == {"time": 3}, (
             f"expected {{'time': 3}}, got {_gridded_band_dimensions(root, 'probe')}"
@@ -822,7 +822,7 @@ class TestAReversingCutDoesNotMisalignAuxiliaries:
             `isel(time=slice(None, None, -1))` reverses the data and warns, and `qc` is gone
             rather than silently misaligned.
         """
-        container = Container(_store_with_an_auxiliary_on_time())
+        container = NetCDF(_store_with_an_auxiliary_on_time())
 
         with pytest.warns(UserWarning):
             reversed_cut = container.isel(time=slice(None, None, -1))
@@ -837,7 +837,7 @@ class TestAReversingCutDoesNotMisalignAuxiliaries:
         Test scenario:
             The gridded variable comes back in the opposite order.
         """
-        container = Container(_store_with_an_auxiliary_on_time())
+        container = NetCDF(_store_with_an_auxiliary_on_time())
 
         with pytest.warns(UserWarning):
             reversed_cut = container.isel(time=slice(None, None, -1))
@@ -853,7 +853,7 @@ class TestAReversingCutDoesNotMisalignAuxiliaries:
         Test scenario:
             Selecting every step in order is a no-op for the auxiliary, and nothing warns.
         """
-        container = Container(_store_with_an_auxiliary_on_time())
+        container = NetCDF(_store_with_an_auxiliary_on_time())
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
@@ -899,7 +899,7 @@ class TestTheInventoryToleratesAnUntypedSpatialAxis:
         gridded.Write(np.arange(3.0 * NY * NX).reshape(3, NY, NX))
         gridded.SetSpatialRef(reference)
 
-        resolved = _gridded_band_dimensions(Container(store), "probe")
+        resolved = _gridded_band_dimensions(NetCDF(store), "probe")
 
         assert resolved == {"time": 3}, (
             f"an untyped lat/lon must still be excluded by name, got {resolved}"

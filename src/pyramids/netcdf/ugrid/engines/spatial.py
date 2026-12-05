@@ -80,11 +80,11 @@ class _MeshSpatial(_MeshEngine):
     ) -> MeshDataset:
         """Crop the mesh to a polygon mask or a bbox — the unstructured-mesh analogue of crop.
 
-        The mesh equivalent of :meth:`pyramids.dataset.Dataset.crop` / :meth:`NetCDF.crop`. Rather
+        The mesh equivalent of :meth:`pyramids.dataset.Dataset.crop` / :meth:`NetCDFBase.crop`. Rather
         than warping a raster, it selects the **faces** that fall inside the region (renumbering the
         node connectivity for the resulting sub-mesh) and keeps the data on the surviving elements.
         This is THE mesh spatial-subset method, named ``crop`` to match the raster
-        ``Dataset.crop`` / ``NetCDF.crop``. It selects faces through the shared ``clip_mesh``
+        ``Dataset.crop`` / ``NetCDFBase.crop``. It selects faces through the shared ``clip_mesh``
         (polygon) and ``subset_by_bounds`` (bbox) helpers directly; :meth:`clip` (on the
         analysis engine) and :meth:`subset_by_bounds` are deprecated aliases of it (#1688).
 

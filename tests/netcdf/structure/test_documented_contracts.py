@@ -16,8 +16,8 @@ import numpy as np
 import pytest
 from osgeo import osr
 
-from pyramids.netcdf import NetCDF
-from pyramids.netcdf.netcdf import Container, Variable
+from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf.netcdf import NetCDF, Variable
 from pyramids.netcdf.utils import decode_cf_time, is_cf_time_units
 
 pytestmark = pytest.mark.core
@@ -58,7 +58,7 @@ class TestTheBboxIdentityCheckIgnoresAxisOrder:
         """
         bbox = (-78.0, 38.0, -75.0, 40.0)
 
-        out = NetCDF._reproject_bbox_envelope(
+        out = NetCDFBase._reproject_bbox_envelope(
             bbox, 4326, self._authority_order(4326), 25
         )
 
@@ -74,7 +74,7 @@ class TestTheBboxIdentityCheckIgnoresAxisOrder:
         """
         bbox = (500000.0, 4600000.0, 510000.0, 4610000.0)
 
-        out = NetCDF._reproject_bbox_envelope(
+        out = NetCDFBase._reproject_bbox_envelope(
             bbox, 32636, self._authority_order(32636), 25
         )
 
@@ -90,7 +90,7 @@ class TestTheBboxIdentityCheckIgnoresAxisOrder:
         """
         bbox = (32.0, 30.0, 33.0, 31.0)
 
-        min_x, min_y, max_x, max_y = NetCDF._reproject_bbox_envelope(
+        min_x, min_y, max_x, max_y = NetCDFBase._reproject_bbox_envelope(
             bbox, 4326, self._authority_order(32636), 25
         )
 
@@ -116,7 +116,7 @@ class TestToXarrayPutsCfNonDataArraysInCoords:
             round-trip write them back as ordinary variables, losing the CF
             relationship the file declared.
         """
-        exported = NetCDF.read_file(str(BOUNDED)).to_xarray()
+        exported = NetCDFBase.read_file(str(BOUNDED)).to_xarray()
 
         assert set(exported.data_vars) == {"tos"}
         assert {"lat_bnds", "lon_bnds", "time_bnds"} <= set(exported.coords)
@@ -129,7 +129,7 @@ class TestToXarrayPutsCfNonDataArraysInCoords:
             is exactly what makes them auxiliary coordinates rather than
             fields.
         """
-        exported = NetCDF.read_file(str(CURVILINEAR)).to_xarray()
+        exported = NetCDFBase.read_file(str(CURVILINEAR)).to_xarray()
 
         assert set(exported.data_vars) == {"salt", "zeta"}
         assert {"lat_rho", "lon_rho"} <= set(exported.coords)
@@ -142,7 +142,7 @@ class TestToXarrayPutsCfNonDataArraysInCoords:
             array used to vanish. Moving those arrays into `coords` must not
             reintroduce the loss it fixed.
         """
-        nc = NetCDF.read_file(str(BOUNDED))
+        nc = NetCDFBase.read_file(str(BOUNDED))
 
         exported = nc.to_xarray()
 
@@ -157,7 +157,7 @@ class TestToXarrayPutsCfNonDataArraysInCoords:
             has no opinion, so every readable array stays a data variable and
             the export is exactly what it was.
         """
-        nc = NetCDF.read_file(str(RECTILINEAR))
+        nc = NetCDFBase.read_file(str(RECTILINEAR))
 
         exported = nc.to_xarray()
 
@@ -219,16 +219,16 @@ class TestPersistToReopensAsAContainer:
         """What the docstring used to promise, and what actually happens.
 
         Test scenario:
-            `NetCDF.read_file` ends in `return Container(...)` and ignores
+            `NetCDFBase.read_file` ends in `return NetCDF(...)` and ignores
             `cls`, so routing the lookup through `type(self)` does not make a
             `Variable` come back a `Variable`. The docstring said it did.
         """
-        variable = NetCDF.read_file(str(RECTILINEAR)).get_variable("temperature")
+        variable = NetCDFBase.read_file(str(RECTILINEAR)).get_variable("temperature")
         assert isinstance(variable, Variable)
 
         reopened = variable._persist_to(tmp_path / "out.nc")
 
-        assert isinstance(reopened, Container)
+        assert isinstance(reopened, NetCDF)
         assert not isinstance(reopened, Variable)
 
     def test_no_path_hands_back_the_receiver_untouched(self):
@@ -239,6 +239,6 @@ class TestPersistToReopensAsAContainer:
             why the guarantee looked true from the call sites that pass
             `None`.
         """
-        variable = NetCDF.read_file(str(RECTILINEAR)).get_variable("temperature")
+        variable = NetCDFBase.read_file(str(RECTILINEAR)).get_variable("temperature")
 
         assert variable._persist_to(None) is variable

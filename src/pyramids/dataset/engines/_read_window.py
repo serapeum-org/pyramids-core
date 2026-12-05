@@ -1,10 +1,10 @@
 """Shared `bbox`/`window` resolution for the raster read paths.
 
-`Dataset.read_array` (via the IO engine) and `NetCDF.read_array` both accept a
+`Dataset.read_array` (via the IO engine) and `NetCDFBase.read_array` both accept a
 mutually-exclusive `bbox=` / `window=` pair and fold a `bbox` into a one-row
 `FeatureCollection` in a resolved CRS. That core lived in two places; it lives
 here once so both readers share it. The CRS is *injected* by the caller (the
-raster's EPSG for a plain `Dataset`, `crs_spec(epsg, crs)` for a `NetCDF`), so
+raster's EPSG for a plain `Dataset`, `crs_spec(epsg, crs)` for a `NetCDFBase`), so
 this stays independent of each reader's CRS conventions.
 """
 

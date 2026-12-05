@@ -10,7 +10,7 @@ from numpy.testing import assert_array_equal
 
 from pyramids.netcdf import Selectors
 from pyramids.netcdf._plot import NetCDFPlot
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import (
     _make_3d_nc_with_dates,
@@ -209,7 +209,7 @@ class TestNetCDFPlotRejectedKwargs:
         assert "rgb=" in str(exc_info.value)
 
     def test_surface_reflectance_raises(self):
-        """`surface_reflectance=` is Sentinel-only; rejected on NetCDF."""
+        """`surface_reflectance=` is Sentinel-only; rejected on NetCDFBase."""
         nc = make_plot_3d_nc()
         with pytest.raises(TypeError, match=r"Sentinel-only"):
             nc.plot(variable="t2m", surface_reflectance=10000)
@@ -241,7 +241,7 @@ class TestNetCDFPlotRejectedKwargs:
 
 
 class TestNetCDFPlotBandKwargRejected:
-    """`band=` is rejected outright — a flat band index is the wrong vocabulary for NetCDF."""
+    """`band=` is rejected outright — a flat band index is the wrong vocabulary for NetCDFBase."""
 
     def test_band_raises_type_error_with_migration_hint(self):
         """`band=0` raises `TypeError` pointing at `Selectors(isel=...)`.
@@ -391,7 +391,7 @@ class TestNetCDFPlotRejectedKwargsCombinations:
         Test scenario:
             ``band`` is the first key in ``_FORBIDDEN_PLOT_KWARGS`` (it's
             the most likely mistake — it was a real parameter on
-            ``main``'s ``NetCDF.plot``). When several rejected kwargs are
+            ``main``'s ``NetCDFBase.plot``). When several rejected kwargs are
             passed together the gate raises on the first matching key in
             insertion order, so ``band=`` wins over ``overview=``. No
             ``DeprecationWarning`` is emitted — the back-compat shim is
@@ -435,7 +435,7 @@ class TestNetCDFPlotSelectorEdges:
 
         Test scenario:
             Both ``sel={"time": 0}`` and ``time=2`` are passed. Per
-            the implementation order in :func:`NetCDF.plot`, the
+            the implementation order in :func:`NetCDFBase.plot`, the
             convenience alias is appended last and overwrites the
             sel-dict entry. Verify by capturing the band index that
             actually reaches the renderer.
@@ -745,7 +745,7 @@ class TestNetCDFPlotSelectorMethodOnARealCFAxis:
             `time="2024-01-01 06:00:00"` decodes to offset 6 and stays exact, while 900
             snaps to the 850 hPa level — the same plane as pinning 6.0 and 850 directly.
         """
-        nc = NetCDF.read_file(self.CF_PATH)
+        nc = NetCDFBase.read_file(self.CF_PATH)
         var = nc.get_variable("temperature")
         expected = var.sel(time=6.0).sel(pressure_level=850.0).read_array(squeeze=True)
         captured: dict = {}
@@ -775,7 +775,7 @@ class TestNetCDFPlotSelectorMethodOnARealCFAxis:
             Time index 1 on a `(time=4, pressure_level=3)` cube starts at band 3; the
             850 hPa level is level index 1, so the pinned band is 4.
         """
-        nc = NetCDF.read_file(self.CF_PATH)
+        nc = NetCDFBase.read_file(self.CF_PATH)
         var = nc.get_variable("temperature")
         index = NetCDFPlot(var)._flat_band_index(
             var, {"time": "2024-01-01 06:00:00", "pressure_level": 900}, "nearest"

@@ -32,7 +32,7 @@ from pyramids.base._reductions import (
 from pyramids.base._reductions import (
     window_members as _window_members,
 )
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines import _along_dim
 from pyramids.netcdf.engines._along_dim import (
     _PACKAGE_ROOT,
@@ -76,7 +76,7 @@ def _values() -> np.ndarray:
     return values
 
 
-def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> NetCDF:
+def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> NetCDFBase:
     """An in-memory container holding the stack as variable `v` over `time`.
 
     Args:
@@ -84,9 +84,9 @@ def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> Net
         ndv: The declared no-data value.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         _values() if values is None else values,
         geo_ref=GEO,
         variable_name="v",
@@ -95,13 +95,13 @@ def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> Net
     )
 
 
-def _flat_variable() -> NetCDF:
+def _flat_variable() -> NetCDFBase:
     """A single-band container on the same grid, so it can join a container as a second variable.
 
     Returns:
-        NetCDF: A container holding the gridded variable `flat`, which has no `time` dimension.
+        NetCDFBase: A container holding the gridded variable `flat`, which has no `time` dimension.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.arange(NY * NX, dtype="float64").reshape(NY, NX),
         geo_ref=GEO,
         variable_name="flat",
@@ -109,18 +109,18 @@ def _flat_variable() -> NetCDF:
     )
 
 
-def _mixed_container() -> NetCDF:
+def _mixed_container() -> NetCDFBase:
     """A container holding `v` over `time` and `flat`, which has no `time` dimension.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
     container = _container()
     container.variables.add(_flat_variable())
     return container
 
 
-def _call(nc: NetCDF, member: str) -> NetCDF:
+def _call(nc: NetCDFBase, member: str) -> NetCDFBase:
     """Run one of the new members on `nc` with arguments every one of them accepts.
 
     Args:
@@ -128,7 +128,7 @@ def _call(nc: NetCDF, member: str) -> NetCDF:
         member: The member's name.
 
     Returns:
-        NetCDF: The member's result.
+        NetCDFBase: The member's result.
     """
     if member == "rolling":
         result = nc.rolling("time", 2, min_periods=1)
@@ -139,7 +139,7 @@ def _call(nc: NetCDF, member: str) -> NetCDF:
     return result
 
 
-def _read(result: NetCDF, name: str = "v") -> np.ndarray:
+def _read(result: NetCDFBase, name: str = "v") -> np.ndarray:
     """A result's values as float64, its declared no-data value read as NaN.
 
     Args:
@@ -556,11 +556,11 @@ class TestDiffWithoutStamps:
     """A dimension that carries no coordinates keeps none, whichever step labels a difference."""
 
     @staticmethod
-    def _unstamped() -> NetCDF:
+    def _unstamped() -> NetCDFBase:
         """A variable whose `time` lost its stamps, as an operator between two slices leaves it.
 
         Returns:
-            NetCDF: The variable, four steps of `time` with no coordinate values.
+            NetCDFBase: The variable, four steps of `time` with no coordinate values.
         """
         variable = _container().get_variable("v")
         return variable.isel(time=slice(1, 4)) - variable.isel(time=slice(0, 3))
@@ -645,13 +645,13 @@ class TestExtremumOnIntegers:
         return np.asarray([[3, 5], [1, -9], [2, 7]], dtype="int32").reshape(3, 1, 2)
 
     @staticmethod
-    def _variable() -> NetCDF:
+    def _variable() -> NetCDFBase:
         """The integer variable over a three-step `time`.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             TestExtremumOnIntegers._stack(),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -858,7 +858,7 @@ class TestVariableFromApplied:
     """The rebuild takes the geotransform it is handed, or the source's when handed none."""
 
     @staticmethod
-    def _applied(variable: NetCDF) -> _Applied:
+    def _applied(variable: NetCDFBase) -> _Applied:
         """The variable's own values and band layout, so only the geotransform differs.
 
         Args:
@@ -922,7 +922,7 @@ class TestCarryAuxiliaries:
             tuple: The source container, its working group, its carryable auxiliary names and an
             empty in-memory result container.
         """
-        source = NetCDF.read_file(str(ERA5_T2M))
+        source = NetCDFBase.read_file(str(ERA5_T2M))
         rg = source._working_group()
         aux = source._carryable_aux_names(rg, source._spatial_variable_names(rg))
         return source, rg, aux, _container()
@@ -1014,16 +1014,16 @@ class TestCumSumWithoutSkipping:
     """`cumsum(skipna=False)` adds the sentinel, so the result declares no no-data value."""
 
     @staticmethod
-    def _variable(values: list[float]) -> NetCDF:
+    def _variable(values: list[float]) -> NetCDFBase:
         """A one-cell variable over `time` declaring `NDV`.
 
         Args:
             values: One value per step.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.array(values).reshape(len(values), 1, 1),
             geo_ref=GEO,
             variable_name="v",
@@ -1067,13 +1067,13 @@ class TestNearSentinelIntegers:
     """
 
     @staticmethod
-    def _variable() -> NetCDF:
+    def _variable() -> NetCDFBase:
         """An `int64` variable holding `2**53 + 1` beside the sentinel `2**53`.
 
         Returns:
-            NetCDF: The variable, four steps of one cell.
+            NetCDFBase: The variable, four steps of one cell.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.array([2**53 + 1, 7, 2**53, 9], dtype="int64").reshape(4, 1, 1),
             geo_ref=GEO,
             variable_name="v",
@@ -1113,13 +1113,13 @@ class TestDiffOnANarrowIntegerBand:
     """An integer band declaring no gap differences as numpy does, overflow included."""
 
     @staticmethod
-    def _variable() -> NetCDF:
+    def _variable() -> NetCDFBase:
         """An `int8` variable whose first difference does not fit in `int8`.
 
         Returns:
-            NetCDF: `[-100, 100, 0, 0]`, declaring no no-data value.
+            NetCDFBase: `[-100, 100, 0, 0]`, declaring no no-data value.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.array([-100, 100, 0, 0], dtype="int8").reshape(4, 1, 1),
             geo_ref=GEO,
             variable_name="v",
@@ -1141,7 +1141,7 @@ class TestDiffOnANarrowIntegerBand:
 
     def test_declaring_a_gap_moves_it_onto_float64(self):
         """A band that declares a no-data value is differenced in float64, which cannot wrap."""
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.array([-100, 100, 0, 0], dtype="int8").reshape(4, 1, 1),
             geo_ref=GEO,
             variable_name="v",
@@ -1162,16 +1162,16 @@ class TestRollingCountIsItsOwnValidCount:
     """
 
     @staticmethod
-    def _variable(values: list[float]) -> NetCDF:
+    def _variable(values: list[float]) -> NetCDFBase:
         """A one-cell variable over `time`, declaring `NDV`.
 
         Args:
             values: One value per step.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.array(values).reshape(len(values), 1, 1),
             geo_ref=GEO,
             variable_name="v",
@@ -1277,13 +1277,13 @@ class TestTheDroppedAuxiliaryWarningNamesTheCaller:
     """
 
     @staticmethod
-    def _era5() -> NetCDF:
+    def _era5() -> NetCDFBase:
         """The ERA5 container, whose `expver` spans `valid_time`.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
-        return NetCDF.read_file(str(ERA5_T2M))
+        return NetCDFBase.read_file(str(ERA5_T2M))
 
     @pytest.mark.parametrize("member", ["diff", "argmin", "argmax", "idxmin", "idxmax"])
     def test_the_warning_is_attributed_to_this_file(self, member):
@@ -1328,16 +1328,16 @@ class TestTheIdentityDifference:
     """`diff(dim, 0)` differences nothing, so it gives the values back as they are."""
 
     @staticmethod
-    def _variable(ndv: float | None) -> NetCDF:
+    def _variable(ndv: float | None) -> NetCDFBase:
         """An `int16` variable over `time`, declaring `ndv` or nothing.
 
         Args:
             ndv: The no-data value to declare, or `None`.
 
         Returns:
-            NetCDF: The variable, four steps of one cell.
+            NetCDFBase: The variable, four steps of one cell.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.array([1, 2, 3, 4], dtype="int16").reshape(4, 1, 1),
             geo_ref=GEO,
             variable_name="v",
@@ -1385,7 +1385,7 @@ class TestTheIdentityDifference:
 
     def test_an_unsigned_band_keeps_its_type(self):
         """A `uint8` band declaring a gap is the case a widening cast would be most visible on."""
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.array([1, 2, 3, 4], dtype="uint8").reshape(4, 1, 1),
             geo_ref=GEO,
             variable_name="v",
@@ -1398,7 +1398,7 @@ class TestTheIdentityDifference:
 
     def test_a_float_band_keeps_its_own_width(self):
         """`float32` is not widened to float64 either, and its declared gap comes back too."""
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.array([1.5, 2.5, 3.5, 4.5], dtype="float32").reshape(4, 1, 1),
             geo_ref=GEO,
             variable_name="v",

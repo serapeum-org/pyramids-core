@@ -1,7 +1,7 @@
-"""Tier-1 smoke tests: every NetCDF sample file opens, reports self-consistent metadata, loads, and closes.
+"""Tier-1 smoke tests: every NetCDFBase sample file opens, reports self-consistent metadata, loads, and closes.
 
 These run over **all** sample files (the ``sample_name`` parameter is parametrized by ``conftest.py``).
-They are the "pyramids handles every NetCDF shape" guarantee; deeper, capability-specific assertions live
+They are the "pyramids handles every NetCDFBase shape" guarantee; deeper, capability-specific assertions live
 in the other test modules.
 """
 
@@ -9,7 +9,7 @@ from collections import Counter
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.core
 def test_opens_and_metadata_matches_name(sample_name, sample, structural):
     """Opening the file yields metadata whose variable count and rank histogram match the structural name."""
     _convention, expected_nvars, expected_histogram, _features = structural(sample_name)
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata()
         assert len(meta.variables) == expected_nvars, (
@@ -39,7 +39,7 @@ def test_every_root_variable_loads(sample_name, sample):
     ``get_variable`` returns a sub-dataset for >=2-D variables and the underlying MDArray for 1-D ones; in
     both cases it must succeed without raising (regression guard for the 1-D path, issue #582).
     """
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         for name in nc.variable_names:
             assert nc.get_variable(name) is not None, (
@@ -52,9 +52,9 @@ def test_every_root_variable_loads(sample_name, sample):
 def test_close_releases_handle_and_reopens(sample_name, sample):
     """After ``close()`` the file handle is released, so the same path re-opens (Windows lock check)."""
     path = sample(sample_name)
-    nc = NetCDF.read_file(path)
+    nc = NetCDFBase.read_file(path)
     nc.close()
-    reopened = NetCDF.read_file(path)
+    reopened = NetCDFBase.read_file(path)
     try:
         assert reopened.variable_names is not None
     finally:

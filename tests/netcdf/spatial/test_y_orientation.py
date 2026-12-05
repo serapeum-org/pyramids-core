@@ -1,4 +1,4 @@
-"""Tests for Y-axis orientation consistency in the NetCDF class.
+"""Tests for Y-axis orientation consistency in the NetCDFBase class.
 
 NetCDF files from external tools (WRF, ERA5, NOAH) store latitude
 south-to-north (row 0 = southernmost). GDAL's raster convention is
@@ -20,7 +20,7 @@ from numpy.testing import assert_allclose
 from osgeo import gdal, osr
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import Container, NetCDF
+from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -28,7 +28,7 @@ pytestmark = pytest.mark.core
 @pytest.fixture(scope="module")
 def noah_nc():
     """Noah precipitation file — external file with south-to-north lat."""
-    return NetCDF.read_file(
+    return NetCDFBase.read_file(
         "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
         open_as_multi_dimensional=True,
     )
@@ -86,7 +86,7 @@ class TestReadVariableConsistency:
         """
         arr = np.arange(50, dtype=np.float64).reshape(10, 5)
         geo = (0.0, 1.0, 0, 10.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=geo), variable_name="test"
         )
         from_read = nc._read_variable("test")
@@ -106,7 +106,7 @@ class TestReadVariableConsistency:
         """
         arr = np.arange(150, dtype=np.float64).reshape(3, 10, 5)
         geo = (0.0, 1.0, 0, 10.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=geo),
             variable_name="test3d",
@@ -133,7 +133,7 @@ class TestPyramidsCreatedNotFlipped:
         """
         arr = np.arange(50, dtype=np.float64).reshape(10, 5)
         geo = (0.0, 1.0, 0, 10.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=geo), variable_name="seq"
         )
         var = nc.get_variable("seq")
@@ -153,7 +153,7 @@ class TestPyramidsCreatedNotFlipped:
         """
         arr = np.ones((5, 5), dtype=np.float64)
         geo = (0.0, 1.0, 0, 5.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=geo), variable_name="v"
         )
         var = nc.get_variable("v")
@@ -172,7 +172,7 @@ class TestOneDimNotFlipped:
         """
         arr = np.ones((5, 8), dtype=np.float64)
         geo = (10.0, 0.5, 0, 15.0, 0, -0.5)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=geo), variable_name="v"
         )
         x_vals = nc._read_variable("x")
@@ -354,7 +354,7 @@ class TestOrientationAllCases:
             reordered so row 0 sits at the largest *scaled* Y coordinate.
         """
         path = f"tests/data/netcdf/{filename}"
-        var = NetCDF.read_file(path).get_variable(variable)
+        var = NetCDFBase.read_file(path).get_variable(variable)
         _assert_orientation(var, expect_flip, label, path, variable)
 
     def test_projected_descending_is_kept(self, projected_descending_nc):
@@ -364,7 +364,7 @@ class TestOrientationAllCases:
             A UTM-projected netCDF whose `y` axis descends (row 0 = north) is already north-up, so
             `_read_md_array` must leave it alone.
         """
-        var = NetCDF.read_file(projected_descending_nc).get_variable("Band1")
+        var = NetCDFBase.read_file(projected_descending_nc).get_variable("Band1")
         srs = var.raster.GetSpatialRef()
         assert srs is not None and srs.IsProjected(), (
             "fixture should carry a projected CRS"
@@ -387,7 +387,7 @@ class TestOrientationAllCases:
             discriminate the #705 fix: the old `gt[5] > 0` rule flipped a projected-ascending axis
             too. Only the geostationary case (raw ascends, scaled descends) separates the two rules.
         """
-        var = NetCDF.read_file(projected_ascending_nc).get_variable("Band1")
+        var = NetCDFBase.read_file(projected_ascending_nc).get_variable("Band1")
         srs = var.raster.GetSpatialRef()
         assert srs is not None and srs.IsProjected(), (
             "fixture should carry a projected CRS"
@@ -437,7 +437,7 @@ class TestMultiBandMaterialize:
             band but the first, which a 2-D fixture cannot catch.
         """
         path = "tests/data/netcdf/cf__7v__1d3-2d3-3d1__y-asc.nc"
-        var = NetCDF.read_file(path).get_variable("tos")
+        var = NetCDFBase.read_file(path).get_variable("tos")
         assert var._md_y_flipped is True, "the fixture's latitude ascends"
         before = np.asarray(var.read_array())
         assert before.ndim == 3 and before.shape[0] > 1, (
@@ -458,7 +458,7 @@ class TestMultiBandMaterialize:
         store, data = _mdim_cube(
             [4.0, 3.0, 2.0, 1.0], [5.0, 4.0, 3.0, 2.0, 1.0], bands=3
         )
-        var = Container(store).get_variable("v")
+        var = NetCDF(store).get_variable("v")
         assert var._md_x_flipped is True and var._md_y_flipped is False
         expected = data[..., ::-1]
         np.testing.assert_array_equal(np.asarray(var.read_array()), expected)
@@ -472,7 +472,7 @@ class TestMultiBandMaterialize:
         store, data = _mdim_cube(
             [1.0, 2.0, 3.0, 4.0], [5.0, 4.0, 3.0, 2.0, 1.0], bands=2
         )
-        var = Container(store).get_variable("v")
+        var = NetCDF(store).get_variable("v")
         assert var._md_y_flipped is True and var._md_x_flipped is True
         expected = data[..., ::-1, ::-1]
         np.testing.assert_array_equal(np.asarray(var.read_array()), expected)
@@ -568,12 +568,12 @@ class TestScaledAxisAscends:
             NaN-tipped axis as descending — keeping a bottom-up Y (or reversing a west-to-east X) and
             silently mirroring the raster, the exact failure mode of #705.
         """
-        result = NetCDF._scaled_axis_ascends([_fake_dim(values)], 0)
+        result = NetCDFBase._scaled_axis_ascends([_fake_dim(values)], 0)
         assert result is expected, f"{label}: expected {expected}, got {result}"
 
     def test_unreadable_indexing_variable_reports_unknown(self):
         """A GDAL failure reading the indexing variable reports `None`, not a direction."""
-        assert NetCDF._scaled_axis_ascends([_raising_dim()], 0) is None
+        assert NetCDFBase._scaled_axis_ascends([_raising_dim()], 0) is None
 
     @pytest.mark.parametrize(
         "raw, scale, expected",
@@ -602,7 +602,7 @@ class TestScaledAxisAscends:
             axis — precisely how a GOES scan angle, whose raw values ascend while the physical angle
             descends, got mirrored in #705.
         """
-        result = NetCDF._scaled_axis_ascends([_unscaledless_dim(raw, scale)], 0)
+        result = NetCDFBase._scaled_axis_ascends([_unscaledless_dim(raw, scale)], 0)
         assert result is expected, (
             f"raw={raw} scale={scale}: expected {expected}, got {result}"
         )
@@ -621,12 +621,12 @@ class TestGeostationaryFallbackNeverFlips:
             classic driver's north-up metre geotransform.
         """
         view = _geostationary_view((0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
-        assert NetCDF._y_axis_is_bottom_up([_raising_dim()], 0, view) is False
+        assert NetCDFBase._y_axis_is_bottom_up([_raising_dim()], 0, view) is False
 
     def test_x_fallback_refuses_to_flip_a_geostationary_axis(self):
         """The mirror carve-out for columns."""
         view = _geostationary_view((0.0, -1.0, 0.0, 0.0, 0.0, -1.0))
-        assert NetCDF._x_axis_is_right_to_left([_raising_dim()], 0, view) is False
+        assert NetCDFBase._x_axis_is_right_to_left([_raising_dim()], 0, view) is False
 
     def test_undetectable_geostationary_still_mirrors_and_is_a_known_limit(self):
         """Pin the one residual mirror path: CRS detection fails AND the coordinate is unreadable.
@@ -647,14 +647,14 @@ class TestGeostationaryFallbackNeverFlips:
             GetGeoTransform=lambda: (0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
             GetSpatialRef=lambda: srs,
         )
-        assert NetCDF._y_axis_is_bottom_up([_raising_dim()], 0, view) is True
+        assert NetCDFBase._y_axis_is_bottom_up([_raising_dim()], 0, view) is True
 
     def test_non_geostationary_fallback_still_uses_the_geotransform_sign(self):
         """A plain raster with no usable coordinate still falls back to the geotransform sign."""
         view = gdal.GetDriverByName("MEM").Create("", 2, 2, 1, gdal.GDT_Float32)
         view.SetGeoTransform((0.0, -1.0, 0.0, 0.0, 0.0, 1.0))
-        assert NetCDF._y_axis_is_bottom_up([_raising_dim()], 0, view) is True
-        assert NetCDF._x_axis_is_right_to_left([_raising_dim()], 0, view) is True
+        assert NetCDFBase._y_axis_is_bottom_up([_raising_dim()], 0, view) is True
+        assert NetCDFBase._x_axis_is_right_to_left([_raising_dim()], 0, view) is True
 
 
 class TestCorrectFlippedGeotransform:
@@ -678,7 +678,7 @@ class TestCorrectFlippedGeotransform:
         cube = self._cube(
             (10.0, 2.0, 0.0, 0.0, 0.0, 1.0), y_flipped=True, x_flipped=False
         )
-        NetCDF._correct_flipped_geotransform(cube)
+        NetCDFBase._correct_flipped_geotransform(cube)
         assert cube._geotransform == pytest.approx((10.0, 2.0, 0.0, 4.0, 0.0, -1.0))
         assert cube._cell_size == pytest.approx(2.0)
 
@@ -693,7 +693,7 @@ class TestCorrectFlippedGeotransform:
         cube = self._cube(
             (30.0, -2.0, 0.0, 10.0, 0.0, -1.0), y_flipped=False, x_flipped=True
         )
-        NetCDF._correct_flipped_geotransform(cube)
+        NetCDFBase._correct_flipped_geotransform(cube)
         assert cube._geotransform == pytest.approx((20.0, 2.0, 0.0, 10.0, 0.0, -1.0))
         assert cube._cell_size == pytest.approx(2.0)
 
@@ -702,14 +702,14 @@ class TestCorrectFlippedGeotransform:
         cube = self._cube(
             (30.0, -2.0, 0.0, 0.0, 0.0, 1.0), y_flipped=True, x_flipped=True
         )
-        NetCDF._correct_flipped_geotransform(cube)
+        NetCDFBase._correct_flipped_geotransform(cube)
         assert cube._geotransform == pytest.approx((20.0, 2.0, 0.0, 4.0, 0.0, -1.0))
 
     def test_already_north_up_is_untouched(self):
         """An already-correct geotransform is left alone, and `_cell_size` is not rewritten."""
         gt = (10.0, 2.0, 0.0, 4.0, 0.0, -1.0)
         cube = self._cube(gt, y_flipped=True, x_flipped=True)
-        NetCDF._correct_flipped_geotransform(cube)
+        NetCDFBase._correct_flipped_geotransform(cube)
         assert cube._geotransform == gt
         assert cube._cell_size is None, "no change means no _cell_size write"
 
@@ -717,7 +717,7 @@ class TestCorrectFlippedGeotransform:
         """Without a recorded flip the geotransform is trusted as-is — the #705 guard."""
         gt = (10.0, 2.0, 0.0, 0.0, 0.0, 1.0)
         cube = self._cube(gt, y_flipped=False, x_flipped=False)
-        NetCDF._correct_flipped_geotransform(cube)
+        NetCDFBase._correct_flipped_geotransform(cube)
         assert cube._geotransform == gt, "a geostationary cube must not be re-anchored"
 
 
@@ -734,7 +734,7 @@ class TestXAxisOrientation:
             west-east under a bbox shifted a full grid width east — silently wrong pixels, the same
             failure mode as #705.
         """
-        var = NetCDF.read_file(x_descending_nc).get_variable("Band1")
+        var = NetCDFBase.read_file(x_descending_nc).get_variable("Band1")
         assert var._md_x_flipped is True, "east-to-west longitude must be reversed"
         assert var._md_y_flipped is False, (
             "the latitude already descends; it must not be reversed"
@@ -752,7 +752,7 @@ class TestXAxisOrientation:
 
     def test_x_flip_survives_materialize(self, x_descending_nc):
         """The NumPy re-flip in `_materialize_from_raw_view` reproduces the lazy `GetView` flip."""
-        var = NetCDF.read_file(x_descending_nc).get_variable("Band1")
+        var = NetCDFBase.read_file(x_descending_nc).get_variable("Band1")
         before = np.asarray(var.read_array())
         var._materialize_md_view()
         np.testing.assert_array_equal(
@@ -772,7 +772,9 @@ class TestXAxisOrientation:
     )
     def test_repo_fixtures_all_ascend_in_x(self, filename, variable):
         """Document the invariant: every on-disk fixture stores X west→east, so none is X-flipped."""
-        var = NetCDF.read_file(f"tests/data/netcdf/{filename}").get_variable(variable)
+        var = NetCDFBase.read_file(f"tests/data/netcdf/{filename}").get_variable(
+            variable
+        )
         assert var._md_x_flipped is False, (
             f"{filename} unexpectedly stores X east-to-west"
         )
@@ -791,7 +793,7 @@ class TestDiskRoundTripOrientation:
         arr_orig = var_orig.read_array(band=0)
         out = str(tmp_path / "orientation_test.nc")
         noah_nc.to_file(out)
-        reloaded = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reloaded = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         var_reloaded = reloaded.get_variable("Band1")
         arr_reloaded = var_reloaded.read_array(band=0)
         assert_allclose(

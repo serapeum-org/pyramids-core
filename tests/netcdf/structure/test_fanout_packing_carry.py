@@ -26,7 +26,7 @@ import pytest
 from shapely.geometry import box
 
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -41,16 +41,16 @@ UNPACKED = DATA / "cf__5v__1d4-4d1__y-asc.nc"
 
 
 @pytest.fixture
-def packed() -> NetCDF:
+def packed() -> NetCDFBase:
     """The packed COARDS fixture, opened fresh.
 
     Returns:
-        NetCDF: A container whose `z` and `q` carry different packing.
+        NetCDFBase: A container whose `z` and `q` carry different packing.
     """
-    return NetCDF.read_file(str(PACKED))
+    return NetCDFBase.read_file(str(PACKED))
 
 
-def _full_extent_mask(container: NetCDF, variable: str) -> gpd.GeoDataFrame:
+def _full_extent_mask(container: NetCDFBase, variable: str) -> gpd.GeoDataFrame:
     """A cutline covering a variable's whole extent.
 
     Cropping to the full extent keeps every cell, so the two spellings of the
@@ -261,7 +261,7 @@ class TestAnUnpackedVariableGainsNoPacking:
             which readers would then apply. A plain CF fixture must come
             through a crop with both slots still absent.
         """
-        container = NetCDF.read_file(str(UNPACKED))
+        container = NetCDFBase.read_file(str(UNPACKED))
         name = container.variable_names[0]
         source = container.get_variable(name)
         assert source._scale is None, "fixture must be unpacked to prove anything"
@@ -290,7 +290,7 @@ class TestTheFanOutInventsNoNoDataSentinel:
             container's result blanks real data. The per-variable crop of the
             same variable never did this.
         """
-        container = NetCDF.read_file(str(INTEGER))
+        container = NetCDFBase.read_file(str(INTEGER))
         source = container.get_variable("air")
         assert set(source.no_data_value) == {None}, "fixture must declare no no-data"
         west, south, east, north = source.bounds.total_bounds
@@ -317,7 +317,7 @@ class TestTheFanOutInventsNoNoDataSentinel:
             declares. Pinned because the divergence is real and easy to change
             by accident in either direction.
         """
-        container = NetCDF.read_file(str(INTEGER))
+        container = NetCDFBase.read_file(str(INTEGER))
         source = container.get_variable("air")
         assert set(source.no_data_value) == {None}, "fixture must declare no no-data"
         geo_ref = GeoReference(geo=source.geotransform, epsg=source.epsg)
@@ -340,7 +340,7 @@ class TestTheFanOutInventsNoNoDataSentinel:
             The array has to be the same one the per-variable path produces,
             or the sentinel change would be masking a real difference.
         """
-        container = NetCDF.read_file(str(INTEGER))
+        container = NetCDFBase.read_file(str(INTEGER))
         source = container.get_variable("air")
         west, south, east, north = source.bounds.total_bounds
         mask = gpd.GeoDataFrame(
@@ -362,7 +362,7 @@ class TestTheFanOutInventsNoNoDataSentinel:
             representable and meaningful. Dropping it everywhere would strip
             the masking from every floating-point container operation.
         """
-        container = NetCDF.read_file(str(PACKED))
+        container = NetCDFBase.read_file(str(PACKED))
         source = container.get_variable("z")
         west, south, east, north = source.bounds.total_bounds
         mask = gpd.GeoDataFrame(

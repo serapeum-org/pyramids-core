@@ -1,13 +1,13 @@
 """Contract tests for the API-1 container/variable type split (issue #614).
 
-``NetCDF`` is now the (deprecated) base of two concrete public types:
+``NetCDFBase`` is now the (deprecated) base of two concrete public types:
 
-* :class:`pyramids.netcdf.Container` — returned by the file-open / build entry
+* :class:`pyramids.netcdf.NetCDF` — returned by the file-open / build entry
   points (``read_file`` / ``from_bytes`` / ``from_array`` / ``get_group``).
 * :class:`pyramids.netcdf.Variable` — returned by ``get_variable`` and the
   variable-level operations (``subset`` / ``sel`` / ``crop`` / ``to_crs`` / ``resample``).
 
-Both subclass ``NetCDF`` so existing ``isinstance(x, NetCDF)`` checks keep working.
+Both subclass ``NetCDFBase`` so existing ``isinstance(x, NetCDFBase)`` checks keep working.
 These tests pin the routing, the deprecation of direct base construction, the
 type-preservation across copy / in-place updates, and the formalized container guard.
 """
@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from pyramids.netcdf import Container, ExtraDimensions, GeoReference, NetCDF, Variable
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF, NetCDFBase, Variable
 
 pytestmark = pytest.mark.core
 
@@ -28,9 +28,9 @@ THREE_D = "tests/data/netcdf/cf__4v__1d3-3d1__proj__y-desc.nc"
 
 
 @pytest.fixture(scope="function")
-def container() -> Container:
+def container() -> NetCDF:
     """An MDIM container opened from the 3-D fixture."""
-    return NetCDF.read_file(THREE_D, open_as_multi_dimensional=True)
+    return NetCDFBase.read_file(THREE_D, open_as_multi_dimensional=True)
 
 
 @pytest.fixture(scope="function")
@@ -39,10 +39,10 @@ def variable(container) -> Variable:
     return container.get_variable(container.variable_names[0])
 
 
-def _make_container() -> Container:
+def _make_container() -> NetCDF:
     """Build a small in-memory container via from_array."""
     arr = np.arange(2 * 4 * 5, dtype=np.float64).reshape(2, 4, 5)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0, 4.0, 0, -1.0), epsg=4326),
         variable_name="t",
@@ -51,52 +51,54 @@ def _make_container() -> Container:
 
 
 class TestContainerRouting:
-    """The file-open / build entry points return Container."""
+    """The file-open / build entry points return NetCDF."""
 
     def test_read_file_mdim_returns_container(self, container):
-        """``read_file(open_as_multi_dimensional=True)`` returns a Container.
+        """``read_file(open_as_multi_dimensional=True)`` returns a NetCDF.
 
         Test scenario:
             The MDIM open yields the canonical container type, which is still an
-            ``isinstance`` of ``NetCDF`` so legacy checks keep passing.
+            ``isinstance`` of ``NetCDFBase`` so legacy checks keep passing.
         """
-        assert type(container) is Container, f"got {type(container)}"
-        assert isinstance(container, NetCDF), "container must remain a NetCDF instance"
+        assert type(container) is NetCDF, f"got {type(container)}"
+        assert isinstance(container, NetCDFBase), (
+            "container must remain a NetCDFBase instance"
+        )
 
     def test_read_file_classic_returns_container(self, noah_nc_path: str):
-        """``read_file(open_as_multi_dimensional=False)`` also returns a Container.
+        """``read_file(open_as_multi_dimensional=False)`` also returns a NetCDF.
 
         Args:
             noah_nc_path: Path to the cf__6v__1d2-2d4__geog__y-asc.nc fixture.
 
         Test scenario:
             Opening a file is a container operation regardless of mode; the classic-mode
-            handle is still a Container (and a NetCDF).
+            handle is still a NetCDF (and a NetCDFBase).
         """
-        nc = NetCDF.read_file(noah_nc_path, open_as_multi_dimensional=False)
-        assert type(nc) is Container, f"got {type(nc)}"
-        assert isinstance(nc, NetCDF)
+        nc = NetCDFBase.read_file(noah_nc_path, open_as_multi_dimensional=False)
+        assert type(nc) is NetCDF, f"got {type(nc)}"
+        assert isinstance(nc, NetCDFBase)
 
     def test_from_bytes_returns_container(self, noah_nc_path: str):
-        """``from_bytes`` returns a Container.
+        """``from_bytes`` returns a NetCDF.
 
         Args:
             noah_nc_path: Path to the cf__6v__1d2-2d4__geog__y-asc.nc fixture.
 
         Test scenario:
-            Opening from in-memory bytes is a file-open, so it yields a Container.
+            Opening from in-memory bytes is a file-open, so it yields a NetCDF.
         """
-        nc = NetCDF.from_bytes(Path(noah_nc_path).read_bytes())
-        assert type(nc) is Container, f"got {type(nc)}"
+        nc = NetCDFBase.from_bytes(Path(noah_nc_path).read_bytes())
+        assert type(nc) is NetCDF, f"got {type(nc)}"
 
     def test_from_array_returns_container(self):
-        """``from_array`` returns a Container.
+        """``from_array`` returns a NetCDF.
 
         Test scenario:
             Building a store from arrays produces a container holding the variable(s).
         """
         nc = _make_container()
-        assert type(nc) is Container, f"got {type(nc)}"
+        assert type(nc) is NetCDF, f"got {type(nc)}"
         assert "t" in nc.variable_names, "the built variable should be present"
 
 
@@ -104,14 +106,14 @@ class TestVariableRouting:
     """get_variable and variable-level ops return Variable."""
 
     def test_get_variable_returns_variable(self, variable):
-        """``get_variable`` returns a Variable that is also a NetCDF.
+        """``get_variable`` returns a Variable that is also a NetCDFBase.
 
         Test scenario:
             A single extracted variable is the raster-bearing type; callers can dispatch
             on ``isinstance(x, Variable)``.
         """
         assert type(variable) is Variable, f"got {type(variable)}"
-        assert isinstance(variable, NetCDF)
+        assert isinstance(variable, NetCDFBase)
 
     def test_crop_on_variable_returns_variable(self, variable):
         """A spatial op on a variable returns a Variable.
@@ -134,29 +136,29 @@ class TestVariableRouting:
 
 
 class TestDirectConstructionDeprecation:
-    """Direct base NetCDF construction is deprecated; subclass construction is silent."""
+    """Direct base NetCDFBase construction is deprecated; subclass construction is silent."""
 
     def test_direct_base_construction_warns(self, container):
-        """Constructing the base ``NetCDF`` directly emits a DeprecationWarning.
+        """Constructing the base ``NetCDFBase`` directly emits a DeprecationWarning.
 
         Test scenario:
-            ``NetCDF(gdal_dataset)`` is the deprecated path; it must warn and point at the
+            ``NetCDFBase(gdal_dataset)`` is the deprecated path; it must warn and point at the
             typed entry points.
         """
-        with pytest.warns(DeprecationWarning, match="Directly constructing NetCDF"):
-            NetCDF(container._raster)
+        with pytest.warns(DeprecationWarning, match="Directly constructing NetCDFBase"):
+            NetCDFBase(container._raster)
 
     def test_subclass_construction_is_silent(self, container):
         """Constructing a subclass directly does not warn.
 
         Test scenario:
-            ``Container(gdal_dataset)`` / ``Variable(...)`` are the canonical
+            ``NetCDF(gdal_dataset)`` / ``Variable(...)`` are the canonical
             types; their construction must be warning-free even under ``error`` filtering.
         """
         with warnings.catch_warnings():
             warnings.simplefilter("error", DeprecationWarning)
-            c = Container(container._raster)
-            assert isinstance(c, NetCDF)
+            c = NetCDF(container._raster)
+            assert isinstance(c, NetCDFBase)
 
 
 class TestTypePreservation:
@@ -166,10 +168,10 @@ class TestTypePreservation:
         """Copying a container yields a container.
 
         Test scenario:
-            ``container.copy()`` (in-memory MEM copy) must return a Container, not
-            the base NetCDF.
+            ``container.copy()`` (in-memory MEM copy) must return a NetCDF, not
+            the base NetCDFBase.
         """
-        assert type(container.copy()) is Container, "copy downgraded the type"
+        assert type(container.copy()) is NetCDF, "copy downgraded the type"
 
     def test_copy_preserves_variable_type(self, variable):
         """Copying a variable yields a variable.
@@ -243,7 +245,7 @@ class TestTypePreservation:
         Test scenario:
             The ``epsg`` setter rebuilds the instance via ``_update_inplace`` → ``type(self)``;
             re-setting the EPSG on a variable must keep it a Variable rather than
-            reverting to the base ``NetCDF``.
+            reverting to the base ``NetCDFBase``.
         """
         current_epsg = variable.epsg
         variable.epsg = current_epsg
@@ -331,11 +333,45 @@ class TestPublicExports:
 
         Test scenario:
             The re-export module must hand back the very same class objects (no shadow
-            copies), and both must subclass ``NetCDF``.
+            copies), and both must subclass ``NetCDFBase``.
         """
-        from pyramids.netcdf.variable import Container as VC
+        from pyramids.netcdf.variable import NetCDF as VC
         from pyramids.netcdf.variable import Variable as VV
 
-        assert VC is Container, "variable.Container must be the same object"
+        assert VC is NetCDF, "variable.NetCDF must be the same object"
         assert VV is Variable, "variable.Variable must be the same object"
-        assert issubclass(Container, NetCDF) and issubclass(Variable, NetCDF)
+        assert issubclass(NetCDF, NetCDFBase) and issubclass(Variable, NetCDFBase)
+
+
+class TestTheContainerRename:
+    """Pin #1759: NetCDF is the container, NetCDFBase the base, Container a deprecated alias."""
+
+    def test_variable_is_not_the_container_type(self, variable):
+        """``isinstance(variable, NetCDF)`` is False after the rename (#1759).
+
+        Test scenario:
+            ``NetCDF`` now names the concrete whole-file container, so a ``Variable`` is
+            no longer an instance of it -- the breaking change #1759 documents. Callers
+            that meant "any netcdf object" must switch to ``NetCDFBase``, which still
+            answers True.
+        """
+        assert not isinstance(variable, NetCDF), (
+            "a Variable must not be an instance of the container type NetCDF"
+        )
+        assert isinstance(variable, NetCDFBase), (
+            "NetCDFBase remains the any-netcdf-object isinstance check"
+        )
+
+    def test_container_alias_resolves_to_netcdf_with_a_warning(self):
+        """``pyramids.netcdf.Container`` warns and yields ``NetCDF`` (#1759).
+
+        Test scenario:
+            ``Container`` is kept as a deprecated alias of the renamed ``NetCDF`` so old
+            imports keep working for one release; accessing it emits a
+            ``DeprecationWarning`` and hands back the very same class object.
+        """
+        import pyramids.netcdf as ncpkg
+
+        with pytest.warns(DeprecationWarning, match="Container is renamed"):
+            alias = ncpkg.Container
+        assert alias is NetCDF, "Container must be a deprecated alias of NetCDF"

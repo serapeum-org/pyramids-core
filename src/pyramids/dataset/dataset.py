@@ -134,7 +134,7 @@ _COLLABORATOR_ATTRS = (
 # `_RESERVED_ACCESSOR_NAMES` is seeded from the built-in engines. Engines are
 # *instance* attributes (set in `__init__`), so they are invisible to
 # `hasattr(Dataset, name)` — the reserved set is how a name clash with them is caught.
-# The NetCDF-specific engine names are seeded here too so they are reserved even
+# The NetCDFBase-specific engine names are seeded here too so they are reserved even
 # before `pyramids.netcdf` is imported (that module's circular-import carveout means
 # importing `pyramids.dataset` alone does not pull it in); `pyramids.netcdf` re-adds
 # them on import (idempotent), which also covers any names added there in future.
@@ -173,7 +173,7 @@ class _CachedAccessor:
 def _invalidate_cached_accessors(ds: Any) -> None:
     """Drop any cached registered accessors so they rebuild against the live raster.
 
-    Called from ``_update_inplace`` (on both `Dataset` and `NetCDF`) after the
+    Called from ``_update_inplace`` (on both `Dataset` and `NetCDFBase`) after the
     ``__dict__.update`` swap: the merge would otherwise keep an accessor built
     against the *old* raster (the same stale-cache hazard handled for
     ``_cf_crs_cache``).
@@ -185,9 +185,9 @@ def _invalidate_cached_accessors(ds: Any) -> None:
 def _flush_prior_handle(prev: gdal.Dataset | None, src: gdal.Dataset) -> None:
     """Best-effort flush of the GDAL handle an in-place swap is about to drop.
 
-    Called by `_update_inplace` (on both `Dataset` and `NetCDF`) before its
+    Called by `_update_inplace` (on both `Dataset` and `NetCDFBase`) before its
     `__dict__.update` swap rebinds `self._raster` — first in the base method,
-    and immediately before the swap in the NetCDF override (which builds its
+    and immediately before the swap in the NetCDFBase override (which builds its
     replacement and `preserved` snapshot first). It commits any writes buffered
     on the handle that is about to lose its last reference, instead of leaving
     that to refcounting/GC to finalize (issue #815).
@@ -223,14 +223,14 @@ def _accessor_name_conflict(name: str) -> bool:
     attributes set in ``__init__``, so they are invisible to ``hasattr``), or that
     already exists as a class-level attribute/method/property on `Dataset` **or any
     of its imported subclasses**. The subclass walk is what catches names defined
-    only on `NetCDF` / `Variable` / `Container` (for example ``variable_names`` or
+    only on `NetCDFBase` / `Variable` / `NetCDF` (for example ``variable_names`` or
     ``get_variable``) once ``pyramids.netcdf`` has been imported — checking only
     `Dataset` would let such a name register and then shadow-split across the class
     hierarchy.
     """
     conflict = name in _RESERVED_ACCESSOR_NAMES
     if not conflict:
-        # Walk Dataset's subclass DAG (Dataset -> NetCDF -> Variable/Container, plus any
+        # Walk Dataset's subclass DAG (Dataset -> NetCDFBase -> Variable/NetCDF, plus any
         # third-party subclass). `__subclasses__()` only yields more-derived classes, so
         # the walk always terminates without needing a visited set.
         classes = [Dataset]
@@ -244,15 +244,15 @@ def _accessor_name_conflict(name: str) -> bool:
 
 
 def register_dataset_accessor(name: str) -> Callable[[type], type]:
-    """Register a custom accessor on `Dataset` (and, by inheritance, `NetCDF`).
+    """Register a custom accessor on `Dataset` (and, by inheritance, `NetCDFBase`).
 
     An xarray/pandas-style extension hook: a third-party package attaches a custom
     namespace to every `Dataset` without subclassing or editing the built-in engine
     set. The decorated class is instantiated lazily on first access as
     ``accessor_cls(ds)`` — where ``ds`` is a transparent weak proxy of the Dataset —
     and cached on the instance, so repeated access returns the same object. Because
-    registration is on the base `Dataset`, the accessor is available on `NetCDF`
-    and its `Variable`/`Container` subclasses too.
+    registration is on the base `Dataset`, the accessor is available on `NetCDFBase`
+    and its `Variable`/`NetCDF` subclasses too.
 
     Your ``__init__(self, ds)`` receives a weak proxy: read through it (for example
     ``self._ds.read_array()``); do not persist a strong reference to it.
@@ -305,7 +305,7 @@ def register_dataset_accessor(name: str) -> Callable[[type], type]:
         elif _accessor_name_conflict(name):
             raise ValueError(
                 f"cannot register accessor {name!r}: it shadows an existing Dataset "
-                f"(or NetCDF) attribute, method, or engine."
+                f"(or NetCDFBase) attribute, method, or engine."
             )
         setattr(Dataset, name, _CachedAccessor(name, accessor_cls))
         _ACCESSOR_REGISTRY[name] = accessor_cls
@@ -821,7 +821,7 @@ class Dataset(RasterBase):
 
     Wraps a GDAL dataset with spatial operations (crop, reproject, align,
     mosaic), band-level I/O, and no-data handling. For NetCDF files use
-    the :class:`~pyramids.netcdf.NetCDF` subclass; for temporal stacks of
+    the :class:`~pyramids.netcdf.NetCDFBase` subclass; for temporal stacks of
     rasters use :class:`~pyramids.dataset.DatasetCollection`.
 
     The public-API families are exposed as collaborator instances
@@ -836,15 +836,15 @@ class Dataset(RasterBase):
     # Instance attributes assigned outside ``__init__`` — lazily by the io
     # engine (``_backend``), by warp/georef operations (``_warp_source``),
     # by the bytes/VSI round-trip (``_vsimem_path``), or on the base
-    # ``Dataset`` that ``NetCDF`` produces for a flattened band axis (the
+    # ``Dataset`` that ``NetCDFBase`` produces for a flattened band axis (the
     # ``_band_dim_*`` / ``_variable_attrs`` group, also initialised in
-    # ``NetCDF.__init__``). Declared here so the checker knows the surface;
+    # ``NetCDFBase.__init__``). Declared here so the checker knows the surface;
     # the runtime values are set where each is produced.
     _backend: str
     # Strong reference to the *source GDAL raster* a warped VRT reads through, kept
     # so it outlives the VRT. It must not be the pyramids `Dataset`: engines reach
     # their parent through a `weakref.proxy`, so pinning that would keep nothing
-    # alive. `NetCDF.warped_view` carries this across when it re-wraps a view.
+    # alive. `NetCDFBase.warped_view` carries this across when it re-wraps a view.
     _warp_source: gdal.Dataset | None
     _vsimem_path: str
     _band_dim_name: str | None
@@ -966,31 +966,31 @@ class Dataset(RasterBase):
     def _read_array(self, *args, **kwargs):
         """Internal, non-deprecated polymorphic read.
 
-        First-party code that may hold either a `Dataset` or a `NetCDF` must not call the
+        First-party code that may hold either a `Dataset` or a `NetCDFBase` must not call the
         deprecated `read_array` facade (it would warn) nor `io.read_array` directly (it would
-        skip the `NetCDF.read_array` variable/dimension/lazy override). A plain `Dataset` reads
-        through its io engine; `NetCDF` overrides this to route to its own `read_array`.
+        skip the `NetCDFBase.read_array` variable/dimension/lazy override). A plain `Dataset` reads
+        through its io engine; `NetCDFBase` overrides this to route to its own `read_array`.
         """
         return self.io.read_array(*args, **kwargs)
 
     def _band_scale(self) -> list[float]:
-        """Internal, non-deprecated band-scale read (`NetCDF` overrides for CF-packing)."""
+        """Internal, non-deprecated band-scale read (`NetCDFBase` overrides for CF-packing)."""
         return self.bands.scale
 
     def _band_offset(self) -> list[float]:
-        """Internal, non-deprecated band-offset read (`NetCDF` overrides for CF-packing)."""
+        """Internal, non-deprecated band-offset read (`NetCDFBase` overrides for CF-packing)."""
         return self.bands.offset
 
     def _crop(self, *args, **kwargs):
-        """Internal, non-deprecated crop (`NetCDF` overrides for multidim/curvilinear grids)."""
+        """Internal, non-deprecated crop (`NetCDFBase` overrides for multidim/curvilinear grids)."""
         return self.spatial.crop(*args, **kwargs)
 
     def _to_crs(self, *args, **kwargs):
-        """Internal, non-deprecated reproject (`NetCDF` overrides to materialize a multidim view)."""
+        """Internal, non-deprecated reproject (`NetCDFBase` overrides to materialize a multidim view)."""
         return self.spatial.to_crs(*args, **kwargs)
 
     def _zonal_stats(self, *args, **kwargs):
-        """Internal, non-deprecated zonal stats (`NetCDF` overrides with its container guard)."""
+        """Internal, non-deprecated zonal stats (`NetCDFBase` overrides with its container guard)."""
         return self.analysis.zonal_stats(*args, **kwargs)
 
     def _update_inplace(self, src: gdal.Dataset, access: str | None = None) -> None:
@@ -998,10 +998,10 @@ class Dataset(RasterBase):
 
         Creates a fresh instance of `type(self)` and copies its
         internal state into `self`. Using `type(self)` rather
-        than the literal `Dataset` is what keeps a NetCDF instance
-        a NetCDF after any in-place op (set_crs, change_no_data_value,
+        than the literal `Dataset` is what keeps a NetCDFBase instance
+        a NetCDFBase after any in-place op (set_crs, change_no_data_value,
         apply(inplace=True), to_file). Subclasses that carry extra
-        state across the swap (e.g. NetCDF's variable-subset
+        state across the swap (e.g. NetCDFBase's variable-subset
         attributes) override this method.
 
         Before the swap, the prior handle (``self._raster``) is
@@ -2091,7 +2091,7 @@ class Dataset(RasterBase):
 
         See Also:
             plot: One band, statically.
-            NetCDF.animate: Along a cube's own dimension rather than bands.
+            NetCDFBase.animate: Along a cube's own dimension rather than bands.
         """
         if backend != "matplotlib":
             forwarded = forward_kwargs(
@@ -2426,7 +2426,7 @@ class Dataset(RasterBase):
         Called after an in-place compute (`apply(inplace=True)`, `fill(inplace=True)`),
         once `_update_inplace` has swapped the computed raster in. That raster holds
         physical values and declares no packing on its bands, so for a plain `Dataset`
-        there is nothing left to forget and this does nothing. `NetCDF` overrides it,
+        there is nothing left to forget and this does nothing. `NetCDFBase` overrides it,
         because a variable also carries the recipe in Python -- which `_update_inplace`
         preserves -- and `_effective_packing` would otherwise apply it to the
         already-physical values on the next read.
@@ -2440,10 +2440,10 @@ class Dataset(RasterBase):
         `stats`, `get_histogram`, `plot_histogram`, the domain reads behind `apply` and
         `combine`, `stream_transform`, `map_blocks`, `zonal_stats`, the sentinel
         conversion in `_Analysis._physical_no_data`, and the writers that carry or spend
-        the recipe (`to_zarr`, `DatasetCollection.to_netcdf`, `NetCDF.set_variable`) --
+        the recipe (`to_zarr`, `DatasetCollection.to_netcdf`, `NetCDFBase.set_variable`) --
         so they cannot resolve it differently and report the same band in different
         units. For a plain raster the band's own `GetScale` / `GetOffset` are the whole
-        story; `NetCDF` overrides this because a variable can also carry the pair in
+        story; `NetCDFBase` overrides this because a variable can also carry the pair in
         Python, and the two can disagree. The public `scale` / `offset` properties are
         not this: they report the band's slots, normalised.
 
@@ -2653,7 +2653,7 @@ class Dataset(RasterBase):
         """The Dataset whose GDAL handle carries the ``GEOLOCATION`` domain.
 
         A base raster carries its geolocation arrays on its own handle, so the
-        default is ``self``. ``NetCDF`` overrides this to reopen the classic GDAL
+        default is ``self``. ``NetCDFBase`` overrides this to reopen the classic GDAL
         handle, on which the domain is exposed (the multidimensional view drops it).
         """
         return self
@@ -2666,7 +2666,7 @@ class Dataset(RasterBase):
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.spatial.warped_view(*args, **kwargs)
+        return self.spatial._warped_view_impl(*args, **kwargs)
 
     def set_crs(self, *args, **kwargs):
         """Facade — delegates to :meth:`Spatial.set_crs <pyramids.dataset.engines.Spatial.set_crs>`."""
@@ -2755,7 +2755,7 @@ class Dataset(RasterBase):
         """The backing raster, made window-readable first, for a `CreateCopy`.
 
         `CreateCopy` reads the source block by block, so it hits the same
-        partial-window restriction every other eager read does: a NetCDF
+        partial-window restriction every other eager read does: a NetCDFBase
         variable subset backed by a reversed multidimensional view raises
         `arrayStartIdx[...] + (count-1)*arrayStep >= <dim>` part-way through
         the copy. Reading through this property instead of `self._raster`
@@ -2774,7 +2774,7 @@ class Dataset(RasterBase):
     def _materialize_md_view(self) -> None:
         """Make the backing raster window-readable. No-op for an ordinary raster.
 
-        Hook overridden by :class:`pyramids.netcdf.NetCDF`, whose variable subsets are backed by a
+        Hook overridden by :class:`pyramids.netcdf.NetCDFBase`, whose variable subsets are backed by a
         GDAL multidimensional ``AsClassicDataset`` view that GDAL >= 3.13 cannot read with a partial
         window (it raises ``arrayStartIdx[...] >= <dim>``). The override replaces that view with a
         materialised in-memory raster. A plain :class:`Dataset` is already window-readable, so this
@@ -3197,13 +3197,13 @@ class Dataset(RasterBase):
     def _infer_cf_crs(self) -> str:
         """WGS 84 WKT when CF metadata says this is a lat/lon grid, else ``""``.
 
-        A CF NetCDF opened through the *classic* driver reports no projection but
+        A CF NetCDFBase opened through the *classic* driver reports no projection but
         exposes its coordinate metadata as ``<var>#units`` / ``<var>#axis``.
         Degrees east/north on a coordinate there mean a geographic grid by CF
         convention, so read it as WGS 84 rather than as ungeoreferenced (ARC-26).
         Any other unprojected raster still reports no CRS.
 
-        The multidim equivalent is :meth:`pyramids.netcdf.NetCDF._cf_geographic_crs`,
+        The multidim equivalent is :meth:`pyramids.netcdf.NetCDFBase._cf_geographic_crs`,
         which reads the same evidence off the GDAL group API instead of off
         flattened metadata keys.
 
@@ -3649,7 +3649,7 @@ class Dataset(RasterBase):
 
         A hook: `_Analysis._combine` calls it on the left operand after the grid and band-count
         checks, and hands what it returns to `_label_combined`. A plain raster has no band
-        dimensions, so it checks nothing and names no source; `NetCDF` overrides it.
+        dimensions, so it checks nothing and names no source; `NetCDFBase` overrides it.
 
         Args:
             other: The right operand, or `None` when `_Analysis._fold` combines this raster with
@@ -3664,7 +3664,7 @@ class Dataset(RasterBase):
         """Label a combined result with its operands' band layout, after `_Analysis._combine`.
 
         A hook, paired with `_combine_layout_source`. A plain raster has no layout to carry;
-        `NetCDF` overrides it.
+        `NetCDFBase` overrides it.
 
         Args:
             result: The combined raster.
@@ -3707,7 +3707,7 @@ class Dataset(RasterBase):
         `ds / 1` is deliberately not one of them — true division widens an integer
         band to `float64` everywhere else, and absorbing it would make this the one
         division that does not. The short-circuit also runs before anything reads a
-        band, so a NetCDF root container answers `c + 0` with a copy where `c * 2`
+        band, so a NetCDFBase root container answers `c + 0` with a copy where `c * 2`
         raises its container guard — see :func:`_is_identity`.
 
         `bool` is declined deliberately: `True` is a `Real` equal to `1`, and
@@ -3769,7 +3769,7 @@ class Dataset(RasterBase):
             if _is_identity(op, scalar):
                 # `ds + 0` and `ds * 1` are no-ops, so they answer with the raster
                 # unchanged -- the same short-circuit `__radd__` and `__rmul__` apply
-                # from the left. It runs before anything touches a band, so a NetCDF
+                # from the left. It runs before anything touches a band, so a NetCDFBase
                 # root container answers with a copy where `c * 2` raises its
                 # container guard: `sum([container])` has always worked that way, and
                 # absorbing from one side only is what this exists to prevent.
@@ -5044,10 +5044,10 @@ class Dataset(RasterBase):
         env, and open options). The parent's open options are reapplied verbatim to
         the child open. If the parent is open in update mode the child is opened in
         update mode too; not every driver supports updating a subdataset connection
-        string, so a write-mode open can fail for some containers. For a ``NetCDF``
+        string, so a write-mode open can fail for some containers. For a ``NetCDFBase``
         container, use
-        :meth:`~pyramids.netcdf.netcdf.NetCDF.get_variable` / ``NetCDF.variables``
-        instead when you want the multidimensional, ``NetCDF``-preserving view of a
+        :meth:`~pyramids.netcdf.netcdf.NetCDFBase.get_variable` / ``NetCDFBase.variables``
+        instead when you want the multidimensional, ``NetCDFBase``-preserving view of a
         variable — those handle the multidim open a raw subdataset string cannot.
 
         Args:
@@ -5185,7 +5185,7 @@ class Dataset(RasterBase):
         :meth:`copy`, a `CreateCopy` write -- carries the recipe along with them instead,
         and stays consistent that way.
 
-        This reports each GDAL band's own slot. `NetCDF` overrides it to report the
+        This reports each GDAL band's own slot. `NetCDFBase` overrides it to report the
         variable's own `_scale` when it carries one, since a read applies that ahead of
         the band's (see `_effective_packing`) -- so on every class the property names the
         factor the values are actually unpacked with.
@@ -5222,7 +5222,7 @@ class Dataset(RasterBase):
 
         The additive half of the CF packing, `real = stored * scale + offset`. See
         :attr:`scale` for how the stored form and the values' meaning are kept apart;
-        like it, `NetCDF` reports the variable's own `_offset` when it carries one.
+        like it, `NetCDFBase` reports the variable's own `_offset` when it carries one.
 
         Returns:
             list[float]: One offset per band; `0` where a band is not packed.
@@ -5481,7 +5481,7 @@ class Dataset(RasterBase):
         correct even when cells are not square (pixel width != pixel height). Reads the
         cached ``_geotransform`` (like :attr:`top_left_corner`) rather than the
         ``geotransform`` property, so subclasses that derive ``geotransform`` from
-        ``lon``/``lat`` (e.g. :class:`~pyramids.netcdf.NetCDF`) do not recurse.
+        ``lon``/``lat`` (e.g. :class:`~pyramids.netcdf.NetCDFBase`) do not recurse.
 
         Examples:
             - Read the column-centre longitudes of a small raster:
@@ -5518,7 +5518,7 @@ class Dataset(RasterBase):
         ``geotransform[1]``. Reads the cached ``_geotransform`` (like
         :attr:`top_left_corner`) rather than the ``geotransform`` property, so
         subclasses that derive ``geotransform`` from ``lon``/``lat`` (e.g.
-        :class:`~pyramids.netcdf.NetCDF`) do not recurse.
+        :class:`~pyramids.netcdf.NetCDFBase`) do not recurse.
 
         Examples:
             - A north-up raster's row-centre latitudes decrease from north to south:
@@ -5909,7 +5909,7 @@ class Dataset(RasterBase):
 
         Args:
             data: Raw bytes of a raster (GeoTIFF, ASCII grid, ...). For
-                NetCDF bytes use :meth:`pyramids.netcdf.NetCDF.from_bytes`.
+                NetCDFBase bytes use :meth:`pyramids.netcdf.NetCDFBase.from_bytes`.
             suffix: Extension hint for GDAL's driver detection. Needed
                 only for headerless formats (e.g. ESRI ASCII grid:
                 ``suffix=".asc"``); GDAL sniffs anything with a magic
@@ -5978,7 +5978,7 @@ class Dataset(RasterBase):
         See Also:
             - :meth:`read_file`: open a raster from a path or URL.
             - :meth:`to_file`: write an in-memory dataset to disk.
-            - :meth:`pyramids.netcdf.NetCDF.from_bytes`: the NetCDF variant.
+            - :meth:`pyramids.netcdf.NetCDFBase.from_bytes`: the NetCDFBase variant.
         """
         src, vsi_path = _io.bytes_to_gdal(data, suffix=suffix, read_only=read_only)
         try:
@@ -6750,10 +6750,10 @@ class Dataset(RasterBase):
         """The concrete class to instantiate when wrapping a newly built GDAL dataset.
 
         A creation entry point (`create`, `empty_like`, `from_features`, …) builds a raw
-        GDAL handle and wraps it with this class. `Dataset` wraps it as itself; `NetCDF`
-        overrides this to return `Container`, so the inherited constructors yield the
-        concrete type the API-1 split (#614) promises rather than a bare `NetCDF` — which
-        would also trip the "directly constructing NetCDF" deprecation (#1754).
+        GDAL handle and wraps it with this class. `Dataset` wraps it as itself; `NetCDFBase`
+        overrides this to return `NetCDF`, so the inherited constructors yield the
+        concrete type the API-1 split (#614) promises rather than a bare `NetCDFBase` — which
+        would also trip the "directly constructing NetCDFBase" deprecation (#1754).
         """
         return cls
 
@@ -7653,9 +7653,9 @@ class Dataset(RasterBase):
         north-up.
 
         A raster's bands are positional, so — unlike
-        :meth:`pyramids.netcdf.NetCDF.from_dataframe` — this takes a **single** value column
+        :meth:`pyramids.netcdf.NetCDFBase.from_dataframe` — this takes a **single** value column
         (the band axis lives in the index); a multi-column frame is refused with a pointer to
-        ``NetCDF.from_dataframe``.
+        ``NetCDFBase.from_dataframe``.
 
         Args:
             df: A DataFrame on a ``pandas.MultiIndex`` of at least two named levels — the
@@ -7707,14 +7707,14 @@ class Dataset(RasterBase):
             raise ValueError(
                 "Dataset.from_dataframe() expects a single value column — a raster's bands "
                 f"live in the index, not in columns — but the frame has {columns}. For a "
-                "multi-variable table use NetCDF.from_dataframe()."
+                "multi-variable table use NetCDFBase.from_dataframe()."
             )
         band_names, row_name, col_name = frame_axes(df, x, y)
         if len(band_names) > 1:
             raise ValueError(
                 "Dataset.from_dataframe() expects at most one band index level (band, y, x), "
                 f"but got band levels {band_names}. For several band dimensions use "
-                "NetCDF.from_dataframe()."
+                "NetCDFBase.from_dataframe()."
             )
         check_no_duplicate_index(df)
         _band_coords, _y_coords, _x_coords, geo, ordered, shape = reshape_to_grid(
@@ -7757,7 +7757,7 @@ class Dataset(RasterBase):
                 ``.nc`` -> netCDF, …). A ``.nc`` destination here writes a
                 *classic* single-variable netCDF through the plain GDAL raster
                 API; for a multi-variable, CF-attributed store use
-                :meth:`pyramids.netcdf.NetCDF.from_array`, which goes through
+                :meth:`pyramids.netcdf.NetCDFBase.from_array`, which goes through
                 the multidimensional path.
 
         Returns:
@@ -8136,13 +8136,13 @@ class Dataset(RasterBase):
                 # the template first to avoid truncating wider inputs (e.g. a float
                 # band onto an int template).
                 # `Dataset.from_array`, not `cls.from_array`: same reason as
-                # `convert_units`. On a NetCDF subclass the override returns a
-                # bandless Container, and this template is then read band-wise.
+                # `convert_units`. On a NetCDFBase subclass the override returns a
+                # bandless NetCDF, and this template is then read band-wise.
                 grid_template = Dataset.from_array(
                     template._read_array(band=0, unpack=False).astype(
                         target_np_dtype, copy=False
                     ),
-                    # epsg is None only for a no-EPSG CRS reported as such (a NetCDF
+                    # epsg is None only for a no-EPSG CRS reported as such (a NetCDFBase
                     # geostationary grid); from_array raises CRSError on None, so
                     # fall back to the WKT. No-op for a plain Dataset (#706).
                     geo_ref=GeoReference(

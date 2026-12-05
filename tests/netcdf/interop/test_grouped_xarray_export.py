@@ -3,8 +3,8 @@
 Enumerating a grouped netCDF-4 store names a sub-group array by its path
 (`flight_a/CO`), and the export used that path verbatim as the `xr.Dataset` key.
 netCDF reserves `/` as the group separator and rejects it in a variable name, so
-the exported Dataset could not be written back: `NetCDF.from_xarray` raised
-`NetCDF: Name contains illegal characters`, and `Dataset.to_netcdf` either
+the exported Dataset could not be written back: `NetCDFBase.from_xarray` raised
+`NetCDFBase: Name contains illegal characters`, and `Dataset.to_netcdf` either
 refused the name or silently turned it into a group, depending on which engine
 xarray picked (round-4 N5).
 
@@ -14,7 +14,7 @@ name that flattens onto one already in the dataset.
 
 The file's second subject is where the export's warnings point. `stacklevel` was
 a hard-coded `4`, counted along
-`caller -> NetCDF.to_xarray -> Interop.to_xarray -> _data_vars_from_arrays`.
+`caller -> NetCDFBase.to_xarray -> Interop.to_xarray -> _data_vars_from_arrays`.
 That is not the only chain: `nc.interop.to_xarray()` is one frame shorter, and a
 counted constant blamed pytest's internals rather than the caller's own line
 (round-4 N7).
@@ -38,7 +38,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf.engines.interop import _promote_cf_non_data_arrays
 
 xr = pytest.importorskip("xarray")
@@ -113,14 +113,14 @@ def export(path: Path, **kwargs):
 
     Args:
         path: The `.nc` file to read.
-        **kwargs: Forwarded to `NetCDF.to_xarray`.
+        **kwargs: Forwarded to `NetCDFBase.to_xarray`.
 
     Returns:
         xarray.Dataset: The exported dataset.
     """
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        exported = NetCDF.read_file(str(path)).to_xarray(**kwargs)
+        exported = NetCDFBase.read_file(str(path)).to_xarray(**kwargs)
     return exported
 
 
@@ -151,13 +151,13 @@ class TestTheExportedNamesAreWritable:
 
         Test scenario:
             This is the round trip the export exists to support. It failed with
-            `RuntimeError: NetCDF: Name contains illegal characters` -- raised
+            `RuntimeError: NetCDFBase: Name contains illegal characters` -- raised
             by GDAL at `CreateMDArray`, naming neither the variable nor the
             reason, on a Dataset the user had just been handed as valid.
         """
         destination = grouped_store.parent / "round_trip.nc"
 
-        written = NetCDF.from_xarray(export(grouped_store), path=str(destination))
+        written = NetCDFBase.from_xarray(export(grouped_store), path=str(destination))
 
         assert set(written._readable_variable_names()) == {
             "flight_a_CO",
@@ -178,9 +178,9 @@ class TestTheExportedNamesAreWritable:
             reading the numbers back settles it.
         """
         destination = grouped_store.parent / "round_trip.nc"
-        NetCDF.from_xarray(export(grouped_store), path=str(destination))
+        NetCDFBase.from_xarray(export(grouped_store), path=str(destination))
 
-        written = NetCDF.read_file(str(destination))
+        written = NetCDFBase.read_file(str(destination))
         actual = {
             name: float(np.asarray(written._read_variable(name)).ravel()[0])
             for name in written._readable_variable_names()
@@ -287,7 +287,7 @@ class TestTheGroupPathSurvivesTheFlattening:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            NetCDF.read_file(str(grouped_store)).to_xarray()
+            NetCDFBase.read_file(str(grouped_store)).to_xarray()
 
         renamed = [str(w.message) for w in caught if "renamed" in str(w.message)]
 
@@ -309,7 +309,7 @@ class TestTheGroupPathSurvivesTheFlattening:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            exported = NetCDF.read_file(str(FLAT)).to_xarray()
+            exported = NetCDFBase.read_file(str(FLAT)).to_xarray()
 
         assert "temperature" in exported.data_vars, sorted(exported.data_vars)
         assert not [w for w in caught if "renamed" in str(w.message)], (
@@ -328,7 +328,7 @@ class TestTheWarningNamesTheCallersOwnLine:
             computed replacement is pinned to the same answer rather than only
             to the case the constant got wrong.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -351,7 +351,7 @@ class TestTheWarningNamesTheCallersOwnLine:
             i.e. to pytest's own call machinery, so `-W` filters keyed on the
             user's module never matched and the printed location was fiction.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -458,7 +458,7 @@ class TestAnExportedKeyLeadsBackToTheStoreName:
             recovery below without first showing the keys really do fail would
             leave the recovery testing nothing.
         """
-        container = NetCDF.read_file(str(GROUPED))
+        container = NetCDFBase.read_file(str(GROUPED))
         exported = export(GROUPED)
 
         refused = [
@@ -478,7 +478,7 @@ class TestAnExportedKeyLeadsBackToTheStoreName:
             accepts. That is the rule a caller can write once and apply to every
             variable, without knowing which of them were rewritten.
         """
-        container = NetCDF.read_file(str(GROUPED))
+        container = NetCDFBase.read_file(str(GROUPED))
         exported = export(GROUPED)
 
         unreachable = [
@@ -556,7 +556,7 @@ class TestAnExportedKeyLeadsBackToTheStoreName:
             the written file produces no annotation.
         """
         destination = grouped_store.parent / "round_trip.nc"
-        NetCDF.from_xarray(export(grouped_store), path=str(destination))
+        NetCDFBase.from_xarray(export(grouped_store), path=str(destination))
 
         re_exported = export(destination)
 
@@ -566,7 +566,7 @@ class TestAnExportedKeyLeadsBackToTheStoreName:
         ), "the source store's names were written into the flat file that replaced it"
 
 
-def _accepts(container: NetCDF, name: str) -> bool:
+def _accepts(container: NetCDFBase, name: str) -> bool:
     """Whether `get_variable` will read `name` from `container`.
 
     Args:

@@ -371,9 +371,9 @@ class MeshDataset(_MeshFacades):
         Resolution order:
 
         1. ``driver`` given — that driver, or an error. Never falls back.
-        2. A ``/vsi`` path or a NetCDF suffix — the built-in UGRID reader. If a NetCDF-suffixed
+        2. A ``/vsi`` path or a NetCDF suffix — the built-in UGRID reader. If a NetCDFBase-suffixed
            file opens but declares no UGRID topology, a registered driver claiming that suffix
-           is tried before giving up, so 3Di, TUFLOW FV and other NetCDF-based formats are
+           is tried before giving up, so 3Di, TUFLOW FV and other NetCDFBase-based formats are
            reachable; discovery runs only after the built-in read has already failed.
         3. Otherwise a registered driver claiming the suffix whose ``can_open`` accepts the file.
         4. Nothing claimed it — the built-in reader anyway, so a NetCDF file under an unusual
@@ -725,7 +725,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Names of all data variables, in insertion order.
 
         The list counterpart of :attr:`data_vars` (the ``{name: variable}`` mapping), named
-        to match the sibling :attr:`pyramids.netcdf.NetCDF.variable_names`.
+        to match the sibling :attr:`pyramids.netcdf.NetCDFBase.variable_names`.
 
         Returns:
             list[str]: The data-variable names; empty when the mesh carries no data variables.
@@ -738,7 +738,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Deprecated alias for :attr:`variable_names`.
 
         Deprecated: Renamed to ``variable_names`` for parity with the sibling
-        :attr:`pyramids.netcdf.NetCDF.variable_names`.
+        :attr:`pyramids.netcdf.NetCDFBase.variable_names`.
 
         Returns:
             list[str]: The names of all data variables.
@@ -1556,7 +1556,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return resolved
 
     def _write_ugrid_netcdf(self, path: Path, network: Network | None = None) -> None:
-        """Write UGRID-compliant NetCDF through GDAL's multidimensional API.
+        """Write UGRID-compliant NetCDFBase through GDAL's multidimensional API.
 
         The built-in writer. It routes on the mesh's topology dimension: a 2D mesh goes
         through :func:`write_ugrid_topology` (faces), a 1D mesh (:class:`Mesh1d`) through
@@ -2070,7 +2070,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         raster can be fed to the mesh operations.
 
         Args:
-            dataset: The source raster (a pyramids ``Dataset`` / ``NetCDF`` variable).
+            dataset: The source raster (a pyramids ``Dataset`` / ``NetCDFBase`` variable).
             band_names: Names for the per-face variables, one per band. Defaults to
                 ``band_1``, ``band_2``, ….
             mesh_name: The topology name to stamp. Defaults to the package default.
@@ -2555,7 +2555,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 vocabulary ``pyramids-lazy`` uses on its other chunked reads -- axis index, or
                 the case-insensitive aliases ``rows`` / ``cols`` / ``columns`` / ``bands``, never
                 a dimension name, so ``{0: 1}`` rather than ``{"time": 1}`` (see
-                :meth:`pyramids.netcdf.NetCDF.read_array`) -- but the installed backend's own
+                :meth:`pyramids.netcdf.NetCDFBase.read_array`) -- but the installed backend's own
                 documentation is what binds here, since this is its function to define. A
                 falsy value other than ``None`` -- ``{}``, ``""``, ``0``, ``False`` -- selects
                 neither path and raises :class:`ValueError` rather than dispatching lazily.
@@ -2749,7 +2749,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     path, wrap_unreadable=not native
                 )
             except NoMeshTopologyError:
-                # The file opened as NetCDF but declares no UGRID topology; fall back to a
+                # The file opened as NetCDFBase but declares no UGRID topology; fall back to a
                 # driver claiming the suffix, as read_file does. If none claims it, the
                 # original error stands.
                 selected = _netcdf_fallback_driver(path, driver)
@@ -3552,7 +3552,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """An independent deep copy of this dataset.
 
         Every variable's values are copied, so writing into the copy never shows in the
-        original — the counterpart of :meth:`pyramids.netcdf.NetCDF.copy`.
+        original — the counterpart of :meth:`pyramids.netcdf.NetCDFBase.copy`.
 
         Returns:
             MeshDataset: The copy.
@@ -3581,7 +3581,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Read a UGRID mesh from an in-memory buffer.
 
         Writes ``data`` into GDAL's in-memory filesystem and reads it as a file, mirroring
-        :meth:`pyramids.netcdf.NetCDF.from_bytes` — for a mesh fetched over the network or
+        :meth:`pyramids.netcdf.NetCDFBase.from_bytes` — for a mesh fetched over the network or
         held in a database blob. The values are materialised before the buffer is unlinked, so
         the result does not depend on it.
 
@@ -3609,7 +3609,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def info(self, buf: Any = None, drivers: bool = False) -> None:
         """Print a summary of the mesh, its variables and its attributes.
 
-        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.info`: one readable block naming
+        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.info`: one readable block naming
         the topology, the element counts, the CRS, and every data variable with its location,
         dtype and shape.
 
@@ -3803,7 +3803,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     ) -> pd.DataFrame:
         """A per-variable summary table over the whole mesh.
 
-        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.summary`, built on the same shared
+        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.summary`, built on the same shared
         assembly (:func:`pyramids.base._summary.variable_summary`) so the two classes answer in an
         identical shape. Each variable is reduced over **all** of its samples — every element and,
         for a temporal variable, every step — with the declared no-data value left out.
@@ -5433,7 +5433,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def concat(self, others: MeshDataset | list[MeshDataset]) -> MeshDataset:
         """Concatenate same-topology datasets along time.
 
-        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.concat`. Every dataset must sit
+        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.concat`. Every dataset must sit
         on the same mesh. Each temporal variable's data is concatenated along its time axis
         (and its ``time_values`` coordinate, when present); a static variable is taken from
         ``self`` unchanged. The variable set must match across datasets.
@@ -5493,7 +5493,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     ) -> MeshDataset:
         """Merge the variables of same-topology datasets into one.
 
-        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.merge`. Every dataset must sit
+        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.merge`. Every dataset must sit
         on the same mesh; the union of their variables is returned. A variable name present
         in more than one dataset is a conflict and is refused.
 
@@ -7107,7 +7107,7 @@ def _first_claiming_driver(suffix: str, target: str) -> MeshDriver | None:
 
     ``can_open`` is what decides between drivers sharing a suffix -- ``.dat`` and ``.mesh`` are
     each claimed by more than one format. Shared by :func:`_detected_read_driver` (detection) and
-    :func:`_netcdf_fallback_driver` (the NetCDF fallback) so the two routes sniff identically and
+    :func:`_netcdf_fallback_driver` (the NetCDFBase fallback) so the two routes sniff identically and
     cannot drift.
 
     Args:
@@ -7131,7 +7131,7 @@ def _detected_read_driver(target: str) -> tuple[MeshDriver | None, bool]:
 
     Returns:
         ``(driver, native)``. ``native`` is True only when the suffix is one the built-in
-        reader claims, which is what keeps a NetCDF read from triggering driver discovery.
+        reader claims, which is what keeps a NetCDFBase read from triggering driver discovery.
     """
     suffix = Path(target).suffix.lower()
     if suffix in NETCDF_SUFFIXES:
@@ -7146,7 +7146,7 @@ def _detected_read_driver(target: str) -> tuple[MeshDriver | None, bool]:
 def _netcdf_fallback_driver(
     path: str | Path, driver: str | None, expected: str = "MeshDataset"
 ) -> MeshDriver | None:
-    """Find a driver for a NetCDF-suffixed file the built-in reader could not read.
+    """Find a driver for a NetCDFBase-suffixed file the built-in reader could not read.
 
     Consulted **only** after :meth:`MeshDataset._read_ugrid_netcdf` raises
     :class:`NoMeshTopologyError` — a ``.nc`` that opened but carries no UGRID topology, as a
@@ -7202,7 +7202,7 @@ def _resolve_read_driver(
 
     Implements steps 1-3 of :meth:`MeshDataset.read_file`'s resolution order. The second
     element of the result separates "this is a NetCDF path" from "no driver claimed it", which
-    is what lets a genuine NetCDF failure report GDAL's error while an unclaimed suffix reports
+    is what lets a genuine NetCDFBase failure report GDAL's error while an unclaimed suffix reports
     the installed drivers instead.
 
     Args:
@@ -7218,7 +7218,7 @@ def _resolve_read_driver(
     Returns:
         ``(driver, native)``. ``driver`` is the driver to use, or ``None`` for the built-in
         reader. ``native`` is True when the built-in reader was chosen because the path is a
-        NetCDF one, and False when it was chosen only because nothing else claimed the file.
+        NetCDFBase one, and False when it was chosen only because nothing else claimed the file.
 
     Raises:
         DriverNotExistError: If ``driver`` names a driver that is not installed.
@@ -7246,7 +7246,7 @@ def _needs_mesh_error(
 
     A ``needs_mesh`` driver carries values but no topology, so it cannot open a file by
     itself. Shared by :func:`_resolve_read_driver` (the detection path) and
-    :func:`_netcdf_fallback_driver` (the NetCDF fallback) so both refuse it with the same
+    :func:`_netcdf_fallback_driver` (the NetCDFBase fallback) so both refuse it with the same
     actionable message rather than letting the driver's own ``read`` raise whatever it likes.
 
     Args:
@@ -7394,7 +7394,7 @@ def _read_object_through_driver(
     :class:`Mesh2d` whatever topology dimension a file declares, so a standalone branch layer
     or a coupled 1D2D model always comes from a plugin. This mirrors
     ``Mesh1d.read_file``'s resolve-fallback-dispatch -- a NetCDF suffix short-circuits ahead
-    of driver discovery, so the NetCDF fallback runs here at resolution time rather than
+    of driver discovery, so the NetCDFBase fallback runs here at resolution time rather than
     after a built-in read fails (there is none to fail).
 
     Args:

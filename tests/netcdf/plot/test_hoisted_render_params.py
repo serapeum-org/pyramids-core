@@ -1,8 +1,8 @@
-"""Hoisted ``colorbar`` / ``points`` params on :meth:`NetCDF.plot`.
+"""Hoisted ``colorbar`` / ``points`` params on :meth:`NetCDFBase.plot`.
 
 The cleopatra-0.29 alignment lifts ``colorbar`` and ``points`` out of the opaque
-``**kwargs`` and onto the ``NetCDF.plot`` signature (parity with ``Dataset.plot`` /
-``DatasetCollection.plot``). Because ``NetCDF.plot`` is a multi-mode facade
+``**kwargs`` and onto the ``NetCDFBase.plot`` signature (parity with ``Dataset.plot`` /
+``DatasetCollection.plot``). Because ``NetCDFBase.plot`` is a multi-mode facade
 (static / animate / facet) and cleopatra's facet path rejects ``points`` outright,
 the hoisted params are forwarded **only when set** — a default ``None`` must never
 reach the render call. These tests pin both the parity forwarding and that
@@ -176,7 +176,7 @@ class TestNetCDFFacetPointsContract:
 
 
 class TestNetCDFGroupParams:
-    """Typed render groups (color/contour/cells/data_style) on ``NetCDF.plot``."""
+    """Typed render groups (color/contour/cells/data_style) on ``NetCDFBase.plot``."""
 
     def test_group_reaches_the_render_call(self):
         """An explicit ``color`` forwards through to ``Analysis.plot``.

@@ -6,7 +6,7 @@ A single entry point, :func:`read_resource`, that takes a local file path
 appropriate pyramids type:
 
 * raster  (``.tif`` / ``.tiff`` / ``.cog`` / ``.nc`` / ``.nc4`` / ``.vrt``) --
-  a ``.nc`` / ``.nc4`` is read by :class:`~pyramids.netcdf.NetCDF`, a ``Dataset`` subclass
+  a ``.nc`` / ``.nc4`` is read by :class:`~pyramids.netcdf.NetCDFBase`, a ``Dataset`` subclass
   → :class:`pyramids.dataset.Dataset`
 * vector  (``.gpkg`` / ``.shp`` / ``.geojson`` / ``.gdb`` / ``.kml`` / …)
   → :class:`pyramids.feature.FeatureCollection`
@@ -44,7 +44,7 @@ ResourceKind = Literal["raster", "vector", "tabular"]
 # Single-file compression layer — peel it to read the inner suffix
 # (e.g. ``kontur.gpkg.gz`` → ``.gpkg``).
 _GZIP_SUFFIXES = {".gz"}
-# Container extensions whose members must be inspected to know the family and to
+# NetCDF extensions whose members must be inspected to know the family and to
 # target the right member. ``.tar.gz`` is matched separately (its ``Path.suffix``
 # is ``.gz``) via :func:`_is_archive`.
 _ARCHIVE_SUFFIXES = {".zip", ".tar", ".tgz"}
@@ -53,7 +53,7 @@ _ARCHIVE_SUFFIXES = {".zip", ".tar", ".tgz"}
 _TAR_GZ_SUFFIX = ".tar.gz"
 
 _RASTER_SUFFIXES = {".tif", ".tiff", ".cog", ".nc", ".nc4", ".vrt"}
-# Raster suffixes whose reader is `NetCDF`, not the plain `Dataset` reader.
+# Raster suffixes whose reader is `NetCDFBase`, not the plain `Dataset` reader.
 # `.cdf` belongs here even though `_RASTER_SUFFIXES` does not list it: a file
 # with an unlisted suffix falls through to `sniff_format`, which maps `.cdf`
 # to "nc" and so to the raster kind. Dropping it sent such a file to the
@@ -511,10 +511,10 @@ def _read_raster(path: Path) -> Dataset:
         # `Dataset.read_file` opens a netCDF as a plain raster, losing the
         # variable and time dimensions the NetCDF reader recovers.
         from pyramids.netcdf import (
-            NetCDF,  # noqa: PLC0415 - cycle: netcdf imports Dataset
+            NetCDFBase,  # noqa: PLC0415 - cycle: netcdf imports Dataset
         )
 
-        reader: Callable[[str], Dataset] = NetCDF.read_file
+        reader: Callable[[str], Dataset] = NetCDFBase.read_file
     else:
         reader = Dataset.read_file
     return reader(source)

@@ -1,6 +1,6 @@
 """A declared no-data value must survive a UGRID file round trip.
 
-`to_file` wrote `_FillValue` *after* the variable's data, and NetCDF refuses to define a fill
+`to_file` wrote `_FillValue` *after* the variable's data, and NetCDFBase refuses to define a fill
 value once data exists -- so the attribute write failed and the error was swallowed as a DEBUG
 log by the shared attribute writer, whose docstring blamed a "GDAL limitation". The declaration
 was therefore lost on every write, and a `-999` sentinel read back as ordinary data.

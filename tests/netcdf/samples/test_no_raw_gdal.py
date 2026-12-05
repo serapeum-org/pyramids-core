@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.netcdf import LabeledArray, NetCDF
+from pyramids.netcdf import LabeledArray, NetCDFBase
 
 GROUPED = "none__35v__1d35__groups-nc4.nc"
 # `hyai` is the first name this store enumerates and has no raster plane; `U` / `V` / `T`
@@ -53,7 +53,7 @@ class TestANonRasterVariableComesBackLabelled:
             sharper case: `ReadAsArray` raises on it, so a wrapper that knew only
             the numeric reader would fail here while passing on `hyai`.
         """
-        store = NetCDF.read_file(sample(file_name), read_only=True)
+        store = NetCDFBase.read_file(sample(file_name), read_only=True)
         try:
             variable_object = store.get_variable(variable)
 
@@ -77,7 +77,7 @@ class TestANonRasterVariableComesBackLabelled:
             The slash form delegates to the group's `get_variable`, so a guard
             placed only where `read_file` lands would catch neither route.
         """
-        store = NetCDF.read_file(sample(GROUPED), read_only=True)
+        store = NetCDFBase.read_file(sample(GROUPED), read_only=True)
         try:
             group_name = store.group_names[0]
             qualified = f"{group_name}/air_press"
@@ -126,7 +126,7 @@ class TestNoOsgeoTypeEscapes:
             `band_wavelength`, both 1-D and neither enumerated as a data
             variable.
         """
-        store = NetCDF.read_file(sample(sample_name), read_only=True)
+        store = NetCDFBase.read_file(sample(sample_name), read_only=True)
         try:
             leaked = []
             refused = []
@@ -162,7 +162,7 @@ class TestNoOsgeoTypeEscapes:
             produced. `band_id` is the sharper of the two: it is readable but not
             enumerated in `variable_names`, so only the readable set reaches it.
         """
-        store = NetCDF.read_file(sample(file_name), read_only=True)
+        store = NetCDFBase.read_file(sample(file_name), read_only=True)
         try:
             assert isinstance(store.get_variable(variable), LabeledArray)
         finally:
@@ -198,7 +198,7 @@ class TestAVariableWithNoRecords:
             }
         ).to_netcdf(path)
 
-        store = NetCDF.read_file(path, read_only=True)
+        store = NetCDFBase.read_file(path, read_only=True)
         try:
             assert "empty_v" in store.variable_names, "fixture changed"
 
@@ -230,7 +230,7 @@ class TestTheContainerCrsSkipsAVariableWithNoRasterPlane:
             without the skip the first variable would suppress the CRS of every one after it.
             Expected: the CRS the later variables report, not an empty string.
         """
-        store = NetCDF.read_file(sample(LAYERED), read_only=True)
+        store = NetCDFBase.read_file(sample(LAYERED), read_only=True)
         try:
             first = store.variable_names[0]
             assert isinstance(store.get_variable(first), LabeledArray), (
@@ -255,7 +255,7 @@ class TestTheContainerCrsSkipsAVariableWithNoRasterPlane:
             and falls out of the loop having found nothing. Expected: an empty CRS and no EPSG,
             answered rather than raised -- the honest result for a store with no geometry.
         """
-        store = NetCDF.read_file(sample(GROUPED), read_only=True)
+        store = NetCDFBase.read_file(sample(GROUPED), read_only=True)
         try:
             assert store._container_crs() == "", (
                 f"a store with no raster variable has no CRS to report: "

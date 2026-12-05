@@ -15,7 +15,7 @@ It mirrors the raster/vector driver seam (:mod:`pyramids.dataset._drivers`) and 
 seam — same caching, publish lock, re-entrancy guard and first-wins collision rule — so there is
 one provider in practice (``pyramids-lazy``) but a third party *could* register its own.
 
-**Status:** the Phase 2 cutover has landed. Core's cube (``NetCDF``), vector
+**Status:** the Phase 2 cutover has landed. Core's cube (``NetCDFBase``), vector
 (``FeatureCollection``) and Zarr/kerchunk lazy bodies now dispatch through
 :func:`require_compute_backend`, and ``pyramids-lazy`` ships the backend that serves them. On a
 bare install those operations raise the branded error.
@@ -106,7 +106,7 @@ class ComputeBackend(Protocol):
     straight delegation. ``@runtime_checkable`` so :func:`require_compute_backend` can verify the
     object structurally.
 
-    Scope: the contract covers the raster-cube (``NetCDF``) and vector (``FeatureCollection``)
+    Scope: the contract covers the raster-cube (``NetCDFBase``) and vector (``FeatureCollection``)
     lazy ops, plus the Zarr/kerchunk writers and readers. :func:`protocol_members` returns the
     member names it enforces.
 
@@ -123,7 +123,7 @@ class ComputeBackend(Protocol):
     and reports the backend as *too old* (#1655) rather than letting an ``AttributeError`` escape.
     Bump the api_version only for a breaking change to the Protocol, never for adding a duck-typed
     op. The op names are kept in :data:`_REQUIRED_RASTER_COMPUTE_OPS`. :meth:`read_array_lazy` itself
-    stays the MDArray *variable* reader, reached from the ``NetCDF`` read and the xarray/UGRID interop
+    stays the MDArray *variable* reader, reached from the ``NetCDFBase`` read and the xarray/UGRID interop
     readers; the classic-raster read is the separate duck-typed ``read_raster_array_lazy``.
 
     ``MeshDataset``'s own lazy surface (``open_mfdataset`` / ``to_dask_dataframe`` / ``to_zarr`` /
@@ -198,9 +198,9 @@ class ComputeBackend(Protocol):
     def read_array_lazy(
         self, dataset: Any, *, chunks: Any, lock: Any = None, **kwargs: Any
     ) -> ArrayLike:
-        """Lazy dask-backed read of an MDArray cube *variable* (``NetCDF.read_array(chunks=)``).
+        """Lazy dask-backed read of an MDArray cube *variable* (``NetCDFBase.read_array(chunks=)``).
 
-        Reached from the ``NetCDF`` read path and the xarray/UGRID interop readers.
+        Reached from the ``NetCDFBase`` read path and the xarray/UGRID interop readers.
         ``Dataset.read_array(chunks=)`` reads a classic raster band, not an MDArray variable, so it
         routes through the separate duck-typed ``read_raster_array_lazy`` (see the class docstring),
         **not** this method.
@@ -208,25 +208,25 @@ class ComputeBackend(Protocol):
         ...  # pragma: no cover - protocol
 
     def build_lazy_cube(self, netcdf: Any, chunks: Any) -> Any:
-        """Build the lazy cube view for ``NetCDF.chunk`` (returns a ``LazyNetCDF``)."""
+        """Build the lazy cube view for ``NetCDFBase.chunk`` (returns a ``LazyNetCDF``)."""
         ...  # pragma: no cover - protocol
 
     def to_dask_dataframe(
         self, netcdf: Any, *, variables: Any, dropna: bool, chunks: Any
     ) -> Any:
-        """Back ``NetCDF.to_dask_dataframe``."""
+        """Back ``NetCDFBase.to_dask_dataframe``."""
         ...  # pragma: no cover - protocol
 
     def to_kerchunk(self, source: Any, output_path: Any, **kwargs: Any) -> dict:
-        """Back ``NetCDF.to_kerchunk`` (single-file kerchunk manifest)."""
+        """Back ``NetCDFBase.to_kerchunk`` (single-file kerchunk manifest)."""
         ...  # pragma: no cover - protocol
 
     def combine_kerchunk(self, paths: Any, output_path: Any, **kwargs: Any) -> dict:
-        """Back ``NetCDF.combine_kerchunk`` / ``DatasetCollection.to_kerchunk``."""
+        """Back ``NetCDFBase.combine_kerchunk`` / ``DatasetCollection.to_kerchunk``."""
         ...  # pragma: no cover - protocol
 
     def open_mfdataset(self, paths: Any, variable: Any, **kwargs: Any) -> Any:
-        """Back ``NetCDF.open_mfdataset`` (dask-stacked multi-file read)."""
+        """Back ``NetCDFBase.open_mfdataset`` (dask-stacked multi-file read)."""
         ...  # pragma: no cover - protocol
 
     def write_dataset_to_zarr(self, dataset: Any, store: Any, **kwargs: Any) -> Any:

@@ -1,4 +1,4 @@
-"""The cube as plain Python objects: `NetCDF.to_dict` out, `NetCDF.from_dict` back.
+"""The cube as plain Python objects: `NetCDFBase.to_dict` out, `NetCDFBase.from_dict` back.
 
 The methods are the public spelling. The module-level functions behind them are `cube_to_dict`
 and `cube_from_dict` rather than `to_dict` / `from_dict`, because `pyramids.netcdf` already
@@ -73,7 +73,7 @@ from pyramids.netcdf.array_options import CFAttributes, ExtraDimensions
 from pyramids.netcdf.engines._along_dim import _reduces_as_a_variable, _user_stacklevel
 
 if TYPE_CHECKING:
-    from pyramids.netcdf.netcdf import Container, NetCDF
+    from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 
 SCHEMA_VERSION = 1
 """The version stamped into the `pyramids` block, so a future change is detectable."""
@@ -124,7 +124,7 @@ def _plain(value: Any) -> Any:
     return result
 
 
-def _shaped_array(var: NetCDF, flat: Any) -> Any:
+def _shaped_array(var: NetCDFBase, flat: Any) -> Any:
     """Restore a variable's band axes, which `read_array` returns flattened into one.
 
     A variable with band dimensions `(4, 3)` over a `5x6` grid reads back as `(12, 5, 6)`, since
@@ -143,7 +143,7 @@ def _shaped_array(var: NetCDF, flat: Any) -> Any:
     return array.reshape(*sizes, *array.shape[-2:]) if sizes else array
 
 
-def _is_exportable(container: NetCDF, var: Any, name: str) -> bool:
+def _is_exportable(container: NetCDFBase, var: Any, name: str) -> bool:
     """Whether a variable is one this exporter can describe and `from_array` could rebuild.
 
     Decided on the property the exporter actually needs — a dimension list that is the band axes
@@ -177,8 +177,8 @@ def _is_exportable(container: NetCDF, var: Any, name: str) -> bool:
 
 
 def _export_targets(
-    nc: NetCDF,
-) -> tuple[list[tuple[str, NetCDF]], NetCDF, list[str]]:
+    nc: NetCDFBase,
+) -> tuple[list[tuple[str, NetCDFBase]], NetCDFBase, list[str]]:
     """The variables a cube exports, the object that resolves their dimensions, and the rest.
 
     A **variable** reports no `variable_names`, so its own name and the store's declared
@@ -195,7 +195,7 @@ def _export_targets(
         nc: The container or variable `cube_to_dict` was called on.
 
     Returns:
-        tuple[list[tuple[str, NetCDF]], NetCDF, list[str]]: `(name, variable)` pairs to export,
+        tuple[list[tuple[str, NetCDFBase]], NetCDFBase, list[str]]: `(name, variable)` pairs to export,
         the object to resolve declared dimension lists against, and the names that cannot be
         exported.
 
@@ -204,7 +204,7 @@ def _export_targets(
             exportable variable.
     """
     variable_route = _reduces_as_a_variable(nc)
-    source: NetCDF = nc
+    source: NetCDFBase = nc
     if variable_route:
         parent = getattr(nc, "_parent_nc", None)
         own = getattr(nc, "_source_var_name", None)
@@ -213,7 +213,7 @@ def _export_targets(
                 "to_dict() cannot export this variable: it does not know which container it "
                 "came from, so its dimensions cannot be resolved. Export the container instead."
             )
-        source = cast("NetCDF", parent)
+        source = cast("NetCDFBase", parent)
     if source._working_group() is None:
         # `_working_group()` is None for a closed dataset and for one opened in classic
         # (non-multidimensional) mode. Checked on the *container* — a variable has no working
@@ -226,12 +226,12 @@ def _export_targets(
         )
     if variable_route:
         return [(str(getattr(nc, "_source_var_name")), nc)], source, []
-    pairs: list[tuple[str, NetCDF]] = []
+    pairs: list[tuple[str, NetCDFBase]] = []
     skipped: list[str] = []
     for name in nc.variable_names:
         candidate = nc.get_variable(str(name))
         if _is_exportable(nc, candidate, str(name)):
-            pairs.append((str(name), cast("NetCDF", candidate)))
+            pairs.append((str(name), cast("NetCDFBase", candidate)))
         else:
             skipped.append(str(name))
     if not pairs:
@@ -243,7 +243,7 @@ def _export_targets(
     return pairs, nc, skipped
 
 
-def _declared_shape(var: NetCDF) -> tuple[list[int], str]:
+def _declared_shape(var: NetCDFBase) -> tuple[list[int], str]:
     """A variable's shape, and the dtype its **values** have, from metadata alone.
 
     This is what makes `data=False` mean what it says. `read_array()` would materialise the whole
@@ -282,7 +282,7 @@ def _declared_shape(var: NetCDF) -> tuple[list[int], str]:
     return [*sizes, rows, cols], "float64" if unpacked else stored
 
 
-def _coordinate_attrs(var: NetCDF, dim: str) -> dict[str, str]:
+def _coordinate_attrs(var: NetCDFBase, dim: str) -> dict[str, str]:
     """The CF attributes a band dimension declares, so a time axis keeps its epoch and calendar.
 
     Without this a round trip returns a time axis as bare floats: every value matches and the cube
@@ -334,7 +334,7 @@ class _Described(NamedTuple):
 
 
 def _described_variable(
-    whole_cube: NetCDF, group: Any, name: str, var: NetCDF, data: bool
+    whole_cube: NetCDFBase, group: Any, name: str, var: NetCDFBase, data: bool
 ) -> _Described:
     """Describe one variable, reading its values only when asked for them.
 
@@ -403,7 +403,7 @@ def _described_variable(
     return _Described(declared, shape, spatial, entry, coords, _plain(first))
 
 
-def cube_to_dict(nc: NetCDF, *, data: bool = True) -> dict[str, Any]:
+def cube_to_dict(nc: NetCDFBase, *, data: bool = True) -> dict[str, Any]:
     """Export a cube's full structure as a nested dict.
 
     Args:
@@ -428,8 +428,8 @@ def cube_to_dict(nc: NetCDF, *, data: bool = True) -> dict[str, Any]:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-          >>> cube = NetCDF.from_array(
+          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+          >>> cube = NetCDFBase.from_array(
           ...     np.array([1.0, 2.0]).reshape(2, 1, 1),
           ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
           ...     variable_name="t",
@@ -448,8 +448,8 @@ def cube_to_dict(nc: NetCDF, *, data: bool = True) -> dict[str, Any]:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-          >>> cube = NetCDF.from_array(
+          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+          >>> cube = NetCDFBase.from_array(
           ...     np.array([1.0, 2.0]).reshape(2, 1, 1),
           ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
           ...     variable_name="t",
@@ -466,8 +466,8 @@ def cube_to_dict(nc: NetCDF, *, data: bool = True) -> dict[str, Any]:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-          >>> cube = NetCDF.from_array(
+          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+          >>> cube = NetCDFBase.from_array(
           ...     np.array([1.0, 2.0]).reshape(2, 1, 1),
           ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
           ...     variable_name="t",
@@ -483,7 +483,7 @@ def cube_to_dict(nc: NetCDF, *, data: bool = True) -> dict[str, Any]:
 
     See Also:
         cube_from_dict: Rebuilds a cube from what this returns.
-        pyramids.netcdf.NetCDF.to_dataframe: The cube as a pandas frame instead, which is a
+        pyramids.netcdf.NetCDFBase.to_dataframe: The cube as a pandas frame instead, which is a
             flat table rather than the structure.
     """
     pairs, whole_cube, skipped = _export_targets(nc)
@@ -690,7 +690,7 @@ def _cf_attributes(attrs: Any) -> CFAttributes:
     return CFAttributes(**taken)
 
 
-def cube_from_dict(payload: Any) -> Container:
+def cube_from_dict(payload: Any) -> NetCDF:
     """Rebuild a cube from a nested dict as :func:`to_dict` produces.
 
     The acceptance criterion is the round trip, not the parse: `to_dict` then `from_dict` gives
@@ -700,7 +700,7 @@ def cube_from_dict(payload: Any) -> Container:
         payload: The dict to rebuild from.
 
     Returns:
-        Container: The rebuilt cube.
+        NetCDF: The rebuilt cube.
 
     Raises:
         TypeError: `payload` is not a dict, or its `pyramids` block is not a dict.
@@ -714,14 +714,14 @@ def cube_from_dict(payload: Any) -> Container:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-          >>> cube = NetCDF.from_array(
+          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+          >>> cube = NetCDFBase.from_array(
           ...     np.array([1.0, 2.0]).reshape(2, 1, 1),
           ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
           ...     variable_name="t",
           ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
           ... )
-          >>> rebuilt = NetCDF.from_dict(cube.to_dict())
+          >>> rebuilt = NetCDFBase.from_dict(cube.to_dict())
           >>> rebuilt.get_variable("t").read_array().ravel().tolist()
           [1.0, 2.0]
           >>> np.asarray(rebuilt.get_variable("t").coords["time"]).tolist()
@@ -732,14 +732,14 @@ def cube_from_dict(payload: Any) -> Container:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-          >>> cube = NetCDF.from_array(
+          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+          >>> cube = NetCDFBase.from_array(
           ...     np.array([1.0, 2.0]).reshape(2, 1, 1),
           ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
           ...     variable_name="t",
           ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
           ... )
-          >>> rebuilt = NetCDF.from_dict(cube.to_dict())
+          >>> rebuilt = NetCDFBase.from_dict(cube.to_dict())
           >>> rebuilt.epsg
           4326
           >>> tuple(rebuilt.geotransform)
@@ -750,14 +750,14 @@ def cube_from_dict(payload: Any) -> Container:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-          >>> cube = NetCDF.from_array(
+          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+          >>> cube = NetCDFBase.from_array(
           ...     np.array([1.0, 2.0]).reshape(2, 1, 1),
           ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
           ...     variable_name="t",
           ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
           ... )
-          >>> NetCDF.from_dict(cube.to_dict(data=False))  # doctest: +ELLIPSIS
+          >>> NetCDFBase.from_dict(cube.to_dict(data=False))  # doctest: +ELLIPSIS
           Traceback (most recent call last):
               ...
           ValueError: from_dict() needs values for 't', ... structure only and cannot be rebuilt.
@@ -766,12 +766,12 @@ def cube_from_dict(payload: Any) -> Container:
 
     See Also:
         cube_to_dict: Produces the payload this consumes.
-        pyramids.netcdf.NetCDF.from_array: The constructor this builds on, and the reason only
+        pyramids.netcdf.NetCDFBase.from_array: The constructor this builds on, and the reason only
             the CF-recognised global attributes are restored.
     """
     # Local import breaks the netcdf.py <-> dict_io import cycle: netcdf.py's facades call these
     # functions, and the constructor here is netcdf.py's own.
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
     payload = _assert_payload(payload)
     dims = payload["dims"]
@@ -798,7 +798,7 @@ def cube_from_dict(payload: Any) -> Container:
     )
     attributes = _cf_attributes(payload.get("attrs"))
     names_pair = (spatial[-2], spatial[-1]) if len(spatial) >= 2 else None
-    pieces: list[tuple[str, Container]] = []
+    pieces: list[tuple[str, NetCDF]] = []
     for name, entry in payload["data_vars"].items():
         array = _variable_array(str(name), entry, dims)
         declared = [str(item) for item in entry["dims"]]
@@ -842,7 +842,7 @@ def cube_from_dict(payload: Any) -> Container:
             if band
             else None
         )
-        one = NetCDF.from_array(
+        one = NetCDFBase.from_array(
             array,
             geo_ref=reference,
             no_data_value=sentinels.get(name),

@@ -7,12 +7,12 @@ import pytest
 
 from pyramids.base._file_manager import FILE_CACHE
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 
 @pytest.fixture(autouse=True)
 def _clear_file_cache():
-    """Close every parked GDAL handle around each NetCDF test.
+    """Close every parked GDAL handle around each NetCDFBase test.
 
     A lazy read (`read_array(chunks=...)`, `crop(..., chunks=...)`) opens the file through a
     `CachingFileManager`, which parks a live MDIM `gdal.Dataset` in the process-global `FILE_CACHE`
@@ -29,7 +29,7 @@ def _clear_file_cache():
     FILE_CACHE.clear()
 
 
-# Shared random seed used across NetCDF test modules.
+# Shared random seed used across NetCDFBase test modules.
 SEED = 42
 # Shared geographic geotransform (lon_origin, x_res, 0, lat_origin, 0, -y_res).
 GEO = (30.0, 0.5, 0, 35.0, 0, -0.5)
@@ -62,8 +62,8 @@ def make_3d_nc(
     seed: int = 42,
     extra_dim_name: str | None = None,
     extra_dim_values: Sequence[float] | None = None,
-) -> NetCDF:
-    """Create a 3D in-memory NetCDF container for testing.
+) -> NetCDFBase:
+    """Create a 3D in-memory NetCDFBase container for testing.
 
     This is a shared helper used across multiple test modules.
     Callers customise behaviour via keyword arguments.
@@ -84,7 +84,7 @@ def make_3d_nc(
         extra_dim_values: Coordinate values for the extra dimension.
 
     Returns:
-        NetCDF: An in-memory MDIM container with one variable.
+        NetCDFBase: An in-memory MDIM container with one variable.
     """
     if geo is None:
         geo = (0.0, 1.0, 0, float(rows), 0, -1.0)
@@ -106,7 +106,7 @@ def make_3d_nc(
             dim_kwargs["values"] = list(extra_dim_values)
         dims = ExtraDimensions(**dim_kwargs)
 
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr,
         geo_ref=GeoReference(geo=geo, epsg=epsg),
         no_data_value=no_data_value,
@@ -120,8 +120,8 @@ def make_2d_nc(
     rows: int = 10,
     cols: int = 12,
     variable_name: str = "elevation",
-) -> NetCDF:
-    """Create a 2D in-memory NetCDF container for testing.
+) -> NetCDFBase:
+    """Create a 2D in-memory NetCDFBase container for testing.
 
     This is a shared helper used across multiple test modules.
 
@@ -131,14 +131,14 @@ def make_2d_nc(
         variable_name: Name of the variable.
 
     Returns:
-        NetCDF: An in-memory multidimensional NetCDF container.
+        NetCDFBase: An in-memory multidimensional NetCDFBase container.
     """
     # Arbitrary deterministic fill — only the shape/dtype/structure matter to
     # the consumers; no test asserts on the exact cell values, so the modern
     # default_rng stream (vs the legacy RandomState it replaced) is fine here.
     arr = np.random.default_rng(99).random((rows, cols)).astype(np.float64)
     geo = (0.0, 1.0, 0, float(rows), 0, -1.0)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=geo, epsg=4326),
         no_data_value=-9999.0,
@@ -147,8 +147,8 @@ def make_2d_nc(
     )
 
 
-def make_plot_3d_nc(n_times: int = 4, rows: int = 5, cols: int = 5) -> NetCDF:
-    """Build a 3-D (time, lat, lon) in-memory NetCDF for plot tests.
+def make_plot_3d_nc(n_times: int = 4, rows: int = 5, cols: int = 5) -> NetCDFBase:
+    """Build a 3-D (time, lat, lon) in-memory NetCDFBase for plot tests.
 
     Uses ``float32`` data, variable name ``t2m``, and a fixed RNG seed (0)
     so every call with the same arguments returns the same synthetic array.
@@ -161,11 +161,11 @@ def make_plot_3d_nc(n_times: int = 4, rows: int = 5, cols: int = 5) -> NetCDF:
         cols: Number of longitude columns.
 
     Returns:
-        NetCDF: Root MDIM container with a single variable ``t2m``.
+        NetCDFBase: Root MDIM container with a single variable ``t2m``.
     """
     rng = np.random.default_rng(0)
     arr = rng.random((n_times, rows, cols)).astype(np.float32)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0, float(rows), 0, -1.0), epsg=4326),
         variable_name="t2m",

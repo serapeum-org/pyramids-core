@@ -1,10 +1,10 @@
-"""CF axis-role detection helpers extracted from the NetCDF class (ARC-37).
+"""CF axis-role detection helpers extracted from the NetCDFBase class (ARC-37).
 
 Pure functions that classify an MDArray dimension as the longitude (``"X"``) or latitude (``"Y"``)
 raster axis from its coordinate variable's CF attributes. This is the first, self-contained slice of
 the planned `AxisResolver` engine; the larger spatial/time axis-resolution cluster
 (`_detect_spatial_axes` and friends) and the other engines (geostationary handling, MDIM read,
-netCDF writer) remain on `NetCDF` pending a dedicated extraction follow-up.
+netCDF writer) remain on `NetCDFBase` pending a dedicated extraction follow-up.
 """
 
 from __future__ import annotations

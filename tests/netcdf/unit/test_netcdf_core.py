@@ -1,4 +1,4 @@
-"""Comprehensive tests for pyramids.netcdf.netcdf.NetCDF.
+"""Comprehensive tests for pyramids.netcdf.netcdf.NetCDFBase.
 
 Covers all public/private methods, properties, classmethods, staticmethods,
 and dunder methods. Focuses on gaps not covered by test_netcdf.py and
@@ -16,14 +16,14 @@ from osgeo import gdal
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_2d_nc, make_3d_nc
 
 pytestmark = pytest.mark.core
 
 
 def _make_3d_nc(rows=10, cols=12, bands=3, epsg=4326, variable_name="temperature"):
-    """Create a 3D in-memory NetCDF for testing.
+    """Create a 3D in-memory NetCDFBase for testing.
 
     Delegates to the shared ``make_3d_nc`` helper in conftest.
     """
@@ -40,30 +40,30 @@ def _make_3d_nc(rows=10, cols=12, bands=3, epsg=4326, variable_name="temperature
 
 @pytest.fixture(scope="module")
 def nc_3d():
-    """Module-scoped 3D NetCDF fixture."""
+    """Module-scoped 3D NetCDFBase fixture."""
     return _make_3d_nc()
 
 
 @pytest.fixture(scope="module")
 def nc_2d():
-    """Module-scoped 2D NetCDF fixture."""
+    """Module-scoped 2D NetCDFBase fixture."""
     return make_2d_nc()
 
 
 @pytest.fixture(scope="module")
 def noah_mdim(noah_nc_path):
     """Noah precipitation opened in MDIM mode."""
-    return NetCDF.read_file(noah_nc_path, open_as_multi_dimensional=True)
+    return NetCDFBase.read_file(noah_nc_path, open_as_multi_dimensional=True)
 
 
 @pytest.fixture(scope="module")
 def noah_classic(noah_nc_path):
     """Noah precipitation opened in classic mode."""
-    return NetCDF.read_file(noah_nc_path, open_as_multi_dimensional=False)
+    return NetCDFBase.read_file(noah_nc_path, open_as_multi_dimensional=False)
 
 
 class TestInit:
-    """Tests for NetCDF.__init__."""
+    """Tests for NetCDFBase.__init__."""
 
     def test_mdim_mode_sets_flags(self, nc_3d):
         """Verify __init__ with open_as_multi_dimensional=True sets correct flags.
@@ -95,7 +95,7 @@ class TestInit:
         """Verify caches are None after construction (before first access).
 
         Test scenario:
-            A fresh NetCDF should have _cached_variables=None and
+            A fresh NetCDFBase should have _cached_variables=None and
             _cached_meta_data=None before any property access.
         """
         fresh = _make_3d_nc(variable_name="fresh_test")
@@ -109,11 +109,11 @@ class TestInit:
             Passing a string instead of gdal.Dataset should raise TypeError.
         """
         with pytest.raises(TypeError):
-            NetCDF("not_a_dataset")
+            NetCDFBase("not_a_dataset")
 
 
 class TestStr:
-    """Tests for NetCDF.__str__, which dispatches on the container/variable identity."""
+    """Tests for NetCDFBase.__str__, which dispatches on the container/variable identity."""
 
     def test_str_contains_variable_info(self, nc_3d):
         """Verify __str__ includes variable names and dimension info.
@@ -129,7 +129,7 @@ class TestStr:
         """A container summary must not report raster fields it has no raster for.
 
         Test scenario:
-            `nc_3d` is a `Container` (`band_count == 0`), so `rows` / `columns` /
+            `nc_3d` is a `NetCDF` (`band_count == 0`), so `rows` / `columns` /
             `cell_size` fall through to GDAL's in-memory placeholder -- a 10x12 cube
             reported itself as 512 x 512 at cell size 1.0. This assertion previously
             required "Cell size" to be *present*, which pinned that defect (#1090).
@@ -154,7 +154,7 @@ class TestStr:
             summary never consulted.
         """
         result = str(nc_3d)
-        assert result.startswith("<Container"), f"unexpected header: {result}"
+        assert result.startswith("<NetCDF"), f"unexpected header: {result}"
         assert "dimensions :" in result, f"no dimensions line: {result}"
         assert "EPSG:4326" in result, f"no CRS label: {result}"
 
@@ -183,7 +183,7 @@ class TestStr:
 
 
 class TestRepr:
-    """Tests for NetCDF.__repr__."""
+    """Tests for NetCDFBase.__repr__."""
 
     def test_repr_returns_string(self, nc_3d):
         """Verify __repr__ returns a non-empty string.
@@ -197,7 +197,7 @@ class TestRepr:
 
 
 class TestTopLeftCorner:
-    """Tests for NetCDF.top_left_corner property."""
+    """Tests for NetCDFBase.top_left_corner property."""
 
     def test_returns_tuple(self, nc_3d):
         """Verify top_left_corner returns a 2-tuple from geotransform.
@@ -211,7 +211,7 @@ class TestTopLeftCorner:
 
 
 class TestLonLat:
-    """Tests for NetCDF.lon, lat, x, y properties."""
+    """Tests for NetCDFBase.lon, lat, x, y properties."""
 
     def test_lon_returns_1d_array(self, nc_3d):
         """Verify lon property returns a 1D numpy array.
@@ -220,7 +220,7 @@ class TestLonLat:
             lon should be a flattened array of x-coordinate values.
         """
         lon = nc_3d.lon
-        assert lon is not None, "lon should not be None for a valid NetCDF"
+        assert lon is not None, "lon should not be None for a valid NetCDFBase"
         assert lon.ndim == 1, f"Expected 1D array, got {lon.ndim}D"
         assert len(lon) > 0, f"Expected non-empty lon array, got length {len(lon)}"
 
@@ -231,7 +231,7 @@ class TestLonLat:
             lat should be a flattened array of y-coordinate values.
         """
         lat = nc_3d.lat
-        assert lat is not None, "lat should not be None for a valid NetCDF"
+        assert lat is not None, "lat should not be None for a valid NetCDFBase"
         assert lat.ndim == 1, f"Expected 1D array, got {lat.ndim}D"
 
     def test_x_is_lon_alias(self, nc_3d):
@@ -252,7 +252,7 @@ class TestLonLat:
 
 
 class TestGeotransform:
-    """Tests for NetCDF.geotransform property."""
+    """Tests for NetCDFBase.geotransform property."""
 
     def test_returns_6_tuple(self, nc_3d):
         """Verify geotransform returns a 6-element tuple.
@@ -289,7 +289,7 @@ class TestGeotransform:
 
 
 class TestFileName:
-    """Tests for NetCDF.file_name property."""
+    """Tests for NetCDFBase.file_name property."""
 
     def test_strips_netcdf_prefix(self, noah_classic):
         """Verify file_name strips NETCDF: prefix from subdataset paths.
@@ -315,13 +315,13 @@ class TestFileName:
 
 
 class TestNoDataValue:
-    """Tests for NetCDF.no_data_value property and setter."""
+    """Tests for NetCDFBase.no_data_value property and setter."""
 
     def test_getter_returns_tuple(self, nc_3d):
         """Verify no_data_value getter returns an immutable tuple.
 
         Test scenario:
-            Container no_data_value should be a tuple (possibly empty
+            NetCDF no_data_value should be a tuple (possibly empty
             for MDIM containers with 0 bands) — read-only by design;
             assign through the setter to change values.
         """
@@ -347,13 +347,13 @@ class TestNoDataValue:
 
 
 class TestDimensionNames:
-    """Tests for NetCDF.dimension_names property."""
+    """Tests for NetCDFBase.dimension_names property."""
 
     def test_returns_list_for_mdim(self, nc_3d):
         """Verify dimension_names returns dimension name list for MDIM datasets.
 
         Test scenario:
-            A 3D NetCDF should have at least x and y dimensions.
+            A 3D NetCDFBase should have at least x and y dimensions.
         """
         dims = nc_3d.dimension_names
         assert isinstance(dims, list), f"Expected list, got {type(dims)}"
@@ -361,7 +361,7 @@ class TestDimensionNames:
         assert "y" in dims, f"Expected 'y' in dimensions, got {dims}"
 
     def test_3d_has_bands_dimension(self, nc_3d):
-        """Verify 3D NetCDF has a bands/time dimension.
+        """Verify 3D NetCDFBase has a bands/time dimension.
 
         Test scenario:
             A 3D array should produce a third dimension (bands).
@@ -370,7 +370,7 @@ class TestDimensionNames:
         assert len(dims) == 3, f"Expected 3 dimensions, got {len(dims)}: {dims}"
 
     def test_2d_has_two_dimensions(self, nc_2d):
-        """Verify 2D NetCDF has exactly two dimensions.
+        """Verify 2D NetCDFBase has exactly two dimensions.
 
         Test scenario:
             A 2D array produces only x and y dimensions.
@@ -391,7 +391,7 @@ class TestDimensionNames:
 
 
 class TestGetDimension:
-    """Tests for NetCDF._get_dimension private method."""
+    """Tests for NetCDFBase._get_dimension private method."""
 
     def test_existing_dimension(self, nc_3d):
         """Verify _get_dimension returns a GDAL Dimension for a valid name.
@@ -413,7 +413,7 @@ class TestGetDimension:
 
 
 class TestReadMdArray:
-    """Tests for NetCDF._read_md_array private method."""
+    """Tests for NetCDFBase._read_md_array private method."""
 
     def test_returns_classic_dataset_for_2d_var(self, nc_2d):
         """Verify _read_md_array returns a classic dataset for 2D variables.
@@ -444,7 +444,7 @@ class TestReadMdArray:
 
 
 class TestCheckNotContainer:
-    """Tests for NetCDF._check_not_container private method."""
+    """Tests for NetCDFBase._check_not_container private method."""
 
     def test_raises_on_container(self, noah_mdim):
         """Verify _check_not_container raises ValueError for root containers.
@@ -452,7 +452,9 @@ class TestCheckNotContainer:
         Test scenario:
             Calling on a root MDIM container with 0 bands should raise.
         """
-        with pytest.raises(ValueError, match="not supported on the NetCDF container"):
+        with pytest.raises(
+            ValueError, match="not supported on the NetCDFBase container"
+        ):
             noah_mdim._check_not_container("test_op")
 
     def test_passes_on_variable_subset(self, nc_3d):
@@ -466,7 +468,7 @@ class TestCheckNotContainer:
 
 
 class TestCreateMainDimension:
-    """Tests for NetCDF.create_main_dimension static method."""
+    """Tests for NetCDFBase.create_main_dimension static method."""
 
     @pytest.mark.parametrize(
         "dim_name,expected_contains",
@@ -493,7 +495,7 @@ class TestCreateMainDimension:
         rg = src.GetRootGroup()
         values = np.array([1.0, 2.0, 3.0])
         dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-        dim = NetCDF.create_main_dimension(rg, dim_name, dtype, values)
+        dim = NetCDFBase.create_main_dimension(rg, dim_name, dtype, values)
         assert dim is not None, f"Dimension creation failed for '{dim_name}'"
         assert dim.GetSize() == 3, f"Expected size 3, got {dim.GetSize()}"
 
@@ -507,13 +509,13 @@ class TestCreateMainDimension:
         rg = src.GetRootGroup()
         values = np.array([1.0, 2.0])
         dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-        dim = NetCDF.create_main_dimension(rg, "custom_dim", dtype, values)
+        dim = NetCDFBase.create_main_dimension(rg, "custom_dim", dtype, values)
         assert dim is not None, "Dimension creation should succeed"
         assert dim.GetSize() == 2, f"Expected size 2, got {dim.GetSize()}"
 
 
 class TestGetOrCreateDimension:
-    """Tests for NetCDF._get_or_create_dimension static method."""
+    """Tests for NetCDFBase._get_or_create_dimension static method."""
 
     def test_creates_new_dimension(self):
         """Verify _get_or_create_dimension creates a new dim when none exists.
@@ -525,7 +527,7 @@ class TestGetOrCreateDimension:
         rg = src.GetRootGroup()
         values = np.array([1.0, 2.0, 3.0])
         dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-        dim = NetCDF._get_or_create_dimension(rg, "x", values, dtype)
+        dim = NetCDFBase._get_or_create_dimension(rg, "x", values, dtype)
         assert dim is not None, "Should create dimension"
         assert dim.GetSize() == 3, f"Expected size 3, got {dim.GetSize()}"
 
@@ -540,8 +542,8 @@ class TestGetOrCreateDimension:
         rg = src.GetRootGroup()
         values = np.array([1.0, 2.0, 3.0])
         dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-        NetCDF._get_or_create_dimension(rg, "x", values, dtype)
-        NetCDF._get_or_create_dimension(rg, "x", values, dtype)
+        NetCDFBase._get_or_create_dimension(rg, "x", values, dtype)
+        NetCDFBase._get_or_create_dimension(rg, "x", values, dtype)
         dims = rg.GetDimensions()
         x_dims = [d for d in dims if d.GetName().startswith("x")]
         assert len(x_dims) == 1, f"Expected 1 x-dimension (reused), got {len(x_dims)}"
@@ -556,8 +558,8 @@ class TestGetOrCreateDimension:
         src = gdal.GetDriverByName("MEM").CreateMultiDimensional("test")
         rg = src.GetRootGroup()
         dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-        NetCDF._get_or_create_dimension(rg, "x", np.array([1.0, 2.0, 3.0]), dtype)
-        dim2 = NetCDF._get_or_create_dimension(
+        NetCDFBase._get_or_create_dimension(rg, "x", np.array([1.0, 2.0, 3.0]), dtype)
+        dim2 = NetCDFBase._get_or_create_dimension(
             rg, "x", np.array([1.0, 2.0, 3.0, 4.0, 5.0]), dtype
         )
         assert dim2.GetSize() == 5, f"Expected size 5, got {dim2.GetSize()}"
@@ -565,7 +567,7 @@ class TestGetOrCreateDimension:
 
 
 class TestAddMdArrayToGroup:
-    """Tests for NetCDF._add_md_array_to_group static method."""
+    """Tests for NetCDFBase._add_md_array_to_group static method."""
 
     def test_copies_array_data(self, nc_3d):
         """Verify _add_md_array_to_group copies data correctly.
@@ -580,8 +582,10 @@ class TestAddMdArrayToGroup:
         dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
         for d in src_arr.GetDimensions():
             iv = d.GetIndexingVariable()
-            NetCDF.create_main_dimension(dst_rg, d.GetName(), dtype, iv.ReadAsArray())
-        NetCDF._add_md_array_to_group(dst_rg, "temp_copy", src_arr)
+            NetCDFBase.create_main_dimension(
+                dst_rg, d.GetName(), dtype, iv.ReadAsArray()
+            )
+        NetCDFBase._add_md_array_to_group(dst_rg, "temp_copy", src_arr)
         copied = dst_rg.OpenMDArray("temp_copy")
         assert copied is not None, "Copied array should exist"
         np.testing.assert_array_almost_equal(
@@ -679,7 +683,7 @@ class TestSetVariableEdgeCases:
 
 
 class TestReplaceRaster:
-    """Tests for NetCDF._replace_raster private method."""
+    """Tests for NetCDFBase._replace_raster private method."""
 
     def test_updates_internal_state(self):
         """Verify _replace_raster updates all base-class attributes.
@@ -706,7 +710,7 @@ class TestReplaceRaster:
         """Verify _replace_raster does not reset _is_md_array or _is_subset.
 
         Test scenario:
-            After replacing the raster, NetCDF-specific flags should remain
+            After replacing the raster, NetCDFBase-specific flags should remain
             unchanged.
         """
         nc = _make_3d_nc()
@@ -739,7 +743,7 @@ class TestReplaceRaster:
 
 
 class TestInvalidateCaches:
-    """Tests for NetCDF._invalidate_caches private method."""
+    """Tests for NetCDFBase._invalidate_caches private method."""
 
     def test_clears_both_caches(self):
         """Verify _invalidate_caches sets both caches to None.
@@ -779,7 +783,7 @@ class TestCopyEdgeCases:
         """Verify copy preserves all variable names.
 
         Test scenario:
-            A copied NetCDF should have the same variable_names as original.
+            A copied NetCDFBase should have the same variable_names as original.
         """
         nc = _make_3d_nc()
         copied = nc.copy()
@@ -888,7 +892,7 @@ class TestEndToEndRoundTrip:
         """Verify the complete in-memory round-trip workflow.
 
         Test scenario:
-            1. Create NetCDF with a variable
+            1. Create NetCDFBase with a variable
             2. Extract variable as classic Dataset
             3. Modify the data (multiply by 2)
             4. Write back via set_variable
@@ -917,7 +921,7 @@ class TestEndToEndRoundTrip:
         """Verify the complete disk round-trip workflow.
 
         Test scenario:
-            1. Create NetCDF with a variable
+            1. Create NetCDFBase with a variable
             2. Save to disk
             3. Reload from disk
             4. Verify variable names and data match
@@ -927,7 +931,7 @@ class TestEndToEndRoundTrip:
         arr_orig = var.read_array()
         out = str(tmp_path / "roundtrip_e2e.nc")
         nc.to_file(out)
-        reloaded = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reloaded = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "wind" in reloaded.variable_names, (
             f"Expected 'wind' in {reloaded.variable_names}"
         )
@@ -939,7 +943,7 @@ class TestEndToEndRoundTrip:
         """Verify set_variable + to_file + reload preserves modified data.
 
         Test scenario:
-            1. Create NetCDF
+            1. Create NetCDFBase
             2. Extract variable, modify, set_variable back
             3. Save to disk, reload
             4. Verify the modified variable exists and data matches
@@ -956,7 +960,7 @@ class TestEndToEndRoundTrip:
         nc.variables.set("temp_plus100", ds)
         out = str(tmp_path / "modified_roundtrip.nc")
         nc.to_file(out)
-        reloaded = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reloaded = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "temp_plus100" in reloaded.variable_names, (
             f"Modified variable not found in {reloaded.variable_names}"
         )

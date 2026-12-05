@@ -145,7 +145,7 @@ def gdal_mdarray_open(path: str, access: str = "read_only", **_: Any) -> gdal.Da
 
     Equivalent to :func:`gdal_raster_open` but uses
     :data:`gdal.OF_MULTIDIM_RASTER`, which is required for group /
-    :class:`gdal.MDArray` access on NetCDF and HDF5 files.
+    :class:`gdal.MDArray` access on NetCDFBase and HDF5 files.
 
     Args:
         path: File path or URL.
@@ -640,7 +640,7 @@ def discard_path_handles(path: Any, cache: _LRUCache | None = None) -> int:
     """Discard and close any cached file handles for `path`, returning how many were discarded.
 
     Used before an in-process reopen of a file so a lazy read's parked GDAL handle does not coexist
-    with a freshly opened one — two live GDAL handles to one NetCDF can crash GDAL on Windows
+    with a freshly opened one — two live GDAL handles to one NetCDFBase can crash GDAL on Windows
     (#1224). The cache key stores the path at index 1 (see :func:`_make_cache_key`); each matching
     entry is removed via :meth:`_LRUCache.discard` and the handle it returns is closed through
     :func:`_close_handle` — mirroring :meth:`CachingFileManager.close`, so the release is
@@ -654,7 +654,7 @@ def discard_path_handles(path: Any, cache: _LRUCache | None = None) -> int:
     is reconciled across relative/absolute spellings and Windows case. Matching uses the path as
     given, so a remote file reopened under a different spelling than the lazy read parked under (a
     raw URL vs its VSI-rewritten form) will not match — the guard is aimed at **local** files, where
-    the two-handle crash actually occurs (remote NetCDF is not openable on that platform anyway).
+    the two-handle crash actually occurs (remote NetCDFBase is not openable on that platform anyway).
 
     Args:
         path: The file path to evict handles for (anything `os.fspath` accepts).
@@ -928,7 +928,7 @@ class CachingFileManager(FileManager):
         caller can reach it, but the actual `Close()` is deferred to
         the reader's final `unpin` when the slot is pinned. This
         matters because `close()` is reachable from public API —
-        `NetCDF.close()` walks its lazy managers and calls it — while
+        `NetCDFBase.close()` walks its lazy managers and calls it — while
         dask workers may still be inside `acquire_context()`, and a
         GDAL use-after-close is a segfault rather than an exception.
         """

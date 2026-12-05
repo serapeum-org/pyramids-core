@@ -24,11 +24,16 @@ limit, not an oversight: a static sweep cannot work here, because the same metho
 canonical on one class and deprecated on another -- ``_IO.read_array`` is the engine's own
 method while ``Dataset.read_array`` is the deprecated facade -- so resolving the receiver's
 class is required, and AST-only prototypes returned 124 and 651 candidates, nearly all of them
-correct code. A suite-wide ``filterwarnings`` entry cannot express it either: pytest anchors the
-filter's module field with ``\Z``, so it matches one exact module name and never a prefix. The
-mechanism that *would* generalise is a programmatic ``warnings.filterwarnings(module=r"pyramids\..*")``
-in ``tests/conftest.py``, which turns any in-package leak into an error suite-wide; that is a
-repo-wide testing-policy change and is left to the maintainer.
+correct code.
+
+A suite-wide sweep *is* possible, and now exists: ``pyproject.toml`` declares
+``filterwarnings = ['error::DeprecationWarning:pyramids\..*']``, which fails any test whose
+``DeprecationWarning`` is attributed to a module inside the package (#1747). An earlier version of
+this docstring claimed an ini entry could not express a package prefix because pytest anchors the
+module field with ``\Z`` -- that is true of the command-line ``-W`` form only; pytest's own parser
+passes ``escape=False`` for ini entries and marks, and matches the field with ``re.match``, so a
+prefix works. These nine cases are kept anyway: they pin the specific paths #1698 migrated and
+name them, which a blanket rule does not.
 
 The Zarr cases patch the canonical engine method instead of writing a real store, so the module
 runs without ``dask`` or the ``pyramids-lazy`` backend.
@@ -52,7 +57,7 @@ from pyramids.dataset.collection import DatasetCollection
 from pyramids.dataset.engines.analysis import _Analysis
 from pyramids.dataset.engines.io import _IO
 from pyramids.dataset.ops.reproject import _align_sync
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -334,18 +339,18 @@ def _drive_analysis_footprint(tmp_path: Path, monkeypatch: Any) -> None:
 
 
 def _drive_netcdf_to_dict(tmp_path: Path, monkeypatch: Any) -> None:
-    """`NetCDF.to_dict` reads global attributes through the one-word name (netcdf/dict_io.py)."""
-    NetCDF.read_file(str(_NC)).to_dict()
+    """`NetCDFBase.to_dict` reads global attributes through the one-word name (netcdf/dict_io.py)."""
+    NetCDFBase.read_file(str(_NC)).to_dict()
 
 
 def _drive_netcdf_info(tmp_path: Path, monkeypatch: Any) -> None:
-    """`NetCDF.info` prints global attributes through the one-word name (netcdf/netcdf.py)."""
-    NetCDF.read_file(str(_NC)).info(buf=io.StringIO())
+    """`NetCDFBase.info` prints global attributes through the one-word name (netcdf/netcdf.py)."""
+    NetCDFBase.read_file(str(_NC)).info(buf=io.StringIO())
 
 
 def _drive_netcdf_summary(tmp_path: Path, monkeypatch: Any) -> None:
-    """`NetCDF.summary` iterates variables through the one-word name (netcdf/netcdf.py)."""
-    NetCDF.read_file(str(_NC)).summary()
+    """`NetCDFBase.summary` iterates variables through the one-word name (netcdf/netcdf.py)."""
+    NetCDFBase.read_file(str(_NC)).summary()
 
 
 _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
@@ -363,9 +368,9 @@ _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
     ("raster zonal-stats --classes", _drive_raster_zonal_stats_classes),
     ("raster get-metadata", _drive_raster_get_metadata),
     ("analysis.footprint", _drive_analysis_footprint),
-    ("NetCDF.to_dict", _drive_netcdf_to_dict),
-    ("NetCDF.info", _drive_netcdf_info),
-    ("NetCDF.summary", _drive_netcdf_summary),
+    ("NetCDFBase.to_dict", _drive_netcdf_to_dict),
+    ("NetCDFBase.info", _drive_netcdf_info),
+    ("NetCDFBase.summary", _drive_netcdf_summary),
 ]
 
 

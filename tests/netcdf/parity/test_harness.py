@@ -23,7 +23,7 @@ import numpy as np
 import pytest
 
 from pyramids.base._errors import TimeDecodingWarning
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.parity import _harness as harness_module
 from tests.netcdf.parity._catalogue import (
     NAN_SENTINEL,
@@ -62,7 +62,7 @@ _read = open_fixture
 
 
 class OnlyDimensions:
-    """A stand-in for `NetCDF` exposing only the two members the y rules read.
+    """A stand-in for `NetCDFBase` exposing only the two members the y rules read.
 
     The smallest y axis among the repo's fixtures is five rows, so a one-cell axis cannot be
     reached through a file. `y_dimension` reads `dimension_sizes` and `stored_y_ascends` reads
@@ -75,7 +75,7 @@ class OnlyDimensions:
         """Record the dimensions and their coordinate values.
 
         Args:
-            sizes: The dimension sizes, as `NetCDF.dimension_sizes` reports them.
+            sizes: The dimension sizes, as `NetCDFBase.dimension_sizes` reports them.
             coordinates: The stored values of each dimension.
         """
         self.dimension_sizes = sizes
@@ -135,7 +135,7 @@ class WithoutStoredYCoordinate:
     one export altered, leaving every other input to `to_xr` genuine.
     """
 
-    def __init__(self, nc: NetCDF, y_name: str) -> None:
+    def __init__(self, nc: NetCDFBase, y_name: str) -> None:
         """Wrap a container and name the coordinate to drop.
 
         Args:

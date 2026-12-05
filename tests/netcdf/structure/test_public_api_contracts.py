@@ -1,7 +1,7 @@
 """Regression tests for the Wave A/B public-API changes (API-3/6/8/9/10/11).
 
 These pin the deprecation-alias, validation, and immutability contracts so a future change
-cannot silently revert them. They are unit-level — the ``subset() -> NetCDF`` return-type
+cannot silently revert them. They are unit-level — the ``subset() -> NetCDFBase`` return-type
 change (API-2) is already covered by ``test_consistent_return_types`` and the static-plot
 ``x_dim``/``y_dim`` wiring (API-5) by the plot tests.
 """
@@ -19,20 +19,20 @@ try:
 except ImportError:  # pragma: no cover - backend absent, or its optional deps are
     _normalize_backend = None
 
-from pyramids.netcdf import GeoReference, LabeledArray, NetCDF
+from pyramids.netcdf import GeoReference, LabeledArray, NetCDFBase
 from pyramids.netcdf.labeled import _is_zarr_store, _LabeledArray
 from pyramids.netcdf.models import CFInfo
 
 
 @pytest.fixture(scope="module")
 def small_nc():
-    """A tiny single-variable in-memory NetCDF container.
+    """A tiny single-variable in-memory NetCDFBase container.
 
     Returns:
-        NetCDF: A 2x4x4 container with one ``t`` variable (a time axis of length 2).
+        NetCDFBase: A 2x4x4 container with one ``t`` variable (a time axis of length 2).
     """
     arr = np.arange(2 * 4 * 4, dtype=np.float32).reshape(2, 4, 4)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr,
         geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
         variable_name="t",
@@ -178,7 +178,7 @@ class TestIsZarrStoreEngineValidation:
         assert _is_zarr_store(path, engine) is expected, f"{engine} misclassified"
 
     def test_unknown_engine_raises(self):
-        """A typo'd engine raises ``ValueError`` instead of silently opening as NetCDF.
+        """A typo'd engine raises ``ValueError`` instead of silently opening as NetCDFBase.
 
         Test scenario:
             ``engine='netcfd'`` (typo) raises with a message listing valid engines.

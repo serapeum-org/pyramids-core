@@ -2,7 +2,7 @@
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.interop
 xr = pytest.importorskip("xarray")
@@ -11,7 +11,7 @@ xr = pytest.importorskip("xarray")
 @pytest.mark.samples("gridded")
 def test_to_xarray_returns_dataset(sample_name, sample):
     """The interop export builds a labeled dataset with at least one data variable."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         xds = nc.to_xarray()
         assert isinstance(xds, xr.Dataset)

@@ -39,7 +39,7 @@ from pyramids.dataset.collection import (
 )
 from pyramids.dataset.engines.analysis import _Analysis
 from pyramids.dataset.engines.io import _IO
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf._plot import NetCDFPlot
 
 pytestmark = [
@@ -372,7 +372,7 @@ class TestPackedReadsArePhysical:
         Test scenario:
             This is issue #1124's headline. The store holds 100; the honest answer is 2.5.
         """
-        store = NetCDF.read_file(PACKED_NC)
+        store = NetCDFBase.read_file(PACKED_NC)
         try:
             got = np.asarray(store.get_variable("z").read_array(), dtype="float64")
         finally:
@@ -381,7 +381,7 @@ class TestPackedReadsArePhysical:
 
     def test_the_raw_store_is_still_reachable(self):
         """`unpack=False` is the escape hatch, and it still answers in counts."""
-        store = NetCDF.read_file(PACKED_NC)
+        store = NetCDFBase.read_file(PACKED_NC)
         try:
             raw = np.asarray(
                 store.get_variable("z").read_array(unpack=False), dtype="float64"
@@ -398,7 +398,7 @@ class TestPackedReadsArePhysical:
             declares, so the shared raster read already unpacks. Applying it again on the
             way out gave `100 -> 2.5 -> 1.525`, which looks plausible and is wrong.
         """
-        store = NetCDF.read_file(PACKED_NC)
+        store = NetCDFBase.read_file(PACKED_NC)
         try:
             variable = store.get_variable("z")
             got = float(np.nanmax(np.asarray(variable.read_array(), dtype="float64")))
@@ -424,7 +424,7 @@ class TestStatsArePhysical:
             `read_array` by the packing factor. CF packing is affine, so the statistics
             transform analytically -- no re-read.
         """
-        store = NetCDF.read_file(PACKED_NC)
+        store = NetCDFBase.read_file(PACKED_NC)
         try:
             variable = store.get_variable("z")
             frame = variable.stats(approx_ok=False)
@@ -438,7 +438,7 @@ class TestStatsArePhysical:
 
     def test_the_spread_scales_but_does_not_shift(self):
         """`std` takes `|scale|` only — an offset moves a distribution, it does not widen it."""
-        store = NetCDF.read_file(PACKED_NC)
+        store = NetCDFBase.read_file(PACKED_NC)
         try:
             variable = store.get_variable("z")
             physical = float(variable.stats(approx_ok=False)["std"].iloc[0])
@@ -456,13 +456,13 @@ class TestStatsArePhysical:
         """One resolver, or the same band gets reported in two different units.
 
         Test scenario:
-            A `NetCDF` variable can carry its packing in Python (`_scale` / `_offset`,
+            A `NetCDFBase` variable can carry its packing in Python (`_scale` / `_offset`,
             which `_preserve_netcdf_metadata` copies onto every spatial result) while its band
             declares something else. While `read_array` preferred the variable's pair
             and `stats` read the band, the two answered 48.0 and 19.0 for the same
             maximum. Both now ask the dataset.
         """
-        store = NetCDF.read_file(PACKED_NC)
+        store = NetCDFBase.read_file(PACKED_NC)
         try:
             variable = store.get_variable("z")
             variable._scale, variable._offset = 2.0, 10.0
@@ -567,7 +567,7 @@ class TestApplyDoesNotCorrupt:
             unchanged, so the identity function moved a packed variable's physical value
             from 2.5 to 100.0 -- a 40x corruption through a function that does nothing.
         """
-        store = NetCDF.read_file(PACKED_NC)
+        store = NetCDFBase.read_file(PACKED_NC)
         try:
             variable = store.get_variable("z")
             before = float(
@@ -1466,7 +1466,7 @@ class TestCarryingThePackingOntoARebuild:
         """`write_packing` takes the values, so a pair resolved in Python needs no wrapper.
 
         Test scenario:
-            A caller holding a pair it resolved itself -- a `NetCDF` variable's own
+            A caller holding a pair it resolved itself -- a `NetCDFBase` variable's own
             `_scale` / `_offset` -- writes it through the same core the band carry uses,
             keeping one refusal-reporting path. The half it does not declare is left
             unset on the target.
@@ -1729,7 +1729,7 @@ class TestTheCollectionAnswersInOneUnit:
 
 
 class TestTheNetCDFPackingResolver:
-    """`NetCDF._effective_packing` -- one answer, from two possible homes."""
+    """`NetCDFBase._effective_packing` -- one answer, from two possible homes."""
 
     def test_the_variables_own_pair_wins_over_its_band(self):
         """`_preserve_netcdf_metadata` copies `_scale`/`_offset` onto every result, so they are truth.
@@ -1740,7 +1740,7 @@ class TestTheNetCDFPackingResolver:
             variable's own pair is the one the rest of the module maintains, so it
             wins, and the band is only the fallback.
         """
-        store = NetCDF.read_file(PACKED_NC)
+        store = NetCDFBase.read_file(PACKED_NC)
         try:
             variable = store.get_variable("z")
             variable._scale, variable._offset = 2.0, 10.0
@@ -1765,7 +1765,7 @@ class TestTheNetCDFPackingResolver:
             of its own, and only the driver's band declares the packing. Reading only
             `_scale` there answered "unpacked" and returned raw counts.
         """
-        store = NetCDF.read_file(PACKED_NC, open_as_multi_dimensional=False)
+        store = NetCDFBase.read_file(PACKED_NC, open_as_multi_dimensional=False)
         try:
             variable = store.get_variable("z")
             own_pair = (
@@ -1815,7 +1815,7 @@ class TestBandWiseRebuildsCarryTheirRecipe:
             Without the explicit `SetScale` / `SetOffset` the variable comes back as
             bare counts -- the raster went in reading 2.5 and came out reading 100.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             arr=np.zeros((2, 2), dtype="int16"),
             geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
             variable_name="plain",
@@ -1844,7 +1844,7 @@ class TestBandWiseRebuildsCarryTheirRecipe:
             counts are intact either way, so the refusal is swallowed and the loss is
             left to the read that finds no packing -- failing the write would be worse.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             arr=np.zeros((2, 2), dtype="int16"),
             geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
             variable_name="plain",
@@ -1913,7 +1913,7 @@ class TestEveryBandIsUnpackedWithItsOwnFactor:
 
 
 class TestPythonHeldPackingReachesEveryReader:
-    """A `NetCDF` variable whose packing lives only in `_scale` / `_offset`."""
+    """A `NetCDFBase` variable whose packing lives only in `_scale` / `_offset`."""
 
     @pytest.mark.parametrize(
         "read",
@@ -1947,7 +1947,7 @@ class TestPythonHeldPackingReachesEveryReader:
             `preview` answered 1200 where `read_array` answered 13.5 on the same cell.
         """
         counts = np.arange(2 * 3 * 4, dtype="int16").reshape(2, 3, 4) * 100
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             counts,
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
             variable_name="t",
@@ -1966,7 +1966,7 @@ class TestPythonHeldPackingReachesEveryReader:
 
 
 class TestAnInPlaceComputeSpendsThePacking:
-    """`apply(inplace=True)` / `fill(inplace=True)` on a packed `NetCDF` variable."""
+    """`apply(inplace=True)` / `fill(inplace=True)` on a packed `NetCDFBase` variable."""
 
     @pytest.mark.parametrize(
         ("operation", "expected"),
@@ -1986,7 +1986,7 @@ class TestAnInPlaceComputeSpendsThePacking:
             compute had written physical values, the next read applied the recipe
             again: the identity `apply` turned 2.5 into 1.525.
         """
-        store = NetCDF.read_file(PACKED_NC)
+        store = NetCDFBase.read_file(PACKED_NC)
         try:
             variable = store.get_variable("z")
             operation(variable)
@@ -2002,7 +2002,7 @@ class TestAnInPlaceComputeSpendsThePacking:
 
         Test scenario:
             Here the band itself still declares the recipe, so the read still unpacks
-            once. Only a `NetCDF` variable holds a second copy that could be applied
+            once. Only a `NetCDFBase` variable holds a second copy that could be applied
             again, and only its override clears anything.
         """
         dataset = _packed_raster([[100, 200]], 0.01, 1.5)
@@ -2056,7 +2056,7 @@ class TestSetVariableRoundTrip:
             bare and the round trip its own docstring describes turned 13.5 into 1200.
         """
         counts = np.arange(2 * 3 * 4, dtype="int16").reshape(2, 3, 4) * 100
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             counts,
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
             variable_name="t",
@@ -2339,7 +2339,7 @@ class TestTheRendererIsHandedThePhysicalSentinel:
         counts = np.array(
             [[[-9999, 100], [200, 300]], [[400, -9999], [500, 600]]], dtype="int16"
         )
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             counts,
             geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
             variable_name="t",
@@ -2448,13 +2448,13 @@ class TestApplyOnARasterWithNoSentinel:
 
 
 class TestNetCDFReportsTheRecipeItApplies:
-    """`NetCDF.scale` / `.offset` name the factor the values are unpacked with."""
+    """`NetCDFBase.scale` / `.offset` name the factor the values are unpacked with."""
 
     @staticmethod
-    def _selected() -> NetCDF:
+    def _selected() -> NetCDFBase:
         """A `sel()` result: a band declaring nothing, the recipe held only in Python."""
         counts = np.arange(2 * 3 * 4, dtype="int16").reshape(2, 3, 4) * 100
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             counts,
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
             variable_name="t",
@@ -2499,7 +2499,7 @@ class TestNetCDFReportsTheRecipeItApplies:
 
     def test_an_unpacked_variable_reports_the_identity(self):
         """A variable with no recipe anywhere reports `1.0` / `0.0`, as a band does."""
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.ones((3, 4), dtype="float32"),
             geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
             variable_name="plain",

@@ -1,4 +1,4 @@
-"""Unit tests for the NetCDF time dimension, cube dimension names, and the MSWEP real-world file."""
+"""Unit tests for the NetCDFBase time dimension, cube dimension names, and the MSWEP real-world file."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from pyramids.netcdf.models import NetCDFMetadata
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_2d_nc
 from tests.netcdf.unit._netcdf_unit_helpers import _make_3d_nc, _make_nc_with_time_units
 
@@ -18,7 +18,7 @@ MSWEP_PATH = Path("tests/data/netcdf/none__4v__1d3-3d1__geog__y-asc.nc")
 
 
 class TestTimeStamp:
-    """Tests for NetCDF.time_stamp property."""
+    """Tests for NetCDFBase.time_stamp property."""
 
     def test_time_stamp_returns_none_without_time_units(self):
         """Verify time_stamp returns None when there is no time units attribute.
@@ -34,7 +34,7 @@ class TestTimeStamp:
 
 
 class TestGetTimeVariable:
-    """Tests for NetCDF.get_time_variable method."""
+    """Tests for NetCDFBase.get_time_variable method."""
 
     def test_get_time_variable_with_units(self):
         """Verify get_time_variable parses time when units attribute exists.
@@ -42,7 +42,7 @@ class TestGetTimeVariable:
         Covers the full path through get_time_variable
         where time_dim has units and time values can be converted.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=True,
         )
@@ -68,7 +68,7 @@ class TestGetTimeVariable:
 
         Covers the conversion path with a custom format.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=True,
         )
@@ -83,7 +83,7 @@ class TestGetTimeVariable:
         recover ``units`` (and ``calendar``) so ``get_time_variable``
         returns parsed dates instead of ``None``. Reproduces issue #309.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc",
             open_as_multi_dimensional=True,
         )
@@ -98,7 +98,7 @@ class TestGetTimeVariable:
 
         result = nc.get_time_variable("valid_time")
         assert result is not None, (
-            "get_time_variable returned None on a CDS-Beta NetCDF — the "
+            "get_time_variable returned None on a CDS-Beta NetCDFBase — the "
             "classic-metadata top-up did not surface 'units' on valid_time"
         )
         assert isinstance(result, list), f"expected list, got {type(result)}"
@@ -122,7 +122,7 @@ class TestMSWEPFile:
 
         Uses tests/data/netcdf/none__4v__1d3-3d1__geog__y-asc.nc to hit real code paths.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(MSWEP_PATH),
             open_as_multi_dimensional=True,
         )
@@ -137,7 +137,7 @@ class TestMSWEPFile:
 
     def test_mswep_dimension_names(self):
         """Verify MSWEP file has correct dimension names."""
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(MSWEP_PATH),
             open_as_multi_dimensional=True,
         )
@@ -148,7 +148,7 @@ class TestMSWEPFile:
 
     def test_mswep_meta_data(self):
         """Verify MSWEP metadata is accessible."""
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(MSWEP_PATH),
             open_as_multi_dimensional=True,
         )
@@ -159,7 +159,7 @@ class TestMSWEPFile:
 
     def test_mswep_get_all_metadata(self):
         """Verify get_all_metadata populates dimension overview."""
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(MSWEP_PATH),
             open_as_multi_dimensional=True,
         )
@@ -168,7 +168,7 @@ class TestMSWEPFile:
 
     def test_mswep_lon_lat(self):
         """Verify lon/lat are readable from MSWEP file."""
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(MSWEP_PATH),
             open_as_multi_dimensional=True,
         )
@@ -230,7 +230,7 @@ class TestGetTimeVariableWithUnits:
 
 
 class TestDecodeTimeLabels:
-    """Tests for NetCDF._decode_time_labels (the animate frame-label decoder)."""
+    """Tests for NetCDFBase._decode_time_labels (the animate frame-label decoder)."""
 
     def test_decodes_passed_values_via_own_units(self):
         """The container decodes the passed raw values through its own CF units.
@@ -352,7 +352,7 @@ class TestCubeDimensionNames:
             pyramids takes the no-flip read path. The cube's
             `dimension_names` should match the container's exactly.
         """
-        nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__geog__y-desc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__geog__y-desc.nc")
         var = nc.get_variable("t")
         assert var.dimension_names == [
             "valid_time",
@@ -363,7 +363,7 @@ class TestCubeDimensionNames:
 
     def test_cube_dimension_names_matches_container_for_real_4d(self):
         """Cube's `dimension_names` mirrors container's on a no-flip file."""
-        nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__geog__y-desc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__geog__y-desc.nc")
         var = nc.get_variable("t")
         assert var.dimension_names == nc.dimension_names, (
             f"cube={var.dimension_names!r} container={nc.dimension_names!r}"
@@ -373,7 +373,7 @@ class TestCubeDimensionNames:
         """Synthetic 4-D cube reports both band dims first; spatial dims may
         be renamed by pyramids' y-flip but count is still 4.
         """
-        nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
         var = nc.get_variable("temperature")
         names = var.dimension_names
         assert names is not None, "cube dim names must not be None after fix"
@@ -385,7 +385,7 @@ class TestCubeDimensionNames:
 
     def test_cube_dimension_names_is_independent_copy(self):
         """Mutating the returned list must not alter `_md_array_dims`."""
-        nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
         var = nc.get_variable("temperature")
         names = var.dimension_names
         original = list(var._md_array_dims)
@@ -401,7 +401,7 @@ class TestCubeDimensionNames:
 
     def test_cube_with_no_md_array_dims_returns_none(self):
         """Defensive: a cube whose `_md_array_dims` is empty returns `None`."""
-        nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
         var = nc.get_variable("temperature")
         var._md_array_dims = []
         assert var.dimension_names is None, (
@@ -416,7 +416,7 @@ class TestCubeDimensionNames:
             exact dim names from the file (no y-flip rename, since the
             container is the original MDIM dataset).
         """
-        nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
         assert nc.dimension_names == [
             "time",
             "pressure_level",

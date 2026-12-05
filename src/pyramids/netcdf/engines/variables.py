@@ -1,4 +1,4 @@
-"""Variable-mutation engine for :class:`pyramids.netcdf.NetCDF`.
+"""Variable-mutation engine for :class:`pyramids.netcdf.NetCDFBase`.
 
 Owns the bodies of the variable add/remove/rename/write family extracted
 from the ``netcdf.py`` god-object (issue #615, STR-1):
@@ -10,7 +10,7 @@ from the ``netcdf.py`` god-object (issue #615, STR-1):
 - :meth:`Variables.remove_variable` / :meth:`Variables.rename_variable` —
   delete / rename a variable.
 
-The public ``NetCDF`` methods are thin façades delegating here; signatures,
+The public ``NetCDFBase`` methods are thin façades delegating here; signatures,
 behaviour, and return types are unchanged. Each method reaches the container's
 own GDAL plumbing (``_writable_root_group`` / ``_replace_raster`` /
 ``_invalidate_caches`` / ``_get_or_create_dimension`` /
@@ -64,20 +64,20 @@ from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS, ClassicDimensionIn
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from pyramids.netcdf.netcdf import Container, NetCDF
+    from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 
 
-class _Variables(_Engine["NetCDF"]):
-    """Variable add / remove / rename / write collaborator for :class:`NetCDF`.
+class _Variables(_Engine["NetCDFBase"]):
+    """Variable add / remove / rename / write collaborator for :class:`NetCDFBase`.
 
-    Owns the bodies of the variable-mutation family. ``NetCDF`` holds one instance per
+    Owns the bodies of the variable-mutation family. ``NetCDFBase`` holds one instance per
     container as the internal ``nc._varops`` and surfaces its operations on the single
     public ``nc.variables`` accessor: read with ``nc.variables[name]``, mutate with
     ``nc.variables.add/remove/rename/set``. (``nc.varops`` remains as a deprecating alias
     for the window.) The companion constructor
     :func:`from_array` is a module-level function (it builds a new
     container rather than mutating an existing one), reached through the
-    ``NetCDF.from_array`` classmethod façade.
+    ``NetCDFBase.from_array`` classmethod façade.
 
     Each method reaches the container's GDAL plumbing
     (``_writable_root_group`` / ``_replace_raster`` / ``_invalidate_caches`` /
@@ -101,13 +101,13 @@ class _Variables(_Engine["NetCDF"]):
 
         This is the reverse of `get_variable()`. After performing GIS
         operations (crop, reproject, etc.) on a variable subset, use this
-        method to store the result back into the NetCDF container.
+        method to store the result back into the NetCDFBase container.
 
         The dataset's **stored** values are written (`read_array(unpack=False)`) --
         this copies the store -- and the recipe that describes them is set on the
         new variable as `scale_factor` / `add_offset`, so a CF-packed raster stays
         packed and still reads back in physical units. The recipe is the one a read
-        of the dataset applies, `dataset._effective_packing(0)`: a `NetCDF`
+        of the dataset applies, `dataset._effective_packing(0)`: a `NetCDFBase`
         variable's own `_scale` / `_offset` when it carries them (what `sel()`
         builds, over a band that declares none), else band 1's. An identity (or
         unusable) pair is not written as a declaration. A destination that refuses
@@ -157,9 +157,9 @@ class _Variables(_Engine["NetCDF"]):
                 ```python
                 >>> import numpy as np
                 >>> from pyramids.dataset import Dataset, GeoReference
-                >>> from pyramids.netcdf import NetCDF
+                >>> from pyramids.netcdf import NetCDFBase
                 >>> geo_ref = GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     np.zeros((1, 2, 2), dtype="float32"), geo_ref=geo_ref, variable_name="base"
                 ... )
                 >>> packed = Dataset.from_array(
@@ -256,7 +256,7 @@ class _Variables(_Engine["NetCDF"]):
         # them; without this a packed raster written back would lose the recipe for
         # the counts just stored.
         #
-        # Through `_effective_packing`, not off band 1. A `NetCDF` variable can hold its
+        # Through `_effective_packing`, not off band 1. A `NetCDFBase` variable can hold its
         # recipe only in `_scale` / `_offset` over a band that declares none -- which is
         # what `sel()` builds -- so reading the band wrote the counts back with no recipe
         # at all: `sel` -> process -> `set_variable`, the round trip this method exists
@@ -285,7 +285,7 @@ class _Variables(_Engine["NetCDF"]):
 
     def add_variable(
         self,
-        dataset: Dataset | NetCDF,
+        dataset: Dataset | NetCDFBase,
         variable_name: str | None = None,
         *,
         copy: bool = True,
@@ -323,7 +323,7 @@ class _Variables(_Engine["NetCDF"]):
                 "add_variable requires a multidimensional container. "
                 "Open the file with open_as_multi_dimensional=True."
             )
-        # A NetCDF source may be a group view; read its working group so variables
+        # A NetCDFBase source may be a group view; read its working group so variables
         # are copied from the active sub-group. A plain Dataset has no group view.
         var_rg = (
             dataset._working_group()
@@ -487,7 +487,7 @@ class _Variables(_Engine["NetCDF"]):
 def _is_dimension_coordinate(rg: Any, name: str, md_arr: Any) -> bool:
     """Whether ``name`` is the coordinate variable of a dimension, not a variable of its own.
 
-    The same rule :meth:`NetCDF._group_data_array_names` uses to decide what
+    The same rule :meth:`NetCDFBase._group_data_array_names` uses to decide what
     the enumeration leaves out: an array is a coordinate variable when its name
     matches a dimension of its **own group** or a dimension **it is indexed
     by**. Reading both is what makes a sub-group's axis answer the same as the
@@ -513,7 +513,7 @@ def _refuse_group_qualified(name: str, method: str, extra_args: str = "") -> Non
     """Refuse a sub-group name, pointing at the group view where it works.
 
     The variable enumeration walks sub-groups, so ``"flight_03/CO"`` is a name
-    the container reports and :meth:`NetCDF.get_variable` accepts. Both
+    the container reports and :meth:`NetCDFBase.get_variable` accepts. Both
     mutators check existence against that same list, which let a qualified name
     through to GDAL, where it failed with *"Array flight_03/CO is not an array
     of this group"* -- a driver message from methods that document
@@ -573,18 +573,18 @@ def _names_to_copy(dataset: Any, variable_name: str | None) -> list[str]:
     Returns:
         list[str]: The names to copy. A named variable is taken at its word --
             it is resolved later, and refused there if it does not exist. With
-            no name, a `NetCDF` source gives everything it holds rather than
+            no name, a `NetCDFBase` source gives everything it holds rather than
             only its data variables, because a copy that dropped the auxiliary
             arrays would not be a copy; a plain raster has no variables to
             enumerate.
     """
     # Local import breaks the netcdf.py <-> engines.variables import cycle
     # (netcdf.py imports this module at top level for wiring).
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
     if variable_name is not None:
         names = [variable_name]
-    elif isinstance(dataset, NetCDF):
+    elif isinstance(dataset, NetCDFBase):
         names = list(dataset._readable_variable_names())
     else:
         names = []
@@ -611,11 +611,11 @@ def _refuse_unresolved_source(dataset: Any, var_rg: Any, name: str) -> None:
     """
     # Local import breaks the netcdf.py <-> engines.variables import cycle
     # (netcdf.py imports this module at top level for wiring).
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
     available = (
         dataset._readable_variable_names()
-        if isinstance(dataset, NetCDF)
+        if isinstance(dataset, NetCDFBase)
         else list(var_rg.GetMDArrayNames() or [])
     )
     raise ValueError(
@@ -630,7 +630,7 @@ def _free_target_name(source_name: str, existing: Sequence[str]) -> str:
     The destination root group is **flat**, and netCDF-4 forbids ``/`` in a
     variable name, so a group-qualified source name (``"flight_03/CO"``) cannot
     be used verbatim: creating an array under it built a container that
-    ``to_file`` later refused with *"NetCDF: Name contains illegal
+    ``to_file`` later refused with *"NetCDFBase: Name contains illegal
     characters"*, long after the ``add_variable`` call that caused it. The leaf
     segment is the name, and collisions are resolved by suffixing rather than
     overwriting -- ``"-new"`` first, as before, then numbered, so a store whose
@@ -829,7 +829,7 @@ def _carry_band_dim_attrs(
 
 
 def _create_multi_band_dims(
-    nc: NetCDF,
+    nc: NetCDFBase,
     rg: Any,
     names: tuple[str, ...],
     sizes: tuple[int, ...],
@@ -842,7 +842,7 @@ def _create_multi_band_dims(
     Each axis takes its coordinate values from `values_map`; the first axis is tagged
     `DIM_TYPE_TEMPORAL`. An axis *tracked* as coordinate-less — its `values_map` entry is
     present and `None`, which a T20 operator disagreement produces — is created with no
-    indexing variable via `NetCDF._coordinateless_dimension`, so it reads back as `None`
+    indexing variable via `NetCDFBase._coordinateless_dimension`, so it reads back as `None`
     (#1192). An axis simply absent from `values_map` keeps the positional `range(size)`
     default, the same decision the single-band path makes, matching `from_array`. A newly
     created, labelled axis also carries its CF `(units, calendar)` from `dim_attrs` onto its
@@ -906,7 +906,7 @@ def _restore_single_band_axis(arr: np.ndarray, names: tuple) -> np.ndarray:
 
 
 def _build_variable_mdarray(
-    nc: NetCDF,
+    nc: NetCDFBase,
     rg: Any,
     variable_name: str,
     arr: np.ndarray,
@@ -926,7 +926,7 @@ def _build_variable_mdarray(
     the legacy single-band-dim 3-D path; and a plain 2-D `(y, x)` variable. An axis the
     source *tracks* as coordinate-less — its `values_map` entry is present and `None`, which
     a T20 operator disagreement produces — is created with no indexing variable via
-    `NetCDF._coordinateless_dimension`, so it reads back as `None` (#1192). A caller who
+    `NetCDFBase._coordinateless_dimension`, so it reads back as `None` (#1192). A caller who
     merely omits `band_dim_values` on a plain raster is not that case: the axis keeps the
     documented positional `range(size)` default, matching `from_array`. A newly created,
     labelled band axis carries its CF `(units, calendar)` from `dim_attrs` onto its
@@ -996,7 +996,7 @@ def from_array(
     encoding: Encoding | None = None,
     attrs: CFAttributes | None = None,
     spatial_names: tuple[str, str] | None = None,
-) -> Container:
+) -> NetCDF:
     """Create a NetCDF dataset from a NumPy array and geotransform.
 
     For 3-D arrays the first axis is treated as a non-spatial
@@ -1007,7 +1007,7 @@ def from_array(
     For 4-D+ arrays — e.g. `(time, level, lat, lon)` — pass
     `extra_dims=[("time", time_values), ("pressure_level", level_values)]`
     in storage order. Every non-spatial dimension is then
-    materialised on the resulting NetCDF, preserving the full
+    materialised on the resulting NetCDFBase, preserving the full
     layout. `extra_dims` and the legacy single-dim params
     (`extra_dim_name` / `extra_dim_values`) are mutually exclusive.
 
@@ -1052,7 +1052,7 @@ def from_array(
             somewhere arbitrary.
         path: Output file path, which must name netCDF (`.nc`, or its `.nc4`
             alias). If `None` (default), the store is created in memory.
-        variable_name: Name of the data variable in the NetCDF
+        variable_name: Name of the data variable in the NetCDFBase
             file. Defaults to `"data"`.
         no_data_value: Sentinel value for cells outside the
             domain. Defaults to DEFAULT_NO_DATA_VALUE.
@@ -1075,10 +1075,10 @@ def from_array(
             unpacking error or a GDAL duplicate-dimension message.
 
     Returns:
-        Container: The newly created store. Always a `Container`, never a bare
-            `NetCDF`, regardless of the subtype the facade was invoked on —
+        NetCDF: The newly created store. Always a `NetCDF`, never a bare
+            `NetCDFBase`, regardless of the subtype the facade was invoked on —
             the annotation says so rather than leaving the caller's declared
-            `-> Container` resting on an engine that claims otherwise.
+            `-> NetCDF` resting on an engine that claims otherwise.
 
     Raises:
         ValueError: `geo_ref` resolves to no geotransform — it carries neither
@@ -1096,16 +1096,16 @@ def from_array(
             :meth:`pyramids.dataset.Dataset.from_array` instead.
 
     See Also:
-        - :meth:`pyramids.netcdf.NetCDF.from_array`: The classmethod facade
+        - :meth:`pyramids.netcdf.NetCDFBase.from_array`: The classmethod facade
           this function backs.
         - :class:`~pyramids.base.georeference.GeoReference`: The georeferencing
           value object `geo_ref` takes.
     """
     # Local import breaks the netcdf.py <-> engines.variables import cycle
     # (netcdf.py imports this module at top level for wiring). from_array
-    # always returns a Container regardless of which NetCDF subtype the façade
-    # was invoked on, sidestepping the deprecated base-NetCDF construction path.
-    from pyramids.netcdf.netcdf import Container
+    # always returns a NetCDF regardless of which NetCDFBase subtype the façade
+    # was invoked on, sidestepping the deprecated base-NetCDFBase construction path.
+    from pyramids.netcdf.netcdf import NetCDF
 
     dims = dims or ExtraDimensions()
     encoding = encoding or Encoding()
@@ -1158,7 +1158,7 @@ def from_array(
         spatial_names=spatial_names,
         dim_attrs=_coordinate_attrs(dims),
     )
-    result = Container(dst_ds)
+    result = NetCDF(dst_ds)
 
     return result
 
@@ -1172,7 +1172,7 @@ def from_dataframe(
     variables: str | Sequence[str] | None = None,
     no_data_value: Any = np.nan,
     path: str | Path | None = None,
-) -> Container:
+) -> NetCDF:
     """Rebuild a NetCDF cube from a `MultiIndex` DataFrame — the inverse of `to_dataframe`.
 
     The frame must be indexed by its dimensions, the two innermost index levels being the
@@ -1217,7 +1217,7 @@ def from_dataframe(
             it, exactly as `from_array`.
 
     Returns:
-        Container: The rebuilt store, one variable per chosen column, on the inferred grid.
+        NetCDF: The rebuilt store, one variable per chosen column, on the inferred grid.
 
     Raises:
         ValueError: `df` is not indexed by a `MultiIndex` of at least two named levels; a
@@ -1231,14 +1231,14 @@ def from_dataframe(
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-          >>> nc = NetCDF.from_array(
+          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+          >>> nc = NetCDFBase.from_array(
           ...     np.arange(8.0).reshape(2, 2, 2),
           ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
           ...     variable_name="t",
           ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
           ... )
-          >>> back = NetCDF.from_dataframe(nc.to_dataframe(), crs=nc.epsg)
+          >>> back = NetCDFBase.from_dataframe(nc.to_dataframe(), crs=nc.epsg)
           >>> back.get_variable("t")._band_dim_values_map["time"]
           [0.0, 6.0]
           >>> back.get_variable("t").read_array().tolist()
@@ -1291,7 +1291,7 @@ def from_dataframe(
     if path is not None:
         result.to_file(path)
         result = result.read_file(path)
-    return cast("Container", result)
+    return cast("NetCDF", result)
 
 
 def _require_spatial_names(spatial_names: tuple[str, str] | None) -> None:
@@ -1528,14 +1528,14 @@ def _create_extra_dimensions(
         list: The created :class:`osgeo.gdal.Dimension` objects, in order.
     """
     # Local import breaks the netcdf.py <-> engines.variables import cycle.
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
     gdal_extra_dims = []
     for i, (dim_name, dim_values) in enumerate(extra_dims):
         dim_type = gdal.DIM_TYPE_TEMPORAL if i == 0 else None
         values = np.asarray(dim_values)
         dim_dtype = _coordinate_dtype(values, dtype)
-        created = NetCDF._create_dimension(
+        created = NetCDFBase._create_dimension(
             rg, dim_name, dim_dtype, values, dim_type, use_set_indexing
         )
         carried = (dim_attrs or {}).get(dim_name)
@@ -1713,7 +1713,7 @@ def _require_netcdf_destination(path: str | Path) -> None:
         return
     names = f" -- it names {resolved}" if resolved else ""
     raise FileFormatNotSupportedError(
-        "NetCDF.from_array writes a multidimensional netCDF store, but "
+        "NetCDFBase.from_array writes a multidimensional netCDF store, but "
         f"{str(path)!r} does not name the netCDF driver{names}. Use a '.nc' or "
         "'.nc4' path, or build the raster with Dataset.from_array."
     )
@@ -1771,9 +1771,9 @@ def _create_netcdf_from_array(
         gdal.Dataset: The created multidimensional GDAL dataset.
     """
     # Local import breaks the netcdf.py <-> engines.variables import cycle;
-    # the static dimension/coordinate helpers stay on NetCDF (shared with
+    # the static dimension/coordinate helpers stay on NetCDFBase (shared with
     # set_variable and other call sites) and are reached through the class.
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
     encoding = encoding or Encoding()
     _require_create_inputs(variable_name, geo)
@@ -1838,7 +1838,7 @@ def _create_netcdf_from_array(
     # never had, on the object and on the written file (#1180). A caller who names
     # none, and every in-memory build, keeps `y` / `x`.
     row_name, column_name = spatial_names or (ROW_AXIS, COLUMN_AXIS)
-    dim_x = NetCDF._create_dimension(
+    dim_x = NetCDFBase._create_dimension(
         rg,
         column_name,
         coord_dtype,
@@ -1847,7 +1847,7 @@ def _create_netcdf_from_array(
         use_set_indexing,
         is_geographic=is_geographic,
     )
-    dim_y = NetCDF._create_dimension(
+    dim_y = NetCDFBase._create_dimension(
         rg,
         row_name,
         coord_dtype,

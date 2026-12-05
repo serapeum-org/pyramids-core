@@ -3,7 +3,7 @@
 Thin 1:1 wrappers over :class:`pyramids.dataset.collection.DatasetCollection`:
 summarise a temporal stack of co-registered rasters, write time reductions, merge
 the stack into one mosaic, reproject / crop / align every timestep, export the cube
-to files / COGs / NetCDF / Zarr / kerchunk, and build a cube from a remote STAC
+to files / COGs / NetCDFBase / Zarr / kerchunk, and build a cube from a remote STAC
 source (``collection import point`` / ``collection import stac``).
 
 Every operating verb opens the stack through :func:`_open_collection`, which supports

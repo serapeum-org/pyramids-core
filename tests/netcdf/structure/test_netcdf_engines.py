@@ -1,10 +1,10 @@
-"""Tests for the NetCDF engine collaborators (issue #615, STR-1).
+"""Tests for the NetCDFBase engine collaborators (issue #615, STR-1).
 
 The engine bodies (the interop export / import → ``Interop``;
 ``set_variable`` / ``add_variable`` / ``remove_variable`` /
 ``rename_variable`` / ``from_array`` → ``Variables``;
 ``crop`` / ``sel`` / ``subset`` / ``reduce`` → ``Selection``) are exercised
-end-to-end through the public ``NetCDF`` façades by the topic-specific
+end-to-end through the public ``NetCDFBase`` façades by the topic-specific
 suites (``test_netcdf_interop.py``, ``test_set_variable.py``, ``test_crop*.py``,
 ``test_sel*.py``, ``test_subset.py``, ``test_reduce.py``).
 
@@ -27,7 +27,7 @@ from osgeo import gdal
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.dataset.engines.io import _IO
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines.interop import _Interop
 from pyramids.netcdf.engines.selection import _Selection
 from pyramids.netcdf.engines.variables import _Variables
@@ -43,7 +43,7 @@ THREE_D_PATH = "tests/data/netcdf/cf__4v__1d3-3d1__proj__y-desc.nc"
 @pytest.fixture
 def mdim_container():
     """An MDIM root container opened from the 3-D pyramids fixture."""
-    return NetCDF.read_file(THREE_D_PATH, open_as_multi_dimensional=True)
+    return NetCDFBase.read_file(THREE_D_PATH, open_as_multi_dimensional=True)
 
 
 @pytest.fixture
@@ -53,20 +53,20 @@ def classic_container(noah_nc_path: str):
     Args:
         noah_nc_path: Path to the cf__6v__1d2-2d4__geog__y-asc.nc fixture.
     """
-    return NetCDF.read_file(noah_nc_path, open_as_multi_dimensional=False)
+    return NetCDFBase.read_file(noah_nc_path, open_as_multi_dimensional=False)
 
 
 @pytest.fixture
 def curvilinear_container():
     """A container with 2-D ``xc`` / ``yc`` coordinates (genuine curvilinear grid)."""
-    return NetCDF.read_file(CURVILINEAR_PATH, open_as_multi_dimensional=True)
+    return NetCDFBase.read_file(CURVILINEAR_PATH, open_as_multi_dimensional=True)
 
 
 class TestEngineWiring:
     """The façade ↔ engine wiring introduced by the STR-1 extraction."""
 
     def test_engines_are_wired_with_distinct_attrs(self, mdim_container):
-        """Each NetCDF carries the three netcdf engines under their own attrs.
+        """Each NetCDFBase carries the three netcdf engines under their own attrs.
 
         Test scenario:
             A freshly opened container exposes ``interop`` / ``varops`` /
@@ -110,7 +110,7 @@ class TestEngineWiring:
             checked through the proxy by comparing engine types and a delegated
             attribute rather than ``is`` (``_ds`` is a ``weakref.proxy``).
         """
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             np.arange(24.0).reshape(2, 3, 4),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 2.0, 0, -1.0), epsg=4326),
             variable_name="data",
@@ -123,7 +123,7 @@ class TestEngineWiring:
         assert nc.selection._ds.epsg == nc.epsg, "engine back-ref points at stale state"
 
     def test_update_inplace_flushes_prior_handle(self):
-        """The NetCDF `_update_inplace` override flushes the prior handle (#815).
+        """The NetCDFBase `_update_inplace` override flushes the prior handle (#815).
 
         Test scenario:
             The override reimplements the swap without chaining ``super()``, so it
@@ -131,12 +131,12 @@ class TestEngineWiring:
             prior raster replaced by a sentinel and a distinct new source swapped in,
             ``FlushCache`` must be invoked on the prior handle exactly once.
         """
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             np.arange(24.0).reshape(2, 3, 4),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 2.0, 0, -1.0), epsg=4326),
             variable_name="data",
         )
-        src_nc = NetCDF.from_array(
+        src_nc = NetCDFBase.from_array(
             np.arange(24.0).reshape(2, 3, 4),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 2.0, 0, -1.0), epsg=4326),
             variable_name="data",
@@ -204,14 +204,14 @@ class TestInteropEngine:
 
         monkeypatch.setitem(sys.modules, "xarray", None)
         with pytest.raises(OptionalPackageDoesNotExist, match="xarray is required"):
-            NetCDF.from_xarray(object())
+            NetCDFBase.from_xarray(object())
 
     def test_from_xarray_writes_cf_coords_from_crs(self, tmp_path):
         """from_xarray of a CRS-bearing bare xarray writes CF x/y + a grid_mapping (#1017).
 
         Test scenario:
             A bare xarray with a ``crs_wkt`` global attribute — expected: the written
-            NetCDF's ``x``/``y`` carry CF ``units``/``standard_name`` and the data variable
+            NetCDFBase's ``x``/``y`` carry CF ``units``/``standard_name`` and the data variable
             references a ``grid_mapping`` variable, and the CRS round-trips (``variable_names
             == ["temp"]``, no grid-mapping var leak).
         """
@@ -226,12 +226,12 @@ class TestInteropEngine:
             attrs={"crs_wkt": srs.ExportToWkt()},
         )
         out = tmp_path / "fx.nc"
-        NetCDF.from_xarray(ds, path=str(out))
+        NetCDFBase.from_xarray(ds, path=str(out))
         md = gdal.Open(str(out)).GetMetadata()
         assert md.get("x#units") == "degrees_east", f"x#units={md.get('x#units')!r}"
         assert md.get("x#standard_name") == "longitude"
         assert md.get("temp#grid_mapping"), "data var should reference a grid_mapping"
-        reopened = NetCDF.read_file(str(out))
+        reopened = NetCDFBase.read_file(str(out))
         assert reopened.epsg == 4326, f"CRS did not round-trip: {reopened.epsg}"
         assert reopened.variable_names == ["temp"], reopened.variable_names
 
@@ -289,7 +289,7 @@ class TestVariablesEngine:
         """
         arr = np.zeros((2, 3))
         with pytest.raises(TypeError, match="geo_ref"):
-            NetCDF.from_array(arr)
+            NetCDFBase.from_array(arr)
 
     def test_from_array_rejects_an_empty_geo_ref(self):
         """A ``GeoReference`` carrying no transform is still a ValueError.
@@ -301,10 +301,10 @@ class TestVariablesEngine:
         arr = np.zeros((2, 3))
         empty = GeoReference()
         with pytest.raises(ValueError, match="geo.*top_left_corner|top_left_corner"):
-            NetCDF.from_array(arr, geo_ref=empty)
+            NetCDFBase.from_array(arr, geo_ref=empty)
 
     def test_add_variable_copies_all_from_netcdf_source(self):
-        """``add_variable`` with no name copies every variable from a NetCDF source.
+        """``add_variable`` with no name copies every variable from a NetCDFBase source.
 
         Test scenario:
             Passing another container and ``variable_name=None`` copies all of
@@ -312,12 +312,12 @@ class TestVariablesEngine:
             own variable.
         """
         geo = (0.0, 1.0, 0, 4.0, 0, -1.0)
-        src = NetCDF.from_array(
+        src = NetCDFBase.from_array(
             np.ones((4, 5), dtype=np.float32),
             geo_ref=GeoReference(geo=geo),
             variable_name="a",
         )
-        dst = NetCDF.from_array(
+        dst = NetCDFBase.from_array(
             np.zeros((4, 5), dtype=np.float32),
             geo_ref=GeoReference(geo=geo),
             variable_name="b",
@@ -337,7 +337,7 @@ class TestVariablesEngine:
             ``dim_1`` and flatten onto the band axis (2 × 3 = 6 bands).
         """
         geo = (0.0, 1.0, 0, 4.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             np.zeros((2, 3, 4, 5), dtype=np.float32),
             geo_ref=GeoReference(geo=geo),
             variable_name="v",
@@ -358,7 +358,7 @@ class TestVariablesEngine:
             so the variable is created without an explicit coordinate list.
         """
         geo = (0.0, 1.0, 0, 4.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             np.zeros((3, 4, 5), dtype=np.float32),
             geo_ref=GeoReference(geo=geo),
             variable_name="w",
@@ -373,9 +373,9 @@ class TestVariablesEngine:
 
         Test scenario:
             With no explicit ``geo`` but both corner and cell size given, the
-            geotransform is synthesised and a Container is returned.
+            geotransform is synthesised and a NetCDF is returned.
         """
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             np.arange(12.0).reshape(3, 4),
             geo_ref=GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0),
         )
@@ -526,7 +526,7 @@ class TestVariableIOAccessorLazyRouting:
     A ``Variable`` is an MDArray-derived view with no file on disk (its backing
     raster's ``GetDescription()`` / ``_file_name`` is ``''``). The base ``_IO``
     lazy arm keys its per-chunk reopen on that empty path, so each chunk would
-    call ``gdal.Open('')`` and die at ``.compute()``. ``NetCDF.read_array``
+    call ``gdal.Open('')`` and die at ``.compute()``. ``NetCDFBase.read_array``
     routes a variable through the MDArray reader instead, so the two spellings
     used to disagree. These tests pin that ``nc.io`` now delegates the lazy,
     path-less case to that same reader — provable without the ``pyramids-lazy``
@@ -534,7 +534,7 @@ class TestVariableIOAccessorLazyRouting:
     """
 
     def test_variable_io_is_the_netcdf_io_engine(self, mdim_container):
-        """A variable's ``io`` accessor is the NetCDF IO engine, a plain ``_IO`` subclass.
+        """A variable's ``io`` accessor is the NetCDFBase IO engine, a plain ``_IO`` subclass.
 
         Test scenario:
             ``get_variable`` yields a ``Variable`` whose ``io`` is a
@@ -542,8 +542,10 @@ class TestVariableIOAccessorLazyRouting:
             class still is-a ``_IO`` so every inherited read keeps working.
         """
         var = mdim_container.get_variable("values")
-        assert isinstance(var.io, _NetCDFIO), "variable io must be the NetCDF IO engine"
-        assert isinstance(var.io, _IO), "the NetCDF IO engine must still be an _IO"
+        assert isinstance(var.io, _NetCDFIO), (
+            "variable io must be the NetCDFBase IO engine"
+        )
+        assert isinstance(var.io, _IO), "the NetCDFBase IO engine must still be an _IO"
 
     def test_lazy_accessor_routes_through_the_variable_reader(self, mdim_container):
         """``var.io.read_array(chunks=…)`` delegates to ``_read_array_lazy_processed``.
@@ -557,7 +559,7 @@ class TestVariableIOAccessorLazyRouting:
         var = mdim_container.get_variable("values")
         sentinel = object()
         with mock.patch.object(
-            NetCDF, "_read_array_lazy_processed", return_value=sentinel
+            NetCDFBase, "_read_array_lazy_processed", return_value=sentinel
         ) as spy:
             result = var.io.read_array(chunks="auto")
         spy.assert_called_once()
@@ -576,7 +578,7 @@ class TestVariableIOAccessorLazyRouting:
         """
         var = mdim_container.get_variable("values")
         with mock.patch.object(
-            NetCDF, "_read_array_lazy_processed", return_value=object()
+            NetCDFBase, "_read_array_lazy_processed", return_value=object()
         ) as spy:
             var.read_array(chunks="auto")
             via_override = spy.call_args
@@ -584,7 +586,7 @@ class TestVariableIOAccessorLazyRouting:
             var.io.read_array(chunks="auto")
             via_accessor = spy.call_args
         assert via_accessor == via_override, (
-            "the accessor must issue the same lazy read as NetCDF.read_array"
+            "the accessor must issue the same lazy read as NetCDFBase.read_array"
         )
 
     def test_eager_accessor_stays_on_the_io_raster_path(self, mdim_container):
@@ -596,7 +598,7 @@ class TestVariableIOAccessorLazyRouting:
             ``(3, 13, 14)`` shape, as it did before the fix.
         """
         var = mdim_container.get_variable("values")
-        with mock.patch.object(NetCDF, "_read_array_lazy_processed") as spy:
+        with mock.patch.object(NetCDFBase, "_read_array_lazy_processed") as spy:
             eager = np.asarray(var.io.read_array())
         spy.assert_not_called()
         assert eager.shape == (3, 13, 14), "eager accessor read shape must be unchanged"
@@ -615,7 +617,7 @@ class TestVariableIOAccessorLazyRouting:
         """
         var = mdim_container.get_variable("values")
         monkeypatch.setattr(var, "_file_name", "fake.nc")
-        with mock.patch.object(NetCDF, "_read_array_lazy_processed") as spy:
+        with mock.patch.object(NetCDFBase, "_read_array_lazy_processed") as spy:
             with pytest.raises(OptionalPackageDoesNotExist):
                 var.io.read_array(chunks="auto")
         spy.assert_not_called()

@@ -1,4 +1,4 @@
-"""Tests for `NetCDF.groupby_bins` — value-interval grouping over `reduce`.
+"""Tests for `NetCDFBase.groupby_bins` — value-interval grouping over `reduce`.
 
 `groupby_bins` cuts a band dimension's coordinates into intervals (`pandas.cut`) and reduces
 each bin through the same group-reduce path `reduce(groupby=…)` uses. Each non-empty bin becomes
@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 from numpy.testing import assert_allclose
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -31,7 +31,7 @@ def _cube(levels, values=None, *, name="t", cols=1):
         cols: The number of grid columns.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
     n = len(levels)
     arr = (
@@ -39,7 +39,7 @@ def _cube(levels, values=None, *, name="t", cols=1):
         if values is None
         else np.asarray(values, "float64")
     )
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr.reshape(n, 1, cols),
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name=name,
@@ -119,7 +119,7 @@ class TestGroupbyBinsPassthroughAndAxisOrder:
 
     def test_skipna_false_keeps_the_gap_in_the_bin(self):
         """`skipna=False` reduces the raw sentinel, so a gapped bin differs from `skipna=True`."""
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             np.array([0.0, -9999.0, 2.0, 3.0, 4.0, 5.0]).reshape(6, 1, 1),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
@@ -250,7 +250,7 @@ class TestGroupbyBinsRefusals:
 
     def test_a_text_axis_is_refused(self):
         """A non-numeric coordinate cannot be cut into value intervals."""
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             np.arange(2.0).reshape(2, 1, 1),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",

@@ -9,7 +9,7 @@ again for the same list -- which made every one of those checks quadratic in
 the store's array count for no reason. One walk now serves both.
 
 *Promise.* Its docstring says it lists "every array name `get_variable` will
-accept". That is true, and it was read as promising a `NetCDF` back, which it
+accept". That is true, and it was read as promising a `NetCDFBase` back, which it
 never did: a 1-D or non-numeric array comes back as a `LabeledArray`. Some
 of those names are not even in the wider list -- GOES ABI declares
 `time_bounds` as a *data* variable -- so `read_array` met them through the
@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import LabeledArray, NetCDF
+from pyramids.netcdf import LabeledArray, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -55,15 +55,17 @@ class TestTheStoreIsWalkedOncePerAnswer:
             where N were needed. The fixture is flat, so the recursion cannot
             inflate the count.
         """
-        dataset = NetCDF.read_file(str(FLAT))
-        original = NetCDF._mdim_data_variable_names
+        dataset = NetCDFBase.read_file(str(FLAT))
+        original = NetCDFBase._mdim_data_variable_names
         walks: list[str] = []
 
         def counting(rg, prefix="", depth=0):
             walks.append(prefix)
             return original(rg, prefix, depth)
 
-        monkeypatch.setattr(NetCDF, "_mdim_data_variable_names", staticmethod(counting))
+        monkeypatch.setattr(
+            NetCDFBase, "_mdim_data_variable_names", staticmethod(counting)
+        )
         dataset._readable_variable_names()
 
         assert len(walks) == 1, f"the store was walked {len(walks)} times, not once"
@@ -77,7 +79,7 @@ class TestTheStoreIsWalkedOncePerAnswer:
             are asserted by content: `tos` alone is enumerated, and the three
             bounds arrays are what the wider list adds.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
 
         enumerated = dataset.variable_names
         readable = dataset._readable_variable_names()
@@ -101,7 +103,7 @@ class TestTheStoreIsWalkedOncePerAnswer:
             readable set and every `coords=` lookup refused them. The saving is
             therefore taken only when the property is the inherited one.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
         spliced = [*dataset.variable_names, "XLONG"]
         dataset.__class__ = type(
             "SplicedNetCDF",
@@ -128,7 +130,7 @@ class TestTheStoreIsWalkedOncePerAnswer:
             on the very next call -- so a memo added without invalidation fails
             here rather than silently serving a stale list.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
         before = dataset._readable_variable_names()
         assert "lat_bnds" in before, "fixture no longer carries the bounds array"
 
@@ -158,7 +160,7 @@ class TestAnAdvertisedNameThatIsNotARaster:
             `gdal.MDArray`, a raw GDAL handle with none of pyramids' surface,
             which is what #1126 removed.
         """
-        dataset = NetCDF.read_file(str(GEOS))
+        dataset = NetCDFBase.read_file(str(GEOS))
 
         variable = dataset.get_variable(array)
 
@@ -177,7 +179,7 @@ class TestAnAdvertisedNameThatIsNotARaster:
             'read_array'` -- an internal error, from the container's own list.
             It now returns the values, checked against the raw GDAL read.
         """
-        dataset = NetCDF.read_file(str(GEOS))
+        dataset = NetCDFBase.read_file(str(GEOS))
         assert "time_bounds" in dataset.variable_names, "fixture changed"
         expected = dataset._working_group().OpenMDArray("time_bounds").ReadAsArray()
 
@@ -193,7 +195,7 @@ class TestAnAdvertisedNameThatIsNotARaster:
             same `AttributeError` came back. The name has to be resolved
             through its owning group before it can be read at all.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         qualified = next(n for n in dataset.variable_names if "/" in n)
         group, _, leaf = qualified.rpartition("/")
         expected = (
@@ -212,7 +214,7 @@ class TestAnAdvertisedNameThatIsNotARaster:
             windowed request with the whole array would hand back far more
             data than asked for, so the call is refused with the reason.
         """
-        dataset = NetCDF.read_file(str(GEOS))
+        dataset = NetCDFBase.read_file(str(GEOS))
 
         with pytest.raises(ValueError) as excinfo:
             dataset.read_array(variable="time_bounds", window=[0, 0, 1, 1])

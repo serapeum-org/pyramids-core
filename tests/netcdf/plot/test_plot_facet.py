@@ -28,7 +28,7 @@ class TestNetCDFPlotFaceting:
     """PR-4 — `col=`/`row=`/`col_wrap=` build a multi-subplot grid.
 
     Each test exercises the cleopatra `ArrayGlyph.facet` wiring on
-    NetCDF.plot. The returned object is a
+    NetCDFBase.plot. The returned object is a
     :class:`cleopatra.glyphs.gridded.array_glyph.FacetGrid`; subplot count and the
     `name_dicts` index map confirm the dispatch.
     """
@@ -48,7 +48,7 @@ class TestNetCDFPlotFaceting:
         Test scenario:
             The facet path passes the pinned dataset's extent to the engine.
             Reading it through the deprecated `bbox` alias would fire pyramids'
-            own DeprecationWarning at the user on every faceted NetCDF plot (and
+            own DeprecationWarning at the user on every faceted NetCDFBase plot (and
             raise under `-W error::DeprecationWarning`); the canonical
             `total_bounds` must be used instead.
         """

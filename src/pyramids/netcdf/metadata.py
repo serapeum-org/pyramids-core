@@ -88,7 +88,7 @@ class MetadataBuilder:
                 open-options recorded for provenance.
             start_group: Optional GDAL group to traverse from
                 instead of the dataset's root group. Used by a
-                `NetCDF` group view (`get_group()`) so its metadata
+                `NetCDFBase` group view (`get_group()`) so its metadata
                 is scoped to the sub-group rather than the whole
                 store (ARC-12). When `None`, the dataset's root
                 group is used (the historical behaviour).
@@ -302,7 +302,7 @@ class MetadataBuilder:
 
     @staticmethod
     def _is_classic_dim_attr_key(key: str) -> bool:
-        """Return `True` iff `key` looks like a classic NetCDF dim/var attr.
+        """Return `True` iff `key` looks like a classic NetCDFBase dim/var attr.
 
         Classic GDAL metadata flattens per-variable / per-dim attrs as
         `<name>#<attr>` (e.g. `valid_time#units`,
@@ -669,7 +669,7 @@ def get_metadata(
     open_options: dict[str, Any] | None = None,
     start_group: gdal.Group | None = None,
 ) -> NetCDFMetadata:
-    """Read and normalize all NetCDF MDIM metadata.
+    """Read and normalize all NetCDFBase MDIM metadata.
 
     Accepts several source types and delegates to
     `MetadataBuilder` to produce a `NetCDFMetadata` instance.
@@ -678,13 +678,13 @@ def get_metadata(
         source (gdal.Dataset | str | object): The data source.
             Accepts a GDAL dataset directly, a file path (opened
             internally with `OF_MULTIDIM_RASTER`), or a pyramids
-            `NetCDF`/`Dataset` instance whose internal
+            `NetCDFBase`/`Dataset` instance whose internal
             `_raster` attribute is extracted automatically.
         open_options: Optional dictionary of GDAL open-options.
             Stored in the resulting metadata for provenance but
             not used to open the file.
         start_group: Optional GDAL group to traverse from instead
-            of the dataset's root group. A `NetCDF` group view
+            of the dataset's root group. A `NetCDFBase` group view
             passes its working sub-group so the metadata is scoped
             to that group (ARC-12). Ignored for string/path sources.
 

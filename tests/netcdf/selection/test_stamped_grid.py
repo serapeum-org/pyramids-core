@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines._along_dim import _stamped
 
 pytestmark = pytest.mark.core
@@ -37,13 +37,13 @@ TIMES = [0.0, 6.0, 12.0]
 MEMBERS = ("rolling", "diff", "cumsum", "shift", "argmin", "argmax", "idxmin", "idxmax")
 
 
-def _source() -> NetCDF:
+def _source() -> NetCDFBase:
     """A three-step 2x2 container on `GEO`.
 
     Returns:
-        NetCDF: The container, holding `v(time, y, x)`.
+        NetCDFBase: The container, holding `v(time, y, x)`.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.arange(3 * 2 * 2, dtype="float64").reshape(3, 2, 2),
         geo_ref=GEO,
         variable_name="v",
@@ -51,16 +51,16 @@ def _source() -> NetCDF:
     )
 
 
-def _weighted_source() -> NetCDF:
+def _weighted_source() -> NetCDFBase:
     """A container reduced to one cell, whose grid only the stamp can describe.
 
     Returns:
-        NetCDF: The result of weighting `_source()` over both spatial axes.
+        NetCDFBase: The result of weighting `_source()` over both spatial axes.
     """
     return _source().weighted("area")
 
 
-def _call(nc: NetCDF, member: str) -> NetCDF:
+def _call(nc: NetCDFBase, member: str) -> NetCDFBase:
     """Call one along-dimension member on `nc` with arguments every member accepts.
 
     Args:
@@ -68,7 +68,7 @@ def _call(nc: NetCDF, member: str) -> NetCDF:
         member: One of `MEMBERS`.
 
     Returns:
-        NetCDF: The result.
+        NetCDFBase: The result.
     """
     if member == "rolling":
         result = nc.rolling("time", 2)
@@ -83,7 +83,7 @@ class TestStamped:
     """`_stamped` sets every geotransform the result can be asked for, and answers the result."""
 
     @staticmethod
-    def _stamped_container() -> tuple[NetCDF, tuple]:
+    def _stamped_container() -> tuple[NetCDFBase, tuple]:
         """A container carrying a grid it could never have derived.
 
         Returns:
@@ -231,7 +231,7 @@ class TestTheStampSurvivesAnInPlaceUpdate:
         """`change_no_data_value` swaps the raster, and the stamped grid comes with it.
 
         Test scenario:
-            The swap runs `NetCDF.__init__` on the rebuilt raster, which clears the memoised
+            The swap runs `NetCDFBase.__init__` on the rebuilt raster, which clears the memoised
             geotransform; without the stamp in the preserved snapshot the container fell back to
             deriving one from its single coordinate — `(11.5, 1.0, 0, 58.5, 0, -1.0)`.
         """
@@ -313,13 +313,13 @@ class TestTheStampedCellSize:
     """`cell_size` is `abs(pixel_width)`, so it has to follow the grid that was stamped."""
 
     @staticmethod
-    def _source() -> NetCDF:
+    def _source() -> NetCDFBase:
         """A 2x2 cube on 5-degree cells.
 
         Returns:
-            NetCDF: The container, `t(time, y, x)` on `[0, 50, 10, 60]`.
+            NetCDFBase: The container, `t(time, y, x)` on `[0, 50, 10, 60]`.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(2 * 2 * 2, dtype="float64").reshape(2, 2, 2),
             geo_ref=GeoReference(geo=(0.0, 5.0, 0.0, 60.0, 0.0, -5.0), epsg=4326),
             variable_name="t",
@@ -357,17 +357,17 @@ class TestTheStampSurvivesCarryingAnAuxiliary:
     """A real CF store has auxiliary variables to carry, and carrying one rebuilds the wrapper."""
 
     @staticmethod
-    def _bounded() -> NetCDF:
+    def _bounded() -> NetCDFBase:
         """A CF store with bounds variables, one of which a spatial weighting carries.
 
         Returns:
-            NetCDF: `tos(time, lat, lon)` beside `time_bnds(time, bnds)`, which survives a
+            NetCDFBase: `tos(time, lat, lon)` beside `time_bnds(time, bnds)`, which survives a
             spatial weighting, and `lat_bnds` / `lon_bnds`, which do not.
         """
-        return NetCDF.read_file(str(SPATIAL_BOUNDS))
+        return NetCDFBase.read_file(str(SPATIAL_BOUNDS))
 
     @staticmethod
-    def _expected(source: NetCDF) -> tuple:
+    def _expected(source: NetCDFBase) -> tuple:
         """The one cell the source's whole extent becomes.
 
         Args:
@@ -429,13 +429,13 @@ class TestTheStampedGridIsRestoredAfterARebuild:
     """
 
     @staticmethod
-    def _addable() -> NetCDF:
+    def _addable() -> NetCDFBase:
         """A one-cell container on the extent cell, ready to be added to a weighted result.
 
         Returns:
-            NetCDF: The container, holding `w(time, y, x)` on `EXTENT_CELL`.
+            NetCDFBase: The container, holding `w(time, y, x)` on `EXTENT_CELL`.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.ones((1, 1, 1)),
             geo_ref=GeoReference(
                 geo=tuple(float(part) for part in EXTENT_CELL), epsg=4326
@@ -448,7 +448,7 @@ class TestTheStampedGridIsRestoredAfterARebuild:
         """Setting the EPSG rebuilds the wrapper, and the width must still be the reduced span.
 
         Test scenario:
-            `_update_inplace` runs `NetCDF.__init__` on the rebuilt raster and memoises
+            `_update_inplace` runs `NetCDFBase.__init__` on the rebuilt raster and memoises
             `cell_size` from its index-space geotransform. Without the restore the container
             reported `cell_size == 1.0` beside a geotransform saying the cell is 4 degrees
             wide — the same split as a stamped grid that was never carried.

@@ -18,7 +18,7 @@ import pytest
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, NetCDF
+from pyramids.netcdf import ExtraDimensions, NetCDFBase
 from pyramids.netcdf import GeoReference as NCGeoReference
 
 pytestmark = pytest.mark.interop
@@ -170,9 +170,9 @@ class TestTheReceivers:
         """A two-step container holding one gridded variable.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(24.0).reshape(2, 3, 4),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 3.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -220,9 +220,9 @@ class TestAVariableTakesEveryConditionForm:
         """A two-step variable over `time`.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(8.0).reshape(2, 2, 2),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -235,7 +235,7 @@ class TestAVariableTakesEveryConditionForm:
 
         Test scenario:
             `_where_layout_source` answered `None` for a non-raster condition, and
-            `NetCDF._label_combined` unpacks its argument into a three-tuple, so every
+            `NetCDFBase._label_combined` unpacks its argument into a three-tuple, so every
             array and callable condition raised
             `TypeError: cannot unpack non-iterable NoneType object` — on the two forms the
             docstring documents first.
@@ -284,11 +284,11 @@ class TestTheCellWiseMembersKeepAVariablesLayout:
         """A two-step variable over `time`, one cell of it a gap.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
         values = np.arange(8.0).reshape(2, 2, 2)
         values[0, 0, 0] = NDV
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             values,
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
