@@ -95,12 +95,25 @@ class _MeshIO(_MeshEngine):
         Writes through a temporary file because GDAL's NetCDF driver
         does not support ``/vsimem/`` for multidimensional creation.
 
+        The in-memory counterpart of :meth:`to_file`, which it takes literally: there is no
+        ``network`` argument here, but the branch layer the dataset carries on
+        :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network` is resolved by the same rule
+        ``to_file`` applies to its ``network=None`` default, so the two serialisers of one
+        dataset emit the same topologies -- a 1D dataset carrying a network yields a buffer
+        holding both ``network1d`` and ``mesh1d`` (issue #1752).
+
         Returns:
             bytes: The NetCDF file content, suitable for writing to
                 cloud storage or embedding in a response payload.
 
+        Raises:
+            TypeError: The dataset carries a ``network`` while its mesh is not 1D. Raised
+                before anything is written, by the resolution ``to_file`` shares, so the
+                refusal reads identically whichever serialiser was called.
+
         See Also:
-            to_file: Write directly to a file on disk.
+            to_file: Write directly to a file on disk, and the ``network=`` override of what
+                this resolves implicitly.
             read_file: Class method that reads from a file path or
                 byte buffer.
         """

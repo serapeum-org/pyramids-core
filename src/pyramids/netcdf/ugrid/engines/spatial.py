@@ -227,6 +227,14 @@ class _MeshSpatial(_MeshEngine):
         its :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.volume_topology` with it, since
         renumbering nothing leaves the face-to-volume map valid.
 
+        A carried :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network` is the one piece
+        that is neither left behind nor carried untouched: its vertex geometry *is* horizontal
+        coordinates, so it is reprojected with the nodes and the result records the new CRS on
+        the network as well as on the dataset (issue #1752). Its ``branch_ids``,
+        ``vertices_per_branch`` and ``edge_length`` are topology and a declared length rather
+        than coordinates, so those three travel unchanged. The source dataset's network is left
+        as it was -- a new one is built.
+
         Args:
             to_epsg: The target CRS, in any form `pyproj.CRS.from_user_input` accepts — an
                 EPSG reference number (`3857`), an authority string (`"EPSG:3857"`,

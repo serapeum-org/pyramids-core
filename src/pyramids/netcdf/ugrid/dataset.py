@@ -2640,6 +2640,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 ``lazy=False`` on a native read raises :class:`TypeError`, exactly as
                 :meth:`read_file` does. Without it a multi-topology third-party format could
                 only ever be read lazily.
+            **options: Format-specific read settings, forwarded to the driver uninterpreted,
+                exactly as :meth:`read_file` forwards them (issue #1749). Every topology in the
+                file is read with the same set. A driver channel only -- see the ``TypeError``
+                below for the built-in reader.
 
         Returns:
             dict[str, MeshDataset]: Each topology name mapped to its dataset.
@@ -2655,7 +2659,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 suffix. GDAL exceptions are enabled package-wide, so the open failure
                 surfaces as GDAL's own error.
             TypeError: ``lazy=False`` on a native (built-in UGRID) read, which has no eager
-                mode -- the same rejection :meth:`read_file` makes.
+                mode -- the same rejection :meth:`read_file` makes. Also raised when ``options``
+                were given but the **built-in** reader is what handled the file: it interprets
+                none, so accepting them would drop a caller's ``crs=`` on the floor -- the same
+                refusal :meth:`read_file` makes on its built-in path. A driver reached by
+                fallback is a driver read, so that route forwards the options instead of
+                raising.
             ValueError: The file declares no UGRID topology.
         """
         # Resolve once, for real. Passing a driver *name* through only short-circuited the
@@ -2810,6 +2819,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         :class:`~pyramids.netcdf.ugrid.mesh.Mesh2d` whatever dimension a file declares; a 1D
         model is read through a driver, which can pass one here (and get it from
         :func:`~pyramids.netcdf.ugrid.io.parse_network1d` rather than hand-rolling it).
+
+        Once set it travels with the dataset rather than only with a verbatim copy. Measured to
+        survive :meth:`copy`, :meth:`set_global_attribute` / :meth:`delete_global_attribute`,
+        every variable and selection derivation that funnels through ``_rebuild``
+        (``variables.with_variable``, ``variables.drop_variables``, ``selection.isel``),
+        :meth:`concat`, and :meth:`_MeshSpatial.to_crs` -- the last of which **reprojects** its
+        vertices rather than carrying them untouched, so the branch layer never sits in the old
+        CRS inside a dataset claiming the new one. Without the ``_rebuild`` leg a 1D model lost
+        its ``network1d`` the moment a variable was added or a time window selected, which is
+        the defect issue #1752 was filed for.
 
         Returns:
             Network | None: The carried branch layer.
