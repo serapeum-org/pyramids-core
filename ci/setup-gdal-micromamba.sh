@@ -38,6 +38,10 @@
 #   TARGET_PLATFORM  conda subdir for the wheel's target (currently only
 #                    "osx-64" is reached — the cross-compile target
 #                    for the macos-15 / arm64 host)
+#
+# Also requires an AUTHENTICATED `gh` (GH_TOKEN, or `gh auth login`) to fetch
+# micromamba from its GitHub release. The `curl` this replaced needed nothing,
+# so a by-hand run that used to work will now fail at the download without it.
 set -euo pipefail
 
 : "${BUILD_PREFIX:?BUILD_PREFIX must be set}"
@@ -89,6 +93,11 @@ _micromamba_release_tag() {
     esac
 }
 
+# The linux-* digests are deliberate even though CI never reaches them: the
+# HOST_PLATFORM case above resolves them, so a developer running this script on
+# Linux by hand would otherwise hit the hard "no pinned SHA256" exit. Keeping
+# them costs two extra lookups per version bump and keeps every resolvable
+# platform verifiable rather than only the ones CI happens to use.
 _micromamba_sha256() {
     case "$1" in
         2.6.1/osx-64)        echo "8aa0325e846976aa909e65bb5a32ed184af252cc0aaa8f0043026315ab17b952" ;;
