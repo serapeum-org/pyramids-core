@@ -6746,6 +6746,18 @@ class Dataset(RasterBase):
         return dataset
 
     @classmethod
+    def _concrete_cls(cls) -> type[Dataset]:
+        """The concrete class to instantiate when wrapping a newly built GDAL dataset.
+
+        A creation entry point (`create`, `empty_like`, `from_features`, …) builds a raw
+        GDAL handle and wraps it with this class. `Dataset` wraps it as itself; `NetCDF`
+        overrides this to return `Container`, so the inherited constructors yield the
+        concrete type the API-1 split (#614) promises rather than a bare `NetCDF` — which
+        would also trip the "directly constructing NetCDF" deprecation (#1754).
+        """
+        return cls
+
+    @classmethod
     def _build_dataset(
         cls,
         cols: int,
@@ -6808,7 +6820,7 @@ class Dataset(RasterBase):
         dst = cls._create_dataset(cols, rows, bands, dtype, path=path, options=options)
         dst.SetGeoTransform(geo)
         dst.SetProjection(crs)
-        dst_obj = cls(dst, access=access)
+        dst_obj = cls._concrete_cls()(dst, access=access)
         if no_data_value is not None:
             dst_obj._set_no_data_value(no_data_value=no_data_value)
         if array is not None:
@@ -7414,7 +7426,7 @@ class Dataset(RasterBase):
         return grid_points(
             points,
             value_column,
-            cls,
+            cls._concrete_cls(),
             algorithm=algorithm,
             cell_size=cell_size,
             width=width,
@@ -8220,7 +8232,7 @@ class Dataset(RasterBase):
                     band.DeleteNoDataValue()
                 else:
                     band.SetNoDataValue(float(resolved_nd))
-            obj = cls(dst, access="write")
+            obj = cls._concrete_cls()(dst, access="write")
 
         obj.band_names = out_names
         obj._raster.FlushCache()

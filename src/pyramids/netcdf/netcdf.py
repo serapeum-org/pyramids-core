@@ -2699,6 +2699,19 @@ class NetCDF(CFHistoryMixin, Dataset):
                 existing = None
             self._cf_history_seed = history_as_text(existing)
 
+    @classmethod
+    def _concrete_cls(cls) -> type[NetCDF]:
+        """Wrap a newly built store as a `Container`, not a bare `NetCDF` (#1754).
+
+        The inherited creation entry points (`create`, `create_empty`, `empty_like`,
+        `dataset_like`, `from_features`, `from_points`) build a GDAL handle in the shared
+        `Dataset` machinery and wrap it with this hook. Returning `Container` gives callers
+        the concrete type the API-1 split (#614) promises — matching `read_file` /
+        `from_array` — and keeps `NetCDF.__init__`'s `type(self) is NetCDF` deprecation from
+        firing on a path the caller used correctly.
+        """
+        return Container
+
     @property
     def interop(self) -> _Interop:
         """Interoperability engine: to/from xarray, dask, kerchunk, dict (``nc.interop``)."""
