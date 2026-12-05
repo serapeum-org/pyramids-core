@@ -225,13 +225,31 @@ from the writer (ADR-0005):
 ```python
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.io import parse_network1d
+from pyramids.netcdf.ugrid.models import MeshTopologyInfo
 
 def read(self, path, *, mesh_name=None, lazy=True, **options):
     rg = ...                                   # your root group
     network = parse_network1d(rg)              # -> Network | None
+    name = mesh_name or "mesh1d"
+    info = MeshTopologyInfo(                   # name the discretisation explicitly
+        mesh_name=name,
+        topology_dimension=1,
+        node_x_var=f"{name}_node_x",
+        node_y_var=f"{name}_node_y",
+        edge_node_var=f"{name}_edge_nodes",
+        data_variables={},
+        crs_wkt=wkt,
+    )
     return MeshDataset(mesh=mesh1d, data_variables={}, global_attributes={},
-                       crs_wkt=wkt, network=network)
+                       topology_info=info, crs_wkt=wkt, network=network)
 ```
+
+**Pass `topology_info`.** Without it the dataset falls back to the default topology name, so a 1D
+discretisation is written to a variable called `mesh2d` (carrying `topology_dimension: 1`) beside a
+correctly named `network1d` — measured. A D-Flow FM or HYDROLIB consumer looking the `mesh1d`
+topology up by name will not find it. `Mesh1d.to_file()` builds this same `MeshTopologyInfo` for
+you, which is why that entry point is unaffected; a driver constructing `MeshDataset` directly has
+to supply it.
 
 `parse_network1d` is the read counterpart of the branch-layer writer: it returns `None` when the
 group declares no network, numbers branches positionally when the layer carries no `branch_id`,
