@@ -392,6 +392,17 @@ class MeshDataset(_MeshFacades):
             lazy: Defer reading variable values until first access. Forwarded to the driver,
                 which honours it when it declares ``lazy_data``. The built-in UGRID reader is
                 always lazy, so it rejects ``lazy=False`` rather than ignoring it.
+            **options: Format-specific read settings, passed to whichever driver does the
+                reading uninterpreted -- the read counterpart of the write path's ``**options``
+                (issue #1749). A driver opts into the names it documents and ignores the rest;
+                the motivating case is a format that stores projected coordinates but declares
+                no authority, where only the caller knows the CRS. Options are accepted on
+                either driver route -- a named ``driver``, *and* the step-2 fallback, where a
+                driver reads a NetCDF file the built-in reader found no topology in. They are
+                refused only once the built-in UGRID reader has actually handled the file,
+                because it interprets no format options and accepting them would silently drop
+                them. That check therefore runs after the read, not before: until then a driver
+                may still take them.
 
         Returns:
             MeshDataset instance.
@@ -403,7 +414,10 @@ class MeshDataset(_MeshFacades):
                 built-in UGRID reader cannot either.
             IsADirectoryError: The path is a directory that no driver claims.
             TypeError: ``lazy=False`` was asked of the built-in UGRID reader, which is always
-                lazy and so cannot honour it.
+                lazy and so cannot honour it; or ``**options`` were given for a file the
+                built-in UGRID reader went on to read successfully, naming the rejected
+                keywords. A driver-read file -- named or reached by fallback -- takes options
+                without complaint.
             RuntimeError: GDAL cannot open a file that reached the built-in reader by its
                 own suffix. A file whose suffix no driver claimed is reported as
                 :class:`UnsupportedMeshFormatError` instead, so this is now the native
@@ -2747,6 +2761,62 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         Returns:
             Network | None: The carried branch layer.
+
+        Examples:
+            - A 1D dataset given a branch layer hands it back, geometry and all:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> from pyramids.netcdf.ugrid.branches import Network
+                >>> from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+                >>> topology = Mesh1d.from_arrays(
+                ...     np.array([0.0, 1.0, 2.0]),
+                ...     np.array([0.0, 0.0, 0.0]),
+                ...     np.array([[0, 1], [1, 2]]),
+                ... )
+                >>> branches = Network(
+                ...     branch_ids=["A", "B"],
+                ...     geom_x=np.array([0.0, 1.0, 2.0, 0.0, 0.0]),
+                ...     geom_y=np.array([0.0, 0.0, 0.0, 1.0, 3.0]),
+                ...     vertices_per_branch=np.array([3, 2]),
+                ... )
+                >>> ds = MeshDataset(
+                ...     mesh=topology,
+                ...     data_variables={},
+                ...     global_attributes={},
+                ...     network=branches,
+                ... )
+                >>> ds.network.branch_ids.tolist()
+                ['A', 'B']
+                >>> ds.network.n_branch, ds.network.n_vertex
+                (2, 5)
+                >>> list(ds.network.branch_geometry(1).coords)
+                [(0.0, 1.0), (0.0, 3.0)]
+
+                ```
+            - A dataset built without one -- and any 2-D dataset -- carries nothing:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+                >>> topology = Mesh1d.from_arrays(
+                ...     np.array([0.0, 1.0, 2.0]),
+                ...     np.array([0.0, 0.0, 0.0]),
+                ...     np.array([[0, 1], [1, 2]]),
+                ... )
+                >>> ds = MeshDataset(
+                ...     mesh=topology, data_variables={}, global_attributes={}
+                ... )
+                >>> ds.network is None
+                True
+
+                ```
+
+        See Also:
+            pyramids.netcdf.ugrid.io.parse_network1d: Rebuilds a ``Network`` from a file's
+                branch layer, for a driver to pass here.
+            pyramids.netcdf.ugrid.mesh1d.Mesh1d.to_file: Takes a ``network=`` directly, for a
+                network that was never read from a file.
         """
         return self._network
 

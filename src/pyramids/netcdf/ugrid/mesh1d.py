@@ -236,11 +236,14 @@ class Mesh1d:
                 name a plugin declares, not a GDAL driver short name. ``None`` (the default)
                 detects from the suffix. ``"ugrid"`` is refused here: the built-in reader
                 builds a :class:`Mesh2d` whatever dimension a file declares.
-            lazy: Forwarded to the driver verbatim.
-            **options: Format-specific read settings, passed to the driver uninterpreted --
-                the read counterpart of the write path's ``**options`` (issue #1749). :class:`Mesh1d` holds a topology rather
+            lazy: Forwarded to the driver verbatim. :class:`Mesh1d` holds a topology rather
                 than data variables, so this only matters to a driver that reads a network and
                 its results from one file and defers the latter.
+            **options: Format-specific read settings, passed to the driver uninterpreted --
+                the read counterpart of the write path's ``**options`` (issue #1749). A driver
+                opts into the names it documents and ignores the rest. There is no built-in
+                route here, so no rejection either: every read goes through a driver, and
+                every driver gets the options.
 
         Returns:
             Mesh1d: The 1D mesh the driver read.

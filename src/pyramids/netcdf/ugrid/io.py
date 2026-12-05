@@ -835,11 +835,27 @@ def write_ugrid_1d2d(
     surface (:func:`write_ugrid_topology`), and a ``mesh_topology_contact`` variable
     ``link1d2d`` holding the ``(n_contact, 2)`` index table -- column 0 the 1D node, column 1
     the 2D face, both 0-based positional with ``start_index: 0`` -- whose ``contact`` attribute
-    names the two topologies and their locations (issue #1738). When the model carries per-contact
-    ids, they are written as a ``link1d2d_ids`` variable (integer or string, matching the ids'
-    dtype). The two topologies share the ``Two`` dimension and a single ``crs`` grid-mapping
-    variable, written once here rather than by either sub-topology (which run with
-    ``write_crs=False``).
+    names the two topologies and their locations (issue #1738). The two topologies share the
+    ``Two`` dimension and a single ``crs`` grid-mapping variable, written once here rather than by
+    either sub-topology (which run with ``write_crs=False``).
+
+    When the model carries per-contact ids, they go into a :data:`CONTACT_IDS_VAR` variable, and
+    ``link1d2d`` additionally gains a ``contact_ids`` attribute holding that variable's name. The
+    pointer is what makes the ids reachable: the UGRID contacts convention has a reader follow it
+    rather than guess a name, so writing the array without it left the ids in the file but
+    unreachable, and a round trip came back with none (issue #1751). A model carrying no ids gets
+    neither the variable nor the attribute, so a reader sees no dangling pointer. The ids' own
+    layout follows their dtype -- integer ids land as ``Int64``, anything else is stringified and
+    lands as ``String`` -- in both cases one-dimensional over ``{mesh1d}_{mesh2d}_nContacts``.
+
+    Known deviation, measured rather than assumed: Deltares writes the ids as
+    ``char(nLink1D2D_edge, idstrlength)``, which GDAL's multidimensional API cannot express --
+    probing it, a string array comes back ``String`` (NC_STRING) and a two-dimensional byte array
+    comes back ``Byte`` (NC_BYTE), neither of which is NC_CHAR. The layout therefore stays
+    NC_STRING; only the discoverability half of the convention, which is what blocked a reader, is
+    reproduced. ``contact_type`` and ``contact_long_names`` are not written at all, because
+    :class:`~pyramids.netcdf.ugrid.mesh1d2d.Mesh1d2d` carries no such fields and inventing values
+    would be worse than omitting the pointers.
 
     Args:
         rg: GDAL root group to write into.
@@ -1346,12 +1362,116 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
     for the per-branch vertex counts, ``{mesh}_branch_id`` for the identifiers, and the
     optional ``{mesh}_edge_length``) and returns ``None`` when the file carries no such layer.
 
+    The three geometry variables are what a layer is: miss any one of them and the group is
+    treated as carrying no branch layer, so ``None`` comes back rather than a half-built
+    ``Network``. The remaining two variables are genuinely optional:
+
+    * ``{mesh}_branch_id`` absent -- the branches fall back to **positional ids**, ``0 ..
+      n_branch - 1`` taken from the per-branch vertex-count array, so branch order (which is
+      what the flat geometry is sliced by) survives even when a file names nothing. Present, it
+      is read as written: a string array through ``Read`` (the SWIG bindings reject
+      ``ReadAsArray`` on a string buffer), a numeric one through ``ReadAsArray``.
+    * ``{mesh}_edge_length`` absent -- :attr:`Network.edge_length` is ``None``, matching a
+      writer that emits the variable only for a network that declares lengths.
+
+    ``mesh_name`` is matched exactly and nothing is auto-detected: a file whose branch layer is
+    named something else returns ``None`` under the default, and has to be named explicitly.
+
     Args:
         rg: GDAL root group.
         mesh_name: Name of the branch-layer topology variable. Defaults to ``"network1d"``.
 
     Returns:
         Network | None: The parsed branch layer, or ``None`` when the group has none.
+
+    Examples:
+        - Round-trip a two-branch layer and read its geometry back:
+            ```python
+            >>> import numpy as np, os, tempfile
+            >>> from osgeo import gdal
+            >>> from pyramids.netcdf.ugrid.branches import Network
+            >>> from pyramids.netcdf.ugrid.io import parse_network1d, write_ugrid_network1d
+            >>> net = Network(
+            ...     branch_ids=["A", "B"],
+            ...     geom_x=np.array([0.0, 1.0, 2.0, 0.0, 0.0]),
+            ...     geom_y=np.array([0.0, 0.0, 0.0, 1.0, 3.0]),
+            ...     vertices_per_branch=np.array([3, 2]),
+            ...     edge_length=np.array([2.0, 2.0]),
+            ... )
+            >>> out = os.path.join(tempfile.mkdtemp(), "branches_net.nc")
+            >>> ds = gdal.GetDriverByName("netCDF").CreateMultiDimensional(out)
+            >>> dims = write_ugrid_network1d(ds.GetRootGroup(), net, "network1d")
+            >>> dims, ds = None, None
+            >>> ds = gdal.OpenEx(out, gdal.OF_MULTIDIM_RASTER)
+            >>> back = parse_network1d(ds.GetRootGroup())
+            >>> back.n_branch, back.n_vertex
+            (2, 5)
+            >>> back.branch_ids.tolist()
+            ['A', 'B']
+            >>> back.vertices_per_branch.tolist()
+            [3, 2]
+            >>> back.edge_length.tolist()
+            [2.0, 2.0]
+            >>> list(back.branch_geometry(1).coords)
+            [(0.0, 1.0), (0.0, 3.0)]
+            >>> ds = None
+
+            ```
+        - A layer written without declared lengths comes back with ``edge_length`` unset:
+            ```python
+            >>> import numpy as np, os, tempfile
+            >>> from osgeo import gdal
+            >>> from pyramids.netcdf.ugrid.branches import Network
+            >>> from pyramids.netcdf.ugrid.io import parse_network1d, write_ugrid_network1d
+            >>> net = Network(
+            ...     branch_ids=[7, 9],
+            ...     geom_x=np.array([0.0, 1.0, 2.0, 3.0]),
+            ...     geom_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            ...     vertices_per_branch=np.array([2, 2]),
+            ... )
+            >>> out = os.path.join(tempfile.mkdtemp(), "plain_net.nc")
+            >>> ds = gdal.GetDriverByName("netCDF").CreateMultiDimensional(out)
+            >>> dims = write_ugrid_network1d(ds.GetRootGroup(), net, "network1d")
+            >>> dims, ds = None, None
+            >>> ds = gdal.OpenEx(out, gdal.OF_MULTIDIM_RASTER)
+            >>> back = parse_network1d(ds.GetRootGroup())
+            >>> back.branch_ids.tolist()
+            [7, 9]
+            >>> back.edge_length is None
+            True
+            >>> ds = None
+
+            ```
+        - A group that declares no branch layer under ``mesh_name`` yields ``None``, which is
+          also what a layer stored under another name looks like under the default:
+            ```python
+            >>> import numpy as np, os, tempfile
+            >>> from osgeo import gdal
+            >>> from pyramids.netcdf.ugrid.branches import Network
+            >>> from pyramids.netcdf.ugrid.io import parse_network1d, write_ugrid_network1d
+            >>> net = Network(
+            ...     branch_ids=["A"],
+            ...     geom_x=np.array([0.0, 1.0]),
+            ...     geom_y=np.array([0.0, 0.0]),
+            ...     vertices_per_branch=np.array([2]),
+            ... )
+            >>> out = os.path.join(tempfile.mkdtemp(), "named_net.nc")
+            >>> ds = gdal.GetDriverByName("netCDF").CreateMultiDimensional(out)
+            >>> dims = write_ugrid_network1d(ds.GetRootGroup(), net, "mynetwork")
+            >>> dims, ds = None, None
+            >>> ds = gdal.OpenEx(out, gdal.OF_MULTIDIM_RASTER)
+            >>> parse_network1d(ds.GetRootGroup()) is None
+            True
+            >>> parse_network1d(ds.GetRootGroup(), "mynetwork").branch_ids.tolist()
+            ['A']
+            >>> ds = None
+
+            ```
+
+    See Also:
+        write_ugrid_network1d: The writer this function reads back.
+        pyramids.netcdf.ugrid.dataset.MeshDataset.network: Where a driver hands the parsed layer
+            so a read -> write keeps it.
     """
     # Local import: `branches` imports `_read_object_through_driver` from `dataset`, which
     # imports this module, so a module-level import here is the io -> branches -> dataset -> io
