@@ -110,9 +110,9 @@ dev = [
     "pytest-timeout>=2.3.0",
     "pytest-benchmark>=5.1.0",
     "pytest-xdist>=3.6.1",
-    # Security floor (transitive via pytest-xdist): filelock <4.3.0 is affected by the
-    # CVE-2026-144xxx advisory batch (SQLite/soft ReadWriteLock races, strict-lock claim
-    # handling) plus the earlier CVE-2026-112913; all are fixed in 4.3.0.
+    # Security floor (transitive via pytest-xdist): the Dec-2026 filelock advisory batch
+    # (30 CVEs, CVE-2026-144333 et al.) affects filelock <4.3.0; supersedes the earlier
+    # CVE-2026-112913 / <4.2.1 floor. Drop once pytest-xdist pulls >=4.3.0 on its own.
     "filelock>=4.3.0",
     # Dev/CI only: keeps scipy 2.0 from floating in on a lock regen. The published
     # [project.dependencies] floor stays uncapped so users are not held back.
