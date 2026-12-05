@@ -1469,12 +1469,18 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     ) -> None:
         """Implementation of :meth:`_MeshIO.to_file`; see that method for the contract."""
         if driver is not None:
-            if network is not None:
+            # A reserved name *is* the built-in UGRID writer, so `network=` is no contradiction
+            # there -- the old refusal said "valid only without `driver`" while naming the very
+            # writer `driver="ugrid"` selects. Only a third-party driver, which owns its own
+            # serialisation, cannot be handed one (issue #1752).
+            if network is not None and driver.strip().lower() not in RESERVED_NAMES:
                 raise TypeError(
-                    "to_file() `network=` writes the combined 1D model through the built-in "
-                    "UGRID writer and is valid only without `driver`; drop one of them."
+                    f"to_file() `network=` writes the combined 1D model through the built-in "
+                    f"UGRID writer, so it cannot be combined with `driver={driver!r}`; drop "
+                    f"one of them, or name the built-in writer "
+                    f"({' / '.join(sorted(RESERVED_NAMES))})."
                 )
-            self._write_through_driver(path, driver, options)
+            self._write_through_driver(path, driver, options, network=network)
             return
         if options:
             raise TypeError(
@@ -1644,7 +1650,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         ds = None
 
     def _write_through_driver(
-        self, path: str | Path, driver: str, options: dict[str, Any]
+        self,
+        path: str | Path,
+        driver: str,
+        options: dict[str, Any],
+        network: Network | None = None,
     ) -> None:
         """Write through a registered third-party driver.
 
@@ -1652,13 +1662,21 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             path: Output file path.
             driver: Name of the driver to write with.
             options: Format-specific settings, passed to the driver uninterpreted.
+            network: Branch network for a reserved driver name, which routes back to the
+                built-in UGRID writer. Resolved there against the one the dataset carries,
+                exactly as the bare write does (issue #1752). A third-party driver owns its own
+                serialisation and is never handed one -- it reads ``dataset.network`` itself.
 
         Raises:
             DriverNotExistError: If the driver is not installed.
             UnsupportedMeshFormatError: If the driver cannot write a mesh, or raised.
         """
         if driver.strip().lower() in RESERVED_NAMES:
-            self._write_ugrid_netcdf(Path(path))
+            # Through the same resolution the bare write uses: naming the built-in writer must
+            # not lose a carried branch layer that `to_file()` would have written (issue #1752).
+            self._write_ugrid_netcdf(
+                Path(path), network=self._resolve_write_network(network)
+            )
             return
         installed = mesh_drivers()
         if driver not in installed:

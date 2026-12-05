@@ -430,6 +430,46 @@ class TestDatasetCarriesItsNetwork:
         assert result.network is not None, "reprojection dropped the branch layer"
         assert result.network.edge_length is None, result.network.edge_length
 
+    @pytest.mark.parametrize("reserved", ["ugrid", "netcdf", "UGRID"])
+    def test_the_built_in_writer_named_explicitly_still_writes_the_network(
+        self, tmp_path, reserved
+    ):
+        """``driver="ugrid"`` names the built-in writer, so it must behave like no driver.
+
+        The reserved names route back to ``_write_ugrid_netcdf``; routing past the network
+        resolution dropped the branch layer on the one write path the #1752 fix did not cover.
+
+        Args:
+            reserved: A reserved driver name, including a differently-cased one.
+        """
+        carried = MeshDataset(
+            mesh=_dataset().mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=None,
+            network=_network(),
+        )
+        bare = tmp_path / "bare.nc"
+        named = tmp_path / f"named_{reserved.lower()}.nc"
+        carried.io.to_file(bare)
+        carried.io.to_file(named, driver=reserved)
+        assert mesh_topologies(named) == mesh_topologies(bare), (
+            f"driver={reserved!r} dropped the carried branch layer"
+        )
+
+    def test_an_explicit_network_is_allowed_with_the_built_in_writer_named(
+        self, tmp_path
+    ):
+        """``network=`` with ``driver="ugrid"`` is not a contradiction, so it must not raise.
+
+        The refusal said ``network=`` "writes the combined 1D model through the built-in UGRID
+        writer and is valid only without ``driver``" -- while ``driver="ugrid"`` *is* that
+        writer, so the message contradicted itself.
+        """
+        out = tmp_path / "explicit.nc"
+        _dataset().io.to_file(out, driver="ugrid", network=_network())
+        assert "network1d" in mesh_topologies(out)
+
     def test_reprojecting_carries_the_network_and_transforms_its_geometry(self):
         """Reprojecting must move the branch geometry with the mesh, not drop or strand it.
 
@@ -540,11 +580,16 @@ class TestCombined1dWrite:
             surface_ds.io.to_file(out, network=net)
         assert not out.exists(), "rejected write left a stray file"
 
-    def test_network_with_driver_raises(self, tmp_path):
-        """Combining ``network=`` with ``driver=`` is rejected, not silently ignored."""
+    def test_network_with_a_third_party_driver_raises(self, tmp_path):
+        """``network=`` with a *third-party* driver is rejected, not silently ignored.
+
+        A third-party driver owns its own serialisation, so core cannot write a branch layer
+        into its format; it reads ``dataset.network`` itself if it supports one. A reserved
+        name is the opposite case -- that is the built-in writer, and it does accept one.
+        """
         out = tmp_path / "bad.nc"
         ds, net = _dataset(), _network()
-        with pytest.raises(TypeError, match="without `driver`"):
+        with pytest.raises(TypeError, match="cannot be combined with"):
             ds.io.to_file(out, driver="selafin", network=net)
 
     def test_primitive_write_ugrid_1d_model(self, tmp_path):
