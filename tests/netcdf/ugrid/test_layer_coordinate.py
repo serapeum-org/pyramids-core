@@ -380,6 +380,15 @@ class TestLayerCoordinateDerivations:
             "a spatial subset leaves the vertical axis alone, so it must keep the coordinate"
         )
 
+    def test_reprojection_carries_the_coordinate(self, layered):
+        """Reprojection moves nodes, not layers, so the coordinate survives ``to_crs``."""
+        reprojected = layered.spatial.to_crs(4326)
+        assert reprojected.n_layer == 4, reprojected.n_layer
+        assert reprojected.layer_coordinate is not None, (
+            "to_crs is a horizontal operation; it must keep the vertical coordinate"
+        )
+        np.testing.assert_allclose(reprojected.layer_coordinate.values, _SIGMA)
+
     def test_isel_layer_slices_the_coordinate(self, layered):
         """Selecting a subset of layers slices the coordinate to match, not leaves it stale."""
         picked = layered.selection.isel_layer(slice(0, 2))

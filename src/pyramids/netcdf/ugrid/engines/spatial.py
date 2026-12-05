@@ -334,6 +334,10 @@ class _MeshSpatial(_MeshEngine):
             crs_wkt=new_crs_wkt,
             file_name=self._ds._file_name,
             volume_topology=self._ds._volume_topology,
+            # Reprojection moves nodes, not layers, so the vertical coordinate still describes
+            # the result (issue #1743). `volume_topology` is carried for the same reason: a
+            # reprojection renumbers nothing, so its face->volume map stays valid.
+            layer_coordinate=self._ds._layer_coordinate,
         )
         return result
 
