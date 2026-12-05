@@ -676,6 +676,17 @@ class TestToCrsCanonicalParameter:
         assert not offenders, f"warning leaked from a pyramids frame: {offenders}"
         assert result.outputs[0].epsg == 3857, result.outputs[0].epsg
 
+    def test_both_crs_and_to_epsg_rejected_at_construction(self):
+        """Supplying both the canonical name and its alias is rejected building the spec.
+
+        Test scenario:
+            The "not both" guard lives in `normalize_parameters`, but the boundary a
+            user actually hits is the `Pipeline([...])` constructor — assert it raises
+            there, naming both spellings.
+        """
+        with pytest.raises(ValueError, match="either 'crs' or its deprecated alias"):
+            Pipeline([("to_crs", {"crs": 3857, "to_epsg": 3857})])
+
     @staticmethod
     def _raster() -> Dataset:
         """A fresh 8x8 EPSG:4326 raster (each run consumes its input)."""
