@@ -2434,6 +2434,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         driver: str | None = None,
         mesh_name: str | None = None,
         sort: bool = True,
+        **options: Any,
     ) -> MeshDataset: ...
 
     @overload
@@ -2446,6 +2447,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         driver: str | None = None,
         mesh_name: str | None = None,
         sort: bool = True,
+        **options: Any,
     ) -> Any: ...
 
     @classmethod
@@ -2457,6 +2459,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         driver: str | None = None,
         mesh_name: str | None = None,
         sort: bool = True,
+        **options: Any,
     ) -> Any:
         """Open many mesh files sharing one topology and stack them along time (#1378).
 
@@ -2505,6 +2508,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 Forwarded unchanged with ``chunks=``, so the same three clauses apply on the
                 lazy path -- the backend opens every file to build its graph either way, and
                 applies this ordering to those already-open handles.
+            **options: Format-specific read settings, forwarded to the driver uninterpreted,
+                exactly as :meth:`read_file` forwards them (issue #1749).
 
         Returns:
             With ``chunks=None`` a ``MeshDataset`` -- one dataset on the shared topology, its
@@ -2564,7 +2569,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 resolved, chunks=chunks, driver=driver, mesh_name=mesh_name, sort=sort
             )
         datasets = [
-            cls.read_file(path, driver=driver, mesh_name=mesh_name) for path in resolved
+            cls.read_file(path, driver=driver, mesh_name=mesh_name, **options)
+            for path in resolved
         ]
         if sort:
             # A run's filenames need not sort chronologically (`run_t10` sorts before
@@ -2604,7 +2610,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     @classmethod
     def read_all(
-        cls, path: str | Path, driver: str | None = None, lazy: bool = True
+        cls,
+        path: str | Path,
+        driver: str | None = None,
+        lazy: bool = True,
+        **options: Any,
     ) -> dict[str, MeshDataset]:
         """Read **every** topology in a file, one dataset each.
 
@@ -2670,7 +2680,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         else:
             names = _mesh_names_through_driver(selected, path)
             result = {
-                name: _read_through_driver(selected, path, name, cls, lazy)
+                name: _read_through_driver(selected, path, name, cls, lazy, **options)
                 for name in names
             }
         return result

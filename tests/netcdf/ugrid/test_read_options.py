@@ -54,6 +54,10 @@ class _OptionDriver(RecordingMeshDriver):
         self.read_options.append(dict(options))
         return _surface()
 
+    def mesh_names(self, path):
+        """Declare one topology, so ``read_all`` can dispatch to this driver."""
+        return ["mesh2d"]
+
 
 class _LegacyDriver(RecordingMeshDriver):
     """A driver written before read options existed: no ``**options`` in its signature."""
@@ -178,6 +182,24 @@ class TestReadOptionsOnTheFallbackPath:
         del arr, dim, rg
         ds = None
         MeshDataset.read_file(plain, crs=28992)
+        assert driver.read_options == [{"crs": 28992}], driver.read_options
+
+
+class TestTheWholeReadSurfaceSharesTheChannel:
+    """Every public read entry point that takes ``driver=`` also takes options (#1749)."""
+
+    def test_read_all_forwards_the_options(self, netcdf_path, registered):
+        """``read_all`` dispatches through the same driver funnel, so it shares the channel."""
+        driver = _OptionDriver()
+        registered(driver)
+        MeshDataset.read_all(netcdf_path, driver="optrec", crs=28992)
+        assert driver.read_options == [{"crs": 28992}], driver.read_options
+
+    def test_open_mfdataset_forwards_the_options(self, netcdf_path, registered):
+        """``open_mfdataset`` reads each file through ``read_file``, so options reach it too."""
+        driver = _OptionDriver()
+        registered(driver)
+        MeshDataset.open_mfdataset([netcdf_path], driver="optrec", crs=28992)
         assert driver.read_options == [{"crs": 28992}], driver.read_options
 
 
