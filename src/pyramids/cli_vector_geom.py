@@ -67,7 +67,13 @@ def _cmd_vector_buffer(args: argparse.Namespace) -> int:
     fc = FeatureCollection.read_file(args.src, layer=args.layer)
     result = fc.buffer(
         args.distance,
-        resolution=args.resolution,
+        # `quad_segs`, not `resolution`: geopandas 1.0 renamed it to match shapely and
+        # deprecated the old name, and its warning carries `stacklevel=4`, so passing
+        # `resolution=` landed the notice on this file. A user running `pyramids vector buffer`
+        # saw a deprecation about an argument they never named (#1698). The `--resolution` flag
+        # stays as it is -- renaming it would break callers' scripts, and "segments per
+        # quadrant" is exactly what `quad_segs` means.
+        quad_segs=args.resolution,
         cap_style=args.cap_style,
         join_style=args.join_style,
     )
