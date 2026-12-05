@@ -1593,6 +1593,72 @@ def _owned_by_mesh(var_name: str, dim_name: str, mesh_name: str) -> bool:
     return var_name.startswith(prefix) or prefix in dim_name
 
 
+def _layer_coordinate_candidate(
+    arr: gdal.MDArray, name: str
+) -> tuple[LayerCoordinate, str] | None:
+    """Build a layer-coordinate candidate from a 1-D array, or ``None`` if it is not one.
+
+    Args:
+        arr: The opened array, already known to have exactly one dimension.
+        name: Its name in the root group, kept as the coordinate's source name.
+
+    Returns:
+        tuple | None: The candidate and the name of its dimension, or ``None`` when the array
+        declares no CF vertical ``standard_name``.
+    """
+    attrs = _read_attributes(arr)
+    standard_name = attrs.get("standard_name")
+    if standard_name not in LAYER_COORDINATE_STANDARD_NAMES:
+        return None
+    # GDAL's netCDF driver maps the CF `units` attribute onto the array's first-class unit, so
+    # it is absent from the attribute map; fall back to the attribute for a driver that does
+    # expose it there. An empty unit means "unset", not "the empty string".
+    attr_units = attrs.get("units")
+    unit = arr.GetUnit() or (attr_units if isinstance(attr_units, str) else None)
+    positive = attrs.get("positive")
+    coordinate = LayerCoordinate(
+        values=np.asarray(arr.ReadAsArray()),
+        # It matched a member of the tuple of names above, so it is a `str`.
+        standard_name=str(standard_name),
+        units=unit or None,
+        positive=positive if isinstance(positive, str) else None,
+        name=name,
+    )
+    return coordinate, arr.GetDimensions()[0].GetName()
+
+
+def _layer_coordinate_candidates(
+    rg: gdal.Group,
+    element_dims: Collection[str],
+    data_variables: Collection[str],
+) -> list[tuple[LayerCoordinate, str]]:
+    """Every array in the root group that could be a layer coordinate, with its dimension.
+
+    Separated from :func:`parse_layer_coordinate` so finding the candidates and choosing
+    between them stay independently readable (SonarCloud python:S3776).
+
+    Args:
+        rg: GDAL root group.
+        element_dims: Dimension names belonging to the mesh's elements; a candidate on one of
+            those describes elements, not layers.
+        data_variables: Names read as mesh data; such a candidate is a result field.
+
+    Returns:
+        list: ``(coordinate, dimension name)`` pairs, in file order.
+    """
+    candidates = []
+    for name in rg.GetMDArrayNames() or []:
+        arr = open_mdarray(rg, name)
+        if arr is None or len(arr.GetDimensions()) != 1:
+            continue
+        if name in data_variables or arr.GetDimensions()[0].GetName() in element_dims:
+            continue
+        candidate = _layer_coordinate_candidate(arr, name)
+        if candidate is not None:
+            candidates.append(candidate)
+    return candidates
+
+
 def parse_layer_coordinate(
     rg: gdal.Group,
     mesh_name: str,
@@ -1647,40 +1713,7 @@ def parse_layer_coordinate(
         LayerCoordinate | None: The parsed coordinate, or ``None`` when the file carries none
         for this mesh.
     """
-    candidates: list[tuple[LayerCoordinate, str]] = []
-    for name in rg.GetMDArrayNames() or []:
-        arr = open_mdarray(rg, name)
-        if arr is None:
-            continue
-        dimensions = arr.GetDimensions()
-        if len(dimensions) != 1:
-            continue
-        if name in data_variables or dimensions[0].GetName() in element_dims:
-            continue
-        attrs = _read_attributes(arr)
-        standard_name = attrs.get("standard_name")
-        if standard_name not in LAYER_COORDINATE_STANDARD_NAMES:
-            continue
-        values = np.asarray(arr.ReadAsArray())
-        # GDAL's netCDF driver maps the CF `units` attribute onto the array's first-class unit,
-        # so it is absent from the attribute map; fall back to the attribute for a driver that
-        # does expose it there. An empty unit means "unset", not "the empty string".
-        attr_units = attrs.get("units")
-        unit = arr.GetUnit() or (attr_units if isinstance(attr_units, str) else None)
-        positive = attrs.get("positive")
-        candidates.append(
-            (
-                LayerCoordinate(
-                    values=values,
-                    # It matched a member of the tuple of names above, so it is a `str`.
-                    standard_name=str(standard_name),
-                    units=unit or None,
-                    positive=positive if isinstance(positive, str) else None,
-                    name=name,
-                ),
-                dimensions[0].GetName(),
-            )
-        )
+    candidates = _layer_coordinate_candidates(rg, element_dims, data_variables)
     owned = [
         coord
         for coord, dim_name in candidates
