@@ -75,6 +75,43 @@ use. `to_dataframe()` lays a ragged variable out one row per volume, carrying th
 uniform-layer path (`n_layer`, `isel_layer`, `sel_layer`, `layer_values`) is unchanged whenever
 no `VolumeTopology` is set.
 
+## The vertical coordinate of a uniform-layer mesh
+
+A uniform-layer 3-D map — every column the same layer count, which is what D-Flow FM writes —
+has no `VolumeTopology`, so it has no `layer_z`. Its vertical coordinate instead comes back as
+`layer_coordinate`, read from whichever variable the file declares with a CF
+`ocean_sigma_coordinate` or `ocean_zlevel_coordinate` `standard_name`:
+
+```python
+ds = MeshDataset.read_file("fm3d_map.nc")
+
+ds.n_layer                  # 4 — how many layers a variable has
+ds.layer_coordinate.values  # array([-0.875, -0.625, -0.375, -0.125]) — where they are
+ds.layer_coordinate.standard_name   # 'ocean_sigma_coordinate'
+ds.layer_coordinate.units           # '1'   ('m' for a z-level coordinate)
+ds.layer_coordinate.positive        # 'up'  — needed to read the sign of the values
+
+# Select by coordinate value rather than by position:
+ds.selection.sel_layer(-0.625)      # the second layer, axis collapsed
+```
+
+It is matched on the CF `standard_name` rather than a reserved variable name, because this reads
+foreign files where only the attribute is portable. A file declaring the layer *interfaces* as
+well as the centres matches twice under the same `standard_name`; the centres (the shorter of the
+two) win, since the layered results sit on them. In a multi-topology file each mesh resolves to
+its own coordinate — FM qualifies both the variable and its dimension (`mesh2d_layer_sigma` over
+`nmesh2d_layer`) — and a mesh whose file-mates own every candidate gets `None` rather than a
+neighbour's coordinate.
+
+A derivation keeps the coordinate when the vertical axis survives and adjusts it when it does
+not: `copy`, attribute edits, `spatial.crop` and `spatial.to_crs` keep it (they move elements,
+not layers); `selection.isel_layer` slices it to the layers it selected, or drops it when a
+scalar index collapses the axis; `sel_layer` always collapses, so it always drops it.
+
+`layer_coordinate` and `VolumeTopology.layer_z` are the uniform and ragged halves of the same
+idea, and a mesh has at most one of the two. `volume_topology` and `n_volume` stay `None` for a
+uniform-layer mesh — that is their documented contract, not a gap.
+
 ## On-disk layout
 
 Both features round-trip through the built-in NetCDF writer/reader and the xarray/Zarr bridge,

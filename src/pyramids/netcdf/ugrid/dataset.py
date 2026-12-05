@@ -105,6 +105,7 @@ from pyramids.netcdf.ugrid.engines.vector import _MeshVector
 from pyramids.netcdf.ugrid.fill import _location_coords
 from pyramids.netcdf.ugrid.interpolation import mesh_to_grid
 from pyramids.netcdf.ugrid.io import (
+    parse_layer_coordinate,
     parse_ugrid_topology,
     parse_volume_topology,
     write_boundary_node_strings,
@@ -126,6 +127,7 @@ from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH_NAME,
     UGRID_CONVENTIONS,
     BoundaryNodeString,
+    LayerCoordinate,
     MeshGroup,
     MeshMetadata,
     MeshTopologyInfo,
@@ -237,6 +239,12 @@ class _joins_meshes:  # noqa: N801
 _JUDGEABLE_CHUNKS = (bool, int, float, str, bytes, dict, list, tuple, set, frozenset)
 
 
+#: Sentinel for :meth:`MeshDataset._rebuild`'s ``layer_coordinate``: keep the receiver's own.
+#: A plain ``None`` default cannot express "keep", because ``None`` is itself a meaningful
+#: value there -- it is how a layer-removing derivation drops the coordinate (issue #1743).
+_KEEP_LAYER_COORDINATE: Any = object()
+
+
 class MeshDataset(_MeshFacades):
     """An unstructured mesh with data variables -- the mesh equivalent of the raster
     :class:`~pyramids.dataset.Dataset` and the vector :class:`~pyramids.feature.FeatureCollection`.
@@ -265,6 +273,7 @@ class MeshDataset(_MeshFacades):
         crs_wkt: str | None = None,
         file_name: str | None = None,
         volume_topology: VolumeTopology | None = None,
+        layer_coordinate: LayerCoordinate | None = None,
         boundary_node_strings: Sequence[BoundaryNodeString] | None = None,
         groups: Sequence[MeshGroup] | Mapping[str, MeshGroup] | None = None,
     ):
@@ -294,6 +303,11 @@ class MeshDataset(_MeshFacades):
                 ``location="volume"`` variable is indexed through (issue #1330). ``None`` (the
                 default) for a 2-D mesh or a uniform-layer 3-D one, where the dense
                 ``(layer, element)`` path applies and :attr:`n_volume` answers ``None``.
+            layer_coordinate: The vertical coordinate of a uniform-layer 3-D mesh's layer
+                centres -- the ``ocean_sigma_coordinate`` / ``ocean_zlevel_coordinate`` the file
+                declares (issue #1743). ``None`` (the default) for a 2-D mesh, or a 3-D one that
+                declares no vertical coordinate. The ragged counterpart is
+                :attr:`VolumeTopology.layer_z`; the two never apply at once.
             boundary_node_strings: Declared, ordered, typed boundary node-strings the source
                 file carries (ADCIRC ``NOPE`` / ``NBOU``, SCHISM segments, ...), complementary
                 to the derived boundary topology (``exterior_edges`` etc.). ``None`` (the
@@ -310,6 +324,7 @@ class MeshDataset(_MeshFacades):
         self._crs_wkt = crs_wkt
         self._file_name = file_name
         self._volume_topology = volume_topology
+        self._layer_coordinate = layer_coordinate
         self._boundary_node_strings: tuple[BoundaryNodeString, ...] = tuple(
             boundary_node_strings or ()
         )
@@ -519,6 +534,11 @@ class MeshDataset(_MeshFacades):
         # are additive, so a file carrying neither reads exactly as before (issues #1331/#1330).
         _attach_active_masks(rg, data_variables)
         volume_topology = parse_volume_topology(rg, topo_info.mesh_name)
+        # The uniform-layer vertical coordinate (sigma / z-level), matched on its CF
+        # standard_name because this reads foreign files (issue #1743).
+        layer_coordinate = parse_layer_coordinate(
+            rg, topo_info.mesh_name, [topo.mesh_name for topo in topologies]
+        )
         # Decode the CF time coordinate onto the temporal variables, so `time_values` answers
         # real datetimes instead of positional indices wherever the file supplies the stamps
         # (issue #1381). Inert for a file with no CF time units.
@@ -536,6 +556,7 @@ class MeshDataset(_MeshFacades):
             crs_wkt=topo_info.crs_wkt,
             file_name=str(path),
             volume_topology=volume_topology,
+            layer_coordinate=layer_coordinate,
         )
         return result
 
@@ -1185,6 +1206,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             topology_info=self._topology_info,
             crs_wkt=self._crs_wkt,
             file_name=self._file_name,
+            # A spatial subset renumbers elements but leaves the vertical axis untouched, so
+            # the layer coordinate still describes the result (issue #1743). `volume_topology`
+            # is deliberately NOT carried: it maps faces to volumes, and those indices move.
+            layer_coordinate=self._layer_coordinate,
         )
 
     def clip(self, mask: Any, touch: bool = True) -> MeshDataset:
@@ -1369,6 +1394,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             topology_info=self._topology_info,
             crs_wkt=self._crs_wkt,
             volume_topology=self._volume_topology,
+            layer_coordinate=self._layer_coordinate,
             file_name=self._file_name,
         )
 
@@ -2622,6 +2648,32 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return None if self._volume_topology is None else self._volume_topology.n_volume
 
     @property
+    def layer_coordinate(self) -> LayerCoordinate | None:
+        """The vertical coordinate of the layer centres, or ``None`` when the file declares none.
+
+        A 3-D map describes its layers with a CF vertical coordinate -- an
+        ``ocean_sigma_coordinate`` (terrain-following) or an ``ocean_zlevel_coordinate`` (fixed
+        depths). :attr:`n_layer` answers *how many* layers a variable has; this answers *where*
+        they are, so a layered result can be interpreted rather than merely indexed (issue #1743).
+
+        ``None`` for a 2-D mesh, and for a 3-D one whose file declares no vertical coordinate.
+        The ragged counterpart is :attr:`VolumeTopology.layer_z`, which carries a per-volume
+        coordinate instead; a mesh has at most one of the two.
+
+        A derivation keeps it when the vertical axis survives and adjusts it when it does not,
+        so the coordinate never describes layers the result has lost. :meth:`copy`, attribute
+        edits, data attachment and a **spatial** subset all keep it — renumbering elements does
+        not move layers. ``selection.isel_layer`` slices it to the layers it selected, or drops
+        it when a scalar index collapses the axis, and the ragged layer-collapse path drops it
+        with the volume topology. This differs from :attr:`volume_topology`, which a spatial
+        subset must drop because it maps *faces* to volumes and those indices move.
+
+        Returns:
+            LayerCoordinate | None: The parsed vertical coordinate, or ``None``.
+        """
+        return self._layer_coordinate
+
+    @property
     def n_layer(self) -> int | None:
         """The number of layers, or ``None`` when no variable is layered.
 
@@ -3228,6 +3280,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             crs_wkt=self._crs_wkt,
             file_name=self._file_name,
             volume_topology=self._volume_topology,
+            layer_coordinate=self._layer_coordinate,
         )
 
     @classmethod
@@ -3329,6 +3382,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             crs_wkt=self._crs_wkt,
             file_name=self._file_name,
             volume_topology=self._volume_topology,
+            layer_coordinate=self._layer_coordinate,
         )
 
     def delete_global_attribute(self, name: str) -> MeshDataset:
@@ -3352,6 +3406,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             crs_wkt=self._crs_wkt,
             file_name=self._file_name,
             volume_topology=self._volume_topology,
+            layer_coordinate=self._layer_coordinate,
         )
 
     def active_mask(self, variable_name: str) -> np.typing.NDArray | None:
@@ -3580,14 +3635,31 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Names of the variables that carry a real time dimension."""
         return [name for name, var in self._data_variables.items() if var.has_time]
 
-    def _rebuild(self, data_variables: dict[str, MeshVariable]) -> MeshDataset:
+    def _rebuild(
+        self,
+        data_variables: dict[str, MeshVariable],
+        *,
+        layer_coordinate: Any = _KEEP_LAYER_COORDINATE,
+    ) -> MeshDataset:
         """A new dataset with the same mesh/metadata but different data variables.
 
         Every along-time member below is immutable — it derives a fresh dataset rather than
         mutating in place — mirroring :meth:`sel_time` / :meth:`crop`. The mesh topology,
         global attributes, topology info, CRS and source file name all carry over unchanged,
         and the result is of the receiver's own class so a subclass is not downgraded.
+
+        Args:
+            data_variables: The rebuilt variables.
+            layer_coordinate: Replacement vertical coordinate, for the one caller that changes
+                the layer axis (``selection.isel_layer``): the sliced coordinate, or ``None``
+                to drop it. Defaults to keeping the receiver's own, which is right for every
+                other caller here — they rebuild the *values* on unchanged axes (issue #1743).
         """
+        coordinate = (
+            self._layer_coordinate
+            if layer_coordinate is _KEEP_LAYER_COORDINATE
+            else layer_coordinate
+        )
         return type(self)(
             mesh=self._mesh,
             data_variables=data_variables,
@@ -3596,6 +3668,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             crs_wkt=self._crs_wkt,
             file_name=self._file_name,
             volume_topology=self._volume_topology,
+            layer_coordinate=coordinate,
         )
 
     def _require_temporal(self, operation: str) -> list[str]:
