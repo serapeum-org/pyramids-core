@@ -414,10 +414,14 @@ class TestLayerCoordinateDerivations:
         return MeshDataset.read_file(out)
 
     def test_copy_carries_the_coordinate(self, layered):
-        """A deep copy preserves the vertical axis, so it keeps the coordinate."""
-        assert layered.copy().layer_coordinate is layered.layer_coordinate, (
-            "copy must carry the layer coordinate"
-        )
+        """A deep copy preserves the vertical axis, so it keeps the coordinate's values.
+
+        Asserted by value, not identity: ``copy`` is documented as deep, so a future change
+        that also copied the coordinate would still satisfy the contract.
+        """
+        copied = layered.copy().layer_coordinate
+        assert copied is not None, "copy must carry the layer coordinate"
+        np.testing.assert_allclose(copied.values, layered.layer_coordinate.values)
 
     @pytest.mark.parametrize(
         "edit",

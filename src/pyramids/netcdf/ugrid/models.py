@@ -481,6 +481,25 @@ class LayerCoordinate:
     positive: str | None = None
     name: str | None = None
 
+    def __post_init__(self) -> None:
+        """Coerce the values to a 1-D array so the shape and dtype do not vary by provenance.
+
+        The sibling :class:`VolumeTopology` does the same for its CSR arrays: a value object
+        read from a file, built from a list and rebuilt by a derivation should all expose the
+        same type, and a 2-D ``values`` would make :attr:`n_layer` meaningless rather than
+        wrong-looking.
+
+        Raises:
+            ValueError: ``values`` is not one-dimensional.
+        """
+        values = np.asarray(self.values, dtype=np.float64)
+        object.__setattr__(self, "values", values)
+        if values.ndim != 1:
+            raise ValueError(
+                f"LayerCoordinate: values must be a 1-D array of layer centres, got "
+                f"{values.ndim}-D with shape {values.shape}."
+            )
+
     @property
     def n_layer(self) -> int:
         """The number of layer centres the coordinate describes.

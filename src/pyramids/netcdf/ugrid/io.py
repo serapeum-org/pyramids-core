@@ -1612,15 +1612,11 @@ def parse_layer_coordinate(
                 dimensions[0].GetName(),
             )
         )
-    if not candidates:
-        return None
     owned = [
         coord
         for coord, dim_name in candidates
         if _owned_by_mesh(str(coord.name), dim_name, mesh_name)
     ]
-    if owned:
-        return min(owned, key=lambda coord: coord.n_layer)
     foreign = [name for name in known_mesh_names if name != mesh_name]
     unqualified = [
         coord
@@ -1629,9 +1625,11 @@ def parse_layer_coordinate(
             _owned_by_mesh(str(coord.name), dim_name, other) for other in foreign
         )
     ]
-    if not unqualified:
-        return None
-    return min(unqualified, key=lambda coord: coord.n_layer)
+    # One return, per the project's single-return rule: choose the pool first, then the
+    # shortest candidate in it. An empty pool -- no candidates at all, or every one owned by
+    # another mesh -- answers None.
+    pool = owned or unqualified
+    return min(pool, key=lambda coord: coord.n_layer) if pool else None
 
 
 def parse_volume_topology(rg: gdal.Group, mesh_name: str) -> VolumeTopology | None:

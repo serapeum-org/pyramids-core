@@ -44,7 +44,7 @@ from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
-    from pyramids.netcdf.ugrid.models import MeshVariable
+    from pyramids.netcdf.ugrid.models import LayerCoordinate, MeshVariable
 
 
 def _cumulative_skipna(data: Any, axis: int, accumulate: Any) -> Any:
@@ -1429,7 +1429,7 @@ class _MeshSelection(_MeshEngine):
             new_vars, layer_coordinate=self._selected_layer_coordinate(index)
         )
 
-    def _selected_layer_coordinate(self, index: Any) -> Any:
+    def _selected_layer_coordinate(self, index: Any) -> LayerCoordinate | None:
         """The vertical coordinate for an :meth:`isel_layer` result, or ``None`` (issue #1743).
 
         ``isel_layer`` changes the layer axis, so carrying the coordinate through unchanged
