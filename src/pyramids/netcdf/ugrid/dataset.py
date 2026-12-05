@@ -1665,11 +1665,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             network: Branch network for a reserved driver name, which routes back to the
                 built-in UGRID writer. Resolved there against the one the dataset carries,
                 exactly as the bare write does (issue #1752). A third-party driver owns its own
-                serialisation and is never handed one -- it reads ``dataset.network`` itself.
+                serialisation and is never handed one -- the caller refuses that pairing before
+                reaching here, and the driver receives the whole dataset, so it reads
+                ``dataset.network`` itself.
 
         Raises:
             DriverNotExistError: If the driver is not installed.
             UnsupportedMeshFormatError: If the driver cannot write a mesh, or raised.
+            TypeError: A reserved driver name routes to the built-in writer, which resolves the
+                network: a network -- passed here or carried on the dataset -- paired with a
+                mesh that is not 1D is refused there, before the output is opened (issue #1752).
         """
         if driver.strip().lower() in RESERVED_NAMES:
             # Through the same resolution the bare write uses: naming the built-in writer must

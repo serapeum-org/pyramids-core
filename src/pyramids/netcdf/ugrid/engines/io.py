@@ -70,7 +70,12 @@ class _MeshIO(_MeshEngine):
             network: Optional branch :class:`~pyramids.netcdf.ugrid.branches.Network` to write
                 alongside a 1D discretisation, so the ``network1d`` branch layer and the
                 ``mesh1d`` discretisation land in one file with the ``coordinate_space`` link
-                (issue #1739). Valid only for a 1D dataset and only without ``driver``.
+                (issue #1739). Valid only for a 1D dataset. It is also accepted alongside a
+                ``driver`` naming the built-in writer (``"ugrid"`` or ``"netcdf"``, recognised
+                after ``.strip().lower()``, so a padded or differently cased spelling counts) --
+                that name *is* this writer, so there is no contradiction to refuse. Only a
+                third-party ``driver``, which owns its own serialisation, is refused one
+                (issue #1752).
 
                 An explicit value wins; ``None`` (the default) falls back to the network the
                 dataset itself carries, so ``None`` no longer means "write the discretisation
@@ -85,7 +90,11 @@ class _MeshIO(_MeshEngine):
         Raises:
             DriverNotExistError: If ``driver`` names a driver that is not installed.
             UnsupportedMeshFormatError: If the named driver cannot write a mesh.
-            TypeError: If ``options`` are given without a ``driver``.
+            TypeError: If ``options`` are given without a ``driver``; if ``network`` is paired
+                with a ``driver`` naming a third-party driver instead of the built-in writer; or
+                if a network -- passed here or carried on the dataset -- is paired with a mesh
+                that is not 1D. The latter two are raised before the output is opened, so a
+                refused write leaves no file behind.
         """
         return self._ds._to_file_impl(path, driver, network=network, **options)
 

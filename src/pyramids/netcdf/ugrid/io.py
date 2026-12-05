@@ -1356,16 +1356,24 @@ def _network_crs_wkt(rg: gdal.Group) -> str | None:
     """Resolve the CRS WKT a branch layer's file declares, or ``None`` when it declares none.
 
     :func:`write_ugrid_network1d` emits the grid mapping through :func:`_write_crs_variable`, as
-    a variable named ``crs`` carrying ``crs_wkt`` / ``spatial_ref``. Reads the same candidate
-    names :func:`_detect_crs` scans, and resolves each through
+    a variable named ``crs`` carrying ``crs_wkt`` / ``spatial_ref``. Scans the same candidate
+    names :func:`_detect_crs` scans, in that same order -- ``projected_coordinate_system``,
+    ``crs``, ``spatial_ref`` -- and resolves each through
     :func:`_crs_wkt_from_grid_mapping_attrs`, so a CF ``grid_mapping_name`` is honoured too
     rather than only a stored WKT (issue #1752).
+
+    The first candidate that carries a CRS signal decides the answer and ends the scan; a
+    candidate carrying none is skipped rather than ending it, so a signal-less placeholder ahead
+    of a real grid mapping does not hide it.
 
     Args:
         rg: Root group of an open multidimensional store.
 
     Returns:
-        str | None: The WKT, or ``None`` if no candidate variable carries a CRS signal.
+        str | None: The WKT of the first candidate carrying a CRS signal. ``None`` when no
+            candidate carries one -- and also when the first that does declares a
+            ``grid_mapping_name`` that cannot be converted, since the match ends the scan rather
+            than falling through to a later candidate.
     """
     result = None
     for candidate in ("projected_coordinate_system", "crs", "spatial_ref"):
@@ -1403,6 +1411,15 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
     * ``{mesh}_edge_length`` absent -- :attr:`Network.edge_length` is ``None``, matching a
       writer that emits the variable only for a network that declares lengths.
 
+    The CRS the file declares is read as well and handed to the ``Network``, so the parsed layer
+    is projected rather than arriving CRS-less inside a dataset that has one -- which is what
+    made :meth:`Network.to_geodataframe` yield an unprojected frame (issue #1752). It does not
+    live under a ``{mesh}_`` name: :func:`_network_crs_wkt` scans the grid-mapping variables
+    ``projected_coordinate_system``, ``crs`` and ``spatial_ref`` in that order (the names
+    :func:`_detect_crs` already scanned for the mesh), and the first carrying a ``crs_wkt`` /
+    ``spatial_ref`` WKT or a CF ``grid_mapping_name`` wins. ``crs`` is the one pyramids' own
+    writer emits; a file declaring no grid mapping leaves :attr:`Network.crs` ``None``.
+
     ``mesh_name`` is matched exactly and nothing is auto-detected: a file whose branch layer is
     named something else returns ``None`` under the default, and has to be named explicitly.
 
@@ -1411,7 +1428,8 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
         mesh_name: Name of the branch-layer topology variable. Defaults to ``"network1d"``.
 
     Returns:
-        Network | None: The parsed branch layer, or ``None`` when the group has none.
+        Network | None: The parsed branch layer -- geometry, identifiers, the optional declared
+            lengths and the CRS the file declares -- or ``None`` when the group has none.
 
     Examples:
         - Round-trip a two-branch layer and read its geometry back:
@@ -1468,6 +1486,35 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
             [7, 9]
             >>> back.edge_length is None
             True
+            >>> ds = None
+
+            ```
+        - A layer written with a grid mapping comes back carrying the CRS, so its vector view
+          is projected rather than coordinate-only:
+            ```python
+            >>> import numpy as np, os, tempfile
+            >>> from osgeo import gdal
+            >>> from pyproj import CRS
+            >>> from pyramids.netcdf.ugrid.branches import Network
+            >>> from pyramids.netcdf.ugrid.io import parse_network1d, write_ugrid_network1d
+            >>> net = Network(
+            ...     branch_ids=["A"],
+            ...     geom_x=np.array([0.0, 1.0]),
+            ...     geom_y=np.array([0.0, 0.0]),
+            ...     vertices_per_branch=np.array([2]),
+            ... )
+            >>> out = os.path.join(tempfile.mkdtemp(), "crs_net.nc")
+            >>> ds = gdal.GetDriverByName("netCDF").CreateMultiDimensional(out)
+            >>> dims = write_ugrid_network1d(
+            ...     ds.GetRootGroup(), net, "network1d", crs_wkt=CRS.from_epsg(28992).to_wkt()
+            ... )
+            >>> dims, ds = None, None
+            >>> ds = gdal.OpenEx(out, gdal.OF_MULTIDIM_RASTER)
+            >>> back = parse_network1d(ds.GetRootGroup())
+            >>> back.crs.to_epsg()
+            28992
+            >>> back.to_geodataframe().crs.to_epsg()
+            28992
             >>> ds = None
 
             ```
