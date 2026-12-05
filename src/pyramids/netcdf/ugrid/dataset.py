@@ -7282,13 +7282,11 @@ def _read_through_driver(
         UnsupportedMeshFormatError: If the driver raised, or returned the wrong mesh type.
     """
     try:
-        # Only widen the call when the caller actually supplied options: a driver written
-        # before read options existed has no `**options` in its `read`, and passing an empty
-        # mapping would still be a TypeError for it (issue #1749).
-        if options:
-            result = driver.read(str(path), mesh_name=mesh_name, lazy=lazy, **options)
-        else:
-            result = driver.read(str(path), mesh_name=mesh_name, lazy=lazy)
+        # A driver written before read options existed keeps working without a guard here:
+        # splatting an empty mapping passes no keyword at all, so `read(**{})` is the same call
+        # as `read()`. An earlier `if options:` branch claimed the opposite -- that an empty
+        # mapping would be a TypeError for such a driver -- and was therefore dead (#1749).
+        result = driver.read(str(path), mesh_name=mesh_name, lazy=lazy, **options)
     except (UnsupportedMeshFormatError, DriverNotExistError, OSError):
         # An OSError from a driver is a real I/O failure, not a format one. A multi-file
         # format -- FLO-2D, ADCIRC -- opens siblings of its own, and a missing sibling must

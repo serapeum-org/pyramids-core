@@ -191,8 +191,8 @@ class MeshDriver(Protocol):
                 rest.
 
                 A driver written before this parameter existed keeps working **at runtime**:
-                pyramids widens the call only when the caller supplied options, so a ``read``
-                without ``**options`` is still called exactly as before. It does **not** still
+                when the caller supplies no options pyramids splats an empty mapping, which
+                passes no keyword at all, so such a ``read`` is called exactly as before. It does **not** still
                 satisfy this protocol **statically** -- a driver annotated
                 ``MeshDriver`` and checked with mypy reports ``read`` as an incompatible member
                 until it accepts ``**options`` (measured; ``read`` is the only member that
