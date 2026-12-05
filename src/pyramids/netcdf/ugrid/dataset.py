@@ -7302,6 +7302,8 @@ def _read_object_through_driver(
             type.
         mesh_name: Which topology to read, for a file declaring more than one.
         lazy: Forwarded to the driver verbatim.
+        **options: Format-specific read settings, forwarded to the driver uninterpreted
+            (issue #1749).
         cls: The class the entry point returns, carried through as ``expected`` so a driver
             returning a different mesh type is reported rather than handed back.
         type_label: A human-readable name for the thing being read, for the error messages

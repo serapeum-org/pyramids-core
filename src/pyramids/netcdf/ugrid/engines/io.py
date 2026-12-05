@@ -71,6 +71,12 @@ class _MeshIO(_MeshEngine):
                 alongside a 1D discretisation, so the ``network1d`` branch layer and the
                 ``mesh1d`` discretisation land in one file with the ``coordinate_space`` link
                 (issue #1739). Valid only for a 1D dataset and only without ``driver``.
+
+                An explicit value wins; ``None`` (the default) falls back to the network the
+                dataset itself carries, so ``None`` no longer means "write the discretisation
+                alone" -- calling this with no ``network`` on a dataset whose
+                :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network` is set emits both
+                topologies (issue #1752). :meth:`to_bytes` resolves it identically.
             **options: Format-specific settings for the driver, passed through uninterpreted
                 (for example Selafin endianness, or PLY ascii versus binary). The built-in
                 writer takes none, so passing any without a ``driver`` raises ``TypeError``

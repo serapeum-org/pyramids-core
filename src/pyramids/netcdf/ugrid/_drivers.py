@@ -188,8 +188,15 @@ class MeshDriver(Protocol):
             **options: Format-specific read settings, passed through by pyramids
                 uninterpreted -- the read counterpart of :meth:`write`'s ``**options``
                 (issue #1749). A driver opts into the names it documents and ignores the
-                rest. pyramids widens the call only when the caller supplied any, so a
-                driver whose ``read`` predates this keeps working unchanged.
+                rest.
+
+                A driver written before this parameter existed keeps working **at runtime**:
+                pyramids widens the call only when the caller supplied options, so a ``read``
+                without ``**options`` is still called exactly as before. It does **not** still
+                satisfy this protocol **statically** -- a driver annotated
+                ``MeshDriver`` and checked with mypy reports ``read`` as an incompatible member
+                until it accepts ``**options`` (measured; ``read`` is the only member that
+                conflicts). Adding ``**options: Any`` to ``read`` resolves it.
 
         Returns:
             A dataset, or a :class:`Mesh1d` for a file whose topology dimension is 1.
