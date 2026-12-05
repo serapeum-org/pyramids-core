@@ -10,6 +10,7 @@ Depends on:
 
 from __future__ import annotations
 
+from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -40,12 +41,14 @@ from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH1D_NAME,
     DEFAULT_MESH3D_NAME,
     DEFAULT_MESH_NAME,
+    LAYER_COORDINATE_STANDARD_NAMES,
     PYRAMIDS_ROLE_ATTR,
     VOLUME_ROLE_INTERFACE_Z,
     VOLUME_ROLE_LAYER_COUNT,
     VOLUME_ROLE_LAYER_Z,
     VOLUME_ROLE_VOLUME_OFFSET,
     BoundaryNodeString,
+    LayerCoordinate,
     MeshGroup,
     MeshTopologyInfo,
     MeshVariable,
@@ -1516,6 +1519,219 @@ def write_volume_topology(
             iface_arr, {PYRAMIDS_ROLE_ATTR: VOLUME_ROLE_INTERFACE_Z}
         )
         iface_arr.Write(np.asarray(volume_topology.interface_z, dtype=np.float64))
+
+
+def write_layer_coordinate(
+    rg: gdal.Group,
+    mesh_name: str,
+    coordinate: LayerCoordinate,
+    dims: dict[str, Any],
+) -> None:
+    """Write a uniform-layer mesh's vertical coordinate to the root group (issue #1743).
+
+    The write counterpart of :func:`parse_layer_coordinate`, so ``read -> to_file -> read``
+    keeps the coordinate instead of returning a file that still declares N layers with no way
+    to tell what depths they are. Emits a 1-D array over a ``{mesh_name}_nLayers`` dimension,
+    named from :attr:`LayerCoordinate.name` when the source file supplied one -- which keeps a
+    D-Flow FM round trip byte-recognisable (``mesh2d_layer_sigma``) -- and
+    ``{mesh_name}_layer_coordinate`` otherwise, so :func:`parse_layer_coordinate`'s per-mesh
+    scoping finds it again.
+
+    The dimension is the writer's own, not the one the layered data variables sit on (a file read
+    from D-Flow FM keeps its ``nmesh2d_layer`` for those), because a mesh-qualified name is what
+    the per-mesh scoping needs. Nothing re-attaches the two: :func:`parse_layer_coordinate`
+    matches on the CF ``standard_name``, not on a shared dimension.
+
+    ``units`` is written as an attribute. GDAL's netCDF driver promotes it to the array's
+    first-class unit, which is where the parser reads it from.
+
+    Args:
+        rg: GDAL root group to write into.
+        mesh_name: Name of the mesh topology the coordinate belongs to.
+        coordinate: The vertical coordinate to serialise.
+        dims: Dimension map from the topology writer; the layer dimension is added to it so a
+            later writer can reuse it.
+    """
+    # Already a 1-D float64 ndarray: `LayerCoordinate.__post_init__` coerces on build.
+    values = coordinate.values
+    dim_name = f"{mesh_name}_nLayers"
+    layer_dim = _get_or_create_dimension(rg, dim_name, int(values.size))
+    dims[dim_name] = layer_dim
+    name = coordinate.name or f"{mesh_name}_layer_coordinate"
+    arr = rg.CreateMDArray(
+        name, [layer_dim], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    )
+    arr.Write(np.ascontiguousarray(values))
+    attrs: dict[str, Any] = {}
+    if coordinate.standard_name is not None:
+        attrs["standard_name"] = coordinate.standard_name
+    if coordinate.units is not None:
+        attrs["units"] = coordinate.units
+    if coordinate.positive is not None:
+        attrs["positive"] = coordinate.positive
+    if attrs:
+        write_attributes_to_md_array(arr, attrs)
+
+
+def _owned_by_mesh(var_name: str, dim_name: str, mesh_name: str) -> bool:
+    """Whether a coordinate array belongs to the named mesh topology.
+
+    D-Flow FM qualifies both halves with the mesh name -- ``mesh2d_layer_sigma`` over the
+    ``nmesh2d_layer`` dimension -- which is what lets a multi-topology file be read one mesh at
+    a time. Both tests use the ``<mesh>_`` prefix form rather than a bare substring, so a mesh
+    called ``mesh`` does not claim ``mesh2d``'s coordinate (issue #1743).
+
+    Args:
+        var_name: The candidate array's name.
+        dim_name: The name of the candidate's single dimension.
+        mesh_name: The mesh topology to test ownership against.
+
+    Returns:
+        bool: ``True`` when either the array or its dimension is qualified by ``mesh_name``.
+    """
+    prefix = f"{mesh_name}_"
+    return var_name.startswith(prefix) or prefix in dim_name
+
+
+def _layer_coordinate_candidate(
+    arr: gdal.MDArray, name: str
+) -> tuple[LayerCoordinate, str] | None:
+    """Build a layer-coordinate candidate from a 1-D array, or ``None`` if it is not one.
+
+    Args:
+        arr: The opened array, already known to have exactly one dimension.
+        name: Its name in the root group, kept as the coordinate's source name.
+
+    Returns:
+        tuple | None: The candidate and the name of its dimension, or ``None`` when the array
+        declares no CF vertical ``standard_name``.
+    """
+    attrs = _read_attributes(arr)
+    standard_name = attrs.get("standard_name")
+    if standard_name not in LAYER_COORDINATE_STANDARD_NAMES:
+        return None
+    # GDAL's netCDF driver maps the CF `units` attribute onto the array's first-class unit, so
+    # it is absent from the attribute map; fall back to the attribute for a driver that does
+    # expose it there. An empty unit means "unset", not "the empty string".
+    attr_units = attrs.get("units")
+    unit = arr.GetUnit() or (attr_units if isinstance(attr_units, str) else None)
+    positive = attrs.get("positive")
+    coordinate = LayerCoordinate(
+        values=np.asarray(arr.ReadAsArray()),
+        # It matched a member of the tuple of names above, so it is a `str`.
+        standard_name=str(standard_name),
+        units=unit or None,
+        positive=positive if isinstance(positive, str) else None,
+        name=name,
+    )
+    return coordinate, arr.GetDimensions()[0].GetName()
+
+
+def _layer_coordinate_candidates(
+    rg: gdal.Group,
+    element_dims: Collection[str],
+    data_variables: Collection[str],
+) -> list[tuple[LayerCoordinate, str]]:
+    """Every array in the root group that could be a layer coordinate, with its dimension.
+
+    Separated from :func:`parse_layer_coordinate` so finding the candidates and choosing
+    between them stay independently readable (SonarCloud python:S3776).
+
+    Args:
+        rg: GDAL root group.
+        element_dims: Dimension names belonging to the mesh's elements; a candidate on one of
+            those describes elements, not layers.
+        data_variables: Names read as mesh data; such a candidate is a result field.
+
+    Returns:
+        list: ``(coordinate, dimension name)`` pairs, in file order.
+    """
+    candidates = []
+    for name in rg.GetMDArrayNames() or []:
+        arr = open_mdarray(rg, name)
+        if arr is None or len(arr.GetDimensions()) != 1:
+            continue
+        if name in data_variables or arr.GetDimensions()[0].GetName() in element_dims:
+            continue
+        candidate = _layer_coordinate_candidate(arr, name)
+        if candidate is not None:
+            candidates.append(candidate)
+    return candidates
+
+
+def parse_layer_coordinate(
+    rg: gdal.Group,
+    mesh_name: str,
+    known_mesh_names: Sequence[str] = (),
+    *,
+    element_dims: Collection[str] = (),
+    data_variables: Collection[str] = (),
+) -> LayerCoordinate | None:
+    """Read a mesh's vertical layer coordinate from the root group, or ``None`` (#1743).
+
+    Scans the root group for a one-dimensional array whose CF ``standard_name`` is one of
+    :data:`~pyramids.netcdf.ugrid.models.LAYER_COORDINATE_STANDARD_NAMES` --
+    any CF vertical ``standard_name`` the project recognises -- and rebuilds it as a
+    :class:`~pyramids.netcdf.ugrid.models.LayerCoordinate` with the metadata needed to
+    interpret it (``units`` and the ``positive`` sense).
+
+    The coordinate is matched on its ``standard_name`` rather than a reserved variable name,
+    because this reads *foreign* files: D-Flow FM names it ``mesh2d_layer_sigma``, another code
+    names it something else, and only the CF attribute is portable.
+
+    Scoping, in order:
+
+    1. A candidate qualified by ``mesh_name`` (see :func:`_owned_by_mesh`) wins, so a
+       multi-topology file gives each mesh its own coordinate rather than the file's first.
+    2. Failing that, an **unqualified** candidate wins -- a single-topology file, or a code
+       that does not put the mesh name in either the variable or the dimension.
+    3. If every candidate is qualified by one of the file's *other* meshes, the answer is
+       ``None``: inheriting a neighbour's vertical coordinate would be worse than having none.
+
+    Within a step, the **shortest** candidate wins: a 3-D file often declares the layer
+    interfaces as well as the centres, under the same ``standard_name`` and one value longer,
+    and the centres are what the layered results sit on. Ties keep the first in file order.
+
+    A CF vertical ``standard_name`` on a 1-D array is NOT sufficient on its own: a mesh's
+    per-node bed level (``mesh2d_node_z``, ``standard_name: altitude``) is also a 1-D vertical
+    array, and claiming it would attach a node-length "coordinate" to the layer axis. Either of
+    two further tests rejects a candidate -- it sits on one of the mesh's element dimensions, or
+    it is itself a data variable.
+
+    Args:
+        rg: GDAL root group.
+        mesh_name: The mesh topology the coordinate is being read for.
+        known_mesh_names: Every mesh topology the file declares, so a candidate owned by
+            another one can be told apart from an unqualified one. Defaults to empty, which
+            treats any unowned candidate as unqualified -- right for a single-topology file.
+        element_dims: Names of the mesh's element dimensions (node / face / edge / volume). A
+            candidate sitting on one of those describes elements, not layers.
+        data_variables: Names of the variables read as mesh data. A candidate that is one of
+            them is a result field, not a coordinate.
+
+    Returns:
+        LayerCoordinate | None: The parsed coordinate, or ``None`` when the file carries none
+        for this mesh.
+    """
+    candidates = _layer_coordinate_candidates(rg, element_dims, data_variables)
+    owned = [
+        coord
+        for coord, dim_name in candidates
+        if _owned_by_mesh(coord.name or "", dim_name, mesh_name)
+    ]
+    foreign = [name for name in known_mesh_names if name != mesh_name]
+    unqualified = [
+        coord
+        for coord, dim_name in candidates
+        if not any(
+            _owned_by_mesh(coord.name or "", dim_name, other) for other in foreign
+        )
+    ]
+    # One return, per the project's single-return rule: choose the pool first, then the
+    # shortest candidate in it. An empty pool -- no candidates at all, or every one owned by
+    # another mesh -- answers None.
+    pool = owned or unqualified
+    return min(pool, key=lambda coord: coord.n_layer) if pool else None
 
 
 def parse_volume_topology(rg: gdal.Group, mesh_name: str) -> VolumeTopology | None:

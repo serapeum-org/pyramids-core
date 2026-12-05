@@ -9,6 +9,7 @@ from a portable YAML "model" file lives in this module too.
 from __future__ import annotations
 
 import os
+import warnings
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -70,6 +71,24 @@ class Pipeline:
                 )
             parameters = dict(parameters)
             validate_parameters(tool, parameters)
+            # Translate any deprecated-alias parameter (e.g. `to_epsg` -> `crs`) to its
+            # canonical name HERE, at the spec boundary, and warn with stacklevel=2 so the
+            # DeprecationWarning is attributed to the caller's own `Pipeline([...])` frame
+            # rather than to `runner.py` when the step later dispatches (issue #1753). The
+            # runner then calls the engine with the canonical name, so the engine's own
+            # deprecated path never fires through a pipeline.
+            # Note: on the `from_yaml`/`from_dict` load path this stacklevel resolves to
+            # `from_dict` rather than the caller (one fixed level cannot suit both depths),
+            # but the message names the step/parameter/replacement so it stays actionable.
+            parameters, deprecated = tool.normalize_parameters(parameters)
+            for param in deprecated:
+                detail = f" {param.description}" if param.description else ""
+                warnings.warn(
+                    f"pipeline step {index} ({name!r}) uses the deprecated parameter "
+                    f"{param.name!r}; use {param.deprecated_for!r} instead.{detail}",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
             built.append(Step(name, parameters))
         self._steps = built
 

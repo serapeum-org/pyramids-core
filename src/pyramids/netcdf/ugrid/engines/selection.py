@@ -24,6 +24,7 @@ helpers, none of which imports ``ugrid.dataset``.
 from __future__ import annotations
 
 import warnings
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -43,7 +44,7 @@ from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
-    from pyramids.netcdf.ugrid.models import MeshVariable
+    from pyramids.netcdf.ugrid.models import LayerCoordinate, MeshVariable
 
 
 def _cumulative_skipna(data: Any, axis: int, accumulate: Any) -> Any:
@@ -1303,19 +1304,128 @@ class _MeshSelection(_MeshEngine):
     def sel_layer(self, value: Any) -> MeshDataset:
         """Select along the layer axis by coordinate value.
 
-        Matches ``value`` against :attr:`layer_values`, falling back to layer positions when
-        no layer coordinate is present -- which is the usual case, since the reader does not
-        populate `layer_values` (see :attr:`layer_values`). So on a mesh read from a file,
-        ``sel_layer(1)`` selects layer position 1.
+        Resolves ``value`` in two stages. First against the layer **labels**: a caller-supplied
+        :attr:`layer_values` attribute when there is one, else the file's own vertical coordinate
+        (:attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` -- the
+        ``ocean_sigma_coordinate`` / ``depth`` / other CF vertical name the reader populates,
+        issue #1743), else the layer positions. Then, when ``value`` is not one of those labels,
+        against the layer **positions** anyway.
+
+        That second stage is why reading a coordinate only *adds* selection by value. A 3-D file
+        declaring sigma levels selects by sigma value -- ``sel_layer(-0.375)`` -- while
+        ``sel_layer(1)`` still picks layer position 1 on the same file. That is what ``sel_layer``
+        meant on every file-read mesh before a coordinate was read (the reader never populates
+        :attr:`layer_values`), and what ``pyramids mesh select sel-layer --value`` passes. A file
+        declaring no vertical coordinate selects by position outright.
+
+        It resolves to a single position and so always collapses the layer axis, which means
+        the result's :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` is
+        dropped with it (issue #1743); use :meth:`isel_layer` with a ``slice`` or a sequence to
+        keep a layered result and its coordinate.
 
         Args:
-            value: The layer coordinate value to select.
+            value: The layer coordinate value to select, or a layer position when the labels do
+                not carry it.
 
         Returns:
             MeshDataset: A new dataset with that layer selected.
 
         Raises:
-            ValueError: No layer dimension, or the value is not among the layer coordinates.
+            ValueError: No layer dimension, or ``value`` is neither one of the layer labels nor
+                a layer position. The message names both lists, so which of the two was missed
+                is readable from it.
+
+        Examples:
+            - Select by sigma value on a mesh that declares a vertical coordinate; the layer
+                axis collapses, so the coordinate is dropped with it:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import (
+                ...     LayerCoordinate, Mesh2d, MeshDataset, MeshVariable
+                ... )
+                >>> mesh = Mesh2d(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> salinity = MeshVariable(
+                ...     name="salinity", location="face", mesh_name="mesh2d", shape=(4, 2),
+                ...     dimensions=("nmesh2d_layer", "mesh2d_nFaces"),
+                ... ).with_data(np.arange(8.0).reshape(4, 2))
+                >>> md = MeshDataset(
+                ...     mesh, {"salinity": salinity}, {},
+                ...     layer_coordinate=LayerCoordinate(
+                ...         values=[-0.875, -0.625, -0.375, -0.125],
+                ...         standard_name="ocean_sigma_coordinate", units="1", positive="up",
+                ...     ),
+                ... )
+                >>> picked = md.selection.sel_layer(-0.375)
+                >>> picked["salinity"].data.tolist()
+                [4.0, 5.0]
+                >>> picked.n_layer is None and picked.layer_coordinate is None
+                True
+
+                ```
+            - A layer *position* keeps working on that same coordinate-bearing mesh: ``1`` is not
+                one of the sigma levels, so it falls through to the positions and selects
+                exactly what :meth:`isel_layer` would:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import (
+                ...     LayerCoordinate, Mesh2d, MeshDataset, MeshVariable
+                ... )
+                >>> mesh = Mesh2d(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> salinity = MeshVariable(
+                ...     name="salinity", location="face", mesh_name="mesh2d", shape=(4, 2),
+                ...     dimensions=("nmesh2d_layer", "mesh2d_nFaces"),
+                ... ).with_data(np.arange(8.0).reshape(4, 2))
+                >>> md = MeshDataset(
+                ...     mesh, {"salinity": salinity}, {},
+                ...     layer_coordinate=LayerCoordinate(
+                ...         values=[-0.875, -0.625, -0.375, -0.125],
+                ...         standard_name="ocean_sigma_coordinate", units="1", positive="up",
+                ...     ),
+                ... )
+                >>> md.selection.sel_layer(1)["salinity"].data.tolist()
+                [2.0, 3.0]
+                >>> md.selection.isel_layer(1)["salinity"].data.tolist()
+                [2.0, 3.0]
+                >>> md.selection.sel_layer(9.5)  # doctest: +ELLIPSIS
+                Traceback (most recent call last):
+                ValueError: sel_layer: layer value 9.5 not found in ...nor a layer position in [0, 1, 2, 3]. ...
+
+                ```
+            - With no vertical coordinate the labels *are* the positions, so the message names
+                only those, and a sigma value is refused with a pointer to :meth:`isel_layer`:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import Mesh2d, MeshDataset, MeshVariable
+                >>> mesh = Mesh2d(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> salinity = MeshVariable(
+                ...     name="salinity", location="face", mesh_name="mesh2d", shape=(4, 2),
+                ...     dimensions=("nmesh2d_layer", "mesh2d_nFaces"),
+                ... ).with_data(np.arange(8.0).reshape(4, 2))
+                >>> md = MeshDataset(mesh, {"salinity": salinity}, {})
+                >>> md.selection.sel_layer(1)["salinity"].data.tolist()
+                [2.0, 3.0]
+                >>> md.selection.sel_layer(-0.375)  # doctest: +ELLIPSIS
+                Traceback (most recent call last):
+                ValueError: sel_layer: layer value -0.375 not found in the layer coordinate [0, 1, 2, 3]. ...
+
+                ```
+
+        See Also:
+            isel_layer: Select by layer position, keeping the axis for a ``slice`` or sequence.
+            pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate: The vertical coordinate
+                this resolves against.
         """
         count = self._ds.n_layer
         if count is None:
@@ -1326,13 +1436,36 @@ class _MeshSelection(_MeshEngine):
         # Read the property once: it walks every variable, so evaluating it twice walked
         # them twice.
         stored = self._ds.layer_values
-        coords = stored if stored is not None else list(range(count))
-        if value not in coords:
+        coordinate = self._ds.layer_coordinate
+        positions = list(range(count))
+        if stored is not None:
+            labels = stored
+        elif coordinate is not None:
+            # The file's own CF vertical coordinate (issue #1743). Without this the reader
+            # populated real sigma / z-level values that `sel_layer` could not see, so a
+            # selection by depth fell through to positions and raised.
+            labels = coordinate.values.tolist()
+        else:
+            labels = positions
+        # Labels first, then positions. Reading a coordinate ADDS selection by value; it must
+        # not take positional selection away, which is what `sel_layer` meant on any file-read
+        # mesh before (the reader never populated `layer_values`) and is what the CLI's
+        # `--value` is documented as. Falling back keeps both callers working.
+        if value in labels:
+            index = labels.index(value)
+        elif labels is not positions and value in positions:
+            index = positions.index(value)
+        else:
+            extra = (
+                ""
+                if labels is positions
+                else f", nor a layer position in {positions!r}"
+            )
             raise ValueError(
                 f"sel_layer: layer value {value!r} not found in the layer coordinate "
-                f"{coords!r}."
+                f"{labels!r}{extra}. Use isel_layer for positional selection."
             )
-        return self.isel_layer(coords.index(value))
+        return self.isel_layer(index)
 
     def isel_layer(self, index: int | slice | list[int] | np.ndarray) -> MeshDataset:
         """Select along the layer axis by position.
@@ -1349,16 +1482,31 @@ class _MeshSelection(_MeshEngine):
         made explicit, never padded silently. The volume variable becomes a plain
         ``location="face"`` field; other variables carry through as on the uniform path.
 
+        Because this is the one selector that *changes* the layer axis, the result's
+        :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` is adjusted with it,
+        so the coordinate never describes layers the result has lost (issue #1743). A ``slice``
+        or a sequence keeps an axis, so the same index is applied to the coordinate's own
+        values; an ``int`` collapses the axis, so the coordinate is dropped (``None``) along
+        with it. A dataset that carries no vertical coordinate is unaffected, and the ragged
+        path drops the volume topology — and the per-volume :attr:`VolumeTopology.layer_z`
+        with it.
+
         Args:
             index: An ``int`` layer, a ``slice``, or a sequence of layer positions. A ragged
                 mesh accepts only an ``int``.
 
         Returns:
-            MeshDataset: A new dataset with the layer selection applied.
+            MeshDataset: A new dataset with the layer selection applied, its layer coordinate
+            sliced to the layers it kept or dropped when the axis was collapsed.
 
         Raises:
             ValueError: No variable has a layer dimension, or a non-``int`` ``index`` was given
                 for a ragged mesh.
+
+        See Also:
+            sel_layer: Select a layer by coordinate value instead of position.
+            pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate: The vertical coordinate
+                this adjusts.
         """
         if self._ds._volume_topology is not None:
             return self._ds._isel_layer_ragged(index)
@@ -1392,7 +1540,37 @@ class _MeshSelection(_MeshEngine):
                 "isel_layer needs at least one variable with a layer dimension; this "
                 "dataset has none."
             )
-        return self._ds._rebuild(new_vars)
+        return self._ds._rebuild(
+            new_vars, layer_coordinate=self._selected_layer_coordinate(index)
+        )
+
+    def _selected_layer_coordinate(self, index: Any) -> LayerCoordinate | None:
+        """The vertical coordinate for an :meth:`isel_layer` result, or ``None`` (issue #1743).
+
+        ``isel_layer`` changes the layer axis, so carrying the coordinate through unchanged
+        would leave it describing layers the result no longer has. A scalar index collapses the
+        axis entirely, so the coordinate goes with it; a slice or a list keeps an axis, so the
+        same index is applied to the coordinate's own values.
+
+        Args:
+            index: The layer index as given to :meth:`isel_layer`.
+
+        Returns:
+            LayerCoordinate | None: The sliced coordinate, or ``None`` when the dataset has none
+            or the axis was collapsed.
+        """
+        coordinate = self._ds.layer_coordinate
+        if coordinate is None or isinstance(index, (int, np.integer)):
+            selected = None
+        else:
+            values = coordinate.values
+            positions = (
+                np.arange(values.size)[index]
+                if isinstance(index, slice)
+                else np.asarray(index, dtype=np.intp)
+            )
+            selected = replace(coordinate, values=values[positions])
+        return selected
 
     def collapse_layer(self, layer: int, *, location: str = "face") -> MeshDataset:
         """Collapse a ragged 3-D mesh's ``volume`` variables to a 2-D field (issue #1330).

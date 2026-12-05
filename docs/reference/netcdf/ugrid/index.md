@@ -108,4 +108,4 @@ reprojected = ds.spatial.to_crs(4326)
 | [models](models.md) | Data model classes |
 | [plot](plot.md) | Mesh visualization |
 | [analysis](analysis.md) | Point extraction, random sampling, contouring, histograms |
-| [Method Reference](api-methods.md) | **Complete list of all ~95 public methods and 19 properties** |
+| [Method Reference](api-methods.md) | **Complete list of all ~95 public methods and 20 properties** |

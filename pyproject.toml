@@ -134,7 +134,10 @@ docs = [
     "notebook<7.0",
     # For the mkdocs-deploy notebook-execution step (imports them + registers the python3 kernel).
     "jupyter",
-    "nbconvert",
+    # Security floor: CVE-2026-114140 (path traversal writing cell-output files on
+    # markdown export) affects nbconvert <7.17.2. Also arrives transitively via
+    # jupyter_server/notebook, neither of which caps it.
+    "nbconvert>=7.17.2",
     "ipykernel",
 ]
 
