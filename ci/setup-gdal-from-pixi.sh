@@ -125,33 +125,66 @@ fi
 # `PIXI_VERSION=X.Y.Z bash ci/setup-gdal-from-pixi.sh` -- gh must be authenticated
 # first, via GH_TOKEN or `gh auth login`.
 #
-# Download the pinned bare pixi binary directly from its GitHub release with an
-# AUTHENTICATED `gh release download`, instead of piping prefix-dev's install.sh:
-# that install script downloads the release archive anonymously, and GitHub
-# throttles anonymous downloads from the shared Actions-runner IP pool (HTTP 429),
-# which was turning the wheel legs red. The `v<version>` tag pins which release we
-# pull; integrity-verifying the fetched bytes is tracked in #1553.
+# Download the pinned pixi ARCHIVE from its GitHub release with an AUTHENTICATED
+# `gh release download`, instead of piping prefix-dev's install.sh: that install
+# script downloads anonymously, and GitHub throttles anonymous downloads from the
+# shared Actions-runner IP pool (HTTP 429), which was turning the wheel legs red.
+#
+# The archive rather than the bare binary, because upstream publishes a sha256 for
+# `pixi-<target>.tar.gz` but none for the bare `pixi-<target>` asset: the archive is
+# the only form whose bytes can be checked against an upstream digest (#1553). A
+# release asset is mutable -- it can be deleted and re-uploaded under the same
+# `v<version>` tag with different bytes -- so the tag pins which release we pull,
+# and only the digest pins what we execute.
+
+# Pinned SHA256 of the pixi release archives, taken from the `sha256.sum` asset of
+# the matching prefix-dev/pixi release. Keyed by `<version>/<asset>` so one table
+# covers every arch. A PIXI_VERSION bump with no entry here fails loudly below
+# instead of silently executing an unverified binary.
+_pixi_sha256() {
+    case "$1" in
+        0.68.1/pixi-aarch64-apple-darwin.tar.gz)
+            echo "31a15146f404230858a7a921b1eb76db894e1ec8b99e37efe6aeac2984af92a2" ;;
+        0.68.1/pixi-x86_64-apple-darwin.tar.gz)
+            echo "97a37e8b41ba90c11b083214e26a73d8a18ff4f0987b02c336d66feea30bcbd5" ;;
+        *) echo "" ;;
+    esac
+}
+
 if ! command -v pixi >/dev/null 2>&1; then
     PIXI_VERSION="${PIXI_VERSION:?PIXI_VERSION not set}"
-    # Download the pixi binary with an AUTHENTICATED gh request. prefix-dev's
-    # install.sh fetches the release archive anonymously (curl), which GitHub
-    # rate-limits (HTTP 429) on the shared Actions-runner IP pool -- that reddened the
-    # macOS/Windows wheel builds on 2026-11-13 (confirmed 429 on the same-class
-    # vcpkg download). Authenticated downloads use the token's far higher limit.
-    # The release ships a bare binary, so no install script or untar is needed;
-    # 3x retry only covers a genuine transient blip now, not a rate-limit wall.
+    # Download with an AUTHENTICATED gh request. prefix-dev's install.sh fetches
+    # anonymously (curl), which GitHub rate-limits (HTTP 429) on the shared
+    # Actions-runner IP pool -- that reddened the macOS/Windows wheel builds on
+    # 2026-11-13 (confirmed 429 on the same-class vcpkg download). Authenticated
+    # downloads use the token's far higher limit; the 3x retry now only covers a
+    # genuine transient blip, not a rate-limit wall.
     bindir="${BUILD_PREFIX}/bin"
     mkdir -p "${bindir}"
     case "$(uname -m)" in
-        arm64 | aarch64) asset="pixi-aarch64-apple-darwin" ;;
-        x86_64) asset="pixi-x86_64-apple-darwin" ;;
+        arm64 | aarch64) asset="pixi-aarch64-apple-darwin.tar.gz" ;;
+        x86_64) asset="pixi-x86_64-apple-darwin.tar.gz" ;;
         *) echo "unsupported host arch $(uname -m)" >&2; exit 1 ;;
     esac
+
+    # Refuse an unpinned version BEFORE fetching anything: without a digest there is
+    # nothing to check the bytes against, and executing them is the whole defect.
+    expected_sha="$(_pixi_sha256 "${PIXI_VERSION}/${asset}")"
+    if [ -z "${expected_sha}" ]; then
+        echo "ERROR: no pinned SHA256 for ${asset} at pixi ${PIXI_VERSION}." >&2
+        echo "  Add it to _pixi_sha256() in ci/setup-gdal-from-pixi.sh, taking the digest from" >&2
+        echo "  the sha256.sum asset of https://github.com/prefix-dev/pixi/releases/tag/v${PIXI_VERSION}" >&2
+        exit 1
+    fi
+
+    dldir="${bindir}/.pixi-download"
+    rm -rf "${dldir}"
+    mkdir -p "${dldir}"
     installed=0
     for attempt in 1 2 3; do
         echo "--- Downloading pixi ${PIXI_VERSION} (${asset}, attempt ${attempt}) ---"
         if gh release download "v${PIXI_VERSION}" --repo prefix-dev/pixi \
-            --pattern "${asset}" --dir "${bindir}" --clobber && [ -f "${bindir}/${asset}" ]; then
+            --pattern "${asset}" --dir "${dldir}" --clobber && [ -f "${dldir}/${asset}" ]; then
             installed=1
             break
         fi
@@ -162,8 +195,25 @@ if ! command -v pixi >/dev/null 2>&1; then
         echo "via GH_TOKEN or 'gh auth login', and that PIXI_VERSION '${PIXI_VERSION}' ships ${asset})" >&2
         exit 1
     fi
-    mv -f "${bindir}/${asset}" "${bindir}/pixi"
+
+    # Verify before unpacking, so a tampered archive never reaches tar.
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual_sha="$(sha256sum "${dldir}/${asset}" | awk '{print $1}')"
+    else
+        actual_sha="$(shasum -a 256 "${dldir}/${asset}" | awk '{print $1}')"
+    fi
+    if [ "${actual_sha}" != "${expected_sha}" ]; then
+        echo "ERROR: pixi ${asset} SHA256 mismatch -- refusing to execute it." >&2
+        echo "  expected ${expected_sha}" >&2
+        echo "  actual   ${actual_sha}" >&2
+        exit 1
+    fi
+    echo "pixi ${asset} SHA256 verified"
+
+    # Both macOS archives contain a single `pixi` entry at the root.
+    tar -xzf "${dldir}/${asset}" -C "${bindir}" pixi
     chmod +x "${bindir}/pixi"
+    rm -rf "${dldir}"
     export PATH="${bindir}:${PATH}"
 fi
 pixi --version

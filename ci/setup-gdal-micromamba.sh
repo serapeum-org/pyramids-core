@@ -65,20 +65,83 @@ esac
 # and inherits it). The previous `…/latest` endpoint was a rolling
 # target — a new micromamba release with a regressed `--platform osx-64`
 # would have silently broken CI.
-# TODO: pinning the version doesn't fully close the supply-chain gap;
-# micro.mamba.pm + the S3 backing store could still serve a tampered
-# tarball. A follow-up should add SHA256 verification per platform
-# (4 SHAs: linux-64, linux-aarch64, osx-arm64, osx-64) committed to a
-# `.micromamba-sha256.txt` manifest.
+# The binary is fetched from the mamba-org/micromamba-releases GitHub release and
+# SHA256-verified before it is executed (#1553). It used to come from
+# `https://micro.mamba.pm/api/micromamba/<platform>/<version>` piped straight into
+# `tar`, which could not be verified at all: the bytes never landed on disk, and that
+# redirector plus its S3 backing store could serve a tampered tarball under a pinned
+# version. The release publishes a `.sha256` for each bare binary, so the digest below
+# is upstream's, not one computed from whatever we happened to download first.
+#
+# Release tags carry a build suffix that does not track the version (`2.6.1-0`,
+# `2.6.2-1`), so the tag is pinned per version alongside the digests rather than
+# derived from MICROMAMBA_VERSION.
 : "${MICROMAMBA_VERSION:?MICROMAMBA_VERSION not set}"
+
+# Pinned release tag + per-platform SHA256 of the bare micromamba binaries, from the
+# `micromamba-<platform>.sha256` assets of the matching release. A MICROMAMBA_VERSION
+# bump with no entry here fails loudly below instead of silently executing an
+# unverified binary.
+_micromamba_release_tag() {
+    case "$1" in
+        2.6.1) echo "2.6.1-0" ;;
+        *) echo "" ;;
+    esac
+}
+
+_micromamba_sha256() {
+    case "$1" in
+        2.6.1/osx-64)        echo "8aa0325e846976aa909e65bb5a32ed184af252cc0aaa8f0043026315ab17b952" ;;
+        2.6.1/osx-arm64)     echo "04d0b473b0153715df02819a9b2f8262b799f4cb47aa08576bb9ed051ea3e165" ;;
+        2.6.1/linux-64)      echo "f41326be18726f0575f7481cc4d039b2bbe7923ef070c4a5946e65f0e8ff907d" ;;
+        2.6.1/linux-aarch64) echo "cbdf10e2ae6d230ae57e88f58f5bef4ec8f65ed1a1d6c3074233c3cf1b1b9eb8" ;;
+        *) echo "" ;;
+    esac
+}
 
 MAMBA_BIN="${BUILD_PREFIX}/bin/micromamba"
 mkdir -p "${BUILD_PREFIX}/bin"
-MICROMAMBA_URL="https://micro.mamba.pm/api/micromamba/${HOST_PLATFORM}/${MICROMAMBA_VERSION}"
-echo "--- Installing micromamba ${MICROMAMBA_VERSION} for ${HOST_PLATFORM} ---"
-echo "    from ${MICROMAMBA_URL}"
-curl -fsSL "${MICROMAMBA_URL}" \
-    | tar -xj -C "${BUILD_PREFIX}" bin/micromamba
+
+MAMBA_TAG="$(_micromamba_release_tag "${MICROMAMBA_VERSION}")"
+MAMBA_SHA="$(_micromamba_sha256 "${MICROMAMBA_VERSION}/${HOST_PLATFORM}")"
+if [ -z "${MAMBA_TAG}" ] || [ -z "${MAMBA_SHA}" ]; then
+    echo "ERROR: no pinned release tag / SHA256 for micromamba ${MICROMAMBA_VERSION} on ${HOST_PLATFORM}." >&2
+    echo "  Add them to _micromamba_release_tag() / _micromamba_sha256() in" >&2
+    echo "  ci/setup-gdal-micromamba.sh, taking each digest from the micromamba-<platform>.sha256" >&2
+    echo "  assets of https://github.com/mamba-org/micromamba-releases/releases" >&2
+    exit 1
+fi
+
+MAMBA_ASSET="micromamba-${HOST_PLATFORM}"
+MAMBA_DLDIR="${BUILD_PREFIX}/bin/.micromamba-download"
+rm -rf "${MAMBA_DLDIR}"
+mkdir -p "${MAMBA_DLDIR}"
+echo "--- Installing micromamba ${MICROMAMBA_VERSION} for ${HOST_PLATFORM} (${MAMBA_TAG}) ---"
+# Authenticated, like the pixi download in the calling script: an anonymous release
+# download from the shared Actions-runner IP pool gets HTTP 429 (#1551).
+if ! gh release download "${MAMBA_TAG}" --repo mamba-org/micromamba-releases \
+    --pattern "${MAMBA_ASSET}" --dir "${MAMBA_DLDIR}" --clobber \
+    || [ ! -f "${MAMBA_DLDIR}/${MAMBA_ASSET}" ]; then
+    echo "ERROR: micromamba download failed (ensure gh is authenticated via GH_TOKEN or" >&2
+    echo "  'gh auth login', and that ${MAMBA_TAG} ships ${MAMBA_ASSET})" >&2
+    exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+    MAMBA_GOT="$(sha256sum "${MAMBA_DLDIR}/${MAMBA_ASSET}" | awk '{print $1}')"
+else
+    MAMBA_GOT="$(shasum -a 256 "${MAMBA_DLDIR}/${MAMBA_ASSET}" | awk '{print $1}')"
+fi
+if [ "${MAMBA_GOT}" != "${MAMBA_SHA}" ]; then
+    echo "ERROR: micromamba ${MAMBA_ASSET} SHA256 mismatch -- refusing to execute it." >&2
+    echo "  expected ${MAMBA_SHA}" >&2
+    echo "  actual   ${MAMBA_GOT}" >&2
+    exit 1
+fi
+echo "micromamba ${MAMBA_ASSET} SHA256 verified"
+
+mv -f "${MAMBA_DLDIR}/${MAMBA_ASSET}" "${MAMBA_BIN}"
+rm -rf "${MAMBA_DLDIR}"
 chmod +x "${MAMBA_BIN}"
 "${MAMBA_BIN}" --version
 
