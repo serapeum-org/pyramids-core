@@ -253,9 +253,7 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     nc_groups.set_defaults(func=_cmd_nc_groups)
     mark_format_support(nc_groups)
 
-    nc_gg = ncsub.add_parser(
-        "get-group", help="write one sub-group out as a NetCDF"
-    )
+    nc_gg = ncsub.add_parser("get-group", help="write one sub-group out as a NetCDF")
     nc_gg.add_argument("file", help=_HELP_NC_FILE)
     nc_gg.add_argument("output", help=_HELP_DST_NC)
     nc_gg.add_argument(
