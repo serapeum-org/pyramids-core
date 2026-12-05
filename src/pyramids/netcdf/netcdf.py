@@ -4321,7 +4321,7 @@ class NetCDF(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDF
               >>> nc = NetCDF.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> "bnds" in nc.dims, "bnds" in nc.coords
+              >>> "bnds" in nc.dimension_sizes, "bnds" in nc.coords
               (True, False)
 
               ```
@@ -4991,7 +4991,7 @@ class NetCDF(CFHistoryMixin, Dataset):
               >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
               >>> list(nc)
               ['temperature']
-              >>> sorted(nc.dims)
+              >>> sorted(nc.dimension_sizes)
               ['lat', 'lon', 'pressure_level', 'time']
 
               ```
@@ -5028,7 +5028,7 @@ class NetCDF(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDF
               >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> len(nc), len(nc.dims)
+              >>> len(nc), len(nc.dimension_sizes)
               (1, 4)
 
               ```
@@ -14906,8 +14906,8 @@ class NetCDF(CFHistoryMixin, Dataset):
                 ...     arr=np.zeros((10, 10), dtype="int16"), geo_ref=geo_ref, variable_name="t"
                 ... )
                 >>> packed = Dataset.from_array(np.full((10, 10), 100, dtype="int16"), geo_ref=geo_ref)
-                >>> packed.scale = [0.01]
-                >>> nc.set_variable("t", packed)
+                >>> packed.bands.scale = [0.01]
+                >>> nc.variables.set("t", packed)
                 >>> _ = nc.reproject_variable("t", 3857)
                 >>> t = nc.get_variable("t")
                 >>> t.epsg, t.read_array(unpack=False).dtype

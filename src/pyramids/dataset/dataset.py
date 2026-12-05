@@ -1934,7 +1934,7 @@ class Dataset(RasterBase):
               asserted explicitly here so this doctest fails loudly if that ever changes:
 
               ```python
-              >>> list(ds.band_color.values())
+              >>> list(ds.bands.band_color.values())
               ['undefined', 'undefined', 'undefined', 'undefined']
               >>> ds._resolve_plot_band(band=None, rgb=None)
               (0, None)
@@ -1960,7 +1960,7 @@ class Dataset(RasterBase):
               ...     paletted,
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.1, epsg=4326),
               ... )
-              >>> ds_pal.band_color = {0: 'palette_index'}
+              >>> ds_pal.bands.band_color = {0: 'palette_index'}
               >>> ds_pal._resolve_plot_band(band=None, rgb=None)
               (0, None)
 
@@ -2464,7 +2464,7 @@ class Dataset(RasterBase):
                 ...     np.array([[100, 200]], dtype="int16"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds._effective_packing(0), ds.scale
+                >>> ds._effective_packing(0), ds.bands.scale
                 ((None, None), [1.0])
 
                 ```
@@ -2476,11 +2476,11 @@ class Dataset(RasterBase):
                 ...     np.array([[100, 200]], dtype="int16"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.scale = [0.01]
+                >>> ds.bands.scale = [0.01]
                 >>> ds.bands.offset = [1.5]
                 >>> ds._effective_packing(0)
                 (0.01, 1.5)
-                >>> ds.read_array().tolist()
+                >>> ds.io.read_array().tolist()
                 [[2.5, 3.5]]
 
                 ```
@@ -3517,12 +3517,12 @@ class Dataset(RasterBase):
                 ...     no_data_value=-9999,
                 ...     path=os.path.join(folder, "packed.tif"),
                 ... )
-                >>> source.scale = [0.5]
+                >>> source.bands.scale = [0.5]
                 >>> source.close()
                 >>> packed = Dataset.read_file(os.path.join(folder, "packed.tif"))
-                >>> packed.to_zarr(os.path.join(folder, "packed.zarr"))  # doctest: +SKIP
+                >>> packed.io.to_zarr(os.path.join(folder, "packed.zarr"))  # doctest: +SKIP
                 >>> store = Dataset.from_zarr(os.path.join(folder, "packed.zarr"))  # doctest: +SKIP
-                >>> store.read_array().tolist(), store.dtype, store.scale  # doctest: +SKIP
+                >>> store.io.read_array().tolist(), store.dtype, store.bands.scale  # doctest: +SKIP
                 ([[50.0, -4999.5], [150.0, 200.0]], ['float64'], [1.0])
                 >>> float(store.no_data_value[0])  # doctest: +SKIP
                 -4999.5
@@ -3860,7 +3860,7 @@ class Dataset(RasterBase):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> rain = Dataset.from_array(np.full((3, 3), 30.0, "float32"), geo_ref=geo_ref)
               >>> melt = Dataset.from_array(np.full((3, 3), 22.0, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((rain + melt).read_array()).mean())
+              >>> float(np.asarray((rain + melt).io.read_array()).mean())
               52.0
 
               ```
@@ -3874,7 +3874,7 @@ class Dataset(RasterBase):
               >>> counts = Dataset.from_array(np.full((3, 3), 10, "int16"), geo_ref=geo_ref)
               >>> (counts + 5).dtype
               ['int16']
-              >>> int(np.asarray((counts + 5).read_array())[0, 0])
+              >>> int(np.asarray((counts + 5).io.read_array())[0, 0])
               15
               >>> (counts + 5).no_data_value
               (None,)
@@ -3938,7 +3938,7 @@ class Dataset(RasterBase):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> surface = Dataset.from_array(np.full((3, 3), 30.0, "float32"), geo_ref=geo_ref)
               >>> bare = Dataset.from_array(np.full((3, 3), 22.0, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((surface - bare).read_array()).mean())
+              >>> float(np.asarray((surface - bare).io.read_array()).mean())
               8.0
 
               ```
@@ -3949,7 +3949,7 @@ class Dataset(RasterBase):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> gauge = Dataset.from_array(np.full((3, 3), 20.0, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((gauge - 5).read_array()).mean())
+              >>> float(np.asarray((gauge - 5).io.read_array()).mean())
               15.0
 
               ```
@@ -3988,7 +3988,7 @@ class Dataset(RasterBase):
               >>> counts = Dataset.from_array(np.full((3, 3), 10, "int16"), geo_ref=geo_ref)
               >>> (counts * 2).dtype
               ['int16']
-              >>> int(np.asarray((counts * 2).read_array())[0, 0])
+              >>> int(np.asarray((counts * 2).io.read_array())[0, 0])
               20
 
               ```
@@ -4004,7 +4004,7 @@ class Dataset(RasterBase):
               >>> scaled = Dataset.from_array(stack, geo_ref=geo_ref) * 3
               >>> scaled.shape
               (2, 3, 3)
-              >>> [float(band.mean()) for band in np.asarray(scaled.read_array())]
+              >>> [float(band.mean()) for band in np.asarray(scaled.io.read_array())]
               [3.0, 6.0]
 
               ```
@@ -4016,7 +4016,7 @@ class Dataset(RasterBase):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> depth = Dataset.from_array(np.full((3, 3), 3.0, "float32"), geo_ref=geo_ref)
               >>> weight = Dataset.from_array(np.full((3, 3), 0.5, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((depth * weight).read_array()).mean())
+              >>> float(np.asarray((depth * weight).io.read_array()).mean())
               1.5
 
               ```
@@ -4074,7 +4074,7 @@ class Dataset(RasterBase):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> counts = Dataset.from_array(np.full((3, 3), 3.0, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((counts / 0.5).read_array()).mean())
+              >>> float(np.asarray((counts / 0.5).io.read_array()).mean())
               6.0
 
               ```
@@ -4088,7 +4088,7 @@ class Dataset(RasterBase):
               >>> nir = Dataset.from_array(np.full((3, 3), 3.0, "float32"), geo_ref=geo_ref)
               >>> red = Dataset.from_array(np.full((3, 3), 0.5, "float32"), geo_ref=geo_ref)
               >>> ratio = nir / red
-              >>> float(np.asarray(ratio.read_array()).mean())
+              >>> float(np.asarray(ratio.io.read_array()).mean())
               6.0
               >>> float(ratio.no_data_value[0])
               nan
@@ -4145,7 +4145,7 @@ class Dataset(RasterBase):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> ds = Dataset.from_array(np.full((3, 3), 3, "int16"), geo_ref=geo_ref)
               >>> squared = ds ** 2
-              >>> int(np.asarray(squared.read_array())[0, 0]), squared.dtype
+              >>> int(np.asarray(squared.io.read_array())[0, 0]), squared.dtype
               (9, ['int16'])
 
               ```
@@ -4161,7 +4161,7 @@ class Dataset(RasterBase):
                   ...
               ValueError: Integers to negative integer powers are not allowed.
               >>> recip = Dataset.from_array(np.full((3, 3), 4.0, "float32"), geo_ref=geo_ref) ** -1
-              >>> float(np.asarray(recip.read_array())[0, 0])
+              >>> float(np.asarray(recip.io.read_array())[0, 0])
               0.25
 
               ```
@@ -4221,7 +4221,7 @@ class Dataset(RasterBase):
               ...     Dataset.from_array(np.full((4, 4), value, "float32"), geo_ref=geo_ref)
               ...     for value in (1.0, 2.0, 3.0)
               ... ]
-              >>> float(np.asarray(sum(rasters).read_array()).mean())
+              >>> float(np.asarray(sum(rasters).io.read_array()).mean())
               6.0
 
               ```
@@ -4234,7 +4234,7 @@ class Dataset(RasterBase):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> ds = Dataset.from_array(np.full((3, 3), 4.0, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((10 + ds).read_array()).mean())
+              >>> float(np.asarray((10 + ds).io.read_array()).mean())
               14.0
 
               ```
@@ -4279,7 +4279,7 @@ class Dataset(RasterBase):
               ...     Dataset.from_array(np.full((3, 3), value, "float32"), geo_ref=geo_ref)
               ...     for value in (2.0, 3.0)
               ... ]
-              >>> float(np.asarray(math.prod(rasters).read_array()).mean())
+              >>> float(np.asarray(math.prod(rasters).io.read_array()).mean())
               6.0
 
               ```
@@ -4326,7 +4326,7 @@ class Dataset(RasterBase):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> ds = Dataset.from_array(np.full((3, 3), 0.25, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((1 - ds).read_array()).mean())
+              >>> float(np.asarray((1 - ds).io.read_array()).mean())
               0.75
 
               ```
@@ -4365,7 +4365,7 @@ class Dataset(RasterBase):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> ds = Dataset.from_array(np.full((3, 3), 4.0, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((1 / ds).read_array()).mean())
+              >>> float(np.asarray((1 / ds).io.read_array()).mean())
               0.25
 
               ```
@@ -4406,7 +4406,7 @@ class Dataset(RasterBase):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> ds = Dataset.from_array(np.full((3, 3), 3.0, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((2 ** ds).read_array())[0, 0])
+              >>> float(np.asarray((2 ** ds).io.read_array())[0, 0])
               8.0
 
               ```
@@ -4437,7 +4437,7 @@ class Dataset(RasterBase):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> ds = Dataset.from_array(np.full((3, 3), 2.5, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray((-ds).read_array())[0, 0])
+              >>> float(np.asarray((-ds).io.read_array())[0, 0])
               -2.5
 
               ```
@@ -4471,7 +4471,7 @@ class Dataset(RasterBase):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> ds = Dataset.from_array(np.full((3, 3), -4.0, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray(abs(ds).read_array())[0, 0])
+              >>> float(np.asarray(abs(ds).io.read_array())[0, 0])
               4.0
 
               ```
@@ -4509,9 +4509,9 @@ class Dataset(RasterBase):
               >>> surface = Dataset.from_array(np.full((3, 3), 30.0, "float32"), geo_ref=geo_ref)
               >>> bare = Dataset.from_array(np.full((3, 3), 22.0, "float32"), geo_ref=geo_ref)
               >>> mask = surface >= bare
-              >>> np.asarray(mask.read_array()).dtype.name, int(mask.no_data_value[0])
+              >>> np.asarray(mask.io.read_array()).dtype.name, int(mask.no_data_value[0])
               ('uint8', 255)
-              >>> bool((np.asarray(mask.read_array()) == 1).all())
+              >>> bool((np.asarray(mask.io.read_array()) == 1).all())
               True
 
               ```
@@ -4562,7 +4562,7 @@ class Dataset(RasterBase):
               Traceback (most recent call last):
                   ...
               ValueError: the truth value of a Dataset is ambiguous ...
-              >>> bool(np.asarray((a >= b).read_array()).all())
+              >>> bool(np.asarray((a >= b).io.read_array()).all())
               True
 
               ```
@@ -4754,11 +4754,11 @@ class Dataset(RasterBase):
                 ...     np.array([[273.15, 283.15], [293.15, 303.15]]),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.band_units = ["K"]
-                >>> converted = ds.convert_units("celsius")
-                >>> converted.read_array().tolist()
+                >>> ds.bands.band_units = ["K"]
+                >>> converted = ds.bands.convert_units("celsius")
+                >>> converted.io.read_array().tolist()
                 [[0.0, 10.0], [20.0, 30.0]]
-                >>> converted.band_units
+                >>> converted.bands.band_units
                 ['celsius']
 
                 ```
@@ -4770,9 +4770,9 @@ class Dataset(RasterBase):
                 ...     np.array([[273.15]]),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.band_units = ["K"]
+                >>> ds.bands.band_units = ["K"]
                 >>> try:
-                ...     ds.convert_units("furlongs")
+                ...     ds.bands.convert_units("furlongs")
                 ... except ValueError as exc:
                 ...     print("No unit conversion" in str(exc))
                 True
@@ -4789,11 +4789,11 @@ class Dataset(RasterBase):
                 ...     no_data_value=-9999,
                 ... )
                 >>> packed.bands.offset = [273.15]
-                >>> packed.band_units = ["K"]
-                >>> converted = packed.convert_units("celsius")
-                >>> [round(value, 6) for value in converted.read_array().ravel().tolist()]
+                >>> packed.bands.band_units = ["K"]
+                >>> converted = packed.bands.convert_units("celsius")
+                >>> [round(value, 6) for value in converted.io.read_array().ravel().tolist()]
                 [10.0, -9999.0]
-                >>> converted.scale, converted.offset
+                >>> converted.bands.scale, converted.bands.offset
                 ([1.0], [0])
 
                 ```
@@ -5372,7 +5372,7 @@ class Dataset(RasterBase):
                 ...     np.array([[1.0, 2.0], [3.0, 4.0]], dtype="float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> item = ds.to_stac_item(
+                >>> item = ds.io.to_stac_item(
                 ...     "scene-1", asset_href="scene.tif", datetime="2023-06-01T00:00:00Z"
                 ... )
                 >>> item["type"], item["id"]
@@ -5393,7 +5393,7 @@ class Dataset(RasterBase):
                 ...     np.array([[1.0, 2.0], [3.0, 4.0]], dtype="float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> item = ds.to_stac_item(
+                >>> item = ds.io.to_stac_item(
                 ...     "scene-1",
                 ...     asset_href="red.tif",
                 ...     datetime="2023-06-01T00:00:00Z",
@@ -5418,7 +5418,7 @@ class Dataset(RasterBase):
                 ...     np.array([[1.0, 2.0], [3.0, 4.0]], dtype="float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> item = ds.to_stac_item(
+                >>> item = ds.io.to_stac_item(
                 ...     "scene-1",
                 ...     asset_href="scene.tif",
                 ...     start_datetime="2023-06-01T00:00:00Z",
@@ -6614,8 +6614,8 @@ class Dataset(RasterBase):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
                 >>> clone = src.copy()
-                >>> clone.write_array(np.full((3, 4), 7, dtype="int16"))
-                >>> int(clone.read_array().max()), int(src.read_array().max())
+                >>> clone.io.write_array(np.full((3, 4), 7, dtype="int16"))
+                >>> int(clone.io.read_array().max()), int(src.io.read_array().max())
                 (7, 0)
 
                 ```
@@ -6904,7 +6904,7 @@ class Dataset(RasterBase):
                 ... )
                 >>> (ds.rows, ds.columns, ds.band_count)
                 (3, 4, 1)
-                >>> float(ds.read_array()[0, 0])
+                >>> float(ds.io.read_array()[0, 0])
                 -9999.0
 
                 ```
@@ -7278,7 +7278,7 @@ class Dataset(RasterBase):
               ... )
               >>> (raster.rows, raster.columns)
               (3, 3)
-              >>> int(raster.read_array().max())
+              >>> int(raster.io.read_array().max())
               7
 
               ```
@@ -7613,9 +7613,9 @@ class Dataset(RasterBase):
               ...     np.array([[1.0, 2.0], [3.0, 4.0]]),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
               ... )
-              >>> ds.to_dataframe()["values"].tolist()
+              >>> ds.io.to_dataframe()["values"].tolist()
               [1.0, 2.0, 3.0, 4.0]
-              >>> list(ds.to_dataframe().index.names)
+              >>> list(ds.io.to_dataframe().index.names)
               ['band', 'y', 'x']
 
               ```
@@ -7694,8 +7694,8 @@ class Dataset(RasterBase):
               ...     np.arange(8.0).reshape(2, 2, 2),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
               ... )
-              >>> back = Dataset.from_dataframe(ds.to_dataframe(), crs=ds.epsg)
-              >>> back.read_array().tolist()
+              >>> back = Dataset.from_dataframe(ds.io.to_dataframe(), crs=ds.epsg)
+              >>> back.io.read_array().tolist()
               [[[0.0, 1.0], [2.0, 3.0]], [[4.0, 5.0], [6.0, 7.0]]]
               >>> back.band_count
               2
@@ -7782,7 +7782,7 @@ class Dataset(RasterBase):
                 >>> ds = Dataset.from_array(
                 ...     arr, geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0))
                 ... )
-                >>> ds.read_array().tolist()
+                >>> ds.io.read_array().tolist()
                 [[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]]
                 >>> (ds.rows, ds.columns, ds.band_count)
                 (2, 3, 1)
@@ -8013,7 +8013,7 @@ class Dataset(RasterBase):
                 3
                 >>> ds.band_names
                 ['B2', 'B3', 'B4']
-                >>> [int(ds.read_array(band=i).flat[0]) for i in range(3)]
+                >>> [int(ds.io.read_array(band=i).flat[0]) for i in range(3)]
                 [2, 3, 4]
 
                 ```
@@ -8323,7 +8323,7 @@ class Dataset(RasterBase):
                 2
                 >>> ds.band_names
                 ['B2', 'B3']
-                >>> [int(ds.read_array(band=i).flat[0]) for i in range(2)]
+                >>> [int(ds.io.read_array(band=i).flat[0]) for i in range(2)]
                 [2, 3]
 
                 ```

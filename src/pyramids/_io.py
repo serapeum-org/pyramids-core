@@ -1601,7 +1601,7 @@ class MemoryFile:
             >>> from pyramids import MemoryFile
             >>> from pyramids.dataset import Dataset, GeoReference
             >>> ref = GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326)
-            >>> data = Dataset.from_array(np.ones((1, 3, 4), np.float32), geo_ref=ref).to_bytes()
+            >>> data = Dataset.from_array(np.ones((1, 3, 4), np.float32), geo_ref=ref).io.to_bytes()
             >>> with MemoryFile(data) as mf:
             ...     mf.open().shape
             (1, 3, 4)

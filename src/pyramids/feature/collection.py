@@ -433,7 +433,7 @@ class FeatureCollection(GeoDataFrame):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
                 ... )
                 >>> fc = FeatureCollection.from_bbox((0.1, -0.2, 0.2, -0.1), epsg=4326)
-                >>> ds.crop(mask=fc).shape
+                >>> ds.spatial.crop(mask=fc).shape
                 (1, 2, 2)
 
                 ```

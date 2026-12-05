@@ -330,13 +330,13 @@ class _Analysis(_Engine["Dataset"]):
               >>> arr = np.random.rand(4, 10, 10)
               >>> geotransform = (0, 0.05, 0, 0, 0, -0.05)
               >>> dataset = Dataset.from_array(arr, geo_ref=GeoReference(geo=geotransform, epsg=4326))
-              >>> print(dataset.stats()) # doctest: +SKIP
+              >>> print(dataset.analysis.stats()) # doctest: +SKIP
                            min       max      mean       std
               Band_1  0.006443  0.942943  0.468935  0.266634
               Band_2  0.020377  0.978130  0.477189  0.306864
               Band_3  0.019652  0.992184  0.537215  0.286502
               Band_4  0.011955  0.984313  0.503616  0.295852
-              >>> print(dataset.stats(band=1))  # doctest: +SKIP
+              >>> print(dataset.analysis.stats(band=1))  # doctest: +SKIP
                            min      max      mean       std
               Band_2  0.020377  0.97813  0.477189  0.306864
 
@@ -350,7 +350,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> from shapely.geometry import Polygon
               >>> import geopandas as gpd
               >>> mask = gpd.GeoDataFrame(geometry=[Polygon([(0.1, -0.1), (0.1, -0.2), (0.2, -0.2), (0.2, -0.1)])],crs=4326)
-              >>> print(dataset.stats(mask=mask))  # doctest: +SKIP
+              >>> print(dataset.analysis.stats(mask=mask))  # doctest: +SKIP
                            min       max      mean       std
               Band_1  0.193441  0.702108  0.541478  0.202932
               Band_2  0.281281  0.932573  0.665602  0.239410
@@ -370,11 +370,11 @@ class _Analysis(_Engine["Dataset"]):
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
               ...     no_data_value=-9999,
               ... )
-              >>> packed.scale = [0.01]
+              >>> packed.bands.scale = [0.01]
               >>> packed.bands.offset = [1.5]
-              >>> packed.stats(band=0, approx_ok=False).loc["Band_1"].round(6).tolist()
+              >>> packed.analysis.stats(band=0, approx_ok=False).loc["Band_1"].round(6).tolist()
               [2.5, 4.5, 3.5, 0.816497]
-              >>> float(packed.read_array(masked=True).max())
+              >>> float(packed.io.read_array(masked=True).max())
               4.5
 
               ```
@@ -559,7 +559,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ...     no_data_value=-9999.0,
                 ... )
-                >>> ds.count_domain_cells()
+                >>> ds.analysis.count_domain_cells()
                 3
 
                 ```
@@ -573,8 +573,8 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ...     no_data_value=-9999,
                 ... )
-                >>> packed.scale = [0.01]
-                >>> packed.count_domain_cells()
+                >>> packed.bands.scale = [0.01]
+                >>> packed.analysis.count_domain_cells()
                 3
 
                 ```
@@ -586,7 +586,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     np.ones((2, 2), dtype="float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.count_domain_cells(band=3)
+                >>> ds.analysis.count_domain_cells(band=3)
                 Traceback (most recent call last):
                     ...
                 ValueError: band 3 is out of range for a 1-band dataset.
@@ -656,7 +656,7 @@ class _Analysis(_Engine["Dataset"]):
                 >>> from pyramids.dataset import Dataset, GeoReference
                 >>> geo_ref = GeoReference(top_left_corner=(-180.0, 90.0), cell_size=1.0, epsg=4326)
                 >>> grid = Dataset.from_array(np.ones((180, 360), "float32"), geo_ref=geo_ref)
-                >>> round(grid.domain_area(unit="km2") / 1e6, 3)
+                >>> round(grid.analysis.domain_area(unit="km2") / 1e6, 3)
                 510.066
 
                 ```
@@ -669,7 +669,7 @@ class _Analysis(_Engine["Dataset"]):
                 >>> values = np.ones((180, 360), "float32")
                 >>> values[30:, :] = -9999.0
                 >>> cap = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
-                >>> round(cap.domain_area(unit="km2") / 1e6, 3)
+                >>> round(cap.analysis.domain_area(unit="km2") / 1e6, 3)
                 34.416
 
                 ```
@@ -682,8 +682,8 @@ class _Analysis(_Engine["Dataset"]):
                 >>> values = np.ones((180, 360), "float32")
                 >>> values[30:, :] = -9999.0
                 >>> cap = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
-                >>> nominal = float(cap.cell_area(unit="km2")[90, 0])
-                >>> round(cap.count_domain_cells() * nominal / cap.domain_area(unit="km2"), 1)
+                >>> nominal = float(cap.cell.cell_area(unit="km2")[90, 0])
+                >>> round(cap.analysis.count_domain_cells() * nominal / cap.analysis.domain_area(unit="km2"), 1)
                 3.9
 
                 ```
@@ -771,7 +771,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
                 ...     no_data_value=-9999.0,
                 ... )
-                >>> ds.data_extent()
+                >>> ds.analysis.data_extent()
                 array([2., 2., 3., 3.])
 
                 ```
@@ -783,7 +783,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     np.ones((4, 4), dtype="float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> bool(np.array_equal(full.data_extent(), full.total_bounds))
+                >>> bool(np.array_equal(full.analysis.data_extent(), full.total_bounds))
                 True
 
                 ```
@@ -796,7 +796,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
                 ...     no_data_value=-9999.0,
                 ... )
-                >>> empty.data_extent() is None
+                >>> empty.analysis.data_extent() is None
                 True
 
                 ```
@@ -930,7 +930,7 @@ class _Analysis(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),
               ... )
-              >>> print(dataset.read_array()) # doctest: +SKIP
+              >>> print(dataset.io.read_array()) # doctest: +SKIP
               [[ 0.94997539 -0.80083622 -0.30948769 -0.77439961 -0.83836424]
                [-0.36810158 -0.23979251  0.88051216 -0.46882913  0.64511056]
                [ 0.50585374 -0.46905902  0.67856589  0.2779605   0.05589759]
@@ -942,8 +942,8 @@ class _Analysis(_Engine["Dataset"]):
             - Apply the absolute function to the dataset:
 
               ```python
-              >>> abs_dataset = dataset.apply(np.abs)
-              >>> print(abs_dataset.read_array()) # doctest: +SKIP
+              >>> abs_dataset = dataset.analysis.apply(np.abs)
+              >>> print(abs_dataset.io.read_array()) # doctest: +SKIP
               [[0.94997539 0.80083622 0.30948769 0.77439961 0.83836424]
                [0.36810158 0.23979251 0.88051216 0.46882913 0.64511056]
                [0.50585374 0.46905902 0.67856589 0.2779605  0.05589759]
@@ -963,11 +963,11 @@ class _Analysis(_Engine["Dataset"]):
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
               ...     no_data_value=-9999,
               ... )
-              >>> packed.scale = [0.01]
-              >>> doubled = packed.apply(lambda values: values * 2)
-              >>> doubled.read_array().tolist()
+              >>> packed.bands.scale = [0.01]
+              >>> doubled = packed.analysis.apply(lambda values: values * 2)
+              >>> doubled.io.read_array().tolist()
               [[2.0, 4.0], [6.0, -9999.0]]
-              >>> doubled.scale, float(doubled.no_data_value[0])
+              >>> doubled.bands.scale, float(doubled.no_data_value[0])
               ([1.0], -9999.0)
 
               ```
@@ -998,9 +998,9 @@ class _Analysis(_Engine["Dataset"]):
               ...     np.array([[100, 200]], dtype="int16"),
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
               ... )
-              >>> packed.scale = [0.01]
-              >>> _ = packed.apply(lambda values: values * 2, inplace=True)
-              >>> packed.read_array().tolist(), packed.scale
+              >>> packed.bands.scale = [0.01]
+              >>> _ = packed.analysis.apply(lambda values: values * 2, inplace=True)
+              >>> packed.io.read_array().tolist(), packed.bands.scale
               ([[2.0, 4.0]], [1.0])
 
               ```
@@ -1251,9 +1251,9 @@ class _Analysis(_Engine["Dataset"]):
               ...     np.array([[100, 200], [300, 400]], dtype="int16"),
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
               ... )
-              >>> packed.scale = [0.01]
+              >>> packed.bands.scale = [0.01]
               >>> result = packed.analysis.map_blocks(lambda tile: tile + 0.25)
-              >>> result.io.read_array().tolist(), result.dtype, result.scale
+              >>> result.io.read_array().tolist(), result.dtype, result.bands.scale
               ([[1.25, 2.25], [3.25, 4.25]], ['float64'], [1.0])
 
               ```
@@ -1268,7 +1268,7 @@ class _Analysis(_Engine["Dataset"]):
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
               ...     no_data_value=-9999,
               ... )
-              >>> packed.scale = [0.01]
+              >>> packed.bands.scale = [0.01]
               >>> packed.analysis.map_blocks(lambda tile: tile * 2).io.read_array().tolist()
               [[-9999.0, 4.0], [6.0, 8.0]]
 
@@ -1347,8 +1347,8 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ...     no_data_value=-9999,
                 ... )
-                >>> packed.scale = [0.5]
-                >>> packed.analysis._physical_no_data(0), float(packed.read_array()[0, 1])
+                >>> packed.bands.scale = [0.5]
+                >>> packed.analysis._physical_no_data(0), float(packed.io.read_array()[0, 1])
                 (-4999.5, -4999.5)
 
                 ```
@@ -1695,10 +1695,10 @@ class _Analysis(_Engine["Dataset"]):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> surface = Dataset.from_array(np.full((20, 20), 30.0, "float32"), geo_ref=geo_ref)
               >>> bare = Dataset.from_array(np.full((20, 20), 22.0, "float32"), geo_ref=geo_ref)
-              >>> canopy = surface.combine(bare, lambda a, b: a - b)
+              >>> canopy = surface.analysis.combine(bare, lambda a, b: a - b)
               >>> canopy.epsg, canopy.geotransform == surface.geotransform
               (4326, True)
-              >>> float(np.asarray(canopy.read_array()).mean())
+              >>> float(np.asarray(canopy.io.read_array()).mean())
               8.0
 
               ```
@@ -1712,7 +1712,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> nir = Dataset.from_array(np.full((4, 4), 0.6, "float32"), geo_ref=geo_ref)
               >>> red = Dataset.from_array(np.full((4, 4), 0.2, "float32"), geo_ref=geo_ref)
               >>> ndvi = (nir - red) / (nir + red)
-              >>> round(float(np.asarray(ndvi.read_array()).mean()), 4)
+              >>> round(float(np.asarray(ndvi.io.read_array()).mean()), 4)
               0.5
               >>> ndvi.shape
               (1, 4, 4)
@@ -1727,10 +1727,10 @@ class _Analysis(_Engine["Dataset"]):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> ds = Dataset.from_array(np.full((4, 4), 5.0, "float32"), geo_ref=geo_ref)
-              >>> folded = ds.combine(ds, lambda values, _ignored: values * 2)
-              >>> float(np.asarray(folded.read_array()).mean())
+              >>> folded = ds.analysis.combine(ds, lambda values, _ignored: values * 2)
+              >>> float(np.asarray(folded.io.read_array()).mean())
               10.0
-              >>> float(np.asarray((ds * 2).read_array()).mean())
+              >>> float(np.asarray((ds * 2).io.read_array()).mean())
               10.0
 
               ```
@@ -1746,7 +1746,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> values[0, 0] = -9999.0
               >>> masked = Dataset.from_array(values, geo_ref=geo_ref)
               >>> other = Dataset.from_array(np.full((3, 3), 4.0, "float32"), geo_ref=geo_ref)
-              >>> result = np.asarray((masked - other).read_array())
+              >>> result = np.asarray((masked - other).io.read_array())
               >>> bool(np.isnan(result[0, 0])), float(result[1, 1])
               (True, 6.0)
               >>> float((masked - other).no_data_value[0])
@@ -1772,7 +1772,7 @@ class _Analysis(_Engine["Dataset"]):
               Traceback (most recent call last):
                   ...
               pyramids.base._errors.AlignmentError: the two rasters do not share a grid/CRS, ...
-              >>> float(np.asarray((fine - coarse.align(fine)).read_array()).mean())
+              >>> float(np.asarray((fine - coarse.spatial.align(fine)).io.read_array()).mean())
               6.0
 
               ```
@@ -1835,7 +1835,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> from pyramids.dataset import Dataset, GeoReference
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
               >>> ds = Dataset.from_array(np.full((4, 4), 5.0, "float32"), geo_ref=geo_ref)
-              >>> float(np.asarray(ds.analysis._fold(lambda v: v * 2).read_array()).mean())
+              >>> float(np.asarray(ds.analysis._fold(lambda v: v * 2).io.read_array()).mean())
               10.0
 
               ```
@@ -1854,7 +1854,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> shifted = stack.analysis._fold(lambda v: v + 10)
               >>> shifted.band_count
               2
-              >>> [float(band.mean()) for band in np.asarray(shifted.read_array())]
+              >>> [float(band.mean()) for band in np.asarray(shifted.io.read_array())]
               [11.0, 12.0]
               >>> shifted.no_data_value
               (nan, nan)
@@ -1873,7 +1873,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> float(ints.no_data_value[0])
               -9999.0
               >>> doubled = ints.analysis._fold(lambda v: v * 2)
-              >>> str(np.asarray(doubled.read_array()).dtype), doubled.no_data_value
+              >>> str(np.asarray(doubled.io.read_array()).dtype), doubled.no_data_value
               ('int16', (None,))
               >>> (ints * 1).no_data_value == ints.no_data_value
               True
@@ -1959,8 +1959,8 @@ class _Analysis(_Engine["Dataset"]):
                 >>> ref = GeoReference(top_left_corner=(0, 1), cell_size=1.0, epsg=4326)
                 >>> red = Dataset.from_array(np.array([[[1.0, 2.0]]]), geo_ref=ref)
                 >>> nir = Dataset.from_array(np.array([[[3.0, 6.0]]]), geo_ref=ref)
-                >>> ndvi = red.calc("(B - A) / (B + A)", nir)
-                >>> np.asarray(ndvi.read_array()).ravel().tolist()
+                >>> ndvi = red.analysis.calc("(B - A) / (B + A)", nir)
+                >>> np.asarray(ndvi.io.read_array()).ravel().tolist()
                 [0.5, 0.5]
 
                 ```
@@ -1970,7 +1970,7 @@ class _Analysis(_Engine["Dataset"]):
                 >>> from pyramids.dataset import Dataset, GeoReference
                 >>> ref = GeoReference(top_left_corner=(0, 1), cell_size=1.0, epsg=4326)
                 >>> ds = Dataset.from_array(np.array([[[1.0, 4.0]]]), geo_ref=ref)
-                >>> np.asarray(ds.calc("np.sqrt(A) * 10").read_array()).ravel().tolist()
+                >>> np.asarray(ds.analysis.calc("np.sqrt(A) * 10").io.read_array()).ravel().tolist()
                 [10.0, 20.0]
 
                 ```
@@ -2645,14 +2645,14 @@ class _Analysis(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),
               ... )
-              >>> print(dataset.read_array()) # doctest: +SKIP
+              >>> print(dataset.io.read_array()) # doctest: +SKIP
               [[1 1 3 1 2]
                [2 2 2 1 2]
                [2 2 3 1 3]
                [3 4 3 3 4]
                [4 4 2 1 1]]
-              >>> new_dataset = dataset.fill_domain(10)
-              >>> print(new_dataset.read_array())
+              >>> new_dataset = dataset.analysis.fill_domain(10)
+              >>> print(new_dataset.io.read_array())
               [[10 10 10 10 10]
                [10 10 10 10 10]
                [10 10 10 10 10]
@@ -2672,9 +2672,9 @@ class _Analysis(_Engine["Dataset"]):
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
               ...     no_data_value=-9999,
               ... )
-              >>> packed.scale = [0.01]
-              >>> filled = packed.fill_domain(7.5)
-              >>> filled.read_array().tolist(), filled.dtype, filled.scale
+              >>> packed.bands.scale = [0.01]
+              >>> filled = packed.analysis.fill_domain(7.5)
+              >>> filled.io.read_array().tolist(), filled.dtype, filled.bands.scale
               ([[7.5, 7.5], [7.5, -9999.0]], ['float64'], [1.0])
 
               ```
@@ -2783,21 +2783,21 @@ class _Analysis(_Engine["Dataset"]):
               >>> values = np.array([[1.0, 2.0], [3.0, 4.0]])
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
               >>> raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
-              >>> raster.where(raster > 2).read_array().tolist()
+              >>> raster.analysis.where(raster > 2).io.read_array().tolist()
               [[-9999.0, -9999.0], [3.0, 4.0]]
 
               ```
             - Write a value into the cells that were not selected:
 
               ```python
-              >>> raster.where(values > 2, 0.0).read_array().tolist()
+              >>> raster.analysis.where(values > 2, 0.0).io.read_array().tolist()
               [[0.0, 0.0], [3.0, 4.0]]
 
               ```
             - Trim to what survived:
 
               ```python
-              >>> kept = raster.where(values > 2, drop=True)
+              >>> kept = raster.analysis.where(values > 2, drop=True)
               >>> (kept.rows, kept.columns)
               (1, 2)
 
@@ -2814,10 +2814,10 @@ class _Analysis(_Engine["Dataset"]):
               ...     np.array([[1.0, -9999.0], [3.0, 4.0]]), geo_ref=geo_ref,
               ...     no_data_value=-9999.0,
               ... )
-              >>> masked = gapped.where([[True, True], [True, False]], np.nan)
-              >>> masked.read_array().tolist()
+              >>> masked = gapped.analysis.where([[True, True], [True, False]], np.nan)
+              >>> masked.io.read_array().tolist()
               [[1.0, nan], [3.0, nan]]
-              >>> masked.isnull().read_array().tolist()
+              >>> masked.analysis.isnull().io.read_array().tolist()
               [[0, 1], [0, 1]]
 
               ```
@@ -2832,7 +2832,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> stack = Dataset.from_array(
               ...     np.arange(8.0).reshape(2, 2, 2), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> trimmed = stack.where(stack > 4, drop=True)
+              >>> trimmed = stack.analysis.where(stack > 4, drop=True)
               >>> (trimmed.band_count, trimmed.rows, trimmed.columns)
               (1, 2, 2)
 
@@ -2891,9 +2891,9 @@ class _Analysis(_Engine["Dataset"]):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
               >>> values = np.array([[1.0, 2.0], [3.0, 4.0]])
               >>> raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
-              >>> raster.equals(raster.copy())
+              >>> raster.analysis.equals(raster.copy())
               True
-              >>> raster.equals(Dataset.from_array(values * 2, geo_ref=geo_ref))
+              >>> raster.analysis.equals(Dataset.from_array(values * 2, geo_ref=geo_ref))
               False
 
               ```
@@ -2934,7 +2934,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
               >>> relabelled = raster.copy()
               >>> relabelled.band_names = ["reflectance"]
-              >>> raster.equals(relabelled), raster.identical(relabelled)
+              >>> raster.analysis.equals(relabelled), raster.analysis.identical(relabelled)
               (True, False)
 
               ```
@@ -3090,7 +3090,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
               >>> values = np.array([[1.0, -9999.0], [3.0, 4.0]])
               >>> raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
-              >>> raster.fillna(0.0).read_array().tolist()
+              >>> raster.analysis.fillna(0.0).io.read_array().tolist()
               [[1.0, 0.0], [3.0, 4.0]]
 
               ```
@@ -3106,9 +3106,9 @@ class _Analysis(_Engine["Dataset"]):
               ...     np.array([[1.0, -9999.0], [3.0, 4.0]], dtype="float32"),
               ...     geo_ref=geo_ref, no_data_value=-9999.0,
               ... )
-              >>> narrow.fillna(2.5).dtype, narrow.where(narrow.notnull(), 2.5).dtype
+              >>> narrow.analysis.fillna(2.5).dtype, narrow.analysis.where(narrow.analysis.notnull(), 2.5).dtype
               (['float32'], ['float32'])
-              >>> narrow.fillna(1e300).dtype, narrow.where(narrow.notnull(), 1e300).dtype
+              >>> narrow.analysis.fillna(1e300).dtype, narrow.analysis.where(narrow.analysis.notnull(), 1e300).dtype
               (['float64'], ['float64'])
 
               ```
@@ -3152,7 +3152,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
               >>> values = np.array([[1.0, -9999.0], [3.0, 4.0]])
               >>> raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
-              >>> raster.isnull().read_array().tolist()
+              >>> raster.analysis.isnull().io.read_array().tolist()
               [[0, 1], [0, 0]]
 
               ```
@@ -3165,9 +3165,9 @@ class _Analysis(_Engine["Dataset"]):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
               >>> values = np.array([[1.0, -9999.0], [3.0, 4.0]])
               >>> raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
-              >>> raster.where(raster.notnull(), 0.0).read_array().tolist()
+              >>> raster.analysis.where(raster.analysis.notnull(), 0.0).io.read_array().tolist()
               [[1.0, 0.0], [3.0, 4.0]]
-              >>> raster.where(raster.isnull(), 0.0).read_array().tolist()
+              >>> raster.analysis.where(raster.analysis.isnull(), 0.0).io.read_array().tolist()
               [[0.0, -9999.0], [0.0, 0.0]]
 
               ```
@@ -3201,7 +3201,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
               >>> values = np.array([[1.0, -9999.0], [3.0, 4.0]])
               >>> raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
-              >>> raster.notnull().read_array().tolist()
+              >>> raster.analysis.notnull().io.read_array().tolist()
               [[1, 0], [1, 1]]
 
               ```
@@ -3215,9 +3215,9 @@ class _Analysis(_Engine["Dataset"]):
               >>> geo_ref = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
               >>> values = np.array([[1.0, -9999.0], [3.0, 4.0]])
               >>> raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=-9999.0)
-              >>> raster.equals(raster.where(raster.notnull()))
+              >>> raster.analysis.equals(raster.analysis.where(raster.analysis.notnull()))
               True
-              >>> raster.where(raster.notnull(), 0.0).equals(raster.fillna(0.0))
+              >>> raster.analysis.where(raster.analysis.notnull(), 0.0).analysis.equals(raster.analysis.fillna(0.0))
               True
 
               ```
@@ -3348,7 +3348,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[1.0, -9999.0, 5.0, 9.0]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> raster.clip(2.0, 6.0).read_array().tolist()
+              >>> raster.analysis.clip(2.0, 6.0).io.read_array().tolist()
               [[2.0, -9999.0, 5.0, 6.0]]
 
               ```
@@ -3362,7 +3362,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[1.0, 5.0, 9.0]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> raster.clip(max=6.0).read_array().tolist()
+              >>> raster.analysis.clip(max=6.0).io.read_array().tolist()
               [[1.0, 5.0, 6.0]]
 
               ```
@@ -3376,7 +3376,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[1.0, 5.0]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> raster.clip(6.0, 2.0)
+              >>> raster.analysis.clip(6.0, 2.0)
               Traceback (most recent call last):
                   ...
               ValueError: clip() needs min at or below max, got min=6.0 above max=2.0.
@@ -3434,7 +3434,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[0.333, 1.667]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> raster.round(1).read_array().tolist()
+              >>> raster.analysis.round(1).io.read_array().tolist()
               [[0.3, 1.7]]
 
               ```
@@ -3448,7 +3448,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[0.5, 1.5, 2.5]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> raster.round().read_array().tolist()
+              >>> raster.analysis.round().io.read_array().tolist()
               [[0.0, 2.0, 2.0]]
 
               ```
@@ -3462,7 +3462,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[14.0, 26.0]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> raster.round(-1).read_array().tolist()
+              >>> raster.analysis.round(-1).io.read_array().tolist()
               [[10.0, 30.0]]
 
               ```
@@ -3529,8 +3529,8 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[1.7, -9999.0]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> cast = raster.astype("int32")
-              >>> cast.read_array().tolist(), cast.dtype
+              >>> cast = raster.analysis.astype("int32")
+              >>> cast.io.read_array().tolist(), cast.dtype
               ([[1, -9999]], ['int32'])
 
               ```
@@ -3544,8 +3544,8 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[1.0, -9999.0]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> cast = raster.astype("uint8", no_data_value=255)
-              >>> cast.read_array().tolist(), float(cast.no_data_value[0])
+              >>> cast = raster.analysis.astype("uint8", no_data_value=255)
+              >>> cast.io.read_array().tolist(), float(cast.no_data_value[0])
               ([[1, 255]], 255.0)
 
               ```
@@ -3595,7 +3595,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[1.0, 2.0, 5.0, -9999.0]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> raster.isin([2.0, 5.0]).read_array().tolist()
+              >>> raster.analysis.isin([2.0, 5.0]).io.read_array().tolist()
               [[0, 1, 1, 0]]
 
               ```
@@ -3609,7 +3609,7 @@ class _Analysis(_Engine["Dataset"]):
               >>> raster = Dataset.from_array(
               ...     np.array([[1.0, 2.0, 5.0]]), geo_ref=geo_ref, no_data_value=-9999.0
               ... )
-              >>> raster.where(raster.isin([2.0, 5.0])).read_array().tolist()
+              >>> raster.analysis.where(raster.analysis.isin([2.0, 5.0])).io.read_array().tolist()
               [[-9999.0, 2.0, 5.0]]
 
               ```
@@ -4049,7 +4049,7 @@ class _Analysis(_Engine["Dataset"]):
                 (2, 4, 4)
                 >>> dataset.band_names
                 ['Band_1', 'Band_2']
-                >>> print(dataset.read_array()) # doctest: +SKIP
+                >>> print(dataset.io.read_array()) # doctest: +SKIP
                 [[[1 3 3 4]
                   [1 4 2 4]
                   [2 4 2 1]
@@ -4064,7 +4064,7 @@ class _Analysis(_Engine["Dataset"]):
               - Now, extract the values in the dataset:
 
                 ```python
-                >>> values = dataset.extract()
+                >>> values = dataset.analysis.extract()
                 >>> print(values) # doctest: +SKIP
                 [[1 3 3 4 1 4 2 4 2 4 2 1 1 3 2 3]
                  [3 2 1 3 4 3 2 2 2 2 3 4 1 4 1 4]]
@@ -4074,7 +4074,7 @@ class _Analysis(_Engine["Dataset"]):
               - Extract all the values except 2:
 
                 ```python
-                >>> values = dataset.extract(exclude_value=2)
+                >>> values = dataset.analysis.extract(exclude_value=2)
                 >>> print(values) # doctest: +SKIP
 
                 ```
@@ -4093,7 +4093,7 @@ class _Analysis(_Engine["Dataset"]):
 
                 ```python
                 >>> points = gpd.GeoDataFrame(geometry=[Point(0.1, -0.1), Point(0.1, -0.2), Point(0.2, -0.2), Point(0.2, -0.1)],crs=4326)
-                >>> values = dataset.extract(mask=points)
+                >>> values = dataset.analysis.extract(mask=points)
                 >>> print(values) # doctest: +SKIP
                 [[4 3 3 4]
                  [3 4 4 2]]
@@ -4266,7 +4266,7 @@ class _Analysis(_Engine["Dataset"]):
                 >>> pts = GeoDataFrame(
                 ...     geometry=[Point(0.5, 4.5), Point(2.5, 2.5)], crs=4326
                 ... )
-                >>> ds.sample(pts).tolist()
+                >>> ds.analysis.sample(pts).tolist()
                 [[0.0, 12.0], [25.0, 37.0]]
 
                 ```
@@ -4282,7 +4282,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 5), cell_size=1.0, epsg=4326),
                 ... )
                 >>> pts = GeoDataFrame(geometry=[Point(0.5, 4.5), Point(4.5, 0.5)], crs=4326)
-                >>> ds.sample(pts, bands=0).tolist()
+                >>> ds.analysis.sample(pts, bands=0).tolist()
                 [0.0, 24.0]
 
                 ```
@@ -4299,7 +4299,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 5), cell_size=1.0, epsg=4326),
                 ... )
                 >>> pts = GeoDataFrame(geometry=[Point(2.5, 2.5), Point(100, 100)], crs=4326)
-                >>> ds.sample(pts, bands=0).tolist()
+                >>> ds.analysis.sample(pts, bands=0).tolist()
                 [12.0, -9999.0]
 
                 ```
@@ -4444,7 +4444,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 5), cell_size=1.0, epsg=4326),
                 ... )
                 >>> line = LineString([(0.5, 4.5), (4.5, 4.5)])
-                >>> tr = ds.transect(line, n=5)
+                >>> tr = ds.analysis.transect(line, n=5)
                 >>> type(tr).__name__
                 'FeatureCollection'
                 >>> tr["value"].tolist()
@@ -4825,7 +4825,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 6), cell_size=1.0, epsg=4326),
                 ... )
-                >>> cleaned = ds.sieve(threshold=4).read_array()
+                >>> cleaned = ds.analysis.sieve(threshold=4).io.read_array()
                 >>> int(cleaned[5, 5])     # merged into the background
                 1
                 >>> int(cleaned[0, 0])     # large clump survives
@@ -4844,7 +4844,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 5), cell_size=1.0, epsg=4326),
                 ... )
-                >>> int(ds.sieve(threshold=2, connectedness=8).read_array()[1, 1])
+                >>> int(ds.analysis.sieve(threshold=2, connectedness=8).io.read_array()[1, 1])
                 2
 
                 ```
@@ -4925,7 +4925,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 5), cell_size=1.0, epsg=4326),
                 ... )
-                >>> dist = ds.proximity(distance_units="PIXEL").read_array()
+                >>> dist = ds.analysis.proximity(distance_units="PIXEL").io.read_array()
                 >>> float(dist[2, 2])      # the target itself
                 0.0
                 >>> float(dist[2, 0])      # two cells to the left
@@ -4942,7 +4942,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 10), cell_size=2.0, epsg=4326),
                 ... )
-                >>> dist = ds.proximity(distance_units="GEO").read_array()
+                >>> dist = ds.analysis.proximity(distance_units="GEO").io.read_array()
                 >>> float(dist[2, 0])      # two cells x 2.0 units
                 4.0
 
@@ -5103,7 +5103,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(31.0, 30.0), cell_size=0.0025, epsg=4326),
                 ...     no_data_value=None,
                 ... )
-                >>> fused = ms.pan_sharpen(pan)
+                >>> fused = ms.analysis.pan_sharpen(pan)
                 >>> (fused.rows, fused.columns, fused.band_count)
                 (128, 128, 3)
 
@@ -5123,7 +5123,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(31.0, 30.0), cell_size=0.005, epsg=4326),
                 ...     no_data_value=None,
                 ... )
-                >>> fused = ms.pan_sharpen(pan, bands=[0, 2], weights=[0.6, 0.4])
+                >>> fused = ms.analysis.pan_sharpen(pan, bands=[0, 2], weights=[0.6, 0.4])
                 >>> fused.band_count
                 2
 
@@ -5294,7 +5294,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     no_data_value=-9999.0,
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),
                 ... )
-                >>> ds.mask_flags().nodata
+                >>> ds.analysis.mask_flags().nodata
                 True
 
                 ```
@@ -5340,7 +5340,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     no_data_value=-9999.0,
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),
                 ... )
-                >>> mask = ds.read_masks(0)
+                >>> mask = ds.analysis.read_masks(0)
                 >>> mask.shape
                 (4, 4)
                 >>> bool((mask[:, 1] == 0).all())
@@ -5386,10 +5386,10 @@ class _Analysis(_Engine["Dataset"]):
                 >>> Dataset.from_array(
                 ...     np.ones((4, 4), "float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),
-                ... ).to_file(path)
+                ... ).io.to_file(path)
                 >>> ds = Dataset.read_file(path, read_only=False)
-                >>> ds.create_mask_band()
-                >>> ds.mask_flags().per_dataset
+                >>> ds.analysis.create_mask_band()
+                >>> ds.analysis.mask_flags().per_dataset
                 True
 
                 ```
@@ -5504,7 +5504,7 @@ class _Analysis(_Engine["Dataset"]):
               cells. Covered cells are flagged with the value ``2``:
 
               ```python
-              >>> extent = dataset.footprint(band=0, exclude_values=[0])
+              >>> extent = dataset.analysis.footprint(band=0, exclude_values=[0])
               >>> extent.shape
               (1, 2)
               >>> list(extent.columns)
@@ -5529,8 +5529,8 @@ class _Analysis(_Engine["Dataset"]):
               ...     geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
               ...     no_data_value=-9999,
               ... )
-              >>> packed.scale = [0.01]
-              >>> float(packed.footprint().geometry.iloc[0].area)
+              >>> packed.bands.scale = [0.01]
+              >>> float(packed.analysis.footprint().geometry.iloc[0].area)
               3.0
 
               ```
@@ -5752,7 +5752,7 @@ class _Analysis(_Engine["Dataset"]):
             - Now, let's get the histogram of the first band using the `get_histogram` method with the default
                 parameters:
                 ```python
-                >>> hist, ranges = dataset.get_histogram(band=0)
+                >>> hist, ranges = dataset.analysis.get_histogram(band=0)
                 >>> print(hist)
                 [19, 21, 8, 18, 17, 9]
                 >>> print([(round(low, 2), round(high, 2)) for low, high in ranges])
@@ -5762,7 +5762,7 @@ class _Analysis(_Engine["Dataset"]):
             - we can also exclude values from the histogram by using the `min_value` and `max_value`. The bucket
                 edges then span the requested `[min_value, max_value]` window rather than the band's own range:
                 ```python
-                >>> hist, ranges = dataset.get_histogram(band=0, min_value=5, max_value=10)
+                >>> hist, ranges = dataset.analysis.get_histogram(band=0, min_value=5, max_value=10)
                 >>> print(hist)
                 [8, 11, 7, 6, 11, 0]
                 >>> print([(round(low, 2), round(high, 2)) for low, high in ranges])
@@ -5773,7 +5773,7 @@ class _Analysis(_Engine["Dataset"]):
                 of the histogram can save a lot of computation time. When using the parameter `approx_ok` with a `True`
                 value the histogram will be calculated from resampling the band or from the overviews if they exist.
                 ```python
-                >>> hist, ranges = dataset.get_histogram(band=0, approx_ok=True)
+                >>> hist, ranges = dataset.analysis.get_histogram(band=0, approx_ok=True)
                 >>> print(hist)
                 [19, 21, 8, 18, 17, 9]
                 >>> print([(round(low, 2), round(high, 2)) for low, high in ranges])
@@ -5789,8 +5789,8 @@ class _Analysis(_Engine["Dataset"]):
                 ...     np.array([[100, 200], [300, 400]], dtype="int16"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> packed.scale = [0.01]
-                >>> hist, ranges = packed.get_histogram(band=0, bins=4, min_value=1.0, max_value=5.0)
+                >>> packed.bands.scale = [0.01]
+                >>> hist, ranges = packed.analysis.get_histogram(band=0, bins=4, min_value=1.0, max_value=5.0)
                 >>> hist
                 [1, 1, 1, 1]
                 >>> [(round(low, 2), round(high, 2)) for low, high in ranges]
@@ -5975,7 +5975,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> fig, ax, hist = ds.plot_histogram(band=0, bins=8)  # doctest: +SKIP
+                >>> fig, ax, hist = ds.glyph.histogram(band=0, bins=8)  # doctest: +SKIP
                 >>> _ = ax.set_title("band 0 distribution")  # doctest: +SKIP
 
                 ```
@@ -5987,7 +5987,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> fig, ax, hist = ds.plot_histogram(band=0, exclude_value=99.0)  # doctest: +SKIP
+                >>> fig, ax, hist = ds.glyph.histogram(band=0, exclude_value=99.0)  # doctest: +SKIP
 
                 ```
         """
@@ -6115,11 +6115,11 @@ class _Analysis(_Engine["Dataset"]):
                 >>> target = Dataset.from_array(
                 ...     arr=np.clip(scene * 1.8 + 0.15, 0, 1).astype("float32"), geo_ref=geo
                 ... )
-                >>> matched = target.match_histogram(reference)
+                >>> matched = target.analysis.match_histogram(reference)
                 >>> matched.band_count
                 1
-                >>> ref_mean = float(reference.read_array().mean())
-                >>> bool(abs(float(matched.read_array().mean()) - ref_mean) < 0.02)
+                >>> ref_mean = float(reference.io.read_array().mean())
+                >>> bool(abs(float(matched.io.read_array().mean()) - ref_mean) < 0.02)
                 True
 
                 ```
@@ -6134,7 +6134,7 @@ class _Analysis(_Engine["Dataset"]):
                 >>> reference = Dataset.from_array(
                 ...     arr=np.linspace(5, 6, 64, dtype="float32").reshape(8, 8), geo_ref=geo
                 ... )
-                >>> out = target.match_histogram(reference).read_array()
+                >>> out = target.analysis.match_histogram(reference).io.read_array()
                 >>> bool(np.isnan(out[0, 0]))
                 True
 
@@ -6238,7 +6238,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 10), cell_size=1.0, epsg=4326),
                 ... )
-                >>> stretched = ds.percentile_stretch(0, 100).read_array()
+                >>> stretched = ds.analysis.percentile_stretch(0, 100).io.read_array()
                 >>> (float(stretched.min()), float(stretched.max()))
                 (0.0, 1.0)
 
@@ -6252,7 +6252,7 @@ class _Analysis(_Engine["Dataset"]):
                 ...     arr,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 10), cell_size=1.0, epsg=4326),
                 ... )
-                >>> stretched = ds.percentile_stretch(10, 90).read_array()
+                >>> stretched = ds.analysis.percentile_stretch(10, 90).io.read_array()
                 >>> (float(stretched.min()), float(stretched.max()))
                 (0.0, 1.0)
 
@@ -6486,14 +6486,14 @@ class _Analysis(_Engine["Dataset"]):
                 ...     uv,
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> fig, ax, im = ds.plot_vector_field(u_band=0, v_band=1, kind="quiver")  # doctest: +SKIP
+                >>> fig, ax, im = ds.glyph.vector_field(u_band=0, v_band=1, kind="quiver")  # doctest: +SKIP
 
                 ```
             - Draw streamlines without the magnitude colorbar (e.g. to add a
               shared one later):
 
                 ```python
-                >>> fig, ax, im = ds.plot_vector_field(kind="streamplot", add_colorbar=False)  # doctest: +SKIP
+                >>> fig, ax, im = ds.glyph.vector_field(kind="streamplot", add_colorbar=False)  # doctest: +SKIP
 
                 ```
             - Compose the arrows over a scalar map on a shared axes; the scalar
@@ -6503,13 +6503,13 @@ class _Analysis(_Engine["Dataset"]):
                 >>> import matplotlib.pyplot as plt  # doctest: +SKIP
                 >>> fig, host = plt.subplots()  # doctest: +SKIP
                 >>> ds.plot(band=0, fig=fig, ax=host)  # doctest: +SKIP
-                >>> ds.plot_vector_field(u_band=0, v_band=1, ax=host, add_colorbar=False)  # doctest: +SKIP
+                >>> ds.glyph.vector_field(u_band=0, v_band=1, ax=host, add_colorbar=False)  # doctest: +SKIP
 
                 ```
             - Draw solid black arrows instead of colouring them by magnitude:
 
                 ```python
-                >>> fig, ax, im = ds.plot_vector_field(u_band=0, v_band=1, color="black")  # doctest: +SKIP
+                >>> fig, ax, im = ds.glyph.vector_field(u_band=0, v_band=1, color="black")  # doctest: +SKIP
 
                 ```
         """

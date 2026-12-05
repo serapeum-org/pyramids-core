@@ -285,7 +285,7 @@ class _COG(_Engine["Dataset"]):
             - Write a compressed COG from an in-memory Dataset:
                 ```python
                 >>> from pyramids.dataset import Dataset  # doctest: +SKIP
-                >>> out = ds.to_cog("out.tif", compression="zstd")  # doctest: +SKIP
+                >>> out = ds.cog.to_cog("out.tif", compression="zstd")  # doctest: +SKIP
                 >>> out.name  # doctest: +SKIP
                 'out.tif'
 
@@ -293,7 +293,7 @@ class _COG(_Engine["Dataset"]):
             - Produce a web-optimized COG for a tile server:
                 ```python
                 >>> from pyramids.dataset import cog  # doctest: +SKIP
-                >>> web = ds.to_cog(  # doctest: +SKIP
+                >>> web = ds.cog.to_cog(  # doctest: +SKIP
                 ...     "web.tif", tiling=cog.Tiling(scheme="GoogleMapsCompatible"),
                 ... )
 
@@ -301,7 +301,7 @@ class _COG(_Engine["Dataset"]):
             - Select bands and forward additional GDAL options through `extra`:
                 ```python
                 >>> from pyramids.dataset import cog  # doctest: +SKIP
-                >>> _ = ds.to_cog(  # doctest: +SKIP
+                >>> _ = ds.cog.to_cog(  # doctest: +SKIP
                 ...     "precise.tif",
                 ...     compression="lerc",
                 ...     bands=cog.BandSelection(indexes=[2, 1, 0]),
@@ -444,7 +444,7 @@ class _COG(_Engine["Dataset"]):
                 ```python
                 >>> from pyramids.dataset import Dataset  # doctest: +SKIP
                 >>> ds = Dataset.read_file("scene.tif")  # doctest: +SKIP
-                >>> blob = ds.to_cog_bytes(compression="zstd")  # doctest: +SKIP
+                >>> blob = ds.cog.to_cog_bytes(compression="zstd")  # doctest: +SKIP
                 >>> len(blob) > 0  # doctest: +SKIP
                 True
                 >>> blob[:2] in (b"II", b"MM")  # TIFF byte-order marker  # doctest: +SKIP
@@ -539,21 +539,21 @@ class _COG(_Engine["Dataset"]):
                 ```python
                 >>> from pyramids.dataset import Dataset  # doctest: +SKIP
                 >>> ds = Dataset.read_file("scene.tif")  # doctest: +SKIP
-                >>> ds.is_cog  # doctest: +SKIP
+                >>> ds.cog.is_cog  # doctest: +SKIP
                 True
 
                 ```
             - Plain GeoTIFFs and MEM datasets return False:
                 ```python
                 >>> plain = Dataset.read_file("plain.tif")  # doctest: +SKIP
-                >>> plain.is_cog  # doctest: +SKIP
+                >>> plain.cog.is_cog  # doctest: +SKIP
                 False
 
                 ```
             - Use in a conditional pipeline:
                 ```python
-                >>> if not ds.is_cog:  # doctest: +SKIP
-                ...     ds.to_cog("fixed.tif")
+                >>> if not ds.cog.is_cog:  # doctest: +SKIP
+                ...     ds.cog.to_cog("fixed.tif")
 
                 ```
         """
@@ -634,14 +634,14 @@ class _COG(_Engine["Dataset"]):
                 ```python
                 >>> from pyramids.dataset import Dataset  # doctest: +SKIP
                 >>> ds = Dataset.read_file("scene.tif")  # doctest: +SKIP
-                >>> report = ds.validate_cog()  # doctest: +SKIP
+                >>> report = ds.cog.validate_cog()  # doctest: +SKIP
                 >>> bool(report)  # doctest: +SKIP
                 True
 
                 ```
             - Strict mode promotes warnings to errors:
                 ```python
-                >>> strict = ds.validate_cog(strict=True)  # doctest: +SKIP
+                >>> strict = ds.cog.validate_cog(strict=True)  # doctest: +SKIP
                 >>> if not strict:  # doctest: +SKIP
                 ...     for err in strict.errors: print(err)
 
@@ -686,7 +686,7 @@ class _COG(_Engine["Dataset"]):
                 ```python
                 >>> from pyramids.dataset import Dataset  # doctest: +SKIP
                 >>> ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP
-                >>> info = ds.cog_info()  # doctest: +SKIP
+                >>> info = ds.cog.info()  # doctest: +SKIP
                 >>> info.compression  # doctest: +SKIP
                 'DEFLATE'
                 >>> [o.decimation for o in info.overviews]  # doctest: +SKIP
@@ -925,7 +925,7 @@ class _COG(_Engine["Dataset"]):
                 ```python
                 >>> from pyramids.dataset import Dataset  # doctest: +SKIP
                 >>> ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP
-                >>> arr = ds.read_part(  # doctest: +SKIP
+                >>> arr = ds.cog.read_part(  # doctest: +SKIP
                 ...     (12.4, 41.8, 12.6, 42.0), dst_width=256, dst_height=256,
                 ... )
                 >>> arr.shape[-2:]  # doctest: +SKIP
@@ -940,8 +940,8 @@ class _COG(_Engine["Dataset"]):
                 ...     np.full((4, 4), 100, dtype="int16"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> packed.scale = [0.01]
-                >>> part = packed.read_part((0, -2, 2, 0), band=0)
+                >>> packed.bands.scale = [0.01]
+                >>> part = packed.cog.read_part((0, -2, 2, 0), band=0)
                 >>> part.shape, part.dtype, float(part.max())
                 ((2, 2), dtype('float64'), 1.0)
 
@@ -956,8 +956,8 @@ class _COG(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ...     no_data_value=-9999,
                 ... )
-                >>> packed.scale = [0.5]
-                >>> edge = packed.read_part((-1, -2, 1, 0), band=0)
+                >>> packed.bands.scale = [0.5]
+                >>> edge = packed.cog.read_part((-1, -2, 1, 0), band=0)
                 >>> edge.dtype, edge.tolist()
                 (dtype('float64'), [[-4999.5, 50.0], [-4999.5, 50.0]])
 
@@ -972,7 +972,7 @@ class _COG(_Engine["Dataset"]):
                 ...     np.tile(np.arange(8, dtype="float64"), (8, 1)),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=3857),
                 ... )
-                >>> arr, gt = grid.read_part(
+                >>> arr, gt = grid.cog.read_part(
                 ...     (1.5, 1.5, 4.5, 4.5), dst_width=3, dst_height=3, return_transform=True,
                 ... )
                 >>> arr.shape
@@ -990,7 +990,7 @@ class _COG(_Engine["Dataset"]):
                 ...     np.arange(64, dtype="float64").reshape(8, 8),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=3857),
                 ... )
-                >>> grid.read_part((0, 0, 8, 8), gsd=2.0).shape  # 8 units / 2.0 -> 4 px
+                >>> grid.cog.read_part((0, 0, 8, 8), gsd=2.0).shape  # 8 units / 2.0 -> 4 px
                 (4, 4)
 
                 ```
@@ -1272,7 +1272,7 @@ class _COG(_Engine["Dataset"]):
                 ```python
                 >>> from pyramids.dataset import Dataset  # doctest: +SKIP
                 >>> ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP
-                >>> thumb = ds.preview(max_size=128, band=0)  # doctest: +SKIP
+                >>> thumb = ds.cog.preview(max_size=128, band=0)  # doctest: +SKIP
                 >>> max(thumb.shape)  # doctest: +SKIP
                 128
 
@@ -1285,8 +1285,8 @@ class _COG(_Engine["Dataset"]):
                 ...     np.full((4, 4), 100, dtype="int16"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> packed.scale = [0.01]
-                >>> thumb = packed.preview(max_size=2, band=0)
+                >>> packed.bands.scale = [0.01]
+                >>> thumb = packed.cog.preview(max_size=2, band=0)
                 >>> thumb.shape, float(thumb[0, 0])
                 ((2, 2), 1.0)
 
@@ -1354,7 +1354,7 @@ class _COG(_Engine["Dataset"]):
                 ```python
                 >>> from pyramids.dataset import Dataset  # doctest: +SKIP
                 >>> ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP
-                >>> ds.point(12.5, 41.9)  # doctest: +SKIP
+                >>> ds.cog.point(12.5, 41.9)  # doctest: +SKIP
                 array([1234.], dtype=float32)
 
                 ```
@@ -1366,8 +1366,8 @@ class _COG(_Engine["Dataset"]):
                 ...     np.array([[100, 200], [300, 400]], dtype="int16"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> packed.scale = [0.01]
-                >>> float(packed.point(1.5, -0.5, band=0)), float(packed.read_array()[0, 1])
+                >>> packed.bands.scale = [0.01]
+                >>> float(packed.cog.point(1.5, -0.5, band=0)), float(packed.io.read_array()[0, 1])
                 (2.0, 2.0)
 
                 ```
@@ -1439,7 +1439,7 @@ class _COG(_Engine["Dataset"]):
                 ```python
                 >>> from pyramids.dataset import Dataset  # doctest: +SKIP
                 >>> ds = Dataset.read_file("global_cog.tif")  # doctest: +SKIP
-                >>> tile = ds.read_tile(0, 0, 0)  # doctest: +SKIP
+                >>> tile = ds.cog.read_tile(0, 0, 0)  # doctest: +SKIP
                 >>> tile.shape[-2:]  # doctest: +SKIP
                 (256, 256)
 

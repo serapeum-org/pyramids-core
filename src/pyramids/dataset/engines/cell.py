@@ -275,7 +275,7 @@ class _Cell(_Engine["Dataset"]):
             - Get the coordinates of the center of cells inside the domain.
 
               ```python
-              >>> coords = dataset.get_cell_coords()
+              >>> coords = dataset.cell.get_cell_coords()
               >>> print(coords)
               [[ 0.025 -0.025]
                [ 0.075 -0.025]
@@ -292,7 +292,7 @@ class _Cell(_Engine["Dataset"]):
             - Get the coordinates of the top left corner of cells inside the domain.
 
               ```python
-              >>> coords = dataset.get_cell_coords(location="corner")
+              >>> coords = dataset.cell.get_cell_coords(location="corner")
               >>> print(coords)
               [[ 0.    0.  ]
                [ 0.05  0.  ]
@@ -441,7 +441,7 @@ class _Cell(_Engine["Dataset"]):
                 >>> from pyramids.dataset import Dataset, GeoReference
                 >>> geo_ref = GeoReference(top_left_corner=(0.0, 0.0), cell_size=30.0, epsg=32636)
                 >>> raster = Dataset.from_array(np.ones((2, 2), "float32"), geo_ref=geo_ref)
-                >>> raster.cell_area().tolist()
+                >>> raster.cell.cell_area().tolist()
                 [[900.0, 900.0], [900.0, 900.0]]
 
                 ```
@@ -452,7 +452,7 @@ class _Cell(_Engine["Dataset"]):
                 >>> from pyramids.dataset import Dataset, GeoReference
                 >>> geo_ref = GeoReference(top_left_corner=(0.0, 90.0), cell_size=1.0, epsg=4326)
                 >>> raster = Dataset.from_array(np.ones((90, 4), "float32"), geo_ref=geo_ref)
-                >>> areas = raster.cell_area(unit="km2")
+                >>> areas = raster.cell.cell_area(unit="km2")
                 >>> round(float(areas[89, 0]))     # the row touching the equator
                 12308
                 >>> round(float(areas[0, 0]))      # the row touching the pole
@@ -466,7 +466,7 @@ class _Cell(_Engine["Dataset"]):
                 >>> from pyramids.dataset import Dataset, GeoReference
                 >>> geo_ref = GeoReference(geo=(0.0, 1.0, 0.2, 90.0, 0.2, -1.0), epsg=4326)
                 >>> raster = Dataset.from_array(np.ones((4, 4), "float32"), geo_ref=geo_ref)
-                >>> raster.cell_area()  # doctest: +ELLIPSIS
+                >>> raster.cell.cell_area()  # doctest: +ELLIPSIS
                 Traceback (most recent call last):
                     ...
                 ValueError: a rotated geographic raster ... warp it to a north-up grid ...

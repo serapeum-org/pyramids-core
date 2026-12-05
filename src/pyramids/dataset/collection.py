@@ -1796,7 +1796,7 @@ class DatasetCollection(CFHistoryMixin):
                 >>> len(windows)  # one January window  # doctest: +SKIP
                 1
                 >>> label, ds = windows[0]  # doctest: +SKIP
-                >>> ds.read_array().tolist()  # median of day0 and day1, per pixel  # doctest: +SKIP
+                >>> ds.io.read_array().tolist()  # median of day0 and day1, per pixel  # doctest: +SKIP
                 [[2.0, 3.0], [4.0, 5.0]]
 
                 ```
@@ -3341,7 +3341,7 @@ class DatasetCollection(CFHistoryMixin):
                 ...         ),
                 ...         path=p,
                 ...     )
-                ...     step.scale = [0.01]
+                ...     step.bands.scale = [0.01]
                 ...     step.close()
                 ...     paths.append(p)
                 >>> col = DatasetCollection.from_files(paths)
@@ -3725,13 +3725,13 @@ class DatasetCollection(CFHistoryMixin):
                 ...         no_data_value=-9999,
                 ...         path=p,
                 ...     )
-                ...     step.scale = [scale]
+                ...     step.bands.scale = [scale]
                 ...     step.close()
                 ...     paths.append(p)
                 >>> out = os.path.join(d, "cube.nc")
                 >>> DatasetCollection.from_files(paths).to_netcdf(out)
                 >>> band = NetCDF.read_file(out).get_variable("Band_1")
-                >>> band.dtype[0], band.read_array()[:, 0].tolist()
+                >>> band.dtype[0], band.io.read_array()[:, 0].tolist()
                 ('float64', [[50.0, nan], [25.0, nan]])
 
                 ```
@@ -3905,7 +3905,7 @@ class DatasetCollection(CFHistoryMixin):
                 ...     Dataset.from_array(
                 ...         np.full((2, 2), float(index + 1), dtype="float32"),
                 ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
-                ...     ).to_file(path)
+                ...     ).io.to_file(path)
                 ...     items.append(
                 ...         {
                 ...             "id": f"t{index}",
@@ -3940,7 +3940,7 @@ class DatasetCollection(CFHistoryMixin):
                 ...     Dataset.from_array(
                 ...         np.full((2, 2), float(index + 1), dtype="float32"),
                 ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
-                ...     ).to_file(path)
+                ...     ).io.to_file(path)
                 ...     items.append(
                 ...         {
                 ...             "id": f"t{index}",
@@ -3974,7 +3974,7 @@ class DatasetCollection(CFHistoryMixin):
                 ...     Dataset.from_array(
                 ...         np.full((2, 2), value, dtype="float32"),
                 ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
-                ...     ).to_file(path)
+                ...     ).io.to_file(path)
                 ...     assets[key] = {"href": path}
                 >>> item = {
                 ...     "id": "m0",
@@ -3985,7 +3985,7 @@ class DatasetCollection(CFHistoryMixin):
                 >>> cube = DatasetCollection.from_stac([item], ["red", "nir"])
                 >>> cube.iloc(0).band_names
                 ['red', 'nir']
-                >>> cube.iloc(0).read_array()[:, 0, 0].tolist()
+                >>> cube.iloc(0).io.read_array()[:, 0, 0].tolist()
                 [10.0, 20.0]
 
                 ```
@@ -5525,7 +5525,7 @@ class DatasetCollection(CFHistoryMixin):
               >>> out_dir = tempfile.mkdtemp()
               >>> paths = [os.path.join(out_dir, f"slice_{i}.tif") for i in range(2)]
               >>> written = collection.to_file(paths)
-              >>> arr = Dataset.read_file(paths[0]).read_array()
+              >>> arr = Dataset.read_file(paths[0]).io.read_array()
               >>> float(arr.max())
               7.0
 
@@ -5905,13 +5905,13 @@ class DatasetCollection(CFHistoryMixin):
             - Reproject every timestep to EPSG:3857 and keep the result:
 
               ```python
-              >>> reprojected = collection.to_crs(to_epsg=3857)  # doctest: +SKIP
+              >>> reprojected = collection.to_crs(crs=3857)  # doctest: +SKIP
 
               ```
             - Reproject in place:
 
               ```python
-              >>> collection.to_crs(to_epsg=3857, inplace=True)  # doctest: +SKIP
+              >>> collection.to_crs(crs=3857, inplace=True)  # doctest: +SKIP
 
               ```
         """

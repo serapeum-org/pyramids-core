@@ -111,7 +111,7 @@ class BandMetadata:
             ...     np.array([[1.0, 2.0], [3.0, 4.0]], dtype="float32"),
             ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
             ... )
-            >>> item = ds.to_stac_item(
+            >>> item = ds.io.to_stac_item(
             ...     "scene-1",
             ...     asset_href="scene.tif",
             ...     datetime="2023-06-01T00:00:00Z",
@@ -192,7 +192,7 @@ class Footprint:
             ...     no_data_value=np.nan,
             ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
             ... )
-            >>> item = ds.to_stac_item(
+            >>> item = ds.io.to_stac_item(
             ...     "scene-1",
             ...     asset_href="scene.tif",
             ...     datetime="2023-06-01T00:00:00Z",
@@ -269,7 +269,7 @@ class StacExtensions:
             ...     np.array([[1.0, 2.0], [3.0, 4.0]], dtype="float32"),
             ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
             ... )
-            >>> item = ds.to_stac_item(
+            >>> item = ds.io.to_stac_item(
             ...     "scene-1",
             ...     asset_href="scene.tif",
             ...     datetime="2023-06-01T00:00:00Z",
@@ -292,7 +292,7 @@ class StacExtensions:
             ...     np.array([[1.0, 2.0], [3.0, 4.0]], dtype="float32"),
             ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
             ... )
-            >>> item = ds.to_stac_item(
+            >>> item = ds.io.to_stac_item(
             ...     "scene-1",
             ...     asset_href="scene.tif",
             ...     datetime="2023-06-01T00:00:00Z",
@@ -474,7 +474,7 @@ class ReadTolerance:
             ...     Dataset.from_array(
             ...         np.full((2, 2), float(index + 1), dtype="float32"),
             ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
-            ...     ).to_file(path)
+            ...     ).io.to_file(path)
             ...     items.append(
             ...         {
             ...             "id": f"t{index}",
@@ -668,7 +668,7 @@ class AssetRead:
             ...     np.array([[0, 100], [200, 300]], dtype="int16"),
             ...     no_data_value=0,
             ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
-            ... ).to_file(path)
+            ... ).io.to_file(path)
             >>> item = {
             ...     "id": "packed",
             ...     "bbox": [0.0, 0.0, 2.0, 2.0],
@@ -680,11 +680,11 @@ class AssetRead:
             ...         }
             ...     },
             ... }
-            >>> DatasetCollection.from_stac([item], "data").first().read_array(band=0).tolist()
+            >>> DatasetCollection.from_stac([item], "data").first().io.read_array(band=0).tolist()
             [[0, 100], [200, 300]]
             >>> DatasetCollection.from_stac(
             ...     [item], "data", read=AssetRead(rescale=True)
-            ... ).first().read_array(band=0).tolist()
+            ... ).first().io.read_array(band=0).tolist()
             [[nan, 1.0], [2.0, 3.0]]
 
             ```
@@ -762,7 +762,7 @@ class CubeProvenance:
             ...     Dataset.from_array(
             ...         np.full((2, 2), float(index + 1), dtype="float32"),
             ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
-            ...     ).to_file(path)
+            ...     ).io.to_file(path)
             ...     items.append(
             ...         {
             ...             "id": f"t{index}",

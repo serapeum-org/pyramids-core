@@ -165,8 +165,8 @@ class _Variables(_Engine["NetCDF"]):
                 >>> packed = Dataset.from_array(
                 ...     np.array([[100, 200], [300, 400]], dtype="int16"), geo_ref=geo_ref
                 ... )
-                >>> packed.scale = [0.01]
-                >>> nc.set_variable("packed", packed)
+                >>> packed.bands.scale = [0.01]
+                >>> nc.variables.set("packed", packed)
                 >>> stored = nc.get_variable("packed")
                 >>> np.asarray(stored.read_array(unpack=False)).tolist()
                 [[100, 200], [300, 400]]

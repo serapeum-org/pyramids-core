@@ -232,10 +232,10 @@ class _Bands(_Engine["Dataset"]):
               ...     no_data_value=-9999,
               ...     geo_ref=GeoReference(cell_size=0.05, top_left_corner=(0, 0), epsg=4326),
               ... )
-              >>> dataset.set_attribute_table(
+              >>> dataset.bands.set_attribute_table(
               ...     pd.DataFrame({"Category": ["Low", "High"], "Description": ["dry", "wet"]})
               ... )
-              >>> df = dataset.get_attribute_table()
+              >>> df = dataset.bands.get_attribute_table()
               >>> df["Category"].tolist()
               ['Low', 'High']
 
@@ -304,7 +304,7 @@ class _Bands(_Engine["Dataset"]):
             - Set the attribute table to the dataset:
 
               ```python
-              >>> dataset.set_attribute_table(df, band=0)
+              >>> dataset.bands.set_attribute_table(df, band=0)
 
               ```
 
@@ -832,7 +832,7 @@ class _Bands(_Engine["Dataset"]):
               interpretation as the value:
 
               ```python
-              >>> dataset.band_color = {0: 'gray_index'}
+              >>> dataset.bands.band_color = {0: 'gray_index'}
 
               ```
 
@@ -846,7 +846,7 @@ class _Bands(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),
               ... )
-              >>> dataset.band_color = {0: 'red', 1: 'green', 2: 'blue'}
+              >>> dataset.bands.band_color = {0: 'red', 1: 'green', 2: 'blue'}
 
               ```
         """
@@ -887,7 +887,7 @@ class _Bands(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
               ... )
-              >>> dataset.band_metadata = [{"WAVELENGTH": "443"}, {"WAVELENGTH": "490"}]
+              >>> dataset.bands.metadata = [{"WAVELENGTH": "443"}, {"WAVELENGTH": "490"}]
               >>> dataset.bands.metadata[0]["WAVELENGTH"]
               '443'
               >>> dataset.bands.metadata[1]["WAVELENGTH"]
@@ -1151,9 +1151,9 @@ class _Bands(_Engine["Dataset"]):
                 >>> from pyramids.dataset import Dataset, GeoReference
                 >>> ref = GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326)
                 >>> ds = Dataset.from_array(np.ones((2, 3, 4), np.float32), geo_ref=ref)
-                >>> len(ds.checksum())
+                >>> len(ds.bands.checksum())
                 2
-                >>> ds.checksum() == [ds.checksum(band=0), ds.checksum(band=1)]
+                >>> ds.bands.checksum() == [ds.bands.checksum(band=0), ds.bands.checksum(band=1)]
                 True
 
                 ```
@@ -1192,14 +1192,14 @@ class _Bands(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),
               ... )
-              >>> dataset.band_color = {0: 'red', 1: 'green', 2: 'blue'}
+              >>> dataset.bands.band_color = {0: 'red', 1: 'green', 2: 'blue'}
 
               ```
 
             - Now use `get_band_by_color` to know which band is the red band, for example:
 
               ```python
-              >>> band = dataset.get_band_by_color('red')
+              >>> band = dataset.bands.get_band_by_color('red')
               >>> print(band)
               0
 
@@ -1247,8 +1247,8 @@ class _Bands(_Engine["Dataset"]):
               ...     "color": ["#709959", "#F2EEA2", "#F2CE85", "#C28C7C", "#D6C19C",
               ...         "#D6C19C"]
               ... })
-              >>> dataset.color_table = color_table
-              >>> print(dataset.color_table)
+              >>> dataset.bands.color_table = color_table
+              >>> print(dataset.bands.color_table)
                 band values  red green blue alpha
               0    1      0    0     0    0     0
               1    1      1  112   153   89   255
@@ -1272,8 +1272,8 @@ class _Bands(_Engine["Dataset"]):
               ...         "#D6C19C"],
               ...     "alpha": [255, 128, 0, 255, 128, 0]
               ... })
-              >>> dataset.color_table = color_table
-              >>> print(dataset.color_table)
+              >>> dataset.bands.color_table = color_table
+              >>> print(dataset.bands.color_table)
                 band values  red green blue alpha
               0    1      0    0     0    0     0
               1    1      1  112   153   89   255
@@ -1333,8 +1333,8 @@ class _Bands(_Engine["Dataset"]):
               ...     "color": ["#709959", "#F2EEA2", "#F2CE85", "#C28C7C", "#D6C19C",
               ...         "#D6C19C"]
               ... })
-              >>> dataset.color_table = color_table
-              >>> print(dataset.color_table)
+              >>> dataset.bands.color_table = color_table
+              >>> print(dataset.bands.color_table)
                 band values  red green blue alpha
               0    1      0    0     0    0     0
               1    1      1  112   153   89   255
@@ -1360,8 +1360,8 @@ class _Bands(_Engine["Dataset"]):
               ...         "#D6C19C"],
               ...     "alpha": [255, 128, 0, 255, 128, 0]
               ... })
-              >>> dataset.color_table = color_table
-              >>> print(dataset.color_table)
+              >>> dataset.bands.color_table = color_table
+              >>> print(dataset.bands.color_table)
                 band values  red green blue alpha
               0    1      0    0     0    0     0
               1    1      1  112   153   89   255
@@ -1454,11 +1454,11 @@ class _Bands(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
               ... )
-              >>> ds.set_color_ramp(
+              >>> ds.glyph.set_color_ramp(
               ...     band=1, start_value=1, end_value=5,
               ...     start_color="#709959", end_color="#F2CE85",
               ... )
-              >>> print(ds.color_table)
+              >>> print(ds.bands.color_table)
                 band values  red green blue alpha
               0    1      0    0     0    0     0
               1    1      1  112   153   89   255
@@ -1480,8 +1480,8 @@ class _Bands(_Engine["Dataset"]):
               ...     arr,
               ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),
               ... )
-              >>> ds.set_color_ramp(band=1, start_value=1, end_value=5, colormap="viridis")
-              >>> row = ds.color_table.set_index("values").loc[1, ["red", "green", "blue"]]
+              >>> ds.glyph.set_color_ramp(band=1, start_value=1, end_value=5, colormap="viridis")
+              >>> row = ds.bands.color_table.set_index("values").loc[1, ["red", "green", "blue"]]
               >>> [int(component) for component in row]
               [68, 1, 84]
 
@@ -2071,7 +2071,7 @@ class _Bands(_Engine["Dataset"]):
               ...     no_data_value=-9,
               ...     geo_ref=GeoReference(cell_size=0.05, top_left_corner=(0, 0), epsg=4326),
               ... )
-              >>> arr = dataset.read_array()
+              >>> arr = dataset.io.read_array()
               >>> print(arr)
               [[-9. -9. -9.]
                [-9. -9. -9.]
@@ -2082,8 +2082,8 @@ class _Bands(_Engine["Dataset"]):
               ```
             - The dataset is full of the no_data_value. Now change it using `change_no_data_value`:
               ```python
-              >>> new_dataset = dataset.change_no_data_value(-10, -9)
-              >>> arr = new_dataset.read_array()
+              >>> new_dataset = dataset.bands.change_no_data_value(-10, -9)
+              >>> arr = new_dataset.io.read_array()
               >>> print(arr)
               [[-10. -10. -10.]
                [-10. -10. -10.]

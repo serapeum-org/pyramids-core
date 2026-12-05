@@ -391,7 +391,7 @@ class CubeNetCDFWriter:
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ...     no_data_value=-9999,
                 ... )
-                >>> step.scale = [0.5, 0.25]
+                >>> step.bands.scale = [0.5, 0.25]
                 >>> CubeNetCDFWriter._physical_block(step).tolist()
                 [[[50.0, nan]], [[25.0, 50.0]]]
 
