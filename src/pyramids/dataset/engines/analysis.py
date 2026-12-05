@@ -4079,9 +4079,8 @@ class _Analysis(_Engine["Dataset"]):
 
                 ```
 
-            - Extract values at the location of the given point geometries (**deprecated** —
-              prefer :meth:`sample`, the memory- and out-of-bounds-safe point sampler; a point
-              `mask` here emits a `DeprecationWarning`):
+            - Sample values at the location of the given point geometries with :meth:`sample`,
+              the memory- and out-of-bounds-safe point sampler:
 
               ```python
               >>> import geopandas as gpd
@@ -4093,10 +4092,8 @@ class _Analysis(_Engine["Dataset"]):
 
                 ```python
                 >>> points = gpd.GeoDataFrame(geometry=[Point(0.1, -0.1), Point(0.1, -0.2), Point(0.2, -0.2), Point(0.2, -0.1)],crs=4326)
-                >>> values = dataset.analysis.extract(mask=points)
+                >>> values = dataset.analysis.sample(points)
                 >>> print(values) # doctest: +SKIP
-                [[4 3 3 4]
-                 [3 4 4 2]]
 
                 ```
         """
