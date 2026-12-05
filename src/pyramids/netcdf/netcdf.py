@@ -9211,10 +9211,17 @@ class NetCDF(CFHistoryMixin, Dataset):
     ) -> NetCDF:
         """Return a lazy, reprojected view of a **variable subset**.
 
-        Delegates to :meth:`pyramids.dataset.Dataset.warped_view` and re-wraps
-        the VRT-backed result as `NetCDF`, preserving the variable-subset
+        .. deprecated::
+            Use ``to_crs(crs, ..., multithread=True)``; its default
+            (``maintain_alignment=False``) already returns the same lazy read-only warped
+            VRT. Removed in 0.90.0.
+
+        Re-wraps the VRT-backed result as `NetCDF`, preserving the variable-subset
         metadata (band dims, scale/offset, parent reference) so `sel()` and
-        `read_array(unpack=True)` keep working on the view.
+        `read_array(unpack=True)` keep working on the view. The warp itself is built by
+        the spatial engine's internal body rather than by the deprecated
+        :meth:`pyramids.dataset.Dataset.warped_view` facade, so calling this emits one
+        deprecation — this one — and not a second attributed to pyramids itself.
 
         A **root MDIM container** cannot be viewed lazily: a warped VRT is a
         classic single-variable raster, and warping every variable eagerly
@@ -9247,14 +9254,26 @@ class NetCDF(CFHistoryMixin, Dataset):
                 "container — call get_variable(<name>) first and warp that, "
                 "or use to_crs() for an eager whole-container reprojection."
             )
+        # This override shadows `Dataset.warped_view`, so the base facade's deprecation is never
+        # reached and the notice has to be raised here. It used to arrive by accident, from
+        # `Spatial.warped_view` one frame down, which also meant it was attributed to this file
+        # rather than to the caller (#1698).
+        warnings.warn(
+            "`warped_view` is deprecated and will be removed in 0.90.0; use "
+            "`to_crs(crs, ..., multithread=True)` (warped_view is itself deprecated).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         # warped_view builds a VRT over self.raster and warps it with windowed reads. A bottom-up
         # variable's raster is a reversed AsClassicDataset view, which cannot service those reads
         # (arrayStartIdx), and a geostationary view carries a raw scan-angle geotransform. Materialize
         # first so the warp sees a plain MEM raster with the corrected geotransform.
         self._materialize_md_view()
-        pinned = self.spatial.warped_view(crs, method, cell_size=cell_size, bbox=bbox)
+        pinned = self.spatial._warped_view_impl(
+            crs, method, cell_size=cell_size, bbox=bbox
+        )
         result = self._preserve_netcdf_metadata(pinned)
-        # `Spatial.warped_view` builds the view through `self._ds.__class__`, so
+        # `_warped_view_impl` builds the view through `self._ds.__class__`, so
         # `pinned` is already a NetCDF and `_preserve_netcdf_metadata` returns it
         # unchanged -- the pin it set is already on `result`. Re-pinning only if
         # that ever stops holding keeps the guarantee (the VRT must not outlive
