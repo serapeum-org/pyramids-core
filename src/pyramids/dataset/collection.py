@@ -5905,13 +5905,13 @@ class DatasetCollection(CFHistoryMixin):
             - Reproject every timestep to EPSG:3857 and keep the result:
 
               ```python
-              >>> reprojected = collection.to_crs(crs=3857)  # doctest: +SKIP
+              >>> reprojected = collection.to_crs(to_epsg=3857)  # doctest: +SKIP
 
               ```
             - Reproject in place:
 
               ```python
-              >>> collection.to_crs(crs=3857, inplace=True)  # doctest: +SKIP
+              >>> collection.to_crs(to_epsg=3857, inplace=True)  # doctest: +SKIP
 
               ```
         """
