@@ -1,6 +1,6 @@
 # MeshDataset — Complete Method Reference
 
-`MeshDataset` exposes 143 public methods and 19 properties. Many are
+`MeshDataset` exposes 143 public methods and 20 properties. Many are
 inherited from the `_MeshFacades` mixin and do not appear directly on
 the class definition, making them hard to discover via code search or
 LLM introspection. This page lists **every** public method and property
@@ -20,6 +20,7 @@ grouped by category.
 | `mesh_name` | **(D)** | Name of the mesh topology variable |
 | `variable_names` | **(D)** | Names of all data variables |
 | `crs` | **(D)** | CRS as `pyproj.CRS`, or `None` |
+| `layer_coordinate` | **(D)** | Vertical coordinate of a uniform-layer 3-D mesh, or `None` |
 | `epsg` | **(D)** | EPSG code of the CRS, or `None` |
 | `crs_wkt` | **(D)** | CRS as WKT string, or `None` |
 | `bounds` | **(D)** | Bounding box `(xmin, ymin, xmax, ymax)` |

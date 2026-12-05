@@ -75,11 +75,61 @@ use. `to_dataframe()` lays a ragged variable out one row per volume, carrying th
 uniform-layer path (`n_layer`, `isel_layer`, `sel_layer`, `layer_values`) is unchanged whenever
 no `VolumeTopology` is set.
 
+## The vertical coordinate of a uniform-layer mesh
+
+A uniform-layer 3-D map — every column the same layer count, which is what D-Flow FM writes —
+has no `VolumeTopology`, so it has no `layer_z`. Its vertical coordinate instead comes back as
+`layer_coordinate`, read from whichever variable the file declares with a CF
+`ocean_sigma_coordinate`, `depth`, `altitude` or another CF vertical `standard_name`:
+
+```python
+ds = MeshDataset.read_file("fm3d_map.nc")
+
+ds.n_layer                  # 4 — how many layers a variable has
+ds.layer_coordinate.values  # array([-0.875, -0.625, -0.375, -0.125]) — where they are
+ds.layer_coordinate.standard_name   # 'ocean_sigma_coordinate'
+ds.layer_coordinate.units           # '1'   ('m' for a z-level coordinate)
+ds.layer_coordinate.positive        # 'up'  — needed to read the sign of the values
+
+# Select by coordinate value rather than by position:
+ds.selection.sel_layer(-0.625)      # the second layer, axis collapsed
+
+# A position still works on that same file: 1 is not one of the sigma levels, so sel_layer
+# falls through to the layer positions and selects what isel_layer(1) would.
+ds.selection.sel_layer(1)           # layer position 1, axis collapsed
+```
+
+It is matched on the CF `standard_name` rather than a reserved variable name, because this reads
+foreign files where only the attribute is portable. A file declaring the layer *interfaces* as
+well as the centres matches twice under the same `standard_name`; the centres (the shorter of the
+two) win, since the layered results sit on them. In a multi-topology file each mesh resolves to
+its own coordinate — FM qualifies both the variable and its dimension (`mesh2d_layer_sigma` over
+`nmesh2d_layer`) — and a mesh whose file-mates own every candidate gets `None` rather than a
+neighbour's coordinate.
+
+Reading a coordinate therefore only *adds* selection by value; it never takes positional
+selection away, which is what `sel_layer` meant on every file-read mesh before and what
+`pyramids mesh select sel-layer --value` passes. A value that is neither one of the layer labels
+nor a layer position raises, and the message names both lists.
+
+A derivation keeps the coordinate when the vertical axis survives and adjusts it when it does
+not: `copy`, attribute edits, `spatial.crop` and `spatial.to_crs` keep it (they move elements,
+not layers); `selection.isel_layer` slices it to the layers it selected, or drops it when a
+scalar index collapses the axis; `sel_layer` always collapses, so it always drops it.
+
+`layer_coordinate` and `VolumeTopology.layer_z` are the uniform and ragged halves of the same
+idea, and a mesh has at most one of the two. `volume_topology` and `n_volume` stay `None` for a
+uniform-layer mesh — that is their documented contract, not a gap.
+
 ## On-disk layout
 
-Both features round-trip through the built-in NetCDF writer/reader and the xarray/Zarr bridge,
-using companion variables so an older reader still sees a valid UGRID file and simply ignores
-them:
+All three features — the active mask, the ragged `VolumeTopology` and the uniform-layer
+`layer_coordinate` — round-trip through the built-in NetCDF writer/reader, using companion
+variables so an older reader still sees a valid UGRID file and simply ignores them. The
+xarray/Zarr bridge carries the first two only: `interop.to_xarray` leaves the vertical
+coordinate variable out, so `from_xarray` answers `layer_coordinate = None` (`n_layer` survives
+either way). Round-trip a vertical coordinate through `io.to_file` / `read_file`, not through
+xarray.
 
 | Companion | Role attribute (`pyramids_role`) | Shape | Purpose |
 |---|---|---|---|
@@ -88,11 +138,18 @@ them:
 | `<mesh>_volume_offset` | `volume_offset` | `(n_face + 1,)` | CSR offsets into the volume axis |
 | `<mesh>_layer_z` | `layer_z` | `(n_volume,)` | per-volume vertical coordinate (optional) |
 | `<mesh>_interface_z` | `interface_z` | `(n_volume + n_face,)` | per-interface vertical coordinate (optional) |
+| `<mesh>_layer_coordinate` | — (CF `standard_name`) | `(n_layer,)` | uniform-layer vertical coordinate |
 
 The mask companion carries **no** `location`/`mesh` attribute, so the topology parser never
 mistakes it for a data variable; it is re-attached to its variable by the `ancillary_for`
-attribute. The volume arrays are found by name and `pyramids_role`. The main variable also gains
-a CF `ancillary_variables` attribute pointing at its mask companion.
+attribute, and the main variable also gains a CF `ancillary_variables` attribute pointing at it.
+The volume arrays are found by name and `pyramids_role`. The layer coordinate is the one
+exception to that: it carries no `pyramids_role` and is found by its CF `standard_name`, because
+the reader has to recognise the same thing in a foreign file that never heard of pyramids. It
+keeps the source variable's own name when the file supplied one (`mesh2d_layer_sigma` for a
+D-Flow FM map), falling back to `<mesh>_layer_coordinate`, and sits on its own `<mesh>_nLayers`
+dimension rather than the layered data's layer dimension — which is why that per-mesh name
+matters to the scoping.
 
 ## Downstream
 
