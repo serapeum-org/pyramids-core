@@ -77,6 +77,9 @@ class Pipeline:
             # rather than to `runner.py` when the step later dispatches (issue #1753). The
             # runner then calls the engine with the canonical name, so the engine's own
             # deprecated path never fires through a pipeline.
+            # Note: on the `from_yaml`/`from_dict` load path this stacklevel resolves to
+            # `from_dict` rather than the caller (one fixed level cannot suit both depths),
+            # but the message names the step/parameter/replacement so it stays actionable.
             parameters, deprecated = tool.normalize_parameters(parameters)
             for param in deprecated:
                 detail = f" {param.description}" if param.description else ""
