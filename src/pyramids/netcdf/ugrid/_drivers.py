@@ -169,7 +169,12 @@ class MeshDriver(Protocol):
         ...  # pragma: no cover - protocol
 
     def read(
-        self, path: str, *, mesh_name: str | None = None, lazy: bool = True
+        self,
+        path: str,
+        *,
+        mesh_name: str | None = None,
+        lazy: bool = True,
+        **options: Any,
     ) -> MeshDataset | Mesh1d:
         """Read a file that carries its own topology.
 
@@ -180,6 +185,11 @@ class MeshDriver(Protocol):
             path: The file to read.
             mesh_name: Which topology to read, for a multi-mesh file. ``None`` takes the first.
             lazy: Defer reading variable values until first access.
+            **options: Format-specific read settings, passed through by pyramids
+                uninterpreted -- the read counterpart of :meth:`write`'s ``**options``
+                (issue #1749). A driver opts into the names it documents and ignores the
+                rest. pyramids widens the call only when the caller supplied any, so a
+                driver whose ``read`` predates this keeps working unchanged.
 
         Returns:
             A dataset, or a :class:`Mesh1d` for a file whose topology dimension is 1.

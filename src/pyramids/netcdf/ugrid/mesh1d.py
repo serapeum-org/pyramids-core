@@ -214,6 +214,7 @@ class Mesh1d:
         mesh_name: str | None = None,
         driver: str | None = None,
         lazy: bool = True,
+        **options: Any,
     ) -> Mesh1d:
         """Read a 1D network from a file, through a registered mesh driver.
 
@@ -235,7 +236,9 @@ class Mesh1d:
                 name a plugin declares, not a GDAL driver short name. ``None`` (the default)
                 detects from the suffix. ``"ugrid"`` is refused here: the built-in reader
                 builds a :class:`Mesh2d` whatever dimension a file declares.
-            lazy: Forwarded to the driver verbatim. :class:`Mesh1d` holds a topology rather
+            lazy: Forwarded to the driver verbatim.
+            **options: Format-specific read settings, passed to the driver uninterpreted --
+                the read counterpart of the write path's ``**options`` (issue #1749). :class:`Mesh1d` holds a topology rather
                 than data variables, so this only matters to a driver that reads a network and
                 its results from one file and defers the latter.
 
@@ -316,7 +319,7 @@ class Mesh1d:
                 # ("install a plugin") cannot fix having passed a directory.
                 raise IsADirectoryError(f"Not a mesh file: {path} is a directory.")
             raise UnsupportedMeshFormatError(_no_network_driver_message(path))
-        result = _read_through_driver(selected, path, mesh_name, cls, lazy)
+        result = _read_through_driver(selected, path, mesh_name, cls, lazy, **options)
         return result
 
     def to_file(

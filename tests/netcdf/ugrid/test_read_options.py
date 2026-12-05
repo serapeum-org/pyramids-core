@@ -1,0 +1,131 @@
+"""#1749: forward read-time options from ``read_file`` down to the selected mesh driver.
+
+The write path already forwards ``**options`` to ``driver.write`` -- that is how the 2DM and
+Selafin drivers take ``precision=``. The read path had no symmetric channel, so a driver could
+not accept a read-time hint even when the format needs one: the motivating case is a RiverFlow2D
+``.FED``, which stores projected metric coordinates but declares no authority, so the driver
+correctly reports no CRS and the caller who knows the projection had no way to supply it.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from pyramids.netcdf.ugrid.connectivity import Connectivity
+from pyramids.netcdf.ugrid.dataset import MeshDataset
+from pyramids.netcdf.ugrid.mesh import Mesh2d
+from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+from tests.netcdf.ugrid.conftest import RecordingMeshDriver
+
+pytestmark = pytest.mark.core
+
+
+def _surface() -> MeshDataset:
+    """A minimal 2-face dataset for a fake driver to hand back."""
+    mesh = Mesh2d(
+        node_x=np.array([0.0, 1.0, 0.0, 1.0]),
+        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+        face_node_connectivity=Connectivity(
+            data=np.array([[0, 1, 3], [0, 3, 2]]),
+            fill_value=-1,
+            cf_role="face_node_connectivity",
+            original_start_index=0,
+        ),
+    )
+    return MeshDataset(mesh=mesh, data_variables={}, global_attributes={}, crs_wkt=None)
+
+
+class _OptionDriver(RecordingMeshDriver):
+    """A fake driver that records the read options it was handed."""
+
+    name = "optrec"
+
+    def __init__(self) -> None:
+        """Start with an empty option log."""
+        super().__init__()
+        self.read_options: list[dict] = []
+
+    def read(self, path, mesh_name=None, lazy=True, **options):
+        """Record the call and its options, then hand back a fixed surface."""
+        self.read_calls.append((path, mesh_name))
+        self.read_options.append(dict(options))
+        return _surface()
+
+
+class _LegacyDriver(RecordingMeshDriver):
+    """A driver written before read options existed: no ``**options`` in its signature."""
+
+    name = "legacyrec"
+
+    def read(self, path, mesh_name=None, lazy=True):
+        """Record the call and hand back a fixed surface."""
+        self.read_calls.append((path, mesh_name))
+        return _surface()
+
+
+class TestReadOptionsReachTheDriver:
+    """``read_file(..., **options)`` forwards to the driver, like the write path (#1749)."""
+
+    def test_an_option_is_forwarded(self, netcdf_path, registered):
+        """A named option given to ``read_file`` arrives at ``driver.read``."""
+        driver = _OptionDriver()
+        registered(driver)
+        MeshDataset.read_file(netcdf_path, driver="optrec", crs=28992)
+        assert driver.read_options == [{"crs": 28992}], driver.read_options
+
+    def test_several_options_are_forwarded_uninterpreted(self, netcdf_path, registered):
+        """pyramids passes options through without inspecting them."""
+        driver = _OptionDriver()
+        registered(driver)
+        MeshDataset.read_file(
+            netcdf_path, driver="optrec", crs="EPSG:28992", strict=False
+        )
+        assert driver.read_options == [{"crs": "EPSG:28992", "strict": False}]
+
+    def test_no_options_means_no_options(self, netcdf_path, registered):
+        """A plain read hands the driver an empty option set."""
+        driver = _OptionDriver()
+        registered(driver)
+        MeshDataset.read_file(netcdf_path, driver="optrec")
+        assert driver.read_options == [{}], driver.read_options
+
+    def test_a_driver_written_without_options_still_works(
+        self, netcdf_path, registered
+    ):
+        """An existing driver whose ``read`` takes no ``**options`` is called as before."""
+        driver = _LegacyDriver()
+        registered(driver)
+        result = MeshDataset.read_file(netcdf_path, driver="legacyrec")
+        assert result.mesh.n_face == 2
+        assert driver.read_calls, "the legacy driver must still be called"
+
+    def test_sibling_read_file_forwards_too(self, netcdf_path, registered):
+        """``Mesh1d.read_file`` shares the channel, as the issue asks."""
+
+        class _Mesh1dOptionDriver(_OptionDriver):
+            name = "optrec1d"
+
+            def read(self, path, mesh_name=None, lazy=True, **options):
+                """Record and hand back a 1-D chain."""
+                self.read_calls.append((path, mesh_name))
+                self.read_options.append(dict(options))
+                return Mesh1d.from_arrays(
+                    np.array([0.0, 1.0]), np.array([0.0, 0.0]), np.array([[0, 1]])
+                )
+
+        driver = _Mesh1dOptionDriver()
+        registered(driver)
+        Mesh1d.read_file(netcdf_path, driver="optrec1d", crs=4326)
+        assert driver.read_options == [{"crs": 4326}], driver.read_options
+
+
+class TestReadOptionsNeedADriver:
+    """Options are a driver channel, mirroring the write side's rejection (#1749)."""
+
+    def test_options_without_a_driver_are_rejected(self, tmp_path):
+        """The built-in UGRID reader takes no format options, so it says so."""
+        out = tmp_path / "plain.nc"
+        _surface().io.to_file(out)
+        with pytest.raises(TypeError, match="driver"):
+            MeshDataset.read_file(out, crs=28992)

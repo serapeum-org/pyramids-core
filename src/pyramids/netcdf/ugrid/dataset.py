@@ -357,6 +357,7 @@ class MeshDataset(_MeshFacades):
         mesh_name: str | None = None,
         driver: str | None = None,
         lazy: bool = True,
+        **options: Any,
     ) -> MeshDataset:
         """Open a mesh file.
 
@@ -412,8 +413,18 @@ class MeshDataset(_MeshFacades):
         """
         selected, native = _resolve_read_driver(path, driver)
         if selected is not None:
-            result = _read_through_driver(selected, path, mesh_name, cls, lazy)
+            result = _read_through_driver(
+                selected, path, mesh_name, cls, lazy, **options
+            )
         else:
+            if options:
+                # Mirrors the write path, which refuses format options without a `driver=`:
+                # the built-in UGRID reader interprets none, so accepting them silently would
+                # drop a caller's `crs=` on the floor (issue #1749).
+                raise TypeError(
+                    f"read_file() got unexpected keyword argument(s) {sorted(options)}; "
+                    f"format options apply to a `driver=` read only."
+                )
             try:
                 result = cls._read_ugrid_netcdf(
                     path, mesh_name, wrap_unreadable=not native, lazy=lazy
@@ -7051,6 +7062,7 @@ def _read_through_driver(
     mesh_name: str | None,
     expected: type[_MeshObject],
     lazy: bool = True,
+    **options: Any,
 ) -> _MeshObject:
     """Read a file through a third-party driver, attributing any failure to it.
 
@@ -7061,6 +7073,8 @@ def _read_through_driver(
         expected: The class the caller requires, so a driver returning the other mesh type is
             reported rather than handed back.
         lazy: Forwarded to the driver, which honours it when it declares ``lazy_data``.
+        **options: Format-specific read settings, passed to the driver uninterpreted -- the
+            read counterpart of the write path's ``**options`` (issue #1749).
 
     Returns:
         Whatever the driver built, once its type has been checked.
@@ -7069,7 +7083,13 @@ def _read_through_driver(
         UnsupportedMeshFormatError: If the driver raised, or returned the wrong mesh type.
     """
     try:
-        result = driver.read(str(path), mesh_name=mesh_name, lazy=lazy)
+        # Only widen the call when the caller actually supplied options: a driver written
+        # before read options existed has no `**options` in its `read`, and passing an empty
+        # mapping would still be a TypeError for it (issue #1749).
+        if options:
+            result = driver.read(str(path), mesh_name=mesh_name, lazy=lazy, **options)
+        else:
+            result = driver.read(str(path), mesh_name=mesh_name, lazy=lazy)
     except (UnsupportedMeshFormatError, DriverNotExistError, OSError):
         # An OSError from a driver is a real I/O failure, not a format one. A multi-file
         # format -- FLO-2D, ADCIRC -- opens siblings of its own, and a missing sibling must
@@ -7147,6 +7167,7 @@ def _read_object_through_driver(
     *,
     cls: type[_MeshObject],
     type_label: str,
+    **options: Any,
 ) -> _MeshObject:
     """Resolve a mesh driver and read ``path`` as a ``cls``, for the driver-only read entries.
 
@@ -7197,7 +7218,7 @@ def _read_object_through_driver(
             f"No installed mesh driver reads {path} as {type_label}. Install a plugin "
             f"(for example pyramids-mesh) that declares a driver for this format."
         )
-    return _read_through_driver(selected, path, mesh_name, cls, lazy)
+    return _read_through_driver(selected, path, mesh_name, cls, lazy, **options)
 
 
 def _mesh_names_through_driver(driver: MeshDriver, path: str | Path) -> list[str]:

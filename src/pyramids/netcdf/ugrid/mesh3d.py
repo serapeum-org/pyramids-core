@@ -237,6 +237,7 @@ class Mesh3d:
         mesh_name: str | None = None,
         driver: str | None = None,
         lazy: bool = True,
+        **options: Any,
     ) -> Mesh3d:
         """Read a 3-D unstructured volume mesh from a file, through a mesh driver (#1742).
 
@@ -251,6 +252,8 @@ class Mesh3d:
             driver: Name of a registered mesh driver to use, bypassing detection. ``None``
                 detects from the suffix. A reserved name (the built-in reader) is refused.
             lazy: Forwarded to the driver verbatim.
+            **options: Format-specific read settings, passed to the driver uninterpreted --
+                the read counterpart of the write path's ``**options`` (issue #1749).
 
         Returns:
             Mesh3d: The 3-D mesh the driver read.
@@ -268,4 +271,5 @@ class Mesh3d:
             lazy,
             cls=cls,
             type_label="a 3-D unstructured volume mesh",
+            **options,
         )
