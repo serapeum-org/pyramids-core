@@ -59,7 +59,8 @@ jobs:
       - name: Build and publish sdist only (emergency fallback)
         # release/pypi exposes no version/package-manager-version input yet, so the
         # pixi it installs floats to latest here (every other setup-pixi step in CI is
-        # pinned to v0.84.2; the wheel-build legs download a bare pixi 0.68.1 separately).
+        # pinned to v0.84.2; the wheel-build legs download a pixi 0.68.1 archive separately,
+        # SHA256-verified against a digest pinned in ci/setup-gdal-from-pixi.{sh,ps1}).
         # Tracked upstream at serapeum-org/github-actions#41.
         # Low-risk: admin-gated, workflow_dispatch-only, sdist-only — sdist builds
         # are largely pixi-version-insensitive. Wire a version pin in once it ships.
