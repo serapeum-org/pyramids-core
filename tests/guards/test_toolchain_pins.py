@@ -57,15 +57,21 @@ def _sh_case_table(text: str, func: str) -> dict[str, str]:
     matching the existing `_icu_sha256()` idiom in `ci/build-icu-min-data.sh`.
     """
     body = re.search(rf"^{func}\(\)\s*\{{(.*?)^\}}", text, re.S | re.M)
-    assert body, f"{func}() not found -- the pin table it holds is what these guards check"
-    pairs = re.findall(r'^\s*([^\s()|*]+)\)\s*(?:\n\s*)?echo\s+"([^"]*)"', body.group(1), re.M)
+    assert body, (
+        f"{func}() not found -- the pin table it holds is what these guards check"
+    )
+    pairs = re.findall(
+        r'^\s*([^\s()|*]+)\)\s*(?:\n\s*)?echo\s+"([^"]*)"', body.group(1), re.M
+    )
     return {key: value for key, value in pairs if value}
 
 
 def _ps1_hashtable(text: str, name: str) -> dict[str, str]:
     """Return the `<key> -> <digest>` map of a `$Name = @{ "k" = "v" }` PowerShell hashtable."""
     body = re.search(rf"\${name}\s*=\s*@\{{(.*?)\}}", text, re.S)
-    assert body, f"${name} not found -- the pin table it holds is what these guards check"
+    assert body, (
+        f"${name} not found -- the pin table it holds is what these guards check"
+    )
     return dict(re.findall(r'"([^"]+)"\s*=\s*"([^"]+)"', body.group(1)))
 
 
@@ -178,8 +184,12 @@ class TestAVersionBumpForcesTheVerificationMaterialToBeRefreshed:
     def test_every_pinned_digest_is_a_wellformed_sha256(self):
         """A truncated or upper-case digest would never match and fail the build closed."""
         tables = {
-            "_pixi_sha256": _sh_case_table(_PIXI_SH.read_text(encoding="utf-8"), "_pixi_sha256"),
-            "$PixiSha256": _ps1_hashtable(_PIXI_PS1.read_text(encoding="utf-8"), "PixiSha256"),
+            "_pixi_sha256": _sh_case_table(
+                _PIXI_SH.read_text(encoding="utf-8"), "_pixi_sha256"
+            ),
+            "$PixiSha256": _ps1_hashtable(
+                _PIXI_PS1.read_text(encoding="utf-8"), "PixiSha256"
+            ),
             "_micromamba_sha256": _sh_case_table(
                 _MAMBA_SH.read_text(encoding="utf-8"), "_micromamba_sha256"
             ),
