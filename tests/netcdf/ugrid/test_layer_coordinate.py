@@ -17,16 +17,19 @@ import pytest
 from osgeo import gdal
 from pyproj import CRS
 
+from pyramids.cli import main as cli_main
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
-from pyramids.netcdf.ugrid.dataset import MeshDataset
+from pyramids.netcdf.ugrid.dataset import MeshDataset, _element_dimension_names
 from pyramids.netcdf.ugrid.io import (
     _owned_by_mesh,
     parse_layer_coordinate,
+    write_layer_coordinate,
     write_ugrid_topology,
 )
 from pyramids.netcdf.ugrid.models import (
     LAYER_COORDINATE_STANDARD_NAMES,
     LayerCoordinate,
+    MeshTopologyInfo,
     MeshVariable,
     VolumeTopology,
 )
@@ -754,6 +757,54 @@ class TestLayerCoordinateDerivations:
         with pytest.raises(ValueError, match="-0.875"):
             layered.selection.sel_layer(42.0)
 
+    def test_the_rejection_names_the_coordinate_the_positions_and_the_way_out(
+        self, layered
+    ):
+        """On a coordinate-bearing mesh the message names BOTH lists it tried (#1743 H1).
+
+        Test scenario:
+            ``42.0`` is neither a sigma value nor a layer position, so both resolution steps
+            failed. The message has to say so -- naming only the coordinate would leave a
+            caller who meant position 42 with no clue that positions were tried too -- and
+            point at ``isel_layer`` for the positional intent.
+        """
+        with pytest.raises(ValueError) as exc_info:
+            layered.selection.sel_layer(42.0)
+        message = str(exc_info.value)
+        assert "-0.875" in message, (
+            f"the coordinate values must be named, got: {message}"
+        )
+        assert "nor a layer position in [0, 1, 2, 3]" in message, (
+            f"the layer positions must be named too, got: {message}"
+        )
+        assert "isel_layer" in message, (
+            f"the message must point at isel_layer, got: {message}"
+        )
+
+    def test_the_rejection_without_a_coordinate_names_no_second_list(self, tmp_path):
+        """With no coordinate the labels ARE the positions, so they are named once.
+
+        Test scenario:
+            The counterpart of
+            :meth:`test_the_rejection_names_the_coordinate_the_positions_and_the_way_out`:
+            resolution had only one list to try, so repeating it as "nor a layer position in
+            [...]" would be nonsense. The ``isel_layer`` pointer stays.
+        """
+        out = tmp_path / "fm3d_nocoord_err.nc"
+        _write_fm_map(out, standard_name="sea_water_salinity")
+        md = MeshDataset.read_file(out)
+        assert md.layer_coordinate is None, md.layer_coordinate
+        with pytest.raises(ValueError) as exc_info:
+            md.selection.sel_layer(42.0)
+        message = str(exc_info.value)
+        assert "[0, 1, 2, 3]" in message, f"the positions must be named, got: {message}"
+        assert "nor a layer position" not in message, (
+            f"the one list must not be named twice, got: {message}"
+        )
+        assert "isel_layer" in message, (
+            f"the message must point at isel_layer, got: {message}"
+        )
+
     def test_sel_layer_still_selects_by_position_without_a_coordinate(self, tmp_path):
         """With no vertical coordinate in the file, positional selection is unchanged."""
         out = tmp_path / "fm3d_nocoord.nc"
@@ -892,3 +943,223 @@ class TestLayerCoordinateModel:
         assert LAYER_COORDINATE_STANDARD_NAMES == tuple(sorted(VERTICAL_STANDARD_NAMES))
         assert "ocean_sigma_coordinate" in LAYER_COORDINATE_STANDARD_NAMES
         assert "depth" in LAYER_COORDINATE_STANDARD_NAMES
+
+
+class TestElementDimensionNames:
+    """The element-dimension census `parse_layer_coordinate` is scoped with (#1743)."""
+
+    def test_a_named_coordinate_contributes_its_dimension(self):
+        """A topology naming a coordinate variable yields that variable's dimension name.
+
+        Test scenario:
+            The census is read off the topology's own coordinate arrays rather than guessed
+            from the mesh name, because a foreign file names its dimensions as it likes. The
+            in-memory group's lone array sits on a dimension called ``layer``, so that is the
+            name reported -- whatever the variable itself is called.
+        """
+        ds, rg = _mem_layer_group(_SIGMA, {"standard_name": "ocean_sigma_coordinate"})
+        try:
+            topo_info = MeshTopologyInfo(
+                mesh_name="mesh2d",
+                topology_dimension=2,
+                node_x_var="sigma",
+                node_y_var="sigma",
+            )
+            names = _element_dimension_names(rg, topo_info)
+        finally:
+            del rg
+            ds = None
+        assert names == {"layer"}, f"expected the array's dimension name, got {names}"
+
+    def test_a_blank_or_unopenable_name_is_skipped_rather_than_raising(self):
+        """A topology naming nothing openable yields an empty census, not an error.
+
+        Test scenario:
+            Two ways a slot can fail to name a real array: a foreign file leaves the optional
+            face / edge coordinates unset (so the field is ``None`` or ``""``), and a file can
+            advertise a coordinate variable that will not open. Both are skipped, because the
+            census only tightens the layer-coordinate match -- an empty one just leaves
+            :func:`parse_layer_coordinate` as permissive as it was before the exclusion.
+        """
+        ds, rg = _mem_layer_group(_SIGMA, {"standard_name": "ocean_sigma_coordinate"})
+        try:
+            topo_info = MeshTopologyInfo(
+                mesh_name="mesh2d",
+                topology_dimension=2,
+                node_x_var="",
+                node_y_var="not_an_array",
+                face_x_var=None,
+            )
+            names = _element_dimension_names(rg, topo_info)
+        finally:
+            del rg
+            ds = None
+        assert names == set(), f"nothing openable was named, got {names}"
+
+
+class TestParseLayerCoordinateExclusions:
+    """Each round-2 exclusion rejects an element field on its own (#1743)."""
+
+    @pytest.fixture
+    def candidate(self):
+        """An in-memory group holding one array ``sigma`` on a dimension ``layer``.
+
+        Yields:
+            gdal.Group: The root group, kept alive for the duration of the test.
+        """
+        ds, rg = _mem_layer_group(
+            _SIGMA, {"standard_name": "ocean_sigma_coordinate", "units": "1"}
+        )
+        yield rg
+        del rg
+        ds = None  # noqa: F841
+
+    def test_a_candidate_that_is_a_data_variable_is_excluded(self, candidate):
+        """Being read as mesh data disqualifies a candidate on its own.
+
+        Test scenario:
+            ``element_dims`` is left empty, so the dimension test cannot fire -- the array is
+            rejected purely because it is one of the file's data variables. The shipped
+            regression (a per-node bed level) trips both exclusions at once, which would leave
+            either one free to rot.
+        """
+        picked = parse_layer_coordinate(
+            candidate, "mesh2d", data_variables={"sigma"}, element_dims=()
+        )
+        assert picked is None, f"a data variable must not be a coordinate, got {picked}"
+
+    def test_a_candidate_on_an_element_dimension_is_excluded(self, candidate):
+        """Sitting on one of the mesh's element dimensions disqualifies a candidate on its own.
+
+        Test scenario:
+            ``data_variables`` is left empty, so only the dimension test can fire: the array's
+            single dimension is declared to be an element dimension, which makes it a field
+            over nodes / faces / edges rather than over layers.
+        """
+        picked = parse_layer_coordinate(
+            candidate, "mesh2d", data_variables=(), element_dims={"layer"}
+        )
+        assert picked is None, (
+            f"an element-dimension field must not be a coordinate, got {picked}"
+        )
+
+    def test_neither_exclusion_rejects_a_genuine_layer_coordinate(self, candidate):
+        """Both exclusions supplied, but naming other things, still leave the coordinate.
+
+        Test scenario:
+            The guard against the exclusions becoming a blanket refusal: a real vertical
+            coordinate is neither a data variable nor on an element dimension, so passing both
+            sets must change nothing.
+        """
+        picked = parse_layer_coordinate(
+            candidate,
+            "mesh2d",
+            data_variables={"mesh2d_sa1", "mesh2d_s1"},
+            element_dims={"mesh2d_nNodes", "mesh2d_nFaces"},
+        )
+        assert picked is not None, "the real coordinate must survive both exclusions"
+        np.testing.assert_allclose(picked.values, _SIGMA)
+
+
+class TestWriteLayerCoordinate:
+    """Writing a coordinate that carries neither a name nor any CF metadata (#1743 M2)."""
+
+    @pytest.fixture
+    def written(self):
+        """Write a bare in-memory coordinate (no name, no metadata) into a MEM root group.
+
+        Every coordinate the reader produces comes from a file, so it always has a name and at
+        least a ``standard_name``; one built in memory need not, which is the shape this
+        fixture pins.
+
+        Yields:
+            tuple: The root group written into and the dimension map handed to the writer.
+        """
+        ds = gdal.GetDriverByName("MEM").CreateMultiDimensional("layer_write")
+        rg = ds.GetRootGroup()
+        dims: dict = {}
+        write_layer_coordinate(
+            rg, "mesh2d", LayerCoordinate(values=[-0.75, -0.25]), dims
+        )
+        yield rg, dims
+        del rg
+        ds = None  # noqa: F841
+
+    def test_a_nameless_coordinate_gets_a_mesh_qualified_name(self, written):
+        """With no source name, the array is named ``{mesh}_layer_coordinate``.
+
+        Test scenario:
+            The fallback has to stay mesh-qualified, because that prefix is exactly what
+            :func:`~pyramids.netcdf.ugrid.io.parse_layer_coordinate`'s per-mesh scoping matches
+            on -- an unqualified name would be claimed by whichever topology read the file
+            first.
+        """
+        rg, _ = written
+        names = rg.GetMDArrayNames() or []
+        assert "mesh2d_layer_coordinate" in names, (
+            f"expected the mesh-qualified fallback name, got {names}"
+        )
+        values = rg.OpenMDArray("mesh2d_layer_coordinate").ReadAsArray()
+        np.testing.assert_allclose(values, [-0.75, -0.25])
+
+    def test_a_coordinate_with_no_metadata_writes_no_attributes(self, written):
+        """``standard_name`` / ``units`` / ``positive`` all unset writes a bare array.
+
+        Test scenario:
+            Each of the three is written only when present, and the attribute call is skipped
+            entirely when none is -- so the file declares no empty ``standard_name`` that a
+            reader would then have to special-case.
+        """
+        rg, _ = written
+        attrs = rg.OpenMDArray("mesh2d_layer_coordinate").GetAttributes() or []
+        assert attrs == [], (
+            f"a coordinate with no metadata must write no attributes, got "
+            f"{[attr.GetName() for attr in attrs]}"
+        )
+
+    def test_the_layer_dimension_is_published_to_the_dimension_map(self, written):
+        """The writer records its layer dimension so a later writer can reuse it."""
+        _, dims = written
+        assert "mesh2d_nLayers" in dims, f"expected the layer dimension, got {dims}"
+        assert dims["mesh2d_nLayers"].GetSize() == 2, dims["mesh2d_nLayers"].GetSize()
+
+
+class TestLayerCoordinateThroughTheCli:
+    """``pyramids mesh select sel-layer`` on a file that declares a coordinate (#1743 H1)."""
+
+    def test_a_layer_position_still_selects_through_the_cli(self, tmp_path):
+        """``--value 1`` keeps meaning layer position 1, as the command documents.
+
+        Test scenario:
+            The CLI's ``--value`` is parsed as a float and has always been positional on a
+            file-read mesh (the reader never populated ``layer_values``). Reading the file's
+            sigma coordinate must add selection by depth without breaking this call, which is
+            the regression the labels-then-positions fallback exists for.
+        """
+        src = tmp_path / "fm3d_cli.nc"
+        _write_fm_map(src)
+        out = tmp_path / "cli_by_position.nc"
+        code = cli_main(
+            ["mesh", "select", "sel-layer", str(src), str(out), "--value", "1"]
+        )
+        assert code == 0, f"the CLI must still accept a layer position, got {code}"
+        expected = MeshDataset.read_file(src).selection.isel_layer(1)
+        np.testing.assert_allclose(
+            MeshDataset.read_file(out).data_vars["mesh2d_sa1"].data,
+            expected.data_vars["mesh2d_sa1"].data,
+        )
+
+    def test_a_sigma_value_selects_through_the_cli(self, tmp_path):
+        """``--value -0.625`` resolves against the file's own sigma coordinate."""
+        src = tmp_path / "fm3d_cli.nc"
+        _write_fm_map(src)
+        out = tmp_path / "cli_by_value.nc"
+        code = cli_main(
+            ["mesh", "select", "sel-layer", str(src), str(out), "--value", "-0.625"]
+        )
+        assert code == 0, f"the CLI must select by sigma value, got {code}"
+        expected = MeshDataset.read_file(src).selection.isel_layer(1)
+        np.testing.assert_allclose(
+            MeshDataset.read_file(out).data_vars["mesh2d_sa1"].data,
+            expected.data_vars["mesh2d_sa1"].data,
+        )
