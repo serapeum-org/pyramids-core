@@ -20,7 +20,8 @@ from pyramids.netcdf import NetCDF
 # `NetCDF.create(...)` is told not to construct NetCDF directly, which they did not do. That is a
 # real first-party leak, and the unfinished half of the API-1 split (#614): these entry points
 # should return a `Container`. Changing what they return is an API decision, out of scope for the
-# filter that found it, so the module opts out until that lands.
+# filter that found it, so the module opts out until that lands. Tracked in #1754 — remove this
+# marker when it is fixed.
 pytestmark = [pytest.mark.core, pytest.mark.allow_first_party_deprecation]
 
 
