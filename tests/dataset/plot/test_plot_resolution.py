@@ -29,7 +29,7 @@ from pyramids.netcdf.netcdf import NetCDFBase
 
 
 def _make_nc_subset(n_bands: int) -> NetCDFBase:
-    """Build an in-memory NetCDFBase variable subset with ``n_bands`` bands.
+    """Build an in-memory NetCDF variable subset with ``n_bands`` bands.
 
     Args:
         n_bands: Number of bands (i.e. extra-dim length) on the subset.

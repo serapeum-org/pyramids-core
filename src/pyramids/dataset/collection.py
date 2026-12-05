@@ -850,7 +850,7 @@ class _ColIO(_CollectionEngine):
         return self._dc.to_cog_stack(*args, **kwargs)
 
     def to_netcdf(self, *args: Any, **kwargs: Any) -> Any:
-        """Write the stack to a NetCDFBase file. See :meth:`DatasetCollection.to_netcdf`."""
+        """Write the stack to a NetCDF file. See :meth:`DatasetCollection.to_netcdf`."""
         return self._dc.to_netcdf(*args, **kwargs)
 
     def to_kerchunk(self, *args: Any, **kwargs: Any) -> Any:
@@ -3626,7 +3626,7 @@ class DatasetCollection(CFHistoryMixin):
         the whole cube up front.
 
         No-data values are written as a ``nodata`` attribute on the root
-        group and on each data variable. GDAL's multidim NetCDFBase writer
+        group and on each data variable. GDAL's multidim NetCDF writer
         rejects CF's standard ``_FillValue`` attribute via this code
         path, so the round-trip uses ``nodata`` for compatibility.
 
@@ -3672,7 +3672,7 @@ class DatasetCollection(CFHistoryMixin):
                 collection is empty (``time_length == 0``).
             AlignmentError: When a timestep's shape or band count differs from
                 the collection template.
-            RuntimeError: When the GDAL NetCDFBase writer fails to write the
+            RuntimeError: When the GDAL NetCDF writer fails to write the
                 file.
 
         Examples:
@@ -5421,7 +5421,7 @@ class DatasetCollection(CFHistoryMixin):
         ``CreateCopy`` instead of three times by the old
         ``read_array()`` + ``_mem_dataset_from_array()`` round-trip. Either way
         the per-timestep handle is not repointed at the output. (The one
-        exception: a NetCDFBase variable-subset slice is materialized in place by
+        exception: a NetCDF variable-subset slice is materialized in place by
         the write path before the copy — a full in-memory read GDAL requires to
         window a multidim view — so such a handle is mutated. Today's
         collections yield GeoTIFF/MEM handles, so this does not arise in

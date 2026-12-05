@@ -1,6 +1,6 @@
 """Regression test for issue #629.
 
-Cropping a NetCDFBase variable by a polygon cutline used to log a GDAL warning —
+Cropping a NetCDF variable by a polygon cutline used to log a GDAL warning —
 ``the input vector layer has a SRS, but the source raster dataset does not``
 — because the variable's backing raster (the ``AsClassicDataset`` view, or a
 ``wrap_longitude`` MEM raster) carried no projection string even though the
@@ -52,7 +52,7 @@ class _Capture(logging.Handler):
 
 
 class TestVariableCutlineCropSRS:
-    """`crop` on a NetCDFBase variable stamps its CRS before the cutline warp (issue #629)."""
+    """`crop` on a NetCDF variable stamps its CRS before the cutline warp (issue #629)."""
 
     def _crop(self):
         """Wrap ``tos`` to -180..180 and crop it by the Gulf/Caribbean polygon."""

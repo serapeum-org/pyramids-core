@@ -513,7 +513,7 @@ class TestCreateFromArrayDiskRoundTrip:
 
 
 class TestCreateFromArrayDtypes:
-    """Different NumPy dtypes should produce valid NetCDFBase files."""
+    """Different NumPy dtypes should produce valid NetCDF files."""
 
     @pytest.mark.parametrize(
         "dtype",

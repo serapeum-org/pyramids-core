@@ -117,7 +117,7 @@ class TestVariableNamesInvariance:
 class TestGroupedStoresEnumerateEveryVariable:
     """Invariance is necessary but not sufficient: the content matters too.
 
-    Enumerating only the working group is stable, and also wrong: a NetCDFBase-4
+    Enumerating only the working group is stable, and also wrong: a NetCDF-4
     store that puts each variable in its own sub-group then reports whatever
     sits at the root and nothing else.
     """

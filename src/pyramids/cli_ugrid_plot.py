@@ -30,7 +30,7 @@ from pyramids._cli_shared import (
 )
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_FILE = "source UGRID NetCDFBase path"
+_HELP_MESH_FILE = "source UGRID NetCDF path"
 _HELP_OUTPUT = "destination image path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_DPI = "output DPI (default: 150)"

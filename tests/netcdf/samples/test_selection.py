@@ -50,11 +50,11 @@ def test_subset_returns_smaller_dataset(sample):
 
 
 class TestAntimeridianCrop:
-    """Crop a NetCDFBase variable with a geographic west > east (antimeridian) bbox."""
+    """Crop a NetCDF variable with a geographic west > east (antimeridian) bbox."""
 
     @staticmethod
     def _global_variable(top_left_x=-180.0):
-        """Return (source array, global NetCDFBase variable) for the given lon origin."""
+        """Return (source array, global NetCDF variable) for the given lon origin."""
         arr = np.arange(180 * 360, dtype="float32").reshape(180, 360)
         nc = NetCDFBase.from_array(
             arr=arr,
@@ -69,7 +69,7 @@ class TestAntimeridianCrop:
         """A -180..180 variable crop across the dateline stitches a contiguous strip."""
         arr, var = self._global_variable()
         strip = var.crop(bbox=(170.0, -10.0, -170.0, 10.0))
-        assert isinstance(strip, NetCDFBase), "result stays a NetCDFBase variable"
+        assert isinstance(strip, NetCDFBase), "result stays a NetCDF variable"
         assert strip.shape == (1, 20, 20), "20 lat x 20 lon strip"
         assert strip.bbox == pytest.approx([170.0, -10.0, 190.0, 10.0]), "past seam"
         expected = np.concatenate([arr[80:100, 350:360], arr[80:100, 0:10]], axis=-1)

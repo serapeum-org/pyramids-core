@@ -7,7 +7,7 @@ without a distribution on disk.
 
 The negative cases matter more than the positive ones. A plugin that raises on import, declares
 a future API version or collides on a name must be skipped with a warning, because the
-alternative is a broken third-party package stopping a NetCDFBase file from opening.
+alternative is a broken third-party package stopping a NetCDF file from opening.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def _clean_registry():
 
     Without this the cache leaks between tests and `test_netcdf_read_does_no_discovery` passes
     for the wrong reason -- an already-populated cache is never refilled, so the assertion that
-    it stayed empty would hold even if the NetCDFBase path did consult the registry.
+    it stayed empty would hold even if the NetCDF path did consult the registry.
     """
     clear_driver_cache()
     yield
@@ -1235,7 +1235,7 @@ class TestMissingFileReporting:
     """A path that does not exist must say so, on every route.
 
     `read_file` documents `FileNotFoundError`, but the existence check lived only in the
-    NetCDFBase reader, and the dispatch wrapper rewrote a driver's own `FileNotFoundError` into
+    NetCDF reader, and the dispatch wrapper rewrote a driver's own `FileNotFoundError` into
     `UnsupportedMeshFormatError`. A filename typo therefore reported "no installed driver
     reads this format" — sending the user to install a plugin they already had.
     """
@@ -1575,7 +1575,7 @@ class TestLazyForwarding:
     def test_lazy_is_rejected_on_the_netcdf_path(self, ugrid_convention_nc_path):
         """The built-in reader has no lazy switch, so asking for one must not be silent.
 
-        pyramids' NetCDFBase variables are already lazy by construction. Accepting `lazy=False`
+        pyramids' NetCDF variables are already lazy by construction. Accepting `lazy=False`
         and ignoring it would promise an eager read the reader does not perform.
 
         Test scenario:
@@ -1670,7 +1670,7 @@ class TestNetwork1dEntryPoint:
     def test_network1d_read_file_on_a_netcdf_path_is_refused_clearly(
         self, ugrid_convention_nc_path, registered
     ):
-        """There is no built-in 1D NetCDFBase reader, so say that rather than failing obscurely.
+        """There is no built-in 1D NetCDF reader, so say that rather than failing obscurely.
 
         pyramids' UGRID reader builds a `Mesh2d` whatever topology dimension a file declares,
         so a 1D NetCDFBase has no native route. Since #1351 the fallback does consult a driver
@@ -2237,7 +2237,7 @@ class TestContractTruth:
         """The write side accepts it too, for symmetry.
 
         Test scenario:
-            `to_file(driver="ugrid")` produces a readable UGRID NetCDFBase file.
+            `to_file(driver="ugrid")` produces a readable UGRID NetCDF file.
         """
         registered(FakeDriver())
         target = tmp_path / "mesh.nc"
@@ -2480,7 +2480,7 @@ class NetcdfDriver(FakeDriver):
 
 
 def _plain_netcdf(path: str) -> None:
-    """Write a NetCDFBase file that opens but declares no UGRID topology.
+    """Write a NetCDF file that opens but declares no UGRID topology.
 
     A 4x4 single-band raster is enough: GDAL opens it through the multidimensional driver, so
     the built-in reader gets as far as ``parse_ugrid_topology`` and raises
@@ -2655,7 +2655,7 @@ class TestNetcdfDriverFallback:
         """
         registered(NetcdfDriver())  # claims `.nc`
         assert _netcdf_fallback_driver("model.slf", None) is None, (
-            "a non-NetCDFBase suffix must not resolve to a NetCDFBase driver"
+            "a non-NetCDFBase suffix must not resolve to a NetCDF driver"
         )
 
     def test_reserved_driver_name_does_not_fall_back(self, tmp_path, registered):
@@ -2682,7 +2682,7 @@ class TestNetcdfDriverFallback:
         """
         registered(NetcdfDriver())  # claims `.nc`
         assert _netcdf_fallback_driver("/vsimem/results.nc", None) is None, (
-            "a /vsi NetCDFBase path must not resolve to a plugin via the fallback"
+            "a /vsi NetCDF path must not resolve to a plugin via the fallback"
         )
 
     def test_needs_mesh_driver_on_netcdf_points_to_attach_data(

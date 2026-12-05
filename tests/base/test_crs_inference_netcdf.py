@@ -1,4 +1,4 @@
-"""Tests for which NetCDFBase dimensions may veto the CRS inference (ARC-26).
+"""Tests for which NetCDF dimensions may veto the CRS inference (ARC-26).
 
 Separate from `test_crs_less_semantics.py` because writing the fixtures needs
 the optional interop engine: that module is `core` and must import in an
@@ -20,7 +20,7 @@ pytestmark = [pytest.mark.interop]
 
 
 class TestNetCDFAxisClassification:
-    """Tests for which NetCDFBase dimensions may veto the geographic inference.
+    """Tests for which NetCDF dimensions may veto the geographic inference.
 
     GDAL *guesses* a dimension is `VERTICAL` from metre units alone, so trusting
     that type discards exactly the metre axes the veto is built on (round-5 H1).

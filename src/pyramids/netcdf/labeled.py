@@ -184,7 +184,7 @@ def _is_zarr_store(path: str | Path, engine: str | None) -> bool:
 
     Honours an explicit `engine` first (`"zarr"` -> Zarr; the NetCDFBase / HDF5 family names
     -> not Zarr), then falls back to a `.zarr` suffix check. An unrecognised `engine`
-    raises rather than silently falling through to the NetCDFBase path (API-11).
+    raises rather than silently falling through to the NetCDF path (API-11).
 
     Raises:
         ValueError: When `engine` is not one of :data:`_VALID_ENGINES` (or None).

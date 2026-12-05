@@ -43,7 +43,7 @@ class Selectors:
     """Dimension selectors for :meth:`NetCDFBase.plot`.
 
     Groups the label-based dimension selectors that pin a multi-dim
-    NetCDFBase variable to a single 2-D slice. All fields are optional;
+    NetCDF variable to a single 2-D slice. All fields are optional;
     pass only the dims that need pinning. Convenience aliases
     (``time`` / ``level`` / ``member``) auto-detect the matching band
     dim name; raw ``sel`` / ``isel`` dicts take the dim name verbatim.
@@ -232,7 +232,7 @@ class FacetSpec:
 
 @dataclass(frozen=True)
 class CoordinateSpec:
-    """How a NetCDFBase variable's spatial axes are interpreted, for :meth:`NetCDFBase.plot`.
+    """How a NetCDF variable's spatial axes are interpreted, for :meth:`NetCDFBase.plot`.
 
     Groups the three axis-related plot options into one bag: an explicit curvilinear ``(x, y)``
     2-D coordinate pair, or the names of the ``x`` / ``y`` dimensions when they cannot be

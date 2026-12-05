@@ -145,7 +145,7 @@ def _check_lon_halves_concatenable(
         east_part: Crop of the post-seam half (wrapped past the seam).
         seam_offset: The distance from the west frame edge to the east one, in the
             halves' own units. Defaults to `360.0`, which is right whenever the
-            halves are in degrees — every `Dataset.crop` and NetCDFBase path. A network
+            halves are in degrees — every `Dataset.crop` and NetCDF path. A network
             reader windows the source in the source's CRS, which may be projected,
             and passes the measured value from
             :func:`~pyramids.base._coverage.seam_offset` instead.
@@ -1020,7 +1020,7 @@ class _Spatial(_Engine["Dataset"]):
 
         - **File-backed source** (a real on-disk raster): the roll is built as a lazy two-source VRT,
           so no pixel data is read until the result is used (read, plotted, cropped, or written).
-        - **In-memory source** (e.g. a NetCDFBase variable view from ``get_variable``, which has no
+        - **In-memory source** (e.g. a NetCDF variable view from ``get_variable``, which has no
           filename for a VRT to reference): an eager fallback copies the dataset once via
           ``MEM.CreateCopy`` (preserving all metadata) and rolls the columns in place, so the source
           is read only once.
@@ -1097,7 +1097,7 @@ class _Spatial(_Engine["Dataset"]):
         gt[0] = self._ds.top_left_corner[0] - 180
 
         # Route to the lazy VRT only when the source is referenceable by a real on-disk path
-        # (a plain file). In-memory views — e.g. a NetCDFBase variable via AsClassicDataset — report the
+        # (a plain file). In-memory views — e.g. a NetCDF variable via AsClassicDataset — report the
         # backing file in GetFileList() but expose no usable description for a VRT SourceFilename, so
         # they take the eager path.
         description = src.GetDescription()
@@ -1263,7 +1263,7 @@ class _Spatial(_Engine["Dataset"]):
         x_res, y_res = _resolve_resolution(cell_size)
 
         sr_src = sr_from_wkt(self._ds.crs)
-        # NetCDFBase variable views expose their CRS as an EPSG code (derived from CF coordinates) rather
+        # NetCDF variable views expose their CRS as an EPSG code (derived from CF coordinates) rather
         # than WKT on the raster, so `crs` can be empty even when `epsg` is known. Fall back to epsg to
         # avoid building a corrupt SpatialReference (which fails on ExportToWkt) (#588).
         if not self._ds.crs and self._ds.epsg:

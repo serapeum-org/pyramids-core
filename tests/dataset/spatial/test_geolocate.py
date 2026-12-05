@@ -209,7 +209,7 @@ class TestGeolocateNetCDF:
 class TestGeolocateFromBytes:
     """An in-memory (`from_bytes` / `/vsimem`) swath variable exposes its GEOLOCATION domain (#1053).
 
-    `from_bytes` is the only in-memory NetCDFBase reader that works on Windows/macOS, so it is the
+    `from_bytes` is the only in-memory NetCDF reader that works on Windows/macOS, so it is the
     sanctioned way to read a downloaded L2 swath granule. Before #1053 the `/vsimem` exclusion in
     `_geolocation_source` left an in-memory swath reporting no geolocation arrays — `has_geolocation`
     False, `.geolocation` None, `.geolocate()` raising — even though the on-disk read works. The fix

@@ -271,7 +271,7 @@ def sniff_format(path: str | Path) -> str:
             'tif'
 
             ```
-        - A NetCDFBase file is detected (HDF5 or classic-CDF magic):
+        - A NetCDF file is detected (HDF5 or classic-CDF magic):
             ```python
             >>> sniff_format("tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc")
             'nc'
@@ -509,7 +509,7 @@ def _read_raster(path: Path) -> Dataset:
             suffix = PurePosixPath(members[0]).suffix.lower()
     if suffix in _NETCDF_SUFFIXES:
         # `Dataset.read_file` opens a netCDF as a plain raster, losing the
-        # variable and time dimensions the NetCDFBase reader recovers.
+        # variable and time dimensions the NetCDF reader recovers.
         from pyramids.netcdf import (
             NetCDFBase,  # noqa: PLC0415 - cycle: netcdf imports Dataset
         )

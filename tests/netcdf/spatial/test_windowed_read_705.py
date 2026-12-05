@@ -1,4 +1,4 @@
-"""Regression tests for #705 — windowed reads of geostationary / chunked NetCDFBase variables.
+"""Regression tests for #705 — windowed reads of geostationary / chunked NetCDF variables.
 
 The `arrayStartIdx[...] >= <dim>` crash comes from reading a window through a **reversed**
 `MDArray.GetView("[::-1, ...]")`, not from `AsClassicDataset` itself: an unreversed view services

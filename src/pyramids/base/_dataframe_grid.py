@@ -99,7 +99,7 @@ def value_columns(df: pd.DataFrame, variables: str | Sequence[Any] | None) -> li
     """The columns that become data — the original labels, in order.
 
     The **original** column labels are returned, not stringified ones, because the caller
-    indexes the frame with them (`ordered[col]`); only a NetCDFBase variable name is stringified, at
+    indexes the frame with them (`ordered[col]`); only a NetCDF variable name is stringified, at
     the point it is written. Returning `str(...)`-normalised labels made `ordered[col]` raise
     `KeyError` on any non-string column.
 

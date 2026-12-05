@@ -167,10 +167,10 @@ class TestSelectLazy:
 
 
 class TestSelectNetCDF:
-    """A NetCDFBase variable subset returns a base Dataset, not a NetCDFBase."""
+    """A NetCDF variable subset returns a base Dataset, not a NetCDFBase."""
 
     def test_netcdf_variable_returns_base_dataset(self):
-        """Selecting bands of a NetCDFBase variable yields a plain raster."""
+        """Selecting bands of a NetCDF variable yields a plain raster."""
         from pyramids.netcdf import NetCDFBase
 
         var = NetCDFBase.read_file(

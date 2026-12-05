@@ -16,7 +16,7 @@ DATA_ONLY = [
 
 @pytest.mark.samples("ugrid")
 def test_ugrid_files_have_unstructured_dimensions(sample_name, sample):
-    """Each UGRID file exposes an unstructured dimension (n_face / n_node / ncol) via the NetCDFBase reader."""
+    """Each UGRID file exposes an unstructured dimension (n_face / n_node / ncol) via the NetCDF reader."""
     nc = NetCDFBase.read_file(sample(sample_name))
     try:
         dims = set(nc.dimension_sizes)

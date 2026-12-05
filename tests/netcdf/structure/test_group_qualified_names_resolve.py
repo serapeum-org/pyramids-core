@@ -1,6 +1,6 @@
 """A name the variable enumeration hands out must be a name the readers accept.
 
-Enumerating a grouped NetCDFBase-4 store recurses into its sub-groups and names
+Enumerating a grouped NetCDF-4 store recurses into its sub-groups and names
 what it finds by path (`flight_03/CO`). `OpenMDArray` resolves names only
 within the group it is called on, so three consumers that took those names and
 opened them against the root group broke: the xarray export raised

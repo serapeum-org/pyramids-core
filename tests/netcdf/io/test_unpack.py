@@ -23,7 +23,7 @@ PACKED = "tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc"
 
 @pytest.fixture(scope="module")
 def scale_offset_nc():
-    """NetCDFBase file with scale_factor and add_offset on variables."""
+    """NetCDF file with scale_factor and add_offset on variables."""
     return NetCDFBase.read_file(PACKED, open_as_multi_dimensional=True)
 
 
@@ -228,7 +228,7 @@ class TestUnpackAllBands:
 
 
 class TestTheVariablesOwnPairCanBeHalfSet:
-    """`_scale` set with `_offset` unset, and the reverse, on a NetCDFBase variable.
+    """`_scale` set with `_offset` unset, and the reverse, on a NetCDF variable.
 
     The raster cases above cover the band path. This covers the other resolver
     branch: a variable carrying its packing in Python, which is what `_wrap_like`

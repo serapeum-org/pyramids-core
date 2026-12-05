@@ -1,4 +1,4 @@
-"""Operators on a NetCDFBase variable keep its non-spatial dimensions.
+"""Operators on a NetCDF variable keep its non-spatial dimensions.
 
 An operator on a `(time, pressure_level)` variable used to return the right values with
 both dimensions dropped, so `(var + 1).sel(time=6.0)` refused with "no band dimensions

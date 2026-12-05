@@ -708,7 +708,7 @@ class TestFileBacked3DRoundTrip:
         pyramids_created_nc_3d,
         tmp_path,
     ):
-        """File-backed NetCDFBase data variables survive the round-trip.
+        """File-backed NetCDF data variables survive the round-trip.
 
         Test scenario:
             Open a real .nc file, run the interop export, convert back

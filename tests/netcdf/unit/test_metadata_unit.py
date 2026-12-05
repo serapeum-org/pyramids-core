@@ -1294,7 +1294,7 @@ class TestGetMetadata:
     def test_from_string_path(self):
         """Verify get_metadata opens a file path as multidimensional raster.
 
-        Uses a mock to avoid needing a real NetCDFBase file.
+        Uses a mock to avoid needing a real NetCDF file.
         """
         mock_ds = _mock_dataset(root_group=_mock_group())
         with patch("pyramids.netcdf.metadata.gdal.OpenEx", return_value=mock_ds):

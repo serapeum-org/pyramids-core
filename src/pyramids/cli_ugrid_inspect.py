@@ -39,7 +39,7 @@ from pyramids._cli_shared import (
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset, MeshVariable
 
-_HELP_MESH_FILE = "UGRID NetCDFBase path"
+_HELP_MESH_FILE = "UGRID NetCDF path"
 _HELP_JSON = "emit JSON"
 _HELP_VAR = "mesh variable name"
 

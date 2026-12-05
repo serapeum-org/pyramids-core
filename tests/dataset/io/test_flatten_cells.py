@@ -131,7 +131,7 @@ class TestNetcdfToXyzMatchesHandle:
         ],
     )
     def test_variable_view_matches_gdal2xyz(self, fixture, variable):
-        """A NetCDFBase variable view (y-asc and y-desc) exports exactly gdal2xyz(raster)'s rows."""
+        """A NetCDF variable view (y-asc and y-desc) exports exactly gdal2xyz(raster)'s rows."""
         from pathlib import Path
 
         from pyramids.netcdf import NetCDFBase

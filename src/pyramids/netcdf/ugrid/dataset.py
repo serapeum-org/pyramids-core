@@ -259,7 +259,7 @@ class MeshDataset(_MeshFacades):
     Attributes:
         _mesh: Mesh2d topology instance.
         _data_variables: Mapping of variable name to MeshVariable.
-        _global_attributes: File-level NetCDFBase attributes.
+        _global_attributes: File-level NetCDF attributes.
         _topology_info: Parsed UGRID topology metadata.
         _crs_wkt: CRS in WKT format.
         _file_name: Source file path, if read from disk.
@@ -369,7 +369,7 @@ class MeshDataset(_MeshFacades):
            is tried before giving up, so 3Di, TUFLOW FV and other NetCDFBase-based formats are
            reachable; discovery runs only after the built-in read has already failed.
         3. Otherwise a registered driver claiming the suffix whose ``can_open`` accepts the file.
-        4. Nothing claimed it — the built-in reader anyway, so a NetCDFBase file under an unusual
+        4. Nothing claimed it — the built-in reader anyway, so a NetCDF file under an unusual
            suffix still opens exactly as it always did.
         5. That failed too — :class:`UnsupportedMeshFormatError`, naming what is installed.
 
@@ -413,7 +413,7 @@ class MeshDataset(_MeshFacades):
                     path, mesh_name, wrap_unreadable=not native, lazy=lazy
                 )
             except NoMeshTopologyError:
-                # A NetCDFBase file that opened but carries no UGRID topology -- a 3Di or
+                # A NetCDF file that opened but carries no UGRID topology -- a 3Di or
                 # TUFLOW FV result. Only now, after the built-in read has failed, consult a
                 # driver claiming the suffix; if none does, the original error stands. `lazy`
                 # is forwarded to the driver, which may honour an eager read even though the
@@ -433,7 +433,7 @@ class MeshDataset(_MeshFacades):
         wrap_unreadable: bool = False,
         lazy: bool = True,
     ) -> MeshDataset:
-        """Read a UGRID NetCDFBase file through GDAL's multidimensional API.
+        """Read a UGRID NetCDF file through GDAL's multidimensional API.
 
         The built-in reader, unchanged from before driver dispatch existed. It is reached both
         for a NetCDFBase suffix and as the fallback when no registered driver claims a file.
@@ -897,7 +897,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     @property
     def global_attributes(self) -> dict[str, Any]:
-        """File-level NetCDFBase attributes."""
+        """File-level NetCDF attributes."""
         return self._global_attributes
 
     @property
@@ -2148,7 +2148,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def _ugrid_netcdf_mesh_names(
         path: str | Path, wrap_unreadable: bool = False
     ) -> list[str]:
-        """List the topology names in a UGRID NetCDFBase file.
+        """List the topology names in a UGRID NetCDF file.
 
         Args:
             path: Path to the ``.nc`` file.
@@ -2679,7 +2679,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         ``units``, ``positive`` and source variable name. The xarray/Zarr bridge does **not**
         carry it -- ``interop.to_xarray`` leaves the coordinate variable out and
         :meth:`from_xarray` therefore answers ``None`` for it, while ``n_layer`` survives either
-        way. Round-trip it through the NetCDFBase writer, not through xarray, when the depths matter.
+        way. Round-trip it through the NetCDF writer, not through xarray, when the depths matter.
 
         A derivation keeps it when the vertical axis survives and adjusts it when it does not,
         so the coordinate never describes layers the result has lost. :meth:`copy`, attribute
@@ -3325,7 +3325,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         the result does not depend on it.
 
         Args:
-            data: The bytes of a UGRID NetCDFBase file.
+            data: The bytes of a UGRID NetCDF file.
             suffix: The extension to present to GDAL. Defaults to ``".nc"``.
 
         Returns:
@@ -6745,7 +6745,7 @@ def _require_existing_file(path: str | Path) -> None:
     """Raise if a path cannot be opened at all, before any driver is consulted.
 
     `read_file` has always documented `FileNotFoundError`, but the check lived inside the
-    NetCDFBase reader, so a typo'd filename on a driver path was reported by the dispatch wrapper
+    NetCDF reader, so a typo'd filename on a driver path was reported by the dispatch wrapper
     as an unsupported format -- sending the user to install a plugin they already had.
 
     A directory is deliberately *not* rejected here: Esri TIN is a directory format, so a
@@ -6934,7 +6934,7 @@ def _resolve_read_driver(
     """Decide which reader opens a file.
 
     Implements steps 1-3 of :meth:`MeshDataset.read_file`'s resolution order. The second
-    element of the result separates "this is a NetCDFBase path" from "no driver claimed it", which
+    element of the result separates "this is a NetCDF path" from "no driver claimed it", which
     is what lets a genuine NetCDFBase failure report GDAL's error while an unclaimed suffix reports
     the installed drivers instead.
 

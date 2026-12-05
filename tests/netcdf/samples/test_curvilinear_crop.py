@@ -174,7 +174,7 @@ def test_none5v_not_confidently_curvilinear_stays_index_and_ungeoreferenced(samp
 
 
 def _synthetic_curvilinear(lon2d, lat2d, epsg=4326):
-    """A from_array NetCDFBase variable carrying explicit 2-D curvilinear coords.
+    """A from_array NetCDF variable carrying explicit 2-D curvilinear coords.
 
     Returns ``(nc, var)``; the caller closes ``nc``. Exercises the
     ``_curvilinear_bbox_geotransform`` decline paths that no on-disk fixture reaches.

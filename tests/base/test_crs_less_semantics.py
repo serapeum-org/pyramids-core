@@ -526,7 +526,7 @@ class TestCrsEquality:
         """`crs_spec` falls back to raw WKT only where no EPSG resolves.
 
         Test scenario:
-            A geostationary NetCDFBase variable is the shape that reaches
+            A geostationary NetCDF variable is the shape that reaches
             `crs_equal`'s WKT comparison — a plain `Dataset` with an
             authority-less CRS still resolves to 4326 through `epsg_from_wkt`'s
             documented default, so it never gets there.
@@ -930,7 +930,7 @@ class TestAlignSkipsAnUnnecessaryWarp:
 
         # Reproduce the only shape that reaches the comparison: `epsg is None`
         # with a CRS set, so `crs_spec` returns the raw WKT. That is what a
-        # geostationary NetCDFBase variable reports (pinned by
+        # geostationary NetCDF variable reports (pinned by
         # `TestCrsEquality.test_the_wkt_branch_is_reachable_through_a_netcdf_variable`);
         # a plain Dataset resolves an authority-less CRS to 4326 instead, which
         # makes both sides ints and the comparison trivially equal either way.

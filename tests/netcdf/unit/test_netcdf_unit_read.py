@@ -1,4 +1,4 @@
-"""Unit tests for NetCDFBase variable reads: read_variable, read_md_array, needs_y_flip, and get_variable."""
+"""Unit tests for NetCDF variable reads: read_variable, read_md_array, needs_y_flip, and get_variable."""
 
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ class TestReadMdArrayNonNumeric:
     The tests below split accordingly: the private helper is asserted to return the MDArray,
     the public accessor to return the wrapper.
 
-    NetCDFBase stores a character column two-dimensionally as `(records, max string length)`, so
+    NetCDF stores a character column two-dimensionally as `(records, max string length)`, so
     `_resolve_spatial_dims` resolves a plane for it via its last-two fallback and the old code
     called `AsClassicDataset` — which accepts numeric arrays only and raised
     "Only arrays with numeric data types can be exposed as classic GDALDataset". The guard keys

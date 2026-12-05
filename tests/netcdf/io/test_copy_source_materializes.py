@@ -1,6 +1,6 @@
 """`CreateCopy` must not read through a reversed multidimensional view.
 
-A NetCDFBase variable subset is backed by a GDAL `AsClassicDataset` view, and when
+A NetCDF variable subset is backed by a GDAL `AsClassicDataset` view, and when
 the raw Y axis is bottom-up that view is reversed. GDAL cannot service a partial
 window through a negative step, so it raises
 `arrayStartIdx[...] + (count-1)*arrayStep >= <dim>`.

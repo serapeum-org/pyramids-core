@@ -1,7 +1,7 @@
 """UGRID topology detection and NetCDFBase I/O.
 
-Handles reading UGRID mesh topology from NetCDFBase files using the
-GDAL MDIM API, and writing UGRID-compliant NetCDFBase files.
+Handles reading UGRID mesh topology from NetCDF files using the
+GDAL MDIM API, and writing UGRID-compliant NetCDF files.
 
 Depends on:
     - cf.py: grid_mapping_to_srs() for CRS reconstruction
@@ -133,7 +133,7 @@ def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
        variable names found in other variables' `mesh` attributes.
 
     Args:
-        rg: GDAL root group from a multidimensional NetCDFBase file.
+        rg: GDAL root group from a multidimensional NetCDF file.
 
     Returns:
         List of MeshTopologyInfo, one per mesh found in the file.

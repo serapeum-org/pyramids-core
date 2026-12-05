@@ -57,7 +57,7 @@ class TestInternalReadDispatch:
         """On a `NetCDFBase`, `_read_array` routes to the variable/dimension-aware override.
 
         Test scenario:
-            The NetCDFBase path must not be forced through `io.read_array`; `_read_array` returns exactly
+            The NetCDF path must not be forced through `io.read_array`; `_read_array` returns exactly
             what the public `NetCDFBase.read_array` override returns.
         """
         var = _variable()

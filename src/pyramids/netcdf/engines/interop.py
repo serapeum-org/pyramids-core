@@ -1588,7 +1588,7 @@ def from_xarray(
 
     Extracts dimensions, coordinates, data variables, and
     attributes from the `xarray.Dataset` and writes them to a
-    NetCDFBase file through pyramids' own GDAL Multidimensional
+    NetCDF file through pyramids' own GDAL Multidimensional
     writer. No xarray NetCDFBase engine plugin is involved — pyramids
     is the writer, so xarray does not need to pull a NetCDFBase backend.
 
@@ -2553,7 +2553,7 @@ def write_multidim_netcdf(
     global_attrs: dict[str, Any],
     crs_wkt: str | None = None,
 ) -> None:
-    """Write a plain multidim spec to a NetCDFBase file through GDAL.
+    """Write a plain multidim spec to a NetCDF file through GDAL.
 
     Assembles the `(dims, coords, data_vars, global_attrs)` spec into an
     in-memory GDAL multidimensional dataset via `_build_multidim` and copies it

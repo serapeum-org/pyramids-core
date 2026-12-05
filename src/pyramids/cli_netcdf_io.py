@@ -26,10 +26,10 @@ from pyramids._cli_shared import (
 )
 from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDFBase path"
+_HELP_NC_FILE = "NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_INPUTS = "two or more NetCDFBase paths"
-_HELP_DST_NETCDF = "destination NetCDFBase path"
+_HELP_INPUTS = "two or more NetCDF paths"
+_HELP_DST_NETCDF = "destination NetCDF path"
 
 
 def _cmd_nc_convert(args: argparse.Namespace) -> int:
@@ -396,7 +396,7 @@ def add_nc_io_commands(
         "open-mf", help="report a lazy variable stack over files"
     )
     nc_mf.add_argument(
-        "--paths", nargs="+", required=True, help="NetCDFBase paths to stack"
+        "--paths", nargs="+", required=True, help="NetCDF paths to stack"
     )
     nc_mf.add_argument(
         "--var", required=True, help="variable to stack across the files"

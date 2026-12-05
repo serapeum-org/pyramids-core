@@ -18,8 +18,8 @@ import argparse
 from pyramids._cli_shared import info_print, refuse_existing
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_FILE = "source UGRID NetCDFBase path"
-_HELP_OUTPUT = "destination UGRID NetCDFBase path"
+_HELP_MESH_FILE = "source UGRID NetCDF path"
+_HELP_OUTPUT = "destination UGRID NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 
 

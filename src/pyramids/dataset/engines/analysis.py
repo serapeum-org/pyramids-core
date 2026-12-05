@@ -1612,7 +1612,7 @@ class _Analysis(_Engine["Dataset"]):
         comes back as a `Variable` wrapping a plain in-memory raster, while the
         reverse pairing gives a plain `Dataset`. Write it with `.nc`, or read the array out and
         wrap it with :meth:`Dataset.from_array`; a `.tif` destination is refused
-        by the NetCDFBase writer.
+        by the NetCDF writer.
 
         Args:
             other (Dataset):
@@ -2141,7 +2141,7 @@ class _Analysis(_Engine["Dataset"]):
         # mean, and a ratio of two scaled bands is not on either input's scale.
         # Assigned through, not `dict(...)`: `Dataset.metadata` is a plain dict
         # but `NetCDFBase.metadata` is a `NetCDFMetadata`, which is not iterable --
-        # coercing it turned every operator on a NetCDFBase variable into a
+        # coercing it turned every operator on a NetCDF variable into a
         # TypeError. Both setters accept their own type.
         combined.metadata = self._ds.metadata
         # Band identity is half the reason to keep the operation inside the
@@ -2376,7 +2376,7 @@ class _Analysis(_Engine["Dataset"]):
         # `variable` first, so read_array(band) mis-binds on a variable view.
         # `squeeze=True` keeps the classic flattened `(bands, rows, cols)` raster view this
         # band-wise pipeline (and the GDAL write it feeds) relies on, rather than the
-        # dimension-preserving default a NetCDFBase variable now returns (#1241).
+        # dimension-preserving default a NetCDF variable now returns (#1241).
         raw = np.asarray(ds._read_array(band=band, unpack=False, squeeze=True))
         sentinels = (
             [ds.no_data_value[band]] if band is not None else list(ds.no_data_value)
@@ -2976,7 +2976,7 @@ class _Analysis(_Engine["Dataset"]):
             and self._ds.spatial.same_grid(other)
         )
         if same:
-            # Duck-typed: a NetCDFBase variable carries band dimensions and a plain raster does
+            # Duck-typed: a NetCDF variable carries band dimensions and a plain raster does
             # not, and two rasters of the same shape whose steps are stamped differently are
             # not the same cube.
             same = tuple(getattr(self._ds, "_band_dim_names", ())) == tuple(
@@ -3803,7 +3803,7 @@ class _Analysis(_Engine["Dataset"]):
         """
         result.metadata = self._ds.metadata
         result.band_names = list(self._ds.band_names)
-        # Duck-typed: only a NetCDFBase variable carries one, and a plain raster has no name
+        # Duck-typed: only a NetCDF variable carries one, and a plain raster has no name
         # to lose.
         name = getattr(self._ds, "_source_var_name", None)
         if name is not None:

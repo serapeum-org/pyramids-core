@@ -50,7 +50,7 @@ _FORBIDDEN_PLOT_KWARGS: dict[str, str] = {
         "for label selection."
     ),
     "rgb": (
-        "NetCDFBase.plot() does not accept `rgb=`: NetCDFBase data is not RGB. "
+        "NetCDFBase.plot() does not accept `rgb=`: NetCDF data is not RGB. "
         "Use `Selectors(time=...)`, `Selectors(level=...)`, or "
         "`Selectors(isel=...)` to select a slice."
     ),

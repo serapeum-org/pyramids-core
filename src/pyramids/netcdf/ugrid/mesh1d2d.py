@@ -14,7 +14,7 @@ centroid -- and exports the contacts as a GeoDataFrame.
 
 Like :class:`Mesh1d` and :class:`~pyramids.netcdf.ugrid.branches.Network`, this type holds pure
 geometry and numpy arrays with no file I/O: reading or writing the ``link1d2d`` / ``contacts``
-NetCDFBase group is a driver's job, not this class's.
+NetCDF group is a driver's job, not this class's.
 """
 
 from __future__ import annotations

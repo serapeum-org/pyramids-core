@@ -237,7 +237,7 @@ def test_get_overview(era5_image: gdal.Dataset, clean_overview_after_test):
 # The exact stranding -- levels dropped, a file named `.ovr` left in the working directory
 # -- was measured on GDAL 3.13.1 (re-confirmed on 3.13.3). The win_arm64 wheel ships 3.12.4 (the vcpkg port ceiling),
 # so the assertions that pin GDAL's own misbehaviour are gated the way #892 gated the
-# equivalent NetCDFBase sidecar assertions. The guard itself is not gated; only this canary.
+# equivalent NetCDF sidecar assertions. The guard itself is not gated; only this canary.
 _GDAL_STRANDS_PATHLESS_VRT_OVERVIEWS = int(gdal.VersionInfo("VERSION_NUM")) >= 3130000
 
 # Same ceiling, different capability: on 3.12.4 `create_overviews()` on a read-only NetCDFBase
@@ -400,7 +400,7 @@ class TestCreateOverviewsPathlessGuard:
             )
             view.io.create_overviews(overview_levels=[2])
             assert all(count > 0 for count in view.io.overview_count), (
-                f"a NetCDFBase variable view should still build, got {view.overview_count}"
+                f"a NetCDF variable view should still build, got {view.overview_count}"
             )
             if _GDAL_WRITES_EXTERNAL_NETCDF_OVR:
                 sidecars = sorted(p.name for p in tmp_path.glob("*.ovr"))
@@ -478,7 +478,7 @@ class TestCreateOverviewsPathlessGuard:
         assert not (tmp_path / ".ovr").exists(), "a stray '.ovr' was written"
 
     def test_index_space_netcdf_view_is_refused(self, tmp_path, monkeypatch):
-        """An index-space NetCDFBase variable view is VRT-wrapped, so it is refused.
+        """An index-space NetCDF variable view is VRT-wrapped, so it is refused.
 
         Test scenario:
             An irregular `lon` defeats the geotransform guess, so the classic view comes

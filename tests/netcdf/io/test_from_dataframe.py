@@ -383,7 +383,7 @@ class TestNonStandardColumns:
     def test_an_integer_column_label_becomes_a_string_variable(self):
         """A non-string column label indexes the frame and is stringified for the variable.
 
-        The frame is read by the real (integer) label; only the NetCDFBase variable name is
+        The frame is read by the real (integer) label; only the NetCDF variable name is
         stringified. Before the fix this raised `KeyError: '7'` (#1203 L1).
         """
         idx = pd.MultiIndex.from_product(

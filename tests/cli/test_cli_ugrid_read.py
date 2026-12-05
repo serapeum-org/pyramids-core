@@ -78,7 +78,7 @@ class TestReadAll:
         """--eager forwards lazy=False; the built-in UGRID reader rejects it cleanly.
 
         The flag exists for driver-backed formats that honour an eager read; the
-        native NetCDFBase reader always defers values, so it raises a clean TypeError
+        native NetCDF reader always defers values, so it raises a clean TypeError
         (which the CLI's main() maps to a one-line error / exit 1).
         """
         out_dir = tmp_path / "eager"

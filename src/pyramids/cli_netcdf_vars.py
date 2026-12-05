@@ -1,4 +1,4 @@
-"""NetCDFBase variable- and dimension-management commands for the ``pyramids nc`` group.
+"""NetCDF variable- and dimension-management commands for the ``pyramids nc`` group.
 
 Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`: rename or remove a variable
 (`rename-var`/`remove-var`), copy a variable in from another NetCDFBase (`add-var`), write a
@@ -24,8 +24,8 @@ from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDFBase path"
-_HELP_OUTPUT = "destination NetCDFBase path"
+_HELP_NC_FILE = "NetCDF path"
+_HELP_OUTPUT = "destination NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "variable name"
 _HELP_METHOD = "resampling method (default: nearest neighbor)"
@@ -336,7 +336,7 @@ def _cmd_nc_add_var(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_set_var(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc set-var`` — write a raster in as a NetCDFBase variable.
+    """Handle ``pyramids nc set-var`` — write a raster in as a NetCDF variable.
 
     The base file is read read-only; ``set_variable`` stores the ``--raster`` dataset as
     a variable named ``--var`` on an in-memory copy, which is written to ``output`` (a

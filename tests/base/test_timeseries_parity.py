@@ -39,7 +39,7 @@ def _collection(series, times):
 
 
 def _netcdf(series, stamps, attrs=None):
-    """A single-cell NetCDFBase variable whose one cell carries ``series`` on ``stamps``."""
+    """A single-cell NetCDF variable whose one cell carries ``series`` on ``stamps``."""
     planes = np.array(series, dtype="float64").reshape(len(series), 1, 1)
     dims = ExtraDimensions(name="time", values=list(stamps), attrs=attrs)
     return NetCDFBase.from_array(

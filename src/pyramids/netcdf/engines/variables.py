@@ -293,7 +293,7 @@ class _Variables(_Engine["NetCDFBase"]):
         """Copy MDArray variables from another NetCDFBase into this container.
 
         Args:
-            dataset: Source NetCDFBase dataset whose variables will be copied.
+            dataset: Source NetCDF dataset whose variables will be copied.
                 Must have a root group (opened in MDIM mode).
             variable_name: Specific variable name(s) to copy. If None, all
                 variables from the source are copied. A group-qualified source
@@ -997,7 +997,7 @@ def from_array(
     attrs: CFAttributes | None = None,
     spatial_names: tuple[str, str] | None = None,
 ) -> NetCDF:
-    """Create a NetCDFBase dataset from a NumPy array and geotransform.
+    """Create a NetCDF dataset from a NumPy array and geotransform.
 
     For 3-D arrays the first axis is treated as a non-spatial
     dimension (time, level, depth, etc.) whose name and coordinate
@@ -1248,7 +1248,7 @@ def from_dataframe(
     """
     band_names, row_name, col_name = frame_axes(df, x, y)
     columns = value_columns(df, variables)
-    # Two *distinct* labels that stringify to one NetCDFBase variable name would otherwise build
+    # Two *distinct* labels that stringify to one NetCDF variable name would otherwise build
     # two same-named cubes and either merge silently (equal cells) or fail with a merge()
     # error (differing cells); refuse them here with a from_dataframe() message (#1203 L1).
     # An identically-repeated label falls through to column_array(), which names it.

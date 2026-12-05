@@ -105,7 +105,7 @@ class CubeNetCDFWriter:
                 ``len(time_coords) != time_length``.
             AlignmentError: When a timestep's shape or band count differs from the
                 collection template.
-            RuntimeError: When the GDAL multidim NetCDFBase writer fails to write the
+            RuntimeError: When the GDAL multidim NetCDF writer fails to write the
                 file.
         """
         collection = self._collection
@@ -321,7 +321,7 @@ class CubeNetCDFWriter:
                 for i in range(band_count)
             }
         else:
-            # GDAL's multidim NetCDFBase writer can't write a string coord, so the band
+            # GDAL's multidim NetCDF writer can't write a string coord, so the band
             # axis carries an integer index and the human names ride along on the
             # root group as a ``band_names`` attribute; a reader recovers them there.
             dims["band"] = band_count

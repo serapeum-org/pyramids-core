@@ -8,7 +8,7 @@ import pytest
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 
-# Shared NetCDFBase path (time-coordinate, dims: time, pressure_level, lat, lon).
+# Shared NetCDF path (time-coordinate, dims: time, pressure_level, lat, lon).
 NC_FIXTURE = "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
 
 

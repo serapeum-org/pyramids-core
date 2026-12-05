@@ -1,6 +1,6 @@
 """Tests for :meth:`pyramids.dataset.DatasetCollection.to_netcdf` (PY-4).
 
-``to_netcdf`` writes through pyramids' own GDAL multidimensional NetCDFBase writer
+``to_netcdf`` writes through pyramids' own GDAL multidimensional NetCDF writer
 and needs no third-party NetCDFBase engine, so the whole
 module is ``core`` and runs in the extras-free suite. The companion
 ``test_to_netcdf_no_engine.py`` pins that contract by masking the engine
@@ -36,7 +36,7 @@ def _root_attrs(path: str) -> dict:
     """Read the root-group attribute dict of a NetCDFBase via the multidim API.
 
     Args:
-        path: Path to the NetCDFBase file.
+        path: Path to the NetCDF file.
 
     Returns:
         dict: ``{attr_name: value}`` for the root group.
@@ -49,7 +49,7 @@ def _array_attrs(path: str, name: str) -> dict:
     """Read the attribute dict of a single MD-array variable.
 
     Args:
-        path: Path to the NetCDFBase file.
+        path: Path to the NetCDF file.
         name: Name of the multidim array to inspect.
 
     Returns:
@@ -64,7 +64,7 @@ def _array_values(path: str, name: str) -> np.ndarray:
     """Read the values of an MD-array variable.
 
     Args:
-        path: Path to the NetCDFBase file.
+        path: Path to the NetCDF file.
         name: Name of the multidim array.
 
     Returns:

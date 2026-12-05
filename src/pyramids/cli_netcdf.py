@@ -36,7 +36,7 @@ from pyramids.cli_netcdf_select import add_nc_select_commands
 from pyramids.cli_netcdf_vars import add_nc_vars_commands
 from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDFBase path"
+_HELP_NC_FILE = "NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_DST_NC = "destination path (.nc keeps it a NetCDFBase)"
 
@@ -234,7 +234,7 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
         dest="command", required=True, parser_class=SuggestingArgumentParser
     )
 
-    nc_info = ncsub.add_parser("info", help="summarize a NetCDFBase file")
+    nc_info = ncsub.add_parser("info", help="summarize a NetCDF file")
     nc_info.add_argument("file", help=_HELP_NC_FILE)
     info_fmt = nc_info.add_mutually_exclusive_group()
     info_fmt.add_argument(

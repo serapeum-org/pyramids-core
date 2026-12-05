@@ -127,7 +127,7 @@ class TestNetCDFCropForeignCRS:
         )
 
     def test_mercator_bbox_read_array(self, root_nc: NetCDFBase):
-        """Test ``read_array(bbox=…, epsg=3857)`` on a WGS84 NetCDFBase variable.
+        """Test ``read_array(bbox=…, epsg=3857)`` on a WGS84 NetCDF variable.
 
         Args:
             root_nc: Module-scope root NetCDFBase fixture (EPSG:4326).
@@ -341,7 +341,7 @@ class TestNetCDFReadArrayBbox:
             root_nc: Module-scope root NetCDFBase fixture (EPSG:4326).
 
         Test scenario:
-            #719 was reported through a NetCDFBase variable. A bbox spanning far more longitude than
+            #719 was reported through a NetCDF variable. A bbox spanning far more longitude than
             latitude must read back wider than it is tall, matching a window derived independently
             from the variable's geotransform -- a transpose would swap the two axes.
         """

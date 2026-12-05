@@ -143,7 +143,7 @@ class TestGeostationaryCRS:
 class TestGeostationaryFromBytes:
     """An in-memory (`from_bytes` / `/vsimem`) geostationary read rescales to metres (#1050).
 
-    `from_bytes` is the only in-memory NetCDFBase reader that works on Windows/macOS, so this is
+    `from_bytes` is the only in-memory NetCDF reader that works on Windows/macOS, so this is
     the sanctioned way to read a downloaded GOES/Himawari granule. Before #1050 the `/vsimem`
     path skipped the classic-driver rescale, leaving a raw scan-angle geotransform under the
     metre CRS — silently.

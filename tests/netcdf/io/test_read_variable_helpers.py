@@ -11,7 +11,7 @@
 These tests isolate each helper with mocks so the branch behaviour (windowed vs
 full, flip vs no-flip, MDArray vs fallback vs classic, and — critically — the
 try/except *scoping* that must not swallow fallback failures) is pinned
-independently of any real NetCDFBase file. The end-to-end behaviour on real fixtures
+independently of any real NetCDF file. The end-to-end behaviour on real fixtures
 is covered by ``test_windowed_reads.py`` and ``unit/test_netcdf_unit_read.py``.
 """
 

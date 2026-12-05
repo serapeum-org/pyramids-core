@@ -21,7 +21,7 @@ Three properties matter enough to state outright, because each is load-bearing:
   and the result is then cached for the life of the process.
 - **Every failure is a warning, never an exception.** A plugin that raises on import, declares a
   future API version or collides on a name is skipped. One broken third-party package cannot stop
-  a NetCDFBase file from opening.
+  a NetCDF file from opening.
 - **A broken plugin costs only itself.** Resolving the group imports and constructs *every*
   registered driver at once -- it has to, because a driver's `suffixes` are an attribute of
   the instance and cannot be read without building it. What is contained is the failure, not
@@ -68,7 +68,7 @@ MESH_DRIVER_API_VERSION = 1
 #: The entry-point group a plugin registers into. Part of the published contract.
 ENTRY_POINT_GROUP = "pyramids.mesh_drivers"
 
-#: The suffixes pyramids' own UGRID NetCDFBase reader claims. A path ending in one of these
+#: The suffixes pyramids' own UGRID NetCDF reader claims. A path ending in one of these
 #: never reaches the registry, so a NetCDFBase read performs no entry-point discovery.
 #:
 #: Every user-facing message derives its built-in list from this set rather than restating
@@ -237,7 +237,7 @@ class MeshDriver(Protocol):
         ...  # pragma: no cover - protocol
 
 
-#: Resolved drivers, keyed by name. ``None`` until the first miss on the NetCDFBase path forces
+#: Resolved drivers, keyed by name. ``None`` until the first miss on the NetCDF path forces
 #: discovery; :func:`clear_driver_cache` resets it for tests.
 _CACHE: dict[str, MeshDriver] | None = None
 
@@ -453,7 +453,7 @@ def describe_drivers() -> list[str]:
 
     Returns:
         A line per driver — name, long name, suffixes and capabilities — plus a line for the
-        built-in UGRID NetCDFBase reader, which is not a plugin and so is not in the registry.
+        built-in UGRID NetCDF reader, which is not a plugin and so is not in the registry.
 
     Examples:
         - The listing leads with the built-in reader and adds one line per plugin, so it is

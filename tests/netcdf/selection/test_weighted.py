@@ -246,7 +246,7 @@ class TestWeightedDimensions:
         )
 
     def test_writing_a_one_cell_axis_loses_its_width(self, tmp_path):
-        """A NetCDFBase stores coordinate values, and one value carries no spacing.
+        """A NetCDF stores coordinate values, and one value carries no spacing.
 
         Test scenario:
             The result is exact in memory, but the file can only record the cell's centre, so

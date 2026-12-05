@@ -24,7 +24,7 @@ from pyramids.netcdf.utils import (
 
 @dataclass(frozen=True)
 class GroupInfo:
-    """Immutable metadata for a single MDIM group in a NetCDFBase file.
+    """Immutable metadata for a single MDIM group in a NetCDF file.
 
     All fields are JSON-serializable and use full names
     (e.g. `"/root/subgroup"`) for stable cross-references
@@ -41,7 +41,7 @@ class GroupInfo:
         full_name: Fully qualified name including the path
             (e.g. `"/"` for the root group).
         attributes: Key-value mapping of group-level
-            attributes read from the NetCDFBase file.
+            attributes read from the NetCDF file.
         children: Full names of direct child groups.
         variables: Full names of variables belonging to this
             group.
@@ -140,7 +140,7 @@ class GroupInfo:
 
 @dataclass(frozen=True)
 class DimensionInfo:
-    """Immutable metadata for a single NetCDFBase dimension.
+    """Immutable metadata for a single NetCDF dimension.
 
     Captures the name, size, type, direction, and any
     attributes inherited from the dimension's indexing
@@ -290,7 +290,7 @@ class DimensionInfo:
         # own unit and drops it from the attribute list, under the netCDF and the HDF5
         # driver alike. Without this, `units` reaches dimension metadata only through the
         # classic-metadata top-up in `MetadataBuilder`, which yields nothing under the HDF5
-        # driver — the one GDAL selected for the reported `/vsicurl` NetCDFBase-4 read — so the
+        # driver — the one GDAL selected for the reported `/vsicurl` NetCDF-4 read — so the
         # time axis came back undecodable there (#1078). The guard below is for
         # `_read_attributes`; `read_cf_attributes` already absorbs a failing unit slot.
         try:
@@ -363,7 +363,7 @@ class DimensionInfo:
 class VariableInfo:
     """Immutable metadata for a single MDIM array (variable).
 
-    Stores everything needed to describe a NetCDFBase variable
+    Stores everything needed to describe a NetCDF variable
     without holding a reference to the live GDAL object:
     data type, shape, dimension links, CF attributes
     (scale, offset, nodata), spatial reference, and
@@ -386,7 +386,7 @@ class VariableInfo:
         dimensions: Full names of the dimensions this array
             spans, matching the order of `shape`.
         attributes: Key-value mapping of variable-level
-            NetCDFBase attributes.
+            NetCDF attributes.
         unit: Physical unit string from the `units`
             attribute (e.g. `"K"`, `"mm/day"`).
         nodata: No-data / fill value. `None` when no
@@ -597,7 +597,7 @@ class StructuralInfo:
             `None` if the driver exposes no metadata.
 
     Examples:
-        - Create structural info for a NetCDFBase driver:
+        - Create structural info for a NetCDF driver:
             ```python
             >>> from pyramids.netcdf.models import StructuralInfo
             >>> info = StructuralInfo(
@@ -698,7 +698,7 @@ class NetCDFMetadata:
     """Top-level metadata model for a NetCDFBase MDIM dataset.
 
     Aggregates all structural and scientific metadata
-    extracted from a NetCDFBase file opened through the GDAL
+    extracted from a NetCDF file opened through the GDAL
     multidimensional API: groups, variables,
     dimensions, global attributes, and driver information.
 
@@ -729,7 +729,7 @@ class NetCDFMetadata:
         dimensions: Mapping keyed by short name to
             `DimensionInfo` metadata.
         global_attributes: Key-value mapping of root-level
-            NetCDFBase attributes (e.g. `Conventions`,
+            NetCDF attributes (e.g. `Conventions`,
             `history`).
         structural: Driver-level metadata, or `None`
             when unavailable.

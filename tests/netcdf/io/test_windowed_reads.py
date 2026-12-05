@@ -401,7 +401,7 @@ class TestSelChaining:
         ], f"After second sel: expected [0,12], got {second._band_dim_values}"
 
     def test_sel_chain_preserves_metadata(self):
-        """Chained sel() preserves NetCDFBase variable metadata.
+        """Chained sel() preserves NetCDF variable metadata.
 
         Test scenario:
             After two sel() calls, _band_dim_name, _is_subset, and
@@ -641,10 +641,10 @@ class TestReadVariableWindowBoundary:
 
 
 class TestSelOnDiskFile:
-    """Integration: sel() on real on-disk NetCDFBase files."""
+    """Integration: sel() on real on-disk NetCDF files."""
 
     def test_sel_on_disk_3d_file(self, pyramids_created_nc_3d):
-        """sel() works on an on-disk 3D NetCDFBase file.
+        """sel() works on an on-disk 3D NetCDF file.
 
         Test scenario:
             Open a pyramids-created 3D NC file, extract a variable
@@ -665,7 +665,7 @@ class TestSelOnDiskFile:
         assert result.columns > 0, "Result should have spatial columns"
 
     def test_windowed_read_on_noah_file(self, noah_nc_path):
-        """_read_variable with window works on an on-disk NetCDFBase file.
+        """_read_variable with window works on an on-disk NetCDF file.
 
         Test scenario:
             Open the noah NC file, read a small window from its first

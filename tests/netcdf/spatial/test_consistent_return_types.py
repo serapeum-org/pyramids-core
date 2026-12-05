@@ -1,6 +1,6 @@
 """Tests for ARC-6: Consistent return types from NetCDFBase spatial operations.
 
-Validates that crop(), to_crs(), resample(), and sel() on NetCDFBase variable
+Validates that crop(), to_crs(), resample(), and sel() on NetCDF variable
 subsets return NetCDFBase (not plain Dataset), preserving variable metadata
 (_band_dim_name, _band_dim_values, _variable_attrs, _scale, _offset,
 _is_subset, _is_md_array) and enabling method chaining.

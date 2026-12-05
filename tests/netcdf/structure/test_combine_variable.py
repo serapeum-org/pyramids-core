@@ -1,4 +1,4 @@
-"""``Analysis.combine`` on a NetCDFBase variable view, and where the result can go.
+"""``Analysis.combine`` on a NetCDF variable view, and where the result can go.
 
 `combine` builds its result with the operand's own class — the same rule `apply`, `crop`
 and `resample` follow — so combining two variable views hands back a `Variable`. These
@@ -40,7 +40,7 @@ def _variable(tmp_path, name: str, value: float):
 
 
 class TestCombineNetCDFVariable:
-    """Two NetCDFBase variable views combine, and the result behaves like `apply`'s."""
+    """Two NetCDF variable views combine, and the result behaves like `apply`'s."""
 
     def test_two_variable_views_subtract(self, tmp_path):
         """The arithmetic itself works on a variable view.

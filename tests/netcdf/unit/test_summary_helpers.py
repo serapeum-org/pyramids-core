@@ -39,7 +39,7 @@ pytestmark = pytest.mark.core
 
 
 def _write_store(path: str, variable_count: int = 1, unit: str | None = "K") -> str:
-    """Write a small NetCDFBase-4 store with `variable_count` data variables.
+    """Write a small NetCDF-4 store with `variable_count` data variables.
 
     Args:
         path: Output ``.nc`` path.

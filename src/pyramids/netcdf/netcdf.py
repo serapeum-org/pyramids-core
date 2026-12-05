@@ -222,7 +222,7 @@ _Y_AXIS_VARIABLE_NAMES = ("lat", "latitude", "y")
 
 
 class _LazyVariableDict(dict):
-    """Dict that loads NetCDFBase variables on first access per key.
+    """Dict that loads NetCDF variables on first access per key.
 
     Avoids the cost of calling `get_variable()` (which does
     `AsClassicDataset` + Y-flip) for every variable upfront.
@@ -2432,7 +2432,7 @@ def _summary_physical(var: Any) -> np.ndarray | None:
 class _NetCDFIO(_IO):
     """The :class:`~pyramids.dataset.engines.io._IO` engine, variable-aware for lazy reads.
 
-    A NetCDFBase variable (:class:`Variable`) is an MDArray-derived view with no file on disk:
+    A NetCDF variable (:class:`Variable`) is an MDArray-derived view with no file on disk:
     its backing raster's ``GetDescription()`` — and so ``_ds._file_name`` — is ``''``. The
     base ``_IO`` lazy arm builds per-chunk reopen tasks keyed on that path, so each chunk
     ends up calling ``gdal.Open('')`` and the dask graph dies at ``.compute()`` (#1697).
@@ -2469,7 +2469,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     """NetCDFBase.
 
     NetCDFBase class is a recursive data structure or self-referential object.
-    The NetCDFBase class contains methods to deal with NetCDFBase files.
+    The NetCDFBase class contains methods to deal with NetCDF files.
 
     NetCDFBase Creation guidelines:
         https://acdguide.github.io/Governance/create/create-basics.html
@@ -2554,7 +2554,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         *,
         open_options: tuple[str, ...] | list[str] | None = None,
     ):
-        """Initialize a NetCDFBase dataset wrapper.
+        """Initialize a NetCDF dataset wrapper.
 
         Args:
             src: A GDAL dataset handle (either classic or multidimensional).
@@ -3870,7 +3870,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """Reopen the classic ``NETCDF`` handle, which carries the ``GEOLOCATION`` domain.
 
         Geolocation arrays are exposed by GDAL's classic ``NETCDF:<file>:<var>``
-        driver, but the multidimensional ``AsClassicDataset`` view a NetCDFBase variable
+        driver, but the multidimensional ``AsClassicDataset`` view a NetCDF variable
         comes from drops that domain. Reopen the classic handle as a **base**
         :class:`~pyramids.dataset.Dataset` (so no multidimensional re-parse happens)
         when there is a real on-disk / VSI source and a variable name; otherwise fall
@@ -5506,7 +5506,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         ax: Axes | None = None,
         **kwargs: Unpack[PlotKwargs],
     ) -> ArrayGlyph:
-        """Plot a 2-D slice of a NetCDFBase variable using the plot vocabulary.
+        """Plot a 2-D slice of a NetCDF variable using the plot vocabulary.
 
         The public surface is shaped around **variables** and **dimensions** — ``band``
         is not a NetCDFBase concept and has been removed from the signature. Variable
@@ -9383,7 +9383,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         The classic ``AsClassicDataset`` view is the wrong tool for a *small* window over a remote
         store. A variable stored ``(time, longitude, latitude)`` is presented by that view as
         ``rows=latitude, cols=longitude``, so every raster row is a strided gather and a windowed
-        read costs roughly what a full one does. Measured against a 14 GB ``/vsicurl`` NetCDFBase-4:
+        read costs roughly what a full one does. Measured against a 14 GB ``/vsicurl`` NetCDF-4:
         the same ``16x8x8`` window takes ~0.8 s through :meth:`osgeo.gdal.MDArray.Read` and ~7.5 s
         through the classic view. (For a *whole*-array read the classic view wins, which is why
         :meth:`_copy_raw_view` still uses it — this is a windowed-read shortcut, not a replacement.)
@@ -9832,7 +9832,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         vsi: str | None = None,
         open_options: dict[str, str] | list[str] | tuple[str, ...] | None = None,
     ) -> NetCDFBase:
-        """Open a NetCDFBase file from a path, URL, or archive member.
+        """Open a NetCDF file from a path, URL, or archive member.
 
         Plain local paths, ``/vsi*`` paths, and URL schemes
         (``http(s)://``, ``s3://``, ``gs://``, ``az://``, ``abfs://`` / ``abfss://``,
@@ -9989,7 +9989,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         returned :class:`NetCDFBase` is garbage-collected.
 
         Args:
-            data: Raw bytes of a NetCDFBase file.
+            data: Raw bytes of a NetCDF file.
             suffix: Extension hint for GDAL's driver detection. Defaults
                 to ``".nc"``.
             name: Optional label recorded as :attr:`file_name`
@@ -10056,7 +10056,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             src = None
             _io.silent_unlink(vsi_path)
             raise ValueError(
-                "could not open the supplied bytes as a NetCDFBase dataset "
+                "could not open the supplied bytes as a NetCDF dataset "
                 f"(the data may be corrupt or truncated): {e}"
             ) from e
         obj._vsimem_path = vsi_path
@@ -10113,7 +10113,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         the `pyramids-lazy` backend.
 
         Args:
-            paths: Sequence of NetCDFBase paths to combine.
+            paths: Sequence of NetCDF paths to combine.
             output_path: Path where the combined manifest is written.
             concat_dims: Dimension name(s) along which to concatenate.
                 Default `("time",)`.
@@ -10260,7 +10260,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
     @metadata.setter
     def metadata(self, value: dict[str, str] | NetCDFMetadata) -> None:
-        """Set metadata on this NetCDFBase dataset.
+        """Set metadata on this NetCDF dataset.
 
         Raises:
             ReadOnlyError: The dataset is opened read-only on-disk (a bare
@@ -11357,7 +11357,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         **Recurses into sub-groups**, naming what it finds there by the
         group-qualified path :meth:`get_variable` already accepts
-        (`"flight_03/CO"`). A NetCDFBase-4 store that puts each of its variables in
+        (`"flight_03/CO"`). A NetCDF-4 store that puts each of its variables in
         its own group is otherwise reported as holding only whatever sits at
         the root -- one name out of thirty on the suite's own grouped fixture --
         so anything iterating this to convert, export or plot such a file
@@ -12164,7 +12164,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Stages 2 and 3 are why a CF-standard ``latitude`` / ``longitude`` grid is georeferenced at
         all: the legacy pair never named them, so a variable whose driver does not supply an affine
-        (the HDF5 driver, which serves any ``/vsi`` NetCDFBase-4 read on Windows) was left in index
+        (the HDF5 driver, which serves any ``/vsi`` NetCDF-4 read on Windows) was left in index
         space (#1071). A frozenset is never iterated directly here — its order is not defined, and
         this lookup is first-match.
 
@@ -13527,7 +13527,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         src = gdal.GetDriverByName(driver).CreateCopy(str(path), self._copy_source)
         if src is None:
-            raise RuntimeError(f"Failed to copy NetCDFBase dataset to '{path}'")
+            raise RuntimeError(f"Failed to copy NetCDF dataset to '{path}'")
         # Preserve both the concrete type AND the variable-subset / origin identity: a copy
         # of a container is a container; a copy of a variable is a usable variable subset.
         # The fresh CreateCopy would otherwise reset these flags through __init__ (defaulting
@@ -13603,7 +13603,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def create_main_dimension(
         group: gdal.Group, dim_name: str, dtype: Any, values: np.ndarray
     ) -> gdal.Dimension:
-        """Create a NetCDFBase dimension with an indexing variable.
+        """Create a NetCDF dimension with an indexing variable.
 
         The dimension type is inferred from `dim_name`:
         `y`/`lat`/`latitude` -> horizontal Y,

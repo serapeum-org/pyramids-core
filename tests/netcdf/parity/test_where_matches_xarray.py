@@ -163,7 +163,7 @@ class TestDropMatchesXarray:
 
 
 class TestTheReceivers:
-    """`where` masks a raster, and a NetCDFBase variable is one; a container is not."""
+    """`where` masks a raster, and a NetCDF variable is one; a container is not."""
 
     @staticmethod
     def _container():
@@ -213,7 +213,7 @@ class TestTheReceivers:
 
 
 class TestAVariableTakesEveryConditionForm:
-    """A NetCDFBase variable accepts the array and callable forms, not only a raster."""
+    """A NetCDF variable accepts the array and callable forms, not only a raster."""
 
     @staticmethod
     def _variable():

@@ -56,7 +56,7 @@ def _streamflow_dataset(**extra_coords) -> xr.Dataset:
 
 @pytest.fixture
 def nc_store(tmp_path: Path) -> Path:
-    """Write the streamflow store to a NetCDFBase file."""
+    """Write the streamflow store to a NetCDF file."""
     path = tmp_path / "channel_rt.nc"
     ds = _streamflow_dataset()
     ds.to_netcdf(path)

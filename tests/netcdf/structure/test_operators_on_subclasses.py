@@ -5,7 +5,7 @@
 comparisons and `__bool__` all reach them for free — and "for free" is exactly the kind of
 inheritance that goes untested until it breaks. It did: carrying `meta_data` through
 `combine` with `dict(...)` worked for a plain `Dataset`, whose `meta_data` is a dict, and
-turned every operator on a NetCDFBase variable into `TypeError: 'NetCDFMetadata' object is not
+turned every operator on a NetCDF variable into `TypeError: 'NetCDFMetadata' object is not
 iterable`.
 
 `MeshDataset` is not a `Dataset` subclass, so it inherits none of this. That is pinned
@@ -410,7 +410,7 @@ class TestNetCDFCombineWarningProvenance:
             tmp_path: pytest temp directory.
 
         Test scenario:
-            Two NetCDFBase variables combined with an explicit `no_data_value` the result also
+            Two NetCDF variables combined with an explicit `no_data_value` the result also
             computes raise `NoDataCollisionWarning`; routed through `NetCDFBase.combine` it must
             still blame the caller, so a `-W` rule keyed on the user's module matches.
         """

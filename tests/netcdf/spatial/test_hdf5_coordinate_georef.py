@@ -3,7 +3,7 @@
 `NetCDFBase._georeference_index_subset` rescues a variable that came back in index space by deriving
 the affine from the file's 1-D coordinate variables. It only matters when the driver that opened
 the file does not build the affine itself: GDAL's **netCDF** driver does, so the rescue is a no-op
-there, but the **HDF5** driver does not — and HDF5 is what serves any `/vsi` NetCDFBase-4 read on
+there, but the **HDF5** driver does not — and HDF5 is what serves any `/vsi` NetCDF-4 read on
 Windows, because the netCDF driver needs Linux `userfaultfd` for those paths.
 
 The bug: the rescue looked its coordinates up under `lon`/`x` and `lat`/`y` only, so a file naming

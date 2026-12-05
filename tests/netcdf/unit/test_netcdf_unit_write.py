@@ -1,4 +1,4 @@
-"""Unit tests for NetCDFBase variable writes: set/add/remove variable, metadata and no-data setters."""
+"""Unit tests for NetCDF variable writes: set/add/remove variable, metadata and no-data setters."""
 
 from __future__ import annotations
 
@@ -381,7 +381,7 @@ class TestAddVariable:
     def test_add_variable_non_netcdf_dataset(self):
         """Verify add_variable with a plain Dataset gives empty names_to_copy.
 
-        Covers names_to_copy = [] for non-NetCDFBase dataset.
+        Covers names_to_copy = [] for non-NetCDF dataset.
         """
         nc = _make_3d_nc(variable_name="temp")
         ds = _make_dataset_2d()

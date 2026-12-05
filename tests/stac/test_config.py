@@ -1074,7 +1074,7 @@ class TestLoadAssetRescale:
         }
         result = load_asset(asset, rescale=True)
         assert isinstance(result, NetCDFBase), (
-            f"a netCDF asset must stay a NetCDFBase reader, got {type(result).__name__}"
+            f"a netCDF asset must stay a NetCDF reader, got {type(result).__name__}"
         )
         assert type(result) is not Dataset, (
             "rescale must not materialise a plain Dataset out of a netCDF asset"

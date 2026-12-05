@@ -36,7 +36,7 @@ from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_OUTPUT = "destination UGRID NetCDFBase path"
+_HELP_MESH_OUTPUT = "destination UGRID NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_MESH_NAME = "topology name to stamp on the mesh (default: mesh2d)"
 _HELP_DRIVER = "mesh driver name, bypassing detection (default: detect)"

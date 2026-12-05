@@ -311,7 +311,7 @@ def netcdf_path(tmp_path):
 
 
 def read_mdarray(path, name: str) -> np.ndarray:
-    """Return a named MDArray's values from a written UGRID NetCDFBase file (shared test helper)."""
+    """Return a named MDArray's values from a written UGRID NetCDF file (shared test helper)."""
     ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
     arr = ds.GetRootGroup().OpenMDArray(name)
     if arr is None:
@@ -339,7 +339,7 @@ def read_string_mdarray(path, name: str) -> list[str]:
 
 
 def md_attrs(path, name: str) -> dict:
-    """Return a named MDArray's attribute map from a written UGRID NetCDFBase file."""
+    """Return a named MDArray's attribute map from a written UGRID NetCDF file."""
     ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
     arr = ds.GetRootGroup().OpenMDArray(name)
     attrs = {} if arr is None else {a.GetName(): a.Read() for a in arr.GetAttributes()}
@@ -363,7 +363,7 @@ def mesh_topologies(path) -> dict:
 
 
 def mdarray_names(path) -> set:
-    """Return the set of root-group MDArray names in a written UGRID NetCDFBase file."""
+    """Return the set of root-group MDArray names in a written UGRID NetCDF file."""
     ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
     names = set(ds.GetRootGroup().GetMDArrayNames())
     ds = None

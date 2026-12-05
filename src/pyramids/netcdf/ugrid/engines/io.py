@@ -7,7 +7,7 @@ of vector geometry onto the faces). It mirrors the raster ``Dataset`` / ``NetCDF
 the flat ``mesh.<name>`` methods remain as deprecating facades that delegate here.
 
 This is the last and most import-entangled of the mesh engines. ``to_file`` / ``to_bytes`` /
-``to_dataset`` lean on the module-level NetCDFBase writer plumbing in ``ugrid.dataset``
+``to_dataset`` lean on the module-level NetCDF writer plumbing in ``ugrid.dataset``
 (``write_ugrid_topology`` / ``write_ugrid_data_variable`` / ``_require_one_time_length`` /
 ``_write_time_coordinate``, the ``tempfile`` round trip, :class:`pyramids.dataset.Dataset` and
 ``mesh_to_grid``), which this engine cannot import without a cycle (``dataset`` imports this engine
@@ -86,11 +86,11 @@ class _MeshIO(_MeshEngine):
     def to_bytes(self) -> bytes:
         """Serialise the dataset to an in-memory UGRID NetCDFBase buffer.
 
-        Writes through a temporary file because GDAL's NetCDFBase driver
+        Writes through a temporary file because GDAL's NetCDF driver
         does not support ``/vsimem/`` for multidimensional creation.
 
         Returns:
-            bytes: The NetCDFBase file content, suitable for writing to
+            bytes: The NetCDF file content, suitable for writing to
                 cloud storage or embedding in a response payload.
 
         See Also:

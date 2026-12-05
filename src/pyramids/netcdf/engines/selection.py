@@ -545,7 +545,7 @@ class _Selection(_Engine["NetCDFBase"]):
 
         Curvilinear grids (2-D lon/lat coords, no single affine geotransform) can't be clipped by the
         affine cutline warp, so they mask on their 2-D coordinates; rectilinear grids use the affine
-        crop and re-wrap to preserve NetCDFBase metadata. ``chunks`` is valid only on the curvilinear path.
+        crop and re-wrap to preserve NetCDF metadata. ``chunks`` is valid only on the curvilinear path.
 
         The rectilinear path first offers the crop to :meth:`_mask_window_source`, which reads just
         the mask's window from the MDArray when it can prove that equivalent, and otherwise declines
@@ -589,7 +589,7 @@ class _Selection(_Engine["NetCDFBase"]):
             source = self._mask_window_source(mask)
             if source is None:
                 # Stamp the variable's known CRS onto its backing raster before the cutline warp.
-                # A NetCDFBase variable tracks its EPSG even when the raster (the AsClassicDataset
+                # A NetCDF variable tracks its EPSG even when the raster (the AsClassicDataset
                 # MDArray view, or a wrap_longitude/materialized MEM raster) carries no projection
                 # string; without it GDAL's cutline warp warns ("the input vector layer has a SRS,
                 # but the source raster dataset does not") and — for a cutline in a different CRS —
@@ -620,7 +620,7 @@ class _Selection(_Engine["NetCDFBase"]):
         The affine crop reads its whole source before clipping. That is cheap for a local file
         and expensive for a remote one — the classic view a variable is backed by turns a small
         windowed read into a strided gather, so clipping a few cells out of a 14 GB `/vsicurl`
-        NetCDFBase-4 costs seconds. Reading the window through
+        NetCDF-4 costs seconds. Reading the window through
         :meth:`~pyramids.netcdf.NetCDFBase._window_via_mdarray` instead is roughly an order of
         magnitude cheaper, and the clip that follows is identical because the window is built to
         contain the mask.

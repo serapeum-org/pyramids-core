@@ -1,6 +1,6 @@
 """Tests for Y-axis orientation consistency in the NetCDFBase class.
 
-NetCDFBase files from external tools (WRF, ERA5, NOAH) store latitude
+NetCDF files from external tools (WRF, ERA5, NOAH) store latitude
 south-to-north (row 0 = southernmost). GDAL's raster convention is
 row 0 = northernmost (negative Y pixel size). Both ``get_variable()``
 and ``_read_variable()`` must flip such data so row 0 = north.
@@ -35,7 +35,7 @@ def noah_nc():
 
 
 class TestExternalFileOrientation:
-    """External NetCDFBase files (south-to-north) must be flipped on read."""
+    """External NetCDF files (south-to-north) must be flipped on read."""
 
     def test_get_variable_negative_y_pixel_size(self, noah_nc):
         """Extracted variable must have negative Y pixel size.

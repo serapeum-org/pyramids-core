@@ -464,7 +464,7 @@ class TestNetCDFPlotFigAx:
         """A variable renders into the caller's figure and axes without opening another.
 
         Test scenario:
-            `fig` / `ax` used to be dropped on the NetCDFBase path, so the panel silently
+            `fig` / `ax` used to be dropped on the NetCDF path, so the panel silently
             landed in a brand-new figure. The glyph must now adopt both objects and the
             open-figure set must be unchanged.
         """

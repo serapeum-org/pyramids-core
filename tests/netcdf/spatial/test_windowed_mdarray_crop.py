@@ -4,7 +4,7 @@ The affine crop reads its whole source before clipping. That is cheap locally an
 remote store: a variable is backed by an `AsClassicDataset` view, and when the file stores its axes
 in a different order than the raster presents them (e.g. `(time, longitude, latitude)` shown as
 rows=latitude/cols=longitude) every raster row becomes a strided gather. Measured against a 14 GB
-`/vsicurl` NetCDFBase-4, the same 16x10x10 window cost ~7.5 s through the classic view and ~0.85 s
+`/vsicurl` NetCDF-4, the same 16x10x10 window cost ~7.5 s through the classic view and ~0.85 s
 through `MDArray.Read`, and the end-to-end crop fell from 33.6 s to 1.1 s.
 
 The shortcut must be invisible: these tests pin that a crop taking it produces exactly what the

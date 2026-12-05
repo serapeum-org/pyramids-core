@@ -1,7 +1,7 @@
 """CF (Climate and Forecast) conventions utilities.
 
 Pure functions for detecting, reading, writing, and validating
-CF convention attributes on NetCDFBase files. Used by both the
+CF convention attributes on NetCDF files. Used by both the
 structured-grid NetCDFBase class and the unstructured-grid
 MeshDataset class.
 """

@@ -1,4 +1,4 @@
-"""Argument-taking inherited Dataset methods exercised through a NetCDFBase variable view.
+"""Argument-taking inherited Dataset methods exercised through a NetCDF variable view.
 
 Complements test_inherited_ops.py (properties + zero-arg methods) by driving the inherited methods that
 need inputs — coordinate transforms, sampling/windowed reads, analysis, band ops, and STAC export — on a

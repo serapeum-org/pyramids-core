@@ -1642,7 +1642,7 @@ def _strip_container_prefix(path: str) -> str:
         otherwise `path` unchanged.
 
     Examples:
-        - A NetCDFBase subdataset resolves to the file it lives in, quoted or not:
+        - A NetCDF subdataset resolves to the file it lives in, quoted or not:
             ```python
             >>> from pyramids.base.remote import _strip_container_prefix
             >>> _strip_container_prefix('NETCDF:"/vsis3/eodata/x.nc":tas')

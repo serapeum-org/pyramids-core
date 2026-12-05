@@ -1787,7 +1787,7 @@ class _IO(_Engine["Dataset"]):
             window = list(window.to_read_args())
         if not isinstance(window, (list, tuple)):
             raise ValueError(f"window must be a list of 4 integers, got {type(window)}")
-        # A NetCDFBase variable's multidim view can't be read with a partial window by GDAL >= 3.13;
+        # A NetCDF variable's multidim view can't be read with a partial window by GDAL >= 3.13;
         # materialise it to an in-memory raster first (no-op for an ordinary raster).
         self._ds._materialize_md_view()
         try:
@@ -2461,7 +2461,7 @@ class _IO(_Engine["Dataset"]):
                 handle you must not disturb, e.g. streaming each timestep of a
                 :class:`~pyramids.dataset.DatasetCollection` to disk without
                 repointing the collection's cached handles. One caveat: a
-                NetCDFBase variable-subset source is still materialized in place by
+                NetCDF variable-subset source is still materialized in place by
                 the write path before the copy (a full read GDAL needs to window
                 a multidim view), so such a source is mutated regardless of this
                 flag. Ignored for the ASCII and ``driver="COG"`` paths, which
@@ -4183,10 +4183,10 @@ class _IO(_Engine["Dataset"]):
         levels in RAM.
 
         A handle that is not a VRT is never blocked here, whatever its description: `MEM`
-        keeps its levels internally, and a NetCDFBase variable view over a regular grid names
+        keeps its levels internally, and a NetCDF variable view over a regular grid names
         its sidecar after the container when the container is file-backed, or is refused
         by GDAL itself with `RuntimeError: No filename associated with array` when it is
-        not. A NetCDFBase variable view is not always a non-VRT handle, though: when the
+        not. A NetCDF variable view is not always a non-VRT handle, though: when the
         classic view comes back in index space, `_georeference_index_subset` wraps it in a
         plain pathless VRT, and that shape is blocked here like any other.
 
@@ -5134,7 +5134,7 @@ class _IO(_Engine["Dataset"]):
         """Materialise one overview level of a nameless raster into a new `Dataset`.
 
         Only a handle GDAL cannot reopen by name reaches this path — a nameless `MEM`
-        raster, or a NetCDFBase variable view — so it cannot be described by a VRT. Reads
+        raster, or a NetCDF variable view — so it cannot be described by a VRT. Reads
         each selected band's overview directly rather than through
         `read_overview_array`, whose all-bands branch sizes its buffer from overview 0
         and so cannot serve a higher `overview_index`.

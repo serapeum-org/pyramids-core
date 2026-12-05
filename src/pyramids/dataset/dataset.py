@@ -195,7 +195,7 @@ def _flush_prior_handle(prev: gdal.Dataset | None, src: gdal.Dataset) -> None:
     The flush is skipped when `prev` is `None` or is the very handle being
     swapped in (`prev is src`), so the live handle is never flushed and then
     reused — this is the `epsg` setter path, where the current raster (which is
-    also the NetCDFBase variable's ``_store_raster``) is handed back as `src`.
+    also the NetCDF variable's ``_store_raster``) is handed back as `src`.
 
     A `RuntimeError` from the flush is swallowed (debug-logged, not raised):
     the handle is being discarded and the operation's replacement raster is
@@ -820,7 +820,7 @@ class Dataset(RasterBase):
     """Single-band or multi-band raster dataset (GeoTIFF, etc.).
 
     Wraps a GDAL dataset with spatial operations (crop, reproject, align,
-    mosaic), band-level I/O, and no-data handling. For NetCDFBase files use
+    mosaic), band-level I/O, and no-data handling. For NetCDF files use
     the :class:`~pyramids.netcdf.NetCDFBase` subclass; for temporal stacks of
     rasters use :class:`~pyramids.dataset.DatasetCollection`.
 

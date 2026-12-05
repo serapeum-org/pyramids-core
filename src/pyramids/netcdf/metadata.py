@@ -40,7 +40,7 @@ class MetadataBuilder:
 
     `MetadataBuilder` encapsulates the logic for extracting
     multidimensional metadata from a GDAL `Dataset` opened with
-    the NetCDFBase driver. It delegates group/array/dimension traversal
+    the NetCDF driver. It delegates group/array/dimension traversal
     to `GroupTraverser` and assembles the result into a single
     `NetCDFMetadata` dataclass.
 
@@ -49,7 +49,7 @@ class MetadataBuilder:
 
     Args:
         src: An already-opened `gdal.Dataset` pointing to a
-            NetCDFBase file.
+            NetCDF file.
         open_options: Optional dictionary of GDAL open-options
             that were used when opening the file. Stored as
             informational metadata only.
@@ -83,7 +83,7 @@ class MetadataBuilder:
 
         Args:
             src: An already-opened `gdal.Dataset` pointing
-                to a NetCDFBase file. Must not be `None`.
+                to a NetCDF file. Must not be `None`.
             open_options: Optional dictionary of GDAL
                 open-options recorded for provenance.
             start_group: Optional GDAL group to traverse from
@@ -113,7 +113,7 @@ class MetadataBuilder:
 
         Returns:
             NetCDFMetadata: Fully populated metadata for the
-                NetCDFBase file.
+                NetCDF file.
 
         Raises:
             Exception: Propagates any unhandled GDAL errors

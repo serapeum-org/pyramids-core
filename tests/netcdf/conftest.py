@@ -18,7 +18,7 @@ def _clear_file_cache():
     `CachingFileManager`, which parks a live MDIM `gdal.Dataset` in the process-global `FILE_CACHE`
     and keeps it open for later chunk reads. Nothing evicts it after `compute()`, so the handle
     outlives the test. A later test that reopens the *same* on-disk fixture then holds two live
-    handles to one NetCDFBase file — which crashes GDAL with an access violation on Windows (exit 139,
+    handles to one NetCDF file — which crashes GDAL with an access violation on Windows (exit 139,
     the CAM/GOES-fixture segfault). Lazy reads live in several test directories (`lazy/`, `samples/`,
     `plot/`, `io/`) and the shared fixtures they touch are reopened elsewhere, so the isolation must
     be netcdf-wide, not scoped to one folder. Clearing the cache before and after every netcdf test

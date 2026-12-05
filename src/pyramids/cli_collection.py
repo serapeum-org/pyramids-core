@@ -521,7 +521,7 @@ def _cmd_collection_from_point(args: argparse.Namespace) -> int:
 
     Searches ``--collection`` over a square AOI centred on ``(--lat, --lon)`` and stacks the
     ``--bands`` onto the point's local-UTM grid (:meth:`DatasetCollection.from_point`), writing
-    the cube to a NetCDFBase file. Needs the ``[stac]`` extra and a live STAC endpoint.
+    the cube to a NetCDF file. Needs the ``[stac]`` extra and a live STAC endpoint.
 
     Args:
         args: Parsed args with ``lat``, ``lon``, ``collection``, ``bands``, ``start``, ``end``,
@@ -557,7 +557,7 @@ def _cmd_collection_from_stac(args: argparse.Namespace) -> int:
 
     Reads a STAC ItemCollection JSON (or a bare item list) from ``items``, stacks the ``--asset``
     key(s) across its items (:meth:`DatasetCollection.from_stac`), and writes the cube to a
-    NetCDFBase file. Reading the asset hrefs still needs network access to wherever they point.
+    NetCDF file. Reading the asset hrefs still needs network access to wherever they point.
 
     Args:
         args: Parsed args with ``items``, ``output``, ``asset``, ``bbox``, ``max_items``,
@@ -743,9 +743,9 @@ def _add_to_cog(csub: argparse._SubParsersAction) -> None:
 
 def _add_to_netcdf(csub: argparse._SubParsersAction) -> None:
     """Register the ``to-netcdf`` command (write the (T,B,R,C) cube to NetCDFBase)."""
-    c = csub.add_parser("netcdf", help="write the (T,B,R,C) cube to a NetCDFBase file")
+    c = csub.add_parser("netcdf", help="write the (T,B,R,C) cube to a NetCDF file")
     _add_open_args(c)
-    c.add_argument("output", help="destination NetCDFBase path")
+    c.add_argument("output", help="destination NetCDF path")
     c.add_argument(
         "--time-dim", dest="time_dim", default="time", help="name of the time dimension"
     )

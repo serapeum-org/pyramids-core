@@ -26,7 +26,7 @@ pytestmark = pytest.mark.core
 
 
 def _topology_attrs(path, mesh_name: str) -> dict:
-    """Return the UGRID topology variable's attributes from a written NetCDFBase file."""
+    """Return the UGRID topology variable's attributes from a written NetCDF file."""
     ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
     rg = ds.GetRootGroup()
     arr = rg.OpenMDArray(mesh_name)
@@ -36,7 +36,7 @@ def _topology_attrs(path, mesh_name: str) -> dict:
 
 
 def _read_array(path, name: str) -> np.ndarray:
-    """Return a named MDArray's values from a written NetCDFBase file."""
+    """Return a named MDArray's values from a written NetCDF file."""
     ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
     rg = ds.GetRootGroup()
     arr = rg.OpenMDArray(name)

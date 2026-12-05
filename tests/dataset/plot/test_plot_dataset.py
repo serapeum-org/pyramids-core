@@ -947,7 +947,7 @@ class TestPlotDatasetCollection:
 
 
 def _make_nc_subset_with_band_count(tmp_path, n_bands: int):
-    """Build a NetCDFBase variable subset whose ``band_count`` is ``n_bands``.
+    """Build a NetCDF variable subset whose ``band_count`` is ``n_bands``.
 
     Uses the in-memory MEM driver path of :meth:`NetCDFBase.from_array` so
     each test gets a fresh fixture without disk churn.

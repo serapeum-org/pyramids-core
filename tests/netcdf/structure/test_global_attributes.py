@@ -66,7 +66,7 @@ class TestGlobalAttributesProperty:
         assert "new_key" in after, "Should appear in second read"
 
     def test_real_file_has_attributes(self, noah_nc_path):
-        """A real NetCDFBase file should have global attributes.
+        """A real NetCDF file should have global attributes.
 
         Test scenario:
             Noah file has Conventions, GDAL, history, etc.

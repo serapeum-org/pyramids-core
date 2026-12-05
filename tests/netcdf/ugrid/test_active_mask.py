@@ -499,7 +499,7 @@ class TestNetcdfRoundTrip:
         assert back.topology.active_mask("wl") is None
 
     def test_main_variable_gains_ancillary_variables_on_disk(self, tmp_path):
-        """Regression (L2): the NetCDFBase writer must stamp the CF ``ancillary_variables``
+        """Regression (L2): the NetCDF writer must stamp the CF ``ancillary_variables``
         attribute on the masked variable, pointing at its ``<var>_active`` companion — the
         docs and the ``ACTIVE_MASK_ATTR`` comment claim it does."""
         ds = _dataset(_temporal_var(np.array([True, False, True])))

@@ -191,7 +191,7 @@ class TestNetCDFRegression:
         """`subdatasets` works on a NetCDFBase and `variable_names` still works."""
         assert len(container.subdatasets) == 4, "NetCDFBase must inherit subdatasets"
         assert container.variable_names[:3] == ["Band1", "Band2", "Band3"], (
-            "the NetCDFBase variable surface must be unaffected"
+            "the NetCDF variable surface must be unaffected"
         )
 
 

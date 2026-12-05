@@ -19,7 +19,7 @@ from pyramids._cli_shared import info_print, refuse_existing
 from pyramids.dataset import Dataset
 from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDFBase path"
+_HELP_NC_FILE = "NetCDF path"
 _HELP_OUTPUT = "destination path (.nc keeps it a NetCDFBase)"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_DIM = "the dimension to operate along"

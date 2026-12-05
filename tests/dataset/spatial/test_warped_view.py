@@ -3,7 +3,7 @@
 Covers laziness semantics (VRT backing), parity with the eager `to_crs`,
 windowed reads on the view, source-lifetime pinning, parameter validation,
 cell_size/bbox control, view chaining, nodata propagation, the no-authority
-CRS fallback, and NetCDFBase variable-subset vs container behavior.
+CRS fallback, and NetCDF variable-subset vs container behavior.
 """
 
 from __future__ import annotations

@@ -37,8 +37,8 @@ from pyramids._cli_shared import (
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_FILE = "source UGRID NetCDFBase path"
-_HELP_MESH_OUTPUT = "destination UGRID NetCDFBase path"
+_HELP_MESH_FILE = "source UGRID NetCDF path"
+_HELP_MESH_OUTPUT = "destination UGRID NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "mesh variable to operate on (default: the only data variable)"
 _HELP_VECTOR_OUTPUT = "destination vector path"
@@ -447,7 +447,7 @@ def _add_to_file(msub: argparse._SubParsersAction) -> None:
     parser.add_argument("output", help=_HELP_MESH_OUTPUT)
     parser.add_argument(
         "--driver",
-        help="registered mesh driver (default: built-in UGRID NetCDFBase writer)",
+        help="registered mesh driver (default: built-in UGRID NetCDF writer)",
     )
     parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_file)

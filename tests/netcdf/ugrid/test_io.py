@@ -136,7 +136,7 @@ class TestParseUgridTopology:
         assert topo.face_y_var is not None, "Expected face_y_var to be set"
 
     def test_no_topology_returns_empty(self):
-        """Test that a non-UGRID structured NetCDFBase file returns empty list.
+        """Test that a non-UGRID structured NetCDF file returns empty list.
 
         Test scenario:
             The Noah precipitation file is a regular structured NetCDFBase
