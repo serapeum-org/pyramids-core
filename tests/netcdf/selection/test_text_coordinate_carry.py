@@ -3,7 +3,7 @@
 The WRF fixture `none__17v__1d1-2d5-3d6-4d5__stag-str.nc` has `SMOIS` on two band
 dimensions, `Time` (text stamps like `'2000-01-24_12:00:00'`) and `soil_layers_stag`
 (numeric). Reducing over the numeric dimension has to carry the text one through the
-rebuild, and `NetCDF.from_array` / `set_variable` used to coerce every carried coordinate
+rebuild, and `NetCDFBase.from_array` / `set_variable` used to coerce every carried coordinate
 to float64, so the carry raised `could not convert string to float`. Reducing over the
 text dimension always worked because it is consumed, not carried.
 """
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 from pyramids.dataset import Dataset
-from pyramids.netcdf import GeoReference, NetCDF
+from pyramids.netcdf import GeoReference, NetCDFBase
 from pyramids.netcdf.engines.combine import (
     _check_other_dimensions,
     _comparable,
@@ -40,16 +40,16 @@ TIME_STAMPS = [
 ]
 
 
-def _smois() -> NetCDF:
+def _smois() -> NetCDFBase:
     """The `SMOIS` variable: band dims `(Time, soil_layers_stag)`, `Time` text.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
-    return NetCDF.read_file(str(STORE)).get_variable("SMOIS")
+    return NetCDFBase.read_file(str(STORE)).get_variable("SMOIS")
 
 
-def _carried_time(result: NetCDF) -> list:
+def _carried_time(result: NetCDFBase) -> list:
     """The `Time` coordinates a rebuilt result carries.
 
     Args:
@@ -121,8 +121,8 @@ class TestMergeComparesTextCoordinatesWithoutCoercion:
             `Time` dimension on the same grid, so `merge` compares their stamps and then
             builds each variable — every step of which coerced the text to float.
         """
-        store = NetCDF.read_file(str(STORE))
-        merged = NetCDF.merge(
+        store = NetCDFBase.read_file(str(STORE))
+        merged = NetCDFBase.merge(
             [store.get_variable("IVGTYP"), store.get_variable("SMOIS")]
         )
         assert sorted(merged.variable_names) == ["IVGTYP", "SMOIS"]
@@ -142,7 +142,7 @@ class TestSetVariableCreatesATextBandDimension:
             the string channel instead.
         """
         geo = GeoReference(geo=GEO)
-        base = NetCDF.from_array(
+        base = NetCDFBase.from_array(
             arr=np.zeros((3, 4), dtype="float32"),
             geo_ref=geo,
             variable_name="base",
@@ -164,7 +164,7 @@ class TestSetVariableCreatesATextBandDimension:
             floats, confirming the string branch is taken only for a text axis.
         """
         geo = GeoReference(geo=GEO)
-        base = NetCDF.from_array(
+        base = NetCDFBase.from_array(
             arr=np.zeros((3, 4), dtype="float32"),
             geo_ref=geo,
             variable_name="base",
@@ -191,7 +191,7 @@ class TestSetVariableCreatesATextBandDimension:
             `could not convert string to float` — the exact defect #1181 fixes.
         """
         geo = GeoReference(geo=GEO)
-        base = NetCDF.from_array(
+        base = NetCDFBase.from_array(
             arr=np.zeros((3, 4), dtype="float32"),
             geo_ref=geo,
             variable_name="base",
@@ -213,7 +213,7 @@ class TestSetVariableCreatesATextBandDimension:
             precision as float64. `origin/main` stored `[1.0, 2.0, 3.0]` here.
         """
         geo = GeoReference(geo=GEO)
-        base = NetCDF.from_array(
+        base = NetCDFBase.from_array(
             arr=np.zeros((3, 4), dtype="float32"),
             geo_ref=geo,
             variable_name="base",
@@ -238,7 +238,7 @@ class TestSetVariableCreatesATextBandDimension:
             `origin/main` wrote `[0.0, 1.0, 2.0]` on this path.
         """
         geo = GeoReference(geo=GEO)
-        base = NetCDF.from_array(
+        base = NetCDFBase.from_array(
             arr=np.zeros((3, 4), dtype="float32"),
             geo_ref=geo,
             variable_name="base",
@@ -262,7 +262,7 @@ class TestSetVariableCreatesATextBandDimension:
             a message about the mixed axis, and never with the float-conversion text.
         """
         geo = GeoReference(geo=GEO)
-        base = NetCDF.from_array(
+        base = NetCDFBase.from_array(
             arr=np.zeros((3, 4), dtype="float32"),
             geo_ref=geo,
             variable_name="base",

@@ -1,6 +1,6 @@
 """Discovery of third-party mesh file-format drivers.
 
-pyramids reads and writes UGRID NetCDF itself. Every other unstructured-mesh format — 2DM,
+pyramids reads and writes UGRID NetCDFBase itself. Every other unstructured-mesh format — 2DM,
 Selafin, DFSU, XMDF, PLY and the rest — is read by a separate distribution that registers a
 driver into the ``pyramids.mesh_drivers`` entry-point group. This module is the reading side of
 that contract: it resolves the group, validates what it finds, and hands the drivers to
@@ -17,17 +17,17 @@ Three properties matter enough to state outright, because each is load-bearing:
   distribution, so nothing on the UGRID read path triggers it: a ``.nc`` read, a ``/vsi``
   path and a plain :meth:`MeshDataset.info` all short-circuit before reaching here, and a
   guard test asserts the cache stays cold through them. It does run when a caller asks for
-  it directly -- a non-NetCDF suffix, an explicit ``driver=``, or ``info(drivers=True)`` --
+  it directly -- a non-NetCDFBase suffix, an explicit ``driver=``, or ``info(drivers=True)`` --
   and the result is then cached for the life of the process.
 - **Every failure is a warning, never an exception.** A plugin that raises on import, declares a
   future API version or collides on a name is skipped. One broken third-party package cannot stop
-  a NetCDF file from opening.
+  a NetCDFBase file from opening.
 - **A broken plugin costs only itself.** Resolving the group imports and constructs *every*
   registered driver at once -- it has to, because a driver's `suffixes` are an attribute of
   the instance and cannot be read without building it. What is contained is the failure, not
   the import: a driver whose module raises (a missing optional dependency, most often) is
   skipped with a warning while every other driver registers normally. Discovery happens on
-  the first non-NetCDF read, so a pyramids install with no plugins never pays for it.
+  the first non-NetCDFBase read, so a pyramids install with no plugins never pays for it.
 """
 
 from __future__ import annotations
@@ -68,8 +68,8 @@ MESH_DRIVER_API_VERSION = 1
 #: The entry-point group a plugin registers into. Part of the published contract.
 ENTRY_POINT_GROUP = "pyramids.mesh_drivers"
 
-#: The suffixes pyramids' own UGRID NetCDF reader claims. A path ending in one of these
-#: never reaches the registry, so a NetCDF read performs no entry-point discovery.
+#: The suffixes pyramids' own UGRID NetCDFBase reader claims. A path ending in one of these
+#: never reaches the registry, so a NetCDFBase read performs no entry-point discovery.
 #:
 #: Every user-facing message derives its built-in list from this set rather than restating
 #: one: three separate strings advertised `.nc .nc4 .cdf` while dispatch actually accepted
@@ -116,12 +116,12 @@ class UnsupportedMeshFormatError(FileFormatNotSupportedError):
 
 
 class NoMeshTopologyError(ValueError):
-    """A file opened as NetCDF but declares no UGRID mesh topology.
+    """A file opened as NetCDFBase but declares no UGRID mesh topology.
 
     Raised by the built-in reader when GDAL opens a file but it carries no UGRID topology at
     all — as a 3Di or TUFLOW FV ``.nc`` result does. Its own subtype rather than a bare
     ``ValueError`` so :meth:`MeshDataset.read_file` can fall back to a driver claiming the
-    NetCDF suffix on **this** failure alone, without also catching a wrong ``mesh_name`` or a
+    NetCDFBase suffix on **this** failure alone, without also catching a wrong ``mesh_name`` or a
     GDAL open error. Subclasses :class:`ValueError`, so ``except ValueError`` and the error
     message are both unchanged for callers that never register a driver.
     """
@@ -237,7 +237,7 @@ class MeshDriver(Protocol):
         ...  # pragma: no cover - protocol
 
 
-#: Resolved drivers, keyed by name. ``None`` until the first miss on the NetCDF path forces
+#: Resolved drivers, keyed by name. ``None`` until the first miss on the NetCDFBase path forces
 #: discovery; :func:`clear_driver_cache` resets it for tests.
 _CACHE: dict[str, MeshDriver] | None = None
 
@@ -299,7 +299,7 @@ def mesh_drivers() -> dict[str, MeshDriver]:
 
     Discovery walks every installed distribution, so it runs on the first call only. Nothing on
     the UGRID read path calls it: a ``.nc`` read, a ``/vsi`` path and a plain
-    :meth:`MeshDataset.info` all short-circuit first. An explicit ``driver=``, a non-NetCDF
+    :meth:`MeshDataset.info` all short-circuit first. An explicit ``driver=``, a non-NetCDFBase
     suffix or ``info(drivers=True)`` does reach it.
 
     Returns:
@@ -453,7 +453,7 @@ def describe_drivers() -> list[str]:
 
     Returns:
         A line per driver — name, long name, suffixes and capabilities — plus a line for the
-        built-in UGRID NetCDF reader, which is not a plugin and so is not in the registry.
+        built-in UGRID NetCDFBase reader, which is not a plugin and so is not in the registry.
 
     Examples:
         - The listing leads with the built-in reader and adds one line per plugin, so it is
@@ -489,7 +489,7 @@ def describe_drivers() -> list[str]:
     # cannot leave this listing quietly stale.
     builtin_capabilities = " ".join(sorted(CAPABILITIES - {"needs_mesh"}))
     lines = [
-        f"ugrid (built-in)  UGRID NetCDF  {builtin_suffixes}  [{builtin_capabilities}]"
+        f"ugrid (built-in)  UGRID NetCDFBase  {builtin_suffixes}  [{builtin_capabilities}]"
     ]
     for driver in mesh_drivers().values():
         suffixes = " ".join(driver.suffixes)

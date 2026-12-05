@@ -1,6 +1,6 @@
-"""NetCDF / multidim CLI command group — ``pyramids nc …``.
+"""NetCDFBase / multidim CLI command group — ``pyramids nc …``.
 
-Thin wrappers over :class:`pyramids.netcdf.NetCDF`. This module owns the core
+Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`. This module owns the core
 verbs — ``info``, ``list-vars``, ``extract``, ``sel``, ``crop``, ``groups``,
 ``get-group`` — and registers the rest of the group from sibling modules via
 :func:`add_netcdf_commands`, each of which documents its own commands:
@@ -9,7 +9,7 @@ verbs — ``info``, ``list-vars``, ``extract``, ``sel``, ``crop``, ``groups``,
 & subsetting), ``cli_netcdf_cftime`` (calendar / time / calculus),
 ``cli_netcdf_io`` (export, construction & combine), and ``cli_netcdf_plot``
 (headless plotting). ``info`` and ``sel`` assume the time axis is the CF-standard one
-named ``time``. No multidim logic lives here — reads go through GDAL as the ``NetCDF``
+named ``time``. No multidim logic lives here — reads go through GDAL as the ``NetCDFBase``
 class already does (never xarray).
 """
 
@@ -34,18 +34,18 @@ from pyramids.cli_netcdf_io import add_nc_io_commands
 from pyramids.cli_netcdf_plot import add_nc_plot_commands
 from pyramids.cli_netcdf_select import add_nc_select_commands
 from pyramids.cli_netcdf_vars import add_nc_vars_commands
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDF path"
+_HELP_NC_FILE = "NetCDFBase path"
 _HELP_OVERWRITE = "replace the output if it already exists"
-_HELP_DST_NC = "destination path (.nc keeps it a NetCDF)"
+_HELP_DST_NC = "destination path (.nc keeps it a NetCDFBase)"
 
 
 def _cmd_nc_info(args: argparse.Namespace) -> int:
     """Handle ``pyramids nc info`` — print variables, dimensions, CRS, bounds, time.
 
     The default is a compact summary (optionally ``--json``). ``--full`` instead prints
-    :meth:`NetCDF.info`'s complete ncdump-style report — every dimension, variable with
+    :meth:`NetCDFBase.info`'s complete ncdump-style report — every dimension, variable with
     its axes, and global/variable attribute — as text. ``--full`` and ``--json`` are
     mutually exclusive (the full report is text-only), so the parser rejects both.
 
@@ -55,7 +55,7 @@ def _cmd_nc_info(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     if args.full:
         report = io.StringIO()
         nc.info(report)
@@ -90,14 +90,14 @@ def _cmd_nc_groups(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success (an empty list for a flat / classic store).
     """
-    names = list(NetCDF.read_file(args.file).group_names)
+    names = list(NetCDFBase.read_file(args.file).group_names)
     text = "\n".join([f"file: {args.file}", *(f"  - {name}" for name in names)])
     emit(args, {"path": args.file, "groups": names}, text=text)
     return 0
 
 
 def _cmd_nc_get_group(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc get-group`` — write one sub-group out as its own NetCDF.
+    """Handle ``pyramids nc get-group`` — write one sub-group out as its own NetCDFBase.
 
     Opens ``--group`` as a zero-copy view (nested paths like ``forecast/surface`` are
     accepted) and writes it to ``output`` as a standalone container.
@@ -113,7 +113,7 @@ def _cmd_nc_get_group(args: argparse.Namespace) -> int:
             ``get_group``).
     """
     refuse_existing(args.output, args.overwrite)
-    NetCDF.read_file(args.file).get_group(args.group).to_file(args.output)
+    NetCDFBase.read_file(args.file).get_group(args.group).to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -127,7 +127,7 @@ def _cmd_nc_list_vars(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     names = list(nc.variable_names)
     text = "\n".join([f"file: {args.file}", *(f"  - {name}" for name in names)])
     emit(args, {"path": args.file, "variables": names}, text=text)
@@ -148,7 +148,7 @@ def _cmd_nc_extract(args: argparse.Namespace) -> int:
             returned a labeled array rather than a raster).
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     variable = nc.get_variable(args.var)
     if not hasattr(variable, "to_file"):
         raise ValueError(
@@ -162,14 +162,14 @@ def _cmd_nc_extract(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_sel(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc sel`` — select one ``time`` step into a new NetCDF.
+    """Handle ``pyramids nc sel`` — select one ``time`` step into a new NetCDFBase.
 
     Selects by a ``time`` date label; matching is by date, so on a sub-daily axis
     one date can match several steps. ``nc info`` shows the step count and the first
     and last labels (not every interior label). ``--var`` optionally narrows to one
     variable first (group-qualified names like ``group/var`` are accepted, as in
     ``extract``). Writes the selection to ``output`` (a ``.nc`` path keeps it a
-    NetCDF; another extension re-encodes it). The time axis must be the CF-standard
+    NetCDFBase; another extension re-encodes it). The time axis must be the CF-standard
     one named ``time``.
 
     Args:
@@ -184,8 +184,8 @@ def _cmd_nc_sel(args: argparse.Namespace) -> int:
             the selection cannot be written to ``output``.
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
-    # get_variable may return a NetCDF or a LabeledArray; `obj` is duck-typed for
+    nc = NetCDFBase.read_file(args.file)
+    # get_variable may return a NetCDFBase or a LabeledArray; `obj` is duck-typed for
     # .sel/.to_file and guarded below, so keep it Any to satisfy the union.
     obj: Any = nc
     if args.var is not None:
@@ -206,7 +206,7 @@ def _cmd_nc_sel(args: argparse.Namespace) -> int:
 
 
 def _cmd_nc_crop(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc crop`` — spatially subset to ``--bbox`` into a new NetCDF.
+    """Handle ``pyramids nc crop`` — spatially subset to ``--bbox`` into a new NetCDFBase.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``bbox``, ``overwrite``.
@@ -216,7 +216,7 @@ def _cmd_nc_crop(args: argparse.Namespace) -> int:
         overlap any valid data).
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     cropped = nc.crop(bbox=tuple(args.bbox))
     cropped.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -229,12 +229,12 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     Args:
         sub: The top-level ``add_subparsers`` action from the main CLI parser.
     """
-    nc = sub.add_parser("nc", help="NetCDF / multidim commands")
+    nc = sub.add_parser("nc", help="NetCDFBase / multidim commands")
     ncsub = nc.add_subparsers(
         dest="command", required=True, parser_class=SuggestingArgumentParser
     )
 
-    nc_info = ncsub.add_parser("info", help="summarize a NetCDF file")
+    nc_info = ncsub.add_parser("info", help="summarize a NetCDFBase file")
     nc_info.add_argument("file", help=_HELP_NC_FILE)
     info_fmt = nc_info.add_mutually_exclusive_group()
     info_fmt.add_argument(
@@ -253,7 +253,9 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     nc_groups.set_defaults(func=_cmd_nc_groups)
     mark_format_support(nc_groups)
 
-    nc_gg = ncsub.add_parser("get-group", help="write one sub-group out as a NetCDF")
+    nc_gg = ncsub.add_parser(
+        "get-group", help="write one sub-group out as a NetCDFBase"
+    )
     nc_gg.add_argument("file", help=_HELP_NC_FILE)
     nc_gg.add_argument("output", help=_HELP_DST_NC)
     nc_gg.add_argument(
@@ -277,7 +279,7 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     nc_ex.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_ex.set_defaults(func=_cmd_nc_extract)
 
-    nc_sel = ncsub.add_parser("sel", help="select along time into a new NetCDF")
+    nc_sel = ncsub.add_parser("sel", help="select along time into a new NetCDFBase")
     nc_sel.add_argument("file", help=_HELP_NC_FILE)
     nc_sel.add_argument("output", help=_HELP_DST_NC)
     nc_sel.add_argument(
@@ -323,7 +325,7 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
         add_group(ncsub, "calc", "CF/time/calendar and calculus"), nc_advanced
     )
     add_nc_io_commands(
-        add_group(ncsub, "export", "write a NetCDF to a file or format"),
-        add_group(ncsub, "import", "read / combine NetCDF sources"),
+        add_group(ncsub, "export", "write a NetCDFBase to a file or format"),
+        add_group(ncsub, "import", "read / combine NetCDFBase sources"),
     )
     add_nc_plot_commands(add_group(ncsub, "plot", "headless plotting"))

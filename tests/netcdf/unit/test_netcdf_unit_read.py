@@ -1,4 +1,4 @@
-"""Unit tests for NetCDF variable reads: read_variable, read_md_array, needs_y_flip, and get_variable."""
+"""Unit tests for NetCDFBase variable reads: read_variable, read_md_array, needs_y_flip, and get_variable."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.netcdf import LabeledArray, LabeledDataset
-from pyramids.netcdf.netcdf import Container, NetCDF
+from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 from tests.netcdf.conftest import make_2d_nc
 from tests.netcdf.unit._netcdf_unit_helpers import _make_3d_nc
 
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.core
 
 
 class TestReadVariable:
-    """Tests for NetCDF._read_variable private method."""
+    """Tests for NetCDFBase._read_variable private method."""
 
     def test_read_variable_dimension_indexing_variable(self):
         """Verify _read_variable reads coordinate arrays via dimension indexing.
@@ -40,7 +40,7 @@ class TestReadVariable:
         Covers the classic-mode branch that opens via
         gdal.Open(f'NETCDF:"{path}":{var}').
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -62,7 +62,7 @@ class TestReadVariable:
 
         Covers the except (RuntimeError, AttributeError) in classic mode.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -85,7 +85,7 @@ class TestReadMdArray1D:
         dim = rg.CreateDimension("labels", None, None, 3)
         str_dtype = gdal.ExtendedDataType.CreateString()
         rg.CreateMDArray("label_data", [dim], str_dtype)
-        nc = Container(src_ds)
+        nc = NetCDF(src_ds)
         result_src, result_md, result_rg, _ix, _iy, _yf, _xf = nc._read_md_array(
             "label_data"
         )
@@ -104,7 +104,7 @@ class TestReadMdArrayNonNumeric:
     The tests below split accordingly: the private helper is asserted to return the MDArray,
     the public accessor to return the wrapper.
 
-    NetCDF stores a character column two-dimensionally as `(records, max string length)`, so
+    NetCDFBase stores a character column two-dimensionally as `(records, max string length)`, so
     `_resolve_spatial_dims` resolves a plane for it via its last-two fallback and the old code
     called `AsClassicDataset` — which accepts numeric arrays only and raised
     "Only arrays with numeric data types can be exposed as classic GDALDataset". The guard keys
@@ -155,7 +155,7 @@ class TestReadMdArrayNonNumeric:
             `(records, max string length)` layout alone.
         """
         ds = self._single_var_multidim(gdal.ExtendedDataType.CreateString(), (2, 4, 3))
-        nc = Container(ds)
+        nc = NetCDF(ds)
         result_src, result_md, _rg, x_index, y_index, _yf, _xf = nc._read_md_array("v")
         assert result_src is result_md, (
             "a 3-D string array must come back as the MDArray"
@@ -184,7 +184,7 @@ class TestReadMdArrayNonNumeric:
                 ),
             ],
         )
-        nc = Container(self._single_var_multidim(compound, (4, 3)))
+        nc = NetCDF(self._single_var_multidim(compound, (4, 3)))
         result_src, result_md, _rg, x_index, y_index, _yf, _xf = nc._read_md_array("v")
         assert result_src is result_md, "a compound array must come back as the MDArray"
         assert result_md.GetDataType().GetClass() == gdal.GEDTC_COMPOUND, (
@@ -201,7 +201,7 @@ class TestReadMdArrayNonNumeric:
             MDArray itself (as for the 1-D case) and the plane indices are `None`, rather
             than the `RuntimeError` `AsClassicDataset` raises for a non-numeric dtype.
         """
-        nc = Container(self._mixed_multidim("MEM"))
+        nc = NetCDF(self._mixed_multidim("MEM"))
         result_src, result_md, result_rg, x_index, y_index, y_flip, x_flip = (
             nc._read_md_array("units")
         )
@@ -214,7 +214,7 @@ class TestReadMdArrayNonNumeric:
 
     def test_read_md_array_2d_numeric_still_classic(self):
         """The numeric path is unchanged: a 2-D numeric variable still becomes a classic view."""
-        nc = Container(self._mixed_multidim("MEM"))
+        nc = NetCDF(self._mixed_multidim("MEM"))
         result_src, result_md, _rg, x_index, y_index, _yf, _xf = nc._read_md_array(
             "obs"
         )
@@ -241,7 +241,7 @@ class TestReadMdArrayNonNumeric:
         del ds
         gc.collect()
 
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             assert set(nc.variable_names) == {"units", "obs"}, (
                 f"both variables must be discoverable, got {nc.variable_names}"
@@ -255,7 +255,7 @@ class TestReadMdArrayNonNumeric:
             )
             assert string_var.values.size == 12, "the values must be readable"
             numeric_var = nc.get_variable("obs")
-            assert isinstance(numeric_var, NetCDF), (
+            assert isinstance(numeric_var, NetCDFBase), (
                 f"a numeric variable must still be raster-backed, got {type(numeric_var)}"
             )
         finally:
@@ -290,7 +290,7 @@ class TestReadMdArrayNonNumeric:
                     )
                 ],
             )
-        nc = Container(self._single_var_multidim(dtype, sizes))
+        nc = NetCDF(self._single_var_multidim(dtype, sizes))
         variable = nc.get_variable("v")
         assert isinstance(variable, LabeledArray), (
             f"a non-numeric rank-{len(sizes)} variable must come back as a LabeledArray, "
@@ -350,7 +350,7 @@ class TestTheMaterialisedValuesAreTheStoredOnes:
         dataset = self._one_dimensional(
             gdal.ExtendedDataType.Create(gdal.GDT_Float64), 5, stored
         )
-        variable = Container(dataset).get_variable("v")
+        variable = NetCDF(dataset).get_variable("v")
 
         assert isinstance(variable, LabeledArray), (
             f"a 1-D numeric variable must come back as a LabeledArray, got {type(variable)}"
@@ -406,7 +406,7 @@ class TestTheMaterialisedValuesAreTheStoredOnes:
         stored["b"] = [1.5, -2.5, 3.25]
         stored["c"] = [-7, 0, 7]
         dataset = self._one_dimensional(record, 3, stored.tobytes())
-        variable = Container(dataset).get_variable("v")
+        variable = NetCDF(dataset).get_variable("v")
 
         assert variable.values.dtype.names == ("a", "b", "c"), (
             f"the record's field names must survive, got {variable.values.dtype.names}"
@@ -451,7 +451,7 @@ class TestTheMaterialisedValuesAreTheStoredOnes:
             "partial", [dim], gdal.ExtendedDataType.CreateString()
         )
         partial.Write(["a"], array_start_idx=[0], count=[1])
-        container = Container(dataset)
+        container = NetCDF(dataset)
         try:
             full_values = container.get_variable("full").values
             partial_values = container.get_variable("partial").values
@@ -525,7 +525,7 @@ class TestGetVariableEdgeCases:
         Covers the else branch using
         NETCDF:file:variable_name.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -647,7 +647,7 @@ class TestReadVariableFallbackPaths:
         Covers the classic-mode path opening via
         NETCDF:file:var string.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -691,7 +691,7 @@ class TestGetVariableYFlipAndErrors:
         data_arr.Write(np.random.default_rng(88).random((4, 5)).astype(np.float64))
         data_arr.SetNoDataValueDouble(-9999.0)
 
-        nc = Container(src)
+        nc = NetCDF(src)
         var = nc.get_variable("temp")
         # The Y-flip correction should have been applied
         gt = var._geotransform
@@ -703,7 +703,7 @@ class TestGetVariableYFlipAndErrors:
         Covers the branch where gdal.Open returns None
         in classic mode. GDAL sometimes returns None instead of raising.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -739,7 +739,7 @@ class TestGetVariableYFlipAndErrors:
             opened.append(arg)
             return real_open(arg, *args, **kwargs)
 
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -901,7 +901,7 @@ class TestGetVariableNonDataset:
         str_dtype = gdal.ExtendedDataType.CreateString()
         rg.CreateMDArray("labels", [str_dim], str_dtype)
 
-        nc = Container(src)
+        nc = NetCDF(src)
         assert "labels" in nc.variable_names, (
             f"'labels' should be a variable, got {nc.variable_names}"
         )
@@ -962,7 +962,7 @@ class TestGetVariableMultipleBandDims:
         data.Write(np.random.default_rng(0).random((2, 2, 3, 3)).astype(np.float64))
         data.SetNoDataValueDouble(-9999.0)
 
-        nc = Container(src)
+        nc = NetCDF(src)
         var = nc.get_variable("temp")
         assert var._band_dim_names == (
             "time",
@@ -1053,13 +1053,13 @@ class TestReadMdArray1DNumeric:
         profile = rg.CreateMDArray("profile", [dim], dtype)
         profile.Write(np.array([10.0, 20.0, 30.0, 40.0, 50.0]))
 
-        nc = Container(src)
+        nc = NetCDF(src)
         result = nc._read_md_array("profile")
         assert result is not None, "Should return result for 1D numeric array"
 
 
 class TestMdArrayNoData:
-    """`NetCDF._md_array_no_data` resolves the driver value, then missing_value/_FillValue/nodata."""
+    """`NetCDFBase._md_array_no_data` resolves the driver value, then missing_value/_FillValue/nodata."""
 
     @staticmethod
     def _md_array(*, driver=None, attrs=None):
@@ -1081,35 +1081,35 @@ class TestMdArrayNoData:
     def test_driver_value_takes_precedence(self):
         """A driver-provided no-data short-circuits the attribute lookup."""
         md = self._md_array(driver=-5.0, attrs={"nodata": 111.0})
-        assert NetCDF._md_array_no_data(md) == -5.0, "driver value should win"
+        assert NetCDFBase._md_array_no_data(md) == -5.0, "driver value should win"
 
     def test_missing_value_attribute(self):
         """`missing_value` resolves when the driver reports none."""
         md = self._md_array(attrs={"missing_value": -1.0})
-        assert NetCDF._md_array_no_data(md) == -1.0, "missing_value should resolve"
+        assert NetCDFBase._md_array_no_data(md) == -1.0, "missing_value should resolve"
 
     def test_fill_value_attribute(self):
         """`_FillValue` resolves when driver and `missing_value` are absent."""
         md = self._md_array(attrs={"_FillValue": 9.0})
-        assert NetCDF._md_array_no_data(md) == 9.0, "_FillValue should resolve"
+        assert NetCDFBase._md_array_no_data(md) == 9.0, "_FillValue should resolve"
 
     def test_nodata_attribute(self):
         """`nodata` (the to_netcdf attribute) resolves as the final fallback (#935)."""
         md = self._md_array(attrs={"nodata": 2147483648.0})
-        assert NetCDF._md_array_no_data(md) == 2147483648.0, (
+        assert NetCDFBase._md_array_no_data(md) == 2147483648.0, (
             "nodata attr should resolve"
         )
 
     def test_missing_value_precedes_nodata(self):
         """With several attributes present, `missing_value` wins over `nodata`."""
         md = self._md_array(attrs={"missing_value": -1.0, "nodata": 999.0})
-        assert NetCDF._md_array_no_data(md) == -1.0, (
+        assert NetCDFBase._md_array_no_data(md) == -1.0, (
             "missing_value should precede nodata"
         )
 
     def test_returns_none_when_absent(self):
         """No driver value and no recognised attribute yields None."""
-        assert NetCDF._md_array_no_data(self._md_array()) is None, (
+        assert NetCDFBase._md_array_no_data(self._md_array()) is None, (
             "absent nodata should be None"
         )
 
@@ -1118,11 +1118,13 @@ class TestMdArrayNoData:
         md = MagicMock()
         md.GetNoDataValueAsDouble.return_value = None
         md.GetAttribute.side_effect = RuntimeError
-        assert NetCDF._md_array_no_data(md) is None, "RuntimeError should yield None"
+        assert NetCDFBase._md_array_no_data(md) is None, (
+            "RuntimeError should yield None"
+        )
 
 
 class TestApplyAttributeNoData:
-    """`NetCDF._apply_attribute_no_data` only stamps when the classic view has no band no-data."""
+    """`NetCDFBase._apply_attribute_no_data` only stamps when the classic view has no band no-data."""
 
     @staticmethod
     def _md_array(nodata):
@@ -1143,13 +1145,13 @@ class TestApplyAttributeNoData:
     def test_stamps_when_all_bands_none(self):
         """An all-None band list is replaced by the attribute value, one per band."""
         cube = SimpleNamespace(_no_data_value=[None, None], _band_count=2)
-        NetCDF._apply_attribute_no_data(cube, self._md_array(999.0))
+        NetCDFBase._apply_attribute_no_data(cube, self._md_array(999.0))
         assert cube._no_data_value == [999.0, 999.0], "should stamp the attribute value"
 
     def test_does_not_override_gdal_provided_value(self):
         """A band that already has a GDAL no-data is left untouched even if the attribute differs."""
         cube = SimpleNamespace(_no_data_value=[-1.0, -1.0], _band_count=2)
-        NetCDF._apply_attribute_no_data(cube, self._md_array(999.0))
+        NetCDFBase._apply_attribute_no_data(cube, self._md_array(999.0))
         assert cube._no_data_value == [-1.0, -1.0], (
             "existing GDAL no-data must not be overridden"
         )
@@ -1157,7 +1159,7 @@ class TestApplyAttributeNoData:
     def test_partial_none_is_left_untouched(self):
         """A mix of a real value and None counts as 'has no-data' and is not overwritten."""
         cube = SimpleNamespace(_no_data_value=[-1.0, None], _band_count=2)
-        NetCDF._apply_attribute_no_data(cube, self._md_array(999.0))
+        NetCDFBase._apply_attribute_no_data(cube, self._md_array(999.0))
         assert cube._no_data_value == [-1.0, None], (
             "a partially-set list must not be overwritten"
         )
@@ -1168,13 +1170,13 @@ class TestApplyAttributeNoData:
         md.GetNoDataValueAsDouble.return_value = None
         md.GetAttribute.return_value = None
         cube = SimpleNamespace(_no_data_value=[None], _band_count=1)
-        NetCDF._apply_attribute_no_data(cube, md)
+        NetCDFBase._apply_attribute_no_data(cube, md)
         assert cube._no_data_value == [None], "no attribute means no stamping"
 
     def test_object_without_no_data_value_is_noop(self):
         """A raw MDArray-like cube lacking `_no_data_value` is skipped without error."""
         cube = SimpleNamespace()
-        NetCDF._apply_attribute_no_data(cube, self._md_array(999.0))
+        NetCDFBase._apply_attribute_no_data(cube, self._md_array(999.0))
         assert not hasattr(cube, "_no_data_value"), (
             "must not create the attribute on a 1-D cube"
         )

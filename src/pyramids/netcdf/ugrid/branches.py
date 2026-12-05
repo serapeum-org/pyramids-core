@@ -14,7 +14,7 @@ discretisation through :meth:`Network.place_nodes` (the raw x/y) and
 :meth:`Network.to_mesh1d` (a built :class:`Mesh1d`).
 
 Like :class:`Mesh1d`, this type holds pure geometry and numpy arrays with no file I/O:
-reading or writing a ``network1d`` NetCDF group is a driver's job, not this class's.
+reading or writing a ``network1d`` NetCDFBase group is a driver's job, not this class's.
 """
 
 from __future__ import annotations
@@ -400,7 +400,7 @@ class Network:
         )
 
     def to_file(self, path: str | Path, mesh_name: str = DEFAULT_NETWORK_NAME) -> None:
-        """Write this branch network to UGRID NetCDF (issue #1702).
+        """Write this branch network to UGRID NetCDFBase (issue #1702).
 
         Serialises the branch layer -- the flat branch-vertex geometry, the per-branch vertex
         counts, the branch identifiers, the optional per-branch declared lengths, and the CRS

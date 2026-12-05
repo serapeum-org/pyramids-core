@@ -30,7 +30,7 @@ from pyramids.cli_ugrid_select import add_ugrid_select_commands
 from pyramids.dataset import Dataset
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_FILE = "UGRID NetCDF path"
+_HELP_MESH_FILE = "UGRID NetCDFBase path"
 
 
 def _validate_variable(mesh: MeshDataset, var: str | None) -> None:

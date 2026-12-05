@@ -1,6 +1,6 @@
 """`CreateCopy` must not read through a reversed multidimensional view.
 
-A NetCDF variable subset is backed by a GDAL `AsClassicDataset` view, and when
+A NetCDFBase variable subset is backed by a GDAL `AsClassicDataset` view, and when
 the raw Y axis is bottom-up that view is reversed. GDAL cannot service a partial
 window through a negative step, so it raises
 `arrayStartIdx[...] + (count-1)*arrayStep >= <dim>`.
@@ -22,7 +22,7 @@ import numpy as np
 import pytest
 
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -43,7 +43,7 @@ FLIPPED = [
 IDS = [f"{Path(fixture).stem}:{name}" for fixture, name in FLIPPED]
 
 
-def open_flipped(fixture: str, variable: str) -> NetCDF:
+def open_flipped(fixture: str, variable: str) -> NetCDFBase:
     """Open one fixture variable, checking it really is backed by a reversed view.
 
     Args:
@@ -51,9 +51,9 @@ def open_flipped(fixture: str, variable: str) -> NetCDF:
         variable: The variable to narrow to.
 
     Returns:
-        NetCDF: The variable subset, asserted to be Y-reversed.
+        NetCDFBase: The variable subset, asserted to be Y-reversed.
     """
-    view = NetCDF.read_file(str(DATA / fixture)).get_variable(variable)
+    view = NetCDFBase.read_file(str(DATA / fixture)).get_variable(variable)
     assert view._md_y_flipped, (
         f"{fixture}:{variable} is no longer Y-reversed, so it exercises nothing"
     )
@@ -94,7 +94,7 @@ def written_array(path: Path) -> np.ndarray:
     Returns:
         np.ndarray: The stored array in the source's shape.
     """
-    container = NetCDF.read_file(str(path))
+    container = NetCDFBase.read_file(str(path))
     try:
         stacked = np.stack(
             [

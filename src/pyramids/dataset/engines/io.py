@@ -677,7 +677,7 @@ class _IO(_Engine["Dataset"]):
                 Return real-world values by applying each band's CF packing
                 — `real = raw * scale + offset`, with the pair resolved by
                 `Dataset._effective_packing` (the band's `GetScale()` /
-                `GetOffset()`; a `NetCDF` variable's own `_scale` / `_offset`
+                `GetOffset()`; a `NetCDFBase` variable's own `_scale` / `_offset`
                 first). **Default `True`**: a packed raster answers in the
                 units its data is in, not in stored counts (#1124). Pass
                 `False` for the stored counts, which is what a caller copying,
@@ -739,14 +739,14 @@ class _IO(_Engine["Dataset"]):
                 window (`Window` or the x-first list) or absent. Any other
                 value raises `ValueError`. Default `"cover"`.
             squeeze (bool, keyword-only): Accepted for signature
-                compatibility with :meth:`pyramids.netcdf.NetCDF.read_array`,
+                compatibility with :meth:`pyramids.netcdf.NetCDFBase.read_array`,
                 where it chooses between the classic flattened
                 `(bands, rows, cols)` layout and the dimension-preserving
                 `(*band_sizes, rows, cols)` one (#1226, #1241). A plain
                 raster has no band-dimension metadata, so the classic layout
                 is its only layout and this flag has no effect here — hence
                 the default `True` (classic), deliberately the opposite of the
-                `NetCDF` override's `False` (dimension-preserving). The value
+                `NetCDFBase` override's `False` (dimension-preserving). The value
                 is never consulted on this base path; only the override reads
                 it.
 
@@ -966,7 +966,7 @@ class _IO(_Engine["Dataset"]):
         )
         # Resolve the bbox CRS only when a bbox is actually given. resolve_read_window
         # ignores `crs` for a bbox-less read, and `self._ds.epsg` is not always a free
-        # attribute read — on a NetCDF it can trigger a state-mutating full-variable
+        # attribute read — on a NetCDFBase it can trigger a state-mutating full-variable
         # CRS scan — so evaluating it eagerly on every read would change behaviour on
         # the bbox=None path (the original only read it inside `if bbox is not None`).
         if bbox is None:
@@ -1000,7 +1000,7 @@ class _IO(_Engine["Dataset"]):
         The pair comes from `Dataset._effective_packing`, the one resolver every
         packing-aware path shares: the band's raw `GetScale()` / `GetOffset()` for a
         plain raster (`None` when unset, unlike the normalising `Bands.scale` /
-        `Bands.offset`), and a `NetCDF` variable's own `_scale` / `_offset` ahead of
+        `Bands.offset`), and a `NetCDFBase` variable's own `_scale` / `_offset` ahead of
         its band. The arithmetic goes through the shared
         :func:`~pyramids.base._utils.apply_unpack` primitive, broadcasting a per-band
         `(bands, 1, 1)` scale/offset for an all-bands (3-D) read, so it works the same
@@ -1037,7 +1037,7 @@ class _IO(_Engine["Dataset"]):
 
                 ```
         """
-        # Through the dataset's own resolver, not straight off the GDAL band. A `NetCDF`
+        # Through the dataset's own resolver, not straight off the GDAL band. A `NetCDFBase`
         # variable can carry its packing in `_scale` / `_offset` over a band that
         # declares none -- `sel()` builds exactly that, from raw `ReadAsArray` counts --
         # and reading the band here made `point`, `read_part`, `preview` and
@@ -1481,7 +1481,7 @@ class _IO(_Engine["Dataset"]):
                 lock=False,
                 # Release the parked handle when the returned dask array (which keeps this manager
                 # alive through its chunk tasks) is dropped, rather than leaving it until LRU
-                # pressure or interpreter exit -- the same #727 handle lifetime the NetCDF lazy
+                # pressure or interpreter exit -- the same #727 handle lifetime the NetCDFBase lazy
                 # path fixes, applied to the raster lazy reader.
                 auto_release=True,
             )
@@ -1787,7 +1787,7 @@ class _IO(_Engine["Dataset"]):
             window = list(window.to_read_args())
         if not isinstance(window, (list, tuple)):
             raise ValueError(f"window must be a list of 4 integers, got {type(window)}")
-        # A NetCDF variable's multidim view can't be read with a partial window by GDAL >= 3.13;
+        # A NetCDFBase variable's multidim view can't be read with a partial window by GDAL >= 3.13;
         # materialise it to an in-memory raster first (no-op for an ordinary raster).
         self._ds._materialize_md_view()
         try:
@@ -2324,10 +2324,10 @@ class _IO(_Engine["Dataset"]):
                 ```
         """
         # Read through the `_IO` engine's own `read_array` (this raster's GDAL handle), NOT
-        # the dataset-polymorphic `_read_array`. `to_xyz` is inherited unchanged by `NetCDF`
+        # the dataset-polymorphic `_read_array`. `to_xyz` is inherited unchanged by `NetCDFBase`
         # (which does not override it) and historically read `ds.raster` via `gdal2xyz`, so
-        # the flattener must read that same handle rather than `NetCDF._read_array`'s
-        # variable-aware view, keeping the inherited `NetCDF.to_xyz` byte-identical. For a
+        # the flattener must read that same handle rather than `NetCDFBase._read_array`'s
+        # variable-aware view, keeping the inherited `NetCDFBase.to_xyz` byte-identical. For a
         # plain `Dataset` the two are the same method, so this is a no-op there.
         # `squeeze=True` collapses to the classic `(bands, rows, cols)` / `(rows, cols)`
         # the flatten expects, not the dimension-preserving default (#1241).
@@ -2461,7 +2461,7 @@ class _IO(_Engine["Dataset"]):
                 handle you must not disturb, e.g. streaming each timestep of a
                 :class:`~pyramids.dataset.DatasetCollection` to disk without
                 repointing the collection's cached handles. One caveat: a
-                NetCDF variable-subset source is still materialized in place by
+                NetCDFBase variable-subset source is still materialized in place by
                 the write path before the copy (a full read GDAL needs to window
                 a multidim view), so such a source is mutated regardless of this
                 flag. Ignored for the ASCII and ``driver="COG"`` paths, which
@@ -2679,7 +2679,7 @@ class _IO(_Engine["Dataset"]):
                 f"driver {driver!r} does not support CreateCopy; choose a "
                 "copy-capable single-file raster driver (e.g. GTiff, PNG)."
             )
-        # CreateCopy does tiled reads of the source; a NetCDF multidim view can't be window-read by
+        # CreateCopy does tiled reads of the source; a NetCDFBase multidim view can't be window-read by
         # GDAL >= 3.13, so materialise it first (no-op for an ordinary raster).
         self._ds._materialize_md_view()
         extension = (
@@ -2957,7 +2957,7 @@ class _IO(_Engine["Dataset"]):
         indices = (
             [band] if band is not None else list(range(self._ds.raster.RasterCount))
         )
-        # Through the dataset's own resolver, so a `NetCDF` variable that carries its
+        # Through the dataset's own resolver, so a `NetCDFBase` variable that carries its
         # packing in Python rather than on the band is not read as unpacked here.
         resolved = [self._ds._effective_packing(index) for index in indices]
         scales = [pair[0] for pair in resolved]
@@ -3530,7 +3530,7 @@ class _IO(_Engine["Dataset"]):
                 "map_blocks_lazy", "map_blocks(chunks=)"
             )(func, lazy_src, dtype=result_dtype, **axis_kwargs)
         else:
-            # The eager tile loop below reads windows from the source; a NetCDF multidim view can't
+            # The eager tile loop below reads windows from the source; a NetCDFBase multidim view can't
             # be window-read by GDAL >= 3.13, so materialise it first (no-op for an ordinary raster).
             self._ds._materialize_md_view()
             # The eager arm reads through `read_array`, like the lazy one above and
@@ -4183,10 +4183,10 @@ class _IO(_Engine["Dataset"]):
         levels in RAM.
 
         A handle that is not a VRT is never blocked here, whatever its description: `MEM`
-        keeps its levels internally, and a NetCDF variable view over a regular grid names
+        keeps its levels internally, and a NetCDFBase variable view over a regular grid names
         its sidecar after the container when the container is file-backed, or is refused
         by GDAL itself with `RuntimeError: No filename associated with array` when it is
-        not. A NetCDF variable view is not always a non-VRT handle, though: when the
+        not. A NetCDFBase variable view is not always a non-VRT handle, though: when the
         classic view comes back in index space, `_georeference_index_subset` wraps it in a
         plain pathless VRT, and that shape is blocked here like any other.
 
@@ -4878,7 +4878,7 @@ class _IO(_Engine["Dataset"]):
         `OVERVIEW_LEVEL` open option and wrapped in a VRT, so no pixels are read and
         GDAL derives the scaled geotransform itself. Everything else is materialised
         into an in-memory `Dataset`, with the geotransform scaled here: a handle GDAL
-        cannot reopen by name (a `from_array` raster with no path, a `NetCDF`
+        cannot reopen by name (a `from_array` raster with no path, a `NetCDFBase`
         variable view), a name that no longer reopens to this grid, and any level GDAL
         refuses to describe.
 
@@ -4892,9 +4892,9 @@ class _IO(_Engine["Dataset"]):
         `OverviewTargetError` for the same reason — a plain VRT has nowhere to put the
         external sidecar it would need — while the materialised form builds its levels in
         RAM and works. The `read_only` label stops pixel writes; metadata setters still work,
-        since a pathless handle cannot spill a PAM sidecar. A `NetCDF` variable view
+        since a pathless handle cannot spill a PAM sidecar. A `NetCDFBase` variable view
         returns a plain `Dataset` — an overview level is an ordinary raster, not a
-        NetCDF container — and only a real mapping of dataset metadata is carried, so a
+        NetCDFBase container — and only a real mapping of dataset metadata is carried, so a
         container's structured attributes stay behind. While the materialised form is
         being built it holds the level's pixels three times over: the per-band reads,
         the array stacked from them, and the in-memory raster written from that (twice
@@ -5035,7 +5035,7 @@ class _IO(_Engine["Dataset"]):
         Neither backing path carries the band metadata on its own: GDAL's overview
         dataset does not propagate it and `from_array` never sets it. Without it
         a packed raster — a `scale`/`offset` pair, the norm for Sentinel, Landsat and CF
-        NetCDF — silently stops decoding to physical units the moment the overview is
+        NetCDFBase — silently stops decoding to physical units the moment the overview is
         written out, and every band loses its name and units.
 
         The colour table and colour interpretation ride along too. The VRT path inherits
@@ -5048,7 +5048,7 @@ class _IO(_Engine["Dataset"]):
             selection: The parent's 0-based band indices the overview holds, in order.
         """
         # Each of these walks every band on access, so read them once instead of
-        # indexing them inside the comprehension: at 400 bands -- an ordinary NetCDF
+        # indexing them inside the comprehension: at 400 bands -- an ordinary NetCDFBase
         # time series, and the branch that gets here -- that difference measured in
         # seconds, not milliseconds.
         band_names = self._ds.band_names
@@ -5069,7 +5069,7 @@ class _IO(_Engine["Dataset"]):
                 source_band.GetRasterColorInterpretation()
             )
         meta_data = self._ds.metadata
-        # A NetCDF exposes meta_data as a NetCDFMetadata, not a mapping, and the Dataset
+        # A NetCDFBase exposes meta_data as a NetCDFMetadata, not a mapping, and the Dataset
         # setter iterates .items(). An overview level is a plain raster, so carry only a
         # real mapping and leave a container's structured attributes behind.
         if isinstance(meta_data, dict) and meta_data:
@@ -5134,7 +5134,7 @@ class _IO(_Engine["Dataset"]):
         """Materialise one overview level of a nameless raster into a new `Dataset`.
 
         Only a handle GDAL cannot reopen by name reaches this path — a nameless `MEM`
-        raster, or a NetCDF variable view — so it cannot be described by a VRT. Reads
+        raster, or a NetCDFBase variable view — so it cannot be described by a VRT. Reads
         each selected band's overview directly rather than through
         `read_overview_array`, whose all-bands branch sizes its buffer from overview 0
         and so cannot serve a higher `overview_index`.

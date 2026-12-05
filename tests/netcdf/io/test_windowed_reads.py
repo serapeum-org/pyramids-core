@@ -16,7 +16,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 from pyramids.dataset import Dataset
 from pyramids.netcdf import GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_3d_nc
 
 pytestmark = pytest.mark.core
@@ -29,7 +29,7 @@ def _make_3d_nc(
     variable_name="temperature",
     seed=42,
 ):
-    """Create a 3D in-memory NetCDF with sequential data.
+    """Create a 3D in-memory NetCDFBase with sequential data.
 
     Delegates to the shared ``make_3d_nc`` helper in conftest.
     """
@@ -46,14 +46,14 @@ def _make_3d_nc(
 
 
 def _make_2d_nc(rows=6, cols=8, variable_name="elevation"):
-    """Create a 2D in-memory NetCDF with sequential data.
+    """Create a 2D in-memory NetCDFBase with sequential data.
 
     Returns:
-        NetCDF: In-memory MDIM container with one 2D variable.
+        NetCDFBase: In-memory MDIM container with one 2D variable.
     """
     arr = np.arange(rows * cols, dtype=np.float64).reshape(rows, cols)
     geo = (30.0, 1.0, 0, 40.0, 0, -1.0)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=geo, epsg=4326),
         no_data_value=-9999.0,
@@ -64,13 +64,13 @@ def _make_2d_nc(rows=6, cols=8, variable_name="elevation"):
 
 @pytest.fixture
 def nc_3d():
-    """3D NetCDF container fixture with 5 time steps."""
+    """3D NetCDFBase container fixture with 5 time steps."""
     return _make_3d_nc()
 
 
 @pytest.fixture
 def nc_2d():
-    """2D NetCDF container fixture."""
+    """2D NetCDFBase container fixture."""
     return _make_2d_nc()
 
 
@@ -321,7 +321,7 @@ class TestReadVariableClassicMode:
             parameter. The window should be ignored and the full
             variable returned.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             noah_nc_path,
             open_as_multi_dimensional=False,
         )
@@ -347,7 +347,7 @@ class TestReadVariableClassicMode:
             exist should return None (not raise), exercising the
             RuntimeError/AttributeError except path.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             noah_nc_path,
             open_as_multi_dimensional=False,
         )
@@ -401,7 +401,7 @@ class TestSelChaining:
         ], f"After second sel: expected [0,12], got {second._band_dim_values}"
 
     def test_sel_chain_preserves_metadata(self):
-        """Chained sel() preserves NetCDF variable metadata.
+        """Chained sel() preserves NetCDFBase variable metadata.
 
         Test scenario:
             After two sel() calls, _band_dim_name, _is_subset, and
@@ -417,8 +417,8 @@ class TestSelChaining:
         assert second._is_subset is True, (
             f"Expected _is_subset=True, got {second._is_subset}"
         )
-        assert isinstance(second, NetCDF), (
-            f"Expected NetCDF, got {type(second).__name__}"
+        assert isinstance(second, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(second).__name__}"
         )
 
 
@@ -447,16 +447,16 @@ class TestSelReturnTypeAndMetadata:
     """sel() return type and metadata after ARC-10 changes."""
 
     def test_returns_netcdf(self):
-        """sel() returns a NetCDF instance (not plain Dataset).
+        """sel() returns a NetCDFBase instance (not plain Dataset).
 
         Test scenario:
-            The result type should be NetCDF for method chaining.
+            The result type should be NetCDFBase for method chaining.
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
         result = var.sel(time=6)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_preserves_band_dim_name(self):
@@ -641,37 +641,37 @@ class TestReadVariableWindowBoundary:
 
 
 class TestSelOnDiskFile:
-    """Integration: sel() on real on-disk NetCDF files."""
+    """Integration: sel() on real on-disk NetCDFBase files."""
 
     def test_sel_on_disk_3d_file(self, pyramids_created_nc_3d):
-        """sel() works on an on-disk 3D NetCDF file.
+        """sel() works on an on-disk 3D NetCDFBase file.
 
         Test scenario:
             Open a pyramids-created 3D NC file, extract a variable
             with a time dimension, and select a time step. Verify the
             result has the right shape and type.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             pyramids_created_nc_3d,
             open_as_multi_dimensional=True,
         )
         var = nc.get_variable(nc.variable_names[0])
         first_coord = var._band_dim_values[0]
         result = var.sel(**{var._band_dim_name: first_coord})
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
         assert result.rows > 0, "Result should have spatial rows"
         assert result.columns > 0, "Result should have spatial columns"
 
     def test_windowed_read_on_noah_file(self, noah_nc_path):
-        """_read_variable with window works on an on-disk NetCDF file.
+        """_read_variable with window works on an on-disk NetCDFBase file.
 
         Test scenario:
             Open the noah NC file, read a small window from its first
             variable, and verify the result shape is correct.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             noah_nc_path,
             open_as_multi_dimensional=True,
         )

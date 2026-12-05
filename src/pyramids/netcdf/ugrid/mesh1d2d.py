@@ -14,7 +14,7 @@ centroid -- and exports the contacts as a GeoDataFrame.
 
 Like :class:`Mesh1d` and :class:`~pyramids.netcdf.ugrid.branches.Network`, this type holds pure
 geometry and numpy arrays with no file I/O: reading or writing the ``link1d2d`` / ``contacts``
-NetCDF group is a driver's job, not this class's.
+NetCDFBase group is a driver's job, not this class's.
 """
 
 from __future__ import annotations
@@ -330,7 +330,7 @@ class Mesh1d2d:
         mesh1d_name: str = DEFAULT_MESH1D_NAME,
         mesh2d_name: str = DEFAULT_MESH_NAME,
     ) -> None:
-        """Write this coupled 1D2D model to UGRID NetCDF (issue #1738).
+        """Write this coupled 1D2D model to UGRID NetCDFBase (issue #1738).
 
         Serialises both meshes and their contacts into one file: the ``mesh1d``
         discretisation, the ``mesh2d`` surface, and a ``link1d2d`` ``mesh_topology_contact``

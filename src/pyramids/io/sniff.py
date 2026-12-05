@@ -9,7 +9,7 @@ matching pyramids/pandas reader and returns the most natural object:
 - vector (`.shp` / `.gpkg` / GeoJSON) -> :class:`~pyramids.feature.FeatureCollection`
 - tabular CSV -> :class:`pandas.DataFrame`
 - raster GeoTIFF / GRIB -> :class:`~pyramids.dataset.Dataset`
-- NetCDF -> :class:`~pyramids.netcdf.NetCDF`
+- NetCDFBase -> :class:`~pyramids.netcdf.NetCDFBase`
 - Parquet -> :class:`~pyramids.feature.FeatureCollection` when it carries a GeoParquet
   `geo` key, otherwise a :class:`pandas.DataFrame`
 - ZIP -> the single contained data file (re-dispatched), or the extraction dir
@@ -43,7 +43,7 @@ from pyramids.base._artifacts import artifact_dir
 from pyramids.base._utils import extra_hint, import_pyarrow
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 __all__ = ["load_resource", "sniff_format", "sniff_magic"]
 
@@ -189,7 +189,7 @@ def load_resource(
         :class:`~pyramids.feature.FeatureCollection` for vector data, a
         :class:`pandas.DataFrame` for CSV / non-geo Parquet, a
         :class:`~pyramids.dataset.Dataset` for GeoTIFF / GRIB, a
-        :class:`~pyramids.netcdf.NetCDF` for NetCDF, the contained resource (or
+        :class:`~pyramids.netcdf.NetCDFBase` for NetCDFBase, the contained resource (or
         directory :class:`~pathlib.Path`) for a ZIP, or raw :class:`bytes` for
         an unrecognised format.
 
@@ -244,7 +244,7 @@ def load_resource(
     elif fmt == "parquet":
         result = _load_parquet(p)
     elif fmt == "nc":
-        result = NetCDF.read_file(str(p))
+        result = NetCDFBase.read_file(str(p))
     elif fmt in ("tif", "grib"):
         result = Dataset.read_file(str(p))
     elif fmt == "zip":

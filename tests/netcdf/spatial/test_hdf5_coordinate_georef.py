@@ -1,9 +1,9 @@
 """Regression tests for georeferencing a variable whose driver supplies no affine (#1071).
 
-`NetCDF._georeference_index_subset` rescues a variable that came back in index space by deriving
+`NetCDFBase._georeference_index_subset` rescues a variable that came back in index space by deriving
 the affine from the file's 1-D coordinate variables. It only matters when the driver that opened
 the file does not build the affine itself: GDAL's **netCDF** driver does, so the rescue is a no-op
-there, but the **HDF5** driver does not — and HDF5 is what serves any `/vsi` NetCDF-4 read on
+there, but the **HDF5** driver does not — and HDF5 is what serves any `/vsi` NetCDFBase-4 read on
 Windows, because the netCDF driver needs Linux `userfaultfd` for those paths.
 
 The bug: the rescue looked its coordinates up under `lon`/`x` and `lat`/`y` only, so a file naming
@@ -27,7 +27,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf.netcdf import _X_DIM_NAMES
 
 pytestmark = pytest.mark.core
@@ -239,7 +239,7 @@ class TestCoordinateDerivedGeotransform:
             mixed-case files returned `None` and the variable kept the index-space placeholder.
         """
         path = _write_grid(str(tmp_path / f"{lat_name}.nc"), lat_name, lon_name)
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             cube = _index_space_cube([lat_name, lon_name])
             derived = nc._coordinate_derived_geotransform(cube)
@@ -263,7 +263,7 @@ class TestCoordinateDerivedGeotransform:
             the affine — otherwise every read pays for a redundant correction.
         """
         path = _write_grid(str(tmp_path / "ok.nc"), "latitude", "longitude")
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             cube = _index_space_cube(["latitude", "longitude"])
             cube._raster.SetGeoTransform(list(EXPECTED_GT))
@@ -284,7 +284,7 @@ class TestCoordinateDerivedGeotransform:
             georeference the variable to the wrong extent.
         """
         path = _write_grid(str(tmp_path / "shape.nc"), "latitude", "longitude")
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             cube = _index_space_cube(["latitude", "longitude"])
             cube.columns = N_LON + 3
@@ -352,7 +352,7 @@ class TestCoordinatesOutsideTheWorkingGroup:
             #1071 symptom, reintroduced for every group-scoped store.
         """
         path = _write_grouped_grid(str(tmp_path / "grouped.nc"))
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             view = nc.get_group("forecast")
             assert "longitude" not in (view._working_group().GetMDArrayNames() or []), (
@@ -386,7 +386,7 @@ class TestCoordinatesOutsideTheWorkingGroup:
             whether or not the probes are quietened.
         """
         path = _write_grid(str(tmp_path / "quiet.nc"), "latitude", "longitude")
-        nc = NetCDF.read_file(path, open_as_multi_dimensional=False)
+        nc = NetCDFBase.read_file(path, open_as_multi_dimensional=False)
         try:
             assert nc._working_group() is None, "the fixture must be in classic mode"
             with warnings.catch_warnings(record=True) as caught:
@@ -417,7 +417,7 @@ class TestCurvilinearIsNotDisturbed:
             misplaces the data entirely (#1039).
         """
         path = _write_curvilinear_grid(str(tmp_path / "curvilinear.nc"))
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             geotransform = nc.get_variable("v").geotransform
             assert geotransform[0] == pytest.approx(11.75, abs=0.01), (
@@ -449,7 +449,7 @@ class TestCoordinateCandidates:
         path = _write_grid(
             str(tmp_path / "order.nc"), "latitude", "longitude", with_aliases=True
         )
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             _, x_name = nc._first_coordinate(nc._coordinate_candidates("X"))
             _, y_name = nc._first_coordinate(nc._coordinate_candidates("Y"))
@@ -472,7 +472,7 @@ class TestCoordinateCandidates:
             those unconditionally, whether or not the file contains them.
         """
         path = _write_grid(str(tmp_path / "cf_only.nc"), "ordinate", "abscissa")
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             assert "abscissa" not in _X_DIM_NAMES, (
                 "the fixture name must not be well-known"
@@ -505,7 +505,7 @@ class TestCoordinateCandidates:
         path = _write_grid(
             str(tmp_path / "bounds.nc"), "latitude", "longitude", with_bounds=True
         )
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             _, x_name = nc._first_coordinate(nc._coordinate_candidates("X"))
             assert x_name == "longitude", f"expected the 1-D coordinate, got {x_name!r}"
@@ -527,7 +527,7 @@ class TestCoordinateCandidates:
             builder must de-duplicate while preserving order.
         """
         path = _write_grid(str(tmp_path / "uniq.nc"), "lat", "lon")
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             for axis in ("X", "Y"):
                 names = nc._coordinate_candidates(axis)

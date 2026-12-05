@@ -116,10 +116,10 @@ class TestUgridDatasetReadFile:
             MeshDataset.read_file("nonexistent_file.nc")
 
     def test_non_ugrid_file(self):
-        """Test read_file with a non-UGRID structured NetCDF file.
+        """Test read_file with a non-UGRID structured NetCDFBase file.
 
         Test scenario:
-            A regular structured NetCDF should raise ValueError.
+            A regular structured NetCDFBase should raise ValueError.
         """
         nc_path = Path("tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc")
         with pytest.raises(ValueError, match="No UGRID mesh topology"):

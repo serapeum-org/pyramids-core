@@ -652,7 +652,7 @@ class TestCachingFileManagerEvictionSafety:
         """`close()` unpublishes immediately but closes only after the read ends.
 
         Test scenario:
-            `close()` is reachable from public API — `NetCDF.close()`
+            `close()` is reachable from public API — `NetCDFBase.close()`
             walks its lazy managers and calls it — while dask workers
             may still be inside `acquire_context()`. A GDAL
             use-after-close is a segfault, not an exception, so the

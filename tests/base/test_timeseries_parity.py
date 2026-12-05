@@ -1,14 +1,14 @@
 """Cross-family parity for the per-pixel along-time analytics (#1711 / #1712).
 
 The three dataset families — :class:`~pyramids.dataset.DatasetCollection`,
-:class:`~pyramids.netcdf.NetCDF` and :class:`~pyramids.netcdf.ugrid.MeshDataset` — run
+:class:`~pyramids.netcdf.NetCDFBase` and :class:`~pyramids.netcdf.ugrid.MeshDataset` — run
 ``mann_kendall`` / ``harmonic`` / ``anomaly`` over the **same** ``base/_timeseries`` kernels. This
 module is the regression guard for the drift that the sharing design exists to prevent: it builds
 one known series in each family, on aligned coordinates, and asserts both that the three expose the
 same surface and that they return equivalent numbers.
 
 The coordinates are deliberately integer / day-aligned so the numeric position each family measures
-against is identical (the collection reduces timestamps to day offsets, the NetCDF axis stores raw
+against is identical (the collection reduces timestamps to day offsets, the NetCDFBase axis stores raw
 offsets, and the mesh decodes its stamps — on a 0,1,2,… axis these coincide).
 """
 
@@ -18,7 +18,7 @@ import pytest
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
-from pyramids.netcdf import ExtraDimensions, NetCDF
+from pyramids.netcdf import ExtraDimensions, NetCDFBase
 from pyramids.netcdf import GeoReference as NcGeoReference
 from pyramids.netcdf.ugrid import MeshDataset
 
@@ -39,10 +39,10 @@ def _collection(series, times):
 
 
 def _netcdf(series, stamps, attrs=None):
-    """A single-cell NetCDF variable whose one cell carries ``series`` on ``stamps``."""
+    """A single-cell NetCDFBase variable whose one cell carries ``series`` on ``stamps``."""
     planes = np.array(series, dtype="float64").reshape(len(series), 1, 1)
     dims = ExtraDimensions(name="time", values=list(stamps), attrs=attrs)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         planes, geo_ref=_NC_GEO, variable_name="v", dims=dims
     ).get_variable("v")
 
@@ -65,7 +65,7 @@ def test_the_three_families_expose_the_same_surface():
     """mann_kendall / harmonic / anomaly are reachable on all three families."""
     for method in ("mann_kendall", "harmonic", "anomaly"):
         assert hasattr(DatasetCollection, method), f"collection lacks {method}"
-        assert hasattr(NetCDF, method), f"NetCDF lacks {method}"
+        assert hasattr(NetCDFBase, method), f"NetCDFBase lacks {method}"
         assert hasattr(_mesh([0.0, 1.0], [0, 1]).selection, method), (
             f"mesh lacks {method}"
         )
@@ -138,7 +138,7 @@ class TestHarmonicParity:
             36 monthly steps carrying cos(2*pi * day_offset / 365.25) — a true annual cycle of
             amplitude 1. The mesh decodes its stamps to datetimes (where the fitting kernels now
             measure in days, not seconds), so `harmonic(period=365.25)` must land amp_1 ≈ 1.0 and
-            agree with the collection and NetCDF siblings. Before the days fix the mesh returned
+            agree with the collection and NetCDFBase siblings. Before the days fix the mesh returned
             amp_1 ≈ 0.096.
         """
         dates = pd.date_range("2000-01-01", periods=36, freq="MS")

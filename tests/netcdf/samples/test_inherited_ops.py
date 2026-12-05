@@ -1,6 +1,6 @@
-"""Inherited Dataset/RasterBase API exercised through a NetCDF variable view.
+"""Inherited Dataset/RasterBase API exercised through a NetCDFBase variable view.
 
-NetCDF subclasses Dataset, so it inherits ~119 raster methods. Many only work on a single variable
+NetCDFBase subclasses Dataset, so it inherits ~119 raster methods. Many only work on a single variable
 (a `get_variable()` view), not on the multi-variable container. This module drives every inherited
 property and every zero-argument inherited method against a real variable view to catch view-specific
 breakage (e.g. #588 resample, #592 color_table/footprint), plus a few argument-taking methods.
@@ -15,7 +15,7 @@ from osgeo import gdal
 
 from pyramids.base._errors import ReadOnlyError
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -101,7 +101,7 @@ INHERITED_NOARG_METHODS = [
 @pytest.fixture
 def tos_view(sample):
     """A single-variable Dataset-like view (tos) on which inherited raster ops are valid."""
-    nc = NetCDF.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
+    nc = NetCDFBase.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
     try:
         yield nc.get_variable("tos")
     finally:
@@ -110,7 +110,7 @@ def tos_view(sample):
 
 @pytest.mark.parametrize("prop", INHERITED_PROPERTIES_NONNULL)
 def test_inherited_property_accessible(tos_view, prop):
-    """Every non-nullable inherited property returns a non-None value on a NetCDF variable view."""
+    """Every non-nullable inherited property returns a non-None value on a NetCDFBase variable view."""
     assert getattr(tos_view, prop) is not None
 
 
@@ -122,13 +122,13 @@ def test_inherited_nullable_property_accessible(tos_view, prop):
 
 @pytest.mark.parametrize("method", INHERITED_NOARG_METHODS)
 def test_inherited_noarg_method_runs(tos_view, method):
-    """Every inherited zero-argument method runs on a NetCDF variable view without raising."""
+    """Every inherited zero-argument method runs on a NetCDFBase variable view without raising."""
     getattr(tos_view, method)()
 
 
 @pytest.mark.filterwarnings("ignore:Geometry is in a geographic CRS")
 def test_inherited_footprint(tos_view):
-    """footprint covers only the data cells of a NetCDF variable view, not the nodata fill (#592)."""
+    """footprint covers only the data cells of a NetCDFBase variable view, not the nodata fill (#592)."""
     arr = np.asarray(tos_view.read_array(band=0))
     data_cells = int((~np.isclose(arr, tos_view.no_data_value[0], rtol=1e-5)).sum())
     fp = tos_view.analysis.footprint(band=0)
@@ -151,14 +151,14 @@ def test_recreate_overviews_requires_write(sample, tmp_path):
     """
     work = shutil.copy(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"), tmp_path / "tos.nc")
 
-    builder = NetCDF.read_file(str(work))
+    builder = NetCDFBase.read_file(str(work))
     try:
         # build external overviews so they exist on the read-only reopen below
         builder.get_variable("tos").io.create_overviews()
     finally:
         builder.close()
 
-    nc = NetCDF.read_file(str(work))  # fresh read-only reopen sees the overviews
+    nc = NetCDFBase.read_file(str(work))  # fresh read-only reopen sees the overviews
     try:
         view = nc.get_variable("tos")
         with pytest.raises(ReadOnlyError):
@@ -168,7 +168,7 @@ def test_recreate_overviews_requires_write(sample, tmp_path):
 
 
 # The win_arm64 wheel ships GDAL 3.12.4 (the vcpkg port ceiling), where `create_overviews()` on a
-# read-only NetCDF variable view does not write the external `tos.nc.0.ovr` sidecar file; GDAL >= 3.13
+# read-only NetCDFBase variable view does not write the external `tos.nc.0.ovr` sidecar file; GDAL >= 3.13
 # (every other platform's wheel) does. Only the external-sidecar *file* assertion is version-gated;
 # whether the built overviews are queryable is a weaker, platform-independent capability probed via
 # `overview_count`, so win_arm64 keeps that coverage if 3.12.4 builds the overviews internally.
@@ -183,7 +183,7 @@ def test_overview_ops_isolated_to_temp_copy(sample, tmp_path):
         the *source file*. Copy the fixture into `tmp_path` first, so the sidecar lands there (and is
         auto-cleaned); assert the overview family runs, the sidecar is written beside the copy, and no
         new `.ovr` appears in the committed data dir. GDAL 3.12.4 (the win_arm64 wheel) does not write
-        the external NetCDF sidecar file, so that assertion is version-gated; the get/read assertions
+        the external NetCDFBase sidecar file, so that assertion is version-gated; the get/read assertions
         run wherever overviews were built (probed via `overview_count`, which holds on 3.12.4 too, per
         `test_recreate_overviews_requires_write`), and the no-leak invariant is checked on every platform.
     """
@@ -192,7 +192,7 @@ def test_overview_ops_isolated_to_temp_copy(sample, tmp_path):
     before = set(data_dir.glob("*.ovr"))
 
     work = shutil.copy(src, tmp_path / "tos.nc")
-    nc = NetCDF.read_file(str(work))
+    nc = NetCDFBase.read_file(str(work))
     try:
         view = nc.get_variable("tos")
         view.io.create_overviews()
@@ -228,13 +228,13 @@ def test_overview_dataset_from_a_variable_view(sample, tmp_path):
     """A variable view's overview level comes back as a usable plain `Dataset`.
 
     Test scenario:
-        `NetCDF.meta_data` is a `NetCDFMetadata`, not a mapping, so carrying it onto
+        `NetCDFBase.meta_data` is a `NetCDFMetadata`, not a mapping, so carrying it onto
         the level crashed the `Dataset.meta_data` setter — expected: the level builds,
         halves the grid, and is a plain `Dataset` (an overview is an ordinary raster,
-        not a NetCDF container).
+        not a NetCDFBase container).
     """
     work = shutil.copy(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"), tmp_path / "tos.nc")
-    nc = NetCDF.read_file(str(work))
+    nc = NetCDFBase.read_file(str(work))
     overview = None
     try:
         view = nc.get_variable("tos")
@@ -270,14 +270,14 @@ def test_inherited_to_file_writes_file(tos_view, tmp_path):
 
 
 def test_to_file_of_reversed_y_md_view_roundtrips(tos_view, tmp_path):
-    """Writing a bottom-up-Y NetCDF variable subset via to_file preserves its pixels.
+    """Writing a bottom-up-Y NetCDFBase variable subset via to_file preserves its pixels.
 
     The tos view is backed by a reversed ``AsClassicDataset`` multidim view (the
     fixture is y-asc / bottom-up), which GDAL >= 3.13 cannot window-read: the
     tiled reads CreateCopy issues would raise ``arrayStartIdx[...] >= <dim>``.
     The write path calls ``_materialize_md_view()`` before the copy so the write
     succeeds and stays orientation-correct. This regression pins that guard — the
-    same one that keeps DatasetCollection.to_file safe for a NetCDF-subset slice.
+    same one that keeps DatasetCollection.to_file safe for a NetCDFBase-subset slice.
     """
     expected = np.asarray(tos_view.read_array(band=0))
     out = tmp_path / "tos_roundtrip.tif"
@@ -290,5 +290,5 @@ def test_to_file_of_reversed_y_md_view_roundtrips(tos_view, tmp_path):
     np.testing.assert_array_equal(
         reloaded,
         expected,
-        err_msg="reversed-Y NetCDF md-view did not round-trip through to_file",
+        err_msg="reversed-Y NetCDFBase md-view did not round-trip through to_file",
     )

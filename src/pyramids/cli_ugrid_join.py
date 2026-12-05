@@ -17,8 +17,8 @@ import argparse
 from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_INPUTS = "input UGRID NetCDF paths to join (at least two)"
-_HELP_OUTPUT = "destination UGRID NetCDF path"
+_HELP_INPUTS = "input UGRID NetCDFBase paths to join (at least two)"
+_HELP_OUTPUT = "destination UGRID NetCDFBase path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 
 

@@ -1,4 +1,4 @@
-"""Tests for :meth:`pyramids.netcdf.NetCDF.crop` bbox kwargs (PY-8).
+"""Tests for :meth:`pyramids.netcdf.NetCDFBase.crop` bbox kwargs (PY-8).
 
 The ``bbox=`` / ``epsg=`` keyword-only arguments mirror PY-5's surface
 on :meth:`pyramids.dataset.Dataset.crop`. They route through the shared
@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -19,26 +19,26 @@ INSIDE_BBOX = (10.0, -50.0, 50.0, -20.0)
 
 
 @pytest.fixture(scope="module")
-def root_nc(noah_nc_path: str) -> NetCDF:
-    """Open the test NetCDF as a root MDIM container.
+def root_nc(noah_nc_path: str) -> NetCDFBase:
+    """Open the test NetCDFBase as a root MDIM container.
 
     Args:
         noah_nc_path: Path to the cf__6v__1d2-2d4__geog__y-asc.nc fixture.
 
     Returns:
-        NetCDF: Container with four data variables (``Band1`` … ``Band4``).
+        NetCDFBase: NetCDF with four data variables (``Band1`` … ``Band4``).
     """
-    return NetCDF.read_file(noah_nc_path)
+    return NetCDFBase.read_file(noah_nc_path)
 
 
 class TestNetCDFCropBbox:
     """Tests for the ``bbox=`` / ``epsg=`` kwargs on a root container."""
 
-    def test_bbox_in_native_crs_returns_container(self, root_nc: NetCDF):
+    def test_bbox_in_native_crs_returns_container(self, root_nc: NetCDFBase):
         """Test bbox crop preserves the four-variable container shape.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             A bbox inside the raster's own CRS must yield a container
@@ -49,11 +49,11 @@ class TestNetCDFCropBbox:
             f"Variables changed: {sorted(cropped.variables)!r}"
         )
 
-    def test_bbox_default_epsg_matches_dataset(self, root_nc: NetCDF):
+    def test_bbox_default_epsg_matches_dataset(self, root_nc: NetCDFBase):
         """Test explicit ``epsg=`` of the dataset's CRS matches the default.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             Omitting ``epsg=`` and passing ``epsg=nc.epsg`` must produce
@@ -65,11 +65,11 @@ class TestNetCDFCropBbox:
         b = with_epsg.get_variable("Band1").read_array()
         assert a.shape == b.shape, f"Shape mismatch: {a.shape} vs {b.shape}"
 
-    def test_bbox_equivalent_to_explicit_fc(self, root_nc: NetCDF):
+    def test_bbox_equivalent_to_explicit_fc(self, root_nc: NetCDFBase):
         """Test ``crop(bbox=…)`` matches ``crop(mask=FC.from_bbox(…))``.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             The ``bbox=`` sugar must be exactly equivalent to building
@@ -82,11 +82,11 @@ class TestNetCDFCropBbox:
             f"Shape mismatch: {via_bbox.shape} vs {via_fc.shape}"
         )
 
-    def test_mask_path_still_works(self, root_nc: NetCDF):
+    def test_mask_path_still_works(self, root_nc: NetCDFBase):
         """Test pre-PY-8 ``mask=`` callers see no regression.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             Passing a FC via the positional / ``mask=`` slot must keep
@@ -100,11 +100,11 @@ class TestNetCDFCropBbox:
 class TestNetCDFCropForeignCRS:
     """Foreign-CRS bbox crop — the reprojection path inside crop's polygon warp."""
 
-    def test_mercator_bbox_against_wgs84_netcdf(self, root_nc: NetCDF):
-        """Test bbox in EPSG:3857 against an EPSG:4326 NetCDF (root container).
+    def test_mercator_bbox_against_wgs84_netcdf(self, root_nc: NetCDFBase):
+        """Test bbox in EPSG:3857 against an EPSG:4326 NetCDFBase (root container).
 
         Args:
-            root_nc: Module-scope root NetCDF fixture (EPSG:4326).
+            root_nc: Module-scope root NetCDFBase fixture (EPSG:4326).
 
         Test scenario:
             A Mercator bbox covering roughly 27..36°E and -33..-27°N
@@ -126,15 +126,15 @@ class TestNetCDFCropForeignCRS:
             f"cropped={cropped_arr.size}"
         )
 
-    def test_mercator_bbox_read_array(self, root_nc: NetCDF):
-        """Test ``read_array(bbox=…, epsg=3857)`` on a WGS84 NetCDF variable.
+    def test_mercator_bbox_read_array(self, root_nc: NetCDFBase):
+        """Test ``read_array(bbox=…, epsg=3857)`` on a WGS84 NetCDFBase variable.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture (EPSG:4326).
+            root_nc: Module-scope root NetCDFBase fixture (EPSG:4326).
 
         Test scenario:
             The reprojection path inside ``Dataset.read_array`` must
-            fire on a NetCDF subset too — the override forwards
+            fire on a NetCDFBase subset too — the override forwards
             ``bbox`` / ``epsg`` to ``super().read_array``.
         """
         mercator_bbox = (3_000_000.0, -4_000_000.0, 4_000_000.0, -3_000_000.0)
@@ -156,11 +156,11 @@ class TestNetCDFCropForeignCRS:
 class TestNetCDFCropVariableSubset:
     """Bbox crop on a single variable (delegates to ``super().crop``)."""
 
-    def test_variable_subset_accepts_bbox(self, root_nc: NetCDF):
+    def test_variable_subset_accepts_bbox(self, root_nc: NetCDFBase):
         """Test ``nc.get_variable(...).crop(bbox=...)`` actually reduces shape.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             The variable-subset branch must accept the same ``bbox=`` /
@@ -185,11 +185,11 @@ class TestNetCDFCropVariableSubset:
 class TestNetCDFCropMutex:
     """Mutual-exclusion + missing-argument errors."""
 
-    def test_mask_and_bbox_together_raises(self, root_nc: NetCDF):
+    def test_mask_and_bbox_together_raises(self, root_nc: NetCDFBase):
         """Test passing both ``mask=`` and ``bbox=`` raises ``ValueError``.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             Mutex guard must fire before the FC is built.
@@ -198,11 +198,11 @@ class TestNetCDFCropMutex:
         with pytest.raises(ValueError, match="not both"):
             root_nc.crop(mask=fc, bbox=INSIDE_BBOX)
 
-    def test_neither_raises_type_error(self, root_nc: NetCDF):
+    def test_neither_raises_type_error(self, root_nc: NetCDFBase):
         """Test calling ``crop()`` with no mask / bbox raises ``TypeError``.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             Missing-argument guard must give a clear, actionable error.
@@ -210,14 +210,14 @@ class TestNetCDFCropMutex:
         with pytest.raises(TypeError, match=r"mask.*bbox|bbox.*mask"):
             root_nc.crop()
 
-    def test_invalid_bbox_raises_value_error(self, root_nc: NetCDF):
+    def test_invalid_bbox_raises_value_error(self, root_nc: NetCDFBase):
         """Test a ``south >= north`` bbox raises ``ValueError`` via FC.from_bbox.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
-            Validation lives in ``FeatureCollection.from_bbox``; the NetCDF
+            Validation lives in ``FeatureCollection.from_bbox``; the NetCDFBase
             override must surface that error unchanged. Uses ``south >= north``
             (still always invalid) rather than ``west >= east``, which is now the
             STAC antimeridian convention on a geographic grid.
@@ -225,11 +225,11 @@ class TestNetCDFCropMutex:
         with pytest.raises(ValueError):
             root_nc.crop(bbox=(10.0, -20.0, 50.0, -50.0))  # south >= north
 
-    def test_crs_less_netcdf_without_epsg_raises(self, root_nc: NetCDF, mocker):
-        """Test ``crop(bbox=…)`` on a CRS-less NetCDF raises a clear ``ValueError``.
+    def test_crs_less_netcdf_without_epsg_raises(self, root_nc: NetCDFBase, mocker):
+        """Test ``crop(bbox=…)`` on a CRS-less NetCDFBase raises a clear ``ValueError``.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
             mocker: pytest-mock fixture.
 
         Test scenario:
@@ -254,11 +254,11 @@ class TestNetCDFCropMutex:
         with pytest.raises(ValueError, match=r"explicit `epsg=`.*no CRS at all"):
             root_nc.crop(bbox=INSIDE_BBOX)
 
-    def test_crs_less_netcdf_explicit_epsg_works(self, root_nc: NetCDF, mocker):
-        """Test ``crop(bbox=…, epsg=4326)`` on CRS-less NetCDF still works.
+    def test_crs_less_netcdf_explicit_epsg_works(self, root_nc: NetCDFBase, mocker):
+        """Test ``crop(bbox=…, epsg=4326)`` on CRS-less NetCDFBase still works.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
             mocker: pytest-mock fixture.
 
         Test scenario:
@@ -287,11 +287,11 @@ class TestNetCDFCropMutex:
 class TestNetCDFReadArrayBbox:
     """Tests for the ``bbox=`` / ``epsg=`` kwargs on ``read_array``."""
 
-    def test_root_container_bbox_routes_to_variable(self, root_nc: NetCDF):
+    def test_root_container_bbox_routes_to_variable(self, root_nc: NetCDFBase):
         """Test root-container call with ``variable=`` + ``bbox=`` reads a window.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             The container call dispatches to ``get_variable(...)``, and
@@ -311,11 +311,11 @@ class TestNetCDFReadArrayBbox:
             f"windowed={windowed.size}"
         )
 
-    def test_variable_subset_bbox(self, root_nc: NetCDF):
+    def test_variable_subset_bbox(self, root_nc: NetCDFBase):
         """Test ``read_array(bbox=…)`` on a pinned variable subset reduces shape.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             On a variable subset the call forwards bbox/epsg to
@@ -334,14 +334,14 @@ class TestNetCDFReadArrayBbox:
             f"bbox didn't reduce size: full={full.size} windowed={windowed.size}"
         )
 
-    def test_non_square_bbox_variable_not_transposed(self, root_nc: NetCDF):
-        """Test a non-square NetCDF-variable bbox read is not transposed (#719's actual path).
+    def test_non_square_bbox_variable_not_transposed(self, root_nc: NetCDFBase):
+        """Test a non-square NetCDFBase-variable bbox read is not transposed (#719's actual path).
 
         Args:
-            root_nc: Module-scope root NetCDF fixture (EPSG:4326).
+            root_nc: Module-scope root NetCDFBase fixture (EPSG:4326).
 
         Test scenario:
-            #719 was reported through a NetCDF variable. A bbox spanning far more longitude than
+            #719 was reported through a NetCDFBase variable. A bbox spanning far more longitude than
             latitude must read back wider than it is tall, matching a window derived independently
             from the variable's geotransform -- a transpose would swap the two axes.
         """
@@ -364,11 +364,11 @@ class TestNetCDFReadArrayBbox:
             "bbox spans more lon than lat; cols must exceed rows"
         )
 
-    def test_bbox_rounding_forwarded_to_variable_read(self, root_nc: NetCDF):
-        """Test ``bbox_rounding=`` is forwarded through the NetCDF override to the window resolver.
+    def test_bbox_rounding_forwarded_to_variable_read(self, root_nc: NetCDFBase):
+        """Test ``bbox_rounding=`` is forwarded through the NetCDFBase override to the window resolver.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture (EPSG:4326).
+            root_nc: Module-scope root NetCDFBase fixture (EPSG:4326).
 
         Test scenario:
             For a bbox whose edges fall off cell centres, ``"nearest"`` must read a strictly smaller
@@ -392,11 +392,11 @@ class TestNetCDFReadArrayBbox:
             f"nearest cols should be fewer: cover={cover.shape[-2:]} nearest={nearest.shape[-2:]}"
         )
 
-    def test_window_and_bbox_together_raises(self, root_nc: NetCDF):
+    def test_window_and_bbox_together_raises(self, root_nc: NetCDFBase):
         """Test ``window=`` + ``bbox=`` together raises ``ValueError``.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             Mutex must fire before any reading happens.
@@ -408,11 +408,11 @@ class TestNetCDFReadArrayBbox:
                 bbox=(10.0, -50.0, 50.0, -20.0),
             )
 
-    def test_chunks_and_bbox_together_raises_value_error(self, root_nc: NetCDF):
+    def test_chunks_and_bbox_together_raises_value_error(self, root_nc: NetCDFBase):
         """Test ``chunks=`` + ``bbox=`` together raises ``ValueError``.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             The lazy path doesn't yet honour bbox windowing. The error
@@ -427,11 +427,13 @@ class TestNetCDFReadArrayBbox:
                 chunks="auto",
             )
 
-    def test_window_bbox_chunks_together_raises_not_both_first(self, root_nc: NetCDF):
+    def test_window_bbox_chunks_together_raises_not_both_first(
+        self, root_nc: NetCDFBase
+    ):
         """Test the window/bbox exclusivity fires before the ``chunks=`` + ``bbox=`` guard.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
 
         Test scenario:
             With ``window`` + ``bbox`` + ``chunks`` all set (multiply invalid), the
@@ -448,11 +450,11 @@ class TestNetCDFReadArrayBbox:
                 chunks="auto",
             )
 
-    def test_crs_less_netcdf_without_epsg_raises(self, root_nc: NetCDF, mocker):
-        """Test ``read_array(bbox=…)`` on a CRS-less NetCDF raises ``ValueError``.
+    def test_crs_less_netcdf_without_epsg_raises(self, root_nc: NetCDFBase, mocker):
+        """Test ``read_array(bbox=…)`` on a CRS-less NetCDFBase raises ``ValueError``.
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
             mocker: pytest-mock fixture.
 
         Test scenario:
@@ -476,15 +478,15 @@ class TestNetCDFReadArrayBbox:
         with pytest.raises(ValueError, match=r"explicit `epsg=`.*no CRS at all"):
             root_nc.read_array(variable="Band1", bbox=INSIDE_BBOX)
 
-    def test_fc_built_once_at_netcdf_level(self, root_nc: NetCDF, mocker):
-        """Test ``bbox=`` is converted to FC exactly once at the NetCDF layer (L2).
+    def test_fc_built_once_at_netcdf_level(self, root_nc: NetCDFBase, mocker):
+        """Test ``bbox=`` is converted to FC exactly once at the NetCDFBase layer (L2).
 
         Args:
-            root_nc: Module-scope root NetCDF fixture.
+            root_nc: Module-scope root NetCDFBase fixture.
             mocker: pytest-mock fixture.
 
         Test scenario:
-            After the L2 fix, ``NetCDF.read_array`` builds the FC at
+            After the L2 fix, ``NetCDFBase.read_array`` builds the FC at
             the top and forwards ``window=fc, bbox=None`` to both the
             recursive subset call and ``super().read_array``. The
             deeper ``Dataset.read_array`` ``from_bbox`` branch (in
@@ -495,6 +497,6 @@ class TestNetCDFReadArrayBbox:
         spy = mocker.spy(FeatureCollection, "from_bbox")
         root_nc.read_array(variable="Band1", bbox=INSIDE_BBOX)
         assert spy.call_count == 1, (
-            f"Expected exactly one FC build (at the NetCDF layer); "
+            f"Expected exactly one FC build (at the NetCDFBase layer); "
             f"got {spy.call_count} — likely the dedupe (L2) regressed."
         )

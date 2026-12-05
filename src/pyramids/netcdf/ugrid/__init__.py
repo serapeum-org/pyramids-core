@@ -1,7 +1,7 @@
-"""UGRID (Unstructured Grid) NetCDF support for pyramids.
+"""UGRID (Unstructured Grid) NetCDFBase support for pyramids.
 
 This subpackage provides classes for reading, writing, and operating
-on UGRID-compliant NetCDF files containing unstructured mesh data.
+on UGRID-compliant NetCDFBase files containing unstructured mesh data.
 
 Beyond the core data model (:class:`MeshDataset`, :class:`Mesh2d`, :class:`Mesh1d`) it
 carries the mesh operation modules: :mod:`~pyramids.netcdf.ugrid.graph` (topology and graph

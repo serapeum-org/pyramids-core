@@ -1,6 +1,6 @@
 """Tests for the shared ``resolve_read_window`` bbox/window resolver.
 
-Covers the core that ``Dataset.read_array`` and ``NetCDF._resolve_bbox_to_window``
+Covers the core that ``Dataset.read_array`` and ``NetCDFBase._resolve_bbox_to_window``
 now share: the ``bbox``/``window`` mutual-exclusivity check and the folding of a
 ``bbox`` into a one-row ``FeatureCollection`` in the caller-injected CRS.
 """
@@ -74,7 +74,7 @@ class TestResolveReadWindow:
         Test scenario:
             ``resolve_read_window`` must pass its ``crs`` argument through as
             ``FeatureCollection.from_bbox(bbox, epsg=crs)`` — the mechanism that
-            lets IO and NetCDF inject different CRS conventions.
+            lets IO and NetCDFBase inject different CRS conventions.
         """
         sentinel = object()
         spy = mocker.patch.object(FeatureCollection, "from_bbox", return_value=sentinel)

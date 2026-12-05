@@ -3,13 +3,13 @@
 Thin 1:1 wrappers over the :class:`pyramids.netcdf.ugrid.MeshDataset` constructor
 classmethods: each reads some source (a multi-mesh file, raw NumPy arrays, a vector
 layer of polygons, a structured raster, a Zarr store, raw bytes, or several files)
-and writes the resulting mesh to an output UGRID NetCDF via ``MeshDataset.to_file``.
+and writes the resulting mesh to an output UGRID NetCDFBase via ``MeshDataset.to_file``.
 No mesh logic lives here — every handler maps 1:1 onto an existing ``MeshDataset``
 call. Registered by :func:`add_ugrid_read_commands` onto the ``mesh`` sub-action.
 
 Commands registered here:
 
-- ``read-all`` → :meth:`MeshDataset.read_all` (writes one NetCDF per topology)
+- ``read-all`` → :meth:`MeshDataset.read_all` (writes one NetCDFBase per topology)
 - ``arrays`` → :meth:`MeshDataset.from_arrays` (node/face ``.npy`` arrays)
 - ``geodataframe`` → :meth:`MeshDataset.from_geodataframe` (a polygon vector layer)
 - ``structured`` → :meth:`MeshDataset.from_structured` (a raster, one quad per cell)
@@ -36,7 +36,7 @@ from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_OUTPUT = "destination UGRID NetCDF path"
+_HELP_MESH_OUTPUT = "destination UGRID NetCDFBase path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_MESH_NAME = "topology name to stamp on the mesh (default: mesh2d)"
 _HELP_DRIVER = "mesh driver name, bypassing detection (default: detect)"
@@ -64,7 +64,7 @@ def _parse_kv(pairs: list[str] | None) -> dict[str, str]:
 
 
 def _cmd_read_all(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh read-all`` — write every topology to its own NetCDF.
+    """Handle ``pyramids mesh read-all`` — write every topology to its own NetCDFBase.
 
     Reads all meshes in a (possibly multi-mesh) file and writes one
     ``<output_dir>/<mesh_name>.nc`` per topology, so nothing is silently dropped.
@@ -238,7 +238,7 @@ def _cmd_open_mf(args: argparse.Namespace) -> int:
 def _add_read_all(msub: argparse._SubParsersAction) -> None:
     """Register ``read-all``."""
     parser = msub.add_parser(
-        "read-all", help="write every topology in a file to its own NetCDF"
+        "read-all", help="write every topology in a file to its own NetCDFBase"
     )
     parser.add_argument("file", help="source mesh file path")
     parser.add_argument(

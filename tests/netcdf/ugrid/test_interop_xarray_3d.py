@@ -1,7 +1,7 @@
 """xarray round-trip of the 3-D results-fidelity features (issues #1331 and #1330).
 
 The active mask and the ragged volume topology must survive the ``to_xarray`` -> ``from_xarray``
-bridge as they do the NetCDF one — the mask as an ``<var>_active`` companion, the topology as
+bridge as they do the NetCDFBase one — the mask as an ``<var>_active`` companion, the topology as
 its ``layer_count`` / ``volume_offset`` (and optional vertical) companion arrays.
 """
 

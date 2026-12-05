@@ -4,7 +4,7 @@ Unstructured formats (ADCIRC fort.14 NOPE/NBOU, SWAN, SCHISM) declare ordered, n
 typed groups of boundary nodes. The mesh model had only *derived* boundary topology
 (exterior_edges / exterior_faces / bounding_polygon) and nowhere to hold a boundary the file
 *declares*, so drivers dropped the grouping. ``MeshDataset`` now carries
-``boundary_node_strings`` and writes them to UGRID NetCDF (read-back is a driver's concern,
+``boundary_node_strings`` and writes them to UGRID NetCDFBase (read-back is a driver's concern,
 as throughout this subsystem).
 """
 
@@ -71,7 +71,7 @@ class TestBoundaryNodeStringModel:
 
 
 class TestBoundaryNodeStringWrite:
-    """UGRID NetCDF serialisation of the declared boundaries."""
+    """UGRID NetCDFBase serialisation of the declared boundaries."""
 
     def test_round_trips_nodes_and_type(self, tmp_path):
         """Each node-string writes its ordered 0-based nodes and its boundary type."""

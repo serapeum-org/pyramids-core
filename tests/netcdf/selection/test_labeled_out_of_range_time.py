@@ -35,7 +35,7 @@ pytestmark = pytest.mark.core
 
 
 def _time_store(path: Path, unit: str, offsets: list[float]) -> Path:
-    """Write a one-dimensional NetCDF store whose only axis is a CF time coordinate.
+    """Write a one-dimensional NetCDFBase store whose only axis is a CF time coordinate.
 
     Args:
         path: Output ``.nc`` path.

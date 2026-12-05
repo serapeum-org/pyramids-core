@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.netcdf import Variable
 
 pytestmark = pytest.mark.core
@@ -58,16 +58,16 @@ def _masked() -> np.ndarray:
     return np.where(values == NDV, np.nan, values)
 
 
-def _container(geo_ref: GeoReference = GEO) -> NetCDF:
+def _container(geo_ref: GeoReference = GEO) -> NetCDFBase:
     """An in-memory container holding the stack as variable `v` over `time`.
 
     Args:
         geo_ref: The georeference; geographic by default.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         _values(),
         geo_ref=geo_ref,
         variable_name="v",
@@ -132,7 +132,7 @@ def _weighted(masked: np.ndarray, weights: np.ndarray, how: str = "mean") -> np.
     return np.asarray(results)
 
 
-def _read(result: NetCDF) -> np.ndarray:
+def _read(result: NetCDFBase) -> np.ndarray:
     """A result's values as a flat float64 array, its no-data value read as NaN.
 
     Args:
@@ -201,10 +201,10 @@ class TestWeightedValues:
         assert_allclose(_read(result), _weighted(_masked(), weights), equal_nan=True)
 
     def test_weights_from_a_netcdf_on_the_same_grid(self):
-        """A `NetCDF` of weights on the same grid is read as the weights."""
+        """A `NetCDFBase` of weights on the same grid is read as the weights."""
         weights = np.abs(np.round(np.cos(np.deg2rad(_latitudes())), 3)).reshape(NY, 1)
         spread = np.broadcast_to(weights, (NY, NX)).copy()
-        operand = NetCDF.from_array(spread, geo_ref=GEO, variable_name="w")
+        operand = NetCDFBase.from_array(spread, geo_ref=GEO, variable_name="w")
         result = _container().weighted(operand)
         assert_allclose(_read(result), _weighted(_masked(), spread), equal_nan=True)
 
@@ -246,12 +246,12 @@ class TestWeightedDimensions:
         )
 
     def test_writing_a_one_cell_axis_loses_its_width(self, tmp_path):
-        """A NetCDF stores coordinate values, and one value carries no spacing.
+        """A NetCDFBase stores coordinate values, and one value carries no spacing.
 
         Test scenario:
             The result is exact in memory, but the file can only record the cell's centre, so
             reading it back reports a unit cell around that centre — the same limit
-            `NetCDF.from_array` has for a one-cell axis. The values survive exactly.
+            `NetCDFBase.from_array` has for a one-cell axis. The values survive exactly.
 
         Args:
             tmp_path: pytest's temporary directory.
@@ -259,7 +259,7 @@ class TestWeightedDimensions:
         result = _container().weighted("area")
         written = str(tmp_path / "weighted.nc")
         result.to_file(written)
-        back = NetCDF.read_file(written)
+        back = NetCDFBase.read_file(written)
         assert float(back.get_dimension_values("x")[0]) == pytest.approx(
             float(result.get_dimension_values("x")[0])
         )
@@ -316,7 +316,7 @@ class TestWeightedDimensions:
 
     def test_a_spatial_axis_by_its_store_name(self):
         """ERA5 names its axes `latitude` / `longitude`, and those names work too."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         variable = container.get_variable("t2m").weighted(
             "area", ("latitude", "longitude")
         )
@@ -346,7 +346,7 @@ class TestWeightedDimensions:
 
     def test_the_band_dimensions_and_units_are_kept(self):
         """ERA5 `t2m` weighted over its grid keeps `valid_time` and still selects by date."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         result = variable.weighted("area")
         assert tuple(result._band_dim_names) == ("valid_time",)
         assert result.band_count == variable.band_count
@@ -366,7 +366,7 @@ class TestWeightedReceivers:
 
     def test_an_auxiliary_variable_is_carried(self):
         """ERA5's `expver` is not gridded, so it is carried over unchanged."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             result = container.weighted("area")
@@ -403,8 +403,8 @@ class TestWeightedRefusals:
             container.weighted(np.ones((NY + 1, NX)))
 
     def test_weights_on_another_grid(self):
-        """A `NetCDF` of weights on a different grid is refused."""
-        other = NetCDF.from_array(
+        """A `NetCDFBase` of weights on a different grid is refused."""
+        other = NetCDFBase.from_array(
             np.ones((NY, NX)),
             geo_ref=GeoReference(geo=(0.0, 2.0, 0.0, 10.0, 0.0, -2.0), epsg=4326),
             variable_name="w",
@@ -454,13 +454,13 @@ class TestWeightedGeoreferencing:
     """A weighted result sits where the source did, on the extent it covered."""
 
     @staticmethod
-    def _source() -> NetCDF:
+    def _source() -> NetCDFBase:
         """A 2x2 cube on a 2-degree grid whose extent is easy to read off.
 
         Returns:
-            NetCDF: The container, `t(time, y, x)` on `[10, 56, 14, 60]`.
+            NetCDFBase: The container, `t(time, y, x)` on `[10, 56, 14, 60]`.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(2 * 2 * 2, dtype="float64").reshape(2, 2, 2),
             geo_ref=GeoReference(geo=(10.0, 2.0, 0.0, 60.0, 0.0, -2.0), epsg=4326),
             variable_name="t",
@@ -520,13 +520,13 @@ class TestWeightsThatCancel:
     """Weights summing to zero: the sum exists, the statistics that divide by it do not."""
 
     @staticmethod
-    def _variable() -> NetCDF:
+    def _variable() -> NetCDFBase:
         """A one-step 2x2 variable holding `[[1, 2], [3, 4]]`.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.array([[1.0, 2.0], [3.0, 4.0]]),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -574,7 +574,7 @@ class TestWeightsThatCancel:
 
     def test_a_slice_with_no_valid_cell_has_no_sum(self):
         """An all-gap slice has nothing to add, so the sum is no-data even so."""
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.full((2, 2), NDV),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="v",

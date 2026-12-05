@@ -1,10 +1,10 @@
-"""NetCDF plotting logic, extracted from :class:`pyramids.netcdf.netcdf.NetCDF`.
+"""NetCDFBase plotting logic, extracted from :class:`pyramids.netcdf.netcdf.NetCDFBase`.
 
-:meth:`NetCDF.plot` is a thin facade that constructs a :class:`NetCDFPlot`
+:meth:`NetCDFBase.plot` is a thin facade that constructs a :class:`NetCDFPlot`
 and calls :meth:`NetCDFPlot.run`. All the variable-resolution,
 selector-resolution, faceting, animation, lazy-read, and curvilinear-coord
-logic that used to live as private methods on `NetCDF` lives here. The
-public docstring stays on :meth:`NetCDF.plot`; this module is implementation.
+logic that used to live as private methods on `NetCDFBase` lives here. The
+public docstring stays on :meth:`NetCDFBase.plot`; this module is implementation.
 """
 
 from __future__ import annotations
@@ -27,16 +27,16 @@ if TYPE_CHECKING:
 
     from cleopatra.basemap.geo import Basemap
 
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
 logger = logging.getLogger(__name__)
-# Size threshold (bytes) above which `NetCDF.plot` logs a hint
+# Size threshold (bytes) above which `NetCDFBase.plot` logs a hint
 # suggesting the caller pass an explicit `chunks=` spec to switch
 # the static-plot read path to dask. 100 MB is a conservative
 # default for "this should be lazy".
 _LAZY_HINT_THRESHOLD_BYTES = 100 * 1024 * 1024
 
-# GeoTIFF/Sentinel-imagery kwargs that `NetCDF.plot` rejects up-front
+# GeoTIFF/Sentinel-imagery kwargs that `NetCDFBase.plot` rejects up-front
 # with a migration hint. They are absent from the public signature and
 # only ever arrive via `**kwargs`; the gate runs first so the user
 # sees a helpful TypeError instead of an opaque cleopatra error (or, for
@@ -44,35 +44,35 @@ _LAZY_HINT_THRESHOLD_BYTES = 100 * 1024 * 1024
 # without instantiating `NetCDFPlot`.
 _FORBIDDEN_PLOT_KWARGS: dict[str, str] = {
     "band": (
-        "NetCDF.plot() does not accept `band=`: a flat band index is the wrong "
-        "vocabulary for NetCDF. Use `Selectors(isel={'<dim>': <idx>})` for "
+        "NetCDFBase.plot() does not accept `band=`: a flat band index is the wrong "
+        "vocabulary for NetCDFBase. Use `Selectors(isel={'<dim>': <idx>})` for "
         "positional selection or `Selectors(time=...)` / `Selectors(level=...)` "
         "for label selection."
     ),
     "rgb": (
-        "NetCDF.plot() does not accept `rgb=`: NetCDF data is not RGB. "
+        "NetCDFBase.plot() does not accept `rgb=`: NetCDFBase data is not RGB. "
         "Use `Selectors(time=...)`, `Selectors(level=...)`, or "
         "`Selectors(isel=...)` to select a slice."
     ),
     "surface_reflectance": (
-        "NetCDF.plot() does not accept `surface_reflectance=`: "
-        "`surface_reflectance` is Sentinel-only; not meaningful for NetCDF."
+        "NetCDFBase.plot() does not accept `surface_reflectance=`: "
+        "`surface_reflectance` is Sentinel-only; not meaningful for NetCDFBase."
     ),
     "cutoff": (
-        "NetCDF.plot() does not accept `cutoff=`: `cutoff` is Sentinel-only; "
+        "NetCDFBase.plot() does not accept `cutoff=`: `cutoff` is Sentinel-only; "
         "pass `vmin=`, `vmax=`, or `robust=True` directly instead."
     ),
     "percentile": (
-        "NetCDF.plot() does not accept `percentile=`: `percentile` is "
+        "NetCDFBase.plot() does not accept `percentile=`: `percentile` is "
         "Sentinel-only; pass `robust=True` (2nd/98th percentile) instead."
     ),
     "overview": (
-        "NetCDF.plot() does not accept `overview=`: Overviews are a "
-        "GeoTIFF/COG concept; not applicable to NetCDF."
+        "NetCDFBase.plot() does not accept `overview=`: Overviews are a "
+        "GeoTIFF/COG concept; not applicable to NetCDFBase."
     ),
     "overview_index": (
-        "NetCDF.plot() does not accept `overview_index=`: Overviews are a "
-        "GeoTIFF/COG concept; not applicable to NetCDF."
+        "NetCDFBase.plot() does not accept `overview_index=`: Overviews are a "
+        "GeoTIFF/COG concept; not applicable to NetCDFBase."
     ),
 }
 
@@ -158,14 +158,14 @@ class CFCoordinateCandidates:
     def gather(
         cls,
         names: list[str],
-        parent: NetCDF,
+        parent: NetCDFBase,
         data_shape: tuple[int, int],
     ) -> CFCoordinateCandidates:
         """Read each named coord var off ``parent``, squeeze it, and classify x / y.
 
         Args:
             names: The coordinate variable names from the CF ``coordinates`` attr.
-            parent: NetCDF container the coord vars are read from.
+            parent: NetCDFBase container the coord vars are read from.
             data_shape: ``(rows, cols)`` of the data slice.
 
         Returns:
@@ -331,7 +331,7 @@ class CurvilinearCoordResolver:
         ("xc", "yc", True),
     )
 
-    def __init__(self, nc: NetCDF) -> None:
+    def __init__(self, nc: NetCDFBase) -> None:
         """Derive and hold the resolution context from the rendered slice ``nc``.
 
         Args:
@@ -411,7 +411,7 @@ class CurvilinearCoordResolver:
     def _from_stored(self) -> tuple[np.typing.NDArray, np.typing.NDArray] | None:
         """Source 2: the ``_curvilinear_coords`` stashed on a curvilinear-crop result.
 
-        :meth:`NetCDF.crop` stores the windowed 2-D lon/lat arrays on a cropped
+        :meth:`NetCDFBase.crop` stores the windowed 2-D lon/lat arrays on a cropped
         2-D-coordinate grid so the subset still replots on its real curvilinear geometry.
         """
         result = None
@@ -459,7 +459,7 @@ class CurvilinearCoordResolver:
                     break
                 logger.debug(
                     "Conventional curvilinear coord pair (%r, %r) is "
-                    "present on the NetCDF but shapes %s / %s don't match "
+                    "present on the NetCDFBase but shapes %s / %s don't match "
                     "the data slice shape %s; skipping this pair.",
                     x_name,
                     y_name,
@@ -512,10 +512,10 @@ class CurvilinearCoordResolver:
 
         Raises:
             ValueError: If a string name is absent from the parent's
-                :meth:`NetCDF._readable_variable_names` -- the readable superset, not
+                :meth:`NetCDFBase._readable_variable_names` -- the readable superset, not
                 the ``variable_names`` enumeration, because every array ``coords=`` is
                 given is a 2-D coordinate field that the enumeration leaves out by
-                design -- or if :meth:`NetCDF._read_variable` returns ``None``.
+                design -- or if :meth:`NetCDFBase._read_variable` returns ``None``.
         """
         if isinstance(spec, str):
             readable = self.parent._readable_variable_names()
@@ -525,7 +525,7 @@ class CurvilinearCoordResolver:
                 # a curvilinear `lat_rho` is never a data variable.
                 raise ValueError(
                     f"coords {axis_label}={spec!r} is not a variable of "
-                    f"the parent NetCDF. Available: {readable}."
+                    f"the parent NetCDFBase. Available: {readable}."
                 )
             arr = self.parent._read_variable(spec)
             if arr is None:
@@ -585,12 +585,12 @@ def _mask_exclude_values(
 
 
 def _resolve_animate_labels(
-    nc: NetCDF, animate_dim: str, animate_axis: int
+    nc: NetCDFBase, animate_dim: str, animate_axis: int
 ) -> list[Any]:
     """Resolve the per-frame labels for an animation axis.
 
     Uses the axis's own raw coordinate values, CF-decoding them to calendar dates via
-    :meth:`NetCDF._decode_time_labels` when the dim resolves a parseable time
+    :meth:`NetCDFBase._decode_time_labels` when the dim resolves a parseable time
     ``units`` (so ``time`` / ``time_counter`` / ``forecast_period`` label as dates)
     and keeping the raw values otherwise. Falls back to positional indices when the
     axis carries no stored coordinate values.
@@ -644,21 +644,21 @@ def _dim_method(method: str | None, value: Any) -> str | None:
 
 
 class NetCDFPlot:
-    """Owns the plotting pipeline for a :class:`~pyramids.netcdf.netcdf.NetCDF`.
+    """Owns the plotting pipeline for a :class:`~pyramids.netcdf.netcdf.NetCDFBase`.
 
-    Constructed per :meth:`NetCDF.plot` call. Holds a strong reference to the
-    NetCDF (or variable subset) being rendered — unlike the long-lived weakref
+    Constructed per :meth:`NetCDFBase.plot` call. Holds a strong reference to the
+    NetCDFBase (or variable subset) being rendered — unlike the long-lived weakref
     engines on :class:`~pyramids.dataset.Dataset`, this object is created fresh
     each call and discarded once :meth:`run` returns, so there is no
     GDAL-handle-leak concern.
 
-    The methods mirror what used to be private methods on ``NetCDF`` itself —
-    the bodies are copied verbatim, with ``self`` (the NetCDF) replaced by
+    The methods mirror what used to be private methods on ``NetCDFBase`` itself —
+    the bodies are copied verbatim, with ``self`` (the NetCDFBase) replaced by
     ``self.nc`` (or by an explicit ``nc`` argument where the old code operated
     on a pinned subset rather than the original instance).
     """
 
-    def __init__(self, nc: NetCDF) -> None:
+    def __init__(self, nc: NetCDFBase) -> None:
         self.nc = nc
 
     def run(
@@ -676,7 +676,7 @@ class NetCDFPlot:
         title: str | None = None,
         **kwargs: Any,
     ):
-        """Implement :meth:`NetCDF.plot`. See there for the public docstring."""
+        """Implement :meth:`NetCDFBase.plot`. See there for the public docstring."""
         nc = self.nc
         _reject_forbidden_kwargs(kwargs)
         selectors = selectors or Selectors()
@@ -844,7 +844,7 @@ class NetCDFPlot:
 
     def _delegate_to_variable(
         self,
-        nc: NetCDF,
+        nc: NetCDFBase,
         variable: str | None,
         *,
         axes: CoordinateSpec | None = None,
@@ -856,7 +856,7 @@ class NetCDFPlot:
             nc: The root MDIM container (``band_count == 0``).
             variable: Variable name to extract. Required here — a
                 container has no single 2-D slice to plot.
-            **plot_kwargs: Every other :meth:`NetCDF.plot` kwarg,
+            **plot_kwargs: Every other :meth:`NetCDFBase.plot` kwarg,
                 forwarded verbatim to ``subset.plot(...)``.
 
         Returns:
@@ -878,7 +878,7 @@ class NetCDFPlot:
         """
         if variable is None:
             raise ValueError(
-                "Plotting requires a `variable=` argument on a NetCDF "
+                "Plotting requires a `variable=` argument on a NetCDFBase "
                 f"container. Plottable (gridded) variables: "
                 f"{nc._spatial_variable_names()}. Or call "
                 "`nc.get_variable('name').plot(...)`."
@@ -890,7 +890,9 @@ class NetCDFPlot:
             variable, x_dim=axes.x_dim, y_dim=axes.y_dim
         ).plot(axes=CoordinateSpec(coords=axes.coords), **plot_kwargs)
 
-    def _resolve_selectors(self, nc: NetCDF, selectors: Selectors) -> dict[str, Any]:
+    def _resolve_selectors(
+        self, nc: NetCDFBase, selectors: Selectors
+    ) -> dict[str, Any]:
         """Flatten a :class:`Selectors` into a ``{dim_name: label}`` dict.
 
         Merges, in priority order: the raw ``sel`` dict, then the
@@ -934,7 +936,7 @@ class NetCDFPlot:
         return resolved
 
     def _flat_band_index(
-        self, nc: NetCDF, resolved_sel: dict[str, Any], method: str | None = None
+        self, nc: NetCDFBase, resolved_sel: dict[str, Any], method: str | None = None
     ) -> int:
         """Flat classic-band index the selection pins to, for the lazy (`chunks=`) render path.
 
@@ -990,7 +992,7 @@ class NetCDFPlot:
 
     def _build_render_kwargs(
         self,
-        pinned: NetCDF,
+        pinned: NetCDFBase,
         *,
         coords: tuple | list | None,
         kind: str,
@@ -1045,7 +1047,7 @@ class NetCDFPlot:
 
     def _validate_facet_dims(
         self,
-        nc: NetCDF,
+        nc: NetCDFBase,
         *,
         col: str | None,
         row: str | None,
@@ -1081,10 +1083,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1105,10 +1107,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1152,7 +1154,7 @@ class NetCDFPlot:
 
     def _build_facet_stack(
         self,
-        nc: NetCDF,
+        nc: NetCDFBase,
         *,
         col: str,
         row: str | None,
@@ -1199,10 +1201,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1229,10 +1231,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference, ExtraDimensions
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference, ExtraDimensions
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr4d = np.random.rand(3, 2, 4, 4).astype(np.float32)
-                >>> nc4d = NetCDF.from_array(
+                >>> nc4d = NetCDFBase.from_array(
                 ...     arr4d,
                 ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0, 4.0, 0, -1.0), epsg=4326),
                 ...     variable_name="temperature",
@@ -1258,7 +1260,7 @@ class NetCDFPlot:
         """
         # Read each facet cell by its flat classic-band index instead of allocating a
         # fresh ``sel()`` subset per cell (each ``sel()`` re-resolves the variable,
-        # rebuilds a NetCDF, and re-runs the metadata reconciliation). GDAL flattens the
+        # rebuilds a NetCDFBase, and re-runs the metadata reconciliation). GDAL flattens the
         # band dims row-major (last varies fastest), so pinning the col dim to index
         # ``ci`` (and the row dim to ``ri``) with every other band dim at 0 is
         # ``ci * col_stride + ri * row_stride`` — the same stride trick the animate path
@@ -1308,7 +1310,7 @@ class NetCDFPlot:
 
     def _resolve_animate_dim(
         self,
-        nc: NetCDF,
+        nc: NetCDFBase,
         *,
         animate: bool | str,
         faceting_active: bool,
@@ -1317,7 +1319,7 @@ class NetCDFPlot:
         """Resolve and validate the animation dim name.
 
         Implements the mutual-exclusivity gates listed in
-        :meth:`NetCDF.plot`'s docstring for ``animate=``. Faceting and
+        :meth:`NetCDFBase.plot`'s docstring for ``animate=``. Faceting and
         animation share the same dim-walking contract on cleopatra's
         side, so a request to do both at once is rejected. The animated
         dim must also not appear in ``resolved_sel`` because a pin would
@@ -1353,10 +1355,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1378,10 +1380,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1445,7 +1447,7 @@ class NetCDFPlot:
 
     def _render_animate(
         self,
-        nc: NetCDF,
+        nc: NetCDFBase,
         *,
         animate_dim: str,
         analysis_kwargs: dict[str, Any],
@@ -1455,7 +1457,7 @@ class NetCDFPlot:
         """Build the lazy ``data_getter`` and dispatch the animation render.
 
         Resolves the per-frame coord labels (CF time axes are decoded via
-        :meth:`NetCDF._decode_time_labels`, which falls back to the parent
+        :meth:`NetCDFBase._decode_time_labels`, which falls back to the parent
         container so a ``get_variable`` subset still yields calendar dates),
         builds a ``data_getter(i)`` closure that reads one 2-D slice per frame,
         and forwards everything to
@@ -1507,10 +1509,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1536,10 +1538,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1644,7 +1646,7 @@ class NetCDFPlot:
             **animate_kwargs,
         )
 
-    def _maybe_log_lazy_hint(self, nc: NetCDF) -> None:
+    def _maybe_log_lazy_hint(self, nc: NetCDFBase) -> None:
         """Log a hint when the variable size warrants explicit chunking.
 
         The static-plot path reads the full variable into memory by
@@ -1668,10 +1670,10 @@ class NetCDFPlot:
                 ```python
                 >>> import logging
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1701,11 +1703,11 @@ class NetCDFPlot:
                 ```python
                 >>> import logging
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF
+                >>> from pyramids.netcdf import NetCDFBase
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> from pyramids.netcdf import _plot as plot_mod
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1740,7 +1742,7 @@ class NetCDFPlot:
         size_bytes = int(np.prod(shape)) * itemsize
         if size_bytes > _LAZY_HINT_THRESHOLD_BYTES:
             logger.info(
-                "NetCDF.plot reading %d bytes eagerly; pass chunks= for a "
+                "NetCDFBase.plot reading %d bytes eagerly; pass chunks= for a "
                 "lazy slice (variable=%r, shape=%s).",
                 size_bytes,
                 nc._source_var_name,
@@ -1749,7 +1751,7 @@ class NetCDFPlot:
 
     def _resolve_curvilinear_coords(
         self,
-        nc: NetCDF,
+        nc: NetCDFBase,
         *,
         coords: tuple | list | None,
     ) -> tuple[np.typing.NDArray, np.typing.NDArray] | None:
@@ -1760,7 +1762,7 @@ class NetCDFPlot:
         1. Explicit user ``coords=``. Accepts a length-2 sequence of
            variable-name strings *or* numpy arrays.
         2. A ``_curvilinear_coords`` attribute stored on the dataset —
-           set by :meth:`NetCDF._crop_curvilinear` so a cropped
+           set by :meth:`NetCDFBase._crop_curvilinear` so a cropped
            curvilinear subset replots on its windowed 2-D coordinates.
         3. The variable's CF ``coordinates`` attribute, which lists
            the auxiliary coord variables for the data variable.
@@ -1771,7 +1773,7 @@ class NetCDFPlot:
            genuinely 2-D).
 
         For each candidate pair the helper reads the named variables
-        via the parent container's :meth:`NetCDF._read_variable` (or uses
+        via the parent container's :meth:`NetCDFBase._read_variable` (or uses
         the caller-supplied arrays directly), then validates the shapes
         against the rendered slice. Shapes that do not match silently
         skip — the next candidate gets a chance. When nothing resolves
@@ -1783,7 +1785,7 @@ class NetCDFPlot:
         Args:
             nc: The variable subset being plotted.
             coords: Explicit ``(x, y)`` spec — either two strings
-                (looked up via :meth:`NetCDF._read_variable`) or two
+                (looked up via :meth:`NetCDFBase._read_variable`) or two
                 numpy arrays (passed straight through after shape
                 validation).
 
@@ -1798,17 +1800,17 @@ class NetCDFPlot:
                 parent container.
 
         Examples:
-            - A NetCDF without curvilinear coords (no CF
+            - A NetCDFBase without curvilinear coords (no CF
               ``coordinates`` attribute, no WRF/ROMS/NEMO/RASM names) returns
               ``None`` so the caller can fall back to the
               geotransform-derived extent:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1830,10 +1832,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1859,10 +1861,10 @@ class NetCDFPlot:
 
                 ```python
                 >>> import numpy as np
-                >>> from pyramids.netcdf import NetCDF, GeoReference
+                >>> from pyramids.netcdf import NetCDFBase, GeoReference
                 >>> from pyramids.netcdf._plot import NetCDFPlot
                 >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-                >>> nc = NetCDF.from_array(
+                >>> nc = NetCDFBase.from_array(
                 ...     arr,
                 ...     geo_ref=GeoReference(
                 ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -1883,8 +1885,8 @@ class NetCDFPlot:
 
     @staticmethod
     def _cf_coordinates_pair(
-        nc: NetCDF,
-        parent: NetCDF,
+        nc: NetCDFBase,
+        parent: NetCDFBase,
     ) -> tuple[np.typing.NDArray, np.typing.NDArray] | None:
         """Parse the CF ``coordinates`` attribute into an ``(x, y)`` array pair.
 
@@ -1892,7 +1894,7 @@ class NetCDFPlot:
         coordinate variables via its ``coordinates`` attribute (a
         space-separated string of variable names). Pyramids reads the
         attribute off ``nc._variable_attrs`` (populated by
-        :meth:`NetCDF.get_variable`), gathers and classifies the named
+        :meth:`NetCDFBase.get_variable`), gathers and classifies the named
         coord arrays, and delegates the ``(x, y)`` pairing to
         :class:`CFCoordinateCandidates` — see its class docstring and
         :meth:`CFCoordinateCandidates.best_pair` for the two-pass
@@ -1906,8 +1908,8 @@ class NetCDFPlot:
         Args:
             nc: The variable subset being plotted — the CF attribute is
                 read off it.
-            parent: NetCDF container — coord variables are read off the
-                parent (not the subset) via :meth:`NetCDF._read_variable`.
+            parent: NetCDFBase container — coord variables are read off the
+                parent (not the subset) via :meth:`NetCDFBase._read_variable`.
 
         Returns:
             tuple[np.ndarray, np.ndarray] or None: The validated x/y
@@ -1932,7 +1934,7 @@ class NetCDFPlot:
         return result
 
     @staticmethod
-    def _cf_coordinate_names(nc: NetCDF) -> list[str]:
+    def _cf_coordinate_names(nc: NetCDFBase) -> list[str]:
         """Return the CF ``coordinates`` variable names declared on ``nc``, or ``[]``.
 
         Reads the space-separated ``coordinates`` attribute off
@@ -1953,7 +1955,7 @@ class NetCDFPlot:
 
     def _resolve_band_dim_name(
         self,
-        nc: NetCDF,
+        nc: NetCDFBase,
         *,
         selector: str,
         candidates: tuple[str, ...],
@@ -1998,14 +2000,14 @@ class NetCDFPlot:
             f"{list(nc._band_dim_names)}."
         )
 
-    def _resolve_time_dim_name(self, nc: NetCDF) -> str:
+    def _resolve_time_dim_name(self, nc: NetCDFBase) -> str:
         """Return the band-dim name that represents the time axis.
 
         Scans `nc._band_dim_names` (case-insensitive) for one of `time`,
         `valid_time`, or `t`. When no candidate matches, falls back to
         the **primary** (first) band dim so legacy 3-D files without
         an explicit `time` dim name still work with the `time=`
-        convenience selector on :meth:`NetCDF.plot`.
+        convenience selector on :meth:`NetCDFBase.plot`.
 
         Args:
             nc: The variable subset being plotted.
@@ -2026,10 +2028,10 @@ class NetCDFPlot:
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import NetCDF, GeoReference, ExtraDimensions
+              >>> from pyramids.netcdf import NetCDFBase, GeoReference, ExtraDimensions
               >>> from pyramids.netcdf._plot import NetCDFPlot
               >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-              >>> nc = NetCDF.from_array(
+              >>> nc = NetCDFBase.from_array(
               ...     arr,
               ...     geo_ref=GeoReference(
               ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -2049,7 +2051,7 @@ class NetCDFPlot:
 
               ```python
               >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-              >>> nc = NetCDF.from_array(
+              >>> nc = NetCDFBase.from_array(
               ...     arr,
               ...     geo_ref=GeoReference(
               ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -2071,7 +2073,7 @@ class NetCDFPlot:
             fallback_to_primary=True,
         )
 
-    def _resolve_level_dim_name(self, nc: NetCDF) -> str:
+    def _resolve_level_dim_name(self, nc: NetCDFBase) -> str:
         """Return the band-dim name that represents the vertical axis.
 
         Auto-detection scans `nc._band_dim_names` (case-insensitive) for
@@ -2102,10 +2104,10 @@ class NetCDFPlot:
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import NetCDF, GeoReference, ExtraDimensions
+              >>> from pyramids.netcdf import NetCDFBase, GeoReference, ExtraDimensions
               >>> from pyramids.netcdf._plot import NetCDFPlot
               >>> arr = np.random.rand(2, 4, 4).astype(np.float32)
-              >>> nc = NetCDF.from_array(
+              >>> nc = NetCDFBase.from_array(
               ...     arr,
               ...     geo_ref=GeoReference(
               ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -2124,7 +2126,7 @@ class NetCDFPlot:
 
               ```python
               >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-              >>> nc = NetCDF.from_array(
+              >>> nc = NetCDFBase.from_array(
               ...     arr,
               ...     geo_ref=GeoReference(
               ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -2148,7 +2150,7 @@ class NetCDFPlot:
             fallback_to_primary=False,
         )
 
-    def _resolve_member_dim_name(self, nc: NetCDF) -> str:
+    def _resolve_member_dim_name(self, nc: NetCDFBase) -> str:
         """Return the band-dim name that represents the ensemble axis.
 
         Auto-detection scans `nc._band_dim_names` (case-insensitive) for
@@ -2177,10 +2179,10 @@ class NetCDFPlot:
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import NetCDF, GeoReference, ExtraDimensions
+              >>> from pyramids.netcdf import NetCDFBase, GeoReference, ExtraDimensions
               >>> from pyramids.netcdf._plot import NetCDFPlot
               >>> arr = np.random.rand(5, 4, 4).astype(np.float32)
-              >>> nc = NetCDF.from_array(
+              >>> nc = NetCDFBase.from_array(
               ...     arr,
               ...     geo_ref=GeoReference(
               ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326
@@ -2199,7 +2201,7 @@ class NetCDFPlot:
 
               ```python
               >>> arr = np.random.rand(3, 4, 4).astype(np.float32)
-              >>> nc = NetCDF.from_array(
+              >>> nc = NetCDFBase.from_array(
               ...     arr,
               ...     geo_ref=GeoReference(
               ...         top_left_corner=(0, 0), cell_size=1.0, epsg=4326

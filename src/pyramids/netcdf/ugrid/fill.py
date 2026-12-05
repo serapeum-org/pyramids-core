@@ -10,7 +10,7 @@ Pure functions that fill NaN gaps in a per-element data array defined on a
 
 Naming distinction (mesh space vs the time axis): these functions fill across
 mesh **space** using connectivity/geometry. Filling along the **time** axis is a
-separate operation (``interpolate_na(dim="time")`` on the NetCDF side); it is not
+separate operation (``interpolate_na(dim="time")`` on the NetCDFBase side); it is not
 what these functions do.
 
 The element axis is always the last axis (``-1``); any leading time/layer axes are

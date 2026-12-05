@@ -1,6 +1,6 @@
 """Regression test for issue #628.
 
-``NetCDF.get_variable`` on a gridded variable whose spatial plane is not the
+``NetCDFBase.get_variable`` on a gridded variable whose spatial plane is not the
 trailing two dimensions (e.g. ``T(time, lat, lev, lon)``) used to log a spurious
 GDAL ``CE_Failure`` — ``arrayStartIdx[1] + (count[1]-1) * arrayStep[1] >= <dim>``
 — while wrapping the index-space ``AsClassicDataset`` view in a georeferencing
@@ -16,7 +16,7 @@ import logging
 import numpy as np
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -40,7 +40,7 @@ class TestGetVariableNonTrailingPlaneGeoref:
 
     def _read(self):
         """Open the fixture and extract ``T`` with explicit lon/lat dims."""
-        nc = NetCDF.read_file(FIXTURE)
+        nc = NetCDFBase.read_file(FIXTURE)
         return nc.get_variable("T", x_dim="lon", y_dim="lat")
 
     def test_no_spurious_gdal_bounds_error_logged(self):

@@ -3,11 +3,11 @@
 Owns the serialisation / hand-off-to-disk family -- writing the mesh out (``to_file`` /
 ``to_bytes`` / ``to_zarr``) and the bridges that turn it into a different data model
 (``to_dataset`` to a regular raster, ``rasterize_like`` onto an existing raster's grid, ``burn``
-of vector geometry onto the faces). It mirrors the raster ``Dataset`` / ``NetCDF`` write surface;
+of vector geometry onto the faces). It mirrors the raster ``Dataset`` / ``NetCDFBase`` write surface;
 the flat ``mesh.<name>`` methods remain as deprecating facades that delegate here.
 
 This is the last and most import-entangled of the mesh engines. ``to_file`` / ``to_bytes`` /
-``to_dataset`` lean on the module-level NetCDF writer plumbing in ``ugrid.dataset``
+``to_dataset`` lean on the module-level NetCDFBase writer plumbing in ``ugrid.dataset``
 (``write_ugrid_topology`` / ``write_ugrid_data_variable`` / ``_require_one_time_length`` /
 ``_write_time_coordinate``, the ``tempfile`` round trip, :class:`pyramids.dataset.Dataset` and
 ``mesh_to_grid``), which this engine cannot import without a cycle (``dataset`` imports this engine
@@ -52,20 +52,20 @@ class _MeshIO(_MeshEngine):
     ) -> None:
         """Write the dataset to a file.
 
-        Writes UGRID-compliant NetCDF by default: a topology variable, node coordinates,
+        Writes UGRID-compliant NetCDFBase by default: a topology variable, node coordinates,
         connectivity arrays, face/edge centres, data variables, and global attributes following
         the UGRID convention.
 
         With ``driver``, writes through a registered third-party driver instead — 2DM, Selafin,
         PLY and others are writable. The output format is never inferred from the suffix, so
-        ``to_file("mesh.slf")`` still writes NetCDF; name the driver to change that.
+        ``to_file("mesh.slf")`` still writes NetCDFBase; name the driver to change that.
 
         Args:
             path: Output file path.
             driver: Name of a registered **mesh** driver to write with, as declared by the
                 plugin providing it (see :func:`~pyramids.netcdf.ugrid.mesh_drivers`) — not a
                 GDAL driver short name, which is what ``driver`` means elsewhere in pyramids.
-                ``None`` (the default) writes UGRID NetCDF through the built-in writer, and
+                ``None`` (the default) writes UGRID NetCDFBase through the built-in writer, and
                 the output format is never inferred from ``path``'s suffix.
             network: Optional branch :class:`~pyramids.netcdf.ugrid.branches.Network` to write
                 alongside a 1D discretisation, so the ``network1d`` branch layer and the
@@ -84,13 +84,13 @@ class _MeshIO(_MeshEngine):
         return self._ds._to_file_impl(path, driver, network=network, **options)
 
     def to_bytes(self) -> bytes:
-        """Serialise the dataset to an in-memory UGRID NetCDF buffer.
+        """Serialise the dataset to an in-memory UGRID NetCDFBase buffer.
 
-        Writes through a temporary file because GDAL's NetCDF driver
+        Writes through a temporary file because GDAL's NetCDFBase driver
         does not support ``/vsimem/`` for multidimensional creation.
 
         Returns:
-            bytes: The NetCDF file content, suitable for writing to
+            bytes: The NetCDFBase file content, suitable for writing to
                 cloud storage or embedding in a response payload.
 
         See Also:
@@ -180,7 +180,7 @@ class _MeshIO(_MeshEngine):
         co-registered with it.
 
         Args:
-            reference: The raster whose grid to match (a pyramids ``Dataset`` / ``NetCDF``).
+            reference: The raster whose grid to match (a pyramids ``Dataset`` / ``NetCDFBase``).
             variable_name: The variable to interpolate, or ``None`` for the only one.
             method: ``"nearest"``, ``"linear"`` or ``"idw"``. Defaults to ``"nearest"``.
             nodata: The value for cells the mesh does not cover.

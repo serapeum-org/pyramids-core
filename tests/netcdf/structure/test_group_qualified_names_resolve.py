@@ -1,6 +1,6 @@
 """A name the variable enumeration hands out must be a name the readers accept.
 
-Enumerating a grouped NetCDF-4 store recurses into its sub-groups and names
+Enumerating a grouped NetCDFBase-4 store recurses into its sub-groups and names
 what it finds by path (`flight_03/CO`). `OpenMDArray` resolves names only
 within the group it is called on, so three consumers that took those names and
 opened them against the root group broke: the xarray export raised
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf._mdim import open_mdarray
 
 pytestmark = pytest.mark.core
@@ -38,7 +38,7 @@ class TestOpenMdarrayWalksGroupPaths:
             than one it never emitted, because each consumer fails differently
             -- one raises, one silently reports nothing.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         rg = dataset._working_group()
 
         unopenable = [n for n in dataset.variable_names if open_mdarray(rg, n) is None]
@@ -47,14 +47,14 @@ class TestOpenMdarrayWalksGroupPaths:
 
     def test_a_bare_name_still_resolves(self):
         """The flat case must be unaffected by the path walk."""
-        dataset = NetCDF.read_file(str(DATA / "cf__5v__1d4-4d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__5v__1d4-4d1__y-asc.nc"))
         rg = dataset._working_group()
 
         assert open_mdarray(rg, "temperature") is not None
 
     def test_a_missing_name_is_still_None_not_an_error(self):
         """The helper's contract is None, including for a bogus path."""
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         rg = dataset._working_group()
 
         assert open_mdarray(rg, "no_such_group/no_such_var") is None
@@ -68,7 +68,7 @@ class TestOpenMdarrayWalksGroupPaths:
             non-spatial, so a container-wide crop treated them as auxiliaries
             and warned that it could not carry them.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         rg = dataset._working_group()
         qualified = next(n for n in dataset.variable_names if "/" in n)
 
@@ -90,7 +90,7 @@ class TestTheXarrayExportHandlesAGroupedStore:
             At the base commit the export "succeeded" by enumerating only the
             root group -- one variable out of thirty, with nothing said.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -107,7 +107,7 @@ class TestTheXarrayExportHandlesAGroupedStore:
             repeat the defect; the warning names the variables and points at
             `get_variable`.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -119,7 +119,7 @@ class TestTheXarrayExportHandlesAGroupedStore:
 
     def test_a_flat_store_exports_everything_without_warning(self):
         """The common case gains neither a skip nor a warning."""
-        dataset = NetCDF.read_file(str(DATA / "cf__5v__1d4-4d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__5v__1d4-4d1__y-asc.nc"))
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -140,7 +140,7 @@ class TestTheReadPathsResolveGroupQualifiedNames:
             name fell through to the indexing-variable fallback and the read
             came back as `None` -- a missing variable, silently.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         qualified = next(n for n in dataset.variable_names if "/" in n)
 
         values = dataset._read_variable(qualified)
@@ -156,7 +156,7 @@ class TestTheReadPathsResolveGroupQualifiedNames:
             variable entirely, with no warning -- the same defect as the lazy
             arm's, only silent.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         rg = dataset._working_group()
         qualified = next(n for n in dataset.variable_names if "/" in n)
         dims: dict = {}
@@ -176,15 +176,15 @@ class TestAddVariableFromAGroupedStore:
     `add_variable` copies the source's *readable* names, which for a grouped
     store are group-qualified. Creating root-level arrays under those literal
     names built a container that `to_file` then refused with
-    `NetCDF: Name contains illegal characters` -- far from the call that caused
+    `NetCDFBase: Name contains illegal characters` -- far from the call that caused
     it, on an object the caller had been told was fine.
     """
 
     @staticmethod
-    def _merged() -> NetCDF:
+    def _merged() -> NetCDFBase:
         """A flat container with a grouped store's variables copied into it."""
-        target = NetCDF.read_file(str(DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"))
-        target.variables.add(NetCDF.read_file(str(GROUPED)))
+        target = NetCDFBase.read_file(str(DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"))
+        target.variables.add(NetCDFBase.read_file(str(GROUPED)))
         return target
 
     def test_no_copied_array_carries_a_group_separator(self):
@@ -216,7 +216,7 @@ class TestAddVariableFromAGroupedStore:
         merged.to_file(str(destination))
 
         assert destination.exists()
-        written = NetCDF.read_file(str(destination))
+        written = NetCDFBase.read_file(str(destination))
         assert len(written._readable_variable_names()) > 5
 
     def test_the_source_variables_arrive(self):

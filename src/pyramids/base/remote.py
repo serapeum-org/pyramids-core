@@ -549,7 +549,7 @@ def _scheme_to_vsi(parsed: ParseResult, scheme: str, path: str) -> str:
         # and fail). dods://host/path -> NETCDF:"https://host/path" (query/fragment
         # preserved). dods:// assumes https; an http-only DAP server is reached by
         # passing the GDAL form directly, e.g.
-        # NetCDF.read_file('NETCDF:"http://host/path"'), which passes through here.
+        # NetCDFBase.read_file('NETCDF:"http://host/path"'), which passes through here.
         remainder = path[len(scheme) + 1 :].lstrip("/")  # after "dods:" / "dods://"
         return f'NETCDF:"https://{remainder}"'
     if scheme not in URL_SCHEMES or len(scheme) <= 1:
@@ -1013,7 +1013,7 @@ def _routing_global(
     So only a **read-scoped** block publishes -- every block the internal helpers
     build, because each wraps one GDAL operation: `ambient_store_config`'s re-scope
     around a fan-out, `RasterBase._cloud_config`'s per-read re-install,
-    `signer_cloud_config`, and the `cloud_config_from_env` calls in the STAC, NetCDF,
+    `signer_cloud_config`, and the `cloud_config_from_env` calls in the STAC, NetCDFBase,
     collection and I/O paths. They last one operation rather than the caller's whole
     block, which is the window the workers actually need. A caller's own
     `CloudConfig(...)` publishes nothing, so the sibling-store write above is
@@ -1631,7 +1631,7 @@ def _strip_container_prefix(path: str) -> str:
     GDAL addresses one array inside a container as
     ``NETCDF:"/vsis3/bucket/x.nc":tas`` — and `ZARR:`, `HDF5:` and friends use the
     same shape. The store is in the quoted part, so reading the outer string
-    directly finds no bucket and a remote NetCDF or Zarr looks local, which is
+    directly finds no bucket and a remote NetCDFBase or Zarr looks local, which is
     how #983 survived for those formats after it was fixed for plain rasters.
 
     Args:
@@ -1642,7 +1642,7 @@ def _strip_container_prefix(path: str) -> str:
         otherwise `path` unchanged.
 
     Examples:
-        - A NetCDF subdataset resolves to the file it lives in, quoted or not:
+        - A NetCDFBase subdataset resolves to the file it lives in, quoted or not:
             ```python
             >>> from pyramids.base.remote import _strip_container_prefix
             >>> _strip_container_prefix('NETCDF:"/vsis3/eodata/x.nc":tas')

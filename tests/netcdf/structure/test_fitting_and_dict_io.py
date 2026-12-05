@@ -20,7 +20,7 @@ import pandas as pd
 import pytest
 
 import pyramids.netcdf.engines.selection as selection_module
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.dict_io import _coordinate_attrs, _plain
 
 NY, NX = 2, 3
@@ -47,7 +47,7 @@ def _cube(
     stamps: list[float] | None = None,
     name: str = "t",
     no_data_value: float | None = None,
-) -> NetCDF:
+) -> NetCDFBase:
     """A one-variable container whose band axis holds `values`, one constant plane per step.
 
     Each plane is filled with its step's value, so a cell's series along the band axis is exactly
@@ -61,7 +61,7 @@ def _cube(
         no_data_value: The sentinel to declare, or `None` to declare none.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
     array = np.repeat(
         np.asarray(values, dtype="float64").reshape(len(values), 1, 1), NY, axis=1
@@ -69,7 +69,7 @@ def _cube(
     array = np.repeat(array, NX, axis=2)
     positions = UNEVEN[: len(values)] if stamps is None else stamps
     extra = {} if no_data_value is None else {"no_data_value": no_data_value}
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         array,
         geo_ref=_geo_ref(),
         variable_name=name,
@@ -78,7 +78,7 @@ def _cube(
     )
 
 
-def _cube_from_array(array: np.ndarray, *, dim: str = "level") -> NetCDF:
+def _cube_from_array(array: np.ndarray, *, dim: str = "level") -> NetCDFBase:
     """A one-variable container wrapping `array` as-is, so cells can differ from each other.
 
     Args:
@@ -86,9 +86,9 @@ def _cube_from_array(array: np.ndarray, *, dim: str = "level") -> NetCDF:
         dim: The band dimension's name.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.asarray(array, dtype="float64"),
         geo_ref=GeoReference(
             geo=(0.0, 1.0, 0.0, float(array.shape[1]), 0.0, -1.0), epsg=4326
@@ -424,7 +424,7 @@ class TestCurveFit:
             one, so `param` would survive the fit and collide.
         """
         array = np.arange(4 * 3 * NY * NX, dtype="float64").reshape(4, 3, NY, NX)
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             array,
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
@@ -646,7 +646,7 @@ class TestRollingExp:
         """
         path = DATA / "none__17v__1d1-2d5-3d6-4d5__stag-str.nc"
         assert path.exists(), f"missing fixture {path}"
-        cube = NetCDF.read_file(str(path))
+        cube = NetCDFBase.read_file(str(path))
         name, dim = None, "soil_layers_stag"
         for candidate in cube.variable_names:
             variable = cube.get_variable(str(candidate))
@@ -752,7 +752,7 @@ class TestDictRoundTrip:
         """
         original = _cube([1.0, 2.0, 3.0, 4.0], no_data_value=-9999.0)
 
-        rebuilt = NetCDF.from_dict(original.to_dict())
+        rebuilt = NetCDFBase.from_dict(original.to_dict())
 
         before = original.get_variable("t")
         after = rebuilt.get_variable("t")
@@ -773,7 +773,7 @@ class TestDictRoundTrip:
             A `(2, 3)`-band cube round-trips with both dimensions intact.
         """
         array = np.arange(2 * 3 * NY * NX, dtype="float64").reshape(2, 3, NY, NX)
-        original = NetCDF.from_array(
+        original = NetCDFBase.from_array(
             array,
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -783,7 +783,7 @@ class TestDictRoundTrip:
         )
 
         payload = original.to_dict()
-        rebuilt = NetCDF.from_dict(payload)
+        rebuilt = NetCDFBase.from_dict(payload)
 
         assert payload["dims"]["time"] == 2
         assert payload["dims"]["level"] == 3
@@ -803,7 +803,7 @@ class TestDictRoundTrip:
         restored = json.loads(json.dumps(payload))
 
         assert restored["dims"] == payload["dims"]
-        rebuilt = NetCDF.from_dict(restored)
+        rebuilt = NetCDFBase.from_dict(restored)
         assert np.array_equal(
             np.asarray(rebuilt.get_variable("t").read_array()),
             np.asarray(_cube([1.0, 2.0, 3.0, 4.0]).get_variable("t").read_array()),
@@ -875,7 +875,7 @@ class TestDictRoundTrip:
         assert entry["dtype"] == "float64", entry["dtype"]
         assert entry["shape"] == [4, NY, NX], entry["shape"]
         with pytest.raises(ValueError, match="carries structure only"):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     @pytest.mark.parametrize(
         ("payload", "error", "match"),
@@ -922,7 +922,7 @@ class TestDictRoundTrip:
             Each malformed payload is refused with a message about the payload.
         """
         with pytest.raises(error, match=match):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     def test_a_variable_whose_shape_disagrees_with_its_dims_is_refused(self):
         """The commonest hand-edited mistake, and one GDAL would report confusingly.
@@ -934,7 +934,7 @@ class TestDictRoundTrip:
         payload["data_vars"]["t"]["data"] = payload["data_vars"]["t"]["data"][:2]
 
         with pytest.raises(ValueError, match="say it should be"):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     def test_a_variable_declaring_an_unknown_dimension_is_refused(self):
         """Test scenario:
@@ -944,7 +944,7 @@ class TestDictRoundTrip:
         payload["data_vars"]["t"]["dims"] = ["nope", "y", "x"]
 
         with pytest.raises(ValueError, match="does not list"):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     def test_round_trips_a_container_holding_two_variables(self):
         """Each variable is rebuilt separately and merged, which is its own code path.
@@ -955,7 +955,7 @@ class TestDictRoundTrip:
         container = _cube([1.0, 2.0, 3.0, 4.0])
         container.variables.add(_cube([5.0, 6.0, 7.0, 8.0], name="u"), "u")
 
-        rebuilt = NetCDF.from_dict(container.to_dict())
+        rebuilt = NetCDFBase.from_dict(container.to_dict())
 
         assert sorted(rebuilt.variable_names) == ["t", "u"], rebuilt.variable_names
         for name, expected in (
@@ -973,7 +973,7 @@ class TestDictRoundTrip:
         payload["pyramids"] = ["epsg", 4326]
 
         with pytest.raises(TypeError, match="'pyramids' key to hold a dict"):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     @pytest.mark.parametrize(
         ("value", "expected"),
@@ -1037,7 +1037,7 @@ class TestDictRoundTrip:
         payload["pyramids"]["geotransform"] = [0.0, 1.0, 0.0, 1.0]
 
         with pytest.raises(ValueError, match="6-value geotransform"):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     def test_to_dict_refuses_a_cube_with_no_data_variables(self):
         """Test scenario:
@@ -1067,7 +1067,7 @@ class TestDictExportOnRealFiles:
         """
         path = glob.glob(str(DATA / "*48v*"))
         assert path, "the cf__48v fixture is missing"
-        cube = NetCDF.read_file(path[0])
+        cube = NetCDFBase.read_file(path[0])
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -1092,7 +1092,7 @@ class TestDictExportOnRealFiles:
         """
         path = glob.glob(str(DATA / "*48v*"))
         assert path, "the cf__48v fixture is missing"
-        cube = NetCDF.read_file(path[0])
+        cube = NetCDFBase.read_file(path[0])
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -1127,7 +1127,7 @@ class TestDictStructureOnlyReadsNothing:
         def explode(self, *args, **kwargs):
             raise AssertionError("to_dict(data=False) must not read any values")
 
-        monkeypatch.setattr(NetCDF, "read_array", explode)
+        monkeypatch.setattr(NetCDFBase, "read_array", explode)
         payload = cube.to_dict(data=False)
 
         assert payload["data_vars"]["t"]["shape"] == [4, NY, NX]
@@ -1167,7 +1167,7 @@ class TestDictCoordinateMetadata:
         Test scenario:
             A cube whose `time` declares CF units and a `noleap` calendar round-trips both.
         """
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             np.arange(4.0).reshape(4, 1, 1),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
@@ -1185,7 +1185,7 @@ class TestDictCoordinateMetadata:
         before = cube.get_variable("t")._band_dim_time_attrs
 
         payload = cube.to_dict()
-        rebuilt = NetCDF.from_dict(payload)
+        rebuilt = NetCDFBase.from_dict(payload)
 
         assert payload["coords"]["time"]["attrs"] == {
             "units": "days since 2000-01-01",
@@ -1207,7 +1207,7 @@ class TestDictCoordinateMetadata:
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
         relevant = [item for item in caught if "rebuilt unstamped" in str(item.message)]
         assert len(relevant) == 1, f"expected one warning, got {len(relevant)}"
@@ -1249,7 +1249,7 @@ class TestDictPayloadValidation:
         payload[key] = ["not", "a", "mapping"]
 
         with pytest.raises(TypeError, match=rf"{key!r}"):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     def test_refuses_a_payload_from_a_newer_schema(self):
         """Stamping a version and never reading it makes the stamp decoration.
@@ -1261,7 +1261,7 @@ class TestDictPayloadValidation:
         payload["pyramids"]["schema"] = payload["pyramids"]["schema"] + 1
 
         with pytest.raises(ValueError, match="newer pyramids"):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     def test_refuses_variables_whose_spatial_layouts_disagree(self):
         """Last-variable-wins stamped one layout over the payload and rebuilt the rest wrongly.
@@ -1276,7 +1276,7 @@ class TestDictPayloadValidation:
         payload["data_vars"]["u"]["dims"] = ["level", "row", "col"]
 
         with pytest.raises(ValueError, match="spatial pair"):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
 
 class TestDictExportDefensivePaths:
@@ -1373,7 +1373,7 @@ class TestDictExportDefensivePaths:
         Test scenario:
             A pressure axis with units reports no coordinate attributes.
         """
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             np.arange(4.0).reshape(4, 1, 1),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
@@ -1502,11 +1502,13 @@ class TestDictRoundTripOnStoresThatBiteBack:
         """
         path = SAMPLES / "coards__5v__1d4-4d1__y-desc.nc"
         assert path.exists(), f"missing fixture {path}"
-        cube = NetCDF.read_file(str(path))
+        cube = NetCDFBase.read_file(str(path))
         before = np.asarray(cube.get_variable("rhum").read_array())
 
         payload = cube.to_dict()
-        after = np.asarray(NetCDF.from_dict(payload).get_variable("rhum").read_array())
+        after = np.asarray(
+            NetCDFBase.from_dict(payload).get_variable("rhum").read_array()
+        )
 
         assert payload["data_vars"]["rhum"]["dtype"] == "float64", (
             "the payload must declare the dtype of the values it carries, not the stored one"
@@ -1555,7 +1557,7 @@ class TestDictRoundTripOnStoresThatBiteBack:
         """
         path = DATA / "cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc"
         assert path.exists(), f"missing fixture {path}"
-        cube = NetCDF.read_file(str(path))
+        cube = NetCDFBase.read_file(str(path))
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -1664,7 +1666,7 @@ class TestDictPayloadIsUntrustedThroughout:
         payload["data_vars"]["t"]["dtype"] = dtype
 
         with pytest.raises(ValueError, match=match):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     @pytest.mark.parametrize("stamped", [0, -1, "1", 1.0, True])
     def test_a_malformed_schema_stamp_is_not_blamed_on_a_newer_writer(self, stamped):
@@ -1680,7 +1682,7 @@ class TestDictPayloadIsUntrustedThroughout:
         payload["pyramids"]["schema"] = stamped
 
         with pytest.raises(ValueError, match="positive integer schema version"):
-            NetCDF.from_dict(payload)
+            NetCDFBase.from_dict(payload)
 
     def test_keys_that_collide_once_stringified_are_refused(self, monkeypatch):
         """`1` and `"1"` both become `"1"`, so one would silently overwrite the other.
@@ -1713,7 +1715,7 @@ class TestDictExportAcrossOpenModes:
         """
         path = DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"
         assert path.exists(), f"missing fixture {path}"
-        classic = NetCDF.read_file(str(path), open_as_multi_dimensional=False)
+        classic = NetCDFBase.read_file(str(path), open_as_multi_dimensional=False)
 
         with pytest.raises(ValueError, match="open_as_multi_dimensional=True"):
             classic.to_dict(data=False)
@@ -1726,7 +1728,7 @@ class TestDictExportAcrossOpenModes:
         """
         path = DATA / "none__35v__1d35__groups-nc4.nc"
         assert path.exists(), f"missing fixture {path}"
-        cube = NetCDF.read_file(str(path))
+        cube = NetCDFBase.read_file(str(path))
         groups = [name for name in getattr(cube, "groups", []) or []]
         if not groups:
             pytest.skip("fixture exposes no groups")
@@ -1755,7 +1757,7 @@ class TestDictExportAcrossOpenModes:
         """
         path = DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"
         assert path.exists(), f"missing fixture {path}"
-        cube = NetCDF.read_file(str(path))
+        cube = NetCDFBase.read_file(str(path))
         name = str(cube.variable_names[0])
 
         with warnings.catch_warnings():
@@ -1822,7 +1824,7 @@ class TestDictAndFitRemainingPaths:
         payload = _cube([1.0, 2.0, 3.0, 4.0]).to_dict()
         del payload["data_vars"]["t"]["dtype"]
 
-        rebuilt = NetCDF.from_dict(payload)
+        rebuilt = NetCDFBase.from_dict(payload)
 
         got = np.asarray(rebuilt.get_variable("t").read_array()).reshape(4, NY, NX)
         assert np.allclose(got[:, 0, 0], [1.0, 2.0, 3.0, 4.0]), got[:, 0, 0]

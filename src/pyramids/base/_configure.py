@@ -37,7 +37,7 @@ GDAL_CLOUD_DEFAULTS: dict[str, str] = {
     "GDAL_HTTP_MULTIRANGE": "YES",
     "VSI_CACHE": "TRUE",
 }
-"""Default GDAL config options for cloud-hosted COG / NetCDF reads.
+"""Default GDAL config options for cloud-hosted COG / NetCDFBase reads.
 
 A curated set of cloud-read GDAL options, including `GDAL_HTTP_MULTIRANGE`
 and `VSI_CACHE` for HTTP range-request performance. Applied by

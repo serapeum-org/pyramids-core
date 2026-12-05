@@ -1,6 +1,6 @@
 """Comprehensive unit tests for pyramids.netcdf.utils module.
 
-Tests all public and private utility functions used by the NetCDF
+Tests all public and private utility functions used by the NetCDFBase
 multidimensional metadata pipeline, using mocked GDAL/OGR objects
 to avoid I/O dependencies.
 """
@@ -15,7 +15,7 @@ import cftime
 import numpy as np
 import pytest
 
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from pyramids.netcdf.utils import (
     _dtype_to_str,
     _export_srs,
@@ -1133,7 +1133,7 @@ class TestTheTwoTimeDecodersAgree:
             parse raised, and `get_time_variable`'s `except Exception` turned that into a
             `None` meaning "not a time dimension".
         """
-        nc = NetCDF.read_file(f"tests/data/netcdf/{fixture}")
+        nc = NetCDFBase.read_file(f"tests/data/netcdf/{fixture}")
         stamps = nc.get_time_variable(dimension, "%Y-%m-%d %H:%M:%S")
         assert stamps is not None, (
             "the axis should decode, not report as a non-time axis"
@@ -1144,7 +1144,7 @@ class TestTheTwoTimeDecodersAgree:
     def test_it_agrees_with_the_interop_decoder(self):
         """The two paths return the same instants for the axis that used to split them."""
         pytest.importorskip("xarray")
-        nc = NetCDF.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
         stamps = nc.get_time_variable("time", "%Y-%m-%d %H:%M:%S")
         exported = nc.to_xarray().coords["time"].values
 
@@ -1160,7 +1160,7 @@ class TestTheTwoTimeDecodersAgree:
             The fix must not turn `degrees_north` into a date; `None` still means "not a time
             dimension", it just no longer also means "I could not parse the origin".
         """
-        nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
         assert nc.get_time_variable("lat", "%Y-%m-%d %H:%M:%S") is None
 
 
@@ -1236,7 +1236,7 @@ class TestTheCoardsAxisDecodesCorrectly:
             This is the axis the padding fix made reachable and the calendar fix made correct.
             Asserting against `cftime` rather than a literal keeps it honest.
         """
-        nc = NetCDF.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
         stamps = nc.get_time_variable("time", "%Y-%m-%d %H:%M:%S")
         units = "hours since 1-1-1 00:00:0.0"
         stored = nc.get_dimension_values("time")
@@ -1256,7 +1256,7 @@ class TestTheCoardsAxisDecodesCorrectly:
             thing as disagreeing about the dates, which is what #1140 was.
         """
         pytest.importorskip("xarray")
-        nc = NetCDF.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
         exported = nc.to_xarray().coords["time"]
         assert not np.issubdtype(exported.dtype, np.datetime64), (
             "the bridge should hand back the stored offsets for this axis"

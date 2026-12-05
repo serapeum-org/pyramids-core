@@ -1,4 +1,4 @@
-"""Tests for ``NetCDF.subset`` and its windowing helpers (issue #460).
+"""Tests for ``NetCDFBase.subset`` and its windowing helpers (issue #460).
 
 ``subset`` reads a windowed ``(variable, time, bbox)`` slice of a gridded
 multidimensional cube into a georeferenced :class:`~pyramids.dataset.Dataset`
@@ -21,7 +21,7 @@ from osgeo import gdal, osr
 from pyramids.base._utils import numpy_to_gdal_dtype
 from pyramids.base.remote import CloudConfig
 from pyramids.netcdf.netcdf import (
-    NetCDF,
+    NetCDFBase,
     _clamp_bound,
     _contiguous_range,
     _resolve_index_selector,
@@ -31,7 +31,7 @@ pytestmark = pytest.mark.core
 
 
 def _write_multidim(path, data_vars, coords):
-    """Write a multidimensional NetCDF from plain dicts — pyramids' own GDAL writer.
+    """Write a multidimensional NetCDFBase from plain dicts — pyramids' own GDAL writer.
 
     Builds the container straight through the GDAL multidim API (MEM multidim
     -> ``CreateCopy`` to netCDF -> reopen), using only GDAL. Dimensions are
@@ -46,7 +46,7 @@ def _write_multidim(path, data_vars, coords):
             coordinate-less (the missing-coordinate case).
 
     Returns:
-        NetCDF: The reopened on-disk container.
+        NetCDFBase: The reopened on-disk container.
     """
     sizes: dict[str, int] = {}
     for dim_names, arr in data_vars.values():
@@ -69,13 +69,13 @@ def _write_multidim(path, data_vars, coords):
         md.Write(np.ascontiguousarray(arr))
     dst = gdal.GetDriverByName("netCDF").CreateCopy(str(path), src, 0)
     if dst is None:
-        raise RuntimeError(f"Failed to write NetCDF to {path}")
+        raise RuntimeError(f"Failed to write NetCDFBase to {path}")
     dst.FlushCache()
     # Release the write handles before reopening — an open netCDF handle leaves the
     # on-disk file unrecognised by the reader.
     dst = None
     src = None
-    return NetCDF.read_file(str(path), read_only=True)
+    return NetCDFBase.read_file(str(path), read_only=True)
 
 
 NWM_LDASOUT = "s3://noaa-nwm-retrospective-3-0-pds/CONUS/zarr/ldasout.zarr"
@@ -238,14 +238,14 @@ class TestDetectTimeAxis:
     """The time selector targets the time-like axis, else the first non-spatial."""
 
     def test_named_time_dim(self):
-        assert NetCDF._detect_time_axis(["time", "y", "x"], 1, 2) == 0
+        assert NetCDFBase._detect_time_axis(["time", "y", "x"], 1, 2) == 0
 
     def test_no_time_falls_back_to_first_non_spatial(self):
         # (level, member, y, x) with no time-like name -> first non-spatial axis.
-        assert NetCDF._detect_time_axis(["level", "member", "y", "x"], 2, 3) == 0
+        assert NetCDFBase._detect_time_axis(["level", "member", "y", "x"], 2, 3) == 0
 
     def test_only_spatial_returns_none(self):
-        assert NetCDF._detect_time_axis(["y", "x"], 0, 1) is None
+        assert NetCDFBase._detect_time_axis(["y", "x"], 0, 1) is None
 
 
 class TestReprojectBboxEnvelope:
@@ -253,13 +253,13 @@ class TestReprojectBboxEnvelope:
 
     def test_no_dst_crs_is_identity(self):
         bbox = (-78.0, 38.0, -75.0, 40.0)
-        assert NetCDF._reproject_bbox_envelope(bbox, 4326, None, 25) == bbox
+        assert NetCDFBase._reproject_bbox_envelope(bbox, 4326, None, 25) == bbox
 
     def test_same_crs_is_identity(self):
         bbox = (-78.0, 38.0, -75.0, 40.0)
         dst = osr.SpatialReference()
         dst.ImportFromEPSG(4326)
-        out = NetCDF._reproject_bbox_envelope(bbox, 4326, dst, 25)
+        out = NetCDFBase._reproject_bbox_envelope(bbox, 4326, dst, 25)
         assert out == pytest.approx(bbox)
 
     def test_lonlat_into_lambert_conformal_conic(self):
@@ -279,7 +279,7 @@ class TestReprojectBboxEnvelope:
             'PARAMETER["standard_parallel_2",60.0],'
             'PARAMETER["latitude_of_origin",40.0],UNIT["Meter",1.0]]'
         )
-        min_x, min_y, max_x, max_y = NetCDF._reproject_bbox_envelope(
+        min_x, min_y, max_x, max_y = NetCDFBase._reproject_bbox_envelope(
             (-78.0, 38.0, -75.0, 40.0), 4326, lcc, 25
         )
         # East of -97 -> positive easting, ~1.5-1.9 million metres.
@@ -299,7 +299,9 @@ class TestReprojectBboxEnvelope:
         dst = osr.SpatialReference()
         dst.ImportFromEPSG(4326)
         bbox = (-10.0, -5.0, 10.0, 5.0)
-        out = NetCDF._reproject_bbox_envelope(bbox, wgs84_wkt.ExportToWkt(), dst, 10)
+        out = NetCDFBase._reproject_bbox_envelope(
+            bbox, wgs84_wkt.ExportToWkt(), dst, 10
+        )
         assert out == pytest.approx(bbox)
 
 
@@ -405,7 +407,7 @@ class TestAxisRole:
             expected: The expected ``"Y"`` / ``"X"`` / ``None`` role.
         """
         rg = _fake_group_with_attrs({"c": attrs})
-        assert NetCDF._axis_role(rg, "c") == expected, f"attrs={attrs}"
+        assert NetCDFBase._axis_role(rg, "c") == expected, f"attrs={attrs}"
 
     def test_missing_coordinate_is_none(self):
         """A dimension with no coordinate variable yields ``None`` (not an error).
@@ -414,7 +416,7 @@ class TestAxisRole:
             ``OpenMDArray`` raises ``RuntimeError`` -> role is ``None``.
         """
         rg = _fake_group_with_attrs({"c": None})
-        assert NetCDF._axis_role(rg, "c") is None, "missing coord should be None"
+        assert NetCDFBase._axis_role(rg, "c") is None, "missing coord should be None"
 
     def test_unreadable_attribute_is_skipped(self):
         """An attribute whose value can't be read is tolerated; others still read.
@@ -433,7 +435,9 @@ class TestAxisRole:
         coord.GetAttributes.return_value = [bad, good]
         rg = Mock()
         rg.OpenMDArray.side_effect = lambda name: coord
-        assert NetCDF._axis_role(rg, "y") == "Y", "unreadable attr should be skipped"
+        assert NetCDFBase._axis_role(rg, "y") == "Y", (
+            "unreadable attr should be skipped"
+        )
 
 
 class TestAssertFullRank:
@@ -445,7 +449,7 @@ class TestAssertFullRank:
         Test scenario:
             A (1, 4, 5) read for a 3-D variable -> no error.
         """
-        assert NetCDF._assert_full_rank(np.zeros((1, 4, 5)), 3, "soil") is None
+        assert NetCDFBase._assert_full_rank(np.zeros((1, 4, 5)), 3, "soil") is None
 
     def test_squeezed_read_raises(self):
         """A read missing an axis raises a clear ``RuntimeError``.
@@ -456,7 +460,7 @@ class TestAssertFullRank:
         """
         arr = np.zeros((4, 5))
         with pytest.raises(RuntimeError, match="returned 2 axes, expected 3") as exc:
-            NetCDF._assert_full_rank(arr, 3, "soil")
+            NetCDFBase._assert_full_rank(arr, 3, "soil")
         assert "soil" in str(exc.value), f"variable name missing: {exc.value}"
 
 
@@ -469,7 +473,7 @@ class TestCfSpatialAxes:
         Test scenario:
             No multidimensional root group available.
         """
-        assert NetCDF._cf_spatial_axes(None, ["time", "y", "x"]) is None
+        assert NetCDFBase._cf_spatial_axes(None, ["time", "y", "x"]) is None
 
     def test_detects_interleaved_axes_by_attrs(self):
         """CF attrs locate y/x even when a layer dim is interleaved between them.
@@ -485,7 +489,7 @@ class TestCfSpatialAxes:
                 "x": {"axis": "X"},
             }
         )
-        out = NetCDF._cf_spatial_axes(rg, ["time", "y", "level", "x"])
+        out = NetCDFBase._cf_spatial_axes(rg, ["time", "y", "level", "x"])
         assert out == (1, 3), f"expected (1, 3), got {out}"
 
     def test_none_when_only_one_axis_has_attrs(self):
@@ -497,29 +501,31 @@ class TestCfSpatialAxes:
         rg = _fake_group_with_attrs(
             {"time": None, "y": {"axis": "Y"}, "x": {"long_name": "col"}}
         )
-        assert NetCDF._cf_spatial_axes(rg, ["time", "y", "x"]) is None
+        assert NetCDFBase._cf_spatial_axes(rg, ["time", "y", "x"]) is None
 
 
 class TestMdArrayNoData:
     """``_md_array_no_data`` prefers the driver value, then CF attrs, else None."""
 
     def test_driver_value_wins(self):
-        assert NetCDF._md_array_no_data(_fake_md_array(ndv=-1.0)) == pytest.approx(-1.0)
+        assert NetCDFBase._md_array_no_data(_fake_md_array(ndv=-1.0)) == pytest.approx(
+            -1.0
+        )
 
     def test_missing_value_fallback(self):
         md = _fake_md_array(ndv=None, attrs={"missing_value": -999900.0})
-        assert NetCDF._md_array_no_data(md) == pytest.approx(-999900.0)
+        assert NetCDFBase._md_array_no_data(md) == pytest.approx(-999900.0)
 
     def test_fill_value_fallback(self):
         md = _fake_md_array(ndv=None, attrs={"_FillValue": -9999.0})
-        assert NetCDF._md_array_no_data(md) == pytest.approx(-9999.0)
+        assert NetCDFBase._md_array_no_data(md) == pytest.approx(-9999.0)
 
     def test_missing_value_preferred_over_fill_value(self):
         md = _fake_md_array(ndv=None, attrs={"missing_value": 1.0, "_FillValue": 2.0})
-        assert NetCDF._md_array_no_data(md) == pytest.approx(1.0)
+        assert NetCDFBase._md_array_no_data(md) == pytest.approx(1.0)
 
     def test_none_when_no_value_or_attrs(self):
-        assert NetCDF._md_array_no_data(_fake_md_array()) is None
+        assert NetCDFBase._md_array_no_data(_fake_md_array()) is None
 
 
 class TestReadAxisCoords:
@@ -527,19 +533,19 @@ class TestReadAxisCoords:
 
     def test_success_returns_float64(self):
         rg = _fake_group({"x": np.array([0, 1, 2])})
-        out = NetCDF._read_axis_coords(rg, "x", "x")
+        out = NetCDFBase._read_axis_coords(rg, "x", "x")
         assert out.dtype == np.float64
         assert list(out) == [0.0, 1.0, 2.0]
 
     def test_missing_array_raises_clear_error(self):
         rg = _fake_group({})
         with pytest.raises(ValueError, match="no 1-D coordinate variable"):
-            NetCDF._read_axis_coords(rg, "y", "y")
+            NetCDFBase._read_axis_coords(rg, "y", "y")
 
     def test_none_values_raises_clear_error(self):
         rg = _fake_group({"y": None})
         with pytest.raises(ValueError, match="no 1-D coordinate variable"):
-            NetCDF._read_axis_coords(rg, "y", "y")
+            NetCDFBase._read_axis_coords(rg, "y", "y")
 
 
 def _synthetic_cube(
@@ -552,7 +558,7 @@ def _synthetic_cube(
     x_descending=False,
     step=1.0,
 ):
-    """Build a tiny local multidimensional NetCDF and return an opened ``NetCDF``.
+    """Build a tiny local multidimensional NetCDFBase and return an opened ``NetCDFBase``.
 
     The ``y`` axis ascends (south->north) so the north-up normalisation in
     ``subset`` is exercised. ``temp`` holds ``np.arange`` values so band
@@ -644,7 +650,7 @@ class TestSubsetOffline:
 
     def test_not_multidimensional_raises(self, tmp_path):
         nc = _synthetic_cube(tmp_path)
-        classic = NetCDF.read_file(nc.file_name, open_as_multi_dimensional=False)
+        classic = NetCDFBase.read_file(nc.file_name, open_as_multi_dimensional=False)
         with pytest.raises(ValueError, match="requires a multidimensional store"):
             classic.selection.subset("temp", time=0)
 
@@ -660,12 +666,12 @@ class TestSubsetOffline:
         assert (ds.rows, ds.columns) == (2, 3)
 
     def test_subset_result_survives_source_dataset_gc(self, tmp_path):
-        """The NetCDF returned by subset() owns its GDAL handle and stays usable after GC (M2).
+        """The NetCDFBase returned by subset() owns its GDAL handle and stays usable after GC (M2).
 
         Test scenario:
             subset() builds a temporary classic ``Dataset``, hands its GDAL raster to the
-            returned ``NetCDF``, and clears the ``Dataset._raster`` so the discarded
-            ``Dataset`` cannot close the handle the ``NetCDF`` now owns (API-2 ownership
+            returned ``NetCDFBase``, and clears the ``Dataset._raster`` so the discarded
+            ``Dataset`` cannot close the handle the ``NetCDFBase`` now owns (API-2 ownership
             transfer). Force a ``gc.collect()`` to reclaim that temporary ``Dataset``,
             then read the array and write the result to a GeoTIFF — both must succeed,
             proving the handle survived the transfer (no dangling pointer / double-close).
@@ -780,31 +786,33 @@ class TestDetectSpatialAxes:
     """G-2: locate the spatial axes by override / CF attrs / name / trailing."""
 
     def test_explicit_override(self):
-        assert NetCDF._detect_spatial_axes(
+        assert NetCDFBase._detect_spatial_axes(
             None, ["time", "y", "lev", "x"], "y", "x"
         ) == (1, 3)
 
     def test_only_one_override_raises(self):
         with pytest.raises(ValueError, match="both y_dim and x_dim"):
-            NetCDF._detect_spatial_axes(None, ["y", "x"], "y", None)
+            NetCDFBase._detect_spatial_axes(None, ["y", "x"], "y", None)
 
     def test_unknown_override_raises(self):
         with pytest.raises(ValueError, match="not a dimension"):
-            NetCDF._detect_spatial_axes(None, ["y", "x"], "lat", "lon")
+            NetCDFBase._detect_spatial_axes(None, ["y", "x"], "lat", "lon")
 
     def test_equal_override_raises(self):
         with pytest.raises(ValueError, match="must differ"):
-            NetCDF._detect_spatial_axes(None, ["time", "y", "x"], "x", "x")
+            NetCDFBase._detect_spatial_axes(None, ["time", "y", "x"], "x", "x")
 
     def test_well_known_names_when_no_attrs(self):
         # rg=None -> CF-attr detection skipped; fall back to known names. y/x are
         # interleaved around a layer dim, so this is NOT the trailing-two case.
-        assert NetCDF._detect_spatial_axes(
+        assert NetCDFBase._detect_spatial_axes(
             None, ["time", "y", "soil", "x"], None, None
         ) == (1, 3)
 
     def test_trailing_two_fallback(self):
-        assert NetCDF._detect_spatial_axes(None, ["time", "a", "b"], None, None) == (
+        assert NetCDFBase._detect_spatial_axes(
+            None, ["time", "a", "b"], None, None
+        ) == (
             1,
             2,
         )
@@ -875,7 +883,7 @@ class TestSubsetLiveNWM:
     def test_subset_one_timestep_bbox(self):
         try:
             with CloudConfig(aws_no_sign_request=True, aws_region="us-east-1"):
-                nc = NetCDF.read_file(NWM_LDASOUT)
+                nc = NetCDFBase.read_file(NWM_LDASOUT)
                 ds = nc.subset("ACCET", time=0, bbox=(-78.0, 38.0, -75.0, 40.0))
         except (RuntimeError, OSError) as exc:  # transport vs. real failure
             _skip_if_network_else_raise(exc)
@@ -889,7 +897,7 @@ class TestSubsetLiveNWM:
     def test_subset_time_range_is_multiband(self):
         try:
             with CloudConfig(aws_no_sign_request=True, aws_region="us-east-1"):
-                nc = NetCDF.read_file(NWM_LDASOUT)
+                nc = NetCDFBase.read_file(NWM_LDASOUT)
                 ds = nc.subset("ACCET", time=(0, 3), bbox=(-78.0, 38.0, -75.0, 40.0))
         except (RuntimeError, OSError) as exc:
             _skip_if_network_else_raise(exc)
@@ -901,7 +909,7 @@ class TestSubsetLiveNWM:
         # can't parse the CF time units (so get_time_variable() is None).
         try:
             with CloudConfig(aws_no_sign_request=True, aws_region="us-east-1"):
-                nc = NetCDF.read_file(NWM_LDASOUT)
+                nc = NetCDFBase.read_file(NWM_LDASOUT)
                 sizes = nc.dimension_sizes
                 time_vals = nc.get_time_values("time")
         except (RuntimeError, OSError) as exc:
@@ -915,7 +923,7 @@ class TestSubsetLiveNWM:
         # G-2: SOIL_M is (time, y, soil_layers_stag, x) — layer between y and x.
         try:
             with CloudConfig(aws_no_sign_request=True, aws_region="us-east-1"):
-                nc = NetCDF.read_file(NWM_LDASOUT)
+                nc = NetCDFBase.read_file(NWM_LDASOUT)
                 ds = nc.subset(
                     "SOIL_M",
                     time=0,

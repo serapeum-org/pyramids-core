@@ -1,10 +1,10 @@
 """Selection / subset commands for the ``pyramids nc`` group.
 
-Thin wrappers over :class:`pyramids.netcdf.NetCDF`'s index/label selection members, each
-returning a new NetCDF written to a fresh path (the source is only read). Positional
+Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`'s index/label selection members, each
+returning a new NetCDFBase written to a fresh path (the source is only read). Positional
 selection (`isel`), windowing (`thin`/`head`/`tail`), dropping by position or label
 (`drop-isel`/`drop-sel`), de-duplication (`drop-duplicates`), gap removal (`dropna`), and
-constant padding (`pad`). Reads go through the ``NetCDF`` class; no xarray is imported here.
+constant padding (`pad`). Reads go through the ``NetCDFBase`` class; no xarray is imported here.
 
 Two shapes of receiver are involved. ``isel``, ``dropna`` and ``pad`` operate on the
 file's container and keep its multidimensional structure (so the output keeps its band
@@ -21,10 +21,10 @@ from collections.abc import Callable
 from typing import Any
 
 from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDF path"
-_HELP_OUTPUT = "destination path (.nc keeps it a NetCDF)"
+_HELP_NC_FILE = "NetCDFBase path"
+_HELP_OUTPUT = "destination path (.nc keeps it a NetCDFBase)"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _METAVAR_DIM_N = "DIM=N"
 
@@ -56,7 +56,7 @@ def _dim_value_map(
     return indexers
 
 
-def _single_variable(nc: NetCDF) -> Any:
+def _single_variable(nc: NetCDFBase) -> Any:
     """Return the file's sole data variable, refusing a multi-variable file.
 
     The band-windowing members cut one variable's bands and have nothing to cut on a
@@ -66,7 +66,7 @@ def _single_variable(nc: NetCDF) -> Any:
         nc: The container read from the input file.
 
     Returns:
-        NetCDF: The one variable, ready for a band-windowing member.
+        NetCDFBase: The one variable, ready for a band-windowing member.
 
     Raises:
         ValueError: The file does not expose exactly one data variable.
@@ -80,7 +80,7 @@ def _single_variable(nc: NetCDF) -> Any:
     return nc.get_variable(names[0])
 
 
-def _selected(build: Callable[[], NetCDF]) -> NetCDF:
+def _selected(build: Callable[[], NetCDFBase]) -> NetCDFBase:
     """Run a selection and map a bad index/label to a caught ``ValueError``.
 
     The members raise ``IndexError`` for an out-of-range position and ``KeyError`` for an
@@ -89,10 +89,10 @@ def _selected(build: Callable[[], NetCDF]) -> NetCDF:
     user sees a clean ``error:`` line.
 
     Args:
-        build: A thunk that performs the selection and returns the new NetCDF.
+        build: A thunk that performs the selection and returns the new NetCDFBase.
 
     Returns:
-        NetCDF: Whatever ``build`` returned.
+        NetCDFBase: Whatever ``build`` returned.
 
     Raises:
         ValueError: ``build`` raised ``KeyError`` or ``IndexError``.
@@ -102,7 +102,7 @@ def _selected(build: Callable[[], NetCDF]) -> NetCDF:
 
 
 def _cmd_nc_isel(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc isel`` — select bands by position into a new NetCDF.
+    """Handle ``pyramids nc isel`` — select bands by position into a new NetCDFBase.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``index``, ``drop``, ``overwrite``.
@@ -112,7 +112,7 @@ def _cmd_nc_isel(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     indexers = _dim_value_map(args.index, cast=int)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     result = _selected(lambda: nc.isel(drop=args.drop, **indexers))
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -130,7 +130,7 @@ def _cmd_nc_thin(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     steps = _dim_value_map(args.step, cast=int)
-    variable = _single_variable(NetCDF.read_file(args.file))
+    variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.thin(**steps))
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -148,7 +148,7 @@ def _cmd_nc_head(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     counts = _dim_value_map(args.count, cast=int)
-    variable = _single_variable(NetCDF.read_file(args.file))
+    variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.head(**counts))
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -166,7 +166,7 @@ def _cmd_nc_tail(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     counts = _dim_value_map(args.count, cast=int)
-    variable = _single_variable(NetCDF.read_file(args.file))
+    variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.tail(**counts))
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -184,7 +184,7 @@ def _cmd_nc_drop_isel(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     indexers = _dim_value_map(args.index, cast=int)
-    variable = _single_variable(NetCDF.read_file(args.file))
+    variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.drop_isel(**indexers))
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -202,7 +202,7 @@ def _cmd_nc_drop_sel(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     labels = _dim_value_map(args.label, cast=str)
-    variable = _single_variable(NetCDF.read_file(args.file))
+    variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.drop_sel(errors=args.errors, **labels))
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -219,7 +219,7 @@ def _cmd_nc_drop_duplicates(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    variable = _single_variable(NetCDF.read_file(args.file))
+    variable = _single_variable(NetCDFBase.read_file(args.file))
     result = _selected(lambda: variable.drop_duplicates(args.dim, keep=args.keep))
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -237,7 +237,7 @@ def _cmd_nc_dropna(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     result = _selected(lambda: nc.dropna(args.dim, how=args.how, thresh=args.thresh))
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -256,7 +256,7 @@ def _cmd_nc_pad(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     pad_width = _dim_value_map(args.width, cast=int)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     result = _selected(
         lambda: nc.pad(mode=args.mode, constant_values=args.value, **pad_width)
     )
@@ -289,7 +289,7 @@ def _cmd_nc_subset(args: argparse.Namespace) -> int:
     refuse_existing(args.output, args.overwrite)
     dims = _dim_value_map(args.dim, cast=int) if args.dim else {}
     bbox = tuple(args.bbox) if args.bbox else None
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     result = _selected(
         lambda: nc.selection.subset(
             args.var, time=args.time, bbox=bbox, crs=args.crs, **dims

@@ -2,7 +2,7 @@
 
 Covers the `SubDataset` value object, `RasterBase.subdatasets` enumeration,
 `Dataset.open_subdataset`, and the domain-aware `get_meta_data` / `set_meta_data`
-/ `meta_data_domains` accessors — including that a `NetCDF` container inherits
+/ `meta_data_domains` accessors — including that a `NetCDFBase` container inherits
 `subdatasets` without losing its own variable surface.
 """
 
@@ -21,12 +21,12 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset._subdataset import SubDataset
 from pyramids.dataset.abstract_dataset import _reconstruct_dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf.netcdf import _reconstruct_netcdf
 
 pytestmark = pytest.mark.core
 
-# A classic-mode NetCDF whose GDAL handle exposes 4 subdatasets (Band1..Band4).
+# A classic-mode NetCDFBase whose GDAL handle exposes 4 subdatasets (Band1..Band4).
 NETCDF_CONTAINER = (
     Path(__file__).parents[2] / "data" / "netcdf" / "cf__6v__1d2-2d4__geog__y-asc.nc"
 )
@@ -47,8 +47,8 @@ def plain() -> Dataset:
 
 @pytest.fixture
 def container():
-    """A NetCDF container opened classic-mode, exposing 4 subdatasets."""
-    return NetCDF.read_file(str(NETCDF_CONTAINER), open_as_multi_dimensional=False)
+    """A NetCDFBase container opened classic-mode, exposing 4 subdatasets."""
+    return NetCDFBase.read_file(str(NETCDF_CONTAINER), open_as_multi_dimensional=False)
 
 
 class TestSubDataset:
@@ -185,13 +185,13 @@ class TestOpenSubdataset:
 
 
 class TestNetCDFRegression:
-    """A NetCDF container inherits `subdatasets` without losing its own surface."""
+    """A NetCDFBase container inherits `subdatasets` without losing its own surface."""
 
     def test_inherits_subdatasets_and_keeps_variable_surface(self, container):
-        """`subdatasets` works on a NetCDF and `variable_names` still works."""
-        assert len(container.subdatasets) == 4, "NetCDF must inherit subdatasets"
+        """`subdatasets` works on a NetCDFBase and `variable_names` still works."""
+        assert len(container.subdatasets) == 4, "NetCDFBase must inherit subdatasets"
         assert container.variable_names[:3] == ["Band1", "Band2", "Band3"], (
-            "the NetCDF variable surface must be unaffected"
+            "the NetCDFBase variable surface must be unaffected"
         )
 
 
@@ -246,18 +246,20 @@ class TestContainerOpenWarning:
         assert ds.subdatasets == [], "a plain raster has no subdatasets"
 
     def test_netcdf_read_file_does_not_emit_base_container_warning(self):
-        """`NetCDF.read_file` opens a container on purpose via its own path and stays quiet.
+        """`NetCDFBase.read_file` opens a container on purpose via its own path and stays quiet.
 
-        Guard test: `NetCDF.read_file` builds a `Container` directly and never reaches the
+        Guard test: `NetCDFBase.read_file` builds a `NetCDF` directly and never reaches the
         base warning branch, so this pins that exemption — it would catch a future refactor
-        that routed NetCDF opens back through `Dataset.read_file`.
+        that routed NetCDFBase opens back through `Dataset.read_file`.
         """
         with warnings.catch_warnings():
             warnings.simplefilter("error", ContainerRasterWarning)
-            nc = NetCDF.read_file(
+            nc = NetCDFBase.read_file(
                 str(NETCDF_CONTAINER), open_as_multi_dimensional=False
             )
-        assert nc.subdatasets, "NetCDF opened a real container without the base warning"
+        assert nc.subdatasets, (
+            "NetCDFBase opened a real container without the base warning"
+        )
 
     def test_zero_band_raster_with_no_subdatasets_is_silent(self, mocker):
         """A 0-band raster that lists no subdatasets does not warn (the guarded branch).
@@ -307,7 +309,7 @@ class TestContainerOpenWarning:
 
         `_reconstruct_dataset` passes `warn_on_container=False`, a kwarg only the base
         `Dataset.read_file` accepts. This asserts a base `Dataset` unpickles through
-        `_reconstruct_dataset` while `NetCDF` routes to its own `_reconstruct_netcdf`, so
+        `_reconstruct_dataset` while `NetCDFBase` routes to its own `_reconstruct_netcdf`, so
         the suppression can never reach a `read_file` override that lacks the keyword.
         """
         plain_ds = Dataset.read_file(str(GEOTIFF_PLAIN))
@@ -315,7 +317,7 @@ class TestContainerOpenWarning:
             "a base Dataset must unpickle through _reconstruct_dataset"
         )
         assert container.__reduce__()[0] is _reconstruct_netcdf, (
-            "NetCDF must route to its own reconstruct, never the base one"
+            "NetCDFBase must route to its own reconstruct, never the base one"
         )
 
     def test_warning_is_importable_from_public_errors(self):

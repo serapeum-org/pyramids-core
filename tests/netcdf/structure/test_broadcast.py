@@ -1,4 +1,4 @@
-"""Tests for ``NetCDF.broadcast_like`` and ``NetCDF.broadcast_equals``.
+"""Tests for ``NetCDFBase.broadcast_like`` and ``NetCDFBase.broadcast_equals``.
 
 ``broadcast_like`` gives a cube another cube's band layout, repeating cells along the axes
 it gains, and ``broadcast_equals`` asks whether two cubes agree once broadcast against each
@@ -17,8 +17,8 @@ from osgeo import gdal, osr
 
 from pyramids.base._errors import AlignmentError
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-from pyramids.netcdf.netcdf import Container
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+from pyramids.netcdf.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
 
@@ -49,7 +49,7 @@ def _geo_ref() -> GeoReference:
     return GeoReference(geo=GEO, epsg=4326)
 
 
-def _cube(dims: list[tuple[str, list]], name: str = "v") -> NetCDF:
+def _cube(dims: list[tuple[str, list]], name: str = "v") -> NetCDFBase:
     """A variable over the shared grid with the given band dimensions.
 
     Args:
@@ -57,11 +57,11 @@ def _cube(dims: list[tuple[str, list]], name: str = "v") -> NetCDF:
         name: The variable name.
 
     Returns:
-        NetCDF: The variable subset.
+        NetCDFBase: The variable subset.
     """
     shape = tuple(len(values) for _, values in dims) + (NY, NX)
     values = np.arange(1.0, float(np.prod(shape)) + 1.0).reshape(shape)
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         values,
         geo_ref=_geo_ref(),
         variable_name=name,
@@ -117,7 +117,7 @@ def _store_without_time_coordinate() -> gdal.Dataset:
     return store
 
 
-def _flat(fill: float = 5.0, name: str = "mask") -> NetCDF:
+def _flat(fill: float = 5.0, name: str = "mask") -> NetCDFBase:
     """A single-band variable with no band dimensions — the mask case.
 
     Args:
@@ -125,9 +125,9 @@ def _flat(fill: float = 5.0, name: str = "mask") -> NetCDF:
         name: The variable name.
 
     Returns:
-        NetCDF: The variable subset.
+        NetCDFBase: The variable subset.
     """
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         np.full((NY, NX), fill), geo_ref=_geo_ref(), variable_name=name
     )
     return container.get_variable(name)
@@ -299,7 +299,7 @@ class TestBroadcastLikeRefusals:
             resampled onto the receiver's cells.
         """
         mask = _flat()
-        coarse = NetCDF.from_array(
+        coarse = NetCDFBase.from_array(
             np.full((1, 1), 1.0),
             geo_ref=GeoReference(geo=(0.0, 2.0, 0.0, 2.0, 0.0, -2.0), epsg=4326),
             variable_name="c",
@@ -317,7 +317,7 @@ class TestBroadcastLikeRefusals:
         plain = Dataset.from_array(np.full((NY, NX), 1.0), geo_ref=_geo_ref())
         mask = _flat()
 
-        with pytest.raises(TypeError, match="NetCDF cube"):
+        with pytest.raises(TypeError, match="NetCDFBase cube"):
             mask.broadcast_like(plain)
 
 
@@ -332,7 +332,7 @@ class TestBroadcastLikeAgainstAContainerDonor:
             A flat mask broadcast against a 3-step *container* gains `time` of length 3
             with the container's own coordinate values.
         """
-        donor = NetCDF.from_array(
+        donor = NetCDFBase.from_array(
             np.arange(12.0).reshape(3, NY, NX),
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -356,7 +356,7 @@ class TestBroadcastLikeAgainstAContainerDonor:
             `coords` omits it. The broadcast result gains the axis at the right length
             with no stamps, rather than inventing positional ones.
         """
-        donor = Container(_store_without_time_coordinate())
+        donor = NetCDF(_store_without_time_coordinate())
 
         lifted = _flat(5.0).broadcast_like(donor)
 
@@ -380,7 +380,9 @@ class TestAContainerWhoseFirstVariableIsNotGridded:
             `variable_names[0]` raised `AttributeError: 'LabeledArray' object has no
             attribute 'epsg'` instead.
         """
-        nc = NetCDF.read_file(str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(
+            str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True
+        )
         assert nc.variable_names[0] == "hyai", "precondition: the first variable is 1-D"
         donor = nc.get_variable("U")
 
@@ -396,7 +398,9 @@ class TestAContainerWhoseFirstVariableIsNotGridded:
             refusal rather than propagating `AttributeError` from `_grid_reference`
             (which the `except` clause never caught).
         """
-        nc = NetCDF.read_file(str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(
+            str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True
+        )
         donor = nc.get_variable("U")
 
         with pytest.raises(ValueError, match="container"):
@@ -409,7 +413,9 @@ class TestAContainerWhoseFirstVariableIsNotGridded:
             A healthy gridded variable broadcast against this store as donor must run —
             previously the donor's own `variable_names[0]` broke a healthy receiver.
         """
-        nc = NetCDF.read_file(str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(
+            str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True
+        )
         receiver = nc.get_variable("U")
 
         lifted = receiver.broadcast_like(nc)
@@ -434,7 +440,9 @@ class TestStretchedDimensionsDropStaleAuxiliaries:
             `lev`, and the `hyam` / `hybm` auxiliaries indexed by it are dropped with a
             warning naming them and the dimension.
         """
-        nc = NetCDF.read_file(str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(
+            str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True
+        )
         donor = nc.get_variable("U")
 
         with pytest.warns(UserWarning, match="span the broadcast dimension 'lev'"):
@@ -450,7 +458,7 @@ class TestStretchedDimensionsDropStaleAuxiliaries:
             Broadcasting a container against a donor with the same layout changes no
             length, so `_broadcast_changed_dims` is empty and nothing is dropped.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.arange(12.0).reshape(3, NY, NX),
             geo_ref=_geo_ref(),
             variable_name="a",
@@ -465,13 +473,13 @@ class TestStretchedDimensionsDropStaleAuxiliaries:
 class TestACubeWithMorePlanesThanTrackedDimensions:
     """The state a layout-dropping broadcast leaves behind must refuse by name (M2)."""
 
-    def _degraded(self) -> NetCDF:
+    def _degraded(self) -> NetCDFBase:
         """A 3-band variable tracking no band dimensions.
 
         Returns:
-            NetCDF: The product of a one-step variable and a 3-band plain raster.
+            NetCDFBase: The product of a one-step variable and a 3-band plain raster.
         """
-        mask = NetCDF.from_array(
+        mask = NetCDFBase.from_array(
             np.full((1, NY, NX), 2.0),
             geo_ref=_geo_ref(),
             variable_name="m",
@@ -520,7 +528,7 @@ class TestBroadcastLikeOnAContainer:
             A two-variable flat container broadcast against a 3-step cube comes back
             with both variables on `time` of length 3.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.full((NY, NX), 1.0), geo_ref=_geo_ref(), variable_name="a"
         )
         container.variables.set("b", _flat(2.0, name="b"))
@@ -542,16 +550,16 @@ class TestBroadcastLikeOnAContainer:
             A flat container broadcast onto a 3-step cube, written with `to_file` and
             reopened, keeps its `time` axis, its stamps and its repeated cells. The
             container is the round-trip subject because a lone variable written to
-            NetCDF comes back as `Band1..N` rather than under its own name.
+            NetCDFBase comes back as `Band1..N` rather than under its own name.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.full((NY, NX), 5.0), geo_ref=_geo_ref(), variable_name="mask"
         )
         lifted = container.broadcast_like(_cube([("time", TIMES)]))
         path = tmp_path / "lifted.nc"
         lifted.to_file(str(path))
 
-        reopened = NetCDF.read_file(str(path))
+        reopened = NetCDFBase.read_file(str(path))
 
         assert list(reopened.get_dimension_values("time")) == TIMES
         variable = reopened.get_variable("mask")
@@ -585,7 +593,7 @@ class TestWhatAContainerBroadcastCosts:
             broadcast with no auxiliary coordinates at all, so a promotion made before
             broadcasting is lost. Documented on `broadcast_like`; pinned here.
         """
-        nc = NetCDF.read_file(str(CLASSIC_CUBE), open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(str(CLASSIC_CUBE), open_as_multi_dimensional=True)
         roles = nc.meta_data.cf.classifications or {}
         assert "auxiliary_coordinate" in roles.values(), "precondition: one exists"
         donor = nc.get_variable(nc._spatial_variable_names()[0])
@@ -602,8 +610,8 @@ class TestWhatAContainerBroadcastCosts:
             Gridless against gridless raised `TypeError: 'NoneType' object is not
             iterable` from deep inside the rebuild; it now refuses by name.
         """
-        left = Container(_store_with_no_gridded_variable())
-        right = Container(_store_with_no_gridded_variable())
+        left = NetCDF(_store_with_no_gridded_variable())
+        right = NetCDF(_store_with_no_gridded_variable())
 
         with pytest.raises(ValueError, match="empty container"):
             left.broadcast_like(right)
@@ -623,7 +631,9 @@ class TestAClassicModeRaster:
             A classic-mode raster, and the result of an operator on one, are both
             broadcast-equal to themselves.
         """
-        classic = NetCDF.read_file(str(CLASSIC_CUBE), open_as_multi_dimensional=False)
+        classic = NetCDFBase.read_file(
+            str(CLASSIC_CUBE), open_as_multi_dimensional=False
+        )
         assert classic.variable_names == [], "precondition: no variable list"
         assert classic.band_count > 1, "precondition: real bands"
 
@@ -637,7 +647,9 @@ class TestAClassicModeRaster:
             Broadcasting a classic-mode raster against itself returns a raster with the
             same bands — it used to raise "Cannot broadcast_like an empty container".
         """
-        classic = NetCDF.read_file(str(CLASSIC_CUBE), open_as_multi_dimensional=False)
+        classic = NetCDFBase.read_file(
+            str(CLASSIC_CUBE), open_as_multi_dimensional=False
+        )
 
         lifted = classic.broadcast_like(classic)
 
@@ -650,7 +662,9 @@ class TestAClassicModeRaster:
             The same file opened multidimensionally still refuses, since it has
             variables and no band dimensions of its own.
         """
-        container = NetCDF.read_file(str(CLASSIC_CUBE), open_as_multi_dimensional=True)
+        container = NetCDFBase.read_file(
+            str(CLASSIC_CUBE), open_as_multi_dimensional=True
+        )
         assert container.variable_names, "precondition: it has variables"
 
         with pytest.raises(ValueError, match="get_variable"):
@@ -668,7 +682,7 @@ class TestAContainerWithNoGriddedVariable:
             there is nothing for the rebuild to fan out over and it refuses by name
             instead of leaving the result unset and failing on a `NoneType`.
         """
-        container = Container(_store_with_no_gridded_variable())
+        container = NetCDF(_store_with_no_gridded_variable())
         donor = _cube([("time", TIMES)])
         assert container._spatial_variable_names() == [], "precondition: none gridded"
 
@@ -682,7 +696,7 @@ class TestAContainerWithNoGriddedVariable:
             A healthy variable broadcast against the gridless container is refused on
             the grid — the container's own raster is a placeholder, not a grid.
         """
-        container = Container(_store_with_no_gridded_variable())
+        container = NetCDF(_store_with_no_gridded_variable())
         receiver = _cube([("time", TIMES)])
 
         with pytest.raises(AlignmentError, match="different"):
@@ -704,7 +718,7 @@ class TestBroadcastEqualsRefusesAContainer:
             A container receiver raises, naming the container and pointing at
             `get_variable`.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.full((NY, NX), 1.0), geo_ref=_geo_ref(), variable_name="a"
         )
 
@@ -718,7 +732,7 @@ class TestBroadcastEqualsRefusesAContainer:
             A variable compared against the container it came from raises rather than
             answering, which is the same asymmetry round 1's H3 left on the other side.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.full((NY, NX), 1.0), geo_ref=_geo_ref(), variable_name="v"
         )
         variable = container.get_variable("v")
@@ -758,7 +772,7 @@ class TestBroadcastEquals:
             A constant mask against a cube whose every step holds that constant.
         """
         mask = _flat(7.0)
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             np.full((3, NY, NX), 7.0),
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -784,13 +798,13 @@ class TestBroadcastEquals:
             `(level, time)` and `(time, level)` respectively; the right operand is
             reordered onto the left's axes, so both directions answer True.
         """
-        level_only = NetCDF.from_array(
+        level_only = NetCDFBase.from_array(
             np.full((3, NY, NX), 7.0),
             geo_ref=_geo_ref(),
             variable_name="L",
             dims=ExtraDimensions(name="level", values=LEVELS),
         ).get_variable("L")
-        time_only = NetCDF.from_array(
+        time_only = NetCDFBase.from_array(
             np.full((3, NY, NX), 7.0),
             geo_ref=_geo_ref(),
             variable_name="T",
@@ -824,7 +838,7 @@ class TestBroadcastEquals:
             grid mismatch, both answer False.
         """
         short = _cube([("time", [0.0, 6.0])], name="short")
-        coarse = NetCDF.from_array(
+        coarse = NetCDFBase.from_array(
             np.full((1, 1), 7.0),
             geo_ref=GeoReference(geo=(0.0, 2.0, 0.0, 2.0, 0.0, -2.0), epsg=4326),
             variable_name="c",

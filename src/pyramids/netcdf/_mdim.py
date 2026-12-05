@@ -38,7 +38,7 @@ def root_group(ds: gdal.Dataset, *, required: bool = False) -> gdal.Group | None
     Args:
         ds: An open GDAL dataset.
         required: When ``True``, raise :class:`ValueError` if the dataset exposes no
-            root group (i.e. it is not an MDIM NetCDF/HDF5/Zarr input) instead of
+            root group (i.e. it is not an MDIM NetCDFBase/HDF5/Zarr input) instead of
             returning ``None``.
 
     Returns:
@@ -68,7 +68,7 @@ def root_group(ds: gdal.Dataset, *, required: bool = False) -> gdal.Group | None
     if rg is None and required:
         raise ValueError(
             "Dataset has no root group; multidimensional reads require MDIM "
-            "(NetCDF/HDF5/Zarr) inputs."
+            "(NetCDFBase/HDF5/Zarr) inputs."
         )
     return rg
 
@@ -253,7 +253,7 @@ def unflatten_band_axes(arr: Any, band_dim_names: Any, band_dim_sizes: Any) -> A
 def strip_netcdf_subdataset_prefix(path: str) -> str:
     """Return the bare file path from a GDAL ``NETCDF:"<path>":<var>`` subdataset spec.
 
-    GDAL names a NetCDF subdataset as ``NETCDF:"C:\\data\\f.nc":temperature``; the quoted path can
+    GDAL names a NetCDFBase subdataset as ``NETCDF:"C:\\data\\f.nc":temperature``; the quoted path can
     itself hold a colon (a Windows drive letter), so a naive ``split(":")`` mis-parses it. Parse the
     quoted remainder with ``rfind('"')`` and the rare unquoted ``NETCDF:<path>:<var>`` form with a
     right split. A path without the prefix is returned unchanged. Single source for the three call

@@ -40,7 +40,7 @@ class MetadataBuilder:
 
     `MetadataBuilder` encapsulates the logic for extracting
     multidimensional metadata from a GDAL `Dataset` opened with
-    the NetCDF driver. It delegates group/array/dimension traversal
+    the NetCDFBase driver. It delegates group/array/dimension traversal
     to `GroupTraverser` and assembles the result into a single
     `NetCDFMetadata` dataclass.
 
@@ -49,7 +49,7 @@ class MetadataBuilder:
 
     Args:
         src: An already-opened `gdal.Dataset` pointing to a
-            NetCDF file.
+            NetCDFBase file.
         open_options: Optional dictionary of GDAL open-options
             that were used when opening the file. Stored as
             informational metadata only.
@@ -83,12 +83,12 @@ class MetadataBuilder:
 
         Args:
             src: An already-opened `gdal.Dataset` pointing
-                to a NetCDF file. Must not be `None`.
+                to a NetCDFBase file. Must not be `None`.
             open_options: Optional dictionary of GDAL
                 open-options recorded for provenance.
             start_group: Optional GDAL group to traverse from
                 instead of the dataset's root group. Used by a
-                `NetCDF` group view (`get_group()`) so its metadata
+                `NetCDFBase` group view (`get_group()`) so its metadata
                 is scoped to the sub-group rather than the whole
                 store (ARC-12). When `None`, the dataset's root
                 group is used (the historical behaviour).
@@ -113,7 +113,7 @@ class MetadataBuilder:
 
         Returns:
             NetCDFMetadata: Fully populated metadata for the
-                NetCDF file.
+                NetCDFBase file.
 
         Raises:
             Exception: Propagates any unhandled GDAL errors
@@ -302,7 +302,7 @@ class MetadataBuilder:
 
     @staticmethod
     def _is_classic_dim_attr_key(key: str) -> bool:
-        """Return `True` iff `key` looks like a classic NetCDF dim/var attr.
+        """Return `True` iff `key` looks like a classic NetCDFBase dim/var attr.
 
         Classic GDAL metadata flattens per-variable / per-dim attrs as
         `<name>#<attr>` (e.g. `valid_time#units`,
@@ -669,7 +669,7 @@ def get_metadata(
     open_options: dict[str, Any] | None = None,
     start_group: gdal.Group | None = None,
 ) -> NetCDFMetadata:
-    """Read and normalize all NetCDF MDIM metadata.
+    """Read and normalize all NetCDFBase MDIM metadata.
 
     Accepts several source types and delegates to
     `MetadataBuilder` to produce a `NetCDFMetadata` instance.
@@ -678,13 +678,13 @@ def get_metadata(
         source (gdal.Dataset | str | object): The data source.
             Accepts a GDAL dataset directly, a file path (opened
             internally with `OF_MULTIDIM_RASTER`), or a pyramids
-            `NetCDF`/`Dataset` instance whose internal
+            `NetCDFBase`/`Dataset` instance whose internal
             `_raster` attribute is extracted automatically.
         open_options: Optional dictionary of GDAL open-options.
             Stored in the resulting metadata for provenance but
             not used to open the file.
         start_group: Optional GDAL group to traverse from instead
-            of the dataset's root group. A `NetCDF` group view
+            of the dataset's root group. A `NetCDFBase` group view
             passes its working sub-group so the metadata is scoped
             to that group (ARC-12). Ignored for string/path sources.
 

@@ -1,7 +1,7 @@
-"""Tests for ARC-6: Consistent return types from NetCDF spatial operations.
+"""Tests for ARC-6: Consistent return types from NetCDFBase spatial operations.
 
-Validates that crop(), to_crs(), resample(), and sel() on NetCDF variable
-subsets return NetCDF (not plain Dataset), preserving variable metadata
+Validates that crop(), to_crs(), resample(), and sel() on NetCDFBase variable
+subsets return NetCDFBase (not plain Dataset), preserving variable metadata
 (_band_dim_name, _band_dim_values, _variable_attrs, _scale, _offset,
 _is_subset, _is_md_array) and enabling method chaining.
 """
@@ -15,7 +15,7 @@ from shapely.geometry import box
 
 from pyramids.dataset import Dataset
 from pyramids.netcdf import GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_3d_nc
 
 pytestmark = pytest.mark.core
@@ -28,7 +28,7 @@ def _make_3d_nc(
     epsg=4326,
     variable_name="temperature",
 ):
-    """Create a 3D in-memory NetCDF container for testing.
+    """Create a 3D in-memory NetCDFBase container for testing.
 
     Delegates to the shared ``make_3d_nc`` helper in conftest.
     """
@@ -47,14 +47,14 @@ def _make_3d_nc(
 
 
 def _make_2d_nc(rows=10, cols=12, variable_name="elevation"):
-    """Create a 2D in-memory NetCDF container for testing.
+    """Create a 2D in-memory NetCDFBase container for testing.
 
     Returns:
-        NetCDF: An in-memory MDIM container with one 2D variable.
+        NetCDFBase: An in-memory MDIM container with one 2D variable.
     """
     arr = np.random.default_rng(99).random((rows, cols)).astype(np.float64)
     geo = (30.0, 1.0, 0, 40.0, 0, -1.0)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=geo, epsg=4326),
         no_data_value=-9999.0,
@@ -67,7 +67,7 @@ def _make_multi_var_nc():
     """Create a container with two 3D variables.
 
     Returns:
-        NetCDF: Container with 'temperature' and 'pressure' variables.
+        NetCDFBase: NetCDF with 'temperature' and 'pressure' variables.
     """
     nc = _make_3d_nc(variable_name="temperature")
     arr2 = np.random.default_rng(7).random((4, 10, 12)).astype(np.float64)
@@ -84,13 +84,13 @@ def _make_multi_var_nc():
 
 @pytest.fixture
 def nc_3d():
-    """3D NetCDF container fixture."""
+    """3D NetCDFBase container fixture."""
     return _make_3d_nc()
 
 
 @pytest.fixture
 def nc_2d():
-    """2D NetCDF container fixture."""
+    """2D NetCDFBase container fixture."""
     return _make_2d_nc()
 
 
@@ -116,14 +116,14 @@ def crop_mask():
 
 
 class TestPreserveNetcdfMetadata:
-    """Tests for NetCDF._preserve_netcdf_metadata."""
+    """Tests for NetCDFBase._preserve_netcdf_metadata."""
 
     def test_wraps_plain_dataset_as_netcdf(self, var_3d):
-        """_preserve_netcdf_metadata wraps a plain Dataset as NetCDF.
+        """_preserve_netcdf_metadata wraps a plain Dataset as NetCDFBase.
 
         Test scenario:
             A Dataset created via from_array is wrapped into
-            a NetCDF with the source variable's metadata copied.
+            a NetCDFBase with the source variable's metadata copied.
         """
         arr = np.random.default_rng(0).random((4, 5, 5))
         ds = Dataset.from_array(
@@ -132,20 +132,20 @@ class TestPreserveNetcdfMetadata:
             geo_ref=GeoReference(geo=(30.0, 1.0, 0, 40.0, 0, -1.0), epsg=4326),
         )
         wrapped = var_3d._preserve_netcdf_metadata(ds)
-        assert isinstance(wrapped, NetCDF), (
-            f"Expected NetCDF, got {type(wrapped).__name__}"
+        assert isinstance(wrapped, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(wrapped).__name__}"
         )
 
     def test_passes_through_netcdf_instance(self, var_3d):
-        """_preserve_netcdf_metadata does not re-wrap an existing NetCDF.
+        """_preserve_netcdf_metadata does not re-wrap an existing NetCDFBase.
 
         Test scenario:
-            If the input is already NetCDF, no new wrapper is created.
+            If the input is already NetCDFBase, no new wrapper is created.
         """
         other_nc = _make_3d_nc()
         wrapped = var_3d._preserve_netcdf_metadata(other_nc)
-        assert isinstance(wrapped, NetCDF), (
-            f"Expected NetCDF, got {type(wrapped).__name__}"
+        assert isinstance(wrapped, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(wrapped).__name__}"
         )
 
     def test_copies_band_dim_name(self, var_3d):
@@ -278,18 +278,18 @@ class TestPreserveNetcdfMetadata:
 
 
 class TestCropReturnType:
-    """Tests for NetCDF.crop() return type consistency."""
+    """Tests for NetCDFBase.crop() return type consistency."""
 
     def test_variable_crop_returns_netcdf(self, var_3d, crop_mask):
-        """crop() on a variable subset returns NetCDF, not Dataset.
+        """crop() on a variable subset returns NetCDFBase, not Dataset.
 
         Test scenario:
-            Cropping a 3D variable subset should return NetCDF so
+            Cropping a 3D variable subset should return NetCDFBase so
             that sel() and read_array(unpack=True) remain available.
         """
         result = var_3d.crop(mask=crop_mask)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_variable_crop_is_also_dataset(self, var_3d, crop_mask):
@@ -357,51 +357,51 @@ class TestCropReturnType:
         )
 
     def test_variable_crop_returns_new_dataset(self, crop_mask):
-        """crop() on a variable subset returns a new NetCDF.
+        """crop() on a variable subset returns a new NetCDFBase.
 
         Test scenario:
             crop always returns a new object (inplace was removed).
         """
         var = _make_3d_nc().get_variable("temperature")
         result = var.crop(mask=crop_mask)
-        assert result is not None, "Expected a new NetCDF, got None"
+        assert result is not None, "Expected a new NetCDFBase, got None"
 
     def test_2d_variable_crop_returns_netcdf(self, var_2d, crop_mask):
-        """crop() on a 2D variable subset also returns NetCDF.
+        """crop() on a 2D variable subset also returns NetCDFBase.
 
         Test scenario:
             Even variables without a band dimension should return
-            NetCDF for type consistency.
+            NetCDFBase for type consistency.
         """
         result = var_2d.crop(mask=crop_mask)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_container_crop_returns_netcdf(self, nc_3d, crop_mask):
-        """crop() on a container returns NetCDF.
+        """crop() on a container returns NetCDFBase.
 
         Test scenario:
-            Container-level crop should still return NetCDF.
+            NetCDF-level crop should still return NetCDFBase.
         """
         result = nc_3d.crop(mask=crop_mask)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
 
 class TestToCrsReturnType:
-    """Tests for NetCDF.to_crs() return type consistency."""
+    """Tests for NetCDFBase.to_crs() return type consistency."""
 
     def test_variable_to_crs_returns_netcdf(self, var_3d):
-        """to_crs() on a variable subset returns NetCDF.
+        """to_crs() on a variable subset returns NetCDFBase.
 
         Test scenario:
-            Reprojecting a variable should return NetCDF, not Dataset.
+            Reprojecting a variable should return NetCDFBase, not Dataset.
         """
         result = var_3d.to_crs(crs=32637)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_variable_to_crs_preserves_band_dim_name(self, var_3d):
@@ -455,39 +455,39 @@ class TestToCrsReturnType:
         assert result.epsg == 32637, f"Expected EPSG 32637, got {result.epsg}"
 
     def test_variable_to_crs_returns_new_dataset(self):
-        """to_crs() on a variable always returns a new NetCDF.
+        """to_crs() on a variable always returns a new NetCDFBase.
 
         Test scenario:
             to_crs always returns a new object (inplace was removed).
         """
         var = _make_3d_nc().get_variable("temperature")
         result = var.to_crs(crs=32637)
-        assert result is not None, "Expected a new NetCDF, got None"
+        assert result is not None, "Expected a new NetCDFBase, got None"
 
     def test_container_to_crs_returns_netcdf(self, nc_3d):
-        """to_crs() on a container returns NetCDF.
+        """to_crs() on a container returns NetCDFBase.
 
         Test scenario:
-            Container-level reprojection should return NetCDF.
+            NetCDF-level reprojection should return NetCDFBase.
         """
         result = nc_3d.to_crs(crs=32637)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
 
 class TestResampleReturnType:
-    """Tests for NetCDF.resample() return type consistency."""
+    """Tests for NetCDFBase.resample() return type consistency."""
 
     def test_variable_resample_returns_netcdf(self, var_3d):
-        """resample() on a variable subset returns NetCDF.
+        """resample() on a variable subset returns NetCDFBase.
 
         Test scenario:
-            Resampling a variable should return NetCDF, not Dataset.
+            Resampling a variable should return NetCDFBase, not Dataset.
         """
         result = var_3d.resample(cell_size=2.0)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_variable_resample_preserves_band_dim_name(self, var_3d):
@@ -527,50 +527,50 @@ class TestResampleReturnType:
         )
 
     def test_variable_resample_returns_new_dataset(self):
-        """resample() on a variable always returns a new NetCDF.
+        """resample() on a variable always returns a new NetCDFBase.
 
         Test scenario:
             resample always returns a new object (inplace was removed).
         """
         var = _make_3d_nc().get_variable("temperature")
         result = var.resample(cell_size=2.0)
-        assert result is not None, "Expected a new NetCDF, got None"
+        assert result is not None, "Expected a new NetCDFBase, got None"
 
 
 class TestSelReturnType:
-    """Tests for NetCDF.sel() return type consistency."""
+    """Tests for NetCDFBase.sel() return type consistency."""
 
     def test_sel_single_returns_netcdf(self, var_3d):
-        """sel() with a single value returns NetCDF.
+        """sel() with a single value returns NetCDFBase.
 
         Test scenario:
-            Selecting one time step should return NetCDF.
+            Selecting one time step should return NetCDFBase.
         """
         result = var_3d.sel(time=6)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_sel_list_returns_netcdf(self, var_3d):
-        """sel() with a list of values returns NetCDF.
+        """sel() with a list of values returns NetCDFBase.
 
         Test scenario:
-            Selecting multiple time steps should return NetCDF.
+            Selecting multiple time steps should return NetCDFBase.
         """
         result = var_3d.sel(time=[0, 12])
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_sel_slice_returns_netcdf(self, var_3d):
-        """sel() with a slice returns NetCDF.
+        """sel() with a slice returns NetCDFBase.
 
         Test scenario:
-            Selecting a range of time steps should return NetCDF.
+            Selecting a range of time steps should return NetCDFBase.
         """
         result = var_3d.sel(time=slice(0, 12))
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_sel_preserves_band_dim_name(self, var_3d):
@@ -639,46 +639,46 @@ class TestChaining:
     """Tests for method chaining with consistent return types."""
 
     def test_sel_then_crop(self, crop_mask):
-        """sel() result can be cropped, and the result is still NetCDF.
+        """sel() result can be cropped, and the result is still NetCDFBase.
 
         Test scenario:
-            Chain sel() -> crop(). Both should return NetCDF.
+            Chain sel() -> crop(). Both should return NetCDFBase.
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
         selected = var.sel(time=[0, 6])
         cropped = selected.crop(mask=crop_mask)
-        assert isinstance(cropped, NetCDF), (
-            f"Expected NetCDF after sel->crop chain, got {type(cropped).__name__}"
+        assert isinstance(cropped, NetCDFBase), (
+            f"Expected NetCDFBase after sel->crop chain, got {type(cropped).__name__}"
         )
 
     def test_crop_then_resample(self, crop_mask):
-        """crop() result can be resampled, and the result is still NetCDF.
+        """crop() result can be resampled, and the result is still NetCDFBase.
 
         Test scenario:
-            Chain crop() -> resample(). Both should return NetCDF.
+            Chain crop() -> resample(). Both should return NetCDFBase.
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
         cropped = var.crop(mask=crop_mask)
         resampled = cropped.resample(cell_size=2.0)
-        assert isinstance(resampled, NetCDF), (
-            f"Expected NetCDF after crop->resample chain, "
+        assert isinstance(resampled, NetCDFBase), (
+            f"Expected NetCDFBase after crop->resample chain, "
             f"got {type(resampled).__name__}"
         )
 
     def test_crop_then_to_crs(self, crop_mask):
-        """crop() result can be reprojected, and the result is still NetCDF.
+        """crop() result can be reprojected, and the result is still NetCDFBase.
 
         Test scenario:
-            Chain crop() -> to_crs(). Both should return NetCDF.
+            Chain crop() -> to_crs(). Both should return NetCDFBase.
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
         cropped = var.crop(mask=crop_mask)
         reprojected = cropped.to_crs(crs=32637)
-        assert isinstance(reprojected, NetCDF), (
-            f"Expected NetCDF after crop->to_crs chain, "
+        assert isinstance(reprojected, NetCDFBase), (
+            f"Expected NetCDFBase after crop->to_crs chain, "
             f"got {type(reprojected).__name__}"
         )
 
@@ -687,14 +687,14 @@ class TestChaining:
 
         Test scenario:
             Chain sel([0,6,12]) -> sel([0,12]). The second sel()
-            must work because the first returns NetCDF with metadata.
+            must work because the first returns NetCDFBase with metadata.
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
         first = var.sel(time=[0, 6, 12])
         second = first.sel(time=[0, 12])
-        assert isinstance(second, NetCDF), (
-            f"Expected NetCDF after sel->sel chain, got {type(second).__name__}"
+        assert isinstance(second, NetCDFBase), (
+            f"Expected NetCDFBase after sel->sel chain, got {type(second).__name__}"
         )
         assert second._band_dim_values == [
             0,
@@ -705,14 +705,14 @@ class TestChaining:
         """to_crs() result can be resampled.
 
         Test scenario:
-            Chain to_crs() -> resample(). Both return NetCDF.
+            Chain to_crs() -> resample(). Both return NetCDFBase.
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
         reprojected = var.to_crs(crs=32637)
         resampled = reprojected.resample(cell_size=200000)
-        assert isinstance(resampled, NetCDF), (
-            f"Expected NetCDF after to_crs->resample chain, "
+        assert isinstance(resampled, NetCDFBase), (
+            f"Expected NetCDFBase after to_crs->resample chain, "
             f"got {type(resampled).__name__}"
         )
 
@@ -742,7 +742,7 @@ class TestChaining:
 
         Test scenario:
             After cropping, unpack should apply scale/offset since
-            the result is NetCDF with _scale/_offset preserved.
+            the result is NetCDFBase with _scale/_offset preserved.
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
@@ -820,16 +820,16 @@ class TestContainerOpsReturnType:
     """Tests that container-level operations still work correctly."""
 
     def test_container_crop_returns_netcdf(self, crop_mask):
-        """Container-level crop() returns NetCDF with all variables.
+        """NetCDF-level crop() returns NetCDFBase with all variables.
 
         Test scenario:
             Cropping a multi-variable container should return a new
-            NetCDF container.
+            NetCDFBase container.
         """
         nc = _make_multi_var_nc()
         result = nc.crop(mask=crop_mask)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
         assert "temperature" in result.variable_names, (
             "temperature should be in cropped container"
@@ -839,27 +839,27 @@ class TestContainerOpsReturnType:
         )
 
     def test_container_to_crs_returns_netcdf(self):
-        """Container-level to_crs() returns NetCDF.
+        """NetCDF-level to_crs() returns NetCDFBase.
 
         Test scenario:
-            Reprojecting a container should still return NetCDF.
+            Reprojecting a container should still return NetCDFBase.
         """
         nc = _make_multi_var_nc()
         result = nc.to_crs(crs=32637)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
     def test_container_resample_returns_netcdf(self):
-        """Container-level resample() returns NetCDF.
+        """NetCDF-level resample() returns NetCDFBase.
 
         Test scenario:
-            Resampling a container should still return NetCDF.
+            Resampling a container should still return NetCDFBase.
         """
         nc = _make_multi_var_nc()
         result = nc.resample(cell_size=2.0)
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(result).__name__}"
         )
 
 

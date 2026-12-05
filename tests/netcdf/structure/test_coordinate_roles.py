@@ -1,4 +1,4 @@
-"""Tests for ``NetCDF.set_coords`` and ``NetCDF.reset_coords``.
+"""Tests for ``NetCDFBase.set_coords`` and ``NetCDFBase.reset_coords``.
 
 CF marks a variable as a coordinate of another by naming it in that other's ``coordinates``
 attribute, and pyramids already reads that: ``cf.classify_variables`` assigns the
@@ -16,9 +16,9 @@ import pytest
 from numpy.testing import assert_array_equal
 from osgeo import gdal, osr
 
-from pyramids.netcdf import GeoReference, NetCDF
+from pyramids.netcdf import GeoReference, NetCDFBase
 from pyramids.netcdf.cf import write_attributes_to_md_array
-from pyramids.netcdf.netcdf import Container
+from pyramids.netcdf.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
 
@@ -41,36 +41,36 @@ def _geo_ref() -> GeoReference:
     return GeoReference(geo=GEO, epsg=4326)
 
 
-def _container(**variables: float) -> NetCDF:
+def _container(**variables: float) -> NetCDFBase:
     """A container holding one constant-valued variable per keyword.
 
     Args:
         **variables: `name=fill` for each variable to create.
 
     Returns:
-        NetCDF: The container, with the variables in the order given.
+        NetCDFBase: The container, with the variables in the order given.
     """
     names = list(variables)
     first = names[0]
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         np.full((NY, NX), variables[first]), geo_ref=_geo_ref(), variable_name=first
     )
     for name in names[1:]:
-        donor = NetCDF.from_array(
+        donor = NetCDFBase.from_array(
             np.full((NY, NX), variables[name]), geo_ref=_geo_ref(), variable_name=name
         ).get_variable(name)
         container.variables.set(name, donor)
     return container
 
 
-def _grouped_store(flat: NetCDF) -> NetCDF:
+def _grouped_store(flat: NetCDFBase) -> NetCDFBase:
     """Copy `flat`'s arrays into a sub-group of a fresh store, for the group-view tests.
 
     Args:
         flat: A root container whose arrays to copy.
 
     Returns:
-        NetCDF: A container whose `inner` sub-group holds the same arrays.
+        NetCDFBase: A container whose `inner` sub-group holds the same arrays.
     """
     source = flat._raster.GetRootGroup()
     store = gdal.GetDriverByName("MEM").CreateMultiDimensional("")
@@ -87,7 +87,7 @@ def _grouped_store(flat: NetCDF) -> NetCDF:
             array.GetDataType(),
         )
         copied.Write(array.Read())
-    return Container(store)
+    return NetCDF(store)
 
 
 def _store_with_an_ancillary_holding_the_reference() -> gdal.Dataset:
@@ -124,7 +124,7 @@ def _store_with_an_ancillary_holding_the_reference() -> gdal.Dataset:
     return store
 
 
-def _grouped_store_root(flat: NetCDF) -> NetCDF:
+def _grouped_store_root(flat: NetCDFBase) -> NetCDFBase:
     """`flat`'s arrays copied into a sub-group, returned as the store's **root**.
 
     Distinct from `_grouped_store(...).get_group("inner")`: this is the root container,
@@ -134,12 +134,12 @@ def _grouped_store_root(flat: NetCDF) -> NetCDF:
         flat: A root container whose arrays to copy.
 
     Returns:
-        NetCDF: The root container of the grouped store.
+        NetCDFBase: The root container of the grouped store.
     """
     return _grouped_store(flat)
 
 
-def _roles(nc: NetCDF) -> dict[str, str]:
+def _roles(nc: NetCDFBase) -> dict[str, str]:
     """The CF role of every array in the store.
 
     Args:
@@ -267,7 +267,7 @@ class TestSetCoords:
         path = tmp_path / "promoted.nc"
         promoted.to_file(str(path))
 
-        reopened = NetCDF.read_file(str(path))
+        reopened = NetCDFBase.read_file(str(path))
 
         assert reopened.variable_names == ["t2m"]
         assert _roles(reopened)["expver"] == "auxiliary_coordinate"
@@ -321,7 +321,9 @@ class TestSetCoordsOnARealCFStore:
             off a non-gridded array previously raised `AttributeError: 'LabeledArray'
             object has no attribute '_band_dim_names'`.
         """
-        nc = NetCDF.read_file(str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(
+            str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True
+        )
         assert "gw" in nc.variable_names, "precondition: gw starts as a data variable"
 
         promoted = nc.set_coords("gw")
@@ -342,7 +344,9 @@ class TestSetCoordsOnARealCFStore:
             `hyai` spans `ilev`, which no gridded variable has, so the promotion is
             refused instead of writing a reference no variable can carry.
         """
-        nc = NetCDF.read_file(str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(
+            str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True
+        )
         root = nc._raster.GetRootGroup()
         assert nc._variable_dim_names(root, "hyai") == ["ilev"], "precondition"
         assert "ilev" not in nc._variable_dim_names(root, "ICEFRAC"), "precondition"
@@ -357,7 +361,9 @@ class TestSetCoordsOnARealCFStore:
             `gw(lat)` is promoted, because `lat` is part of every gridded variable's
             grid — the containment test only has to consider the non-spatial axes.
         """
-        nc = NetCDF.read_file(str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(
+            str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True
+        )
         root = nc._raster.GetRootGroup()
         assert nc._variable_dim_names(root, "gw") == ["lat"], "precondition"
 
@@ -372,7 +378,9 @@ class TestSetCoordsOnARealCFStore:
             The store's remaining 42 variables are all still data variables after the
             promotion.
         """
-        nc = NetCDF.read_file(str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(
+            str(NON_GRIDDED_FIRST), open_as_multi_dimensional=True
+        )
         before = len(nc.variable_names)
 
         promoted = nc.set_coords("gw")
@@ -594,7 +602,7 @@ class TestResetCoords:
             still bring the coordinate back.
         """
         promoted = _container(t2m=1.0, expver=5.0).set_coords("expver")
-        latecomer = NetCDF.from_array(
+        latecomer = NetCDFBase.from_array(
             np.full((NY, NX), 9.0), geo_ref=_geo_ref(), variable_name="sst"
         ).get_variable("sst")
         promoted.variables.set("sst", latecomer)
@@ -643,7 +651,7 @@ class TestResetCoords:
         path = tmp_path / "demoted.nc"
         demoted.to_file(str(path))
 
-        reopened = NetCDF.read_file(str(path))
+        reopened = NetCDFBase.read_file(str(path))
 
         assert sorted(reopened.variable_names) == ["expver", "t2m"]
 
@@ -713,7 +721,7 @@ class TestDemotionSweepsEveryClassifiedArray:
             A store where the ancillary `qc` also references `expver`. One
             `reset_coords()` must bring `expver` back as a data variable.
         """
-        nc = Container(_store_with_an_ancillary_holding_the_reference())
+        nc = NetCDF(_store_with_an_ancillary_holding_the_reference())
         assert _roles(nc)["qc"] == "ancillary", "precondition: a non-data role"
         assert _roles(nc)["expver"] == "auxiliary_coordinate", "precondition"
 
@@ -728,7 +736,7 @@ class TestDemotionSweepsEveryClassifiedArray:
         Test scenario:
             Calling it twice gives the same inventory as calling it once.
         """
-        nc = Container(_store_with_an_ancillary_holding_the_reference())
+        nc = NetCDF(_store_with_an_ancillary_holding_the_reference())
         once = nc.reset_coords()
 
         twice = once.reset_coords()

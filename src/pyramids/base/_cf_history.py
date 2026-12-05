@@ -1,19 +1,19 @@
-"""Accumulating CF ``history`` provenance for written NetCDF cubes.
+"""Accumulating CF ``history`` provenance for written NetCDFBase cubes.
 
 CF readers that see a ``Conventions`` tag expect a companion ``history`` global
 attribute — a newest-last, timestamped log of the processing steps that produced
 the file (the ``NCO`` / ``CDO`` / xarray de-facto lineage standard). This module
 provides :class:`CFHistoryMixin`, which the CF-writing classes
-(:class:`pyramids.netcdf.NetCDF` and
+(:class:`pyramids.netcdf.NetCDFBase` and
 :class:`pyramids.dataset.collection.DatasetCollection`) inherit so a chain of
 mutating operations records itself and is stamped onto the written file.
 
 The chain is the single source of truth: it is seeded from an input file's own
-``history`` on read, every mutating operation appends one line, and both NetCDF
+``history`` on read, every mutating operation appends one line, and both NetCDFBase
 write seams emit it. A value set by hand through
-:meth:`pyramids.netcdf.NetCDF.set_global_attribute` overrides the chain rather
+:meth:`pyramids.netcdf.NetCDFBase.set_global_attribute` overrides the chain rather
 than being duplicated by it. Raster / GeoTIFF ``history`` is out of scope — the
-mixin lives only on the two classes that write CF NetCDF.
+mixin lives only on the two classes that write CF NetCDFBase.
 """
 
 from __future__ import annotations
@@ -168,7 +168,7 @@ class CFHistoryMixin:
         Resets the verbatim seed, the stamped lines and any override, and marks the
         chain seeded so it is not lazily re-read from the (now-deleted) backing
         attribute. Called when ``history`` is deleted via
-        :meth:`pyramids.netcdf.NetCDF.delete_global_attribute`.
+        :meth:`pyramids.netcdf.NetCDFBase.delete_global_attribute`.
         """
         self._cf_history = []
         self._cf_history_seed = None

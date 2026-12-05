@@ -33,8 +33,8 @@ from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_FILE = "source mesh path (UGRID NetCDF)"
-_HELP_OUTPUT = "destination mesh path (.nc keeps it a UGRID NetCDF)"
+_HELP_MESH_FILE = "source mesh path (UGRID NetCDFBase)"
+_HELP_OUTPUT = "destination mesh path (.nc keeps it a UGRID NetCDFBase)"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "variable to act on (default: the mesh's only data variable)"
 _BBOX_METAVAR = ("MINX", "MINY", "MAXX", "MAXY")

@@ -1,4 +1,4 @@
-"""Unit tests for the ``NetCDF._read_variable`` helper decomposition (ARC-150).
+"""Unit tests for the ``NetCDFBase._read_variable`` helper decomposition (ARC-150).
 
 ``_read_variable`` was split into a dispatcher plus five private helpers:
 
@@ -11,7 +11,7 @@
 These tests isolate each helper with mocks so the branch behaviour (windowed vs
 full, flip vs no-flip, MDArray vs fallback vs classic, and — critically — the
 try/except *scoping* that must not swallow fallback failures) is pinned
-independently of any real NetCDF file. The end-to-end behaviour on real fixtures
+independently of any real NetCDFBase file. The end-to-end behaviour on real fixtures
 is covered by ``test_windowed_reads.py`` and ``unit/test_netcdf_unit_read.py``.
 """
 
@@ -22,11 +22,11 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 
 class TestReadMdarray:
-    """Tests for the static ``NetCDF._read_mdarray``."""
+    """Tests for the static ``NetCDFBase._read_mdarray``."""
 
     def test_full_read_calls_readasarray_without_args(self):
         """A ``None`` window triggers a bare full ``ReadAsArray()``.
@@ -39,7 +39,7 @@ class TestReadMdarray:
         sentinel = np.arange(6).reshape(2, 3)
         md_arr.ReadAsArray.return_value = sentinel
 
-        result = NetCDF._read_mdarray(md_arr, None)
+        result = NetCDFBase._read_mdarray(md_arr, None)
 
         md_arr.ReadAsArray.assert_called_once_with()
         assert result is sentinel, "full read must return ReadAsArray() verbatim"
@@ -56,7 +56,7 @@ class TestReadMdarray:
         sentinel = np.zeros((1, 256))
         md_arr.ReadAsArray.return_value = sentinel
 
-        result = NetCDF._read_mdarray(md_arr, [(0, 1), (100, 256)])
+        result = NetCDFBase._read_mdarray(md_arr, [(0, 1), (100, 256)])
 
         md_arr.ReadAsArray.assert_called_once_with(
             array_start_idx=[0, 100], count=[1, 256]
@@ -72,11 +72,11 @@ class TestReadMdarray:
         md_arr = Mock()
         md_arr.ReadAsArray.return_value = None
 
-        assert NetCDF._read_mdarray(md_arr, None) is None, "None must propagate"
+        assert NetCDFBase._read_mdarray(md_arr, None) is None, "None must propagate"
 
 
 class TestNormalizeMdarrayAxes:
-    """Tests for the static ``NetCDF._normalize_mdarray_axes``."""
+    """Tests for the static ``NetCDFBase._normalize_mdarray_axes``."""
 
     @pytest.fixture
     def arr(self):
@@ -100,7 +100,7 @@ class TestNormalizeMdarrayAxes:
         with patch(
             "pyramids.netcdf.netcdf.axis_flips", return_value=(False, False)
         ) as af:
-            result = NetCDF._normalize_mdarray_axes(Mock(), Mock(), arr)
+            result = NetCDFBase._normalize_mdarray_axes(Mock(), Mock(), arr)
         af.assert_called_once()
         assert np.array_equal(result, arr), "no-flip must return the array unchanged"
 
@@ -118,7 +118,7 @@ class TestNormalizeMdarrayAxes:
         with patch(
             "pyramids.netcdf.netcdf.axis_flips", return_value=(False, False)
         ) as af:
-            NetCDF._normalize_mdarray_axes(rg, md_arr, arr)
+            NetCDFBase._normalize_mdarray_axes(rg, md_arr, arr)
         af.assert_called_once_with(rg, md_arr)
 
     def test_flip_y_only(self, arr):
@@ -128,7 +128,7 @@ class TestNormalizeMdarrayAxes:
             Y-flip must equal ``np.flip(arr, axis=0)`` for a 2-D array.
         """
         with patch("pyramids.netcdf.netcdf.axis_flips", return_value=(True, False)):
-            result = NetCDF._normalize_mdarray_axes(Mock(), Mock(), arr)
+            result = NetCDFBase._normalize_mdarray_axes(Mock(), Mock(), arr)
         assert np.array_equal(result, np.flip(arr, axis=0)), "Y axis must be flipped"
 
     def test_flip_x_only(self, arr):
@@ -138,7 +138,7 @@ class TestNormalizeMdarrayAxes:
             X-flip must equal ``np.flip(arr, axis=1)`` for a 2-D array.
         """
         with patch("pyramids.netcdf.netcdf.axis_flips", return_value=(False, True)):
-            result = NetCDF._normalize_mdarray_axes(Mock(), Mock(), arr)
+            result = NetCDFBase._normalize_mdarray_axes(Mock(), Mock(), arr)
         assert np.array_equal(result, np.flip(arr, axis=1)), "X axis must be flipped"
 
     def test_flip_both_axes(self, arr):
@@ -148,7 +148,7 @@ class TestNormalizeMdarrayAxes:
             Both-flip must equal ``np.flip(np.flip(arr, axis=0), axis=1)``.
         """
         with patch("pyramids.netcdf.netcdf.axis_flips", return_value=(True, True)):
-            result = NetCDF._normalize_mdarray_axes(Mock(), Mock(), arr)
+            result = NetCDFBase._normalize_mdarray_axes(Mock(), Mock(), arr)
         expected = np.flip(np.flip(arr, axis=0), axis=1)
         assert np.array_equal(result, expected), "both axes must be flipped"
 
@@ -161,13 +161,13 @@ class TestNormalizeMdarrayAxes:
         """
         arr3d = np.arange(24).reshape(2, 3, 4)
         with patch("pyramids.netcdf.netcdf.axis_flips", return_value=(True, True)):
-            result = NetCDF._normalize_mdarray_axes(Mock(), Mock(), arr3d)
+            result = NetCDFBase._normalize_mdarray_axes(Mock(), Mock(), arr3d)
         expected = np.flip(np.flip(arr3d, axis=1), axis=2)
         assert np.array_equal(result, expected), "3-D flips must target trailing axes"
 
 
 class TestReadIndexingVariable:
-    """Tests for ``NetCDF._read_indexing_variable`` (the fallback)."""
+    """Tests for ``NetCDFBase._read_indexing_variable`` (the fallback)."""
 
     def test_returns_none_when_no_dimension(self):
         """A missing dimension yields ``None``.
@@ -178,7 +178,7 @@ class TestReadIndexingVariable:
         mock_self = Mock()
         mock_self._get_dimension.return_value = None
 
-        result = NetCDF._read_indexing_variable(mock_self, "x", None)
+        result = NetCDFBase._read_indexing_variable(mock_self, "x", None)
 
         assert result is None, "no dimension must yield None"
 
@@ -193,7 +193,7 @@ class TestReadIndexingVariable:
         dim.GetIndexingVariable.return_value = None
         mock_self._get_dimension.return_value = dim
 
-        result = NetCDF._read_indexing_variable(mock_self, "x", None)
+        result = NetCDFBase._read_indexing_variable(mock_self, "x", None)
 
         assert result is None, "no indexing variable must yield None"
 
@@ -211,7 +211,7 @@ class TestReadIndexingVariable:
         dim.GetIndexingVariable.return_value = iv
         mock_self._get_dimension.return_value = dim
 
-        result = NetCDF._read_indexing_variable(mock_self, "time", None)
+        result = NetCDFBase._read_indexing_variable(mock_self, "time", None)
 
         iv.ReadAsArray.assert_called_once_with()
         assert result is coords, "full 1-D read must return ReadAsArray() verbatim"
@@ -230,7 +230,7 @@ class TestReadIndexingVariable:
         dim.GetIndexingVariable.return_value = iv
         mock_self._get_dimension.return_value = dim
 
-        NetCDF._read_indexing_variable(mock_self, "time", [(5, 3)])
+        NetCDFBase._read_indexing_variable(mock_self, "time", [(5, 3)])
 
         iv.ReadAsArray.assert_called_once_with(array_start_idx=[5], count=[3])
 
@@ -248,13 +248,13 @@ class TestReadIndexingVariable:
         dim.GetIndexingVariable.return_value = iv
         mock_self._get_dimension.return_value = dim
 
-        NetCDF._read_indexing_variable(mock_self, "x", [(0, 1), (2, 3)])
+        NetCDFBase._read_indexing_variable(mock_self, "x", [(0, 1), (2, 3)])
 
         iv.ReadAsArray.assert_called_once_with()
 
 
 class TestReadClassicVariable:
-    """Tests for ``NetCDF._read_classic_variable`` (classic subdataset read)."""
+    """Tests for ``NetCDFBase._read_classic_variable`` (classic subdataset read)."""
 
     def test_reads_full_variable(self):
         """A successful open reads the subdataset in full.
@@ -271,7 +271,7 @@ class TestReadClassicVariable:
         ds.ReadAsArray.return_value = arr
 
         with patch("pyramids.netcdf.netcdf.gdal.Open", return_value=ds) as gopen:
-            result = NetCDF._read_classic_variable(mock_self, "salt")
+            result = NetCDFBase._read_classic_variable(mock_self, "salt")
 
         gopen.assert_called_once_with('NETCDF:"file.nc":salt')
         assert result is arr, "classic read must return ReadAsArray() verbatim"
@@ -291,7 +291,7 @@ class TestReadClassicVariable:
         ds.ReadAsArray.return_value = np.zeros((2, 2))
 
         with patch("pyramids.netcdf.netcdf.gdal.Open", return_value=ds) as gopen:
-            NetCDF._read_classic_variable(mock_self, "salt")
+            NetCDFBase._read_classic_variable(mock_self, "salt")
 
         gopen.assert_called_once_with('NETCDF:"/vsimem/abc.nc":salt')
 
@@ -306,7 +306,7 @@ class TestReadClassicVariable:
         mock_self.file_name = "file.nc"
 
         with patch("pyramids.netcdf.netcdf.gdal.Open", return_value=None):
-            result = NetCDF._read_classic_variable(mock_self, "nope")
+            result = NetCDFBase._read_classic_variable(mock_self, "nope")
 
         assert result is None, "open returning None must yield None"
 
@@ -324,7 +324,7 @@ class TestReadClassicVariable:
         mock_self.file_name = "file.nc"
 
         with patch("pyramids.netcdf.netcdf.gdal.Open", side_effect=exc("boom")):
-            result = NetCDF._read_classic_variable(mock_self, "salt")
+            result = NetCDFBase._read_classic_variable(mock_self, "salt")
 
         assert result is None, f"{exc.__name__} must be swallowed to None"
 
@@ -346,19 +346,19 @@ class TestReadClassicVariable:
         ds.ReadAsArray.side_effect = exc("boom")
 
         with patch("pyramids.netcdf.netcdf.gdal.Open", return_value=ds):
-            result = NetCDF._read_classic_variable(mock_self, "salt")
+            result = NetCDFBase._read_classic_variable(mock_self, "salt")
 
         assert result is None, f"{exc.__name__} from ReadAsArray must yield None"
 
 
 class TestReadMdimVariable:
-    """Tests for ``NetCDF._read_mdim_variable`` orchestration and scoping."""
+    """Tests for ``NetCDFBase._read_mdim_variable`` orchestration and scoping."""
 
     def _mock_self(self):
         """Build a mock ``self`` with the leaf read helpers stubbed.
 
         Returns:
-            Mock: a stand-in ``NetCDF`` whose ``_read_mdarray`` /
+            Mock: a stand-in ``NetCDFBase`` whose ``_read_mdarray`` /
             ``_normalize_mdarray_axes`` / ``_read_indexing_variable`` are Mocks.
         """
         mock_self = Mock()
@@ -378,7 +378,7 @@ class TestReadMdimVariable:
         normalized = np.ones((3, 4))
         mock_self._normalize_mdarray_axes.return_value = normalized
 
-        result = NetCDF._read_mdim_variable(mock_self, rg, "t2m", None)
+        result = NetCDFBase._read_mdim_variable(mock_self, rg, "t2m", None)
 
         mock_self._read_mdarray.assert_called_once_with(
             rg.OpenMDArray.return_value, None
@@ -405,7 +405,7 @@ class TestReadMdimVariable:
         one_d = np.arange(5)
         mock_self._read_mdarray.return_value = one_d
 
-        result = NetCDF._read_mdim_variable(mock_self, rg, "x", None)
+        result = NetCDFBase._read_mdim_variable(mock_self, rg, "x", None)
 
         mock_self._normalize_mdarray_axes.assert_not_called()
         mock_self._read_indexing_variable.assert_not_called()
@@ -424,7 +424,7 @@ class TestReadMdimVariable:
         windowed = np.zeros((2, 2))
         mock_self._read_mdarray.return_value = windowed
 
-        result = NetCDF._read_mdim_variable(mock_self, rg, "t2m", [(0, 2), (0, 2)])
+        result = NetCDFBase._read_mdim_variable(mock_self, rg, "t2m", [(0, 2), (0, 2)])
 
         mock_self._read_mdarray.assert_called_once_with(
             rg.OpenMDArray.return_value, [(0, 2), (0, 2)]
@@ -451,7 +451,7 @@ class TestReadMdimVariable:
         mock_self._read_mdarray.return_value = raw
         mock_self._normalize_mdarray_axes.side_effect = RuntimeError("flip boom")
 
-        result = NetCDF._read_mdim_variable(mock_self, rg, "t2m", None)
+        result = NetCDFBase._read_mdim_variable(mock_self, rg, "t2m", None)
 
         assert result is raw, "a normalization error must return the raw read"
         mock_self._read_indexing_variable.assert_not_called()
@@ -469,7 +469,7 @@ class TestReadMdimVariable:
         coords = np.array([0.0, 1.0])
         mock_self._read_indexing_variable.return_value = coords
 
-        result = NetCDF._read_mdim_variable(mock_self, rg, "time", None)
+        result = NetCDFBase._read_mdim_variable(mock_self, rg, "time", None)
 
         mock_self._read_mdarray.assert_not_called()
         mock_self._read_indexing_variable.assert_called_once_with("time", None)
@@ -490,7 +490,7 @@ class TestReadMdimVariable:
         fallback = np.array([9.0])
         mock_self._read_indexing_variable.return_value = fallback
 
-        result = NetCDF._read_mdim_variable(mock_self, rg, "x", None)
+        result = NetCDFBase._read_mdim_variable(mock_self, rg, "x", None)
 
         mock_self._normalize_mdarray_axes.assert_not_called()
         mock_self._read_indexing_variable.assert_called_once_with("x", None)
@@ -513,7 +513,7 @@ class TestReadMdimVariable:
         fallback = np.array([1.0])
         mock_self._read_indexing_variable.return_value = fallback
 
-        result = NetCDF._read_mdim_variable(mock_self, rg, "x", None)
+        result = NetCDFBase._read_mdim_variable(mock_self, rg, "x", None)
 
         mock_self._read_indexing_variable.assert_called_once_with("x", None)
         assert result is fallback, f"{exc.__name__} must be swallowed then fall back"
@@ -539,7 +539,7 @@ class TestReadMdimVariable:
         fallback = np.array([2.0])
         mock_self._read_indexing_variable.return_value = fallback
 
-        result = NetCDF._read_mdim_variable(mock_self, rg, "x", None)
+        result = NetCDFBase._read_mdim_variable(mock_self, rg, "x", None)
 
         mock_self._read_indexing_variable.assert_called_once_with("x", None)
         assert result is fallback, f"{exc.__name__} from the read must fall back"
@@ -558,11 +558,11 @@ class TestReadMdimVariable:
         mock_self._read_indexing_variable.side_effect = ValueError("fallback bug")
 
         with pytest.raises(ValueError, match="fallback bug"):
-            NetCDF._read_mdim_variable(mock_self, rg, "x", None)
+            NetCDFBase._read_mdim_variable(mock_self, rg, "x", None)
 
 
 class TestReadVariableDispatcher:
-    """Tests for the ``NetCDF._read_variable`` dispatcher branch selection."""
+    """Tests for the ``NetCDFBase._read_variable`` dispatcher branch selection."""
 
     def test_mdim_branch_when_working_group_present(self):
         """A non-None working group routes to ``_read_mdim_variable``.
@@ -577,7 +577,7 @@ class TestReadVariableDispatcher:
         sentinel = np.zeros((2, 2))
         mock_self._read_mdim_variable.return_value = sentinel
 
-        result = NetCDF._read_variable(mock_self, "t2m", None)
+        result = NetCDFBase._read_variable(mock_self, "t2m", None)
 
         mock_self._read_mdim_variable.assert_called_once_with(rg, "t2m", None)
         mock_self._read_classic_variable.assert_not_called()
@@ -595,7 +595,7 @@ class TestReadVariableDispatcher:
         sentinel = np.zeros((2, 2))
         mock_self._read_classic_variable.return_value = sentinel
 
-        result = NetCDF._read_variable(mock_self, "salt", None)
+        result = NetCDFBase._read_variable(mock_self, "salt", None)
 
         mock_self._read_classic_variable.assert_called_once_with("salt")
         mock_self._read_mdim_variable.assert_not_called()

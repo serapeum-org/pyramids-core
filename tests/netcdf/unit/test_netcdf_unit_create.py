@@ -1,4 +1,4 @@
-"""Unit tests for NetCDF creation and I/O: from_array, validation, to_file, copy, write mode."""
+"""Unit tests for NetCDFBase creation and I/O: from_array, validation, to_file, copy, write mode."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ from osgeo import gdal
 
 from pyramids.netcdf import GeoReference
 from pyramids.netcdf.engines.variables import _create_netcdf_from_array
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_2d_nc
 
 pytestmark = pytest.mark.core
 
 
 class TestReadFileWriteMode:
-    """Tests for NetCDF.read_file with read_only=False."""
+    """Tests for NetCDFBase.read_file with read_only=False."""
 
     def test_read_file_write_mode(self, tmp_path):
         """Verify read_file with read_only=False opens in write mode.
@@ -27,7 +27,7 @@ class TestReadFileWriteMode:
         nc = make_2d_nc()
         out = str(tmp_path / "writable.nc")
         nc.to_file(out)
-        writable_nc = NetCDF.read_file(
+        writable_nc = NetCDFBase.read_file(
             out,
             read_only=False,
             open_as_multi_dimensional=True,
@@ -39,7 +39,7 @@ class TestReadFileWriteMode:
 
 
 class TestToFile:
-    """Tests for NetCDF.to_file edge cases."""
+    """Tests for NetCDFBase.to_file edge cases."""
 
     def test_to_file_tif_extension_for_subset(self, tmp_path):
         """Verify to_file works for non-.nc extensions on variable subsets.
@@ -72,12 +72,12 @@ class TestToFile:
         nc = make_2d_nc()
         with patch.object(gdal.Driver, "CreateCopy", return_value=None):
             out = str(tmp_path / "bad_output.nc")
-            with pytest.raises(RuntimeError, match="Failed to save NetCDF"):
+            with pytest.raises(RuntimeError, match="Failed to save NetCDFBase"):
                 nc.to_file(out)
 
 
 class TestCopy:
-    """Tests for NetCDF.copy edge cases."""
+    """Tests for NetCDFBase.copy edge cases."""
 
     def test_copy_failure_raises_runtime_error(self):
         """Verify copy raises RuntimeError when CreateCopy fails.
@@ -97,7 +97,7 @@ class TestCopy:
         nc = make_2d_nc()
         out = tmp_path / "copy_output.nc"
         copied = nc.copy(path=out)
-        assert copied is not None, "Copy should return a valid NetCDF"
+        assert copied is not None, "Copy should return a valid NetCDFBase"
         assert out.exists(), f"File should exist at {out}"
 
 
@@ -111,7 +111,7 @@ class TestCreateFromArrayAlternatives:
         top_left_corner and cell_size.
         """
         arr = np.random.default_rng(0).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(
                 top_left_corner=(10.0, 50.0), cell_size=0.5, epsg=4326
@@ -119,7 +119,7 @@ class TestCreateFromArrayAlternatives:
             no_data_value=-9999.0,
             path=None,
         )
-        assert nc is not None, "NetCDF should be created"
+        assert nc is not None, "NetCDFBase should be created"
         var = nc.get_variable("data")
         assert var.cell_size == pytest.approx(0.5), (
             f"Expected cell_size 0.5, got {var.cell_size}"
@@ -134,7 +134,7 @@ class TestCreateFromArrayAlternatives:
         arr = np.random.default_rng(0).random((5, 10)).astype(np.float64)
         geo_ref = GeoReference(epsg=4326)
         with pytest.raises(ValueError, match="Either 'geo'"):
-            NetCDF.from_array(arr=arr, geo_ref=geo_ref, no_data_value=-9999.0)
+            NetCDFBase.from_array(arr=arr, geo_ref=geo_ref, no_data_value=-9999.0)
 
     def test_from_array_default_variable_name(self):
         """Verify from_array defaults variable_name to 'data'.
@@ -143,7 +143,7 @@ class TestCreateFromArrayAlternatives:
         """
         arr = np.random.default_rng(0).random((5, 10)).astype(np.float64)
         geo = (0.0, 1.0, 0, 5.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=geo, epsg=4326),
             no_data_value=-9999.0,
@@ -160,7 +160,7 @@ class TestCreateFromArrayAlternatives:
         """
         arr = np.random.default_rng(0).random((4, 5, 10)).astype(np.float64)
         geo = (0.0, 1.0, 0, 5.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=geo, epsg=4326),
             no_data_value=-9999.0,

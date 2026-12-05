@@ -9,7 +9,7 @@ import pytest
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.stac import load_asset
 from pyramids.stac._config import (
     AssetMetadataWarning,
@@ -1073,8 +1073,8 @@ class TestLoadAssetRescale:
             "raster:bands": [{"scale": 0.01}],
         }
         result = load_asset(asset, rescale=True)
-        assert isinstance(result, NetCDF), (
-            f"a netCDF asset must stay a NetCDF reader, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"a netCDF asset must stay a NetCDFBase reader, got {type(result).__name__}"
         )
         assert type(result) is not Dataset, (
             "rescale must not materialise a plain Dataset out of a netCDF asset"

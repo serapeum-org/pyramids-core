@@ -3,7 +3,7 @@
 Thin 1:1 wrappers over :class:`pyramids.dataset.collection.DatasetCollection`:
 summarise a temporal stack of co-registered rasters, write time reductions, merge
 the stack into one mosaic, reproject / crop / align every timestep, export the cube
-to files / COGs / NetCDF / Zarr / kerchunk, and build a cube from a remote STAC
+to files / COGs / NetCDFBase / Zarr / kerchunk, and build a cube from a remote STAC
 source (``collection import point`` / ``collection import stac``).
 
 Every operating verb opens the stack through :func:`_open_collection`, which supports
@@ -11,7 +11,7 @@ three offline sources via ``--source``: ``files`` (default — a glob or directo
 to :meth:`DatasetCollection.from_files`), ``zarr`` (a store opened with
 :meth:`~DatasetCollection.from_zarr`), and ``archive`` (a zip/tar opened with
 :meth:`~DatasetCollection.from_archive`). The ``import`` subgroup instead *constructs*
-a cube from a remote STAC source and writes it to NetCDF: ``point`` wraps the
+a cube from a remote STAC source and writes it to NetCDFBase: ``point`` wraps the
 point-centred :meth:`~DatasetCollection.from_point` (needs the ``[stac]`` extra and a
 live endpoint), and ``stac`` wraps :meth:`~DatasetCollection.from_stac` over a saved
 ItemCollection JSON (the shell-expressible subset of its options — callables and the
@@ -339,7 +339,7 @@ def _cmd_collection_to_cog(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_to_netcdf(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection export netcdf`` — write the (T,B,R,C) cube to NetCDF.
+    """Handle ``pyramids collection export netcdf`` — write the (T,B,R,C) cube to NetCDFBase.
 
     Args:
         args: Parsed args with ``glob`` / source options, ``output``, ``time_dim``,
@@ -377,7 +377,7 @@ def _cmd_collection_to_kerchunk(args: argparse.Namespace) -> int:
     """Handle ``pyramids collection export kerchunk`` — write a kerchunk reference JSON.
 
     Builds a single kerchunk reference over the stack's source files
-    (:meth:`DatasetCollection.to_kerchunk`); the sources must be NetCDF/HDF5.
+    (:meth:`DatasetCollection.to_kerchunk`); the sources must be NetCDFBase/HDF5.
 
     Args:
         args: Parsed args with ``glob`` / source options, ``output``,
@@ -521,7 +521,7 @@ def _cmd_collection_from_point(args: argparse.Namespace) -> int:
 
     Searches ``--collection`` over a square AOI centred on ``(--lat, --lon)`` and stacks the
     ``--bands`` onto the point's local-UTM grid (:meth:`DatasetCollection.from_point`), writing
-    the cube to a NetCDF file. Needs the ``[stac]`` extra and a live STAC endpoint.
+    the cube to a NetCDFBase file. Needs the ``[stac]`` extra and a live STAC endpoint.
 
     Args:
         args: Parsed args with ``lat``, ``lon``, ``collection``, ``bands``, ``start``, ``end``,
@@ -557,7 +557,7 @@ def _cmd_collection_from_stac(args: argparse.Namespace) -> int:
 
     Reads a STAC ItemCollection JSON (or a bare item list) from ``items``, stacks the ``--asset``
     key(s) across its items (:meth:`DatasetCollection.from_stac`), and writes the cube to a
-    NetCDF file. Reading the asset hrefs still needs network access to wherever they point.
+    NetCDFBase file. Reading the asset hrefs still needs network access to wherever they point.
 
     Args:
         args: Parsed args with ``items``, ``output``, ``asset``, ``bbox``, ``max_items``,
@@ -742,10 +742,10 @@ def _add_to_cog(csub: argparse._SubParsersAction) -> None:
 
 
 def _add_to_netcdf(csub: argparse._SubParsersAction) -> None:
-    """Register the ``to-netcdf`` command (write the (T,B,R,C) cube to NetCDF)."""
-    c = csub.add_parser("netcdf", help="write the (T,B,R,C) cube to a NetCDF file")
+    """Register the ``to-netcdf`` command (write the (T,B,R,C) cube to NetCDFBase)."""
+    c = csub.add_parser("netcdf", help="write the (T,B,R,C) cube to a NetCDFBase file")
     _add_open_args(c)
-    c.add_argument("output", help="destination NetCDF path")
+    c.add_argument("output", help="destination NetCDFBase path")
     c.add_argument(
         "--time-dim", dest="time_dim", default="time", help="name of the time dimension"
     )
@@ -772,7 +772,7 @@ def _add_to_zarr(csub: argparse._SubParsersAction) -> None:
 def _add_to_kerchunk(csub: argparse._SubParsersAction) -> None:
     """Register the ``to-kerchunk`` command (write a kerchunk reference JSON)."""
     c = csub.add_parser(
-        "kerchunk", help="write a kerchunk reference JSON (NetCDF/HDF5 sources)"
+        "kerchunk", help="write a kerchunk reference JSON (NetCDFBase/HDF5 sources)"
     )
     _add_open_args(c)
     c.add_argument("output", help="destination kerchunk reference JSON path")
@@ -851,7 +851,7 @@ def _add_from_point(csub: argparse._SubParsersAction) -> None:
         "point",
         help="build a point-centred STAC cube (needs the [stac] extra + a live endpoint)",
     )
-    c.add_argument("output", help="destination NetCDF cube path")
+    c.add_argument("output", help="destination NetCDFBase cube path")
     c.add_argument(
         "--lat", type=float, required=True, help="centre latitude (EPSG:4326)"
     )
@@ -910,7 +910,7 @@ def _add_from_stac(csub: argparse._SubParsersAction) -> None:
         help="build a cube from a saved STAC ItemCollection / item-list JSON file",
     )
     c.add_argument("items", help="path to a STAC ItemCollection / item-list JSON file")
-    c.add_argument("output", help="destination NetCDF cube path")
+    c.add_argument("output", help="destination NetCDFBase cube path")
     c.add_argument(
         "--asset",
         required=True,

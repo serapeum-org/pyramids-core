@@ -1,7 +1,7 @@
 """Regression tests for geostationary CRS reporting on read (issue #706).
 
 A geostationary (GOES/Himawari/MTG) fixed-grid projection is a custom CRS with
-no EPSG authority code, so ``NetCDF.get_variable(...).epsg`` must report
+no EPSG authority code, so ``NetCDFBase.get_variable(...).epsg`` must report
 ``None`` rather than the misleading ``4326`` that the generic ``epsg_from_wkt``
 fallback would otherwise produce, while ``.crs`` keeps the full geostationary
 WKT and ``to_crs`` still reprojects without a manual ``set_crs``.
@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import GeoReference, NetCDF
+from pyramids.netcdf import GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -39,7 +39,7 @@ def _attr_f64(arr, name, value):
 def _write_geostationary_mdim(
     path: str, ny: int = 120, nx: int = 150, n_time: int | None = None
 ) -> None:
-    """Write a minimal GOES-style geostationary NetCDF via the GDAL MDIM API.
+    """Write a minimal GOES-style geostationary NetCDFBase via the GDAL MDIM API.
 
     The ``x`` / ``y`` coordinates are packed ``int16`` scan angles in radians
     (``scale_factor`` / ``add_offset``); ``goes_imager_projection`` carries the
@@ -103,35 +103,35 @@ def _write_geostationary_mdim(
 
 
 @pytest.fixture
-def geos_cube(tmp_path) -> NetCDF:
+def geos_cube(tmp_path) -> NetCDFBase:
     """Read ``CMI_C02`` from a freshly MDIM-written geostationary granule."""
     path = str(tmp_path / "synthetic_geos.nc")
     _write_geostationary_mdim(path)
-    return NetCDF.read_file(path).get_variable("CMI_C02")
+    return NetCDFBase.read_file(path).get_variable("CMI_C02")
 
 
 class TestGeostationaryCRS:
     """A geostationary variable reports no EPSG code but a usable CRS (#706)."""
 
-    def test_epsg_is_none_not_4326(self, geos_cube: NetCDF):
+    def test_epsg_is_none_not_4326(self, geos_cube: NetCDFBase):
         """`.epsg` is `None` — a geostationary CRS has no EPSG code, so the old
         misleading `4326` must not be reported."""
         assert geos_cube.epsg is None
 
-    def test_crs_is_geostationary(self, geos_cube: NetCDF):
+    def test_crs_is_geostationary(self, geos_cube: NetCDFBase):
         """`.crs` keeps the full geostationary WKT."""
         assert "Geostationary_Satellite" in geos_cube.crs
 
-    def test_is_geostationary_flag(self, geos_cube: NetCDF):
+    def test_is_geostationary_flag(self, geos_cube: NetCDFBase):
         """The dataset is detected as geostationary on read."""
         assert geos_cube._is_geostationary() is True
 
-    def test_central_meridian_is_sub_satellite_longitude(self, geos_cube: NetCDF):
+    def test_central_meridian_is_sub_satellite_longitude(self, geos_cube: NetCDFBase):
         """The reconstructed CRS carries the sub-satellite longitude."""
         srs = geos_cube.raster.GetSpatialRef()
         assert srs.GetProjParm("central_meridian", 999.0) == pytest.approx(_GEOS_LON_0)
 
-    def test_to_crs_works_without_manual_set_crs(self, geos_cube: NetCDF):
+    def test_to_crs_works_without_manual_set_crs(self, geos_cube: NetCDFBase):
         """`to_crs(4326)` reprojects straight from the read CRS — no hand-built
         WKT, no `set_crs` — and yields a non-degenerate extent."""
         warped = geos_cube.to_crs(4326)
@@ -143,7 +143,7 @@ class TestGeostationaryCRS:
 class TestGeostationaryFromBytes:
     """An in-memory (`from_bytes` / `/vsimem`) geostationary read rescales to metres (#1050).
 
-    `from_bytes` is the only in-memory NetCDF reader that works on Windows/macOS, so this is
+    `from_bytes` is the only in-memory NetCDFBase reader that works on Windows/macOS, so this is
     the sanctioned way to read a downloaded GOES/Himawari granule. Before #1050 the `/vsimem`
     path skipped the classic-driver rescale, leaving a raw scan-angle geotransform under the
     metre CRS — silently.
@@ -156,8 +156,8 @@ class TestGeostationaryFromBytes:
         _write_geostationary_mdim(path)
         with open(path, "rb") as fh:
             data = fh.read()
-        on_disk = NetCDF.read_file(path).get_variable("CMI_C02")
-        from_bytes = NetCDF.from_bytes(data).get_variable("CMI_C02")
+        on_disk = NetCDFBase.read_file(path).get_variable("CMI_C02")
+        from_bytes = NetCDFBase.from_bytes(data).get_variable("CMI_C02")
         return on_disk, from_bytes
 
     def test_from_bytes_rescales_scan_angles_to_metres(self, tmp_path):
@@ -202,8 +202,8 @@ class TestGeostationaryFromBytes:
         _write_geostationary_mdim(path)
         with open(path, "rb") as fh:
             data = fh.read()
-        on_disk = NetCDF.read_file(path).get_variable("CMI_C02")
-        container = NetCDF.from_bytes(data, name="downloaded.nc")
+        on_disk = NetCDFBase.read_file(path).get_variable("CMI_C02")
+        container = NetCDFBase.from_bytes(data, name="downloaded.nc")
         assert container.file_name == "downloaded.nc", (
             "the cosmetic name must shadow file_name for this test to exercise the M1 path"
         )
@@ -239,10 +239,10 @@ class TestNonGeostationaryFromBytesUnaffected:
         """A lat/lon `from_bytes` variable keeps its degree geotransform, EPSG, and unscaled flag."""
         with open(noah_nc_path, "rb") as fh:
             data = fh.read()
-        container = NetCDF.read_file(noah_nc_path)
+        container = NetCDFBase.read_file(noah_nc_path)
         var_name = container.variable_names[0]
         on_disk = container.get_variable(var_name)
-        from_bytes = NetCDF.from_bytes(data).get_variable(var_name)
+        from_bytes = NetCDFBase.from_bytes(data).get_variable(var_name)
         assert on_disk._is_geostationary() is False, (
             "fixture must be a plain lat/lon grid"
         )
@@ -265,7 +265,7 @@ class TestNonGeostationaryFromBytesUnaffected:
 
 
 class TestGeostationaryContainerOps:
-    """Container operations preserve the geostationary CRS via WKT (#706).
+    """NetCDF operations preserve the geostationary CRS via WKT (#706).
 
     A geostationary variable has ``.epsg is None``; the container fan-out that
     rebuilds each variable through ``from_array(geo_ref=GeoReference(epsg=...))``
@@ -277,7 +277,11 @@ class TestGeostationaryContainerOps:
         """`container.resample` keeps the geostationary CRS (no `epsg cannot be None`)."""
         path = str(tmp_path / "geos.nc")
         _write_geostationary_mdim(path)
-        out = NetCDF.read_file(path).resample(cell_size=4000.0).get_variable("CMI_C02")
+        out = (
+            NetCDFBase.read_file(path)
+            .resample(cell_size=4000.0)
+            .get_variable("CMI_C02")
+        )
         assert out.epsg is None
         assert "Geostationary_Satellite" in out.crs
 
@@ -285,7 +289,7 @@ class TestGeostationaryContainerOps:
         """`container.reduce` over a non-spatial dim keeps the geostationary CRS."""
         path = str(tmp_path / "geos.nc")
         _write_geostationary_mdim(path, n_time=3)
-        reduced = NetCDF.read_file(path).reduce(dim="time", how="mean")
+        reduced = NetCDFBase.read_file(path).reduce(dim="time", how="mean")
         out = reduced.get_variable("CMI_C02")
         assert out.epsg is None
         assert "Geostationary_Satellite" in out.crs
@@ -294,7 +298,7 @@ class TestGeostationaryContainerOps:
         """`to_polygons` builds its scratch raster without an epsg-None crash."""
         path = str(tmp_path / "geos.nc")
         _write_geostationary_mdim(path)
-        var = NetCDF.read_file(path).get_variable("CMI_C02")
+        var = NetCDFBase.read_file(path).get_variable("CMI_C02")
         gdf = var.vector.to_polygons()
         assert gdf is not None and "geometry" in gdf.columns
 
@@ -302,7 +306,7 @@ class TestGeostationaryContainerOps:
         """`set_variable` carries the geostationary WKT instead of erasing it."""
         path = str(tmp_path / "geos.nc")
         _write_geostationary_mdim(path)
-        container = NetCDF.read_file(path)
+        container = NetCDFBase.read_file(path)
         container.variables.set("CMI_copy", container.get_variable("CMI_C02"))
         copy = container.get_variable("CMI_copy")
         assert copy.epsg is None
@@ -312,7 +316,7 @@ class TestGeostationaryContainerOps:
         """`.bounds` attaches the geostationary CRS rather than a CRS-less frame."""
         path = str(tmp_path / "geos.nc")
         _write_geostationary_mdim(path)
-        var = NetCDF.read_file(path).get_variable("CMI_C02")
+        var = NetCDFBase.read_file(path).get_variable("CMI_C02")
         assert var.bounds.crs is not None
 
     def test_aligner_rejects_geostationary_reference(self, tmp_path):
@@ -321,7 +325,7 @@ class TestGeostationaryContainerOps:
 
         path = str(tmp_path / "geos.nc")
         _write_geostationary_mdim(path)
-        var = NetCDF.read_file(path).get_variable("CMI_C02")
+        var = NetCDFBase.read_file(path).get_variable("CMI_C02")
         with pytest.raises(ValueError, match=r"no EPSG code"):
             Aligner(var)
 
@@ -330,9 +334,9 @@ class TestNonGeostationaryEpsgUnaffected:
     """The `None`-for-geostationary rule must not touch ordinary CRSs."""
 
     def test_latlon_epsg_stays_4326(self):
-        """A plain lat/lon NetCDF still reports its EPSG code."""
+        """A plain lat/lon NetCDFBase still reports its EPSG code."""
         arr = np.zeros((5, 6), "f4")
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr,
             geo_ref=GeoReference(geo=(0, 1, 0, 5, 0, -1), epsg=4326),
             variable_name="t",
@@ -342,7 +346,7 @@ class TestNonGeostationaryEpsgUnaffected:
     def test_latlon_container_resample_unchanged(self):
         """A plain lat/lon container still resamples and keeps its EPSG code."""
         arr = np.zeros((6, 7), "f4")
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr,
             geo_ref=GeoReference(geo=(0, 1, 0, 6, 0, -1), epsg=4326),
             variable_name="t",

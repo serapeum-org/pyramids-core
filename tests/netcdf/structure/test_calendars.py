@@ -15,8 +15,8 @@ import cftime
 import numpy as np
 import pytest
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-from pyramids.netcdf.netcdf import Container
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+from pyramids.netcdf.netcdf import NetCDF
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.dataset import TIME_CALENDAR_ATTR, TIME_UNITS_ATTR
 from pyramids.netcdf.utils import (
@@ -45,7 +45,7 @@ def _cube(
     values: list[float] | None = None,
     name: str = "t",
     units: str = UNITS,
-) -> NetCDF:
+) -> NetCDFBase:
     """A one-variable container on `calendar`, one constant plane per step.
 
     Args:
@@ -56,11 +56,11 @@ def _cube(
         units: The CF time units.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
     series = list(range(len(offsets))) if values is None else values
     planes = np.stack([np.full((NY, NX), float(value)) for value in series])
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         planes,
         geo_ref=_geo_ref(),
         variable_name=name,
@@ -72,7 +72,7 @@ def _cube(
     )
 
 
-def _calendar_of(nc: NetCDF, name: str = "t") -> str:
+def _calendar_of(nc: NetCDFBase, name: str = "t") -> str:
     """The CF calendar `nc` reports for its time axis.
 
     A container surfaces the pair on its variables, so it is read through one.
@@ -88,7 +88,7 @@ def _calendar_of(nc: NetCDF, name: str = "t") -> str:
     return var._resolved_band_dim_time_attrs()["time"][1]
 
 
-def _stamps(nc: NetCDF, name: str = "t") -> list[float]:
+def _stamps(nc: NetCDFBase, name: str = "t") -> list[float]:
     """The time stamps of `nc`'s variable.
 
     Args:
@@ -102,7 +102,7 @@ def _stamps(nc: NetCDF, name: str = "t") -> list[float]:
     return [float(value) for value in np.asarray(var.coords["time"])]
 
 
-def _series(nc: NetCDF, name: str = "t") -> list[float]:
+def _series(nc: NetCDFBase, name: str = "t") -> list[float]:
     """One cell's series along the time axis.
 
     Args:
@@ -212,7 +212,7 @@ class TestConvertCalendarRestampsTheAxis:
         path = tmp_path / "converted.nc"
 
         cube.convert_calendar("noleap").to_file(str(path))
-        read_back = NetCDF.read_file(str(path))
+        read_back = NetCDFBase.read_file(str(path))
 
         assert _calendar_of(read_back) == "noleap"
         assert _series(read_back) == [5.0, 6.0, 7.0]
@@ -339,7 +339,7 @@ class TestConvertCalendarRefusals:
             that says how to supply them.
         """
         planes = np.stack([np.full((NY, NX), value) for value in (1.0, 2.0)])
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             planes,
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -458,7 +458,7 @@ class TestInterpCalendar:
         """
         source = _cube([0.0, 180.0], "360_day")
 
-        with pytest.raises(TypeError, match="needs a NetCDF"):
+        with pytest.raises(TypeError, match="needs a NetCDFBase"):
             source.interp_calendar([0.0, 1.0])
 
     def test_a_one_step_source_is_refused(self):
@@ -481,7 +481,7 @@ class TestInterpCalendar:
         """
         source = _cube([0.0, 180.0], "360_day")
         planes = np.stack([np.full((NY, NX), value) for value in (1.0, 2.0)])
-        onto = NetCDF.from_array(
+        onto = NetCDFBase.from_array(
             planes,
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -537,11 +537,11 @@ class TestContainerIsel:
     along-dimension route as every other container-capable member.
     """
 
-    def _pair(self) -> NetCDF:
+    def _pair(self) -> NetCDFBase:
         """A container of two variables on one 3-step axis, plus one without it.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
         cube = _cube([0.0, 1.0, 2.0], "standard", values=[1.0, 2.0, 3.0])
         donor = _cube([0.0, 1.0, 2.0], "standard", values=[10.0, 20.0, 30.0], name="u")
@@ -782,7 +782,7 @@ class TestContainerSelAndSqueeze:
         result = _cube([0.0, 1.0, 2.0], "standard").squeeze()
         gc.collect()
 
-        assert isinstance(result, Container), (
+        assert isinstance(result, NetCDF), (
             f"a no-op squeeze must answer a container, got {type(result).__name__}"
         )
         assert result.variable_names == ["t"], (
@@ -952,14 +952,14 @@ class TestAlignOnYearStaysMonotonic:
     for having duplicate coordinates.
     """
 
-    def _daily_year(self) -> NetCDF:
+    def _daily_year(self) -> NetCDFBase:
         """A 365-step daily `standard` series.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
         steps = 365
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(float(steps)).reshape(steps, 1, 1),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
             variable_name="t",

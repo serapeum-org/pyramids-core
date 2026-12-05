@@ -1,9 +1,9 @@
-"""NetCDF inspection and global-attribute commands for the ``pyramids nc`` group.
+"""NetCDFBase inspection and global-attribute commands for the ``pyramids nc`` group.
 
-Thin wrappers over :class:`pyramids.netcdf.NetCDF`: per-variable statistics
+Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`: per-variable statistics
 (`summary`), the full metadata record (`metadata`), a dimension's coordinate values
 (`dim-values`), the formatted time axis (`time-values`), and setting/deleting a
-global attribute (`set-attr`/`del-attr`). Reads go through the ``NetCDF`` class; no
+global attribute (`set-attr`/`del-attr`). Reads go through the ``NetCDFBase`` class; no
 xarray is imported here.
 """
 
@@ -21,9 +21,9 @@ from pyramids._cli_shared import (
     map_lookup_errors,
     refuse_existing,
 )
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDF path"
+_HELP_NC_FILE = "NetCDFBase path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_JSON = "emit JSON"
 
@@ -32,7 +32,7 @@ def _metadata_payload(metadata: object) -> object:
     """Convert a metadata record to a JSON-friendly structure.
 
     Args:
-        metadata: The object returned by ``NetCDF.refresh_metadata``.
+        metadata: The object returned by ``NetCDFBase.refresh_metadata``.
 
     Returns:
         object: A dataclass converted with :func:`dataclasses.asdict`, else the
@@ -54,7 +54,7 @@ def _cmd_nc_summary(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     with map_lookup_errors():
         frame = nc.summary(variables=args.vars or None)
     if args.json:
@@ -73,7 +73,7 @@ def _cmd_nc_metadata(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    payload = _metadata_payload(NetCDF.read_file(args.file).refresh_metadata())
+    payload = _metadata_payload(NetCDFBase.read_file(args.file).refresh_metadata())
     if args.json:
         print(json.dumps(json_sanitize(payload)))
     else:
@@ -90,7 +90,7 @@ def _cmd_nc_dim_values(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    values = NetCDF.read_file(args.file).get_dimension_values(args.dim)
+    values = NetCDFBase.read_file(args.file).get_dimension_values(args.dim)
     listed = [] if values is None else [json_safe(v) for v in values.tolist()]
     if args.json:
         print(json.dumps({"dim": args.dim, "values": listed}))
@@ -114,7 +114,7 @@ def _cmd_nc_time_values(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     listed: list[Any]
     if args.raw:
         values = nc.get_time_values(var_name=args.var)
@@ -142,8 +142,8 @@ def _cmd_nc_set_attr(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    NetCDF.read_file(args.file).to_file(args.output)
-    NetCDF.read_file(args.output, read_only=False).set_global_attribute(
+    NetCDFBase.read_file(args.file).to_file(args.output)
+    NetCDFBase.read_file(args.output, read_only=False).set_global_attribute(
         args.name, args.value
     )
     info_print(args, f"wrote {args.output}")
@@ -164,8 +164,10 @@ def _cmd_nc_del_attr(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    NetCDF.read_file(args.file).to_file(args.output)
-    NetCDF.read_file(args.output, read_only=False).delete_global_attribute(args.name)
+    NetCDFBase.read_file(args.file).to_file(args.output)
+    NetCDFBase.read_file(args.output, read_only=False).delete_global_attribute(
+        args.name
+    )
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -215,7 +217,7 @@ def add_nc_inspect_commands(ncsub: argparse._SubParsersAction) -> None:
 
     nc_set = ncsub.add_parser("set-attr", help="set a global attribute")
     nc_set.add_argument("file", help=_HELP_NC_FILE)
-    nc_set.add_argument("output", help="destination NetCDF path")
+    nc_set.add_argument("output", help="destination NetCDFBase path")
     nc_set.add_argument("--name", required=True, help="attribute name")
     nc_set.add_argument("--value", required=True, help="attribute value")
     nc_set.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
@@ -223,7 +225,7 @@ def add_nc_inspect_commands(ncsub: argparse._SubParsersAction) -> None:
 
     nc_del = ncsub.add_parser("del-attr", help="delete a global attribute")
     nc_del.add_argument("file", help=_HELP_NC_FILE)
-    nc_del.add_argument("output", help="destination NetCDF path")
+    nc_del.add_argument("output", help="destination NetCDFBase path")
     nc_del.add_argument("--name", required=True, help="attribute name")
     nc_del.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_del.set_defaults(func=_cmd_nc_del_attr)

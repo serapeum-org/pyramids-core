@@ -37,8 +37,8 @@ from pyramids._cli_shared import (
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
-_HELP_MESH_FILE = "source UGRID NetCDF path"
-_HELP_MESH_OUTPUT = "destination UGRID NetCDF path"
+_HELP_MESH_FILE = "source UGRID NetCDFBase path"
+_HELP_MESH_OUTPUT = "destination UGRID NetCDFBase path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_VAR = "mesh variable to operate on (default: the only data variable)"
 _HELP_VECTOR_OUTPUT = "destination vector path"
@@ -48,7 +48,7 @@ _HELP_DRIVER = "OGR driver (default: inferred from the extension)"
 def _cmd_mesh_to_file(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh export file`` — re-write a mesh through a writer.
 
-    Round-trips the mesh to UGRID NetCDF, or, with ``--driver``, through a
+    Round-trips the mesh to UGRID NetCDFBase, or, with ``--driver``, through a
     registered third-party mesh driver (2DM, Selafin, PLY, …).
 
     Args:
@@ -212,7 +212,7 @@ def _cmd_mesh_to_image(args: argparse.Namespace) -> int:
 
 
 def _cmd_mesh_to_bytes(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh export bytes`` — serialise the mesh to a UGRID NetCDF buffer.
+    """Handle ``pyramids mesh export bytes`` — serialise the mesh to a UGRID NetCDFBase buffer.
 
     Writes the encoded bytes to ``output`` when given, else to stdout so they can
     be piped.
@@ -440,12 +440,14 @@ def _add_to_file(msub: argparse._SubParsersAction) -> None:
     Args:
         msub: The ``mesh`` sub-parser action.
     """
-    parser = msub.add_parser("file", help="re-write a mesh (UGRID NetCDF or a driver)")
+    parser = msub.add_parser(
+        "file", help="re-write a mesh (UGRID NetCDFBase or a driver)"
+    )
     parser.add_argument("file", help=_HELP_MESH_FILE)
     parser.add_argument("output", help=_HELP_MESH_OUTPUT)
     parser.add_argument(
         "--driver",
-        help="registered mesh driver (default: built-in UGRID NetCDF writer)",
+        help="registered mesh driver (default: built-in UGRID NetCDFBase writer)",
     )
     parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     parser.set_defaults(func=_cmd_mesh_to_file)
@@ -581,7 +583,7 @@ def _add_to_bytes(msub: argparse._SubParsersAction) -> None:
         msub: The ``mesh`` sub-parser action.
     """
     parser = msub.add_parser(
-        "bytes", help="serialise the mesh to a UGRID NetCDF byte buffer"
+        "bytes", help="serialise the mesh to a UGRID NetCDFBase byte buffer"
     )
     parser.add_argument("file", help=_HELP_MESH_FILE)
     parser.add_argument(

@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines.selection import (
     _kept,
     _Selection,
@@ -32,7 +32,9 @@ TIMES = [0.0, 6.0, 12.0, 18.0]
 CF_STORE = Path(__file__).parents[2] / "data" / "netcdf" / "cf__5v__1d4-4d1__y-asc.nc"
 
 
-def _variable(times: list[float] = TIMES, cells: np.ndarray | None = None) -> NetCDF:
+def _variable(
+    times: list[float] = TIMES, cells: np.ndarray | None = None
+) -> NetCDFBase:
     """A `(time, 1, 2)` variable whose first column reads 1, 3, 5, 7 down `time`.
 
     Args:
@@ -40,11 +42,11 @@ def _variable(times: list[float] = TIMES, cells: np.ndarray | None = None) -> Ne
         cells: The cells; `arange` over the shape when omitted.
 
     Returns:
-        NetCDF: The variable `t`.
+        NetCDFBase: The variable `t`.
     """
     if cells is None:
         cells = np.arange(1.0, 2.0 * len(times) + 1.0).reshape(len(times), 1, 2)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         cells,
         geo_ref=GEO,
         variable_name="t",
@@ -53,7 +55,7 @@ def _variable(times: list[float] = TIMES, cells: np.ndarray | None = None) -> Ne
     ).get_variable("t")
 
 
-def _stamps(variable: NetCDF, dim: str = "time") -> list:
+def _stamps(variable: NetCDFBase, dim: str = "time") -> list:
     """The coordinate values a variable carries for one band dimension.
 
     Args:
@@ -66,7 +68,7 @@ def _stamps(variable: NetCDF, dim: str = "time") -> list:
     return list(variable._band_dim_values_map[dim])
 
 
-def _first_column(variable: NetCDF) -> list[float]:
+def _first_column(variable: NetCDFBase) -> list[float]:
     """The first cell of each band, in band order.
 
     Args:
@@ -431,7 +433,7 @@ class TestDropSel:
             `sel(time="2024-01-01T06:00")` keeps the step stamped `6.0`, so
             `drop_sel` with the same string must drop exactly that step and keep the rest.
         """
-        cube = NetCDF.read_file(str(CF_STORE))["temperature"]
+        cube = NetCDFBase.read_file(str(CF_STORE))["temperature"]
         label = "2024-01-01T06:00"
         dropped = cube.drop_sel(time=label)
         selected = cube.sel(time=label)
@@ -543,7 +545,7 @@ class TestDropDuplicates:
         """
         first = _variable([0.0, 6.0])
         second = _variable([6.0, 12.0])
-        joined = NetCDF.concat([first, second], "time").get_variable("t")
+        joined = NetCDFBase.concat([first, second], "time").get_variable("t")
         assert _stamps(joined) == [0.0, 6.0, 6.0, 12.0]
         assert _stamps(joined.drop_duplicates("time")) == [0.0, 6.0, 12.0]
 
@@ -575,12 +577,12 @@ class TestSqueeze:
 
     def test_a_no_op_squeeze_is_not_the_receiver(self):
         """It is a fresh wrapper, not the engine's proxy to the dataset."""
-        cube = NetCDF.read_file(str(CF_STORE))["temperature"]
+        cube = NetCDFBase.read_file(str(CF_STORE))["temperature"]
         assert cube.squeeze() is not cube
 
     def test_a_squeeze_that_drops_something_still_rebuilds(self):
         """The cheap path is only for the no-op; a real squeeze changes the layout."""
-        cube = NetCDF.read_file(str(CF_STORE))["temperature"]
+        cube = NetCDFBase.read_file(str(CF_STORE))["temperature"]
         squeezed = cube.isel(time=[0]).squeeze()
         assert squeezed._band_dim_names == ("pressure_level",)
         with pytest.raises(ValueError, match="rebuilt in memory"):
@@ -608,13 +610,13 @@ class TestExpandDims:
     """`expand_dims` adds a length-one band dimension — lifting a raster into a cube."""
 
     @staticmethod
-    def _flat() -> NetCDF:
+    def _flat() -> NetCDFBase:
         """A 2-D variable with no band dimension at all.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(1.0, 3.0).reshape(1, 2),
             geo_ref=GEO,
             variable_name="t",
@@ -644,7 +646,7 @@ class TestExpandDims:
         """The case it exists for: two flat rasters becoming a two-step cube."""
         first = self._flat().expand_dims("time", 0.0)
         second = self._flat().expand_dims("time", 6.0)
-        joined = NetCDF.concat([first, second], "time").get_variable("t")
+        joined = NetCDFBase.concat([first, second], "time").get_variable("t")
         assert _stamps(joined) == [0.0, 6.0]
 
     def test_no_value_means_no_coordinates(self):
@@ -673,7 +675,7 @@ class TestExpandDims:
             store's own latitude axis. `set_variable` then renamed it to `lat_1` on write,
             so the result claimed a dimension the store does not have under that name.
         """
-        cube = NetCDF.read_file(str(CF_STORE))["temperature"]
+        cube = NetCDFBase.read_file(str(CF_STORE))["temperature"]
         with pytest.raises(ValueError, match="spatial"):
             cube.expand_dims("lat")
 
@@ -686,7 +688,7 @@ class TestExpandDims:
             no longer carried — `time` included — counted as spatial, and putting the axis
             back was refused with "'time' is a spatial axis".
         """
-        cube = NetCDF.read_file(str(CF_STORE))["temperature"]
+        cube = NetCDFBase.read_file(str(CF_STORE))["temperature"]
         step = cube.isel(time=[0]).squeeze()
         assert step._band_dim_names == ("pressure_level",)
         back = step.expand_dims("time", 0.0)
@@ -695,7 +697,7 @@ class TestExpandDims:
 
     def test_a_store_spatial_axis_is_still_refused(self):
         """The refusal the narrowing must not lose: the store's own `lat`."""
-        cube = NetCDF.read_file(str(CF_STORE))["temperature"]
+        cube = NetCDFBase.read_file(str(CF_STORE))["temperature"]
         with pytest.raises(ValueError, match="spatial"):
             cube.expand_dims("lat")
 
@@ -740,13 +742,13 @@ class TestADimensionWithoutCoordinates:
     """
 
     @staticmethod
-    def _levels() -> NetCDF:
+    def _levels() -> NetCDFBase:
         """WRF `T`, whose `bottom_top` carries no coordinates.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.read_file(str(WRF)).get_variable("T")
+        return NetCDFBase.read_file(str(WRF)).get_variable("T")
 
     def test_the_fixture_has_no_coordinates_there(self):
         """The precondition every refusal below depends on."""
@@ -803,7 +805,7 @@ class TestWritingAReorderedAxisBack:
     """
 
     @staticmethod
-    def _written(name: str, call) -> tuple[NetCDF, NetCDF, NetCDF]:
+    def _written(name: str, call) -> tuple[NetCDFBase, NetCDFBase, NetCDFBase]:
         """Write a derived variable into the CF store and read it back.
 
         Args:
@@ -813,7 +815,7 @@ class TestWritingAReorderedAxisBack:
         Returns:
             tuple: The container, the source cube and the variable read back.
         """
-        container = NetCDF.read_file(str(CF_STORE))
+        container = NetCDFBase.read_file(str(CF_STORE))
         cube = container["temperature"]
         container.variables.set(name, call(cube))
         return container, cube, container.get_variable(name)
@@ -867,7 +869,7 @@ class TestWritingAReorderedAxisBack:
             second write minted `time_4_2` beside the identical `time_4`. A loop writing
             N descending variables left N axes in the file, all holding the same stamps.
         """
-        container = NetCDF.read_file(str(CF_STORE))
+        container = NetCDFBase.read_file(str(CF_STORE))
         cube = container["temperature"]
         first_write = cube.sortby("time", ascending=False)
         second_write = cube.sortby("time", ascending=False)
@@ -884,7 +886,7 @@ class TestWritingAReorderedAxisBack:
 
     def test_a_differently_ordered_axis_still_gets_its_own(self):
         """Two different orders are two axes, because one dimension cannot hold both."""
-        container = NetCDF.read_file(str(CF_STORE))
+        container = NetCDFBase.read_file(str(CF_STORE))
         cube = container["temperature"]
         reordered = cube.sortby("time", ascending=False)
         cut = cube.isel(time=[0, 1])
@@ -899,7 +901,7 @@ class TestWritingAReorderedAxisBack:
 
     def test_the_rename_is_announced(self):
         """A silent rename breaks every later `sel(time=...)`, so it is warned about."""
-        container = NetCDF.read_file(str(CF_STORE))
+        container = NetCDFBase.read_file(str(CF_STORE))
         cube = container["temperature"]
         reordered = cube.sortby("time", ascending=False)
         with pytest.warns(UserWarning, match="Select on the result under that name"):
@@ -952,7 +954,7 @@ class TestAContainerIsRefusedByName:
             member: The member under test.
             arguments: What to call it with.
         """
-        call = getattr(NetCDF.read_file(str(CF_STORE)), member)
+        call = getattr(NetCDFBase.read_file(str(CF_STORE)), member)
         with pytest.raises(ValueError, match="container") as info:
             call(*arguments)
         assert f"{member}()" in str(info.value), (
@@ -978,7 +980,7 @@ class TestAContainerIsRefusedByName:
             member: The member under test.
             arguments: What to call it with.
         """
-        call = getattr(NetCDF.read_file(str(CF_STORE))["temperature"], member)
+        call = getattr(NetCDFBase.read_file(str(CF_STORE))["temperature"], member)
         assert call(*arguments) is not None
 
 
@@ -1014,11 +1016,13 @@ class TestTheHelpersOwnGuards:
     def test_a_taken_suffix_is_stepped_past(self):
         """`time_4` already exists, so the next free name is `time_4_2`."""
         assert (
-            NetCDF._unused_dimension_name({"time": None, "time_4": None}, "time", 4)
+            NetCDFBase._unused_dimension_name({"time": None, "time_4": None}, "time", 4)
             == "time_4_2"
         )
         assert (
-            NetCDF._unused_dimension_name({"time_4": None, "time_4_2": None}, "time", 4)
+            NetCDFBase._unused_dimension_name(
+                {"time_4": None, "time_4_2": None}, "time", 4
+            )
             == "time_4_3"
         )
 
@@ -1050,14 +1054,14 @@ class TestTheHelpersOwnGuards:
                 """
                 return None
 
-        assert NetCDF._dimension_holds(_Unindexed(), np.array([10.0, 20.0, 30.0]))
-        assert not NetCDF._dimension_holds(_Unindexed(), np.array([10.0, 20.0]))
+        assert NetCDFBase._dimension_holds(_Unindexed(), np.array([10.0, 20.0, 30.0]))
+        assert not NetCDFBase._dimension_holds(_Unindexed(), np.array([10.0, 20.0]))
 
 
 class TestTheFacadesAgreeWithTheEngine:
     """A facade that spells its own default can disagree with the member it forwards to.
 
-    `NetCDF.expand_dims` kept `value=0` after the engine's default became `None`, so every
+    `NetCDFBase.expand_dims` kept `value=0` after the engine's default became `None`, so every
     call through the public name still invented a coordinate while the engine's own default
     did not.
     """
@@ -1082,7 +1086,7 @@ class TestTheFacadesAgreeWithTheEngine:
         Args:
             member: The member under test.
         """
-        facade = inspect.signature(getattr(NetCDF, member))
+        facade = inspect.signature(getattr(NetCDFBase, member))
         engine = inspect.signature(getattr(_Selection, member))
         facade_defaults = {
             name: parameter.default
@@ -1095,7 +1099,7 @@ class TestTheFacadesAgreeWithTheEngine:
             if name != "self"
         }
         assert facade_defaults == engine_defaults, (
-            f"NetCDF.{member} and Selection.{member} disagree: "
+            f"NetCDFBase.{member} and Selection.{member} disagree: "
             f"{facade_defaults} vs {engine_defaults}"
         )
 
@@ -1109,13 +1113,13 @@ class TestALazyReadOfACutVariable:
     """
 
     @staticmethod
-    def _cube() -> NetCDF:
+    def _cube() -> NetCDFBase:
         """The CF store's `temperature`, a `(time=4, pressure_level=3)` cube.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.read_file(str(CF_STORE))["temperature"]
+        return NetCDFBase.read_file(str(CF_STORE))["temperature"]
 
     @pytest.mark.parametrize(
         ("member", "call"),
@@ -1171,7 +1175,7 @@ class TestNoArguments:
             `weakref.proxy`, which dies with the temporary it was taken from: the chained
             `...get_variable("t").head().read_array()` raised `ReferenceError`.
         """
-        flat = NetCDF.from_array(
+        flat = NetCDFBase.from_array(
             np.ones((2, 3)), geo_ref=GEO, variable_name="t"
         ).get_variable("t")
         with pytest.raises(ValueError, match=r"head\(\) needs a band dimension"):
@@ -1185,7 +1189,7 @@ class TestNoArguments:
             container, so `.variable_names` on the result raised `ReferenceError`. The
             container guard answers first now, and names `get_variable`.
         """
-        container = NetCDF.read_file(str(CF_STORE))
+        container = NetCDFBase.read_file(str(CF_STORE))
         with pytest.raises(ValueError, match="container") as info:
             container.tail()
         assert "tail()" in str(info.value), info.value

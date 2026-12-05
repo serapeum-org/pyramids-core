@@ -19,7 +19,7 @@ import pytest
 from numpy.testing import assert_array_equal
 
 from pyramids.netcdf._label_select import nearest_indices
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -59,7 +59,7 @@ def _plane(time_index: int, level_index: int) -> np.ndarray:
 @pytest.fixture(scope="module")
 def cube():
     """The synthetic 4-D ``temperature`` variable, with band dims ``(time, pressure_level)``."""
-    return NetCDF.read_file(CF_PATH).get_variable("temperature")
+    return NetCDFBase.read_file(CF_PATH).get_variable("temperature")
 
 
 class TestSelSeveralDimensions:

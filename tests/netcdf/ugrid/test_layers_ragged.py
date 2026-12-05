@@ -5,7 +5,7 @@ channel column with ten layers, a shallow one with two. That data is ragged, a f
 ``(time?, n_volume)`` array indexed through CSR offsets, not a rectangular ``(layer, face)``
 block. These tests pin the :class:`VolumeTopology` value object, the ragged-aware accessors
 (``isel_layer`` making absent layers explicit, ``to_location`` collapsing to 2-D), and the
-NetCDF round-trip. The uniform-layer path must stay untouched when no volume topology is set.
+NetCDFBase round-trip. The uniform-layer path must stay untouched when no volume topology is set.
 """
 
 import numpy as np

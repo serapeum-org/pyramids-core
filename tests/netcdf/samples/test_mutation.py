@@ -5,7 +5,7 @@ These operate via the in-memory MEM-copy path, so a read-only open is sufficient
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -14,7 +14,7 @@ MULTI = "cf__20v__1d3-3d17__y-desc.nc"  # 20 variables incl. 17 packed 3-D field
 
 def test_remove_variable_drops_it(sample):
     """``remove_variable`` removes one variable and decrements the count."""
-    nc = NetCDF.read_file(sample(MULTI))
+    nc = NetCDFBase.read_file(sample(MULTI))
     try:
         before = list(nc.variable_names)
         target = next(n for n in before if n not in ("time", "latitude", "longitude"))
@@ -27,7 +27,7 @@ def test_remove_variable_drops_it(sample):
 
 def test_rename_variable_keeps_data(sample):
     """``rename_variable`` swaps the name while keeping the variable accessible."""
-    nc = NetCDF.read_file(sample(MULTI))
+    nc = NetCDFBase.read_file(sample(MULTI))
     try:
         target = next(
             n for n in nc.variable_names if n not in ("time", "latitude", "longitude")
@@ -41,7 +41,7 @@ def test_rename_variable_keeps_data(sample):
 
 def test_reproject_variable_on_file_backed(sample):
     """``reproject_variable`` works on a file-backed container (regression for issue #587)."""
-    nc = NetCDF.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
+    nc = NetCDFBase.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
     try:
         nc.reproject_variable("tos", 3857)
         assert nc.get_variable("tos").epsg == 3857

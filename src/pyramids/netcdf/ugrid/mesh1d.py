@@ -73,7 +73,7 @@ def _no_network_driver_message(path: str | Path) -> str:
     so following the advice could not work.
 
     So the suggestion is drawn only from the drivers that claim this suffix and can open a
-    file on their own, the surface-mesh pointer appears only for a NetCDF suffix where that
+    file on their own, the surface-mesh pointer appears only for a NetCDFBase suffix where that
     confusion is possible, and "install a plugin" is reserved for a suffix no installed
     reader claims at all.
 
@@ -145,7 +145,7 @@ class Mesh1d:
     `_net.nc` file. There is no built-in route, because the UGRID topology parser builds a
     :class:`Mesh2d` whatever ``topology_dimension`` a file declares, so a network always
     comes from a plugin. Writing, by contrast, has a built-in route: :meth:`to_file`
-    serialises the network to UGRID NetCDF (``topology_dimension: 1``) through the same
+    serialises the network to UGRID NetCDFBase (``topology_dimension: 1``) through the same
     writer the dataset path uses.
 
     Attributes:
@@ -297,7 +297,7 @@ class Mesh1d:
             )
         selected, _native = _resolve_read_driver(path, driver, "Mesh1d")
         if selected is None:
-            # A NetCDF suffix short-circuits ahead of driver discovery inside
+            # A NetCDFBase suffix short-circuits ahead of driver discovery inside
             # `_detected_read_driver`, so a `.nc` network never reached the driver able to read
             # it. `MeshDataset.read_file` recovers by consulting the fallback once its own read
             # has raised NoMeshTopologyError; a network has no built-in read to fail first --
@@ -323,7 +323,7 @@ class Mesh1d:
         driver: str | None = None,
         **options: Any,
     ) -> None:
-        """Write this 1D network to UGRID NetCDF (issue #1700).
+        """Write this 1D network to UGRID NetCDFBase (issue #1700).
 
         The 1D counterpart of :meth:`MeshDataset.to_file`. A :class:`Mesh1d` holds a
         topology with no data variables, so this writes the nodes, the edge-node

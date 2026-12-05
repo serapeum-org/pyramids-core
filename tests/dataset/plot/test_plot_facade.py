@@ -10,7 +10,7 @@ import pytest
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.dataset.engines import _Analysis
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.plot
 
@@ -437,7 +437,7 @@ class TestDatasetPlotFigAx:
 
 
 class TestNetCDFPlotFigAx:
-    """`NetCDF.plot` renders a variable into the caller's figure and axes (#1077).
+    """`NetCDFBase.plot` renders a variable into the caller's figure and axes (#1077).
 
     The signature contract below only proves the pair is declared; these tests prove
     the facade actually threads it down to the shared render call, so several
@@ -446,14 +446,14 @@ class TestNetCDFPlotFigAx:
 
     @pytest.fixture
     def netcdf(self):
-        """Build a small in-memory 2-D NetCDF container holding one variable.
+        """Build a small in-memory 2-D NetCDFBase container holding one variable.
 
         Returns:
-            NetCDF: A 5x5 float32 container whose only variable is ``t2m``.
+            NetCDFBase: A 5x5 float32 container whose only variable is ``t2m``.
         """
         rng = np.random.default_rng(1077)
         arr = rng.random((5, 5)).astype("float32")
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 5.0, 0, -1.0), epsg=4326),
             variable_name="t2m",
@@ -464,7 +464,7 @@ class TestNetCDFPlotFigAx:
         """A variable renders into the caller's figure and axes without opening another.
 
         Test scenario:
-            `fig` / `ax` used to be dropped on the NetCDF path, so the panel silently
+            `fig` / `ax` used to be dropped on the NetCDFBase path, so the panel silently
             landed in a brand-new figure. The glyph must now adopt both objects and the
             open-figure set must be unchanged.
         """
@@ -499,7 +499,7 @@ class TestNetCDFPlotFigAx:
 
         Test scenario:
             The docstring promises `ax` on its own suffices because an axes already
-            carries its figure; this pins that promise on the NetCDF facade.
+            carries its figure; this pins that promise on the NetCDFBase facade.
         """
         fig, ax = plt.subplots()
 
@@ -648,7 +648,7 @@ class TestPlotFigAxSignatureContract:
         [
             pytest.param(Dataset.plot, id="Dataset.plot"),
             pytest.param(_Analysis.plot, id="Analysis.plot"),
-            pytest.param(NetCDF.plot, id="NetCDF.plot"),
+            pytest.param(NetCDFBase.plot, id="NetCDFBase.plot"),
             pytest.param(DatasetCollection.plot, id="DatasetCollection.plot"),
         ],
     )

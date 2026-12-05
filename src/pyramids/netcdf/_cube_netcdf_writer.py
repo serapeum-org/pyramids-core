@@ -1,4 +1,4 @@
-"""``CubeNetCDFWriter`` — streams a datacube into a single multidim NetCDF.
+"""``CubeNetCDFWriter`` — streams a datacube into a single multidim NetCDFBase.
 
 The transient-engine counterpart of :meth:`DatasetCollection.to_netcdf` (compare
 :class:`pyramids.netcdf._plot.NetCDFPlot`): a ``CubeNetCDFWriter(collection)`` is
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 
 class CubeNetCDFWriter:
-    """Streams a :class:`DatasetCollection`'s ``(T, B, Y, X)`` cube to a NetCDF.
+    """Streams a :class:`DatasetCollection`'s ``(T, B, Y, X)`` cube to a NetCDFBase.
 
     Instantiate with the source collection and call :meth:`write`. The whole cube
     is never resident: each timestep is read, cast, and written as a slab, so peak
@@ -86,7 +86,7 @@ class CubeNetCDFWriter:
         time_coords: Sequence[Any] | None = None,
         var_per_band: bool = True,
     ) -> None:
-        """Write the collection's cube to a single multidim NetCDF at `path`.
+        """Write the collection's cube to a single multidim NetCDFBase at `path`.
 
         The storage is decided before the schema is built (see `_decide_storage`):
         stored counts under one CF recipe when a single recipe fits every slab, else a
@@ -105,7 +105,7 @@ class CubeNetCDFWriter:
                 ``len(time_coords) != time_length``.
             AlignmentError: When a timestep's shape or band count differs from the
                 collection template.
-            RuntimeError: When the GDAL multidim NetCDF writer fails to write the
+            RuntimeError: When the GDAL multidim NetCDFBase writer fails to write the
                 file.
         """
         collection = self._collection
@@ -321,7 +321,7 @@ class CubeNetCDFWriter:
                 for i in range(band_count)
             }
         else:
-            # GDAL's multidim NetCDF writer can't write a string coord, so the band
+            # GDAL's multidim NetCDFBase writer can't write a string coord, so the band
             # axis carries an integer index and the human names ride along on the
             # root group as a ``band_names`` attribute; a reader recovers them there.
             dims["band"] = band_count

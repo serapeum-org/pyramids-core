@@ -470,7 +470,7 @@ def map_lookup_errors() -> Iterator[None]:
     ``RuntimeError``/``_PyramidsError`` to the clean one-line ``error:`` exit; a
     ``KeyError`` or ``IndexError`` from a typo'd variable, dimension, label, or
     index would otherwise fall through to the ``unexpected failure`` branch that is
-    reserved for genuine internal bugs. Wrap a ``NetCDF`` lookup that forwards a
+    reserved for genuine internal bugs. Wrap a ``NetCDFBase`` lookup that forwards a
     user token in this manager so such a typo is reported cleanly instead.
     """
     try:

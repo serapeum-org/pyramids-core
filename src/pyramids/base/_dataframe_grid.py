@@ -3,13 +3,13 @@
 A `MultiIndex` DataFrame that names its axes — the innermost two the `(y, x)` grid, any
 outer levels the band axis/dimensions — describes a regular raster grid without carrying its
 georeferencing. Turning such a frame back into an array means the same three steps whether the
-caller rebuilds a raster `Dataset` or a NetCDF cube: read the axis names, recover the affine
+caller rebuilds a raster `Dataset` or a NetCDFBase cube: read the axis names, recover the affine
 geotransform from the cell centres (a regular grid is required), and reindex the frame onto the
 full Cartesian product so each value column reshapes to the grid.
 
 That logic lives here rather than in either engine so `pyramids.dataset` and `pyramids.netcdf`
 share one implementation with no cross-boundary import (`base` is below both). The functions are
-pure — NumPy and pandas only — and know nothing about `Dataset`, `NetCDF`, or GDAL. The error
+pure — NumPy and pandas only — and know nothing about `Dataset`, `NetCDFBase`, or GDAL. The error
 messages say `from_dataframe()` because that is the caller on both sides.
 """
 
@@ -99,7 +99,7 @@ def value_columns(df: pd.DataFrame, variables: str | Sequence[Any] | None) -> li
     """The columns that become data — the original labels, in order.
 
     The **original** column labels are returned, not stringified ones, because the caller
-    indexes the frame with them (`ordered[col]`); only a NetCDF variable name is stringified, at
+    indexes the frame with them (`ordered[col]`); only a NetCDFBase variable name is stringified, at
     the point it is written. Returning `str(...)`-normalised labels made `ordered[col]` raise
     `KeyError` on any non-string column.
 

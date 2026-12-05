@@ -1,6 +1,6 @@
 """Driver dispatch for `Mesh1d.read_file` (issue #1351).
 
-A NetCDF suffix short-circuits ahead of driver discovery inside `_detected_read_driver`, so a
+A NetCDFBase suffix short-circuits ahead of driver discovery inside `_detected_read_driver`, so a
 `.nc` carrying a 1D network never reached the plugin able to read it: `can_open` was not
 called even once. `MeshDataset.read_file` recovers from that short-circuit through
 `_netcdf_fallback_driver`; these tests cover `Mesh1d.read_file` doing the same, and the
@@ -77,7 +77,7 @@ class SurfaceNetcdfDriver(NetworkNetcdfDriver):
     """A `.nc` driver that returns a surface mesh, so `Mesh1d` must refuse what it gets."""
 
     name = "surf2d"
-    long_name = "Surface mesh in NetCDF (fake)"
+    long_name = "Surface mesh in NetCDFBase (fake)"
 
     def read(self, path: str, mesh_name: str | None = None, lazy: bool = True):
         """Return a `MeshDataset`, which is the wrong type for this entry point.
@@ -358,7 +358,7 @@ class TestNoDriverMessage:
     def test_a_non_netcdf_suffix_gets_no_surface_mesh_pointer(
         self, tmp_path, registered
     ):
-        """The `MeshDataset.read_file` line is for a NetCDF suffix only.
+        """The `MeshDataset.read_file` line is for a NetCDFBase suffix only.
 
         Test scenario:
             The pointer exists because a `.nc` handed to the 1D entry point is most likely a
@@ -401,7 +401,7 @@ class TestResultsOnlyDriver:
             """Carries values but no topology, like a TUFLOW FV results reader."""
 
             name = "results_only"
-            long_name = "Results-only NetCDF (fake)"
+            long_name = "Results-only NetCDFBase (fake)"
             capabilities = frozenset({"needs_mesh", "read_data"})
 
         registered(ResultsOnlyDriver())
@@ -434,10 +434,10 @@ class TestResultsOnlyDriver:
 
         Test scenario:
             Round 1 threaded `expected` through `_netcdf_fallback_driver` only. A
-            `Mesh1d` caller reaches `_resolve_read_driver` first, and for a non-NetCDF
+            `Mesh1d` caller reaches `_resolve_read_driver` first, and for a non-NetCDFBase
             suffix that is the route the refusal comes from -- the fallback returns early.
             The `needs_mesh` formats `_drivers.py` itself names are an SMS `.dat`, an XMDF
-            and an XDMF, none of which is NetCDF, so the unpatched arm was the principal
+            and an XDMF, none of which is NetCDFBase, so the unpatched arm was the principal
             one.
         """
 

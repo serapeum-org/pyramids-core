@@ -138,7 +138,7 @@ def _caller_stacklevel() -> int:
 
     `combine` reaches the collision warning through a different number of internal frames
     depending on the entry point (`ds.analysis.combine` directly, or `nc.combine` which adds
-    the `NetCDF.combine` override frame), so a fixed `stacklevel` cannot serve both. Walking
+    the `NetCDFBase.combine` override frame), so a fixed `stacklevel` cannot serve both. Walking
     out to the first frame whose file is outside the package lands on the caller for every
     route.
 
@@ -487,7 +487,7 @@ class _Analysis(_Engine["Dataset"]):
 
         The pair is supplied by the owning dataset (`_effective_packing`) rather than
         read off the GDAL band here. Reading the band directly made `stats` and
-        `read_array` resolve the packing from different places, and on a `NetCDF`
+        `read_array` resolve the packing from different places, and on a `NetCDFBase`
         variable carrying `_scale` in Python over an unpacked band they answered 19.0
         and 48.0 for the same maximum.
 
@@ -891,7 +891,7 @@ class _Analysis(_Engine["Dataset"]):
             inplace (bool):
                 If True, the original dataset will be modified. If False, a new dataset will be created.
                 Default is False. In place, the dataset's packing is spent along with its values: it
-                declares none afterwards, and a `NetCDF` variable drops its own `_scale` / `_offset`
+                declares none afterwards, and a `NetCDFBase` variable drops its own `_scale` / `_offset`
                 too, so the next read does not apply the recipe to the computed values a second time.
             elementwise (bool):
                 Deprecated (removal 0.90.0) — use :meth:`map_blocks` for a streaming
@@ -1070,7 +1070,7 @@ class _Analysis(_Engine["Dataset"]):
                 func, band, buffer_fill, dst_obj, result_dtype
             )
         else:
-            # `band=` as a keyword, never positional: NetCDF.read_array puts
+            # `band=` as a keyword, never positional: NetCDFBase.read_array puts
             # `variable` first, so read_array(band) mis-binds on a variable view.
             src_array, domain_mask = self._domain_read(band)
             new_array = np.full(
@@ -1320,7 +1320,7 @@ class _Analysis(_Engine["Dataset"]):
         callers want a *mask*, and those build it in stored units through
         `_domain_read`. A few instead need the sentinel as a *value*, because they
         hand it to something that will do its own comparison against the physical
-        array — cleopatra's `exclude_value` (`plot`, the collection and NetCDF
+        array — cleopatra's `exclude_value` (`plot`, the collection and NetCDFBase
         animations), `get_pixels2` / `get_indices2`'s exclude lists (`extract`,
         `overlay`), the feature table `to_geodataframe` drops rows from, an
         ASCII header, the terrain-RGB encoder, the focal kernels' gap search, or the
@@ -1585,7 +1585,7 @@ class _Analysis(_Engine["Dataset"]):
         Only the **band** axis broadcasts: when one operand carries a single band it
         applies to every band of the other, which is how a land mask, a per-cell
         climatology or a DEM-derived factor reaches a whole stack. The result's bands,
-        band names and (on a `NetCDF`) band dimensions are the multi-band operand's,
+        band names and (on a `NetCDFBase`) band dimensions are the multi-band operand's,
         whichever side it is on, and the single band is read once and stretched as a
         view rather than tiled. The *spatial* axes never broadcast.
 
@@ -1606,13 +1606,13 @@ class _Analysis(_Engine["Dataset"]):
         operand's no-data cells are still found against its **stored** sentinel.
         The result holds computed values and declares no packing.
 
-        A `NetCDF` variable view combines like any other raster, and the result
+        A `NetCDFBase` variable view combines like any other raster, and the result
         is built with the **left** operand's class -- the same rule
         :meth:`apply` follows for its one operand -- so a `Variable` on the left
         comes back as a `Variable` wrapping a plain in-memory raster, while the
         reverse pairing gives a plain `Dataset`. Write it with `.nc`, or read the array out and
         wrap it with :meth:`Dataset.from_array`; a `.tif` destination is refused
-        by the NetCDF writer.
+        by the NetCDFBase writer.
 
         Args:
             other (Dataset):
@@ -1938,7 +1938,7 @@ class _Analysis(_Engine["Dataset"]):
             AlignmentError: An operand does not share this dataset's grid.
 
         Notes:
-            - Band names and NetCDF band-dimension labels are **not** preserved
+            - Band names and NetCDFBase band-dimension labels are **not** preserved
               (unlike :meth:`combine`): the result uses the classic
               ``(bands, rows, cols)`` layout with default band names, because an
               expression can change the band count and what the bands mean.
@@ -2035,7 +2035,7 @@ class _Analysis(_Engine["Dataset"]):
         After the refusal checks and before either operand is read, it asks the left operand's
         `_combine_layout_source` hook about the band layouts, and hands the answer, untouched, to
         that operand's `_label_combined` once the result is built. A plain `Dataset` checks
-        nothing, answers `None` and labels nothing. A `NetCDF` refuses band dimensions that do not
+        nothing, answers `None` and labels nothing. A `NetCDFBase` refuses band dimensions that do not
         pair up, answers with the operand whose layout describes the result (itself when it has
         band dimensions, else `other` when that has them, else `None`), the dimensions whose
         coordinates disagree and the partner to fill missing labels from, and labels the result
@@ -2059,12 +2059,12 @@ class _Analysis(_Engine["Dataset"]):
         Returns:
             Dataset: The combined raster, built with the **left** operand's class and
             carrying this dataset's geotransform, CRS, metadata and band names, plus the band
-            dimensions `_label_combined` puts on a `NetCDF` result.
+            dimensions `_label_combined` puts on a `NetCDFBase` result.
 
         Raises:
             TypeError: `other` is not a raster, or `func` is not callable.
             AlignmentError: The operands do not share a grid/CRS.
-            ValueError: The band counts differ; a `NetCDF` left operand's band dimensions do
+            ValueError: The band counts differ; a `NetCDFBase` left operand's band dimensions do
                 not pair up with `other`'s (raised by `_combine_layout_source`); `band` is out
                 of range; an explicit `no_data_value` does not fit the result dtype, or no
                 candidate sentinel is both storable and absent from the result; `func` returned
@@ -2140,8 +2140,8 @@ class _Analysis(_Engine["Dataset"]):
         # are deliberately not carried -- `func` can change what the numbers
         # mean, and a ratio of two scaled bands is not on either input's scale.
         # Assigned through, not `dict(...)`: `Dataset.metadata` is a plain dict
-        # but `NetCDF.metadata` is a `NetCDFMetadata`, which is not iterable --
-        # coercing it turned every operator on a NetCDF variable into a
+        # but `NetCDFBase.metadata` is a `NetCDFMetadata`, which is not iterable --
+        # coercing it turned every operator on a NetCDFBase variable into a
         # TypeError. Both setters accept their own type.
         combined.metadata = self._ds.metadata
         # Band identity is half the reason to keep the operation inside the
@@ -2372,11 +2372,11 @@ class _Analysis(_Engine["Dataset"]):
             otherwise — the per-band no-data sentinels aligned to its bands, and the
             boolean domain mask shaped like the array.
         """
-        # `band=` as a keyword, never positional: NetCDF.read_array puts
+        # `band=` as a keyword, never positional: NetCDFBase.read_array puts
         # `variable` first, so read_array(band) mis-binds on a variable view.
         # `squeeze=True` keeps the classic flattened `(bands, rows, cols)` raster view this
         # band-wise pipeline (and the GDAL write it feeds) relies on, rather than the
-        # dimension-preserving default a NetCDF variable now returns (#1241).
+        # dimension-preserving default a NetCDFBase variable now returns (#1241).
         raw = np.asarray(ds._read_array(band=band, unpack=False, squeeze=True))
         sentinels = (
             [ds.no_data_value[band]] if band is not None else list(ds.no_data_value)
@@ -2534,7 +2534,7 @@ class _Analysis(_Engine["Dataset"]):
                     NoDataCollisionWarning,
                     # The number of internal frames between here and the user differs by
                     # entry point: `ds.analysis.combine` is 4 out, while `nc.combine` routes
-                    # through the `NetCDF.combine` override and is 5. Walk out to the first
+                    # through the `NetCDFBase.combine` override and is 5. Walk out to the first
                     # non-pyramids frame so the warning blames the caller on either route.
                     stacklevel=_caller_stacklevel(),
                 )
@@ -2770,7 +2770,7 @@ class _Analysis(_Engine["Dataset"]):
                 writing `True` into a band is never what was meant.
             ValueError: An array condition's shape does not broadcast onto this raster's
                 cells; `drop` was asked for and the condition selected no cells at all,
-                which leaves no raster to build; or this is a `NetCDF` container, which has
+                which leaves no raster to build; or this is a `NetCDFBase` container, which has
                 no raster of its own — call it on one of its variables.
 
         Examples:
@@ -2862,7 +2862,7 @@ class _Analysis(_Engine["Dataset"]):
         Attributes are ignored, as xarray ignores them here; :meth:`identical` is the one
         that reads them.
 
-        The cheap invariants are checked first — the band count, the grid, and a NetCDF's
+        The cheap invariants are checked first — the band count, the grid, and a NetCDFBase's
         band dimensions and their coordinates — so two rasters that cannot possibly agree
         are refused without reading a cell of either.
 
@@ -2877,7 +2877,7 @@ class _Analysis(_Engine["Dataset"]):
             bool: `True` when every cell agrees and every gap lines up.
 
         Raises:
-            ValueError: This is a `NetCDF` container, which has no raster of its own —
+            ValueError: This is a `NetCDFBase` container, which has no raster of its own —
                 call it on one of its variables. Only the *receiver* is refused: a
                 variable answers `False` for a container passed as `other`.
 
@@ -2919,7 +2919,7 @@ class _Analysis(_Engine["Dataset"]):
             bool: `True` when `equals` holds and the attributes match as well.
 
         Raises:
-            ValueError: This is a `NetCDF` container, which has no raster of its own —
+            ValueError: This is a `NetCDFBase` container, which has no raster of its own —
                 call it on one of its variables.
 
         Examples:
@@ -2976,7 +2976,7 @@ class _Analysis(_Engine["Dataset"]):
             and self._ds.spatial.same_grid(other)
         )
         if same:
-            # Duck-typed: a NetCDF variable carries band dimensions and a plain raster does
+            # Duck-typed: a NetCDFBase variable carries band dimensions and a plain raster does
             # not, and two rasters of the same shape whose steps are stamped differently are
             # not the same cube.
             same = tuple(getattr(self._ds, "_band_dim_names", ())) == tuple(
@@ -3028,7 +3028,7 @@ class _Analysis(_Engine["Dataset"]):
     def _attribute_tags(ds: Dataset) -> dict:
         """The tags :meth:`identical` compares, whichever shape the raster keeps them in.
 
-        A plain raster keeps them in `meta_data`, a `dict` of GDAL items. A `NetCDF`
+        A plain raster keeps them in `meta_data`, a `dict` of GDAL items. A `NetCDFBase`
         variable's `meta_data` is a `NetCDFMetadata` — a structured snapshot of the whole
         *store*, not of this variable — and `dict()` on it raises, which is what made
         `identical` fail on every variable read from a file. Its own tags are `attrs`,
@@ -3077,7 +3077,7 @@ class _Analysis(_Engine["Dataset"]):
             cannot hold `value`.
 
         Raises:
-            ValueError: This is a `NetCDF` container, which has no raster of its own —
+            ValueError: This is a `NetCDFBase` container, which has no raster of its own —
                 call it on one of its variables.
 
         Examples:
@@ -3139,7 +3139,7 @@ class _Analysis(_Engine["Dataset"]):
             could fail to judge.
 
         Raises:
-            ValueError: This is a `NetCDF` container, which has no raster of its own —
+            ValueError: This is a `NetCDFBase` container, which has no raster of its own —
                 call it on one of its variables.
 
         Examples:
@@ -3188,7 +3188,7 @@ class _Analysis(_Engine["Dataset"]):
             declaring no no-data value.
 
         Raises:
-            ValueError: This is a `NetCDF` container, which has no raster of its own —
+            ValueError: This is a `NetCDFBase` container, which has no raster of its own —
                 call it on one of its variables.
 
         Examples:
@@ -3271,7 +3271,7 @@ class _Analysis(_Engine["Dataset"]):
 
         A raster condition goes through the same two checks an operator's right operand
         does — the grid, so nothing is silently resampled, and the band layout, through the
-        hook that lets a `NetCDF` refuse band dimensions that do not pair up. Anything else
+        hook that lets a `NetCDFBase` refuse band dimensions that do not pair up. Anything else
         is an array and has neither.
 
         The band-count rule here is **asymmetric**, unlike `combine`'s. A single-band
@@ -3309,7 +3309,7 @@ class _Analysis(_Engine["Dataset"]):
         # An array or a callable brings no layout of its own, which is the shape a fold
         # has: one operand, nothing to compare it with or fill labels from. Asking the
         # hook that way answers this raster's own layout, where passing `None` through
-        # would leave `NetCDF._label_combined` unpacking it.
+        # would leave `NetCDFBase._label_combined` unpacking it.
         return self._ds._combine_layout_source(None, None)
 
     def clip(self, min: Any = None, max: Any = None) -> Dataset:
@@ -3628,7 +3628,7 @@ class _Analysis(_Engine["Dataset"]):
         return self._identified(self._rebuilt(flags.astype("uint8"), None))
 
     def _refuse_a_container(self, caller: str) -> None:
-        """Refuse a `NetCDF` container by name, since it has no raster of its own.
+        """Refuse a `NetCDFBase` container by name, since it has no raster of its own.
 
         A container's raster is a placeholder — its variables hold the cells — so every
         member here works on a variable. Without this the caller meets whichever internal
@@ -3781,7 +3781,7 @@ class _Analysis(_Engine["Dataset"]):
         or flagged raster is still the same band of the same scene, and one that comes
         back as `Band_1` with no tags has lost what told the caller which band it is.
 
-        On a `NetCDF` variable the band **dimensions** are identity too — without them
+        On a `NetCDFBase` variable the band **dimensions** are identity too — without them
         `sel` refuses the result — so the labelling hook runs as well. The layout taken is
         the receiver's own: the shape a fold has, one operand with nothing to compare it
         against. `where(drop=True)` is the one caller that shortens a dimension, and it
@@ -3803,7 +3803,7 @@ class _Analysis(_Engine["Dataset"]):
         """
         result.metadata = self._ds.metadata
         result.band_names = list(self._ds.band_names)
-        # Duck-typed: only a NetCDF variable carries one, and a plain raster has no name
+        # Duck-typed: only a NetCDFBase variable carries one, and a plain raster has no name
         # to lose.
         name = getattr(self._ds, "_source_var_name", None)
         if name is not None:
@@ -5562,7 +5562,7 @@ class _Analysis(_Engine["Dataset"]):
         # for any source nodata value. float32 keeps the mask lightweight.
         arr = np.where(valid, 2, 0).astype(np.float32)
         # The scratch mask must be a plain raster Dataset that exposes GetRasterBand for
-        # polygonisation. self._ds.from_array would build a bandless NetCDF
+        # polygonisation. self._ds.from_array would build a bandless NetCDFBase
         # container for a variable view, so call the base Dataset classmethod explicitly.
         # Local import breaks the engines <-> Dataset import cycle.
         from pyramids.dataset.dataset import Dataset
@@ -6595,7 +6595,7 @@ class _Analysis(_Engine["Dataset"]):
 
         This is the generic rendering engine. It assumes ``band`` has already been resolved
         by the caller (typically a per-class facade such as :meth:`Dataset.plot` or
-        :meth:`NetCDF.plot`). It does **not** apply any band-resolution policy (no RGB
+        :meth:`NetCDFBase.plot`). It does **not** apply any band-resolution policy (no RGB
         heuristic, no `ColorInterpretation` lookup, no default-to-zero fallback) \u2014 those
         are dataset-type-specific decisions that belong on the facades.
 
@@ -6620,7 +6620,7 @@ class _Analysis(_Engine["Dataset"]):
         helper. It resolves the data (``arr``), extent, exclude value,
         and curvilinear coords from the underlying ``Dataset``, then
         forwards to ``render_array(..., mode="plot", ...)`` for a
-        single 2-D slice or ``mode="facet"`` when ``NetCDF.plot``
+        single 2-D slice or ``mode="facet"`` when ``NetCDFBase.plot``
         injects a pre-built ``_facet_stack`` and ``facet_kwargs``.
         ``DatasetCollection.plot`` reuses the same helper with
         ``mode="animate"``. The shared helper owns the actual
@@ -6767,12 +6767,12 @@ class _Analysis(_Engine["Dataset"]):
         ]
         # `coords` is the PR-3 curvilinear kwarg; the helper handles the
         # mutually-exclusive `extent` swap. `facet_kwargs` (PR-4) is
-        # forwarded by `NetCDF.plot` to switch the helper to the
+        # forwarded by `NetCDFBase.plot` to switch the helper to the
         # `mode="facet"` branch; the pre-built stack arrives alongside as
         # `_facet_stack` and its spatial extent as `_extent` (the facet
         # stack is *injected*, not read from `self._ds`, so the engine
         # can't derive the extent from `self._ds.total_bounds` — the caller must
-        # supply it). `_chunks` (PR-5) is injected by `NetCDF.plot` to
+        # supply it). `_chunks` (PR-5) is injected by `NetCDFBase.plot` to
         # switch the static-plot read path to the dask-backed lazy read;
         # only the rendered slice is materialised.
         coords = kwargs.pop("coords", None)
@@ -6973,7 +6973,7 @@ class _Analysis(_Engine["Dataset"]):
         return arr
 
     def _read_plot_lazy_array(self, band: int, chunks: Any) -> np.ndarray:
-        """Lazy-read path for :meth:`plot` (``_chunks`` injected by ``NetCDF.plot``).
+        """Lazy-read path for :meth:`plot` (``_chunks`` injected by ``NetCDFBase.plot``).
 
         Builds a dask array of the variable and materialises only the requested
         slice. ``read_array(chunks=...)`` keeps the variable's native
@@ -6981,7 +6981,7 @@ class _Analysis(_Engine["Dataset"]):
         ``(-1, rows, cols)`` to match the eager ``read_array`` band flattening
         before ``band`` indexes it; only that band's chunks are computed.
         """
-        # NOT `io.read_array`: the `chunks=` lazy routing is `NetCDF.read_array`'s
+        # NOT `io.read_array`: the `chunks=` lazy routing is `NetCDFBase.read_array`'s
         # override (it builds the dask-backed variable read); the IO engine's read
         # has no lazy backend hook and would raise OptionalPackageDoesNotExist.
         lazy = self._ds.read_array(chunks=chunks)

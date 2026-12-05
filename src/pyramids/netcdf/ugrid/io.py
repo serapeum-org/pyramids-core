@@ -1,7 +1,7 @@
-"""UGRID topology detection and NetCDF I/O.
+"""UGRID topology detection and NetCDFBase I/O.
 
-Handles reading UGRID mesh topology from NetCDF files using the
-GDAL MDIM API, and writing UGRID-compliant NetCDF files.
+Handles reading UGRID mesh topology from NetCDFBase files using the
+GDAL MDIM API, and writing UGRID-compliant NetCDFBase files.
 
 Depends on:
     - cf.py: grid_mapping_to_srs() for CRS reconstruction
@@ -133,7 +133,7 @@ def parse_ugrid_topology(rg: gdal.Group) -> list[MeshTopologyInfo]:
        variable names found in other variables' `mesh` attributes.
 
     Args:
-        rg: GDAL root group from a multidimensional NetCDF file.
+        rg: GDAL root group from a multidimensional NetCDFBase file.
 
     Returns:
         List of MeshTopologyInfo, one per mesh found in the file.
@@ -1372,8 +1372,8 @@ def write_ugrid_data_variable(
         # name + role regardless). Written here, before the data, with the other attributes —
         # matching the xarray bridge and the documented on-disk contract (review L2).
         var_attrs["ancillary_variables"] = f"{var.name}{ACTIVE_MASK_SUFFIX}"
-    # Attributes BEFORE the data; the order here is load-bearing. NetCDF refuses to define a
-    # fill value once a variable holds data ("NetCDF: Attempt to define fill value when data
+    # Attributes BEFORE the data; the order here is load-bearing. NetCDFBase refuses to define a
+    # fill value once a variable holds data ("NetCDFBase: Attempt to define fill value when data
     # already exists"), and `write_attributes_to_md_array` swallows the failure as a DEBUG
     # log -- so writing the data first silently dropped every `_FillValue`, and a `-999`
     # sentinel read back as ordinary data.

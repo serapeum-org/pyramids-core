@@ -60,7 +60,7 @@ ACTIVE_MASK_PARENT_ATTR = "ancillary_for"
 
 #: ``pyramids_role`` values marking the companion arrays that store a ragged
 #: :class:`VolumeTopology` on disk (issue #1330). Both readers confirm this role before using
-#: an array — the NetCDF reader opens the conventional ``<mesh>_<role>`` names and checks the
+#: an array — the NetCDFBase reader opens the conventional ``<mesh>_<role>`` names and checks the
 #: role, the xarray reader matches the role directly — so a data variable that merely collides
 #: with a reserved name is not mistaken for the topology.
 VOLUME_ROLE_LAYER_COUNT = "layer_count"
@@ -113,7 +113,7 @@ def _consistent_active(
 
 @dataclass(frozen=True)
 class MeshTopologyInfo:
-    """Parsed UGRID topology metadata from a NetCDF file.
+    """Parsed UGRID topology metadata from a NetCDFBase file.
 
     Represents the structure of a single mesh topology variable,
     including references to coordinate variables, connectivity
@@ -651,11 +651,11 @@ class MeshVariable:
     callable that defers reading until data is first accessed.
 
     Attributes:
-        name: Variable name in the NetCDF file.
+        name: Variable name in the NetCDFBase file.
         location: Mesh location ("node", "face", or "edge").
         mesh_name: Name of the associated mesh topology variable.
         shape: Shape of the data array.
-        attributes: Dictionary of NetCDF variable attributes.
+        attributes: Dictionary of NetCDFBase variable attributes.
         nodata: No-data / fill value for masked elements.
         units: Physical units string (e.g., "m", "m/s").
         standard_name: CF standard name (e.g., "sea_surface_height").
@@ -851,7 +851,7 @@ class MeshVariable:
         """Select along the time axis by **integer position**, returning a `MeshVariable`.
 
         The variable-level counterpart of :meth:`MeshDataset.isel`, and the one selection verb
-        every selection-capable class in the package shares (`NetCDF`, `MeshDataset`,
+        every selection-capable class in the package shares (`NetCDFBase`, `MeshDataset`,
         `LabeledDataset`). Over time:
 
         - an `int` keeps that one step and **drops** the time dimension (the result is static,
@@ -1078,7 +1078,7 @@ class MeshMetadata:
     Attributes:
         mesh_topologies: List of parsed mesh topologies in the file.
         data_variables: Mapping of variable name to location.
-        global_attributes: File-level NetCDF attributes.
+        global_attributes: File-level NetCDFBase attributes.
         conventions: Conventions string (e.g., "CF-1.8 UGRID-1.0").
         n_nodes: Total number of mesh nodes.
         n_faces: Total number of mesh faces.

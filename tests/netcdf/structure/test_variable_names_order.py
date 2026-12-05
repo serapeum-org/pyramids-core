@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -51,7 +51,7 @@ class TestTheOrderIsTheStores:
             would mean a container-wide `resample` or `to_crs` templates its
             output from `q` instead of `z`.
         """
-        assert NetCDF.read_file(str(PACKED)).variable_names == ["z", "q"]
+        assert NetCDFBase.read_file(str(PACKED)).variable_names == ["z", "q"]
 
     def test_a_larger_store_keeps_it_too(self):
         """Not an artefact of two names happening to land that way.
@@ -61,7 +61,7 @@ class TestTheOrderIsTheStores:
             it alphabetically, so the same reversal shows up in a store with
             more than one non-sorted pair.
         """
-        names = NetCDF.read_file(str(GEOS)).variable_names
+        names = NetCDFBase.read_file(str(GEOS)).variable_names
 
         assert names == ["CMI", "time_bounds", "y_image_bounds", "x_image_bounds"]
 
@@ -73,6 +73,6 @@ class TestTheOrderIsTheStores:
             than replacing it, so a store variable the classification does not
             call a data variable is still left out.
         """
-        nc = NetCDF.read_file(str(PACKED))
+        nc = NetCDFBase.read_file(str(PACKED))
 
         assert set(nc.variable_names) == {"z", "q"}

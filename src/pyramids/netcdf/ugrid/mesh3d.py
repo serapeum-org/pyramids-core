@@ -10,7 +10,7 @@ vertical *layering* of a 2-D footprint (a different, non-blocked path).
 Reading a 3-D mesh goes through a registered ``pyramids.mesh_drivers`` plugin (FEFLOW ``.fem``
 v7, GMSH volume, VTU/Exodus tet/hex, ...): pyramids' built-in UGRID reader builds a
 :class:`Mesh2d` whatever ``topology_dimension`` a file declares, so a volume mesh always comes
-from a driver. Writing is built in: :meth:`to_file` serialises the cells to UGRID NetCDF
+from a driver. Writing is built in: :meth:`to_file` serialises the cells to UGRID NetCDFBase
 (``topology_dimension: 3`` with ``volume_node_connectivity``) through
 :func:`~pyramids.netcdf.ugrid.io.write_ugrid_3d_topology`, so a driver re-serialising one does
 not hand-roll the layout.
@@ -193,7 +193,7 @@ class Mesh3d:
         return self._crs
 
     def to_file(self, path: str | Path, mesh_name: str = DEFAULT_MESH3D_NAME) -> None:
-        """Write this 3-D cell mesh to UGRID NetCDF (issue #1742).
+        """Write this 3-D cell mesh to UGRID NetCDFBase (issue #1742).
 
         Serialises the nodes (x/y/z), the ``volume_node_connectivity`` cell table, the optional
         per-cell element-type tag and the CRS under a ``topology_dimension: 3`` topology, via

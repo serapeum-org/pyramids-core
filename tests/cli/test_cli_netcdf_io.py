@@ -12,7 +12,7 @@ from pyramids import cli_netcdf_io
 from pyramids._cli_shared import json_sanitize
 from pyramids.cli import main
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 _DATA = Path(__file__).parents[1] / "data" / "netcdf"
 _NC = _DATA / "cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"
@@ -24,14 +24,14 @@ def _cube(path: str, values: list[float], name: str = "t") -> str:
     """Write a clean single-variable HDF5 time cube and return ``path``.
 
     Args:
-        path: Where to write the NetCDF (HDF5/netCDF-4, so kerchunk can read it).
+        path: Where to write the NetCDFBase (HDF5/netCDF-4, so kerchunk can read it).
         values: One value per time step (a 1x1 grid per step).
         name: The data variable's name.
 
     Returns:
         str: ``path``.
     """
-    NetCDF.from_array(
+    NetCDFBase.from_array(
         np.asarray(values, dtype="float64").reshape(len(values), 1, 1),
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
         variable_name=name,
@@ -51,7 +51,7 @@ class TestNcConvert:
     """`pyramids nc convert`."""
 
     def test_rewrites_as_netcdf(self, tmp_path):
-        """convert re-writes the file as a readable NetCDF."""
+        """convert re-writes the file as a readable NetCDFBase."""
         out = str(tmp_path / "out.nc")
         assert main(["nc", "export", "convert", str(_NC), out]) == 0
         assert Dataset.read_file(out) is not None
@@ -116,7 +116,7 @@ class TestNcFromDataframe:
             ]
         )
         assert rc == 0
-        assert NetCDF.read_file(out).epsg == 4326
+        assert NetCDFBase.read_file(out).epsg == 4326
 
     def test_refuses_existing(self, tmp_path):
         """A second import dataframe without --overwrite is refused."""
@@ -164,16 +164,16 @@ class TestNcFromDict:
 
     def test_round_trips_from_json(self, tmp_path):
         """A JSON structure dump rebuilds into a cube with the same variables."""
-        payload = NetCDF.read_file(str(_NC_BANDS)).to_dict(data=True)
+        payload = NetCDFBase.read_file(str(_NC_BANDS)).to_dict(data=True)
         src = tmp_path / "dump.json"
         src.write_text(json.dumps(json_sanitize(payload)), encoding="utf-8")
         out = str(tmp_path / "rebuilt.nc")
         assert main(["nc", "import", "dict", str(src), out]) == 0
-        assert "Band1" in list(NetCDF.read_file(out).variable_names)
+        assert "Band1" in list(NetCDFBase.read_file(out).variable_names)
 
     def test_refuses_existing(self, tmp_path):
         """A second import dict without --overwrite is refused."""
-        payload = NetCDF.read_file(str(_NC_BANDS)).to_dict(data=True)
+        payload = NetCDFBase.read_file(str(_NC_BANDS)).to_dict(data=True)
         src = tmp_path / "dump.json"
         src.write_text(json.dumps(json_sanitize(payload)), encoding="utf-8")
         out = str(tmp_path / "rebuilt.nc")
@@ -191,7 +191,7 @@ class TestNcConcat:
         out = str(tmp_path / "cat.nc")
         rc = main(["nc", "import", "concat", out, "--inputs", a, b, "--dim", "time"])
         assert rc == 0
-        assert NetCDF.read_file(out).dimension_sizes["time"] == 4
+        assert NetCDFBase.read_file(out).dimension_sizes["time"] == 4
 
     def test_refuses_existing(self, tmp_path):
         """A second concat without --overwrite is refused."""
@@ -218,7 +218,7 @@ class TestNcMerge:
         out = str(tmp_path / "mg.nc")
         rc = main(["nc", "import", "merge", out, "--inputs", a, b])
         assert rc == 0
-        names = list(NetCDF.read_file(out).variable_names)
+        names = list(NetCDFBase.read_file(out).variable_names)
         assert "rain" in names
         assert "temp" in names
 
@@ -240,7 +240,7 @@ class TestLazyExtraContract:
 
     def test_open_mf_missing_extra_is_clean(self, monkeypatch, capsys):
         """A raw ImportError from open_mfdataset becomes a clean one-line error."""
-        monkeypatch.setattr(NetCDF, "open_mfdataset", _raise_import)
+        monkeypatch.setattr(NetCDFBase, "open_mfdataset", _raise_import)
         rc = main(["nc", "import", "open-mf", "--paths", "a.nc", "--var", "t"])
         err = capsys.readouterr().err
         assert rc == 1, "a missing extra must exit 1"
@@ -251,7 +251,7 @@ class TestLazyExtraContract:
 
     def test_to_kerchunk_missing_extra_is_clean(self, monkeypatch, tmp_path, capsys):
         """A raw ImportError from to_kerchunk becomes a clean one-line error."""
-        monkeypatch.setattr(NetCDF, "to_kerchunk", _raise_import)
+        monkeypatch.setattr(NetCDFBase, "to_kerchunk", _raise_import)
         rc = main(["nc", "export", "kerchunk", str(_NC), str(tmp_path / "ref.json")])
         err = capsys.readouterr().err
         assert rc == 1, "a missing extra must exit 1"

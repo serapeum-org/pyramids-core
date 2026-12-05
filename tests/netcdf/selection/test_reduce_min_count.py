@@ -1,8 +1,8 @@
-"""Tests for ``NetCDF.reduce(min_count=)`` — gating sparse reduction windows.
+"""Tests for ``NetCDFBase.reduce(min_count=)`` — gating sparse reduction windows.
 
 A reduced cell fed by fewer than ``min_count`` valid (non-gap) samples resolves to the
 variable's no-data value (NaN when it declares none) instead of a statistic computed from
-too few samples. Built with in-memory ``NetCDF.from_array`` variables so each column's
+too few samples. Built with in-memory ``NetCDFBase.from_array`` variables so each column's
 valid-sample count is controlled exactly.
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 _GEO = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
 
@@ -19,7 +19,7 @@ _GEO = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
 def _variable(values, *, no_data_value=-9999.0, size=3):
     """A single `(size, 1, N)` time variable `t` from a flat per-step list of rows."""
     arr = np.asarray(values, dtype="float64")
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr,
         geo_ref=_GEO,
         variable_name="t",
@@ -29,7 +29,7 @@ def _variable(values, *, no_data_value=-9999.0, size=3):
 
 
 class TestNetCDFReduceMinCount:
-    """`NetCDF.reduce` gates columns below `min_count` valid samples (skipna only)."""
+    """`NetCDFBase.reduce` gates columns below `min_count` valid samples (skipna only)."""
 
     @staticmethod
     def _sparse():

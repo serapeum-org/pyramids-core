@@ -9,8 +9,8 @@ and doing it implicitly inside a join would move data without saying so.
 
 **A name to keep apart.** `DatasetCollection.merge(dst, ...)` already means a *spatial
 mosaic written to `dst`* — several rasters covering neighbouring ground becoming one. This
-`NetCDF.merge` is the other operation entirely: one grid, several variables. They live on
-different classes and take different arguments, and `NetCDF.merge`'s docstring names the
+`NetCDFBase.merge` is the other operation entirely: one grid, several variables. They live on
+different classes and take different arguments, and `NetCDFBase.merge`'s docstring names the
 other one so the two are not mistaken for each other.
 """
 
@@ -29,13 +29,13 @@ from pyramids.netcdf.engines._along_dim import (
 )
 
 if TYPE_CHECKING:
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
 _COMPAT_MODES = ("no_conflicts", "override")
 """What `merge` does with a variable both cubes carry."""
 
 
-def concat(objs: Any, dim: str) -> NetCDF:
+def concat(objs: Any, dim: str) -> NetCDFBase:
     """Join cubes end to end along one of their dimensions.
 
     Every cube's gaps stay gaps: the joined variable declares the first cube's sentinel
@@ -59,7 +59,7 @@ def concat(objs: Any, dim: str) -> NetCDF:
         dim: The dimension to join along.
 
     Returns:
-        NetCDF: One cube whose `dim` is as long as the inputs' put together, holding each
+        NetCDFBase: One cube whose `dim` is as long as the inputs' put together, holding each
         input's coordinates for it in order. When any cube contributes none, the join
         carries no coordinates for `dim` — a half-labelled axis would misdescribe its own
         cells — and the rebuilt variable then stamps it with positions (`[0, 1, 2, 3]`),
@@ -106,11 +106,11 @@ def concat(objs: Any, dim: str) -> NetCDF:
             time_attrs=carried,
         )
         time_attrs.update(carried)
-    cast("NetCDF", result)._band_dim_time_attrs = time_attrs
-    return cast("NetCDF", result)
+    cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
+    return cast("NetCDFBase", result)
 
 
-def _carried_time_attrs(parts: list[NetCDF], band_names: list[str]) -> dict:
+def _carried_time_attrs(parts: list[NetCDFBase], band_names: list[str]) -> dict:
     """The CF `(units, calendar)` the joined variable should carry for its dimensions.
 
     A rebuilt container has no store to read them from, so a join carries the parts'
@@ -144,7 +144,7 @@ def _carried_time_attrs(parts: list[NetCDF], band_names: list[str]) -> dict:
 
 
 def _joined_values(
-    cubes: list[NetCDF], parts: list[NetCDF], axis: int
+    cubes: list[NetCDFBase], parts: list[NetCDFBase], axis: int
 ) -> tuple[np.ndarray, Any]:
     """The cubes' values end to end, with every cube's gaps still marked as gaps.
 
@@ -204,7 +204,7 @@ def _same_sentinel(one: Any, other: Any) -> bool:
     return bool(one == other)
 
 
-def merge(objs: Any, *, compat: str = "no_conflicts") -> NetCDF:
+def merge(objs: Any, *, compat: str = "no_conflicts") -> NetCDFBase:
     """Put the variables of several cubes side by side on the grid they share.
 
     No dimension is joined here, so every one of them has to line up before the cells can:
@@ -232,7 +232,7 @@ def merge(objs: Any, *, compat: str = "no_conflicts") -> NetCDF:
             the first cube's copy as it stands, gaps and all, without reading any other.
 
     Returns:
-        NetCDF: One container holding the union of the variables, in the order the cubes
+        NetCDFBase: One container holding the union of the variables, in the order the cubes
         were given.
 
     Raises:
@@ -247,7 +247,7 @@ def merge(objs: Any, *, compat: str = "no_conflicts") -> NetCDF:
             f"got {compat!r}."
         )
     cubes = _checked(objs, "merge")
-    copies: dict[str, list[tuple[NetCDF, NetCDF]]] = {}
+    copies: dict[str, list[tuple[NetCDFBase, NetCDFBase]]] = {}
     order: list[str] = []
     for cube in cubes:
         for name in _variable_names(cube):
@@ -277,12 +277,12 @@ def merge(objs: Any, *, compat: str = "no_conflicts") -> NetCDF:
                 dim: attrs for dim, attrs in time_attrs.items() if dim in band_names
             },
         )
-    cast("NetCDF", result)._band_dim_time_attrs = time_attrs
-    return cast("NetCDF", result)
+    cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
+    return cast("NetCDFBase", result)
 
 
 def _agreed_time_attrs(
-    copies: dict[str, list[tuple[NetCDF, NetCDF]]], order: list[str]
+    copies: dict[str, list[tuple[NetCDFBase, NetCDFBase]]], order: list[str]
 ) -> dict:
     """The CF `(units, calendar)` every variable of a merge declares the same way.
 
@@ -305,7 +305,7 @@ def _agreed_time_attrs(
     return {dim: attrs for dim, attrs in agreed.items() if attrs is not None}
 
 
-def _checked(objs: Any, caller: str) -> list[NetCDF]:
+def _checked(objs: Any, caller: str) -> list[NetCDFBase]:
     """The cubes as a list, once there is at least one and they share a grid.
 
     Args:
@@ -313,7 +313,7 @@ def _checked(objs: Any, caller: str) -> list[NetCDF]:
         caller: The member named in the refusals.
 
     Returns:
-        list[NetCDF]: The cubes.
+        list[NetCDFBase]: The cubes.
 
     Raises:
         ValueError: There are none, or one of them is not a cube.
@@ -323,14 +323,14 @@ def _checked(objs: Any, caller: str) -> list[NetCDF]:
     if not cubes:
         raise ValueError(f"{caller}() needs at least one cube to join, got none.")
     # Duck-typed on what the join reads rather than on the class, because importing
-    # `NetCDF` here would close the cycle `netcdf -> combine -> netcdf`. Without the
+    # `NetCDFBase` here would close the cycle `netcdf -> combine -> netcdf`. Without the
     # check the first grid comparison reaches for `_band_dim_names` on whatever it was
     # handed and the caller gets an `AttributeError` from inside the join.
     strangers = [one for one in cubes if not hasattr(one, "_band_dim_names")]
     if strangers:
         raise ValueError(
-            f"{caller}() joins NetCDF cubes — containers or variables — and was given "
-            f"{type(strangers[0]).__name__}. Read the file with NetCDF.read_file(), or "
+            f"{caller}() joins NetCDFBase cubes — containers or variables — and was given "
+            f"{type(strangers[0]).__name__}. Read the file with NetCDFBase.read_file(), or "
             f"take a variable with get_variable()."
         )
     first = cubes[0]
@@ -345,7 +345,7 @@ def _checked(objs: Any, caller: str) -> list[NetCDF]:
     return cubes
 
 
-def _grids_match(first: NetCDF, other: NetCDF) -> bool:
+def _grids_match(first: NetCDFBase, other: NetCDFBase) -> bool:
     """Whether two cubes describe the same cells.
 
     Compared through the variables rather than the containers: a container's own raster is
@@ -363,14 +363,14 @@ def _grids_match(first: NetCDF, other: NetCDF) -> bool:
     return bool(left.spatial.same_grid(right))
 
 
-def _first_gridded(cube: NetCDF) -> NetCDF:
+def _first_gridded(cube: NetCDFBase) -> NetCDFBase:
     """The cube itself when it is a variable, or its first gridded variable.
 
     Args:
         cube: The container or variable.
 
     Returns:
-        NetCDF: Something carrying a real grid.
+        NetCDFBase: Something carrying a real grid.
     """
     return (
         cube
@@ -379,7 +379,7 @@ def _first_gridded(cube: NetCDF) -> NetCDF:
     )
 
 
-def _variable_names(cube: NetCDF) -> list[str]:
+def _variable_names(cube: NetCDFBase) -> list[str]:
     """The gridded variables of a container, or the one name a variable answers to.
 
     Args:
@@ -393,7 +393,7 @@ def _variable_names(cube: NetCDF) -> list[str]:
     return list(cube._spatial_variable_names(cube._working_group()))
 
 
-def _variable_of(cube: NetCDF, name: str) -> NetCDF:
+def _variable_of(cube: NetCDFBase, name: str) -> NetCDFBase:
     """One variable of a cube, or the cube itself when it is one.
 
     Args:
@@ -401,12 +401,12 @@ def _variable_of(cube: NetCDF, name: str) -> NetCDF:
         name: The variable's name.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
     return cube if _reduces_as_a_variable(cube) else cube._require_raster_variable(name)
 
 
-def _shared_variables(cubes: list[NetCDF], caller: str) -> list[str]:
+def _shared_variables(cubes: list[NetCDFBase], caller: str) -> list[str]:
     """The variables every cube carries, in the first cube's order.
 
     Args:
@@ -431,7 +431,7 @@ def _shared_variables(cubes: list[NetCDF], caller: str) -> list[str]:
     return names
 
 
-def _check_other_dimensions(parts: list[NetCDF], dim: str, name: str) -> None:
+def _check_other_dimensions(parts: list[NetCDFBase], dim: str, name: str) -> None:
     """Refuse cubes whose other band dimensions do not line up.
 
     Args:
@@ -443,7 +443,7 @@ def _check_other_dimensions(parts: list[NetCDF], dim: str, name: str) -> None:
         ValueError: The other band dimensions differ in name or in length.
     """
 
-    def coordinates(part: NetCDF, name: str) -> tuple:
+    def coordinates(part: NetCDFBase, name: str) -> tuple:
         """The dimension's stamps as a comparable tuple, empty when it carries none.
 
         Args:
@@ -456,7 +456,7 @@ def _check_other_dimensions(parts: list[NetCDF], dim: str, name: str) -> None:
         stamps = part._band_dim_values_map.get(name)
         return () if stamps is None else _comparable(stamps)
 
-    def layout(part: NetCDF) -> list[tuple[str, int, tuple]]:
+    def layout(part: NetCDFBase) -> list[tuple[str, int, tuple]]:
         """The variable's dimensions other than `dim`, as comparable `(name, size, stamps)`.
 
         Args:
@@ -481,7 +481,7 @@ def _check_other_dimensions(parts: list[NetCDF], dim: str, name: str) -> None:
             )
 
 
-def _joined_coordinates(parts: list[NetCDF], dim: str) -> list | None:
+def _joined_coordinates(parts: list[NetCDFBase], dim: str) -> list | None:
     """The joined dimension's coordinates, or `None` when any cube has none for it.
 
     Args:
@@ -502,7 +502,7 @@ def _joined_coordinates(parts: list[NetCDF], dim: str) -> list | None:
 
 
 def _merged_values(
-    copies: list[tuple[NetCDF, NetCDF]], name: str, compat: str
+    copies: list[tuple[NetCDFBase, NetCDFBase]], name: str, compat: str
 ) -> np.typing.NDArray:
     """The cells of a variable, taken from every cube that carries it.
 
@@ -534,9 +534,9 @@ def _merged_values(
 
 def _filled_from(
     values: np.typing.NDArray,
-    part: NetCDF,
-    cube: NetCDF,
-    other: NetCDF,
+    part: NetCDFBase,
+    cube: NetCDFBase,
+    other: NetCDFBase,
     name: str,
 ) -> np.typing.NDArray:
     """`values` with the gaps another copy of the same variable can fill.
@@ -622,7 +622,7 @@ def _comparable(values: Any) -> tuple:
     return tuple(one.item() if hasattr(one, "item") else one for one in values)
 
 
-def _stamps(part: NetCDF, dim: str) -> tuple:
+def _stamps(part: NetCDFBase, dim: str) -> tuple:
     """A dimension's coordinates as a comparable tuple, empty when it carries none.
 
     Args:

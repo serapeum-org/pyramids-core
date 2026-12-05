@@ -1,7 +1,7 @@
 """Tests for the ``pyramids mesh`` read / construct verbs (UGRID).
 
 Each verb is a thin wrapper over a :class:`pyramids.netcdf.ugrid.MeshDataset`
-constructor classmethod that writes a UGRID NetCDF. The registrator is wired onto
+constructor classmethod that writes a UGRID NetCDFBase. The registrator is wired onto
 a throwaway parser (the orchestrator wires it into ``add_ugrid_commands`` in
 production), so these tests do not depend on the top-level CLI assembly.
 """
@@ -68,7 +68,7 @@ class TestReadAll:
     """``pyramids mesh read-all``."""
 
     def test_writes_each_topology(self, tmp_path):
-        """read-all writes one NetCDF per topology into the output directory."""
+        """read-all writes one NetCDFBase per topology into the output directory."""
         out_dir = tmp_path / "out"
         out_dir.mkdir()
         assert _run(["mesh", "read", "read-all", str(_MESH), str(out_dir)]) == 0
@@ -78,7 +78,7 @@ class TestReadAll:
         """--eager forwards lazy=False; the built-in UGRID reader rejects it cleanly.
 
         The flag exists for driver-backed formats that honour an eager read; the
-        native NetCDF reader always defers values, so it raises a clean TypeError
+        native NetCDFBase reader always defers values, so it raises a clean TypeError
         (which the CLI's main() maps to a one-line error / exit 1).
         """
         out_dir = tmp_path / "eager"
@@ -273,7 +273,7 @@ class TestFromZarr:
         return store
 
     def test_round_trip(self, tmp_path):
-        """read zarr reads a store written by to_zarr and writes a NetCDF."""
+        """read zarr reads a store written by to_zarr and writes a NetCDFBase."""
         out = str(tmp_path / "fz.nc")
         assert _run(["mesh", "read", "zarr", self._store(tmp_path), out]) == 0
         assert MeshDataset.read_file(out).n_node > 0

@@ -1,11 +1,11 @@
-"""xarray interoperability engine for :class:`pyramids.netcdf.NetCDF`.
+"""xarray interoperability engine for :class:`pyramids.netcdf.NetCDFBase`.
 
-Owns the bodies of ``NetCDF.to_xarray`` / ``NetCDF.from_xarray``,
+Owns the bodies of ``NetCDFBase.to_xarray`` / ``NetCDFBase.from_xarray``,
 extracted from the ``netcdf.py`` god-object (issue #615, STR-1). The
-public ``NetCDF`` methods are thin façades that delegate here — the
+public ``NetCDFBase`` methods are thin façades that delegate here — the
 conversion goes entirely through GDAL's Multidimensional API (the same
-reader/writer the rest of pyramids' NetCDF code uses), so no xarray
-NetCDF backend plugin is involved. Behaviour, signatures, and return
+reader/writer the rest of pyramids' NetCDFBase code uses), so no xarray
+NetCDFBase backend plugin is involved. Behaviour, signatures, and return
 types are unchanged by the extraction.
 """
 
@@ -110,8 +110,8 @@ def _caller_stacklevel() -> int:
     and a warning that names a pyramids source line instead of the user's is
     both useless to read and unfilterable by ``module=``. This walks the chain
     instead: the first frame whose file is not under :data:`_PACKAGE_DIR` is
-    the caller, whichever spelling they used (``NetCDF.to_xarray`` and
-    ``NetCDF.interop.to_xarray`` sit at different depths).
+    the caller, whichever spelling they used (``NetCDFBase.to_xarray`` and
+    ``NetCDFBase.interop.to_xarray`` sit at different depths).
 
     Returns:
         int: The ``stacklevel`` to pass to :func:`warnings.warn` from the frame
@@ -235,14 +235,14 @@ def _flat_export_name(variable_name: str, taken: set[str]) -> str:
 
 
 if TYPE_CHECKING:
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
 
-class _Interop(_Engine["NetCDF"]):
-    """xarray ↔ pyramids NetCDF conversion collaborator.
+class _Interop(_Engine["NetCDFBase"]):
+    """xarray ↔ pyramids NetCDFBase conversion collaborator.
 
-    Holds the body of :meth:`NetCDF.to_xarray`. The companion
-    :meth:`NetCDF.from_xarray` is a classmethod (it builds a new
+    Holds the body of :meth:`NetCDFBase.to_xarray`. The companion
+    :meth:`NetCDFBase.from_xarray` is a classmethod (it builds a new
     container rather than operating on an existing instance), so its
     body lives in the module-level :func:`from_xarray` function rather
     than on this instance-bound engine.
@@ -251,16 +251,16 @@ class _Interop(_Engine["NetCDF"]):
     def to_xarray(
         self, chunks: dict | str | int | None = None, *, decode_times: bool = True
     ) -> Any:
-        """Convert this NetCDF container to an `xarray.Dataset`.
+        """Convert this NetCDFBase container to an `xarray.Dataset`.
 
         Builds an `xarray.Dataset` that mirrors the variables,
         coordinates, dimensions, and global attributes of this pyramids
-        NetCDF container.
+        NetCDFBase container.
 
         The entire conversion goes through GDAL's Multidimensional
-        API — the same reader the rest of pyramids' NetCDF code uses.
-        No xarray NetCDF engine plugin is involved — pyramids is the
-        writer, so xarray does not need to pull a NetCDF backend.
+        API — the same reader the rest of pyramids' NetCDFBase code uses.
+        No xarray NetCDFBase engine plugin is involved — pyramids is the
+        writer, so xarray does not need to pull a NetCDFBase backend.
 
         With the default `chunks=None` the returned `xr.Dataset` holds
         already-materialised numpy arrays. Pass `chunks` (a dict / int /
@@ -304,7 +304,7 @@ class _Interop(_Engine["NetCDF"]):
                 keyed by *dimension*, so it is non-empty as soon as
                 any one variable chunked, even when every variable
                 sharing those dimensions stayed eager. See
-                :meth:`pyramids.netcdf.NetCDF.read_array`.
+                :meth:`pyramids.netcdf.NetCDFBase.read_array`.
             decode_times: When `True` (the default) a dimension whose CF `units`
                 name a time origin is exported as datetimes, so xarray's own
                 `resample` / `.dt` / `groupby("time.month")` work on the result.
@@ -335,8 +335,8 @@ class _Interop(_Engine["NetCDF"]):
               result:
 
                 ```python
-                >>> from pyramids.netcdf import NetCDF
-                >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                >>> from pyramids.netcdf import NetCDFBase
+                >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                 >>> xds = nc.to_xarray()
                 >>> str(xds.coords["time"].dtype)
                 'datetime64[ns]'
@@ -350,8 +350,8 @@ class _Interop(_Engine["NetCDF"]):
               so the write-back path can re-use the file's own origin:
 
                 ```python
-                >>> from pyramids.netcdf import NetCDF
-                >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                >>> from pyramids.netcdf import NetCDFBase
+                >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                 >>> time = nc.to_xarray().coords["time"]
                 >>> time.attrs
                 {}
@@ -363,8 +363,8 @@ class _Interop(_Engine["NetCDF"]):
               with its `units` still on it:
 
                 ```python
-                >>> from pyramids.netcdf import NetCDF
-                >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                >>> from pyramids.netcdf import NetCDFBase
+                >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                 >>> raw = nc.to_xarray(decode_times=False)
                 >>> [float(offset) for offset in raw.coords["time"].values]
                 [0.0, 6.0, 12.0, 18.0]
@@ -376,8 +376,8 @@ class _Interop(_Engine["NetCDF"]):
               dask-backed array that is only read when it is computed:
 
                 ```python
-                >>> from pyramids.netcdf import NetCDF
-                >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                >>> from pyramids.netcdf import NetCDFBase
+                >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                 >>> lazy = nc.to_xarray(chunks="auto")
                 >>> lazy["temperature"].chunks
                 ((4,), (3,), (5,), (6,))
@@ -391,8 +391,8 @@ class _Interop(_Engine["NetCDF"]):
                 ```python
                 >>> import warnings
                 >>> from pyramids.errors import TimeDecodingWarning
-                >>> from pyramids.netcdf import NetCDF
-                >>> nc = NetCDF.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
+                >>> from pyramids.netcdf import NetCDFBase
+                >>> nc = NetCDFBase.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
                 >>> with warnings.catch_warnings(record=True) as caught:
                 ...     warnings.simplefilter("always")
                 ...     legacy = nc.to_xarray()
@@ -492,8 +492,8 @@ class _Interop(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> nc = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> nc = NetCDFBase.from_array(
               ...     np.arange(8.0).reshape(2, 2, 2),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -542,7 +542,7 @@ class _Interop(_Engine["NetCDF"]):
         `to_dataframe()` (take a `sort_index()` on both on a y-ascending store, exactly as
         :meth:`to_dataframe` documents).
 
-        The values are read lazily through :meth:`NetCDF.read_array` with `chunks`, so no
+        The values are read lazily through :meth:`NetCDFBase.read_array` with `chunks`, so no
         cell is materialised until the frame is computed; the dimension columns are the cheap
         coordinate metadata (geotransform-derived centres and band stamps), tiled to match
         the value chunking. A cube with no on-disk store (one built in memory) has nothing to
@@ -555,7 +555,7 @@ class _Interop(_Engine["NetCDF"]):
                 dimensions. Same selection and validation as :meth:`to_dataframe`.
             dropna: Drop the rows that are missing in **every** value column. `False` by
                 default, matching :meth:`to_dataframe`.
-            chunks: Chunking spec forwarded to :meth:`NetCDF.read_array` for the lazy read.
+            chunks: Chunking spec forwarded to :meth:`NetCDFBase.read_array` for the lazy read.
                 `"auto"` (default) targets dask's byte budget; any form `read_array` accepts
                 works.
 
@@ -577,8 +577,8 @@ class _Interop(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> nc = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> nc = NetCDFBase.from_array(
               ...     np.arange(8.0).reshape(2, 2, 2),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -626,13 +626,13 @@ class _Interop(_Engine["NetCDF"]):
 def _frame_variables(nc: Any, variables: Any) -> list[str]:
     """The data variables that become columns, in order (never empty).
 
-    The shared implementation behind both the eager :meth:`NetCDF.to_dataframe` (via
+    The shared implementation behind both the eager :meth:`NetCDFBase.to_dataframe` (via
     :meth:`InteropEngine._frame_variables`) and the lazy ``to_dask_dataframe`` in the pyramids-lazy
     backend, which reaches it through :mod:`pyramids.lazy_support`. Kept as one function, not copied,
     so the four selection error messages cannot drift between the eager and lazy paths.
 
     Args:
-        nc: The NetCDF container or single variable.
+        nc: The NetCDFBase container or single variable.
         variables: A name, a sequence of names, or ``None`` for all of them. An empty sequence is a
             distinct case from ``None``: it asks for no columns at all, which is refused.
 
@@ -679,7 +679,7 @@ def _frame_variables(nc: Any, variables: Any) -> list[str]:
     return names
 
 
-def _is_container(nc: NetCDF) -> bool:
+def _is_container(nc: NetCDFBase) -> bool:
     """Whether `nc` holds variables rather than being one.
 
     Args:
@@ -693,12 +693,12 @@ def _is_container(nc: NetCDF) -> bool:
     )
 
 
-def _is_in_memory(nc: NetCDF) -> bool:
+def _is_in_memory(nc: NetCDFBase) -> bool:
     """Whether `nc` has no on-disk / VSI store that could be read lazily.
 
     A lazy read reopens the store per block, so a cube built in memory (`driver_type == "memory"`)
     or rebuilt in place by an eager op (`_rebuilt_in_memory`) has no path to stream from and must be
-    served eagerly. Shared by :meth:`NetCDF.chunk` and :meth:`Interop.to_dask_dataframe` so the two
+    served eagerly. Shared by :meth:`NetCDFBase.chunk` and :meth:`Interop.to_dask_dataframe` so the two
     entry points classify a cube the same way and cannot drift.
 
     Args:
@@ -712,7 +712,7 @@ def _is_in_memory(nc: NetCDF) -> bool:
     )
 
 
-def _frame_values(nc: NetCDF, var: NetCDF) -> Any:
+def _frame_values(nc: NetCDFBase, var: NetCDFBase) -> Any:
     """One variable's cells as float64 with its gaps as NaN, in array order.
 
     Args:
@@ -734,7 +734,7 @@ def _frame_values(nc: NetCDF, var: NetCDF) -> Any:
     return values
 
 
-def _frame_axes(var: NetCDF) -> tuple[list[str], list[list[Any]]]:
+def _frame_axes(var: NetCDFBase) -> tuple[list[str], list[list[Any]]]:
     """The dimension names and their per-dimension coordinate values, outermost first.
 
     The spatial centres come from the geotransform rather than from the store's coordinate
@@ -761,7 +761,7 @@ def _frame_axes(var: NetCDF) -> tuple[list[str], list[list[Any]]]:
     return names, levels
 
 
-def _frame_index(var: NetCDF) -> pd.MultiIndex:
+def _frame_index(var: NetCDFBase) -> pd.MultiIndex:
     """The `MultiIndex` over the variable's dimensions, outermost first.
 
     Args:
@@ -775,7 +775,12 @@ def _frame_index(var: NetCDF) -> pd.MultiIndex:
 
 
 def _lazy_value_columns(
-    nc: NetCDF, names: list[str], first: NetCDF, in_memory: bool, chunks: Any, da: Any
+    nc: NetCDFBase,
+    names: list[str],
+    first: NetCDFBase,
+    in_memory: bool,
+    chunks: Any,
+    da: Any,
 ) -> dict[str, Any]:
     """One flat `float64` dask array per variable, gaps as NaN, in `(*bands, y, x)` ravel order.
 
@@ -826,7 +831,9 @@ def _lazy_value_columns(
     return value_arrays
 
 
-def _lazy_dimension_columns(first: NetCDF, ref_chunks: Any, da: Any) -> dict[str, Any]:
+def _lazy_dimension_columns(
+    first: NetCDFBase, ref_chunks: Any, da: Any
+) -> dict[str, Any]:
     """One lazy dask column per dimension, the cartesian product in `from_product` order.
 
     Each column is `tile(repeat(values, inner), outer)` over that dimension's own coordinate values,
@@ -853,7 +860,7 @@ def _lazy_dimension_columns(first: NetCDF, ref_chunks: Any, da: Any) -> dict[str
     return columns
 
 
-def _public_spatial_names(var: NetCDF) -> tuple[str, str]:
+def _public_spatial_names(var: NetCDFBase) -> tuple[str, str]:
     """The row and column axis names to show a caller, never an internal one.
 
     Reading a y-ascending store flips the rows through a view, and the view renames that
@@ -883,7 +890,7 @@ def _public_spatial_names(var: NetCDF) -> tuple[str, str]:
     )
 
 
-def _store_dimension_names(var: NetCDF) -> list[str]:
+def _store_dimension_names(var: NetCDFBase) -> list[str]:
     """The dimensions the **store** declares for this variable, positionally.
 
     Args:
@@ -919,7 +926,7 @@ _COORDINATE_CF_ROLES = frozenset(
 
 def _promote_cf_non_data_arrays(
     exported: Any,
-    ds: NetCDF,
+    ds: NetCDFBase,
     export_names: dict[str, str],
     *,
     bounds_encodings: dict[str, dict[str, Any]] | None = None,
@@ -1347,7 +1354,7 @@ def _decode_cf_offsets(values: Any, units: Any, calendar: str, name: str) -> Any
 
 
 def _coords_from_dimensions(
-    rg: Any, ds: NetCDF, *, decode_times: bool = True
+    rg: Any, ds: NetCDFBase, *, decode_times: bool = True
 ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """Build the ``xr.Dataset`` ``coords`` mapping from the root group's dimensions.
 
@@ -1403,7 +1410,7 @@ def _coords_from_dimensions(
 
 
 def _data_vars_from_arrays(
-    rg: Any, ds: NetCDF, chunks: Any = None, reserved: set[str] | None = None
+    rg: Any, ds: NetCDFBase, chunks: Any = None, reserved: set[str] | None = None
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Build the ``xr.Dataset`` ``data_vars`` mapping from the container's variables.
 
@@ -1419,7 +1426,7 @@ def _data_vars_from_arrays(
     The same flatness decides the *keys*: a sub-group variable is keyed by
     :func:`_flat_export_name`, not by its store path, because netCDF rejects the
     `/` a store path carries. Exporting the raw path produced a Dataset that
-    `NetCDF.from_xarray` could not write back (`NetCDF: Name contains illegal
+    `NetCDFBase.from_xarray` could not write back (`NetCDFBase: Name contains illegal
     characters`) and that `to_netcdf` either rejected or wrote as a group,
     depending on the engine (round-4 N5). The store name is still what
     `get_variable` takes, so the skip warning below keeps naming that.
@@ -1526,7 +1533,7 @@ def _data_vars_from_arrays(
     return data_vars, export_names
 
 
-def _reopenable_path(ds: NetCDF) -> str | None:
+def _reopenable_path(ds: NetCDFBase) -> str | None:
     """Return the bare, reopenable file path of a file-backed container, else ``None``.
 
     Strips any ``NETCDF:"…":var`` subdataset prefix and confirms the path exists on disk or is a
@@ -1538,10 +1545,10 @@ def _reopenable_path(ds: NetCDF) -> str | None:
     return None
 
 
-def _lazy_var_data(ds: NetCDF, var_name: str, chunks: Any, md_arr: Any) -> Any:
+def _lazy_var_data(ds: NetCDFBase, var_name: str, chunks: Any, md_arr: Any) -> Any:
     """Return a dask-backed raw read of ``var_name`` in the file's native axis order (ARC-48).
 
-    Deferred counterpart of :meth:`NetCDF._md_array_to_numpy`, so ``to_xarray(chunks=...)`` assembles
+    Deferred counterpart of :meth:`NetCDFBase._md_array_to_numpy`, so ``to_xarray(chunks=...)`` assembles
     a lazy dataset without materialising every variable. A file-backed container reads through
     :func:`build_lazy_array` with ``orient=False`` (raw, matching the raw coordinate arrays); an
     in-memory container has no file to reopen and its data is already resident, so the eager array is
@@ -1573,23 +1580,23 @@ def _lazy_var_data(ds: NetCDF, var_name: str, chunks: Any, md_arr: Any) -> Any:
 
 
 def from_xarray(
-    cls: type[NetCDF],
+    cls: type[NetCDFBase],
     dataset: Any,
     path: str | Path | None = None,
-) -> NetCDF:
-    """Create a pyramids NetCDF from an `xarray.Dataset`.
+) -> NetCDFBase:
+    """Create a pyramids NetCDFBase from an `xarray.Dataset`.
 
     Extracts dimensions, coordinates, data variables, and
     attributes from the `xarray.Dataset` and writes them to a
-    NetCDF file through pyramids' own GDAL Multidimensional
-    writer. No xarray NetCDF engine plugin is involved — pyramids
-    is the writer, so xarray does not need to pull a NetCDF backend.
+    NetCDFBase file through pyramids' own GDAL Multidimensional
+    writer. No xarray NetCDFBase engine plugin is involved — pyramids
+    is the writer, so xarray does not need to pull a NetCDFBase backend.
 
     Usage::
 
         ds = xr.open_dataset("input.nc")
         #... xarray processing...
-        nc = NetCDF.from_xarray(ds)
+        nc = NetCDFBase.from_xarray(ds)
         var = nc.get_variable("temperature")
         cropped = var.crop(mask)
 
@@ -1607,16 +1614,16 @@ def from_xarray(
     - conda-forge: ``conda install -c conda-forge xarray``
 
     Args:
-        cls: The concrete ``NetCDF`` subclass (``Container``) used to
+        cls: The concrete ``NetCDFBase`` subclass (``NetCDF``) used to
             read the written file back in. Threaded through by the
-            ``NetCDF.from_xarray`` classmethod façade.
+            ``NetCDFBase.from_xarray`` classmethod façade.
         dataset: An `xarray.Dataset` instance.
-        path: File path where the NetCDF will be written. If
+        path: File path where the NetCDFBase will be written. If
             `None`, a temp `.nc` is created and cleaned up
             when the returned object is garbage-collected.
 
     Returns:
-        NetCDF: A pyramids NetCDF container backed by the data
+        NetCDFBase: A pyramids NetCDFBase container backed by the data
         from the xarray Dataset.
 
     Raises:
@@ -2286,7 +2293,7 @@ def _build_multidim(
     """Build an in-memory GDAL multidim container from plain arrays and attrs.
 
     The shared core behind `_build_multidim_from_xarray` and the GDAL-native
-    NetCDF writers (e.g. `DatasetCollection.to_netcdf`) — neither needs a
+    NetCDFBase writers (e.g. `DatasetCollection.to_netcdf`) — neither needs a
     labeled-array dataset to reach pyramids' own multidimensional writer. Each
     coordinate becomes a 1-D indexing MDArray and each variable an N-D MDArray
     whose dimensions are resolved by name; `numpy` datetime/timedelta axes are
@@ -2530,7 +2537,7 @@ def _create_copy_to_netcdf(mem_src: gdal.Dataset, path: str) -> None:
     """
     dst = gdal.GetDriverByName("netCDF").CreateCopy(path, mem_src, 0)
     if dst is None:
-        raise RuntimeError(f"Failed to write NetCDF to {path}")
+        raise RuntimeError(f"Failed to write NetCDFBase to {path}")
     dst.FlushCache()
     # Release the write handle here rather than relying on scope-exit GC: an
     # open netCDF write handle can leave the on-disk file unrecognised by a
@@ -2546,13 +2553,13 @@ def write_multidim_netcdf(
     global_attrs: dict[str, Any],
     crs_wkt: str | None = None,
 ) -> None:
-    """Write a plain multidim spec to a NetCDF file through GDAL.
+    """Write a plain multidim spec to a NetCDFBase file through GDAL.
 
     Assembles the `(dims, coords, data_vars, global_attrs)` spec into an
     in-memory GDAL multidimensional dataset via `_build_multidim` and copies it
-    out with the netCDF driver — the same writer `NetCDF.from_xarray` uses, so a
+    out with the netCDF driver — the same writer `NetCDFBase.from_xarray` uses, so a
     caller that already holds `numpy` arrays never has to build a
-    labeled-array dataset just to emit a NetCDF.
+    labeled-array dataset just to emit a NetCDFBase.
 
     Args:
         path: Output `.nc` path.
@@ -2795,7 +2802,7 @@ def open_streaming_multidim_netcdf(
         tmp_path.unlink()  # drop any stale temp left by a crashed prior run
     dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(tmp_path))
     if dataset is None:
-        raise RuntimeError(f"Failed to create NetCDF at {path}")
+        raise RuntimeError(f"Failed to create NetCDFBase at {path}")
     completed = False
     arrays: dict[str, gdal.MDArray] = {}
     try:

@@ -251,7 +251,7 @@ class TestReduceAxisMinCount:
 
         Test scenario:
             ndv=-9999 and the sentinel marks the gaps; a one-sample column below
-            min_count resolves to -9999 (what the Dataset/NetCDF path renders).
+            min_count resolves to -9999 (what the Dataset/NetCDFBase path renders).
         """
         arr = np.array([[[5.0, 1.0]], [[-9999.0, 2.0]], [[-9999.0, 3.0]]])
         out = reduce_axis(arr, 0, "mean", True, -9999.0, None, 2)

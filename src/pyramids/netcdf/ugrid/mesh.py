@@ -720,7 +720,7 @@ class Mesh2d:
         variable names specified in the MeshTopologyInfo.
 
         Args:
-            rg: GDAL root group from a multidimensional NetCDF file.
+            rg: GDAL root group from a multidimensional NetCDFBase file.
             topo_info: Parsed UGRID topology metadata.
 
         Returns:

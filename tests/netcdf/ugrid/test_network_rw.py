@@ -7,7 +7,7 @@ could neither return one from a file (``_read_through_driver``'s type gate only 
 * ``Network.read_file`` — driver dispatch carrying ``expected=Network``, exercised with a fake
   driver exactly as ``Mesh1d`` / ``Mesh1d2d`` are;
 * ``Network.to_file`` — serialising the branch layer (flat branch geometry, per-branch vertex
-  counts, branch ids, optional edge lengths, CRS) to UGRID NetCDF. The built-in reader builds
+  counts, branch ids, optional edge lengths, CRS) to UGRID NetCDFBase. The built-in reader builds
   a ``Mesh2d``, so the written structure is asserted through GDAL's multidimensional API.
 """
 
@@ -41,7 +41,7 @@ def _network() -> Network:
 
 
 def _array(path, name: str) -> np.ndarray:
-    """Return a named MDArray's values from a written NetCDF file."""
+    """Return a named MDArray's values from a written NetCDFBase file."""
     ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
     arr = ds.GetRootGroup().OpenMDArray(name)
     values = np.asarray(arr.ReadAsArray())
@@ -50,7 +50,7 @@ def _array(path, name: str) -> np.ndarray:
 
 
 def _topology_attrs(path, mesh_name: str) -> dict:
-    """Return the topology variable's attributes from a written NetCDF file."""
+    """Return the topology variable's attributes from a written NetCDFBase file."""
     ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
     arr = ds.GetRootGroup().OpenMDArray(mesh_name)
     attrs = {a.GetName(): a.Read() for a in arr.GetAttributes()}
@@ -190,7 +190,7 @@ class TestNetworkToFile:
     """Tests for ``Network.to_file`` serialising the branch layer (#1702)."""
 
     def test_to_file_writes_a_file(self, tmp_path):
-        """``to_file`` produces a NetCDF file."""
+        """``to_file`` produces a NetCDFBase file."""
         out = tmp_path / "net.nc"
         _network().to_file(out)
         assert out.exists(), "Network.to_file must produce a file"

@@ -23,7 +23,7 @@ from pyramids.cli_netcdf_vars import (
 )
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -40,13 +40,13 @@ def _half_extent_mask(nc_path: str, out_path: str) -> str:
     """Write a polygon vector covering the lower-left quarter of ``nc_path``'s extent.
 
     Args:
-        nc_path: The NetCDF whose extent the mask is derived from.
+        nc_path: The NetCDFBase whose extent the mask is derived from.
         out_path: Where the GeoJSON mask is written.
 
     Returns:
         str: ``out_path``.
     """
-    nc = NetCDF.read_file(nc_path)
+    nc = NetCDFBase.read_file(nc_path)
     minx, miny, maxx, maxy = (float(value) for value in nc.total_bounds)
     gdf = gpd.GeoDataFrame(
         {"id": [1]},
@@ -104,7 +104,7 @@ class TestRenameVar:
         """The output carries the new name and not the old one."""
         out = str(tmp_path / "renamed.nc")
         rc = run(["rename-var", str(_NC_BANDS), out, "--old", "Band1", "--new", "B1x"])
-        names = list(NetCDF.read_file(out).variable_names)
+        names = list(NetCDFBase.read_file(out).variable_names)
         assert rc == 0
         assert "B1x" in names
         assert "Band1" not in names
@@ -123,7 +123,7 @@ class TestRemoveVar:
         """The removed variable is absent and the others remain."""
         out = str(tmp_path / "removed.nc")
         rc = run(["remove-var", str(_NC_BANDS), out, "--var", "Band1"])
-        names = list(NetCDF.read_file(out).variable_names)
+        names = list(NetCDFBase.read_file(out).variable_names)
         assert rc == 0
         assert "Band1" not in names
         assert "Band2" in names
@@ -145,7 +145,7 @@ class TestReprojectVar:
             ["reproject-var", str(_NC_BANDS), out, "--var", "Band1", "--epsg", "3857"]
         )
         assert rc == 0
-        assert NetCDF.read_file(out).get_variable("Band1").epsg == 3857
+        assert NetCDFBase.read_file(out).get_variable("Band1").epsg == 3857
 
     def test_unknown_var_raises(self, tmp_path):
         """An unknown ``--var`` surfaces as a caught ValueError."""
@@ -182,7 +182,7 @@ class TestResampleVar:
             ]
         )
         assert rc == 0
-        assert NetCDF.read_file(out).get_variable("Band1").cell_size == 1.0
+        assert NetCDFBase.read_file(out).get_variable("Band1").cell_size == 1.0
 
     def test_unknown_var_raises(self, tmp_path):
         """An unknown ``--var`` surfaces as a caught ValueError."""
@@ -208,7 +208,7 @@ class TestRenameDims:
         """The old band dimension name is replaced by the new one."""
         out = str(tmp_path / "rndims.nc")
         rc = run(["rename-dims", str(_NC_TIME), out, "--map", "time=t"])
-        dims = list(NetCDF.read_file(out).dimension_names)
+        dims = list(NetCDFBase.read_file(out).dimension_names)
         assert rc == 0
         assert "t" in dims
         assert "time" not in dims
@@ -227,7 +227,7 @@ class TestDropDims:
         """The dropped dimension is absent from the output."""
         out = str(tmp_path / "dropped.nc")
         rc = run(["drop-dims", str(_NC_WIDE), out, "--dims", "plev"])
-        dims = list(NetCDF.read_file(out).dimension_names)
+        dims = list(NetCDFBase.read_file(out).dimension_names)
         assert rc == 0
         assert "plev" not in dims
 
@@ -238,7 +238,7 @@ class TestDropDims:
             ["drop-dims", str(_NC_WIDE), out, "--dims", "nosuch", "--errors", "ignore"]
         )
         assert rc == 0
-        assert "plev" in list(NetCDF.read_file(out).dimension_names)
+        assert "plev" in list(NetCDFBase.read_file(out).dimension_names)
 
     def test_missing_dimension_raises(self, tmp_path):
         """An unknown dimension with the default ``raise`` surfaces a ValueError."""
@@ -254,7 +254,7 @@ class TestSetCoords:
         """A promoted variable leaves ``variable_names`` (now a CF aux coordinate)."""
         out = str(tmp_path / "setcoords.nc")
         rc = run(["set-coords", str(_NC_WIDE), out, "--names", "area"])
-        names = list(NetCDF.read_file(out).variable_names)
+        names = list(NetCDFBase.read_file(out).variable_names)
         assert rc == 0
         assert "area" not in names
         assert "pr" in names
@@ -273,7 +273,7 @@ class TestResetCoords:
         """With no aux coordinate to demote, the output keeps its data variables."""
         out = str(tmp_path / "resetcoords.nc")
         rc = run(["reset-coords", str(_NC_WIDE), out])
-        names = list(NetCDF.read_file(out).variable_names)
+        names = list(NetCDFBase.read_file(out).variable_names)
         assert rc == 0
         assert "area" in names
         assert "msk_rgn" in names
@@ -292,7 +292,7 @@ class TestSqueeze:
         """The length-one ``time`` dimension is dropped from the output."""
         out = str(tmp_path / "squeezed.nc")
         rc = run(["squeeze", str(_NC_WIDE), out])
-        dims = list(NetCDF.read_file(out).dimension_names)
+        dims = list(NetCDFBase.read_file(out).dimension_names)
         assert rc == 0
         assert "time" not in dims
 
@@ -344,7 +344,7 @@ class TestAddVar:
                 "Band1",
             ]
         )
-        names = list(NetCDF.read_file(out).variable_names)
+        names = list(NetCDFBase.read_file(out).variable_names)
         assert rc == 0
         assert "Band1" in names
         assert any(n != "Band1" and n.startswith("Band1") for n in names)
@@ -376,7 +376,7 @@ class TestSetVar:
             ["set-var", str(_NC_BANDS), out, "--var", "ramp", "--raster", cli_raster]
         )
         assert rc == 0
-        assert "ramp" in list(NetCDF.read_file(out).variable_names)
+        assert "ramp" in list(NetCDFBase.read_file(out).variable_names)
 
     def test_refuses_existing(self, tmp_path, cli_raster):
         """A second set-var without --overwrite is refused."""
@@ -417,8 +417,8 @@ class TestCropVar:
         mask = _half_extent_mask(str(_NC_BANDS), str(tmp_path / "mask.geojson"))
         out = str(tmp_path / "cropvar.nc")
         rc = run(["crop-var", str(_NC_BANDS), out, "--var", "Band1", "--mask", mask])
-        cropped = NetCDF.read_file(out).get_variable("Band1").columns
-        full = NetCDF.read_file(str(_NC_BANDS)).get_variable("Band1").columns
+        cropped = NetCDFBase.read_file(out).get_variable("Band1").columns
+        full = NetCDFBase.read_file(str(_NC_BANDS)).get_variable("Band1").columns
         assert rc == 0
         assert cropped < full
 
@@ -462,7 +462,7 @@ class TestExpandDims:
     """`pyramids nc expand-dims` (issue #1467)."""
 
     def test_lifts_variable(self, tmp_path):
-        """A variable lifted onto a new band dim writes a re-readable NetCDF."""
+        """A variable lifted onto a new band dim writes a re-readable NetCDFBase."""
         out = str(tmp_path / "expanded.nc")
         rc = run(
             [
@@ -496,7 +496,7 @@ class TestAssignCoords:
         values = ",".join(str(i) for i in range(24))
         rc = run(["assign-coords", str(_NC_TIME), out, "--coord", f"time={values}"])
         assert rc == 0
-        assert NetCDF.read_file(out).dimension_sizes["time"] == 24
+        assert NetCDFBase.read_file(out).dimension_sizes["time"] == 24
 
     def test_wrong_length_raises(self, tmp_path):
         """A value count that mismatches the dimension length is refused."""

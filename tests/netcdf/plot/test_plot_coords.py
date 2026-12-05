@@ -13,7 +13,7 @@ import pytest
 from numpy.testing import assert_array_equal
 
 from pyramids.netcdf import CoordinateSpec, GeoReference, Selectors
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import (
     _make_2d_nc,
@@ -54,7 +54,7 @@ class TestNetCDFPlotCoordAxes:
         """`coords=(<valid>, <valid>)` passes validation and renders.
 
         Test scenario:
-            On this in-memory NetCDF the only variable name is the
+            On this in-memory NetCDFBase the only variable name is the
             data variable itself. Passing the same name on both axes
             exercises the variable-name lookup branch of
             ``CurvilinearCoordResolver._coerce`` without needing a separate coord
@@ -133,7 +133,7 @@ class TestNetCDFPlotDimResolverFallbacks:
         """``time=`` returns the first band dim when no candidate name matches.
 
         Test scenario:
-            Build a NetCDF whose band dim is ``alpha`` — none of the
+            Build a NetCDFBase whose band dim is ``alpha`` — none of the
             time-coded candidates (``time``, ``valid_time``, ``t``)
             are present. The resolver must fall back to
             ``_band_dim_names[0]`` and pin the slice via
@@ -160,11 +160,11 @@ class TestNetCDFPlotDimResolverFallbacks:
 
 
 class TestCurvilinearCoords:
-    """PR-3 — curvilinear coord detection and ``kind=`` dispatch in NetCDF.plot.
+    """PR-3 — curvilinear coord detection and ``kind=`` dispatch in NetCDFBase.plot.
 
-    Each test renders a synthetic NetCDF whose parent container exposes
+    Each test renders a synthetic NetCDFBase whose parent container exposes
     2-D ``XLAT``/``XLONG``-style coord variables via patched
-    ``variable_names`` / ``_read_variable``. The :meth:`NetCDF.plot`
+    ``variable_names`` / ``_read_variable``. The :meth:`NetCDFBase.plot`
     surface should resolve those coords, hand them to cleopatra as
     ``coords=(x, y)``, and let cleopatra route to ``pcolormesh``.
     """
@@ -173,7 +173,7 @@ class TestCurvilinearCoords:
         """`kind="pcolormesh"` plus 2-D curvilinear coords renders.
 
         Test scenario:
-            Build a WRF-style NetCDF with 2-D ``XLAT``/``XLONG`` coord
+            Build a WRF-style NetCDFBase with 2-D ``XLAT``/``XLONG`` coord
             variables. The first call passes the kind explicitly; the
             returned ArrayGlyph wraps a 2-D array with shape
             ``(rows, cols)`` and exposes the resolved coords on
@@ -199,7 +199,7 @@ class TestCurvilinearCoords:
             quad spans the antimeridian (~178 degrees wide); the widest legitimate
             converging-pole cell is well under that.
         """
-        nc = NetCDF.read_file("tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc")
         cleo = nc.plot(variable="Tair")
         assert cleo.coords is not None, "curvilinear coords must reach cleopatra"
         mesh_lon = np.asarray(cleo.im.get_coordinates()[..., 0], dtype=float)
@@ -263,7 +263,7 @@ class TestCurvilinearCoords:
         """A regular variable with no curvilinear coords keeps imshow extent.
 
         Test scenario:
-            Build a plain 3-D ``(time, lat, lon)`` NetCDF with no
+            Build a plain 3-D ``(time, lat, lon)`` NetCDFBase with no
             curvilinear coord variables. The auto path returns None, so
             cleopatra renders via imshow with the geotransform-derived
             extent — verified by ``cleo.coords is None`` and a non-None
@@ -412,7 +412,7 @@ class TestCurvilinearCoords:
         """CF `coordinates` attribute drives the auto-detection path.
 
         Test scenario:
-            Build a NetCDF where the data variable's subset carries a
+            Build a NetCDFBase where the data variable's subset carries a
             CF ``coordinates`` attribute that lists ``"longitude
             latitude"`` (custom names, not in the well-known list). The
             CF-aware detection path should parse the attribute, resolve
@@ -461,7 +461,7 @@ class TestCurvilinearCoordsEdges:
             silently ignore them. It logs a WARNING on the
             ``pyramids.netcdf._plot`` logger naming the mismatched
             shapes, then falls through (no conventional coords on this
-            NetCDF, so all the way to the geotransform-derived extent).
+            NetCDFBase, so all the way to the geotransform-derived extent).
             The render still succeeds, just without curvilinear coords.
         """
         nc = _make_2d_nc()  # 5x5 `surface`, no XLONG/XLAT auto-detect names
@@ -541,7 +541,7 @@ class TestCurvilinearCoordsEdges:
             from the WRF arrays because they are independent grids.
         """
         rng = np.random.default_rng(42)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=rng.random((5, 6)).astype(np.float32),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 5.0, 0, -1.0), epsg=4326),
             variable_name="CANWAT",
@@ -605,7 +605,7 @@ class TestCurvilinearCoordsEdges:
             extent is populated from the bbox.
         """
         rng = np.random.default_rng(43)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=rng.random((5, 6)).astype(np.float32),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 5.0, 0, -1.0), epsg=4326),
             variable_name="CANWAT",
@@ -704,7 +704,7 @@ class TestCurvilinearCoordsEdges:
         """`kind="auto"` on a regular grid leaves coords None (imshow path).
 
         Test scenario:
-            A plain 3-D NetCDF with no curvilinear conventions has no
+            A plain 3-D NetCDFBase with no curvilinear conventions has no
             coords to resolve. With ``kind="auto"`` (the default) the
             renderer should fall through to imshow — verified by
             ``cleo.coords is None`` and a populated extent.
@@ -759,7 +759,7 @@ class TestCurvilinearCoordsEdges:
             Swap the two arrays — now x has the row length and y has
             the col length. ``_coord_shapes_match`` returns False, so
             the explicit-coord branch rejects them. With no other
-            curvilinear conventions on the container (plain NetCDF
+            curvilinear conventions on the container (plain NetCDFBase
             from :func:`make_plot_3d_nc`) the render falls back to
             extent. We assert no crash and ``cleo.coords is None``.
         """

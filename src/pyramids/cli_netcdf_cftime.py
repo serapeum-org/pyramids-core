@@ -1,13 +1,13 @@
 """CF-time, calendar, and calculus commands for the ``pyramids nc`` group.
 
-Thin wrappers over :class:`pyramids.netcdf.NetCDF`: calendar conversion
+Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`: calendar conversion
 (`convert-calendar`, `interp-calendar`), binned / rolling / windowed reductions
 (`groupby-bins`, `rolling`, `rolling-exp`, `shift`, `reduce`, `coarsen`, `weighted`),
 the along-dimension calculus (`integrate`, `cumulative-integrate`, `differentiate`,
 `polyfit`, `cumulative`), and coordinate interpolation (`interp`, `interpolate-na`,
-`interp-like`). Each command reads a NetCDF, applies one
-:class:`~pyramids.netcdf.NetCDF` method along a dimension, and writes the resulting
-NetCDF to a new file. Reads go through the ``NetCDF`` class; no xarray is imported here
+`interp-like`). Each command reads a NetCDFBase, applies one
+:class:`~pyramids.netcdf.NetCDFBase` method along a dimension, and writes the resulting
+NetCDFBase to a new file. Reads go through the ``NetCDFBase`` class; no xarray is imported here
 (the methods may use it internally).
 """
 
@@ -17,10 +17,10 @@ import argparse
 
 from pyramids._cli_shared import info_print, refuse_existing
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
-_HELP_NC_FILE = "NetCDF path"
-_HELP_OUTPUT = "destination path (.nc keeps it a NetCDF)"
+_HELP_NC_FILE = "NetCDFBase path"
+_HELP_OUTPUT = "destination path (.nc keeps it a NetCDFBase)"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_DIM = "the dimension to operate along"
 _HELP_HOW = "aggregation to apply (mean, sum, min, max, std, median, ...)"
@@ -72,7 +72,7 @@ def _cmd_nc_convert_calendar(args: argparse.Namespace) -> int:
             dimension of the file.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).convert_calendar(
+    result = NetCDFBase.read_file(args.file).convert_calendar(
         args.calendar, dim=args.dim, align_on=args.align_on
     )
     result.to_file(args.output)
@@ -95,8 +95,8 @@ def _cmd_nc_interp_calendar(args: argparse.Namespace) -> int:
             axis is incompatible.
     """
     refuse_existing(args.output, args.overwrite)
-    target = NetCDF.read_file(args.target)
-    result = NetCDF.read_file(args.file).interp_calendar(target, dim=args.dim)
+    target = NetCDFBase.read_file(args.target)
+    result = NetCDFBase.read_file(args.file).interp_calendar(target, dim=args.dim)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -117,7 +117,7 @@ def _cmd_nc_groupby_bins(args: argparse.Namespace) -> int:
             known aggregation.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).groupby_bins(args.dim, args.bins, args.how)
+    result = NetCDFBase.read_file(args.file).groupby_bins(args.dim, args.bins, args.how)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -138,7 +138,7 @@ def _cmd_nc_rolling(args: argparse.Namespace) -> int:
             known aggregation.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).rolling(
+    result = NetCDFBase.read_file(args.file).rolling(
         args.dim, args.window, how=args.how, center=args.center
     )
     result.to_file(args.output)
@@ -161,7 +161,9 @@ def _cmd_nc_rolling_exp(args: argparse.Namespace) -> int:
             known aggregation.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).rolling_exp(args.dim, args.alpha, how=args.how)
+    result = NetCDFBase.read_file(args.file).rolling_exp(
+        args.dim, args.alpha, how=args.how
+    )
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -181,7 +183,7 @@ def _cmd_nc_shift(args: argparse.Namespace) -> int:
         ValueError: ``--dim`` is not a dimension of the file.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).shift(args.dim, args.periods)
+    result = NetCDFBase.read_file(args.file).shift(args.dim, args.periods)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -200,7 +202,7 @@ def _cmd_nc_integrate(args: argparse.Namespace) -> int:
         ValueError: ``--dim`` is not a dimension of the file.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).integrate(args.dim)
+    result = NetCDFBase.read_file(args.file).integrate(args.dim)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -219,7 +221,7 @@ def _cmd_nc_cumulative_integrate(args: argparse.Namespace) -> int:
         ValueError: ``--dim`` is not a dimension of the file.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).cumulative_integrate(args.dim)
+    result = NetCDFBase.read_file(args.file).cumulative_integrate(args.dim)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -238,7 +240,7 @@ def _cmd_nc_differentiate(args: argparse.Namespace) -> int:
         ValueError: ``--dim`` is not a dimension of the file.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).differentiate(args.dim)
+    result = NetCDFBase.read_file(args.file).differentiate(args.dim)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -258,7 +260,7 @@ def _cmd_nc_polyfit(args: argparse.Namespace) -> int:
             negative.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).polyfit(args.dim, args.deg)
+    result = NetCDFBase.read_file(args.file).polyfit(args.dim, args.deg)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -283,7 +285,7 @@ def _cmd_nc_interp(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     coords = _parse_coords(args.coord)
-    result = NetCDF.read_file(args.file).interp(args.method, **coords)
+    result = NetCDFBase.read_file(args.file).interp(args.method, **coords)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -303,7 +305,7 @@ def _cmd_nc_interpolate_na(args: argparse.Namespace) -> int:
         ValueError: ``--dim`` is not a non-spatial dimension of the file.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).interpolate_na(
+    result = NetCDFBase.read_file(args.file).interpolate_na(
         args.dim, args.method, limit=args.limit
     )
     result.to_file(args.output)
@@ -326,7 +328,7 @@ def _cmd_nc_reduce(args: argparse.Namespace) -> int:
             known aggregation.
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).reduce(
+    result = NetCDFBase.read_file(args.file).reduce(
         args.dim, args.how, groupby=args.groupby
     )
     result.to_file(args.output)
@@ -353,8 +355,8 @@ def _cmd_nc_interp_like(args: argparse.Namespace) -> int:
             incompatible (raised by ``interp_like``).
     """
     refuse_existing(args.output, args.overwrite)
-    target = NetCDF.read_file(args.target)
-    result = NetCDF.read_file(args.file).interp_like(target, method=args.method)
+    target = NetCDFBase.read_file(args.target)
+    result = NetCDFBase.read_file(args.file).interp_like(target, method=args.method)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -381,7 +383,7 @@ def _cmd_nc_coarsen(args: argparse.Namespace) -> int:
             ``coarsen``).
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).coarsen(
+    result = NetCDFBase.read_file(args.file).coarsen(
         args.dim, args.window, how=args.how, boundary=args.boundary, q=args.q
     )
     result.to_file(args.output)
@@ -407,8 +409,8 @@ def _cmd_nc_cumulative(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     # Keep a strong reference to the container: the accessor holds only a weak one, so a
-    # temporary `NetCDF.read_file(...).cumulative(dim)` would be collected before .sum().
-    nc = NetCDF.read_file(args.file)
+    # temporary `NetCDFBase.read_file(...).cumulative(dim)` would be collected before .sum().
+    nc = NetCDFBase.read_file(args.file)
     accessor = nc.cumulative(args.dim)
     result = accessor.sum() if args.how == "sum" else accessor.prod()
     result.to_file(args.output)
@@ -443,7 +445,7 @@ def _cmd_nc_weighted(args: argparse.Namespace) -> int:
         if args.weights == _WEIGHTS_AREA
         else Dataset.read_file(args.weights)
     )
-    result = NetCDF.read_file(args.file).weighted(
+    result = NetCDFBase.read_file(args.file).weighted(
         weights, args.dims, how=args.how, q=args.q
     )
     result.to_file(args.output)
@@ -484,7 +486,7 @@ def add_nc_cftime_commands(
     nc_ic.add_argument("file", help=_HELP_NC_FILE)
     nc_ic.add_argument("output", help=_HELP_OUTPUT)
     nc_ic.add_argument(
-        "--target", required=True, help="NetCDF whose time axis to interpolate onto"
+        "--target", required=True, help="NetCDFBase whose time axis to interpolate onto"
     )
     nc_ic.add_argument("--dim", default="time", help=_HELP_DIM)
     nc_ic.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
@@ -627,7 +629,7 @@ def add_nc_cftime_commands(
     nc_il.add_argument(
         "--target",
         required=True,
-        help="NetCDF whose band coordinates to interpolate onto",
+        help="NetCDFBase whose band coordinates to interpolate onto",
     )
     nc_il.add_argument("--method", default="linear", help=_HELP_METHOD)
     nc_il.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)

@@ -1,4 +1,4 @@
-"""`NetCDF.variable_names` must not depend on what was read before it.
+"""`NetCDFBase.variable_names` must not depend on what was read before it.
 
 Two classifiers used to answer "which arrays are data variables": a CF-based one
 that ran whenever `meta_data` happened to be cached, and a store-derived one that
@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -47,7 +47,7 @@ def netcdf_path(request) -> str:
     return str(DATA / request.param)
 
 
-def open_or_skip(path: str, multi_dimensional: bool) -> NetCDF:
+def open_or_skip(path: str, multi_dimensional: bool) -> NetCDFBase:
     """Open `path` in the given mode, skipping fixtures that mode cannot read.
 
     Several fixtures carry only 1-D variables, so GDAL's classic driver refuses
@@ -55,7 +55,7 @@ def open_or_skip(path: str, multi_dimensional: bool) -> NetCDF:
     say nothing about the invariant under test.
     """
     try:
-        return NetCDF.read_file(path, open_as_multi_dimensional=multi_dimensional)
+        return NetCDFBase.read_file(path, open_as_multi_dimensional=multi_dimensional)
     except RuntimeError as exc:  # pragma: no cover - depends on the fixture set
         pytest.skip(f"fixture not readable in this mode: {exc}")
 
@@ -117,7 +117,7 @@ class TestVariableNamesInvariance:
 class TestGroupedStoresEnumerateEveryVariable:
     """Invariance is necessary but not sufficient: the content matters too.
 
-    Enumerating only the working group is stable, and also wrong: a NetCDF-4
+    Enumerating only the working group is stable, and also wrong: a NetCDFBase-4
     store that puts each variable in its own sub-group then reports whatever
     sits at the root and nothing else.
     """
@@ -130,7 +130,7 @@ class TestGroupedStoresEnumerateEveryVariable:
             one at the root. Anything iterating `variable_names` to convert,
             export or plot the file has to see all of them.
         """
-        dataset = NetCDF.read_file(str(DATA / "none__35v__1d35__groups-nc4.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "none__35v__1d35__groups-nc4.nc"))
 
         names = dataset.variable_names
 
@@ -145,7 +145,7 @@ class TestGroupedStoresEnumerateEveryVariable:
             Enumerating a name the reader then rejects would be worse than not
             listing it, so the two are pinned together.
         """
-        dataset = NetCDF.read_file(str(DATA / "none__35v__1d35__groups-nc4.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "none__35v__1d35__groups-nc4.nc"))
 
         qualified = next(n for n in dataset.variable_names if "/" in n)
 
@@ -158,7 +158,7 @@ class TestGroupedStoresEnumerateEveryVariable:
             A flat CF file's names carry no `/` and are exactly the root
             group's arrays, as before.
         """
-        dataset = NetCDF.read_file(str(DATA / "cf__5v__1d4-4d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__5v__1d4-4d1__y-asc.nc"))
 
         names = dataset.variable_names
 
@@ -171,7 +171,7 @@ class TestGroupedStoresEnumerateEveryVariable:
             Both properties are pinned in one place for the case that has
             sub-groups, so a regression in either is caught here.
         """
-        dataset = NetCDF.read_file(str(DATA / "none__35v__1d35__groups-nc4.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "none__35v__1d35__groups-nc4.nc"))
         before = sorted(dataset.variable_names)
 
         _ = str(dataset)
@@ -216,7 +216,7 @@ class TestTheCfClassificationIsApplied:
             Each of these is a real MDArray with more than zero dimensions, so a
             store-derived filter keeps it. Only the CF roles say otherwise.
         """
-        dataset = NetCDF.read_file(str(DATA / fixture))
+        dataset = NetCDFBase.read_file(str(DATA / fixture))
 
         names = set(dataset.variable_names)
 
@@ -246,7 +246,7 @@ class TestTheCfClassificationIsApplied:
             gating it on the enumeration made `get_variable("xc")` fail on a
             curvilinear store while the array sat right there.
         """
-        dataset = NetCDF.read_file(str(DATA / fixture))
+        dataset = NetCDFBase.read_file(str(DATA / fixture))
 
         assert array not in dataset.variable_names
         assert array in dataset._readable_variable_names()
@@ -262,7 +262,7 @@ class TestTheCfClassificationIsApplied:
             readable set that stopped scanning the store, or an enumeration
             that started sweeping the bounds back in, both fail here.
         """
-        dataset = NetCDF.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
 
         enumerated = set(dataset.variable_names)
         readable = set(dataset._readable_variable_names())
@@ -278,7 +278,7 @@ class TestTheCfClassificationIsApplied:
             variable in the file look unreachable, which is the defect the
             conditional branch originally caused.
         """
-        dataset = NetCDF.read_file(
+        dataset = NetCDFBase.read_file(
             str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"),
             open_as_multi_dimensional=False,
         )
@@ -309,7 +309,7 @@ class TestTheClassificationFollowsDeclarations:
     CF_BOUNDS = "cf__7v__1d3-2d3-3d1__y-asc.nc"
 
     @staticmethod
-    def _bounds_declarations(dataset: NetCDF) -> dict[str, str]:
+    def _bounds_declarations(dataset: NetCDFBase) -> dict[str, str]:
         """Map each array that declares a CF `bounds` attribute to its value."""
         rg = dataset._working_group()
         declared = {}
@@ -330,7 +330,7 @@ class TestTheClassificationFollowsDeclarations:
             fails loudly if a fixture edit removes the attribute rather than
             silently passing for the wrong reason.
         """
-        dataset = NetCDF.read_file(str(DATA / self.CF_BOUNDS))
+        dataset = NetCDFBase.read_file(str(DATA / self.CF_BOUNDS))
 
         declared = self._bounds_declarations(dataset)
 
@@ -355,7 +355,7 @@ class TestTheClassificationFollowsDeclarations:
             `band_id` / `band_wavelength` via `coordinates` -- are excluded on
             the same fixture, which is what makes this a rule and not a gap.
         """
-        dataset = NetCDF.read_file(str(DATA / self.GEOS))
+        dataset = NetCDFBase.read_file(str(DATA / self.GEOS))
 
         declared = self._bounds_declarations(dataset)
 
@@ -389,7 +389,7 @@ class TestTheClassificationFollowsDeclarations:
             and must move, the three `*_bounds` are declared nothing and must
             stay.
         """
-        dataset = NetCDF.read_file(str(DATA / self.GEOS))
+        dataset = NetCDFBase.read_file(str(DATA / self.GEOS))
 
         exported = dataset.to_xarray()
 
@@ -424,7 +424,7 @@ class TestOperationsCarryTheArraysTheyDoNotTransform:
             arrays share the `lat` / `lon` dimensions the crop reshapes, which
             is exactly the case an over-broad carry filter used to drop.
         """
-        dataset = NetCDF.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
         before = set(dataset._readable_variable_names())
 
         cropped = dataset.crop(bbox=[20, -40, 120, 40], epsg=4326)
@@ -443,7 +443,7 @@ class TestOperationsCarryTheArraysTheyDoNotTransform:
             vanished from the output with no warning. Naming them is what
             fails if the filter comes back.
         """
-        dataset = NetCDF.read_file(
+        dataset = NetCDFBase.read_file(
             str(DATA / "none__17v__1d1-2d5-3d6-4d5__stag-str.nc")
         )
         rg = dataset._working_group()
@@ -481,7 +481,7 @@ class TestCarryableAuxNames:
             pair, so it must not) fails on the first line; one that stopped
             scanning the readable superset fails on the second.
         """
-        dataset = NetCDF.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
         rg = dataset._working_group()
         spatial = dataset._spatial_variable_names(rg)
 
@@ -502,7 +502,7 @@ class TestCarryableAuxNames:
             store's `gw` disappeared from the output silently. Stale bounds are
             visible and correctable; a missing variable is neither.
         """
-        dataset = NetCDF.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
         rg = dataset._working_group()
         spatial = dataset._spatial_variable_names(rg)
 
@@ -518,7 +518,7 @@ class TestCarryableAuxNames:
             source `lat` axis is carried in beside its bounds array, so the
             stale 170 rows have something to be read against. That is a real
             benefit, and it cost far more than it was worth:
-            :meth:`NetCDF._compute_geotransform` reads a `lon`/`lat` pair in
+            :meth:`NetCDFBase._compute_geotransform` reads a `lon`/`lat` pair in
             preference to the stored transform, so a carried source axis made
             the *result* report the source grid. On `to_crs(3857)` the
             container answered a geotransform and a bbox in degrees while
@@ -529,7 +529,7 @@ class TestCarryableAuxNames:
             dimension, which netCDF allows, and the result's own `x`/`y`
             describe the grid it actually has.
         """
-        dataset = NetCDF.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
 
         cropped = dataset.crop(bbox=[20, -40, 120, 40], epsg=4326)
         rg = cropped._working_group()
@@ -558,7 +558,7 @@ class TestCarryableAuxNames:
             metres and only the numbers disagreed. A metre-scale pixel width is
             the cheapest thing to assert that a degrees answer cannot satisfy.
         """
-        dataset = NetCDF.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
 
         reprojected = dataset.to_crs(3857)
         pixel_width = abs(reprojected.geotransform[1])
@@ -577,7 +577,7 @@ class TestCarryableAuxNames:
             variables also use -- but a crop does not reshape it, so the array
             is unaffected and must survive.
         """
-        dataset = NetCDF.read_file(str(DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"))
         # Asserted, not skipped: the fixture demonstrably carries `expver`, so a
         # skip here could only mean the enumeration stopped reporting it -- which
         # is the defect this test exists to catch, silently turned into a pass.
@@ -603,7 +603,7 @@ class TestCarryableAuxNames:
             `get_variable` resolves each name, because that is the call it
             makes -- so the reader is exercised here rather than assumed.
         """
-        dataset = NetCDF.read_file(str(DATA / "cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"))
+        dataset = NetCDFBase.read_file(str(DATA / "cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"))
         rg = dataset._working_group()
 
         carryable = dataset._carryable_aux_names(
@@ -639,7 +639,7 @@ class TestAncillaryArraysSurviveAnOperation:
             is that it is present in the *result* of a container-wide `to_crs`,
             because a user reprojecting a granule expects its quality flags.
         """
-        dataset = NetCDF.read_file(str(DATA / self.GEOS))
+        dataset = NetCDFBase.read_file(str(DATA / self.GEOS))
         assert "DQF" in dataset._readable_variable_names()
 
         reprojected = dataset.to_crs(4326)
@@ -654,7 +654,7 @@ class TestAncillaryArraysSurviveAnOperation:
             the result. Asserting the whole set rather than one name catches
             the next array that falls between the two lists.
         """
-        dataset = NetCDF.read_file(str(DATA / self.GEOS))
+        dataset = NetCDFBase.read_file(str(DATA / self.GEOS))
         before = set(dataset._readable_variable_names())
 
         reprojected = dataset.to_crs(4326)
@@ -669,7 +669,7 @@ class TestAncillaryArraysSurviveAnOperation:
             both spatial axes, so it belongs there even though the enumeration
             leaves it out.
         """
-        dataset = NetCDF.read_file(str(DATA / self.GEOS))
+        dataset = NetCDFBase.read_file(str(DATA / self.GEOS))
         rg = dataset._working_group()
 
         spatial = dataset._spatial_variable_names(rg)

@@ -226,7 +226,7 @@ def _write_to_file_sync(
             :meth:`pyramids.dataset.engines.COG.to_cog`).
         reopen: When True (default), reopen the written file and swap it
             into `ds` in place (see :meth:`IO.to_file`). When False, write
-            and return without mutating `ds` — except a NetCDF variable-subset
+            and return without mutating `ds` — except a NetCDFBase variable-subset
             source, which ``_materialize_md_view()`` mutates in place before the
             copy regardless of this flag. Only affects the CreateCopy path — the
             ASCII and `"COG"` drivers return earlier and never reopen, so the
@@ -258,7 +258,7 @@ def _write_to_file_sync(
         # `_io.to_ascii`, at full precision, so warning there described a
         # conversion that provably does not happen.
         _warn_if_driver_narrows_dtype(ds, driver_name, path)
-        # CreateCopy does tiled reads of the source; a NetCDF multidim view can't be
+        # CreateCopy does tiled reads of the source; a NetCDFBase multidim view can't be
         # window-read by GDAL >= 3.13, so materialise it first (no-op for an ordinary
         # raster or a MEM dataset). Matches the guard to_bytes / the COG writer already
         # apply, and preserves the safety the old DatasetCollection.to_file got for free

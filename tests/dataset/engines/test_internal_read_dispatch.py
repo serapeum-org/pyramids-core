@@ -2,7 +2,7 @@
 
 `_read_array` / `_band_scale` / `_band_offset` / `_crop` / `_to_crs` / `_zonal_stats` let first-party
 code read polymorphically without tripping the flat-facade `DeprecationWarning`: a plain `Dataset` goes
-through its engine, a `NetCDF` through its own override. These pin both halves and prove the canonical
+through its engine, a `NetCDFBase` through its own override. These pin both halves and prove the canonical
 public ops no longer emit a deprecation from pyramids' own internals.
 """
 
@@ -17,7 +17,7 @@ import pytest
 
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.netcdf import GeoReference as NCGeoReference
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -30,9 +30,9 @@ def _dataset() -> Dataset:
     return Dataset.from_array(np.arange(25, dtype="float32").reshape(5, 5), geo_ref=GEO)
 
 
-def _variable() -> NetCDF:
-    """A one-variable `NetCDF` view."""
-    return NetCDF.from_array(
+def _variable() -> NetCDFBase:
+    """A one-variable `NetCDFBase` view."""
+    return NetCDFBase.from_array(
         np.full((4, 4), 2.0, "float32"), geo_ref=NC_GEO, variable_name="t"
     ).get_variable("t")
 
@@ -54,11 +54,11 @@ class TestInternalReadDispatch:
         assert np.array_equal(internal, np.asarray(ds.io.read_array()))
 
     def test_netcdf_read_matches_its_override(self):
-        """On a `NetCDF`, `_read_array` routes to the variable/dimension-aware override.
+        """On a `NetCDFBase`, `_read_array` routes to the variable/dimension-aware override.
 
         Test scenario:
-            The NetCDF path must not be forced through `io.read_array`; `_read_array` returns exactly
-            what the public `NetCDF.read_array` override returns.
+            The NetCDFBase path must not be forced through `io.read_array`; `_read_array` returns exactly
+            what the public `NetCDFBase.read_array` override returns.
         """
         var = _variable()
         assert np.array_equal(
@@ -82,10 +82,10 @@ class TestInternalScaleOffsetDispatch:
             assert ds._band_offset() == ds.bands.offset
 
     def test_netcdf_scale_offset_use_the_cf_packing_getter(self):
-        """A NetCDF's internal scale/offset come from its CF-packing override, not the bands engine.
+        """A NetCDFBase's internal scale/offset come from its CF-packing override, not the bands engine.
 
         Test scenario:
-            `_band_scale`/`_band_offset` on a NetCDF equal its public `scale`/`offset` getters.
+            `_band_scale`/`_band_offset` on a NetCDFBase equal its public `scale`/`offset` getters.
         """
         var = _variable()
         assert var._band_scale() == var.scale
@@ -93,24 +93,24 @@ class TestInternalScaleOffsetDispatch:
 
 
 class TestInternalSpatialDispatch:
-    """`_crop` / `_to_crs` / `_zonal_stats` route to the NetCDF overrides on a NetCDF receiver."""
+    """`_crop` / `_to_crs` / `_zonal_stats` route to the NetCDFBase overrides on a NetCDFBase receiver."""
 
     def test_netcdf_crop_and_to_crs_route_to_the_override(self):
-        """`container._crop` / `container._to_crs` behave as the NetCDF overrides, not the Dataset path.
+        """`container._crop` / `container._to_crs` behave as the NetCDFBase overrides, not the Dataset path.
 
         Test scenario:
-            On a root container the override returns a `NetCDF` (per-variable), which the bypassing
+            On a root container the override returns a `NetCDFBase` (per-variable), which the bypassing
             `spatial` path would not; `_crop`/`_to_crs` must match the override's result type.
         """
         path = os.path.join(tempfile.mkdtemp(), "c.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             np.full((4, 4), 10.0, "float32"), geo_ref=NC_GEO, variable_name="t"
         ).to_file(path)
-        cropped = NetCDF.read_file(path)._crop(bbox=(0.0, 0.0, 2.0, 2.0))
-        direct = NetCDF.read_file(path).crop(bbox=(0.0, 0.0, 2.0, 2.0))
+        cropped = NetCDFBase.read_file(path)._crop(bbox=(0.0, 0.0, 2.0, 2.0))
+        direct = NetCDFBase.read_file(path).crop(bbox=(0.0, 0.0, 2.0, 2.0))
         assert type(cropped) is type(direct)
-        reprojected = NetCDF.read_file(path)._to_crs(3857)
-        assert type(reprojected) is type(NetCDF.read_file(path).to_crs(3857))
+        reprojected = NetCDFBase.read_file(path)._to_crs(3857)
+        assert type(reprojected) is type(NetCDFBase.read_file(path).to_crs(3857))
 
 
 class TestCanonicalOpsDoNotSelfWarn:

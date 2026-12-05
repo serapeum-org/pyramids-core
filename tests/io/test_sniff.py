@@ -13,7 +13,7 @@ from osgeo import gdal, osr
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.io.sniff import _load_parquet, load_resource, sniff_format
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -85,10 +85,10 @@ class TestSniffFormat:
         assert sniff_format(_GEOTIFF) == "tif"
 
     def test_netcdf_by_magic(self):
-        """A NetCDF is detected via HDF5/CDF magic bytes.
+        """A NetCDFBase is detected via HDF5/CDF magic bytes.
 
         Test scenario:
-            The noah NetCDF fixture sniffs as `nc`.
+            The noah NetCDFBase fixture sniffs as `nc`.
         """
         assert sniff_format(_NETCDF) == "nc"
 
@@ -118,7 +118,7 @@ class TestSniffFormat:
         assert sniff_format(p) == "parquet"
 
     def test_netcdf_classic_cdf_magic(self, tmp_path):
-        """Classic NetCDF (`CDF` magic) is detected.
+        """Classic NetCDFBase (`CDF` magic) is detected.
 
         Args:
             tmp_path: pytest temp directory.
@@ -144,7 +144,7 @@ class TestSniffFormat:
         assert sniff_format(p) == "gpkg"
 
     def test_hdf5_magic(self, tmp_path):
-        """HDF5-backed NetCDF (`\\x89HDF` magic) is detected as nc.
+        """HDF5-backed NetCDFBase (`\\x89HDF` magic) is detected as nc.
 
         Args:
             tmp_path: pytest temp directory.
@@ -256,12 +256,12 @@ class TestLoadResource:
         assert ds.band_count == 9, f"Expected 9 bands, got {ds.band_count}"
 
     def test_loads_netcdf(self):
-        """A NetCDF loads as a NetCDF container.
+        """A NetCDFBase loads as a NetCDFBase container.
 
         Test scenario:
-            The noah NetCDF returns a NetCDF.
+            The noah NetCDFBase returns a NetCDFBase.
         """
-        assert isinstance(load_resource(_NETCDF), NetCDF), "Expected a NetCDF"
+        assert isinstance(load_resource(_NETCDF), NetCDFBase), "Expected a NetCDFBase"
 
     def test_loads_geojson(self):
         """A GeoJSON loads as a FeatureCollection.
@@ -369,32 +369,32 @@ class TestLoadResource:
         assert result == dest, f"Expected the extraction dir {dest}, got {result}"
 
     def test_zip_nc4_member_redispatches(self, tmp_path):
-        """A ZIP wrapping a ``.nc4`` member re-dispatches to NetCDF.
+        """A ZIP wrapping a ``.nc4`` member re-dispatches to NetCDFBase.
 
         Args:
             tmp_path: pytest temp directory.
 
         Test scenario:
             ``.nc4`` is a recognised data format, so a zip of a single ``.nc4``
-            opens as a NetCDF instead of returning the extraction directory
+            opens as a NetCDFBase instead of returning the extraction directory
             (regression for the ``_PRIMARY_EXTS`` gap).
         """
         zp = tmp_path / "cube.zip"
         with zipfile.ZipFile(zp, "w") as archive:
             archive.write(_NETCDF, "precip.nc4")
         result = load_resource(zp, extract_to=tmp_path / "ext_nc4")
-        assert isinstance(result, NetCDF), (
-            f"Expected NetCDF from .nc4 zip, got {type(result).__name__}"
+        assert isinstance(result, NetCDFBase), (
+            f"Expected NetCDFBase from .nc4 zip, got {type(result).__name__}"
         )
 
     def test_expected_format_override(self):
         """expected_format skips sniffing and forces the reader.
 
         Test scenario:
-            Forcing `nc` opens the NetCDF without magic detection.
+            Forcing `nc` opens the NetCDFBase without magic detection.
         """
-        assert isinstance(load_resource(_NETCDF, expected_format="nc"), NetCDF), (
-            "expected_format override should open as NetCDF"
+        assert isinstance(load_resource(_NETCDF, expected_format="nc"), NetCDFBase), (
+            "expected_format override should open as NetCDFBase"
         )
 
     def test_unknown_returns_bytes(self, tmp_path):

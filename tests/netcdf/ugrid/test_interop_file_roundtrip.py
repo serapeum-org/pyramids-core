@@ -1,4 +1,4 @@
-"""`to_xarray` output must survive being written to a real NetCDF file and read back.
+"""`to_xarray` output must survive being written to a real NetCDFBase file and read back.
 
 The in-memory `to_xarray` -> `from_xarray` round trip was covered, but the export had never been
 persisted and re-read. Two things broke when it was:
@@ -43,7 +43,7 @@ def dataset() -> MeshDataset:
 
 
 def _written(dataset: MeshDataset, path: Path, mesh_name: str) -> Path:
-    """Export through xarray to a NetCDF file on disk."""
+    """Export through xarray to a NetCDFBase file on disk."""
     exported = to_xarray(
         dataset.mesh, dataset.data_vars, mesh_name=mesh_name, crs_wkt=dataset.crs_wkt
     )

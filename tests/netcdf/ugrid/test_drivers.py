@@ -7,7 +7,7 @@ without a distribution on disk.
 
 The negative cases matter more than the positive ones. A plugin that raises on import, declares
 a future API version or collides on a name must be skipped with a warning, because the
-alternative is a broken third-party package stopping a NetCDF file from opening.
+alternative is a broken third-party package stopping a NetCDFBase file from opening.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def _clean_registry():
 
     Without this the cache leaks between tests and `test_netcdf_read_does_no_discovery` passes
     for the wrong reason -- an already-populated cache is never refilled, so the assertion that
-    it stayed empty would hold even if the NetCDF path did consult the registry.
+    it stayed empty would hold even if the NetCDFBase path did consult the registry.
     """
     clear_driver_cache()
     yield
@@ -585,7 +585,7 @@ class TestReadDispatch:
     def test_netcdf_read_does_no_discovery(
         self, tmp_path, suffix, ugrid_convention_nc_path
     ):
-        """The performance contract: a NetCDF read must not walk every installed distribution.
+        """The performance contract: a NetCDFBase read must not walk every installed distribution.
 
         Asserted by watching the cache rather than by timing, so it cannot flake.
         """
@@ -1089,7 +1089,7 @@ class TestValidationIsContained:
     `_validate` reads attributes a plugin author controls, so it coerces values it has not
     type-checked — `suffix.startswith`, `set(capabilities)`. Running it outside the guarded
     block meant a plugin with `suffixes = (1,)` raised `AttributeError` straight out of
-    `read_file`, breaking every non-NetCDF read and contradicting the module's documented
+    `read_file`, breaking every non-NetCDFBase read and contradicting the module's documented
     "every failure is a warning, never an exception" guarantee.
     """
 
@@ -1235,7 +1235,7 @@ class TestMissingFileReporting:
     """A path that does not exist must say so, on every route.
 
     `read_file` documents `FileNotFoundError`, but the existence check lived only in the
-    NetCDF reader, and the dispatch wrapper rewrote a driver's own `FileNotFoundError` into
+    NetCDFBase reader, and the dispatch wrapper rewrote a driver's own `FileNotFoundError` into
     `UnsupportedMeshFormatError`. A filename typo therefore reported "no installed driver
     reads this format" — sending the user to install a plugin they already had.
     """
@@ -1575,7 +1575,7 @@ class TestLazyForwarding:
     def test_lazy_is_rejected_on_the_netcdf_path(self, ugrid_convention_nc_path):
         """The built-in reader has no lazy switch, so asking for one must not be silent.
 
-        pyramids' NetCDF variables are already lazy by construction. Accepting `lazy=False`
+        pyramids' NetCDFBase variables are already lazy by construction. Accepting `lazy=False`
         and ignoring it would promise an eager read the reader does not perform.
 
         Test scenario:
@@ -1670,10 +1670,10 @@ class TestNetwork1dEntryPoint:
     def test_network1d_read_file_on_a_netcdf_path_is_refused_clearly(
         self, ugrid_convention_nc_path, registered
     ):
-        """There is no built-in 1D NetCDF reader, so say that rather than failing obscurely.
+        """There is no built-in 1D NetCDFBase reader, so say that rather than failing obscurely.
 
         pyramids' UGRID reader builds a `Mesh2d` whatever topology dimension a file declares,
-        so a 1D NetCDF has no native route. Since #1351 the fallback does consult a driver
+        so a 1D NetCDFBase has no native route. Since #1351 the fallback does consult a driver
         claiming `.nc` first, so this is the case where none is installed.
 
         Test scenario:
@@ -2237,7 +2237,7 @@ class TestContractTruth:
         """The write side accepts it too, for symmetry.
 
         Test scenario:
-            `to_file(driver="ugrid")` produces a readable UGRID NetCDF file.
+            `to_file(driver="ugrid")` produces a readable UGRID NetCDFBase file.
         """
         registered(FakeDriver())
         target = tmp_path / "mesh.nc"
@@ -2467,9 +2467,9 @@ class TestAttachResolutionOrder:
 
 
 class NetcdfDriver(FakeDriver):
-    """A driver claiming the NetCDF suffix, like a 3Di or TUFLOW FV reader.
+    """A driver claiming the NetCDFBase suffix, like a 3Di or TUFLOW FV reader.
 
-    The case the fallback exists for: the built-in reader opens the file as NetCDF, finds no
+    The case the fallback exists for: the built-in reader opens the file as NetCDFBase, finds no
     UGRID topology, and only then is this consulted.
     """
 
@@ -2480,7 +2480,7 @@ class NetcdfDriver(FakeDriver):
 
 
 def _plain_netcdf(path: str) -> None:
-    """Write a NetCDF file that opens but declares no UGRID topology.
+    """Write a NetCDFBase file that opens but declares no UGRID topology.
 
     A 4x4 single-band raster is enough: GDAL opens it through the multidimensional driver, so
     the built-in reader gets as far as ``parse_ugrid_topology`` and raises
@@ -2497,7 +2497,7 @@ def _plain_netcdf(path: str) -> None:
 
 
 class TestNetcdfDriverFallback:
-    """A NetCDF-suffixed file the built-in reader cannot read falls back to a driver.
+    """A NetCDFBase-suffixed file the built-in reader cannot read falls back to a driver.
 
     The behaviour #1327 adds: a ``.nc`` that opens but carries no UGRID topology -- a 3Di or
     TUFLOW FV result -- reaches a driver claiming ``.nc``, while a real UGRID read still pays
@@ -2554,9 +2554,9 @@ class TestNetcdfDriverFallback:
     def test_unclaimed_netcdf_still_raises_the_original_value_error(
         self, tmp_path, registered
     ):
-        """No driver claims `.nc`, so a non-UGRID NetCDF keeps raising the ValueError it always did.
+        """No driver claims `.nc`, so a non-UGRID NetCDFBase keeps raising the ValueError it always did.
 
-        The error type for a plain NetCDF with no plugin installed is unchanged: existing
+        The error type for a plain NetCDFBase with no plugin installed is unchanged: existing
         callers that `except ValueError` on "No UGRID mesh topology" keep working.
         """
         registered(FakeDriver())  # claims `.fake`, not `.nc`
@@ -2565,7 +2565,7 @@ class TestNetcdfDriverFallback:
         with pytest.raises(ValueError, match="No UGRID mesh topology") as caught:
             MeshDataset.read_file(target)
         assert not isinstance(caught.value, FileFormatNotSupportedError), (
-            "an unclaimed NetCDF must stay a ValueError, not become UnsupportedMeshFormatError"
+            "an unclaimed NetCDFBase must stay a ValueError, not become UnsupportedMeshFormatError"
         )
 
     def test_a_wrong_mesh_name_does_not_fall_back(
@@ -2586,14 +2586,14 @@ class TestNetcdfDriverFallback:
         )
 
     def test_mesh_names_falls_back_to_the_driver(self, tmp_path, registered):
-        """`mesh_names` shares the fallback, so a driver-backed NetCDF lists its topologies."""
+        """`mesh_names` shares the fallback, so a driver-backed NetCDFBase lists its topologies."""
         registered(NetcdfDriver())
         target = tmp_path / "results.nc"
         _plain_netcdf(str(target))
         assert MeshDataset.mesh_names(target) == ["first", "second"]
 
     def test_read_all_falls_back_to_the_driver(self, tmp_path, registered):
-        """`read_all` shares the fallback, so every topology of a driver-backed NetCDF is read."""
+        """`read_all` shares the fallback, so every topology of a driver-backed NetCDFBase is read."""
         registered(NetcdfDriver())
         target = tmp_path / "results.nc"
         _plain_netcdf(str(target))
@@ -2605,7 +2605,7 @@ class TestNetcdfDriverFallback:
     def test_mesh_names_reraises_when_no_driver_claims_the_netcdf(
         self, tmp_path, registered
     ):
-        """`mesh_names` on a non-UGRID NetCDF no driver claims keeps raising, not swallowing."""
+        """`mesh_names` on a non-UGRID NetCDFBase no driver claims keeps raising, not swallowing."""
         registered(FakeDriver())  # claims `.fake`, not `.nc`
         target = tmp_path / "plain.nc"
         _plain_netcdf(str(target))
@@ -2615,7 +2615,7 @@ class TestNetcdfDriverFallback:
     def test_read_all_reraises_when_no_driver_claims_the_netcdf(
         self, tmp_path, registered
     ):
-        """`read_all` on a non-UGRID NetCDF no driver claims keeps raising, not swallowing."""
+        """`read_all` on a non-UGRID NetCDFBase no driver claims keeps raising, not swallowing."""
         registered(FakeDriver())  # claims `.fake`, not `.nc`
         target = tmp_path / "plain.nc"
         _plain_netcdf(str(target))
@@ -2647,15 +2647,15 @@ class TestNetcdfDriverFallback:
         )
 
     def test_fallback_driver_ignores_a_non_netcdf_suffix(self, registered):
-        """The fallback is for NetCDF suffixes only; any other suffix resolves to no driver.
+        """The fallback is for NetCDFBase suffixes only; any other suffix resolves to no driver.
 
         Guards the branch reached when the built-in reader's ``NoMeshTopologyError`` comes from
-        the step-4 fall-through (a non-NetCDF suffix nothing claimed), where re-running
+        the step-4 fall-through (a non-NetCDFBase suffix nothing claimed), where re-running
         discovery would be pointless -- detection already found nothing.
         """
         registered(NetcdfDriver())  # claims `.nc`
         assert _netcdf_fallback_driver("model.slf", None) is None, (
-            "a non-NetCDF suffix must not resolve to a NetCDF driver"
+            "a non-NetCDFBase suffix must not resolve to a NetCDFBase driver"
         )
 
     def test_reserved_driver_name_does_not_fall_back(self, tmp_path, registered):
@@ -2682,7 +2682,7 @@ class TestNetcdfDriverFallback:
         """
         registered(NetcdfDriver())  # claims `.nc`
         assert _netcdf_fallback_driver("/vsimem/results.nc", None) is None, (
-            "a /vsi NetCDF path must not resolve to a plugin via the fallback"
+            "a /vsi NetCDFBase path must not resolve to a plugin via the fallback"
         )
 
     def test_needs_mesh_driver_on_netcdf_points_to_attach_data(

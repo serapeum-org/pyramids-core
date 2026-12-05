@@ -1,4 +1,4 @@
-"""``Analysis.combine`` on a NetCDF variable view, and where the result can go.
+"""``Analysis.combine`` on a NetCDFBase variable view, and where the result can go.
 
 `combine` builds its result with the operand's own class — the same rule `apply`, `crop`
 and `resample` follow — so combining two variable views hands back a `Variable`. These
@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -22,7 +22,7 @@ GEO_REF = GeoReference(top_left_corner=(0.0, 5.0), cell_size=0.25, epsg=4326)
 
 
 def _variable(tmp_path, name: str, value: float):
-    """Write a one-variable NetCDF and return its variable view.
+    """Write a one-variable NetCDFBase and return its variable view.
 
     Args:
         tmp_path: pytest temp directory.
@@ -33,20 +33,20 @@ def _variable(tmp_path, name: str, value: float):
         The variable view, ready to combine.
     """
     path = str(tmp_path / name)
-    NetCDF.from_array(
+    NetCDFBase.from_array(
         np.full((4, 4), value, "float32"), geo_ref=GEO_REF, variable_name="t"
     ).to_file(path)
-    return NetCDF.read_file(path).get_variable("t")
+    return NetCDFBase.read_file(path).get_variable("t")
 
 
 class TestCombineNetCDFVariable:
-    """Two NetCDF variable views combine, and the result behaves like `apply`'s."""
+    """Two NetCDFBase variable views combine, and the result behaves like `apply`'s."""
 
     def test_two_variable_views_subtract(self, tmp_path):
         """The arithmetic itself works on a variable view.
 
         Test scenario:
-            10 minus 4 across a one-variable NetCDF gives 6, on the same grid and CRS.
+            10 minus 4 across a one-variable NetCDFBase gives 6, on the same grid and CRS.
         """
         left = _variable(tmp_path, "a.nc", 10.0)
         right = _variable(tmp_path, "b.nc", 4.0)
@@ -71,7 +71,7 @@ class TestCombineNetCDFVariable:
     def test_every_operator_works_on_a_variable_view(
         self, tmp_path, expression, expected
     ):
-        """`NetCDF` inherits the operators, so they must be exercised on it too.
+        """`NetCDFBase` inherits the operators, so they must be exercised on it too.
 
         Args:
             tmp_path: pytest temp directory.
@@ -91,7 +91,7 @@ class TestCombineNetCDFVariable:
         assert np.asarray(result.read_array()).mean() == pytest.approx(expected)
 
     def test_a_comparison_on_variables_gives_a_byte_mask(self, tmp_path):
-        """The comparison operators reach `NetCDF` through inheritance as well.
+        """The comparison operators reach `NetCDFBase` through inheritance as well.
 
         Test scenario:
             `>=` on two variable views gives the same uint8/255 mask a plain raster does.
@@ -110,14 +110,14 @@ class TestCombineNetCDFVariable:
 
         Test scenario:
             Both a variable view and the root container raise, so `if nc:` cannot be
-            silently true anywhere in the NetCDF hierarchy either. `is not None` is the
+            silently true anywhere in the NetCDFBase hierarchy either. `is not None` is the
             presence check.
         """
         path = str(tmp_path / "root.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             np.full((4, 4), 1.0, "float32"), geo_ref=GEO_REF, variable_name="t"
         ).to_file(path)
-        container = NetCDF.read_file(path)
+        container = NetCDFBase.read_file(path)
 
         for obj in (container, container.get_variable("t")):
             with pytest.raises(
@@ -127,7 +127,7 @@ class TestCombineNetCDFVariable:
         assert container is not None, "presence is asked with `is not None`"
 
     def test_metadata_carries_without_coercing_the_netcdf_type(self, tmp_path):
-        """`NetCDF.meta_data` is a `NetCDFMetadata`, not a dict.
+        """`NetCDFBase.meta_data` is a `NetCDFMetadata`, not a dict.
 
         Test scenario:
             Carrying dataset metadata through `combine` must assign it through rather
@@ -147,7 +147,7 @@ class TestCombineNetCDFVariable:
 
         Test scenario:
             Both hand back the same type wrapping a plain in-memory raster with no
-            variables of its own, so a `.tif` destination is refused by the NetCDF
+            variables of its own, so a `.tif` destination is refused by the NetCDFBase
             writer. Pinned because the limitation is shared, not introduced here.
         """
         left = _variable(tmp_path, "a.nc", 10.0)
@@ -158,7 +158,9 @@ class TestCombineNetCDFVariable:
 
         assert type(combined) is type(applied), "combine must not diverge from apply"
         assert combined.variable_names == applied.variable_names
-        with pytest.raises(ValueError, match="Cannot save a multidimensional NetCDF"):
+        with pytest.raises(
+            ValueError, match="Cannot save a multidimensional NetCDFBase"
+        ):
             combined.to_file(str(tmp_path / "out.tif"))
 
     def test_the_values_round_trip_through_a_plain_dataset(self, tmp_path):
@@ -190,10 +192,12 @@ class TestCombineNetCDFVariable:
             one every spatial operation on a container hits.
         """
         path = str(tmp_path / "root.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             np.full((4, 4), 1.0, "float32"), geo_ref=GEO_REF, variable_name="t"
         ).to_file(path)
-        container = NetCDF.read_file(path)
+        container = NetCDFBase.read_file(path)
 
-        with pytest.raises(ValueError, match="not supported on the NetCDF container"):
+        with pytest.raises(
+            ValueError, match="not supported on the NetCDFBase container"
+        ):
             container.combine(container, np.subtract)

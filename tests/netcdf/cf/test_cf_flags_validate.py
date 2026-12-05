@@ -7,7 +7,7 @@ import pytest
 
 from pyramids.netcdf import GeoReference
 from pyramids.netcdf.cf import decode_flags, validate_cf
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import GEO, SEED, MockDim
 
 pytestmark = pytest.mark.core
@@ -139,11 +139,11 @@ class TestCFAttributePreservation:
         """Variable attributes survive get_variable -> set_variable.
 
         Test scenario:
-            Create a NetCDF, get a variable (which tracks attrs via
+            Create a NetCDFBase, get a variable (which tracks attrs via
             RT-7), crop it, set it back, verify attrs are preserved.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         var = nc.get_variable("temp")
@@ -161,7 +161,7 @@ class TestCFAttributePreservation:
             Create, copy, check Conventions on copy.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         nc2 = nc.copy()

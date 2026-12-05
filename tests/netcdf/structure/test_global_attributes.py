@@ -1,4 +1,4 @@
-"""Tests for NetCDF global attributes API.
+"""Tests for NetCDFBase global attributes API.
 
 Style: Google-style docstrings, <=120 char lines, no inline imports,
 single return statement, descriptive assertion messages.
@@ -8,23 +8,25 @@ import numpy as np
 import pytest
 
 from pyramids.netcdf import GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
 
 def _make_nc():
-    """Create an in-memory NetCDF container."""
+    """Create an in-memory NetCDFBase container."""
     arr = np.ones((5, 5), dtype=np.float64)
     geo = (0.0, 1.0, 0, 5.0, 0, -1.0)
-    return NetCDF.from_array(arr=arr, geo_ref=GeoReference(geo=geo), variable_name="v")
+    return NetCDFBase.from_array(
+        arr=arr, geo_ref=GeoReference(geo=geo), variable_name="v"
+    )
 
 
 class TestGlobalAttributesProperty:
     """Tests for the global_attributes property."""
 
     def test_conventions_set_by_default(self):
-        """A newly created NetCDF has exactly one global attribute: Conventions=CF-1.8.
+        """A newly created NetCDFBase has exactly one global attribute: Conventions=CF-1.8.
 
         Test scenario:
             from_array always writes Conventions=CF-1.8;
@@ -64,12 +66,12 @@ class TestGlobalAttributesProperty:
         assert "new_key" in after, "Should appear in second read"
 
     def test_real_file_has_attributes(self, noah_nc_path):
-        """A real NetCDF file should have global attributes.
+        """A real NetCDFBase file should have global attributes.
 
         Test scenario:
             Noah file has Conventions, GDAL, history, etc.
         """
-        nc = NetCDF.read_file(noah_nc_path)
+        nc = NetCDFBase.read_file(noah_nc_path)
         attrs = nc.global_attributes
         assert len(attrs) > 0, "Real file should have global attrs"
 
@@ -143,7 +145,7 @@ class TestSetGlobalAttribute:
         Test scenario:
             Open in classic mode → ValueError.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -181,7 +183,7 @@ class TestDeleteGlobalAttribute:
         Test scenario:
             Open in classic mode → ValueError.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -203,7 +205,7 @@ class TestGlobalAttributesDiskRoundTrip:
         nc.set_global_attribute("history", "test round-trip")
         out = str(tmp_path / "attrs_test.nc")
         nc.to_file(out)
-        reloaded = NetCDF.read_file(out)
+        reloaded = NetCDFBase.read_file(out)
         attrs = reloaded.global_attributes
         assert "Conventions" in attrs, (
             f"Conventions not preserved: {list(attrs.keys())}"

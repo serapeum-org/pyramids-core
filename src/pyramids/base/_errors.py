@@ -181,7 +181,7 @@ class UnsupportedAssetError(StacError, ValueError):
 
     Raised by :func:`pyramids.stac._loader._engine_for` when neither the
     asset's media type nor its href extension maps to a supported reader
-    (GeoTIFF/COG, JPEG2000, NetCDF, GRIB, Zarr).
+    (GeoTIFF/COG, JPEG2000, NetCDFBase, GRIB, Zarr).
 
     Multi-inherits from :class:`ValueError` so existing `except ValueError:`
     handlers keep working.
@@ -340,7 +340,7 @@ class ContainerRasterWarning(UserWarning):
 
     Emitted by :meth:`pyramids.dataset.Dataset.read_file` when the path opens to a
     *container* — a raster with no bands of its own whose payload is a set of nested
-    subdatasets (a NetCDF/HDF/Zarr store, a GRIB file, a WMS/WMTS endpoint, a
+    subdatasets (a NetCDFBase/HDF/Zarr store, a GRIB file, a WMS/WMTS endpoint, a
     Sentinel-1/-2 product). Without it, such an open returns a silent 0-band
     ``Dataset`` that fails much later somewhere unrelated; the warning names the
     subdatasets and points at :attr:`pyramids.dataset.Dataset.subdatasets` /
@@ -409,7 +409,7 @@ class DtypeNarrowingWarning(UserWarning):
 class TimeDecodingWarning(UserWarning):
     """Pyramids-emitted warning that a CF time axis kept, or lost, its stored units.
 
-    Emitted by :meth:`pyramids.netcdf.NetCDF.to_xarray` when an axis declares CF time
+    Emitted by :meth:`pyramids.netcdf.NetCDFBase.to_xarray` when an axis declares CF time
     `units` that it then declines to decode — a dimension coordinate, a promoted
     auxiliary time coordinate declaring units of its own, or a bounds array inheriting
     the units of the coordinate that names it. The export degrades rather than
@@ -433,7 +433,7 @@ class TimeDecodingWarning(UserWarning):
     case, so nothing is lost; pass `decode_times=False` to ask for that deliberately and
     silence this.
 
-    :meth:`pyramids.netcdf.NetCDF.from_xarray` emits it on the way back for the mirror
+    :meth:`pyramids.netcdf.NetCDFBase.from_xarray` emits it on the way back for the mirror
     case, and only **two** reasons reach it there: an array whose `encoding` names CF
     `units` that `cftime` will not encode into -- an unknown calendar, a unit it does not
     count in, an unparseable origin -- or one that holds no instant to anchor on, every

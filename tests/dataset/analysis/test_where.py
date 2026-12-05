@@ -15,7 +15,7 @@ from numpy.testing import assert_allclose
 from pyramids.base._errors import AlignmentError
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, NetCDF
+from pyramids.netcdf import ExtraDimensions, NetCDFBase
 from pyramids.netcdf import GeoReference as NCGeoReference
 
 pytestmark = pytest.mark.core
@@ -217,7 +217,7 @@ class TestACubeShapedCondition:
         Returns:
             tuple: The variable and its values as `_materialize_variable_array` gives them.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.arange(9.0 * steps).reshape(steps, 3, 3),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 3.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -409,7 +409,7 @@ class TestDropTrimsTheBandDimensionToo:
         Returns:
             tuple: The variable and the `(2, 2, 2)` array of its values.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.arange(8.0).reshape(2, 2, 2),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -469,7 +469,7 @@ class TestDropTrimsTheBandDimensionToo:
             condition survives in are not a rectangle of that product in general — so
             those variables are trimmed spatially only, which the docstring states.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.arange(16.0).reshape(2, 2, 2, 2),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -497,7 +497,7 @@ class TestDropTrimsTheBandDimensionToo:
             legacy `(name, values)` view still have to follow the trim, or the result
             describes two steps while holding one.
         """
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.arange(16.0).reshape(4, 2, 2),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -669,7 +669,7 @@ class TestTheResultKeepsItsIdentity:
         Args:
             member: The `Analysis` member to check.
         """
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.arange(8.0).reshape(2, 2, 2),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -683,7 +683,7 @@ class TestTheResultKeepsItsIdentity:
 
     def test_a_rebuilt_variable_still_reads_eagerly(self):
         """The refusal is about the lazy path only; the cells are right there."""
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.arange(8.0).reshape(2, 2, 2),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -710,7 +710,7 @@ class TestTheResultKeepsItsIdentity:
         Args:
             member: The `Analysis` member to check.
         """
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.arange(8.0).reshape(2, 2, 2),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -1031,13 +1031,13 @@ class TestAContainerIsRefusedByName:
     """A container has no raster of its own, and all six members say so the same way."""
 
     @staticmethod
-    def _container() -> NetCDF:
+    def _container() -> NetCDFBase:
         """A container holding one gridded variable.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(8.0).reshape(2, 2, 2),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -1054,7 +1054,7 @@ class TestAContainerIsRefusedByName:
         Test scenario:
             `where` got a bespoke refusal in round 1 and the other five fell through to
             the generic container guard: "Spatial operations are not supported on the
-            NetCDF container. Use nc.get_variable('var_name').read_array(...) instead."
+            NetCDFBase container. Use nc.get_variable('var_name').read_array(...) instead."
             The documentation advertises all six together, so they refuse alike.
 
         Args:

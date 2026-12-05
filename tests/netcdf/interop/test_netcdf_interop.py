@@ -1,6 +1,6 @@
-"""Tests for the NetCDF interop bridge — export and import round-trips.
+"""Tests for the NetCDFBase interop bridge — export and import round-trips.
 
-Validates that pyramids NetCDF containers can be converted to and from
+Validates that pyramids NetCDFBase containers can be converted to and from
 a labeled dataset with correct variables, coordinates, dimensions,
 attributes, and data integrity through round-trips.
 """
@@ -24,7 +24,7 @@ from pyramids.netcdf.engines.interop import (
     _encode_temporal_array,
     _write_md_array_streamed,
 )
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 GEOG_3D_NC = "tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc"
 
@@ -103,7 +103,7 @@ def _make_3d_nc(
     bands=3,
     variable_name="temperature",
 ):
-    """Create a 3D in-memory NetCDF with sequential data.
+    """Create a 3D in-memory NetCDFBase with sequential data.
 
     Delegates to the shared ``make_3d_nc`` helper in conftest.
     """
@@ -120,14 +120,14 @@ def _make_3d_nc(
 
 
 def _make_2d_nc(rows=4, cols=6, variable_name="elevation"):
-    """Create a 2D in-memory NetCDF with sequential data.
+    """Create a 2D in-memory NetCDFBase with sequential data.
 
     Returns:
-        NetCDF: In-memory MDIM container with one 2D variable.
+        NetCDFBase: In-memory MDIM container with one 2D variable.
     """
     arr = np.arange(rows * cols, dtype=np.float64).reshape(rows, cols)
     geo = (10.0, 1.0, 0, 44.0, 0, -1.0)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=geo, epsg=4326),
         no_data_value=-9999.0,
@@ -140,7 +140,7 @@ def _make_multi_var_nc():
     """Create an in-memory container with two 3D variables.
 
     Returns:
-        NetCDF: Container with 'temperature' and 'pressure'.
+        NetCDFBase: NetCDF with 'temperature' and 'pressure'.
     """
     nc = _make_3d_nc(variable_name="temperature")
     arr2 = np.arange(72, dtype=np.float64).reshape(3, 4, 6) + 1000
@@ -355,7 +355,7 @@ class TestToXarrayMultiVariable:
 
 
 class TestToXarrayFileBacked:
-    """The interop export on file-backed NetCDF containers."""
+    """The interop export on file-backed NetCDFBase containers."""
 
     def test_file_backed_returns_xr_dataset(self, pyramids_created_nc_3d):
         """The interop export on a file-backed container returns a labeled dataset.
@@ -365,7 +365,7 @@ class TestToXarrayFileBacked:
             use the fast open path and return a valid
             labeled dataset.
         """
-        nc = NetCDF.read_file(pyramids_created_nc_3d)
+        nc = NetCDFBase.read_file(pyramids_created_nc_3d)
         ds = nc.to_xarray()
         assert isinstance(ds, xr.Dataset), (
             f"Expected xr.Dataset, got {type(ds).__name__}"
@@ -378,7 +378,7 @@ class TestToXarrayFileBacked:
             The result from a real file should have at least one
             data variable.
         """
-        nc = NetCDF.read_file(pyramids_created_nc_3d)
+        nc = NetCDFBase.read_file(pyramids_created_nc_3d)
         ds = nc.to_xarray()
         assert len(ds.data_vars) > 0, "File-backed export should have data variables"
 
@@ -389,7 +389,7 @@ class TestToXarrayFileBacked:
             The coards__4v__1d2-2d2__scaleoffset__y-asc.nc file contains 'z' and 'q';
             both should appear in the result.
         """
-        nc = NetCDF.read_file(two_variable_nc)
+        nc = NetCDFBase.read_file(two_variable_nc)
         ds = nc.to_xarray()
         assert "z" in ds.data_vars, "'z' should be in data_vars"
         assert "q" in ds.data_vars, "'q' should be in data_vars"
@@ -416,7 +416,7 @@ class TestFromXarrayDatetimeCoord:
             # lat descends (already north-up) so the read is not flipped and the data compares directly.
             coords={"time": times, "lat": [11.0, 10.0], "lon": [20.0, 21.0]},
         )
-        nc = NetCDF.from_xarray(ds)
+        nc = NetCDFBase.from_xarray(ds)
         assert "t2m" in nc.variable_names, f"expected 't2m' in {nc.variable_names}"
         got = np.asarray(nc.get_variable("t2m").read_array())
         assert_allclose(
@@ -438,7 +438,7 @@ class TestFromXarrayRoundTrip:
         """
         nc = _make_3d_nc()
         ds = nc.to_xarray()
-        nc2 = NetCDF.from_xarray(ds)
+        nc2 = NetCDFBase.from_xarray(ds)
         assert "temperature" in nc2.variable_names, (
             f"Expected 'temperature' in {nc2.variable_names}"
         )
@@ -452,7 +452,7 @@ class TestFromXarrayRoundTrip:
         """
         nc = _make_3d_nc()
         ds = nc.to_xarray()
-        nc2 = NetCDF.from_xarray(ds)
+        nc2 = NetCDFBase.from_xarray(ds)
         var = nc2.get_variable("temperature")
         result = var.read_array()
         expected = np.arange(72, dtype=np.float64).reshape(3, 4, 6)
@@ -472,7 +472,7 @@ class TestFromXarrayRoundTrip:
         """
         nc = _make_multi_var_nc()
         ds = nc.to_xarray()
-        nc2 = NetCDF.from_xarray(ds)
+        nc2 = NetCDFBase.from_xarray(ds)
         assert "temperature" in nc2.variable_names, (
             "'temperature' should survive round-trip"
         )
@@ -487,7 +487,7 @@ class TestFromXarrayRoundTrip:
         """
         nc = _make_3d_nc()
         ds = nc.to_xarray()
-        nc2 = NetCDF.from_xarray(ds)
+        nc2 = NetCDFBase.from_xarray(ds)
         var = nc2.get_variable("temperature")
         assert var.band_count == 3, f"Expected 3 bands, got {var.band_count}"
 
@@ -500,7 +500,7 @@ class TestFromXarrayRoundTrip:
         """
         nc = _make_2d_nc()
         ds = nc.to_xarray()
-        nc2 = NetCDF.from_xarray(ds)
+        nc2 = NetCDFBase.from_xarray(ds)
         var = nc2.get_variable("elevation")
         result = var.read_array()
         expected = np.arange(24, dtype=np.float64).reshape(4, 6)
@@ -524,7 +524,7 @@ class TestFromXarrayWithPath:
         nc = _make_3d_nc()
         ds = nc.to_xarray()
         out_path = tmp_path / "output.nc"
-        _ = NetCDF.from_xarray(ds, path=out_path)
+        _ = NetCDFBase.from_xarray(ds, path=out_path)
         assert out_path.exists(), f"Expected file at {out_path} to exist"
 
     def test_explicit_path_data_integrity(self, tmp_path):
@@ -537,7 +537,7 @@ class TestFromXarrayWithPath:
         nc = _make_3d_nc()
         ds = nc.to_xarray()
         out_path = tmp_path / "output.nc"
-        nc2 = NetCDF.from_xarray(ds, path=out_path)
+        nc2 = NetCDFBase.from_xarray(ds, path=out_path)
         var = nc2.get_variable("temperature")
         result = var.read_array()
         expected = np.arange(72, dtype=np.float64).reshape(3, 4, 6)
@@ -557,7 +557,7 @@ class TestFromXarrayWithPath:
         nc = _make_3d_nc()
         ds = nc.to_xarray()
         out_path = str(tmp_path / "string_path.nc")
-        nc2 = NetCDF.from_xarray(ds, path=out_path)
+        nc2 = NetCDFBase.from_xarray(ds, path=out_path)
         assert "temperature" in nc2.variable_names, (
             "String path should work for the interop import"
         )
@@ -575,7 +575,7 @@ class TestFromXarrayTempFile:
         """
         nc = _make_3d_nc()
         ds = nc.to_xarray()
-        nc2 = NetCDF.from_xarray(ds)
+        nc2 = NetCDFBase.from_xarray(ds)
         assert hasattr(nc2, "_interop_temp_path"), (
             "Result should have _interop_temp_path attribute"
         )
@@ -584,16 +584,18 @@ class TestFromXarrayTempFile:
         )
 
     def test_temp_file_is_readable(self):
-        """The interop import temp file can be read by the result NetCDF.
+        """The interop import temp file can be read by the result NetCDFBase.
 
         Test scenario:
-            The returned NetCDF should be able to extract variables
+            The returned NetCDFBase should be able to extract variables
             from the temporary file.
         """
         nc = _make_3d_nc()
         ds = nc.to_xarray()
-        nc2 = NetCDF.from_xarray(ds)
-        assert len(nc2.variable_names) > 0, "Temp-backed NetCDF should have variables"
+        nc2 = NetCDFBase.from_xarray(ds)
+        assert len(nc2.variable_names) > 0, (
+            "Temp-backed NetCDFBase should have variables"
+        )
 
 
 class TestFromXarrayErrors:
@@ -607,7 +609,7 @@ class TestFromXarrayErrors:
             TypeError with a clear message.
         """
         with pytest.raises(TypeError, match="Expected xarray.Dataset"):
-            NetCDF.from_xarray("not_a_dataset")
+            NetCDFBase.from_xarray("not_a_dataset")
 
     def test_raises_type_error_for_dataarray(self):
         """The interop import raises TypeError for a DataArray.
@@ -620,7 +622,7 @@ class TestFromXarrayErrors:
             dims=["y", "x"],
         )
         with pytest.raises(TypeError, match="Expected xarray.Dataset"):
-            NetCDF.from_xarray(da)
+            NetCDFBase.from_xarray(da)
 
     def test_raises_type_error_for_dict(self):
         """The interop import raises TypeError for a plain dict.
@@ -629,7 +631,7 @@ class TestFromXarrayErrors:
             A dict is not a labeled dataset.
         """
         with pytest.raises(TypeError, match="Expected xarray.Dataset"):
-            NetCDF.from_xarray({"temperature": [1, 2, 3]})
+            NetCDFBase.from_xarray({"temperature": [1, 2, 3]})
 
     def test_raises_type_error_for_none(self):
         """The interop import raises TypeError for None.
@@ -638,7 +640,7 @@ class TestFromXarrayErrors:
             None is not a labeled dataset.
         """
         with pytest.raises(TypeError, match="Expected xarray.Dataset"):
-            NetCDF.from_xarray(None)
+            NetCDFBase.from_xarray(None)
 
 
 class TestToXarrayErrors:
@@ -648,12 +650,12 @@ class TestToXarrayErrors:
         """The interop export raises ValueError for classic-mode containers.
 
         Test scenario:
-            A NetCDF opened in classic mode (no root group) and
+            A NetCDFBase opened in classic mode (no root group) and
             with no file on disk should raise ValueError.
         """
         nc = _make_3d_nc()
         var = nc.get_variable("temperature")
-        nc_fake = NetCDF.__new__(NetCDF)
+        nc_fake = NetCDFBase.__new__(NetCDFBase)
         nc_fake.__dict__.update(var.__dict__)
         nc_fake._file_name = ""
         rg = nc_fake._raster.GetRootGroup()
@@ -699,14 +701,14 @@ class TestGlobalAttributes:
 
 
 class TestFileBacked3DRoundTrip:
-    """Integration: round-trip on a file-backed 3D NetCDF."""
+    """Integration: round-trip on a file-backed 3D NetCDFBase."""
 
     def test_file_backed_round_trip(
         self,
         pyramids_created_nc_3d,
         tmp_path,
     ):
-        """File-backed NetCDF data variables survive the round-trip.
+        """File-backed NetCDFBase data variables survive the round-trip.
 
         Test scenario:
             Open a real .nc file, run the interop export, convert back
@@ -715,11 +717,11 @@ class TestFileBacked3DRoundTrip:
             variables (e.g. CRS grid-mapping) that the interop layer
             preserves but pyramids filters out — so we check containment.
         """
-        nc = NetCDF.read_file(pyramids_created_nc_3d)
+        nc = NetCDFBase.read_file(pyramids_created_nc_3d)
         orig_names = set(nc.variable_names)
         ds = nc.to_xarray()
         out_path = tmp_path / "roundtrip.nc"
-        nc2 = NetCDF.from_xarray(ds, path=out_path)
+        nc2 = NetCDFBase.from_xarray(ds, path=out_path)
         result_names = set(nc2.variable_names)
         assert orig_names.issubset(result_names), (
             f"Original variables {orig_names} should be in "
@@ -752,7 +754,7 @@ class TestInteropEngineBranches:
                 "scalar_meta": 42.0,  # rank 0 -> skipped
             },
         )
-        nc = NetCDF.from_xarray(ds)
+        nc = NetCDFBase.from_xarray(ds)
         assert "t" in nc.variable_names, "data variable lost on round-trip"
         assert "scalar_meta" not in nc._readable_variable_names()
 
@@ -772,7 +774,7 @@ class TestInteropEngineBranches:
             },
             coords={"y": ("y", [0.0, 1.0]), "x": ("x", [0.0, 1.0, 2.0])},
         )
-        nc = NetCDF.from_xarray(ds)
+        nc = NetCDFBase.from_xarray(ds)
         out = nc.to_xarray()
         assert out["t"].attrs.get("units") == "kelvin", (
             f"units lost on round-trip: {out['t'].attrs}"
@@ -798,7 +800,7 @@ class TestToXarrayLazy:
 
     def test_default_is_eager(self):
         """Without chunks=, data variables stay eager numpy arrays (unchanged default)."""
-        nc = NetCDF.read_file(GEOG_3D_NC)
+        nc = NetCDFBase.read_file(GEOG_3D_NC)
         try:
             eager = nc.to_xarray()
             assert not hasattr(eager["t2m"].data, "dask"), "default export stays eager"

@@ -1,6 +1,6 @@
-"""``DatasetCollection.to_netcdf`` writes a NetCDF without the optional peer dep.
+"""``DatasetCollection.to_netcdf`` writes a NetCDFBase without the optional peer dep.
 
-``to_netcdf`` assembles its NetCDF straight from ``numpy`` arrays via pyramids'
+``to_netcdf`` assembles its NetCDFBase straight from ``numpy`` arrays via pyramids'
 own GDAL multidimensional writer, so it must succeed even when the optional
 labeled-array peer dependency is not importable. This pins that contract and
 runs in the extras-free ``core`` suite (it masks that dependency in
@@ -34,7 +34,7 @@ class TestToNetcdfWithoutPeerDep:
 
         Test scenario:
             Force the optional peer dependency's import to raise via
-            ``sys.modules`` and call ``to_netcdf`` — expected: a readable NetCDF
+            ``sys.modules`` and call ``to_netcdf`` — expected: a readable NetCDFBase
             whose first band variable is present, proving the writer never reaches
             for it.
         """

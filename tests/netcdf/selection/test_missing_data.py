@@ -23,7 +23,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 from pyramids.base.georeference import GeoReference as DatasetGeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -33,7 +33,7 @@ NDV = -9999.0
 TIMES = [0.0, 6.0, 12.0, 18.0]
 
 
-def _column(values: list[float], no_data_value: float | None = None) -> NetCDF:
+def _column(values: list[float], no_data_value: float | None = None) -> NetCDFBase:
     """A one-cell variable over `time`, holding `values`.
 
     Args:
@@ -41,12 +41,12 @@ def _column(values: list[float], no_data_value: float | None = None) -> NetCDF:
         no_data_value: The sentinel to declare; `None` leaves the gaps as NaN.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
     array = np.array(values, dtype="float64")
     if no_data_value is not None:
         array = np.where(np.isnan(array), no_data_value, array)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         array.reshape(len(values), 1, 1),
         geo_ref=GEO,
         variable_name="t",
@@ -55,7 +55,7 @@ def _column(values: list[float], no_data_value: float | None = None) -> NetCDF:
     ).get_variable("t")
 
 
-def _read(result: NetCDF) -> list[float]:
+def _read(result: NetCDFBase) -> list[float]:
     """A one-cell result's values as a flat list, its gaps as NaN.
 
     Args:
@@ -357,7 +357,7 @@ class TestDropna:
     def test_how_all_keeps_a_step_with_any_valid_cell(self):
         """A step is dropped only when nothing in it is data."""
         values = np.array([[[1.0, np.nan]], [[np.nan, np.nan]], [[3.0, 4.0]]])
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="t",
@@ -371,7 +371,7 @@ class TestDropna:
     def test_how_any_on_the_same_values_keeps_only_the_full_step(self):
         """`any` is stricter than `all`, and drops the half-empty step too."""
         values = np.array([[[1.0, np.nan]], [[np.nan, np.nan]], [[3.0, 4.0]]])
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="t",
@@ -382,7 +382,7 @@ class TestDropna:
     def test_thresh_counts_the_valid_cells(self):
         """`thresh=2` keeps only the step with two valid cells."""
         values = np.array([[[1.0, np.nan]], [[np.nan, np.nan]], [[3.0, 4.0]]])
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="t",
@@ -444,7 +444,7 @@ class TestDropna:
             the step is dropped, so the threshold decided and `how` did not.
         """
         values = np.array([[[1.0, np.nan]], [[np.nan, np.nan]], [[3.0, 4.0]]])
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="t",
@@ -461,7 +461,7 @@ class TestDropna:
     def test_the_values_keep_their_own_type(self):
         """Nothing is computed, only selected, so an integer band stays an integer band."""
         values = np.array([1, 2, 3, 4], dtype="int16").reshape(4, 1, 1)
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="t",
@@ -477,14 +477,14 @@ class TestTheReceivers:
     """Each dimension-wise member works on a container and on a variable."""
 
     @staticmethod
-    def _container() -> NetCDF:
+    def _container() -> NetCDFBase:
         """A container holding one gridded variable over `time`.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
         values = np.array([np.nan, 2.0, np.nan, np.nan]).reshape(4, 1, 1)
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="t",

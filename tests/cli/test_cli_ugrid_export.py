@@ -155,7 +155,7 @@ class TestToFile:
     """`pyramids mesh export file`."""
 
     def test_round_trips(self, tmp_path):
-        """export file re-writes a readable UGRID NetCDF."""
+        """export file re-writes a readable UGRID NetCDFBase."""
         out = str(tmp_path / "copy.nc")
         assert _dispatch(["mesh", "export", "file", str(_MESH), out]) == 0
         assert set(MeshDataset.read_file(out).variable_names)
@@ -382,7 +382,7 @@ class TestToBytes:
     """`pyramids mesh export bytes`."""
 
     def test_writes_file(self, tmp_path):
-        """export bytes writes the NetCDF buffer to a file."""
+        """export bytes writes the NetCDFBase buffer to a file."""
         out = str(tmp_path / "m.nc")
         assert _dispatch(["mesh", "export", "bytes", str(_MESH), out]) == 0
         assert Path(out).stat().st_size > 0

@@ -2,14 +2,14 @@
 
 A *container* raster has no pixels of its own; its payload is a set of named
 sub-rasters that GDAL calls **subdatasets**. Containers are how GDAL models
-NetCDF, HDF4/HDF5, Zarr, GRIB, WMS/WMTS, and the Sentinel-1 (`SAFE`) and
+NetCDFBase, HDF4/HDF5, Zarr, GRIB, WMS/WMTS, and the Sentinel-1 (`SAFE`) and
 Sentinel-2 (`SENTINEL2`) products. `SubDataset` is a lightweight, picklable
 description of one such nested raster — its openable connection string, GDAL's
 own blurb, and its position in the container's list — with :meth:`SubDataset.open`
 to materialise it.
 
 The description string is driver-specific (a Sentinel-2 entry looks nothing like
-a NetCDF one), so this value object deliberately exposes it **raw** and parses
+a NetCDFBase one), so this value object deliberately exposes it **raw** and parses
 nothing; a format-specific layer parses it if it needs to.
 """
 
@@ -59,7 +59,7 @@ class SubDataset:
         Returns:
             Dataset: The opened subdataset. This always returns a **base**
             ``Dataset``; to preserve the parent container's concrete class (e.g.
-            keep a ``NetCDF`` a ``NetCDF``), call
+            keep a ``NetCDFBase`` a ``NetCDFBase``), call
             :meth:`~pyramids.dataset.dataset.Dataset.open_subdataset` on the parent
             instead.
         """
@@ -90,7 +90,7 @@ def subdatasets_of(raster: gdal.Dataset) -> list[SubDataset]:
         order; ``[]`` when the handle has none.
 
     Examples:
-        - Enumerate a NetCDF container's four subdatasets from a raw GDAL handle:
+        - Enumerate a NetCDFBase container's four subdatasets from a raw GDAL handle:
             ```python
             >>> from osgeo import gdal
             >>> from pyramids.dataset._subdataset import subdatasets_of

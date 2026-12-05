@@ -1,4 +1,4 @@
-"""#1738: write a coupled ``Mesh1d2d`` to UGRID NetCDF.
+"""#1738: write a coupled ``Mesh1d2d`` to UGRID NetCDFBase.
 
 ``Mesh1d2d`` could be read (``read_file``, #1701) but not written. ``to_file`` must now emit
 the ``mesh1d`` discretisation, the ``mesh2d`` surface, and a ``mesh_topology_contact``
@@ -52,7 +52,7 @@ class TestMesh1d2dToFile:
     """Tests for ``Mesh1d2d.to_file`` (#1738)."""
 
     def test_to_file_writes_a_file(self, tmp_path):
-        """``to_file`` produces a NetCDF file."""
+        """``to_file`` produces a NetCDFBase file."""
         out = tmp_path / "coupled.nc"
         _coupled().to_file(out)
         assert out.exists(), "Mesh1d2d.to_file must produce a file"

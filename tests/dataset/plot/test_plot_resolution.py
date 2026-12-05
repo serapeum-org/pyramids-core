@@ -25,22 +25,22 @@ from pyramids.base._utils import RGB_CHANNEL_INTERPS
 from pyramids.dataset import Dataset
 from pyramids.dataset.abstract_dataset import RasterBase
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 
-def _make_nc_subset(n_bands: int) -> NetCDF:
-    """Build an in-memory NetCDF variable subset with ``n_bands`` bands.
+def _make_nc_subset(n_bands: int) -> NetCDFBase:
+    """Build an in-memory NetCDFBase variable subset with ``n_bands`` bands.
 
     Args:
         n_bands: Number of bands (i.e. extra-dim length) on the subset.
 
     Returns:
-        NetCDF: A variable subset (``_is_subset == True``) with the
+        NetCDFBase: A variable subset (``_is_subset == True``) with the
             requested ``band_count``.
     """
     rng = np.random.default_rng(42)
     arr = rng.random((n_bands, 5, 6)).astype("float32")
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(30.0, 0.5, 0, 35.0, 0, -0.5)),
         variable_name="t2m",
@@ -512,7 +512,7 @@ class TestRasterBasePlotSignatureContract:
 
 
 class TestNetCDFPlotPolicy:
-    """Logic-only tests for :meth:`NetCDF.plot` (no cleopatra import).
+    """Logic-only tests for :meth:`NetCDFBase.plot` (no cleopatra import).
 
     See also:
         ``tests/dataset/test_plot.py::TestNetCDFPlot`` (the PR-1/D-0
@@ -533,7 +533,7 @@ class TestNetCDFPlotPolicy:
         """
         rng = np.random.default_rng(1337)
         arr = rng.random((3, 5, 6)).astype("float32")
-        nc_root = NetCDF.from_array(
+        nc_root = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(30.0, 0.5, 0, 35.0, 0, -0.5)),
             variable_name="t2m",
@@ -603,7 +603,7 @@ class TestNetCDFPlotPolicy:
             n_bands: 1 (single-band), 3 (RGB threshold), 4 (Sentinel-shape).
 
         Test scenario:
-            ``NetCDF.plot`` overrides without calling ``super().plot()``,
+            ``NetCDFBase.plot`` overrides without calling ``super().plot()``,
             so the GeoTIFF RGB heuristic never fires. Verify each
             boundary value individually.
         """
@@ -615,11 +615,11 @@ class TestNetCDFPlotPolicy:
             nc_subset.plot()
 
         assert mock_plot.call_args.kwargs["band"] == 0, (
-            f"NetCDF default must be band=0, got {mock_plot.call_args.kwargs.get('band')}"
+            f"NetCDFBase default must be band=0, got {mock_plot.call_args.kwargs.get('band')}"
         )
 
     def test_band_kwarg_rejected_with_migration_hint(self):
-        """``NetCDF.plot(band=2)`` raises ``TypeError`` — ``band=`` is not NetCDF vocabulary.
+        """``NetCDFBase.plot(band=2)`` raises ``TypeError`` — ``band=`` is not NetCDFBase vocabulary.
 
         Test scenario:
             The flat band index was a back-compat shim that has been

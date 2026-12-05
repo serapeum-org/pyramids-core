@@ -518,12 +518,12 @@ class _Georef(_Engine["Dataset"]):
         metadata domain. Returns the domain mapping (``X_DATASET``/``Y_DATASET``
         pointing at the coordinate arrays, ``SRS``, band/offset/step keys) or
         ``None`` when the dataset carries no such domain. Built on
-        :meth:`~pyramids.dataset.Dataset.get_metadata`; on a ``NetCDF`` variable
+        :meth:`~pyramids.dataset.Dataset.get_metadata`; on a ``NetCDFBase`` variable
         the domain is read from the classic ``NETCDF:`` GDAL handle — on-disk **or**
         ``/vsimem`` (see :meth:`Dataset._geolocation_source`) — so it reflects the
         source file, not any in-place edits (geolocate before other spatial
         operations), and is available for an in-memory (``from_bytes`` / ``/vsimem``)
-        NetCDF too (#1053).
+        NetCDFBase too (#1053).
 
         Returns:
             dict[str, str] | None: The ``GEOLOCATION`` domain, or ``None``.

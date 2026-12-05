@@ -1,7 +1,7 @@
 """Curvilinear (2-D coordinate) grids: polygon crop masks on the lon/lat arrays (issue #605).
 
 ROMS (`cf__8v`: `lat_rho`/`lon_rho`) and rasm (`none__4v`: `xc`/`yc`) have 2-D coordinate arrays and
-no single affine geotransform, so :meth:`NetCDF.crop` cannot clip them with the affine cutline warp.
+no single affine geotransform, so :meth:`NetCDFBase.crop` cannot clip them with the affine cutline warp.
 Instead it tests each cell centre against the polygon, sets outside cells to no-data, and trims to the
 bounding ``(row, col)`` index window — keeping the windowed 2-D coordinates so the result stays
 curvilinear.
@@ -16,7 +16,7 @@ from osgeo import gdal
 from shapely.geometry import MultiPolygon, Polygon
 
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import GeoReference, NetCDF, _coord_match
+from pyramids.netcdf import GeoReference, NetCDFBase, _coord_match
 from pyramids.netcdf._plot import NetCDFPlot
 from pyramids.netcdf.engines.selection import _lon_cell_size
 from tests.netcdf.samples.conftest import TOS as RECTILINEAR
@@ -39,7 +39,7 @@ def test_curvilinear_crop_keeps_band_dimension_names_and_coords(sample):
     names and coordinate values must survive the crop — `from_array` alone would infer generic
     `dim_0` / `dim_1` axes and drop the labels, breaking `sel(ocean_time=...)` on the result.
     """
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         salt = nc.get_variable("salt")
         assert salt._band_dim_names == ("ocean_time", "s_rho"), "fixture precondition"
@@ -63,7 +63,7 @@ def test_curvilinear_crop_keeps_band_dimension_names_and_coords(sample):
 
 def test_roms_curvilinear_crop_masks_and_windows(sample):
     """ROMS salt crop trims to the polygon window and keeps its 2-D coordinates."""
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         salt = nc.get_variable("salt")
         full = np.asarray(salt.read_array())
@@ -90,7 +90,7 @@ def test_roms_curvilinear_geotransform_is_geographic_not_index(sample):
     The 2-D lon_rho/lat_rho span the Gulf of Mexico, so the geotransform must cover that real
     extent (north-up) and keep EPSG:4326 — never the fabricated index placeholder (0,1,0,N,0,-1).
     """
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         salt = nc.get_variable("salt")
         xmin, dx, _, ymax, _, dy = salt.geotransform
@@ -113,7 +113,7 @@ def test_rasm_curvilinear_geotransform_is_geographic_not_index(sample):
     tight real latitude window and the real (sub-degree) north-up pixel height; the
     antimeridian-decline path is covered by test_curvilinear_bbox_declines_for_antimeridian.
     """
-    nc = NetCDF.read_file(sample(RASM))
+    nc = NetCDFBase.read_file(sample(RASM))
     try:
         tair = nc.get_variable("Tair")
         _, _, _, ymax, _, dy = tair.geotransform
@@ -132,7 +132,7 @@ def test_curvilinear_georeference_emits_no_deprecation_warning(sample):
     ROMS resolves its 2-D coords via the model-name fallback, whose plot-side ``coords=``
     DeprecationWarning does not apply on the read path — get_variable must not raise it.
     """
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", DeprecationWarning)
@@ -152,7 +152,7 @@ def test_none5v_not_confidently_curvilinear_stays_index_and_ungeoreferenced(samp
     fallback in place: the ``data`` variable keeps the index-space placeholder ``(0, 1, 0, rows, 0, -1)``
     and reports no EPSG — the else-branch fallback must never fabricate a geographic affine or a CRS here.
     """
-    nc = NetCDF.read_file(sample(NONE5V))
+    nc = NetCDFBase.read_file(sample(NONE5V))
     try:
         data = nc.get_variable("data")
         resolved = NetCDFPlot(data)._resolve_curvilinear_coords(data, coords=None)
@@ -174,13 +174,13 @@ def test_none5v_not_confidently_curvilinear_stays_index_and_ungeoreferenced(samp
 
 
 def _synthetic_curvilinear(lon2d, lat2d, epsg=4326):
-    """A from_array NetCDF variable carrying explicit 2-D curvilinear coords.
+    """A from_array NetCDFBase variable carrying explicit 2-D curvilinear coords.
 
     Returns ``(nc, var)``; the caller closes ``nc``. Exercises the
     ``_curvilinear_bbox_geotransform`` decline paths that no on-disk fixture reaches.
     """
     ny, nx = lon2d.shape
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=np.zeros((1, ny, nx), dtype="float32"),
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, float(ny), 0.0, -1.0), epsg=epsg),
         variable_name="c",
@@ -223,7 +223,7 @@ def test_curvilinear_bbox_declines_for_fill_sentinel_coords():
     """A large finite _FillValue sentinel in the 2-D coords declines, not an inflated bbox (#1039 L2)."""
     ny, nx = 6, 8
     lon2d = np.tile(np.linspace(-3.0, 3.0, nx), (ny, 1))
-    lon2d[0, 0] = 9.969209968386869e36  # NetCDF default _FillValue, unmasked
+    lon2d[0, 0] = 9.969209968386869e36  # NetCDFBase default _FillValue, unmasked
     lat2d = np.tile(np.linspace(3.0, -3.0, ny).reshape(ny, 1), (1, nx))
     nc, var = _synthetic_curvilinear(lon2d, lat2d)
     try:
@@ -250,7 +250,7 @@ def test_curvilinear_bbox_declines_for_all_nan_coords():
 
 def test_roms_crop_nonoverlapping_polygon_raises(sample):
     """A polygon that misses the curvilinear grid raises a clear error (not a crash)."""
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         salt = nc.get_variable("salt")
         aoi = _fc([(10, 10), (12, 10), (12, 12), (10, 12)])
@@ -266,7 +266,7 @@ def test_rasm_curvilinear_coords_distinct(sample):
     rasm lists 2-D ``xc``/``yc`` whose names match neither the lon/lat heuristic, so the fallback
     must still pick two distinct arrays and assign roles by range (latitude is bounded to ±90).
     """
-    nc = NetCDF.read_file(sample(RASM))
+    nc = NetCDFBase.read_file(sample(RASM))
     try:
         tair = nc.get_variable("Tair")
         x, y = (
@@ -285,7 +285,7 @@ def test_rasm_curvilinear_coords_distinct(sample):
 
 def test_rasm_curvilinear_crop(sample):
     """rasm Tair crop windows the grid and keeps its 2-D coordinates."""
-    nc = NetCDF.read_file(sample(RASM))
+    nc = NetCDFBase.read_file(sample(RASM))
     try:
         tair = nc.get_variable("Tair")
         full = np.asarray(tair.read_array())
@@ -299,7 +299,7 @@ def test_rasm_curvilinear_crop(sample):
 
 def test_rasm_antimeridian_crop_windows_across_seam(sample):
     """A west>east bbox on the 0..360 rasm grid windows across 180 and stays curvilinear."""
-    nc = NetCDF.read_file(sample(RASM))
+    nc = NetCDFBase.read_file(sample(RASM))
     try:
         tair = nc.get_variable("Tair")
         full = np.asarray(tair.read_array())
@@ -339,7 +339,7 @@ def test_synthetic_curvilinear_antimeridian_masks_both_sides():
     lon2d = np.tile(lon_row, (ny, 1)).astype(float)
     lat2d = np.tile(np.linspace(9.0, -9.0, ny).reshape(ny, 1), (1, nx)).astype(float)
     data = np.arange(ny * nx, dtype="float32").reshape(1, ny, nx)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=data,
         geo_ref=GeoReference(geo=(172.0, 1.0, 0.0, 9.0, 0.0, -2.0), epsg=4326),
         variable_name="c",
@@ -359,7 +359,7 @@ def test_synthetic_curvilinear_antimeridian_masks_both_sides():
 
 def test_rectilinear_crop_rejects_chunks(sample):
     """``chunks=`` is curvilinear-only; the affine (rectilinear) crop path rejects it."""
-    nc = NetCDF.read_file(sample(RECTILINEAR))
+    nc = NetCDFBase.read_file(sample(RECTILINEAR))
     try:
         tos = nc.get_variable("tos")
         aoi = _fc([(120, -40), (240, -40), (240, 70), (120, 70)])
@@ -371,7 +371,7 @@ def test_rectilinear_crop_rejects_chunks(sample):
 
 def test_rectilinear_crop_unaffected(sample):
     """A rectilinear grid still routes to the affine cutline warp (no curvilinear coords attached)."""
-    nc = NetCDF.read_file(sample(RECTILINEAR))
+    nc = NetCDFBase.read_file(sample(RECTILINEAR))
     try:
         tos = nc.get_variable("tos")
         cropped = tos.crop(_fc([(120, -40), (240, -40), (240, 70), (120, 70)]))
@@ -386,7 +386,7 @@ def test_rectilinear_crop_unaffected(sample):
 
 def test_crop_mask_in_different_crs_is_reprojected(sample):
     """A mask in a different CRS (EPSG:3857) is reprojected to the data CRS before masking."""
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         box = Polygon([(-91, 28), (-88, 28), (-88, 30.5), (-91, 30.5)])
         merc = gpd.GeoSeries([box], crs=4326).to_crs(3857).iloc[0]
@@ -407,7 +407,7 @@ def test_crop_mask_in_different_crs_is_reprojected(sample):
 
 def test_crop_preserves_existing_nodata(sample):
     """Cells already no-data in the source (land / fill) stay no-data after the crop."""
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         salt = nc.get_variable("salt")
         nd = salt.no_data_value[0]
@@ -425,7 +425,7 @@ def test_crop_preserves_existing_nodata(sample):
 
 def test_crop_multipolygon_mask(sample):
     """A MultiPolygon mask crops the union of its parts and stays curvilinear."""
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         mp = MultiPolygon(
             [
@@ -447,7 +447,7 @@ def test_crop_multipolygon_mask(sample):
 
 def test_crop_touch_parameter_accepted(sample):
     """``touch=`` is accepted on the curvilinear path (currently a no-op — cell-centre test)."""
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         aoi = [(-91, 28), (-88, 28), (-88, 30.5), (-91, 30.5)]
         a = np.asarray(nc.get_variable("salt").crop(_fc(aoi), touch=True).read_array())
@@ -479,7 +479,7 @@ def test_values_within_latitude(values, expected):
 
 def test_cropped_result_exposes_stored_curvilinear_coords(sample):
     """The resolver returns the cropped result's stored 2-D coords, so it plots as curvilinear."""
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         cropped = nc.get_variable("salt").crop(
             _fc([(-91, 28), (-88, 28), (-88, 30.5), (-91, 30.5)])
@@ -503,7 +503,7 @@ def test_container_crop_rejects_chunks(sample):
         ValueError pointing the caller at the per-variable get_variable entry point, instead of
         silently reading every variable eagerly.
     """
-    nc = NetCDF.read_file(sample(ROMS))
+    nc = NetCDFBase.read_file(sample(ROMS))
     try:
         aoi = _fc([(-91, 28), (-88, 28), (-88, 30.5), (-91, 30.5)])
         with pytest.raises(ValueError, match="chunks|per-variable|get_variable"):
@@ -521,7 +521,7 @@ def test_bbox_geotransform_single_column_no_zero_division():
     """
     lon = np.array([[10.0], [10.0]])
     lat = np.array([[40.0], [30.0]])
-    gt = NetCDF._bbox_geotransform(lon, lat)
+    gt = NetCDFBase._bbox_geotransform(lon, lat)
     assert gt[1] == pytest.approx(0.0), (
         f"single-column x cell size should be 0.0, got {gt[1]}"
     )
@@ -546,7 +546,7 @@ def test_copy_md_array_attributes_preserves_int64():
         "valid_max", [], gdal.ExtendedDataType.Create(gdal.GDT_Int64)
     )
     attr.WriteInt64(big)
-    NetCDF._copy_md_array_attributes(src, dst)
+    NetCDFBase._copy_md_array_attributes(src, dst)
     copied = dst.GetAttribute("valid_max").ReadAsInt64()
     assert copied == big, f"Int64 attribute truncated: got {copied}, expected {big}"
 
@@ -559,5 +559,5 @@ def test_bbox_geotransform_spans_coord_envelope():
     """
     lon = np.array([[10.0, 20.0], [10.0, 20.0]])
     lat = np.array([[40.0, 40.0], [30.0, 30.0]])
-    gt = NetCDF._bbox_geotransform(lon, lat)
+    gt = NetCDFBase._bbox_geotransform(lon, lat)
     assert gt == (5.0, 10.0, 0.0, 45.0, 0.0, -10.0), f"unexpected geotransform: {gt}"

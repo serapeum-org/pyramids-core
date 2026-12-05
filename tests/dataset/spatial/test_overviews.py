@@ -14,7 +14,7 @@ from osgeo import gdal, osr
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines.io import _DESCRIPTION_EXCERPT, _IO
 from pyramids.errors import OverviewTargetError, PyramidsError, ReadOnlyError
-from pyramids.netcdf import Container, GeoReference, NetCDF
+from pyramids.netcdf import GeoReference, NetCDF, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -237,10 +237,10 @@ def test_get_overview(era5_image: gdal.Dataset, clean_overview_after_test):
 # The exact stranding -- levels dropped, a file named `.ovr` left in the working directory
 # -- was measured on GDAL 3.13.1 (re-confirmed on 3.13.3). The win_arm64 wheel ships 3.12.4 (the vcpkg port ceiling),
 # so the assertions that pin GDAL's own misbehaviour are gated the way #892 gated the
-# equivalent NetCDF sidecar assertions. The guard itself is not gated; only this canary.
+# equivalent NetCDFBase sidecar assertions. The guard itself is not gated; only this canary.
 _GDAL_STRANDS_PATHLESS_VRT_OVERVIEWS = int(gdal.VersionInfo("VERSION_NUM")) >= 3130000
 
-# Same ceiling, different capability: on 3.12.4 `create_overviews()` on a read-only NetCDF
+# Same ceiling, different capability: on 3.12.4 `create_overviews()` on a read-only NetCDFBase
 # variable view builds queryable levels but writes no external `<container>.0.ovr` sidecar.
 # Only the sidecar *file* assertion is version-gated -- the level count and the "no stray
 # `.ovr`" check are platform-independent and are what prove the guard does not over-fire,
@@ -287,7 +287,7 @@ class TestCreateOverviewsPathlessGuard:
       access-mode problem with advice the caller could not act on.
 
     The cases that must keep working — `MEM`, path-ful and `/vsimem/` VRTs, regular-grid
-    NetCDF views, and stored levels in a genuinely read-only handle — are pinned here too,
+    NetCDFBase views, and stored levels in a genuinely read-only handle — are pinned here too,
     since they are what the discriminators must not over-fire on.
     """
 
@@ -374,7 +374,7 @@ class TestCreateOverviewsPathlessGuard:
             dataset.close()
 
     def test_netcdf_variable_view_still_builds_overviews(self, tmp_path, monkeypatch):
-        """A file-backed NetCDF view over a *regular* grid is not VRT-wrapped, so it builds.
+        """A file-backed NetCDFBase view over a *regular* grid is not VRT-wrapped, so it builds.
 
         Test scenario:
             A regular grid keeps the classic view out of index space, so no VRT wrapper is
@@ -384,7 +384,7 @@ class TestCreateOverviewsPathlessGuard:
         """
         monkeypatch.chdir(tmp_path)
         source = tmp_path / "guard_var.nc"
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             arr=np.random.default_rng(11).random((16, 16)).astype(np.float64),
             geo_ref=GeoReference(geo=(30.0, 1.0, 0, 40.0, 0, -1.0), epsg=4326),
             no_data_value=-9999.0,
@@ -392,7 +392,7 @@ class TestCreateOverviewsPathlessGuard:
         )
         container.to_file(str(source))
         container.close()
-        backed = NetCDF.read_file(str(source))
+        backed = NetCDFBase.read_file(str(source))
         view = backed.get_variable("elevation")
         try:
             assert not view.raster.GetDescription(), (
@@ -400,7 +400,7 @@ class TestCreateOverviewsPathlessGuard:
             )
             view.io.create_overviews(overview_levels=[2])
             assert all(count > 0 for count in view.io.overview_count), (
-                f"a NetCDF variable view should still build, got {view.overview_count}"
+                f"a NetCDFBase variable view should still build, got {view.overview_count}"
             )
             if _GDAL_WRITES_EXTERNAL_NETCDF_OVR:
                 sidecars = sorted(p.name for p in tmp_path.glob("*.ovr"))
@@ -478,7 +478,7 @@ class TestCreateOverviewsPathlessGuard:
         assert not (tmp_path / ".ovr").exists(), "a stray '.ovr' was written"
 
     def test_index_space_netcdf_view_is_refused(self, tmp_path, monkeypatch):
-        """An index-space NetCDF variable view is VRT-wrapped, so it is refused.
+        """An index-space NetCDFBase variable view is VRT-wrapped, so it is refused.
 
         Test scenario:
             An irregular `lon` defeats the geotransform guess, so the classic view comes
@@ -503,7 +503,7 @@ class TestCreateOverviewsPathlessGuard:
         root.CreateMDArray("v", [y_dim, x_dim], dtype).WriteArray(
             np.arange(20, dtype="f4").reshape(4, 5)
         )
-        view = Container(store).get_variable("v")
+        view = NetCDF(store).get_variable("v")
         try:
             assert view.raster.GetDriver().ShortName == "VRT", (
                 "precondition: the index-space view is VRT-wrapped"

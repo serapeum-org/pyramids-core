@@ -336,7 +336,7 @@ class TestMeshNames:
             MeshDataset.mesh_names("no_such_mesh.nc")
 
     def test_a_file_without_a_topology_is_reported(self):
-        """A plain structured NetCDF declares no UGRID topology, which is an error here."""
+        """A plain structured NetCDFBase declares no UGRID topology, which is an error here."""
         with pytest.raises(ValueError, match="No UGRID mesh topology"):
             MeshDataset.mesh_names(NON_UGRID_NC)
 

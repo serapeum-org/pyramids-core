@@ -20,7 +20,7 @@ assumed:
 The introspection trio is the other half: `dtypes`, `nbytes` and `info` have to answer
 without reading a pixel, or they are useless on the cubes that most need sizing. That is
 asserted by counting `MDArray.ReadAsArray` -- the call that actually moves bytes -- and not
-`NetCDF.read_array`, which none of the three calls and which therefore cannot detect
+`NetCDFBase.read_array`, which none of the three calls and which therefore cannot detect
 anything. Counting rather than forbidding also lets the one case where they *do* read be
 pinned instead of denied: a variable with no raster plane is materialised to report its
 type.
@@ -40,7 +40,7 @@ from osgeo import gdal
 
 from pyramids.dataset import Dataset
 from pyramids.dataset.abstract_dataset import RasterBase
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf.labeled import LabeledArray
 from pyramids.netcdf.netcdf import (
     _HasDtype,
@@ -77,27 +77,27 @@ PLAIN = "cf__5v__1d4-4d1__y-asc.nc"
 LABELLED_ONLY = "ugrid__6v__1d5-2d1.nc"
 
 
-def open_store(name: str) -> NetCDF:
+def open_store(name: str) -> NetCDFBase:
     """Open one of the fixture stores by file name.
 
     Args:
         name: The `.nc` file name under `tests/data/netcdf`.
 
     Returns:
-        NetCDF: The opened container.
+        NetCDFBase: The opened container.
     """
-    return NetCDF.read_file(str(DATA / name))
+    return NetCDFBase.read_file(str(DATA / name))
 
 
 @pytest.fixture(params=SWEEP, ids=lambda name: name.split("__")[0] + "-" + name[:12])
-def container(request: pytest.FixtureRequest) -> NetCDF:
+def container(request: pytest.FixtureRequest) -> NetCDFBase:
     """Each store in `SWEEP`, opened fresh.
 
     Args:
         request: The pytest request carrying the parametrized file name.
 
     Returns:
-        NetCDF: The opened container.
+        NetCDFBase: The opened container.
     """
     return open_store(request.param)
 
@@ -105,7 +105,7 @@ def container(request: pytest.FixtureRequest) -> NetCDF:
 def count_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Record every array GDAL actually reads, and return the growing log.
 
-    Patching `NetCDF.read_array` proves nothing here: `dtypes`, `nbytes` and `info` never
+    Patching `NetCDFBase.read_array` proves nothing here: `dtypes`, `nbytes` and `info` never
     call it. Their reads, where they happen, go through `get_variable` ->
     `_read_variable` -> `MDArray.ReadAsArray`, so that is what has to be watched -- the one
     call that actually moves bytes.
@@ -161,7 +161,7 @@ class TestTheContainerIsAMapping:
     """`__getitem__`, `in`, iteration and the `keys`/`values`/`items` trio."""
 
     def test_getitem_hands_back_what_the_variables_mapping_holds(
-        self, container: NetCDF
+        self, container: NetCDFBase
     ):
         """Indexing is the mapping's lookup, not a second one.
 
@@ -184,7 +184,7 @@ class TestTheContainerIsAMapping:
             else:
                 assert through_index.shape == through_mapping.shape
 
-    def test_membership_follows_the_enumerated_names(self, container: NetCDF):
+    def test_membership_follows_the_enumerated_names(self, container: NetCDFBase):
         """`in` answers for exactly the data variables.
 
         Args:
@@ -218,7 +218,7 @@ class TestTheContainerIsAMapping:
 
         assert "get_variable('lat_rho')" in str(excinfo.value)
 
-    def test_a_non_string_key_is_simply_absent(self, container: NetCDF):
+    def test_a_non_string_key_is_simply_absent(self, container: NetCDFBase):
         """`in` must not raise on a key that cannot name a variable.
 
         Args:
@@ -232,7 +232,7 @@ class TestTheContainerIsAMapping:
         assert 3 not in container
         assert None not in container
 
-    def test_iteration_yields_the_names_in_store_order(self, container: NetCDF):
+    def test_iteration_yields_the_names_in_store_order(self, container: NetCDFBase):
         """`list(nc)` is `variable_names`, order included.
 
         Args:
@@ -244,7 +244,7 @@ class TestTheContainerIsAMapping:
         """
         assert list(container) == container.variable_names
 
-    def test_len_counts_the_data_variables(self, container: NetCDF):
+    def test_len_counts_the_data_variables(self, container: NetCDFBase):
         """`len(nc)` matches what iteration yields.
 
         Args:
@@ -256,7 +256,7 @@ class TestTheContainerIsAMapping:
         """
         assert len(container) == len(container.variable_names)
 
-    def test_keys_values_and_items_agree_with_each_other(self, container: NetCDF):
+    def test_keys_values_and_items_agree_with_each_other(self, container: NetCDFBase):
         """The three views describe one set of variables.
 
         Args:
@@ -275,7 +275,7 @@ class TestTheContainerIsAMapping:
         ):
             assert type(from_items) is type(from_values) is type(container[name])
 
-    def test_get_returns_the_default_rather_than_raising(self, container: NetCDF):
+    def test_get_returns_the_default_rather_than_raising(self, container: NetCDFBase):
         """A miss through `get` is not an error.
 
         Args:
@@ -292,7 +292,7 @@ class TestTheContainerIsAMapping:
         assert container.get("no-such-variable") is None
         assert container.get(container.variable_names[0]) is not None
 
-    def test_the_container_converts_to_a_plain_dict(self, container: NetCDF):
+    def test_the_container_converts_to_a_plain_dict(self, container: NetCDFBase):
         """`dict(nc)` works, which needs `keys` and `__getitem__` to agree.
 
         Args:
@@ -329,7 +329,9 @@ class TestTheContainerIsAMapping:
 class TestTheXarraySpellings:
     """`data_vars`, `dims`, `sizes`, `attrs` and `coords`."""
 
-    def test_data_vars_is_a_mapping_that_iterates_as_the_names(self, container: NetCDF):
+    def test_data_vars_is_a_mapping_that_iterates_as_the_names(
+        self, container: NetCDFBase
+    ):
         """The xarray spelling indexes by name, and still iterates as a list of names.
 
         Args:
@@ -361,7 +363,7 @@ class TestTheXarraySpellings:
         assert nc.variable_names == ["temperature"]
         assert nc.data_vars != nc.variable_names
 
-    def test_dims_maps_each_name_to_its_length(self, container: NetCDF):
+    def test_dims_maps_each_name_to_its_length(self, container: NetCDFBase):
         """`dims` is a mapping, as xarray's is.
 
         Args:
@@ -390,7 +392,9 @@ class TestTheXarraySpellings:
         assert nc.dimension_names == ["time", "pressure_level", "lat", "lon"]
         assert nc.dims != nc.dimension_names
 
-    def test_sizes_dims_and_dimension_sizes_are_one_mapping(self, container: NetCDF):
+    def test_sizes_dims_and_dimension_sizes_are_one_mapping(
+        self, container: NetCDFBase
+    ):
         """All three spellings answer the same thing.
 
         Args:
@@ -411,7 +415,7 @@ class TestTheXarraySpellings:
 
         assert nc.sizes == {"time": 4, "pressure_level": 3, "lat": 5, "lon": 6}
 
-    def test_attrs_is_the_global_attributes(self, container: NetCDF):
+    def test_attrs_is_the_global_attributes(self, container: NetCDFBase):
         """The alias reads the root group's attributes.
 
         Args:
@@ -445,7 +449,7 @@ class TestTheXarraySpellings:
         assert nc.coords["pressure_level"].tolist() == [1000.0, 850.0, 500.0]
         assert nc.coords["time"].tolist() == [0.0, 6.0, 12.0, 18.0]
 
-    def test_coords_carries_each_dimensions_stored_values(self, container: NetCDF):
+    def test_coords_carries_each_dimensions_stored_values(self, container: NetCDFBase):
         """Every entry is what `get_dimension_values` returns for that name.
 
         Args:
@@ -513,7 +517,7 @@ class TestCheapIntrospection:
             "ua": "float32",
         }
 
-    def test_dtypes_has_one_entry_per_variable(self, container: NetCDF):
+    def test_dtypes_has_one_entry_per_variable(self, container: NetCDFBase):
         """Each name maps to a dtype the store actually uses.
 
         Args:
@@ -536,7 +540,7 @@ class TestCheapIntrospection:
                 f"{np.dtype(kind).name!r} — the two should agree"
             )
 
-    def test_nbytes_is_the_sum_over_the_variables(self, container: NetCDF):
+    def test_nbytes_is_the_sum_over_the_variables(self, container: NetCDFBase):
         """The total is each variable's cells times its item size.
 
         Args:
@@ -583,7 +587,7 @@ class TestCheapIntrospection:
 
         Test scenario:
             `MDArray.ReadAsArray` is counted -- the call that actually moves bytes -- not
-            `NetCDF.read_array`, which none of these members calls and which therefore
+            `NetCDFBase.read_array`, which none of these members calls and which therefore
             cannot detect anything. This is the whole reason `nbytes` is computed from
             shape and dtype: a cube far larger than memory has to be sizeable, and a
             `sum(v.read_array().nbytes)` implementation would pass every other test here.
@@ -613,7 +617,7 @@ class TestCheapIntrospection:
         report = io.StringIO()
         nc.info(report)
 
-        assert "pyramids.NetCDF {" in report.getvalue()
+        assert "pyramids.NetCDFBase {" in report.getvalue()
         assert set(reads).isdisjoint(nc.variable_names)
 
     def test_sizing_a_store_of_labelled_arrays_does_read(
@@ -638,7 +642,7 @@ class TestCheapIntrospection:
         assert nc.nbytes == 192
         assert len(reads) == len(nc)
 
-    def test_info_names_every_dimension_and_every_variable(self, container: NetCDF):
+    def test_info_names_every_dimension_and_every_variable(self, container: NetCDFBase):
         """Nothing the container declares is missing from the summary.
 
         Args:
@@ -792,7 +796,7 @@ class TestTheMappingsAreSafeToHoldOnTo:
         """The fix is at the source, so `nc.variables.keys()` is safe as well.
 
         Test scenario:
-            The container delegates to the mapping, so fixing only `NetCDF.keys` would
+            The container delegates to the mapping, so fixing only `NetCDFBase.keys` would
             leave `nc.variables.keys()` handing out the live list to anyone who reached
             one level down.
         """
@@ -808,7 +812,7 @@ class TestTheMappingsAreSafeToHoldOnTo:
 class TestAVariableSubsetReportsTheContainerContract:
     """What the new members answer on what `get_variable` hands back.
 
-    A subset is a `NetCDF` too, so every member here is reachable on it. They all follow
+    A subset is a `NetCDFBase` too, so every member here is reachable on it. They all follow
     from the members they delegate to being *container* concepts, and the answers are
     surprising enough -- `nbytes` is `0` for a variable that plainly holds 2880 bytes --
     that they are pinned rather than left to be discovered.
@@ -882,7 +886,7 @@ class TestAVariableSubsetReportsTheContainerContract:
         open_store(PLAIN)["temperature"].info(report)
         text = report.getvalue()
 
-        assert text.startswith("pyramids.NetCDF {")
+        assert text.startswith("pyramids.NetCDFBase {")
         assert text.rstrip().endswith("}")
 
 
@@ -995,11 +999,11 @@ class TestTheProtocolsStateWhatEachHelperReads:
         assert _variable_nbytes(stub_of(_HasRasterShape)) == 4 * 5 * 3 * 2
 
     def test_a_real_variable_carries_every_member_the_protocols_declare(self):
-        """The Protocols describe `NetCDF`, and nothing checks that at import time.
+        """The Protocols describe `NetCDFBase`, and nothing checks that at import time.
 
         Test scenario:
             Structural typing is erased at runtime, and `tests/` is outside the mypy run,
-            so a member renamed on `NetCDF` leaves both annotations stale and is only
+            so a member renamed on `NetCDFBase` leaves both annotations stale and is only
             discovered when `nc.nbytes` raises `AttributeError` on a real store.
 
             The claim is the second assertion: everything the Protocols declare exists on a
@@ -1019,7 +1023,7 @@ class TestTheProtocolsStateWhatEachHelperReads:
 
         missing = [name for name in declared if not hasattr(variable, name)]
         assert not missing, (
-            f"NetCDF no longer carries {missing}, which _HasDtype/_HasRasterShape still "
+            f"NetCDFBase no longer carries {missing}, which _HasDtype/_HasRasterShape still "
             f"declare — update the Protocols and the helpers that read through them."
         )
 
@@ -1258,7 +1262,7 @@ class TestTheInfoSummaryIsWellFormed:
         nc.info(report)
         lines = report.getvalue().splitlines()
 
-        assert lines[0] == "pyramids.NetCDF {"
+        assert lines[0] == "pyramids.NetCDFBase {"
         assert lines.index("dimensions:") < lines.index("variables:")
         assert lines.index("variables:") < lines.index("// global attributes:")
         assert lines[-1] == "}"
@@ -1371,7 +1375,7 @@ class TestAClassicContainer:
             all three members propagated a raw GDAL `RuntimeError` from a legitimately
             opened container.
         """
-        nc = NetCDF.read_file(str(DATA / name), open_as_multi_dimensional=False)
+        nc = NetCDFBase.read_file(str(DATA / name), open_as_multi_dimensional=False)
         assert nc._working_group() is None
 
         assert sorted(nc.dtypes) == sorted(set(nc.variable_names))
@@ -1393,7 +1397,7 @@ class TestAClassicContainer:
             `dtypes` and in the `info` summary -- deliberately not silent, because the
             enumeration reporting a name it cannot open is itself a defect worth seeing.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(DATA / "cf__40v__1d28-2d9-3d3__nc4.nc"), open_as_multi_dimensional=False
         )
 
@@ -1419,7 +1423,7 @@ class TestAClassicContainer:
             caught by the same assertion. The suite's other `info` tests all check for the
             presence of a line, which four copies satisfy as happily as one.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(DATA / "cf__40v__1d28-2d9-3d3__nc4.nc"), open_as_multi_dimensional=False
         )
         repeated = "mole_content_of_ozone_in_atmosphere_layer"
@@ -1445,7 +1449,7 @@ class TestAClassicContainer:
             variable is printed with an empty axis list rather than a fabricated one, and
             the dimensions section is unaffected.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(DATA / "cf__20v__1d3-3d17__y-desc.nc"), open_as_multi_dimensional=False
         )
 
@@ -1471,7 +1475,7 @@ class TestAClassicContainer:
             together, and why `info` prints an empty dimensions section directly above a
             full variables one.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(DATA / "cf__20v__1d3-3d17__y-desc.nc"), open_as_multi_dimensional=False
         )
 
@@ -1722,7 +1726,7 @@ class TestWhereTheAliasesDivergeFromXarray:
             the keys, and they disagree -- which is why the sweep's invariant is stated
             against `set(variable_names)` rather than the list.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(DATA / "cf__40v__1d28-2d9-3d3__nc4.nc"), open_as_multi_dimensional=False
         )
 
@@ -1741,14 +1745,14 @@ class TestThePublicApiPageMatchesTheClass:
         """The page's opening sentence is checkable, so check it.
 
         Test scenario:
-            The page states how many members `NetCDF` defines, broken down by kind. It
+            The page states how many members `NetCDFBase` defines, broken down by kind. It
             said 65 before this branch and nothing noticed, because nothing compared it to
-            the class. Counted here by reflection over the members `NetCDF` defines in its
+            the class. Counted here by reflection over the members `NetCDFBase` defines in its
             own body -- inherited ones are a separate figure the page quotes separately.
         """
         own = {
             name: value
-            for name, value in vars(NetCDF).items()
+            for name, value in vars(NetCDFBase).items()
             if not name.startswith("_")
         }
         counts = {"method": 0, "property": 0, "classmethod": 0, "staticmethod": 0}
@@ -1766,7 +1770,7 @@ class TestThePublicApiPageMatchesTheClass:
 
         text = " ".join(self.PAGE.read_text(encoding="utf-8").split())
         remedy = (
-            f"docs/reference/netcdf/public-api.md is out of date: NetCDF now defines "
+            f"docs/reference/netcdf/public-api.md is out of date: NetCDFBase now defines "
             f"{len(own)} public members ({counts['method']} methods, "
             f"{counts['property']} properties, {counts['classmethod']} classmethods, "
             f"{counts['staticmethod']} staticmethod). Update the page's opening sentence "
@@ -1785,15 +1789,15 @@ class TestThePublicApiPageMatchesTheClass:
             assert re.search(rf"{re.escape(phrase)}" + r"\b", text), remedy
 
     def test_the_inherited_counts_match_reflection_too(self):
-        """The page quotes what `NetCDF` inherits, and that drifts with `Dataset`.
+        """The page quotes what `NetCDFBase` inherits, and that drifts with `Dataset`.
 
         Test scenario:
             The opening section states how many members come from above. It said 133 and
             118 while `Dataset` had already gained six -- nothing compared the figures to
             the classes, so a member added to `Dataset` silently falsified this page.
         """
-        own = {name for name in vars(NetCDF) if not name.startswith("_")}
-        inherited = {name for name in dir(NetCDF) if not name.startswith("_")} - own
+        own = {name for name in vars(NetCDFBase) if not name.startswith("_")}
+        inherited = {name for name in dir(NetCDFBase) if not name.startswith("_")} - own
         from_dataset = {
             name for name in vars(Dataset) if not name.startswith("_")
         } - own
@@ -1804,7 +1808,7 @@ class TestThePublicApiPageMatchesTheClass:
         )
         text = " ".join(self.PAGE.read_text(encoding="utf-8").split())
         remedy = (
-            f"docs/reference/netcdf/public-api.md is out of date about what NetCDF "
+            f"docs/reference/netcdf/public-api.md is out of date about what NetCDFBase "
             f"inherits: {len(inherited)} members, {len(from_dataset)} of them declared "
             f"in Dataset's own body and {len(from_base)} from RasterBase."
         )
@@ -1825,7 +1829,7 @@ class TestThePublicApiPageMatchesTheClass:
         """A `Dataset` member is documented on `Dataset`'s pages, not on this one.
 
         Test scenario:
-            These six are defined in `Dataset`'s body and inherited here, so the NetCDF
+            These six are defined in `Dataset`'s body and inherited here, so the NetCDFBase
             index does not list them -- which left them in no reference page at all.
 
         Args:
@@ -1886,7 +1890,7 @@ class TestNbytesSaysWhenItCouldNotSizeSomething:
             an order of magnitude. `assert nc.nbytes >= 0`, which is what this class
             asserted before, cannot catch that.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(DATA / self.CLASSIC_SHORTFALL), open_as_multi_dimensional=False
         )
 
@@ -1913,7 +1917,7 @@ class TestNbytesSaysWhenItCouldNotSizeSomething:
             multidimensional open resolves `pr`, `tas` and `ua` by their real names and
             warns about nothing.
         """
-        nc = NetCDF.read_file(str(DATA / self.CLASSIC_SHORTFALL))
+        nc = NetCDFBase.read_file(str(DATA / self.CLASSIC_SHORTFALL))
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
@@ -1940,7 +1944,7 @@ class TestNbytesSaysWhenItCouldNotSizeSomething:
             into "excludes 8" with the same name printed four times, and the day a
             repeated name does open, the total silently quadruples it.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(DATA / "cf__40v__1d28-2d9-3d3__nc4.nc"), open_as_multi_dimensional=False
         )
         repeated = "mole_content_of_ozone_in_atmosphere_layer"
@@ -1963,7 +1967,7 @@ class TestNbytesSaysWhenItCouldNotSizeSomething:
             all of them, so its total is complete and nothing is raised. A warning here
             would train readers to ignore the one that matters.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(DATA / "cf__20v__1d3-3d17__y-desc.nc"), open_as_multi_dimensional=False
         )
 
@@ -2060,7 +2064,9 @@ class TestTheIntrospectionTrioAgreeOnTheWork:
             warnings. `nbytes` and `info` were made distinct earlier; `dtypes` was left on
             the list, so the three agreed about their keys while disagreeing about the work.
         """
-        nc = NetCDF.read_file(str(DATA / self.REPEATS), open_as_multi_dimensional=False)
+        nc = NetCDFBase.read_file(
+            str(DATA / self.REPEATS), open_as_multi_dimensional=False
+        )
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")

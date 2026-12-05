@@ -3,7 +3,7 @@
 Covers laziness semantics (VRT backing), parity with the eager `to_crs`,
 windowed reads on the view, source-lifetime pinning, parameter validation,
 cell_size/bbox control, view chaining, nodata propagation, the no-authority
-CRS fallback, and NetCDF variable-subset vs container behavior.
+CRS fallback, and NetCDFBase variable-subset vs container behavior.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from osgeo import gdal, osr
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.errors import CRSError
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -227,25 +227,25 @@ class TestWarpedView:
 
 
 class TestNetCDFToCrsCrs:
-    """NetCDF.to_crs takes crs=; to_epsg= is a deprecated alias with no internal leak (#1689)."""
+    """NetCDFBase.to_crs takes crs=; to_epsg= is a deprecated alias with no internal leak (#1689)."""
 
     nc_path = "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc"
 
     def test_crs_positional_does_not_leak_to_epsg_warning(self):
         """A plain `crs` reprojection must not emit the `to_epsg` deprecation internally."""
-        nc = NetCDF.read_file(self.nc_path)
+        nc = NetCDFBase.read_file(self.nc_path)
         var = nc.get_variable(nc.variable_names[0])
         with warnings.catch_warnings(record=True) as rec:
             warnings.simplefilter("always")
             out = var.to_crs(3857)
         assert out.epsg == 3857
         assert not any("to_epsg" in str(w.message) for w in rec), (
-            "NetCDF.to_crs leaked the to_epsg deprecation on a plain crs call"
+            "NetCDFBase.to_crs leaked the to_epsg deprecation on a plain crs call"
         )
 
     def test_to_epsg_keyword_is_deprecated_alias(self):
-        """to_epsg= still reprojects on NetCDF but warns, naming 0.90.0."""
-        nc = NetCDF.read_file(self.nc_path)
+        """to_epsg= still reprojects on NetCDFBase but warns, naming 0.90.0."""
+        nc = NetCDFBase.read_file(self.nc_path)
         var = nc.get_variable(nc.variable_names[0])
         with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
             out = var.to_crs(to_epsg=3857)
@@ -253,37 +253,37 @@ class TestNetCDFToCrsCrs:
 
 
 class TestWarpedViewNetCDF:
-    """warped_view on NetCDF: variable subsets work, containers refuse."""
+    """warped_view on NetCDFBase: variable subsets work, containers refuse."""
 
     nc_path = "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc"
 
     def test_variable_subset_view_keeps_netcdf_identity(self):
-        """A variable-subset view is a NetCDF tagged as a subset, not a container.
+        """A variable-subset view is a NetCDFBase tagged as a subset, not a container.
 
         Test scenario:
             Warp one variable of an MDIM file; the view must keep the
             subset flags (so container-only code paths stay off) and be
             readable in the target CRS.
         """
-        nc = NetCDF.read_file(self.nc_path)
+        nc = NetCDFBase.read_file(self.nc_path)
         var = nc.get_variable(nc.variable_names[0])
         view = var.warped_view(3857)
-        assert isinstance(view, NetCDF), f"view type wrong: {type(view).__name__}"
+        assert isinstance(view, NetCDFBase), f"view type wrong: {type(view).__name__}"
         assert view._is_subset, "view must keep the variable-subset flag"
         assert view.epsg == 3857, f"view CRS wrong: {view.epsg}"
         assert view.read_array().size > 0, "subset view must be readable"
 
     def test_variable_subset_view_pins_source_through_gc(self):
-        """A NetCDF view keeps its source alive after the source refs drop (H3).
+        """A NetCDFBase view keeps its source alive after the source refs drop (H3).
 
         Test scenario:
             Warp one variable, drop the container and variable references, force a
             gc pass, then read the view again. It must still read identical pixels
-            because the re-wrapped NetCDF view carries the ``_warp_source`` pin —
+            because the re-wrapped NetCDFBase view carries the ``_warp_source`` pin —
             without it, _preserve_netcdf_metadata drops the pin and GC can free the
             source handle underneath the VRT.
         """
-        nc = NetCDF.read_file(self.nc_path)
+        nc = NetCDFBase.read_file(self.nc_path)
         var = nc.get_variable(nc.variable_names[0])
         view = var.warped_view(3857)
         assert view._warp_source is not None, "view must pin its source"
@@ -299,7 +299,7 @@ class TestWarpedViewNetCDF:
 
     def test_root_container_refuses_lazy_view(self):
         """A root MDIM container raises a clear error instead of a GDAL one."""
-        nc = NetCDF.read_file(self.nc_path)
+        nc = NetCDFBase.read_file(self.nc_path)
         with pytest.raises(ValueError, match="get_variable"):
             nc.warped_view(3857)
 

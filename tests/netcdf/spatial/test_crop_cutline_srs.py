@@ -1,6 +1,6 @@
 """Regression test for issue #629.
 
-Cropping a NetCDF variable by a polygon cutline used to log a GDAL warning —
+Cropping a NetCDFBase variable by a polygon cutline used to log a GDAL warning —
 ``the input vector layer has a SRS, but the source raster dataset does not``
 — because the variable's backing raster (the ``AsClassicDataset`` view, or a
 ``wrap_longitude`` MEM raster) carried no projection string even though the
@@ -18,7 +18,7 @@ import pytest
 from shapely.geometry import Polygon
 
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -52,11 +52,11 @@ class _Capture(logging.Handler):
 
 
 class TestVariableCutlineCropSRS:
-    """`crop` on a NetCDF variable stamps its CRS before the cutline warp (issue #629)."""
+    """`crop` on a NetCDFBase variable stamps its CRS before the cutline warp (issue #629)."""
 
     def _crop(self):
         """Wrap ``tos`` to -180..180 and crop it by the Gulf/Caribbean polygon."""
-        nc = NetCDF.read_file(FIXTURE)
+        nc = NetCDFBase.read_file(FIXTURE)
         tos = nc.get_variable("tos").spatial.wrap_longitude()
         aoi = FeatureCollection(gpd.GeoDataFrame(geometry=[Polygon(REGION)], crs=4326))
         return tos.crop(aoi)

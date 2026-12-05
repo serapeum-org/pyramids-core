@@ -6,7 +6,7 @@ no dimensions of their own *and* hold no array named after the root's `recNum`,
 and nothing in the suite nests more than one group deep.
 
 The stores are written as real netCDF-4 files and read back through
-`NetCDF.read_file`, so what is asserted is what a user sees from
+`NetCDFBase.read_file`, so what is asserted is what a user sees from
 `variable_names`, not the private walk in isolation.
 """
 
@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf.netcdf import _MAX_GROUP_DEPTH
 
 pytestmark = pytest.mark.core
@@ -110,7 +110,7 @@ class TestAnInheritedDimensionIsFilteredLikeAnOwnedOne:
         path = tmp_path / "inherited.nc"
         _write_inherited_dimension_store(path)
 
-        names = NetCDF.read_file(str(path)).variable_names
+        names = NetCDFBase.read_file(str(path)).variable_names
 
         assert names == ["flight/CO"], f"the inherited axis is enumerated: {names}"
 
@@ -126,7 +126,7 @@ class TestAnInheritedDimensionIsFilteredLikeAnOwnedOne:
         """
         path = tmp_path / "inherited.nc"
         _write_inherited_dimension_store(path)
-        dataset = NetCDF.read_file(str(path))
+        dataset = NetCDFBase.read_file(str(path))
 
         view = dataset.get_group("flight")
 
@@ -147,7 +147,7 @@ class TestAnInheritedDimensionIsFilteredLikeAnOwnedOne:
         """
         path = tmp_path / "inherited.nc"
         _write_inherited_dimension_store(path)
-        dataset = NetCDF.read_file(str(path))
+        dataset = NetCDFBase.read_file(str(path))
 
         assert "flight/recNum" not in dataset._readable_variable_names(), (
             "an axis must not be advertised as readable when the root's is not"
@@ -182,7 +182,7 @@ class TestTheDepthCapIsAnnouncedWhenItFires:
         depth = _MAX_GROUP_DEPTH + 1
         path = tmp_path / "deep.nc"
         _write_deeply_nested_store(path, depth)
-        dataset = NetCDF.read_file(str(path))
+        dataset = NetCDFBase.read_file(str(path))
 
         with pytest.warns(UserWarning) as record:
             names = dataset.variable_names
@@ -210,7 +210,7 @@ class TestTheDepthCapIsAnnouncedWhenItFires:
         """
         path = tmp_path / "deep.nc"
         _write_deeply_nested_store(path, _MAX_GROUP_DEPTH + 1)
-        dataset = NetCDF.read_file(str(path))
+        dataset = NetCDFBase.read_file(str(path))
 
         with pytest.warns(UserWarning) as record:
             _ = dataset.variable_names
@@ -230,7 +230,7 @@ class TestTheDepthCapIsAnnouncedWhenItFires:
         """
         path = tmp_path / "at_cap.nc"
         _write_deeply_nested_store(path, _MAX_GROUP_DEPTH)
-        dataset = NetCDF.read_file(str(path))
+        dataset = NetCDFBase.read_file(str(path))
 
         with warnings.catch_warnings(record=True) as record:
             warnings.simplefilter("always")

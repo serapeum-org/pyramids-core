@@ -27,7 +27,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.dataset.engines.spatial import _Spatial
 from pyramids.dataset.ops._geobox_zarr import geobox_crs
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -262,11 +262,11 @@ class TestReadsStillWorkWithoutACrs:
 
 
 class TestNetCDFCrsResolution:
-    """Tests for how a NetCDF resolves its CRS (ARC-26)."""
+    """Tests for how a NetCDFBase resolves its CRS (ARC-26)."""
 
     def test_cf_geographic_variable_resolves_to_wgs84(self):
         """A CF variable with degrees axes and no grid_mapping reads as 4326."""
-        container = NetCDF.read_file(_CF_GEOGRAPHIC)
+        container = NetCDFBase.read_file(_CF_GEOGRAPHIC)
         variable = container.get_variable("tos")
         assert variable.epsg == 4326, (
             f"CF degrees axes should read as WGS 84, got {variable.epsg}"
@@ -279,7 +279,7 @@ class TestNetCDFCrsResolution:
             The georeference lives on the variables, so `GetProjection()` is
             empty for the container even when every variable is georeferenced.
         """
-        container = NetCDF.read_file(_CF_GEOGRAPHIC)
+        container = NetCDFBase.read_file(_CF_GEOGRAPHIC)
         assert container.raster.GetProjection() == "", (
             "the container should carry no projection itself"
         )
@@ -294,7 +294,7 @@ class TestNetCDFCrsResolution:
             Its auxiliary arrays are in degrees, so an inference that ignored
             axis units would mislabel the scan-angle grid as WGS 84 (#706).
         """
-        variable = NetCDF.read_file(_GEOSTATIONARY).get_variable("CMI")
+        variable = NetCDFBase.read_file(_GEOSTATIONARY).get_variable("CMI")
         assert variable.epsg is None, (
             f"a geostationary grid has no EPSG code, got {variable.epsg}"
         )
@@ -307,7 +307,7 @@ class TestNetCDFCrsResolution:
             Resolution opens every MDArray, and `.epsg` sits on the hot path for
             spatial ops, so the answer has to stick — including when it is None.
         """
-        variable = NetCDF.read_file(_CF_GEOGRAPHIC).get_variable("tos")
+        variable = NetCDFBase.read_file(_CF_GEOGRAPHIC).get_variable("tos")
         first = variable.epsg
         assert variable._epsg_resolved is True, (
             "the first read should mark the resolution as done"
@@ -526,12 +526,12 @@ class TestCrsEquality:
         """`crs_spec` falls back to raw WKT only where no EPSG resolves.
 
         Test scenario:
-            A geostationary NetCDF variable is the shape that reaches
+            A geostationary NetCDFBase variable is the shape that reaches
             `crs_equal`'s WKT comparison — a plain `Dataset` with an
             authority-less CRS still resolves to 4326 through `epsg_from_wkt`'s
             documented default, so it never gets there.
         """
-        variable = NetCDF.read_file(_GEOSTATIONARY).get_variable("CMI")
+        variable = NetCDFBase.read_file(_GEOSTATIONARY).get_variable("CMI")
         assert variable.epsg is None, "a geostationary grid resolves to no EPSG"
         assert isinstance(crs_spec(variable.epsg, variable.crs), str), (
             "crs_spec must fall back to the raw WKT here"
@@ -548,7 +548,7 @@ class TestCrsEquality:
 
 
 class TestNetCDFGlobalAttributeProvenance:
-    """Tests for which NetCDF global attributes may define the dataset's CRS."""
+    """Tests for which NetCDFBase global attributes may define the dataset's CRS."""
 
     @pytest.mark.interop
     def test_our_own_writer_round_trips(self, tmp_path):
@@ -574,7 +574,7 @@ class TestNetCDFGlobalAttributeProvenance:
             paths.append(path)
         out = str(tmp_path / "cube.nc")
         DatasetCollection.from_files(paths).to_netcdf(out)
-        assert NetCDF.read_file(out).epsg == 32636, "our own file must round-trip"
+        assert NetCDFBase.read_file(out).epsg == 32636, "our own file must round-trip"
 
 
 class TestGlobalGridExtents:
@@ -930,7 +930,7 @@ class TestAlignSkipsAnUnnecessaryWarp:
 
         # Reproduce the only shape that reaches the comparison: `epsg is None`
         # with a CRS set, so `crs_spec` returns the raw WKT. That is what a
-        # geostationary NetCDF variable reports (pinned by
+        # geostationary NetCDFBase variable reports (pinned by
         # `TestCrsEquality.test_the_wkt_branch_is_reachable_through_a_netcdf_variable`);
         # a plain Dataset resolves an authority-less CRS to 4326 instead, which
         # makes both sides ints and the comparison trivially equal either way.

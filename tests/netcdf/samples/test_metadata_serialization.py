@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from pyramids.netcdf import NetCDF, from_json, to_dict, to_json
+from pyramids.netcdf import NetCDFBase, from_json, to_dict, to_json
 from pyramids.netcdf.models import NetCDFMetadata, StructuralInfo
 
 pytestmark = pytest.mark.core
@@ -30,7 +30,7 @@ def test_from_json_without_cf_key_yields_none():
 
 def test_to_json_is_string_and_parses(sample_name, sample):
     """``to_json`` returns a non-empty JSON string that ``json.loads`` accepts."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         payload = to_json(nc.refresh_metadata())
         assert isinstance(payload, str) and payload
@@ -41,7 +41,7 @@ def test_to_json_is_string_and_parses(sample_name, sample):
 
 def test_from_json_roundtrip_preserves_structure(sample_name, sample):
     """``from_json(to_json(m))`` preserves variable names, dimension names, and convention."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata()
         restored = from_json(to_json(meta))
@@ -64,7 +64,7 @@ def test_from_json_roundtrip_preserves_cf(sample_name, sample):
     ``to_dict`` serializes ``cf`` via ``asdict`` but ``from_json`` used to omit ``cf=``, silently dropping
     every CF classification on a JSON round-trip.
     """
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata()
         restored = from_json(to_json(meta))
@@ -81,7 +81,7 @@ def test_from_json_roundtrip_preserves_cf(sample_name, sample):
 
 def test_to_dict_is_json_serializable(sample_name, sample):
     """``to_dict`` returns a mapping that ``json.dumps`` can serialize without custom encoders."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         as_dict = to_dict(nc.refresh_metadata())
         assert isinstance(as_dict, dict)

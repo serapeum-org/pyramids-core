@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -17,7 +17,7 @@ def _largest_variable(nc):
 @pytest.mark.samples("gridded")
 def test_read_array_returns_spatial_array(sample_name, sample):
     """``read_array`` on a gridded data variable returns a non-empty 2-D+ numpy array."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         arr = nc.read_array(variable=_largest_variable(nc))
         assert isinstance(arr, np.ndarray)
@@ -29,7 +29,7 @@ def test_read_array_returns_spatial_array(sample_name, sample):
 @pytest.mark.samples("packed")
 def test_unpack_applies_scale_offset(sample_name, sample):
     """The default read returns floating-point data consistent with raw * scale + offset."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata().variables
         name = next(n for n, info in meta.items() if info.scale is not None)
@@ -60,7 +60,7 @@ def test_unpack_applies_scale_offset(sample_name, sample):
 @pytest.mark.samples("packed")
 def test_masked_read_matches_shape(sample_name, sample):
     """A masked read returns an array of the same shape as the plain read without raising."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         name = next(
             n
@@ -76,7 +76,7 @@ def test_masked_read_matches_shape(sample_name, sample):
 
 def test_read_array_window_subsets(sample, tmp_path):
     """A ``window`` read returns the requested sub-extent of a 2-D+ variable (tos)."""
-    nc = NetCDF.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
+    nc = NetCDFBase.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
     try:
         full = nc.read_array(variable="tos")
         windowed = nc.read_array(

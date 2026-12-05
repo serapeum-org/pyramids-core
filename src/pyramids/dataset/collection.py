@@ -850,7 +850,7 @@ class _ColIO(_CollectionEngine):
         return self._dc.to_cog_stack(*args, **kwargs)
 
     def to_netcdf(self, *args: Any, **kwargs: Any) -> Any:
-        """Write the stack to a NetCDF file. See :meth:`DatasetCollection.to_netcdf`."""
+        """Write the stack to a NetCDFBase file. See :meth:`DatasetCollection.to_netcdf`."""
         return self._dc.to_netcdf(*args, **kwargs)
 
     def to_kerchunk(self, *args: Any, **kwargs: Any) -> Any:
@@ -1107,7 +1107,7 @@ class DatasetCollection(CFHistoryMixin):
         self._base = src
         # CF `history` provenance chain (#1706): a collection starts with an empty chain
         # (it is built from rasters, not read from a CF file); mutating ops append lines
-        # and the cube writer stamps them onto the written NetCDF. A result an op builds
+        # and the cube writer stamps them onto the written NetCDFBase. A result an op builds
         # inherits this chain via `CFHistoryMixin._inherit_cf_history`.
         self._init_cf_history()
         # Materialised before anything reads it: the credential gate below
@@ -2054,7 +2054,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Fits a degree-``deg`` polynomial through each pixel's time series with
         :func:`~pyramids.base._timeseries.polyfit_axis` — the collection sibling of
-        :meth:`NetCDF.polyfit <pyramids.netcdf.NetCDF.polyfit>` — and returns its coefficients
+        :meth:`NetCDFBase.polyfit <pyramids.netcdf.NetCDFBase.polyfit>` — and returns its coefficients
         as a grid-attached :class:`~pyramids.dataset.Dataset`. A linear fit (``deg=1``) is the
         plain trend map; higher degrees capture curvature.
 
@@ -2096,7 +2096,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Ranks every pixel's value against its own time series with
         :func:`~pyramids.base._timeseries.rank_axis` — the collection sibling of
-        :meth:`NetCDF.rank <pyramids.netcdf.NetCDF.rank>`. Because the operation **keeps the
+        :meth:`NetCDFBase.rank <pyramids.netcdf.NetCDFBase.rank>`. Because the operation **keeps the
         time axis** (each step gets a rank), it returns a new :class:`DatasetCollection` of the
         same length rather than a single grid.
 
@@ -2130,7 +2130,7 @@ class DatasetCollection(CFHistoryMixin):
 
         The step-to-step change over the stack (``x[t] - x[t-1]`` for ``n=1``), via
         :func:`~pyramids.base._reductions.diff_axis` — the collection sibling of
-        :meth:`NetCDF.diff <pyramids.netcdf.NetCDF.diff>`. The returned collection has ``n``
+        :meth:`NetCDFBase.diff <pyramids.netcdf.NetCDFBase.diff>`. The returned collection has ``n``
         fewer steps, each labelled with the **later** step of the pair it was built from
         (``times[n:]``), matching xarray's ``diff`` labelling.
 
@@ -2175,7 +2175,7 @@ class DatasetCollection(CFHistoryMixin):
 
         The cumulative sum of each pixel's series through
         :func:`~pyramids.base._reductions.cumsum_axis` — the collection sibling of
-        :meth:`NetCDF.cumsum <pyramids.netcdf.NetCDF.cumsum>`. Because the running total **keeps
+        :meth:`NetCDFBase.cumsum <pyramids.netcdf.NetCDFBase.cumsum>`. Because the running total **keeps
         the time axis**, the result is a :class:`DatasetCollection` of the same length.
 
         By default the whole stack is totalled in memory with numpy; with the pyramids-lazy
@@ -2209,7 +2209,7 @@ class DatasetCollection(CFHistoryMixin):
         """Carry each pixel's last valid value forward into the gaps after it, along time.
 
         Forward gap-fill through :func:`~pyramids.base._reductions.pushed` — the collection
-        sibling of :meth:`NetCDF.ffill <pyramids.netcdf.NetCDF.ffill>`. The stack keeps its
+        sibling of :meth:`NetCDFBase.ffill <pyramids.netcdf.NetCDFBase.ffill>`. The stack keeps its
         length; only gaps change, and only those with a valid step before them — a gap before a
         pixel's first valid step has nothing to take and stays a gap.
 
@@ -2238,7 +2238,7 @@ class DatasetCollection(CFHistoryMixin):
         """Carry each pixel's next valid value backward into the gaps before it, along time.
 
         Backward gap-fill through :func:`~pyramids.base._reductions.pushed` — the collection
-        sibling of :meth:`NetCDF.bfill <pyramids.netcdf.NetCDF.bfill>`. The mirror of
+        sibling of :meth:`NetCDFBase.bfill <pyramids.netcdf.NetCDFBase.bfill>`. The mirror of
         :meth:`ffill`: a gap after a pixel's last valid step has nothing to take and stays a gap.
 
         Args:
@@ -2265,7 +2265,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Interpolates every interior gap from the valid steps around it through
         :func:`~pyramids.base._reductions.interpolated` — the collection sibling of
-        :meth:`NetCDF.interpolate_na <pyramids.netcdf.NetCDF.interpolate_na>`. Leading and
+        :meth:`NetCDFBase.interpolate_na <pyramids.netcdf.NetCDFBase.interpolate_na>`. Leading and
         trailing gaps (nothing to bracket them) stay gaps, as does any run longer than ``limit``.
         The spacing of ``times`` is what the interpolation is measured along, so uneven steps
         interpolate correctly.
@@ -2316,7 +2316,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Each step becomes the ``how`` statistic of the window of steps it owns, through
         :func:`~pyramids.base._reductions.rolling_axis` — the collection sibling of
-        :meth:`NetCDF.rolling <pyramids.netcdf.NetCDF.rolling>`. The window is counted in steps
+        :meth:`NetCDFBase.rolling <pyramids.netcdf.NetCDFBase.rolling>`. The window is counted in steps
         (not time distance), ends at its step (or is centred on it), and is cut at the edges, so
         the first steps own fewer cells. Because the operation **keeps the time axis**, the
         result is a :class:`DatasetCollection` of the same length.
@@ -2373,7 +2373,7 @@ class DatasetCollection(CFHistoryMixin):
 
         The instantaneous rate of change of each pixel's series through
         :func:`~pyramids.base._timeseries.differentiate_axis` — the collection sibling of
-        :meth:`NetCDF.differentiate <pyramids.netcdf.NetCDF.differentiate>`. Uses the spacing of
+        :meth:`NetCDFBase.differentiate <pyramids.netcdf.NetCDFBase.differentiate>`. Uses the spacing of
         ``times`` (via :func:`numpy.gradient`), so an uneven cadence gives the right rate, and
         the result keeps the time axis.
 
@@ -2410,7 +2410,7 @@ class DatasetCollection(CFHistoryMixin):
 
         The trapezoidal area under each pixel's series through
         :func:`~pyramids.base._timeseries.integrate_axis` — the collection sibling of
-        :meth:`NetCDF.integrate <pyramids.netcdf.NetCDF.integrate>`. The time axis is consumed,
+        :meth:`NetCDFBase.integrate <pyramids.netcdf.NetCDFBase.integrate>`. The time axis is consumed,
         so the result is a single grid-attached :class:`~pyramids.dataset.Dataset`.
 
         The whole stack is read into memory and integrated with numpy — no ``[lazy]`` extra is
@@ -2447,7 +2447,7 @@ class DatasetCollection(CFHistoryMixin):
 
         The running trapezoidal area of each pixel's series through
         :func:`~pyramids.base._timeseries.cumulative_integrate_axis` — the collection sibling of
-        :meth:`NetCDF.cumulative_integrate <pyramids.netcdf.NetCDF.cumulative_integrate>`. The
+        :meth:`NetCDFBase.cumulative_integrate <pyramids.netcdf.NetCDFBase.cumulative_integrate>`. The
         first step is ``0`` (nothing accumulated yet) and the operation keeps the time axis, so
         the result is a same-length :class:`DatasetCollection`.
 
@@ -2482,7 +2482,7 @@ class DatasetCollection(CFHistoryMixin):
 
         :meth:`polyfit`'s general case through
         :func:`~pyramids.base._timeseries.curvefit_axis` — the collection sibling of
-        :meth:`NetCDF.curvefit <pyramids.netcdf.NetCDF.curvefit>`. Each pixel is fitted in turn
+        :meth:`NetCDFBase.curvefit <pyramids.netcdf.NetCDFBase.curvefit>`. Each pixel is fitted in turn
         (there is no closed form), and the fitted parameters land on a band axis, so the result
         is one grid-attached :class:`~pyramids.dataset.Dataset` of ``n_params`` bands in ``p0``
         order.
@@ -2525,7 +2525,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Puts each pixel's series onto new timestamps through
         :func:`~pyramids.base._timeseries.interp_axis` — the collection sibling of
-        :meth:`NetCDF.interp <pyramids.netcdf.NetCDF.interp>`. **Linear and non-extrapolating**: a
+        :meth:`NetCDFBase.interp <pyramids.netcdf.NetCDFBase.interp>`. **Linear and non-extrapolating**: a
         target outside the span of ``times`` comes back ``NaN``. Gaps (``NaN`` and the declared
         sentinel) are masked first, so a target next to a gap is ``NaN`` too rather than blended
         with the gap. The result is a new :class:`DatasetCollection` of ``len(new_times)`` steps
@@ -2565,7 +2565,7 @@ class DatasetCollection(CFHistoryMixin):
             )
         if _coerce_time_index(target).isna().any():
             raise ValueError(_UNPARSEABLE_TIMES_MSG)
-        # Mask the declared sentinel to NaN first, as every peer method does (and the NetCDF
+        # Mask the declared sentinel to NaN first, as every peer method does (and the NetCDFBase
         # `interp` sibling): otherwise `interp_axis` blends a `-9999` into the output as if it
         # were a measurement. A masked step is a gap, so `interp_axis` propagates NaN around it
         # rather than interpolating across it.
@@ -2579,7 +2579,7 @@ class DatasetCollection(CFHistoryMixin):
         """Resample the stack onto another collection's time axis (linear).
 
         :meth:`interp` with ``new_times`` taken from ``other``'s :attr:`time` — the collection
-        sibling of :meth:`NetCDF.interp_like <pyramids.netcdf.NetCDF.interp_like>`. Useful to put
+        sibling of :meth:`NetCDFBase.interp_like <pyramids.netcdf.NetCDFBase.interp_like>`. Useful to put
         two collections on a common time axis before combining them.
 
         Args:
@@ -2613,7 +2613,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Shifts every pixel's series ``periods`` steps through
         :func:`~pyramids.base._reductions.shifted` — the collection sibling of
-        :meth:`NetCDF.shift <pyramids.netcdf.NetCDF.shift>`. The stack keeps its length and its
+        :meth:`NetCDFBase.shift <pyramids.netcdf.NetCDFBase.shift>`. The stack keeps its length and its
         time axis; the vacated steps at the start (positive ``periods``) or end (negative) hold
         ``fill_value``.
 
@@ -2655,7 +2655,7 @@ class DatasetCollection(CFHistoryMixin):
 
         The cumulative product of each pixel's series through
         :func:`~pyramids.base._reductions.cumprod_axis` — the collection sibling of
-        :meth:`NetCDF.cumprod <pyramids.netcdf.NetCDF.cumprod>` and the multiplicative twin of
+        :meth:`NetCDFBase.cumprod <pyramids.netcdf.NetCDFBase.cumprod>` and the multiplicative twin of
         :meth:`cumsum`. Keeps the time axis.
 
         By default the whole stack is multiplied in memory with numpy; with the pyramids-lazy
@@ -2690,7 +2690,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Reduces each pixel's series with per-timestep ``weights`` through
         :func:`~pyramids.base._reductions.weighted_statistic` — the collection sibling of
-        :meth:`NetCDF.weighted <pyramids.netcdf.NetCDF.weighted>`. The time axis is consumed, so
+        :meth:`NetCDFBase.weighted <pyramids.netcdf.NetCDFBase.weighted>`. The time axis is consumed, so
         the result is one grid-attached :class:`~pyramids.dataset.Dataset` (e.g. a weighted mean
         for unequal time spacing).
 
@@ -2746,7 +2746,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Adds ``before`` steps at the start and ``after`` at the end, each filled with
         ``constant_values`` — the collection sibling of
-        :meth:`NetCDF.pad <pyramids.netcdf.NetCDF.pad>`. The padded steps have no timestamp, so
+        :meth:`NetCDFBase.pad <pyramids.netcdf.NetCDFBase.pad>`. The padded steps have no timestamp, so
         the returned collection carries **no** time axis (``time=None``); re-stamp it with
         :attr:`time` if the caller knows the new coordinates.
 
@@ -2777,7 +2777,7 @@ class DatasetCollection(CFHistoryMixin):
         """Drop the timesteps whose grid is missing, a shorter collection.
 
         Removes timesteps along the stack through a per-step gap test — the collection sibling of
-        :meth:`NetCDF.dropna <pyramids.netcdf.NetCDF.dropna>`. The surviving steps keep their
+        :meth:`NetCDFBase.dropna <pyramids.netcdf.NetCDFBase.dropna>`. The surviving steps keep their
         place and their :attr:`time` label.
 
         Args:
@@ -2848,7 +2848,7 @@ class DatasetCollection(CFHistoryMixin):
     def argmax(self) -> Dataset:
         """Per-pixel step index of the maximum over the stack, grid-attached.
 
-        The collection sibling of :meth:`NetCDF.argmax <pyramids.netcdf.NetCDF.argmax>`: the
+        The collection sibling of :meth:`NetCDFBase.argmax <pyramids.netcdf.NetCDFBase.argmax>`: the
         integer step at which each pixel is largest, gaps excluded. Needs no timestamps (the
         answer is a position); use :meth:`idxmax` for the timestamp.
 
@@ -2867,7 +2867,7 @@ class DatasetCollection(CFHistoryMixin):
     def argmin(self) -> Dataset:
         """Per-pixel step index of the minimum over the stack, grid-attached.
 
-        The collection sibling of :meth:`NetCDF.argmin <pyramids.netcdf.NetCDF.argmin>`; the
+        The collection sibling of :meth:`NetCDFBase.argmin <pyramids.netcdf.NetCDFBase.argmin>`; the
         minimum counterpart of :meth:`argmax`.
 
         Returns:
@@ -2878,7 +2878,7 @@ class DatasetCollection(CFHistoryMixin):
     def idxmax(self, times: Sequence) -> Dataset:
         """Per-pixel day offset at which the maximum occurs, grid-attached.
 
-        The collection sibling of :meth:`NetCDF.idxmax <pyramids.netcdf.NetCDF.idxmax>` and the
+        The collection sibling of :meth:`NetCDFBase.idxmax <pyramids.netcdf.NetCDFBase.idxmax>` and the
         standard phenology map ("when does each pixel peak"). Reports the day offset from
         ``times[0]`` at each pixel's maximum, gaps excluded.
 
@@ -2905,7 +2905,7 @@ class DatasetCollection(CFHistoryMixin):
     def idxmin(self, times: Sequence) -> Dataset:
         """Per-pixel day offset at which the minimum occurs, grid-attached.
 
-        The collection sibling of :meth:`NetCDF.idxmin <pyramids.netcdf.NetCDF.idxmin>`; the
+        The collection sibling of :meth:`NetCDFBase.idxmin <pyramids.netcdf.NetCDFBase.idxmin>`; the
         minimum counterpart of :meth:`idxmax`.
 
         Args:
@@ -2925,7 +2925,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Smooths each pixel's series with an EWM through
         :func:`~pyramids.base._reductions.rolling_exp_axis` — the collection sibling of
-        :meth:`NetCDF.rolling_exp <pyramids.netcdf.NetCDF.rolling_exp>` and :meth:`rolling`'s
+        :meth:`NetCDFBase.rolling_exp <pyramids.netcdf.NetCDFBase.rolling_exp>` and :meth:`rolling`'s
         infinite-window counterpart. Every earlier step is weighted, decaying geometrically
         (pandas' adjusted EWM), so unlike :meth:`rolling` it never fully forgets and loses no
         edge steps. Keeps the time axis.
@@ -3129,7 +3129,7 @@ class DatasetCollection(CFHistoryMixin):
             ``source``'s georeferencing.
         """
         src = self._base if source is None else source
-        # epsg is None only for a no-EPSG CRS reported as such (a NetCDF geostationary
+        # epsg is None only for a no-EPSG CRS reported as such (a NetCDFBase geostationary
         # grid); from_array raises CRSError on None, so fall back to the WKT.
         # No-op for a plain Dataset (reports 4326) (#706).
         return Dataset.from_array(
@@ -3487,7 +3487,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Currently routes through
         :func:`pyramids.netcdf._kerchunk_facade.combine_kerchunk`, which
-        handles NetCDF/HDF5 sources. GeoTIFF backing is a follow-on
+        handles NetCDFBase/HDF5 sources. GeoTIFF backing is a follow-on
         (kerchunk's tiff support requires `tifffile`).
 
         Args:
@@ -3503,7 +3503,7 @@ class DatasetCollection(CFHistoryMixin):
             RuntimeError: When the collection has no files list.
         """
         files = self._require_files("to_kerchunk")
-        # current backend only handles HDF5 / NetCDF. Detect
+        # current backend only handles HDF5 / NetCDFBase. Detect
         # GeoTIFF inputs and raise a clear NotImplementedError rather
         # than letting kerchunk.hdf produce a confusing failure mode.
         geotiff_exts = {".tif", ".tiff", ".cog"}
@@ -3514,7 +3514,7 @@ class DatasetCollection(CFHistoryMixin):
         ]
         if geotiff_files:
             raise NotImplementedError(
-                "to_kerchunk currently supports NetCDF / HDF5 source files "
+                "to_kerchunk currently supports NetCDFBase / HDF5 source files "
                 "only. GeoTIFF support requires kerchunk.tiff + the "
                 "tifffile backend which is not yet wired up. Offending "
                 f"files: {geotiff_files[:3]}"
@@ -3611,13 +3611,13 @@ class DatasetCollection(CFHistoryMixin):
         time_coords: Sequence[Any] | None = None,
         var_per_band: bool = True,
     ) -> None:
-        """Write the collection's ``(T, B, Y, X)`` cube to a single NetCDF.
+        """Write the collection's ``(T, B, Y, X)`` cube to a single NetCDFBase.
 
         Streams the cube one timestep at a time into a GDAL
-        multidimensional NetCDF written by pyramids' own GDAL writer — no
-        third-party NetCDF engine plug-in, and the full T×B×Y×X array is
+        multidimensional NetCDFBase written by pyramids' own GDAL writer — no
+        third-party NetCDFBase engine plug-in, and the full T×B×Y×X array is
         never held in memory (peak is a single timestep plus the
-        coordinate axes). The result is a self-describing NetCDF with one
+        coordinate axes). The result is a self-describing NetCDFBase with one
         variable per band (``CF-1.8`` ``Conventions`` attr; geobox attached
         as ``crs_wkt`` / ``GeoTransform`` root attrs).
 
@@ -3626,7 +3626,7 @@ class DatasetCollection(CFHistoryMixin):
         the whole cube up front.
 
         No-data values are written as a ``nodata`` attribute on the root
-        group and on each data variable. GDAL's multidim NetCDF writer
+        group and on each data variable. GDAL's multidim NetCDFBase writer
         rejects CF's standard ``_FillValue`` attribute via this code
         path, so the round-trip uses ``nodata`` for compatibility.
 
@@ -3672,16 +3672,16 @@ class DatasetCollection(CFHistoryMixin):
                 collection is empty (``time_length == 0``).
             AlignmentError: When a timestep's shape or band count differs from
                 the collection template.
-            RuntimeError: When the GDAL NetCDF writer fails to write the
+            RuntimeError: When the GDAL NetCDFBase writer fails to write the
                 file.
 
         Examples:
-            - Stack two single-band rasters into one NetCDF and reopen it:
+            - Stack two single-band rasters into one NetCDFBase and reopen it:
                 ```python
                 >>> import os, tempfile
                 >>> import numpy as np
                 >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
-                >>> from pyramids.netcdf import NetCDF
+                >>> from pyramids.netcdf import NetCDFBase
                 >>> d = tempfile.mkdtemp()
                 >>> paths = []
                 >>> for i in range(2):
@@ -3699,7 +3699,7 @@ class DatasetCollection(CFHistoryMixin):
                 >>> col = DatasetCollection.from_files(paths)
                 >>> out = os.path.join(d, "cube.nc")
                 >>> col.to_netcdf(out)
-                >>> nc = NetCDF.read_file(out)
+                >>> nc = NetCDFBase.read_file(out)
                 >>> "Band_1" in nc.variables
                 True
                 >>> nc.epsg
@@ -3712,7 +3712,7 @@ class DatasetCollection(CFHistoryMixin):
                 >>> import os, tempfile
                 >>> import numpy as np
                 >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
-                >>> from pyramids.netcdf import NetCDF
+                >>> from pyramids.netcdf import NetCDFBase
                 >>> d = tempfile.mkdtemp()
                 >>> paths = []
                 >>> for i, scale in enumerate([0.5, 0.25]):
@@ -3730,7 +3730,7 @@ class DatasetCollection(CFHistoryMixin):
                 ...     paths.append(p)
                 >>> out = os.path.join(d, "cube.nc")
                 >>> DatasetCollection.from_files(paths).to_netcdf(out)
-                >>> band = NetCDF.read_file(out).get_variable("Band_1")
+                >>> band = NetCDFBase.read_file(out).get_variable("Band_1")
                 >>> band.dtype[0], band.read_array()[:, 0].tolist()
                 ('float64', [[50.0, nan], [25.0, nan]])
 
@@ -3741,8 +3741,8 @@ class DatasetCollection(CFHistoryMixin):
               for very large cubes.
             - :meth:`to_kerchunk`: emit a sidecar that points back at
               the source files without rewriting data.
-            - :meth:`pyramids.netcdf.NetCDF.read_file`: reopen the
-              written file as a pyramids NetCDF.
+            - :meth:`pyramids.netcdf.NetCDFBase.read_file`: reopen the
+              written file as a pyramids NetCDFBase.
         """
         # Inline import: pyramids.netcdf depends on pyramids.dataset.Dataset, so
         # hoisting this to the module top would form a circular import through
@@ -4977,7 +4977,7 @@ class DatasetCollection(CFHistoryMixin):
 
         :meth:`plot` on a collection **is** the animation — it renders the stack of band
         slices as frames rather than a single picture. This is that method under the name the
-        other classes use (:meth:`Dataset.animate`, :meth:`NetCDF.animate`,
+        other classes use (:meth:`Dataset.animate`, :meth:`NetCDFBase.animate`,
         :meth:`MeshDataset.animate`), so the capability is discoverable by one name across
         the four; the arguments and conventions are :meth:`plot`'s, documented there.
 
@@ -5096,7 +5096,7 @@ class DatasetCollection(CFHistoryMixin):
         The duplicated ``ArrayGlyph`` construction that used to live
         here is gone — the helper owns the cleopatra dispatch and the
         same code path serves the single-frame ``Dataset.plot`` and the
-        multi-panel ``NetCDF.plot`` facets. See
+        multi-panel ``NetCDFBase.plot`` facets. See
         :mod:`pyramids.dataset._plot_helpers` for the three-mode
         contract.
 
@@ -5421,7 +5421,7 @@ class DatasetCollection(CFHistoryMixin):
         ``CreateCopy`` instead of three times by the old
         ``read_array()`` + ``_mem_dataset_from_array()`` round-trip. Either way
         the per-timestep handle is not repointed at the output. (The one
-        exception: a NetCDF variable-subset slice is materialized in place by
+        exception: a NetCDFBase variable-subset slice is materialized in place by
         the write path before the copy — a full in-memory read GDAL requires to
         window a multidim view — so such a handle is mutated. Today's
         collections yield GeoTIFF/MEM handles, so this does not arise in

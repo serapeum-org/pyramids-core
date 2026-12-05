@@ -10,7 +10,7 @@ wraps the results.
 ``xarray``, ``zarr`` and ``dask`` are **optional** dependencies. None of them is imported at module
 scope: every guarded import happens inside the function that needs it, through
 :func:`pyramids.base._utils.import_xarray` / :func:`~pyramids.base._utils.require_optional` /
-:func:`~pyramids.base._utils.import_dask`, mirroring ``NetCDF.to_xarray``. A missing package raises
+:func:`~pyramids.base._utils.import_dask`, mirroring ``NetCDFBase.to_xarray``. A missing package raises
 :class:`pyramids.errors.OptionalPackageDoesNotExist`.
 
 The one encoding trap -- the connectivity ``start_index`` / ``_FillValue`` round-trip -- is handled
@@ -329,7 +329,7 @@ def to_xarray(
 
     # The dummy topology and grid-mapping variables carry a length-1 dimension rather than
     # being true 0-d scalars. GDAL's multidimensional reader does not expose a dimensionless
-    # variable as an array, so writing this dataset to NetCDF and reading it back -- with
+    # variable as an array, so writing this dataset to NetCDFBase and reading it back -- with
     # `read_file`, or with any other GDAL-based UGRID reader -- found no topology variable at
     # all and reported the file as not being UGRID. pyramids' own writer uses the same
     # size-1 encoding.
@@ -401,7 +401,7 @@ def to_xarray(
         data_vars[name] = _build_data_array(xr, var, mesh_name)
         if var.active is not None:
             # The active (wet/dry) mask as an `<var>_active` companion, the xarray counterpart
-            # of the NetCDF companion (issue #1331). The data variable above points at it via
+            # of the NetCDFBase companion (issue #1331). The data variable above points at it via
             # its `ancillary_variables` attribute (set in `_build_data_array`).
             data_vars[f"{name}{ACTIVE_MASK_SUFFIX}"] = _active_mask_data_array(
                 xr, var, mesh_name

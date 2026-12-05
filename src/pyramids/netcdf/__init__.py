@@ -1,4 +1,4 @@
-"""NetCDF subpackage for pyramids."""
+"""NetCDFBase subpackage for pyramids."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from pyramids.netcdf.models import (
     StructuralInfo,
     VariableInfo,
 )
-from pyramids.netcdf.netcdf import Container, NetCDF, Variable
+from pyramids.netcdf.netcdf import NetCDF, NetCDFBase, Variable
 from pyramids.netcdf.plot_options import (
     CoordinateSpec,
     FacetSpec,
@@ -32,7 +32,7 @@ from pyramids.netcdf.ugrid import MeshDataset
 __all__ = [
     "CFAttributes",
     "CFInfo",
-    "Container",
+    "NetCDF",
     "CoordinateSpec",
     "CumulativeAccessor",
     "DimensionInfo",
@@ -45,7 +45,7 @@ __all__ = [
     "GroupInfo",
     "LabeledArray",
     "LabeledDataset",
-    "NetCDF",
+    "NetCDFBase",
     "NetCDFMetadata",
     "Selectors",
     "StructuralInfo",
@@ -94,6 +94,15 @@ def __getattr__(name: str):
             stacklevel=2,
         )
         return MeshDataset
+    if name == "Container":
+        warnings.warn(
+            "Container is renamed to NetCDF: the whole-file type is now `NetCDF` and the "
+            "abstract base is `NetCDFBase`. Import NetCDF instead. Container is kept as a "
+            "deprecated alias of NetCDF and will be removed in a future release (#1759).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return NetCDF
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -103,4 +112,4 @@ def __dir__() -> list[str]:
     `__getattr__`-provided names are invisible to the default `dir()`, so autocomplete and
     `dir(pyramids.netcdf)` would omit `LazyNetCDF` (and the deprecated `UgridDataset` alias).
     """
-    return sorted(set(globals()) | {"LazyNetCDF", "UgridDataset"})
+    return sorted(set(globals()) | {"LazyNetCDF", "UgridDataset", "Container"})

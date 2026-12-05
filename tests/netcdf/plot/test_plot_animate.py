@@ -11,7 +11,7 @@ from numpy.testing import assert_array_equal
 
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.netcdf import FacetSpec, GeoReference, Selectors
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import _make_4d_nc, _make_fake_render
 
@@ -23,7 +23,7 @@ def _default_interior(i: int) -> float:
 
 def _dated_projected_nc(
     tmp_path, *, dtype="float32", nodata=-9999.0, interior=None
-) -> NetCDF:
+) -> NetCDFBase:
     """Round-trip a dated projected collection through ``to_netcdf`` and reopen it.
 
     Writes three 5x4 rasters on a projected 5000 m grid (EPSG:4647) with a
@@ -41,7 +41,7 @@ def _dated_projected_nc(
             of frame ``i`` (a scalar or a 3x2 array). Defaults to ``10.0 + i``.
 
     Returns:
-        NetCDF: The reopened root container holding the ``Band_1`` variable.
+        NetCDFBase: The reopened root container holding the ``Band_1`` variable.
     """
     if interior is None:
         interior = _default_interior
@@ -61,7 +61,7 @@ def _dated_projected_nc(
     DatasetCollection.from_files(paths).to_netcdf(
         str(out), time_coords=pd.date_range("1979-01-01", periods=3, freq="D")
     )
-    return NetCDF.read_file(str(out))
+    return NetCDFBase.read_file(str(out))
 
 
 pytestmark = pytest.mark.plot
@@ -78,7 +78,7 @@ Config.set_matplotlib_backend("Agg")
 
 
 class TestNetCDFPlotAnimate:
-    """Tests for the PR-5 ``animate=`` kwarg on NetCDF.plot."""
+    """Tests for the PR-5 ``animate=`` kwarg on NetCDFBase.plot."""
 
     def test_animate_true_returns_array_glyph(self):
         """``animate=True`` on a single-band-dim variable returns ArrayGlyph.
@@ -169,7 +169,7 @@ class TestNetCDFPlotAnimate:
 
         Test scenario:
             The animate path decodes its own frame coordinates through
-            :meth:`NetCDF._decode_time_labels` (so a time-subsetted view stays
+            :meth:`NetCDFBase._decode_time_labels` (so a time-subsetted view stays
             aligned). Patch that decoder to return a known ``YYYY-MM-DD`` list
             and assert those labels — not the raw integer coords — reach
             :func:`pyramids.dataset._plot_helpers.render_array` via
@@ -180,7 +180,7 @@ class TestNetCDFPlotAnimate:
         captured: dict = {}
 
         with patch(
-            "pyramids.netcdf.netcdf.NetCDF._decode_time_labels",
+            "pyramids.netcdf.netcdf.NetCDFBase._decode_time_labels",
             return_value=labels,
         ):
             with patch(
@@ -392,10 +392,10 @@ class TestNetCDFPlotAnimate:
 
     @pytest.mark.skipif(FrameLabel is None, reason="cleopatra < 0.26 has no FrameLabel")
     def test_animate_forwards_frame_label_to_render_array(self):
-        """``frame_label=FrameLabel(...)`` forwards through NetCDF.plot to the animate render.
+        """``frame_label=FrameLabel(...)`` forwards through NetCDFBase.plot to the animate render.
 
         Test scenario:
-            ``NetCDF.plot`` carries ``frame_label`` only via ``**kwargs`` (it is not a
+            ``NetCDFBase.plot`` carries ``frame_label`` only via ``**kwargs`` (it is not a
             named param, since the multi-mode facade rejects it on the static/facet
             paths), so this pins that hop: with ``animate=True`` the typed spec must
             reach :func:`pyramids.dataset._plot_helpers.render_array` on the
@@ -411,7 +411,7 @@ class TestNetCDFPlotAnimate:
             nc.plot(variable="t2m", animate=True, frame_label=spec)
         assert captured["request"].mode.mode == "animate"
         assert captured["kw"]["frame_label"] is spec, (
-            "frame_label must forward through NetCDF.plot's **kwargs to the animate render"
+            "frame_label must forward through NetCDFBase.plot's **kwargs to the animate render"
         )
 
     def test_animate_data_getter_called_once_per_frame(self):
@@ -607,10 +607,10 @@ class TestNetCDFPlotAnimateEdges:
 
         Test scenario:
             M3 fix — the per-frame fetch used to allocate a fresh
-            ``NetCDF`` subset via ``self.sel(...)`` for every frame
+            ``NetCDFBase`` subset via ``self.sel(...)`` for every frame
             (re-resolving + re-opening the GDAL MDArray view). It now
             computes the flat band index and calls ``read_array(band=N)``
-            on the existing handle. Patch ``NetCDF.sel`` and confirm the
+            on the existing handle. Patch ``NetCDFBase.sel`` and confirm the
             animate render path never touches it; then exercise the
             captured ``data_getter`` for every frame and confirm it
             returns the correct slices.
@@ -618,7 +618,7 @@ class TestNetCDFPlotAnimateEdges:
         nc = make_plot_3d_nc(n_times=4)
         captured: dict = {}
 
-        with patch.object(NetCDF, "sel", autospec=True) as sel_mock:
+        with patch.object(NetCDFBase, "sel", autospec=True) as sel_mock:
             with patch(
                 "pyramids.netcdf._plot._render_array",
                 side_effect=_make_fake_render(captured),
@@ -663,7 +663,7 @@ class TestNetCDFPlotAnimateEdges:
         """
         rng = np.random.default_rng(11)
         arr = rng.random((4, 4)).astype(np.float32)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 4.0, 0, -1.0), epsg=4326),
             variable_name="flat",

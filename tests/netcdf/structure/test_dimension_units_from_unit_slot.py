@@ -7,7 +7,7 @@ it from the attribute list. That is not driver-specific — netCDF and HDF5 both
 What differed was the compensation. `MetadataBuilder._topup_dim_attrs_from_classic` refills
 `units`/`calendar` from classic-mode metadata (`<dim>#<attr>` keys), which the netCDF driver
 publishes and the HDF5 driver does not. So the time axis decoded locally and came back as `None`
-over `/vsicurl` on Windows, where GDAL serves NetCDF-4 through the HDF5 driver.
+over `/vsicurl` on Windows, where GDAL serves NetCDFBase-4 through the HDF5 driver.
 
 The fix folds the unit slot back in at the source, so it no longer depends on which driver — or
 on the classic top-up — supplied it.
@@ -29,7 +29,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf._axis import detect_axis_indices
 from pyramids.netcdf.metadata import MetadataBuilder
 from pyramids.netcdf.models import DimensionInfo
@@ -48,7 +48,7 @@ EXPECTED_DATES = ["2026-08-26", "2026-08-27", "2026-08-28"]
 
 @pytest.fixture
 def cf_time_path(tmp_path) -> str:
-    """A NetCDF-4 cube whose time axis carries CF `units` and `calendar`.
+    """A NetCDFBase-4 cube whose time axis carries CF `units` and `calendar`.
 
     Args:
         tmp_path: pytest temp directory.
@@ -179,7 +179,7 @@ class TestUnitSlotIsFoldedIn:
             `test_time_decodes_without_the_classic_topup` is the one that fails without the
             fold-in.
         """
-        nc = NetCDF.read_file(cf_time_path)
+        nc = NetCDFBase.read_file(cf_time_path)
         try:
             attrs = nc.meta_data.get_dimension("time").attrs
             assert attrs.get("units") == TIME_UNITS, (
@@ -195,7 +195,7 @@ class TestUnitSlotIsFoldedIn:
             cf_time_path: The written cube fixture.
 
         Test scenario:
-            This is the driver the bug is about — the one GDAL selects for a `/vsi` NetCDF-4 read
+            This is the driver the bug is about — the one GDAL selects for a `/vsi` NetCDFBase-4 read
             on Windows — reached in-process via `allowed_drivers`. On `main` this dimension comes
             back without `units`, because the classic top-up the netCDF path relies on publishes
             no `<dim>#<attr>` keys under HDF5.
@@ -227,14 +227,14 @@ class TestUnitSlotIsFoldedIn:
 
         Test scenario:
             Covers the user-facing symptom — `get_time_variable()` returning `None` — which
-            `NetCDF.read_file` cannot reach through the HDF5 driver directly, since it does not
+            `NetCDFBase.read_file` cannot reach through the HDF5 driver directly, since it does not
             expose `allowed_drivers`. An empty classic top-up is the state that driver leaves
             behind, so this reproduces the same condition one layer up.
         """
         monkeypatch.setattr(
             MetadataBuilder, "_read_classic_metadata_for_topup", lambda self: {}
         )
-        nc = NetCDF.read_file(cf_time_path)
+        nc = NetCDFBase.read_file(cf_time_path)
         try:
             attrs = nc.meta_data.get_dimension("time").attrs
             assert attrs.get("units") == TIME_UNITS, (
@@ -263,7 +263,7 @@ class TestNonTemporalDimension:
             so the parse must be guarded, or a wrong-dimension query becomes
             `ValueError: Unrecognized time units`.
         """
-        nc = NetCDF.read_file(cf_time_path)
+        nc = NetCDFBase.read_file(cf_time_path)
         try:
             assert nc.meta_data.get_dimension("lat").attrs.get("units") == (
                 "degrees_north"
