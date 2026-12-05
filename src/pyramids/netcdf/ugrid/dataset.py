@@ -2284,6 +2284,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         driver: str | None,
         mesh_name: str | None,
         sort: bool,
+        **options: Any,
     ) -> Any:
         """Hand already-resolved paths to the backend's lazy mesh reader.
 
@@ -2302,6 +2303,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             sort: Forwarded for the backend to apply. Core cannot pre-sort without opening
                 every file, which would defeat the lazy read, but the backend opens them all
                 regardless -- so it is the layer that can order them for free.
+            **options: Format-specific read settings, forwarded to the backend uninterpreted,
+                the same channel the eager arm gives the driver through ``read_file``
+                (issue #1749).
 
         Returns:
             The backend's lazily-backed mesh object.
@@ -2566,7 +2570,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         resolved = cls._resolved_mfdataset_inputs(paths, driver=driver, chunks=chunks)
         if chunks is not None:
             return cls._open_mfdataset_lazy(
-                resolved, chunks=chunks, driver=driver, mesh_name=mesh_name, sort=sort
+                resolved,
+                chunks=chunks,
+                driver=driver,
+                mesh_name=mesh_name,
+                sort=sort,
+                **options,
             )
         datasets = [
             cls.read_file(path, driver=driver, mesh_name=mesh_name, **options)
@@ -2671,6 +2680,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 if selected is None:
                     raise
         if selected is None:
+            if options:
+                # The built-in reader interprets no format options, so accepting them here
+                # would drop a caller's `crs=` on the floor -- the same refusal `read_file`
+                # makes on its built-in path (issue #1749).
+                raise TypeError(
+                    f"read_all() got unexpected keyword argument(s) {sorted(options)}; "
+                    f"format options need a driver, and the built-in UGRID reader handled "
+                    f"this file."
+                )
             result = {
                 name: cls._read_ugrid_netcdf(
                     path, name, wrap_unreadable=not native, lazy=lazy

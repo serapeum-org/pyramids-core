@@ -157,6 +157,42 @@ class TestReadOptionsReachTheDriver:
         )
 
 
+class TestEveryArmHonoursTheOptionContract:
+    """The native and lazy arms must not quietly drop what the driver arms forward (#1749)."""
+
+    def test_read_all_rejects_options_on_the_built_in_path(self, tmp_path):
+        """``read_all`` must refuse options it cannot honour, exactly as ``read_file`` does.
+
+        Silently ignoring them is the one behaviour the rejection exists to prevent: the
+        caller's ``crs=`` would be dropped on the floor with no signal.
+        """
+        out = tmp_path / "plain.nc"
+        _surface().io.to_file(out)
+        with pytest.raises(TypeError, match="driver"):
+            MeshDataset.read_all(out, crs=28992)
+
+    def test_open_mfdataset_forwards_options_on_the_lazy_path(
+        self, netcdf_path, monkeypatch
+    ):
+        """The lazy arm must receive the options its own docstring promises to forward.
+
+        The eager arm reads through ``read_file``, which forwards them; the lazy arm hands the
+        paths to the backend instead, so it needs the channel of its own.
+        """
+        seen = {}
+
+        def _fake_lazy(cls, resolved, **kwargs):
+            """Record what the lazy arm was handed."""
+            seen.update(kwargs)
+            return "lazy-result"
+
+        monkeypatch.setattr(
+            MeshDataset, "_open_mfdataset_lazy", classmethod(_fake_lazy)
+        )
+        MeshDataset.open_mfdataset([netcdf_path], chunks="auto", crs=28992)
+        assert seen.get("crs") == 28992, seen
+
+
 class TestReadOptionsOnTheFallbackPath:
     """A driver reached by fallback gets options too, not a false rejection (#1749)."""
 
