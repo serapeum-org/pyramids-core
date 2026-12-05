@@ -287,6 +287,28 @@ style = [
 env = ["MPLBACKEND=Agg"]
 pythonpath = ["src"]
 testpaths = ["tests"]
+# A `DeprecationWarning` attributed to a module inside `pyramids` is an error.
+#
+# The library deprecates its own members, so when pyramids' own `src/` calls one the warning
+# fires from inside the installed package. Downstream that reads as
+# `site-packages/pyramids/...: DeprecationWarning`, which no consumer can act on or silence --
+# the whole cost of the defect lands on them. This turns such a leak into a failure here (#1698).
+#
+# The `module` field is matched against the module that *issues* the warning, which for a
+# `stacklevel=2` deprecation is the caller. So a leak from `src/` matches `pyramids.…` and
+# errors, while a test calling a deprecated member on purpose is attributed to its own test
+# module and still just warns -- no marks needed on the hundreds of tests that exercise the
+# deprecated surface deliberately. A test that *does* legitimately drive pyramids code into its
+# own deprecation opts out with `@pytest.mark.filterwarnings("default::DeprecationWarning")`,
+# which pytest applies after these config filters and so takes precedence.
+#
+# This governs the test suite. It deliberately does NOT govern the two `--doctest-modules src`
+# sweeps (the `static` CI job and the `doctest` pre-commit hook), which clear it explicitly:
+# dozens of shipped `>>>` examples still demonstrate deprecated members, and those warnings are
+# attributed to `<doctest ...>`-driven module scope rather than reaching a consumer's suite.
+# Migrating them is a docs job of its own; those sweeps ask "do the examples run", not "is the
+# library leak-free".
+filterwarnings = ['error::DeprecationWarning:pyramids\..*']
 timeout = 300
 faulthandler_timeout = 120
 markers = [
@@ -313,10 +335,6 @@ markers = [
     # Not an extras gate: `@pytest.mark.samples(*flags)` narrows a NetCDF sample-file test to the
     # sample files carrying those capability flags (see tests/netcdf/samples/conftest.py).
     "samples: narrow a NetCDF sample-file test to the files carrying the given capability flags",
-    # Opt out of the first-party deprecation filter in tests/conftest.py. Only for a test that
-    # legitimately executes pyramids code which warns — e.g. the doctest runner, whose examples
-    # are attributed to the module under test, including one that documents a deprecated feature.
-    "allow_first_party_deprecation: test may emit a DeprecationWarning attributed to pyramids itself",
 ]
 
 

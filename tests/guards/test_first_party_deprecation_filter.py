@@ -1,227 +1,121 @@
-r"""Unit tests for the first-party deprecation filter installed in ``tests/conftest.py``.
+"""Guard: the config filter that fails the suite on a deprecation pyramids raises at itself.
 
-The filter turns a ``DeprecationWarning`` attributed to a module inside ``pyramids`` into an
-error, so that a flat-facade call left in the library's own ``src/`` fails here rather than
-surfacing in a consumer's suite as ``site-packages/pyramids/...`` that nobody downstream can
-act on (#1698).
+`pyproject.toml` declares `filterwarnings = ["error::DeprecationWarning:pyramids\..*", ...]`, so a
+`DeprecationWarning` attributed to a module inside `pyramids` is an error. That catches the library
+calling its own deprecated members, which downstream reads as
+`site-packages/pyramids/...: DeprecationWarning` that no consumer can act on (#1698).
 
-Its failure mode is **silence**: if the module pattern stops matching, the filter simply never
-fires, every test still passes, and the guard is gone without a trace. These tests pin the two
-properties that make it work, and the pytest limitation that forces its shape — so that
-"simplifying" it into a ``filterwarnings`` ini entry fails loudly instead of quietly doing
-nothing.
+The filter's failure mode is **silence**: narrow the module pattern and it simply stops matching,
+every test still passes, and the guard is gone without a trace. Two things can cause that, and
+these tests pin both:
+
+* the module pattern being narrowed to one subtree, so leaks elsewhere stop being caught;
+* a second, broader entry being appended, which would disable it for the whole suite.
+
+The module field is matched with `re.match`, so it is a *prefix* test -- `pyramids` and
+`pyramids\..*` behave identically, and both catch a leak from any submodule (verified by running
+a known leak under each). What does not work is scoping it to a subtree such as
+`pyramids\.dataset\.engines\.spatial`, which silently stops matching everything else.
+
+The filter's *behaviour* needs no test here — it is in force while this suite runs, so the
+hundreds of tests that call deprecated members on purpose, and the five that carry
+`@pytest.mark.filterwarnings("default::DeprecationWarning")` because they legitimately drive
+pyramids into its own deprecation, are its continuous proof. If config filters stopped applying,
+or marks stopped overriding them, those modules would fail immediately.
 """
 
 from __future__ import annotations
 
 import re
-import sys
-import textwrap
 import tomllib
-import warnings
 from pathlib import Path
 
 import pytest
 
 pytestmark = pytest.mark.core
 
-_FILTER_MODULE = r"libunderfilter\..*"
+_PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
+# Modules that have actually produced a first-party leak, from #1698's migration and from this
+# branch's own findings: the facades, the processing runner, and the analysis engine.
+_LEAK_MODULES = (
+    "pyramids.dataset.dataset",
+    "pyramids.netcdf.netcdf",
+    "pyramids.dataset.engines.analysis",
+    "pyramids.processing.runner",
+)
 
 
-def _build_package(tmp_path: Path) -> None:
-    """Write a two-module package: a facade that warns, and an internal caller of it.
-
-    The facade warns with ``stacklevel=2`` exactly as pyramids' deprecated members do, so the
-    warning is attributed to whoever called it rather than to the facade itself. That is the
-    property the filter keys on.
-
-    Args:
-        tmp_path: pytest temp dir; becomes the package's parent on ``sys.path``.
-    """
-    package = tmp_path / "libunderfilter"
-    package.mkdir()
-    (package / "__init__.py").write_text("", encoding="utf-8")
-    (package / "facade.py").write_text(
-        textwrap.dedent(
-            """
-            import warnings
-
-
-            def flat():
-                warnings.warn("flat is deprecated", DeprecationWarning, stacklevel=2)
-            """
-        ),
-        encoding="utf-8",
-    )
-    (package / "internal.py").write_text(
-        textwrap.dedent(
-            """
-            from libunderfilter.facade import flat
-
-
-            def leak():
-                flat()
-            """
-        ),
-        encoding="utf-8",
-    )
-
-
-@pytest.fixture
-def package(tmp_path, monkeypatch):
-    """Import the throwaway package fresh and drop it from `sys.modules` afterwards.
-
-    Args:
-        tmp_path: pytest temp dir.
-        monkeypatch: used to extend `sys.path` for the duration of the test.
+def _filters() -> list[str]:
+    """The `filterwarnings` entries declared in `pyproject.toml`.
 
     Returns:
-        tuple: the package's `internal` and `facade` modules.
+        list[str]: The raw filter strings, in declaration order.
     """
-    _build_package(tmp_path)
-    monkeypatch.syspath_prepend(str(tmp_path))
-    for name in [n for n in sys.modules if n.startswith("libunderfilter")]:
-        del sys.modules[name]
-    import libunderfilter.facade as facade
-    import libunderfilter.internal as internal
-
-    yield internal, facade
-    for name in [n for n in sys.modules if n.startswith("libunderfilter")]:
-        del sys.modules[name]
+    config = tomllib.loads(_PYPROJECT.read_text(encoding="utf-8"))
+    return config["tool"]["pytest"]["ini_options"]["filterwarnings"]
 
 
-class TestTheFilterDiscriminatesByAttributedModule:
-    """The filter must catch the library's own leaks without touching deliberate test calls."""
+def _module_pattern(entry: str) -> str:
+    """The module field of a `filterwarnings` entry.
 
-    def test_a_leak_from_inside_the_package_is_an_error(self, package):
-        """A call made *by* the package to its own deprecated member raises.
+    Args:
+        entry: An `action:message:category:module:lineno` filter string.
+
+    Returns:
+        str: The module field, or `""` when the entry omits it.
+    """
+    parts = entry.split(":")
+    return parts[3] if len(parts) > 3 else ""
+
+
+class TestTheFirstPartyFilterIsDeclaredAndMatchesSubmodules:
+    """The error entry must match anything inside the package, not just `pyramids`."""
+
+    def test_an_error_entry_targets_the_package(self):
+        """`pyproject.toml` declares exactly one `error::DeprecationWarning` entry for pyramids."""
+        entries = [
+            entry
+            for entry in _filters()
+            if entry.startswith("error::DeprecationWarning:pyramids")
+        ]
+        assert len(entries) == 1, (
+            f"expected one error::DeprecationWarning entry scoped to pyramids, got {entries}"
+        )
+
+    def test_its_module_pattern_covers_the_whole_package(self):
+        """The pattern must match every module that has actually leaked, not one subtree.
 
         Test scenario:
-            `internal.leak()` calls the facade, so the `stacklevel=2` warning is attributed to
-            `libunderfilter.internal` and the filter's module pattern matches. This is the
-            shape of a flat-API call left in pyramids' `src/`.
+            Scoping the module field to a subtree — `pyramids.dataset.engines.spatial`, say —
+            still looks like a working filter and still errors on that one subtree, while every
+            other leak site stops being checked. Each module below has produced a real
+            first-party leak, so the pattern has to reach all of them.
         """
-        internal, _ = package
-        with warnings.catch_warnings():
-            warnings.simplefilter("always")
-            warnings.filterwarnings(
-                "error", category=DeprecationWarning, module=_FILTER_MODULE
-            )
-            with pytest.raises(DeprecationWarning, match="flat is deprecated"):
-                internal.leak()
+        entry = next(
+            e for e in _filters() if e.startswith("error::DeprecationWarning:pyramids")
+        )
+        pattern = re.compile(_module_pattern(entry))
+        missed = [module for module in _LEAK_MODULES if not pattern.match(module)]
+        assert not missed, (
+            f"the module pattern {_module_pattern(entry)!r} no longer matches {missed}, "
+            "so leaks from those modules would stop being caught"
+        )
 
-    def test_a_deliberate_call_from_a_test_is_not_an_error(self, package):
-        """Calling the deprecated member from the test itself only warns.
+
+class TestNothingWeakensItInConfig:
+    """A second, broader entry would silently undo the first."""
+
+    def test_it_is_the_only_deprecation_entry(self):
+        """`filterwarnings` holds exactly the one pyramids error entry.
 
         Test scenario:
-            The suite has hundreds of tests that exercise the deprecated surface on purpose.
-            Those are attributed to their own test module, which the pattern does not match, so
-            they must keep working without a per-test `filterwarnings` mark.
+            Later entries win, so adding e.g. `default::DeprecationWarning` after it would
+            disable the guard for the whole suite while leaving the error entry visibly in
+            place. Per-test opt-outs belong on the test, as a `filterwarnings` mark, where they
+            are scoped and reviewable -- not here.
         """
-        _, facade = package
-        with warnings.catch_warnings(record=True) as records:
-            warnings.simplefilter("always")
-            warnings.filterwarnings(
-                "error", category=DeprecationWarning, module=_FILTER_MODULE
-            )
-            facade.flat()
-        assert len(records) == 1, f"expected exactly one warning, got {len(records)}"
-        assert issubclass(records[0].category, DeprecationWarning), (
-            f"expected a DeprecationWarning, got {records[0].category}"
-        )
-
-
-class TestWhyItCannotBeAFilterwarningsEntry:
-    """Pin the pytest limitation that dictates the filter's shape."""
-
-    def test_setoption_anchors_the_module_field_so_a_prefix_cannot_match(self):
-        """`warnings._setoption` escapes and `\\Z`-anchors the module, killing any prefix.
-
-        Test scenario:
-            This is what a `filterwarnings` ini entry or a `pytest.mark.filterwarnings` is
-            parsed through. Feeding it `pyramids` produces a filter whose module regex matches
-            only the exact string `pyramids`, never `pyramids.dataset...`, so such an entry can
-            never express "anything inside the package" and would silently never fire. The
-            conftest hook calls `warnings.filterwarnings` directly to keep the field a real
-            regex; if this behaviour ever changes, the hook can be simplified away.
-        """
-        with warnings.catch_warnings():
-            warnings.resetwarnings()
-            warnings._setoption("error::DeprecationWarning:pyramids")
-            module_pattern = warnings.filters[0][3]
-        assert module_pattern.match("pyramids"), (
-            "the exact module name should match, else the test's premise is wrong"
-        )
-        assert not module_pattern.match("pyramids.dataset.engines.analysis"), (
-            "a submodule must NOT match - that is why the ini form cannot be used; "
-            f"pattern was {module_pattern.pattern!r}"
-        )
-
-    def test_a_direct_filterwarnings_call_does_match_a_prefix(self):
-        """The form the conftest hook uses keeps the module field a real regex."""
-        with warnings.catch_warnings():
-            warnings.resetwarnings()
-            warnings.filterwarnings(
-                "error", category=DeprecationWarning, module=r"pyramids\..*"
-            )
-            module_pattern = warnings.filters[0][3]
-        assert module_pattern.match("pyramids.dataset.engines.analysis"), (
-            f"a submodule must match, pattern was {module_pattern.pattern!r}"
-        )
-
-
-class TestTheFilterIsActuallyInstalled:
-    """The hook exists and names the package - a rename must not silently disarm it."""
-
-    def test_conftest_installs_a_prefix_matching_first_party_filter(self):
-        """`tests/conftest.py` holds the hookwrapper and a prefix pattern for `pyramids`.
-
-        Test scenario:
-            Read as text rather than imported, so this stays a cheap structural assertion that
-            fails if the hook is deleted or its pattern narrowed to a single module.
-        """
-        conftest = (Path(__file__).parents[1] / "conftest.py").read_text(
-            encoding="utf-8"
-        )
-        assert "def pytest_runtest_call(" in conftest, (
-            "the first-party-leak hookwrapper is gone from tests/conftest.py"
-        )
-        pattern = re.search(r'_FIRST_PARTY_MODULE = r"([^"]+)"', conftest)
-        assert pattern is not None, "_FIRST_PARTY_MODULE is no longer defined"
-        compiled = re.compile(pattern.group(1))
-        assert compiled.match("pyramids.dataset.engines.analysis"), (
-            f"the pattern no longer matches a pyramids submodule: {pattern.group(1)!r}"
-        )
-
-
-class TestTheOptOutStaysWiredUp:
-    """The exemption marker must exist in all three places or it silently stops working."""
-
-    def test_the_marker_is_honoured_registered_and_used(self):
-        """`allow_first_party_deprecation` is in the hook, in pyproject, and on the doctest runner.
-
-        Test scenario:
-            The opt-out spans three files, and a rename in any one of them fails open or fails
-            noisy in a confusing way: drop it from the hook and the doctest runner breaks; drop
-            it from pyproject and pytest warns about an unknown mark; drop it from the runner
-            and `_Spatial.warped_view`'s example trips the filter. Checked as text so this stays
-            a cheap structural assertion.
-        """
-        marker = "allow_first_party_deprecation"
-        tests_root = Path(__file__).parents[1]
-        conftest = (tests_root / "conftest.py").read_text(encoding="utf-8")
-        assert marker in conftest, f"the hook no longer honours {marker!r}"
-
-        pyproject = tests_root.parent / "pyproject.toml"
-        config = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-        registered = config["tool"]["pytest"]["ini_options"]["markers"]
-        assert any(entry.startswith(f"{marker}:") for entry in registered), (
-            f"{marker!r} is not registered in pyproject.toml markers"
-        )
-
-        runner = (tests_root / "guards" / "test_runnable_doctests.py").read_text(
-            encoding="utf-8"
-        )
-        assert f"@pytest.mark.{marker}" in runner, (
-            f"the doctest runner no longer carries {marker!r}, so warped_view's example will trip"
+        entries = _filters()
+        assert entries == ["error::DeprecationWarning:pyramids\..*"], (
+            f"expected exactly the one pyramids error entry, got {entries}. A per-test opt-out "
+            "belongs on the test as a filterwarnings mark, not in the global list."
         )

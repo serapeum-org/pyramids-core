@@ -34,8 +34,8 @@ _PLOT_VAR = {
 # One of the gridded samples (`none__17v__1d1-2d5-3d6-4d5__stag-str.nc`) carries
 # model-specific coordinate names, so plotting it hits the deprecated name heuristic in
 # `_CurvilinearCoords._from_conventional` and the warning is attributed to `_plot.py`. The
-# parametrization is data-driven over the sample files, so the opt-out goes on the test.
-@pytest.mark.allow_first_party_deprecation
+# parametrization is data-driven over the sample files, so the downgrade goes on the test.
+@pytest.mark.filterwarnings("default::DeprecationWarning")
 @pytest.mark.samples("gridded")
 def test_plot_every_gridded_file(sample_name, sample):
     """``plot`` renders a 2-D slice of a data variable for every gridded shape without raising."""

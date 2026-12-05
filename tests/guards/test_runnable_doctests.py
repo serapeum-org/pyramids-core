@@ -40,9 +40,10 @@ def _restore_path():
 
 
 # `doctest.testmod` runs the examples inside *this* test, so their warnings are attributed to the
-# module under test and would trip the first-party deprecation filter in tests/conftest.py. One
-# example legitimately warns: `_Spatial.warped_view` documents a deprecated feature.
-@pytest.mark.allow_first_party_deprecation
+# module under test, where pyproject's `error::DeprecationWarning:pyramids\..*` filter would turn
+# them into failures. `_Spatial.warped_view` is in DOCTEST_MODULES and legitimately warns: it is a
+# deprecated *feature*, so its own docstring cannot demonstrate it without the notice.
+@pytest.mark.filterwarnings("default::DeprecationWarning")
 @pytest.mark.parametrize("module_name", DOCTEST_MODULES)
 def test_module_doctests(module_name: str) -> None:
     module = importlib.import_module(module_name)

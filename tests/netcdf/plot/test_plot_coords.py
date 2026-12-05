@@ -163,8 +163,9 @@ class TestNetCDFPlotDimResolverFallbacks:
 # `_CurvilinearCoords._from_conventional` deprecates: the model-specific name heuristics
 # (WRF/ROMS/NEMO/RASM) are domain knowledge rather than a GIS convention. The warning is raised
 # four frames inside the resolution chain, so it is attributed to `_plot.py` and trips the
-# first-party deprecation filter in tests/conftest.py. Testing the heuristic means triggering it.
-@pytest.mark.allow_first_party_deprecation
+# `error::DeprecationWarning:pyramids\..*` filter in pyproject.toml. Testing the heuristic means
+# triggering it, so the class downgrades the warning for itself.
+@pytest.mark.filterwarnings("default::DeprecationWarning")
 class TestCurvilinearCoords:
     """PR-3 — curvilinear coord detection and ``kind=`` dispatch in NetCDF.plot.
 

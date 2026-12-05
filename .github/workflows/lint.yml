@@ -107,7 +107,13 @@ jobs:
         # opens a GUI window; -p no:cacheprovider disables the pytest cache plugin.
         env:
           MPLBACKEND: Agg
-        run: pixi run -e e2e pytest --doctest-modules src -p no:cacheprovider
+        # `-o filterwarnings=` clears pyproject's `error::DeprecationWarning:pyramids\..*`, which
+        # governs the test suite. This job asks whether the shipped examples still run; dozens of
+        # them demonstrate deprecated members on purpose, and a docstring's warning never reaches a
+        # consumer's suite. Migrating those examples is a separate docs task.
+        run: >-
+          pixi run -e e2e pytest --doctest-modules src -p no:cacheprovider
+          -o filterwarnings=
 
   # The repo's secret gate. gitleaks is the single secret scanner (it replaced
   # detect-secrets). The pre-commit hook only scans staged changes, which are empty in
