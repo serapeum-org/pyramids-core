@@ -109,6 +109,7 @@ from pyramids.netcdf.ugrid.io import (
     parse_ugrid_topology,
     parse_volume_topology,
     write_boundary_node_strings,
+    write_layer_coordinate,
     write_mesh_groups,
     write_ugrid_1d_model,
     write_ugrid_1d_topology,
@@ -537,7 +538,15 @@ class MeshDataset(_MeshFacades):
         # The uniform-layer vertical coordinate (sigma / z-level), matched on its CF
         # standard_name because this reads foreign files (issue #1743).
         layer_coordinate = parse_layer_coordinate(
-            rg, topo_info.mesh_name, [topo.mesh_name for topo in topologies]
+            rg,
+            topo_info.mesh_name,
+            [topo.mesh_name for topo in topologies],
+            # A CF vertical standard_name on a 1-D array is not enough to identify a layer
+            # coordinate: a per-node bed level (`mesh2d_node_z`, `altitude`) is one too. Pass
+            # the mesh's own element dimensions and the data-variable names so an
+            # element-length field cannot be mistaken for the layer axis.
+            element_dims=_element_dimension_names(rg, topo_info),
+            data_variables=set(data_variables),
         )
         # Decode the CF time coordinate onto the temporal variables, so `time_values` answers
         # real datetimes instead of positional indices wherever the file supplies the stamps
@@ -1521,6 +1530,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             # Before the data variables, so the `nVolumes` dimension exists when a
             # `location="volume"` variable is written against it (issue #1330).
             write_volume_topology(rg, mesh_name, self._volume_topology, dims)
+        if self._layer_coordinate is not None:
+            # The uniform-layer counterpart, written so the vertical coordinate survives a
+            # round trip rather than leaving a file that declares layers with no depths
+            # (issue #1743). A mesh has at most one of the two.
+            write_layer_coordinate(rg, mesh_name, self._layer_coordinate, dims)
 
         _require_one_time_length(self._data_variables)
         for var in self._data_variables.values():
@@ -7038,6 +7052,41 @@ def _read_through_driver(
             f"{expected.__name__}.{advice}"
         )
     return result
+
+
+def _element_dimension_names(rg: gdal.Group, topo_info: MeshTopologyInfo) -> set[str]:
+    """The names of the dimensions a mesh's element coordinates sit on (issue #1743).
+
+    Read off the topology's own coordinate variables rather than guessed from the mesh name,
+    because a foreign file names its dimensions as it likes. Used to reject a vertical field
+    that describes *elements* -- a per-node bed level is a 1-D array with a CF vertical
+    ``standard_name``, and without this it would be read as the layer coordinate.
+
+    Args:
+        rg: GDAL root group.
+        topo_info: The parsed topology record naming the coordinate variables.
+
+    Returns:
+        set[str]: Dimension names used by the node / face / edge coordinate arrays. Empty when
+        the topology names none of them.
+    """
+    names = set()
+    for var in (
+        topo_info.node_x_var,
+        topo_info.node_y_var,
+        topo_info.face_x_var,
+        topo_info.face_y_var,
+        topo_info.edge_x_var,
+        topo_info.edge_y_var,
+    ):
+        if not var:
+            continue
+        arr = open_mdarray(rg, var)
+        if arr is None:
+            continue
+        for dim in arr.GetDimensions() or []:
+            names.add(dim.GetName())
+    return names
 
 
 def _read_object_through_driver(

@@ -10,7 +10,7 @@ Depends on:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -1521,6 +1521,51 @@ def write_volume_topology(
         iface_arr.Write(np.asarray(volume_topology.interface_z, dtype=np.float64))
 
 
+def write_layer_coordinate(
+    rg: gdal.Group,
+    mesh_name: str,
+    coordinate: LayerCoordinate,
+    dims: dict[str, Any],
+) -> None:
+    """Write a uniform-layer mesh's vertical coordinate to the root group (issue #1743).
+
+    The write counterpart of :func:`parse_layer_coordinate`, so ``read -> to_file -> read``
+    keeps the coordinate instead of returning a file that still declares N layers with no way
+    to tell what depths they are. Emits a 1-D array over a ``{mesh_name}_nLayers`` dimension,
+    named from :attr:`LayerCoordinate.name` when the source file supplied one -- which keeps a
+    D-Flow FM round trip byte-recognisable (``mesh2d_layer_sigma``) -- and mesh-qualified
+    otherwise, so :func:`parse_layer_coordinate`'s per-mesh scoping finds it again.
+
+    ``units`` is written as an attribute. GDAL's netCDF driver promotes it to the array's
+    first-class unit, which is where the parser reads it from.
+
+    Args:
+        rg: GDAL root group to write into.
+        mesh_name: Name of the mesh topology the coordinate belongs to.
+        coordinate: The vertical coordinate to serialise.
+        dims: Dimension map from the topology writer; the layer dimension is added to it so a
+            later writer can reuse it.
+    """
+    values = np.asarray(coordinate.values, dtype=np.float64)
+    dim_name = f"{mesh_name}_nLayers"
+    layer_dim = _get_or_create_dimension(rg, dim_name, int(values.size))
+    dims[dim_name] = layer_dim
+    name = coordinate.name or f"{mesh_name}_layer_coordinate"
+    arr = rg.CreateMDArray(
+        name, [layer_dim], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    )
+    arr.Write(np.ascontiguousarray(values))
+    attrs: dict[str, Any] = {}
+    if coordinate.standard_name is not None:
+        attrs["standard_name"] = coordinate.standard_name
+    if coordinate.units is not None:
+        attrs["units"] = coordinate.units
+    if coordinate.positive is not None:
+        attrs["positive"] = coordinate.positive
+    if attrs:
+        write_attributes_to_md_array(arr, attrs)
+
+
 def _owned_by_mesh(var_name: str, dim_name: str, mesh_name: str) -> bool:
     """Whether a coordinate array belongs to the named mesh topology.
 
@@ -1542,7 +1587,12 @@ def _owned_by_mesh(var_name: str, dim_name: str, mesh_name: str) -> bool:
 
 
 def parse_layer_coordinate(
-    rg: gdal.Group, mesh_name: str, known_mesh_names: Sequence[str] = ()
+    rg: gdal.Group,
+    mesh_name: str,
+    known_mesh_names: Sequence[str] = (),
+    *,
+    element_dims: Collection[str] = (),
+    data_variables: Collection[str] = (),
 ) -> LayerCoordinate | None:
     """Read a mesh's vertical layer coordinate from the root group, or ``None`` (#1743).
 
@@ -1569,12 +1619,22 @@ def parse_layer_coordinate(
     interfaces as well as the centres, under the same ``standard_name`` and one value longer,
     and the centres are what the layered results sit on. Ties keep the first in file order.
 
+    A CF vertical ``standard_name`` on a 1-D array is NOT sufficient on its own: a mesh's
+    per-node bed level (``mesh2d_node_z``, ``standard_name: altitude``) is also a 1-D vertical
+    array, and claiming it would attach a node-length "coordinate" to the layer axis. Two
+    further tests exclude it -- its dimension is one of the mesh's element dimensions, and it
+    is itself a data variable.
+
     Args:
         rg: GDAL root group.
         mesh_name: The mesh topology the coordinate is being read for.
         known_mesh_names: Every mesh topology the file declares, so a candidate owned by
             another one can be told apart from an unqualified one. Defaults to empty, which
             treats any unowned candidate as unqualified -- right for a single-topology file.
+        element_dims: Names of the mesh's element dimensions (node / face / edge / volume). A
+            candidate sitting on one of those describes elements, not layers.
+        data_variables: Names of the variables read as mesh data. A candidate that is one of
+            them is a result field, not a coordinate.
 
     Returns:
         LayerCoordinate | None: The parsed coordinate, or ``None`` when the file carries none
@@ -1587,6 +1647,8 @@ def parse_layer_coordinate(
             continue
         dimensions = arr.GetDimensions()
         if len(dimensions) != 1:
+            continue
+        if name in data_variables or dimensions[0].GetName() in element_dims:
             continue
         attrs = _read_attributes(arr)
         standard_name = attrs.get("standard_name")

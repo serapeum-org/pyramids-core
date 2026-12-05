@@ -10,6 +10,8 @@ FM map. ``MeshDataset.layer_coordinate`` is that home.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from osgeo import gdal
@@ -225,6 +227,64 @@ class TestLayerCoordinateRead:
         md = MeshDataset.read_file(out)
         assert md.layer_coordinate is None, md.layer_coordinate
         assert md.n_layer is None, md.n_layer
+
+
+class TestLayerCoordinateIsNotAnElementField:
+    """A vertical field over elements is not a layer coordinate (#1743, round-2 regression)."""
+
+    def test_a_per_node_bed_level_is_not_read_as_a_layer_coordinate(self):
+        """``mesh2d_node_z`` (a CF vertical name over nNodes) must not become the coordinate.
+
+        Widening the matched ``standard_name`` set to the project's full CF vertical list made
+        this reachable: a per-node bed level is a 1-D array with a vertical ``standard_name``,
+        so the name and the rank alone cannot tell it from a layer axis. It is excluded because
+        it sits on an element dimension and is itself a data variable.
+        """
+        path = Path("tests/data/netcdf/ugrid/ugrid.nc")
+        if not path.exists():
+            pytest.skip(f"fixture {path} not present")
+        md = MeshDataset.read_file(path)
+        assert "mesh2d_node_z" in md.data_vars, sorted(md.data_vars)
+        assert md.layer_coordinate is None, (
+            f"a per-node field must not be read as the layer coordinate, got "
+            f"{md.layer_coordinate}"
+        )
+
+
+class TestLayerCoordinateRoundTrip:
+    """``read -> to_file -> read`` must not lose the vertical coordinate (#1743 M2)."""
+
+    def test_to_file_round_trips_the_coordinate(self, tmp_path):
+        """The written file carries the coordinate back, values and CF metadata intact."""
+        src = tmp_path / "fm3d.nc"
+        _write_fm_map(src)
+        original = MeshDataset.read_file(src)
+        out = tmp_path / "written.nc"
+        original.io.to_file(out)
+        back = MeshDataset.read_file(out).layer_coordinate
+        assert back is not None, "to_file must not drop the layer coordinate"
+        np.testing.assert_allclose(back.values, _SIGMA)
+        assert back.standard_name == "ocean_sigma_coordinate", back
+        assert back.units == "1", back
+        assert back.positive == "up", back
+
+    def test_round_trip_keeps_the_layer_axis_consistent(self, tmp_path):
+        """The written file's coordinate length still matches its own ``n_layer``."""
+        src = tmp_path / "fm3d.nc"
+        _write_fm_map(src)
+        out = tmp_path / "written.nc"
+        MeshDataset.read_file(src).io.to_file(out)
+        back = MeshDataset.read_file(out)
+        assert back.n_layer == 4, back.n_layer
+        assert back.layer_coordinate.n_layer == back.n_layer
+
+    def test_a_dataset_without_a_coordinate_writes_none(self, tmp_path):
+        """A 2-D dataset writes no vertical coordinate variable."""
+        src = tmp_path / "fm2d.nc"
+        _write_fm_map(src, layered=False)
+        out = tmp_path / "written2d.nc"
+        MeshDataset.read_file(src).io.to_file(out)
+        assert MeshDataset.read_file(out).layer_coordinate is None
 
 
 class TestUniformLayerContractUnchanged:
