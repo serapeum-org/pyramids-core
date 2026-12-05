@@ -239,6 +239,12 @@ class _joins_meshes:  # noqa: N801
 _JUDGEABLE_CHUNKS = (bool, int, float, str, bytes, dict, list, tuple, set, frozenset)
 
 
+#: Sentinel for :meth:`MeshDataset._rebuild`'s ``layer_coordinate``: keep the receiver's own.
+#: A plain ``None`` default cannot express "keep", because ``None`` is itself a meaningful
+#: value there -- it is how a layer-removing derivation drops the coordinate (issue #1743).
+_KEEP_LAYER_COORDINATE: Any = object()
+
+
 class MeshDataset(_MeshFacades):
     """An unstructured mesh with data variables -- the mesh equivalent of the raster
     :class:`~pyramids.dataset.Dataset` and the vector :class:`~pyramids.feature.FeatureCollection`.
@@ -1198,6 +1204,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             topology_info=self._topology_info,
             crs_wkt=self._crs_wkt,
             file_name=self._file_name,
+            # A spatial subset renumbers elements but leaves the vertical axis untouched, so
+            # the layer coordinate still describes the result (issue #1743). `volume_topology`
+            # is deliberately NOT carried: it maps faces to volumes, and those indices move.
+            layer_coordinate=self._layer_coordinate,
         )
 
     def clip(self, mask: Any, touch: bool = True) -> MeshDataset:
@@ -2646,9 +2656,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         ``None`` for a 2-D mesh, and for a 3-D one whose file declares no vertical coordinate.
         The ragged counterpart is :attr:`VolumeTopology.layer_z`, which carries a per-volume
-        coordinate instead; a mesh has at most one of the two. Carried through the derivations
-        that preserve the vertical axis (:meth:`copy`, attribute edits, data attachment) and
-        dropped by those that change or remove it, exactly as :attr:`volume_topology` is.
+        coordinate instead; a mesh has at most one of the two.
+
+        A derivation keeps it when the vertical axis survives and adjusts it when it does not,
+        so the coordinate never describes layers the result has lost. :meth:`copy`, attribute
+        edits, data attachment and a **spatial** subset all keep it — renumbering elements does
+        not move layers. ``selection.isel_layer`` slices it to the layers it selected, or drops
+        it when a scalar index collapses the axis, and the ragged layer-collapse path drops it
+        with the volume topology. This differs from :attr:`volume_topology`, which a spatial
+        subset must drop because it maps *faces* to volumes and those indices move.
 
         Returns:
             LayerCoordinate | None: The parsed vertical coordinate, or ``None``.
@@ -3617,14 +3633,31 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Names of the variables that carry a real time dimension."""
         return [name for name, var in self._data_variables.items() if var.has_time]
 
-    def _rebuild(self, data_variables: dict[str, MeshVariable]) -> MeshDataset:
+    def _rebuild(
+        self,
+        data_variables: dict[str, MeshVariable],
+        *,
+        layer_coordinate: Any = _KEEP_LAYER_COORDINATE,
+    ) -> MeshDataset:
         """A new dataset with the same mesh/metadata but different data variables.
 
         Every along-time member below is immutable — it derives a fresh dataset rather than
         mutating in place — mirroring :meth:`sel_time` / :meth:`crop`. The mesh topology,
         global attributes, topology info, CRS and source file name all carry over unchanged,
         and the result is of the receiver's own class so a subclass is not downgraded.
+
+        Args:
+            data_variables: The rebuilt variables.
+            layer_coordinate: Replacement vertical coordinate, for the one caller that changes
+                the layer axis (``selection.isel_layer``): the sliced coordinate, or ``None``
+                to drop it. Defaults to keeping the receiver's own, which is right for every
+                other caller here — they rebuild the *values* on unchanged axes (issue #1743).
         """
+        coordinate = (
+            self._layer_coordinate
+            if layer_coordinate is _KEEP_LAYER_COORDINATE
+            else layer_coordinate
+        )
         return type(self)(
             mesh=self._mesh,
             data_variables=data_variables,
@@ -3633,7 +3666,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             crs_wkt=self._crs_wkt,
             file_name=self._file_name,
             volume_topology=self._volume_topology,
-            layer_coordinate=self._layer_coordinate,
+            layer_coordinate=coordinate,
         )
 
     def _require_temporal(self, operation: str) -> list[str]:

@@ -24,6 +24,7 @@ helpers, none of which imports ``ugrid.dataset``.
 from __future__ import annotations
 
 import warnings
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -1392,7 +1393,37 @@ class _MeshSelection(_MeshEngine):
                 "isel_layer needs at least one variable with a layer dimension; this "
                 "dataset has none."
             )
-        return self._ds._rebuild(new_vars)
+        return self._ds._rebuild(
+            new_vars, layer_coordinate=self._selected_layer_coordinate(index)
+        )
+
+    def _selected_layer_coordinate(self, index: Any) -> Any:
+        """The vertical coordinate for an :meth:`isel_layer` result, or ``None`` (issue #1743).
+
+        ``isel_layer`` changes the layer axis, so carrying the coordinate through unchanged
+        would leave it describing layers the result no longer has. A scalar index collapses the
+        axis entirely, so the coordinate goes with it; a slice or a list keeps an axis, so the
+        same index is applied to the coordinate's own values.
+
+        Args:
+            index: The layer index as given to :meth:`isel_layer`.
+
+        Returns:
+            LayerCoordinate | None: The sliced coordinate, or ``None`` when the dataset has none
+            or the axis was collapsed.
+        """
+        coordinate = self._ds.layer_coordinate
+        if coordinate is None or isinstance(index, (int, np.integer)):
+            selected = None
+        else:
+            values = np.asarray(coordinate.values)
+            positions = (
+                np.arange(values.size)[index]
+                if isinstance(index, slice)
+                else np.asarray(index, dtype=np.intp)
+            )
+            selected = replace(coordinate, values=values[positions])
+        return selected
 
     def collapse_layer(self, layer: int, *, location: str = "face") -> MeshDataset:
         """Collapse a ragged 3-D mesh's ``volume`` variables to a 2-D field (issue #1330).

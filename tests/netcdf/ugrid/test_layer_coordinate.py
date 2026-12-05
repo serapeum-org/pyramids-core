@@ -372,12 +372,31 @@ class TestLayerCoordinateDerivations:
             "a global-attribute edit must carry the layer coordinate"
         )
 
-    def test_an_element_subset_drops_the_coordinate(self, layered):
-        """A spatial subset rebuilds the elements, so the coordinate is dropped, not carried."""
+    def test_an_element_subset_carries_the_coordinate(self, layered):
+        """A spatial subset renumbers elements but not layers, so the coordinate survives."""
         subset = layered.spatial.crop(bbox=(0.0, 0.0, 0.8, 0.8))
         assert subset.mesh.n_face == 1, subset.mesh.n_face
-        assert subset.layer_coordinate is None, (
-            f"an element subset must drop the coordinate, got {subset.layer_coordinate}"
+        assert subset.layer_coordinate is layered.layer_coordinate, (
+            "a spatial subset leaves the vertical axis alone, so it must keep the coordinate"
+        )
+
+    def test_isel_layer_slices_the_coordinate(self, layered):
+        """Selecting a subset of layers slices the coordinate to match, not leaves it stale."""
+        picked = layered.selection.isel_layer(slice(0, 2))
+        assert picked.n_layer == 2, picked.n_layer
+        np.testing.assert_allclose(picked.layer_coordinate.values, _SIGMA[:2])
+
+    def test_isel_layer_slices_the_coordinate_for_a_list(self, layered):
+        """A list of layer positions picks those same positions out of the coordinate."""
+        picked = layered.selection.isel_layer([0, 2])
+        np.testing.assert_allclose(picked.layer_coordinate.values, _SIGMA[[0, 2]])
+
+    def test_isel_layer_with_a_scalar_drops_the_coordinate(self, layered):
+        """A scalar index collapses the layer axis, so the coordinate goes with it."""
+        picked = layered.selection.isel_layer(1)
+        assert picked.n_layer is None, picked.n_layer
+        assert picked.layer_coordinate is None, (
+            f"a collapsed layer axis must drop the coordinate, got {picked.layer_coordinate}"
         )
 
     def test_collapsing_a_ragged_layer_drops_the_coordinate(self):
