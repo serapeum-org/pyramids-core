@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.branches import Network
+from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 from tests.netcdf.ugrid.conftest import (
     make_two_triangle_ds,
     md_attrs,
@@ -44,6 +46,132 @@ def _network() -> Network:
         edge_length=np.array([2.0, 2.0]),
         crs=4326,
     )
+
+
+class TestMesh1dWritesItsNetwork:
+    """``Mesh1d.to_file(network=...)`` writes the discretisation with its branch layer (#1752)."""
+
+    def test_both_topologies_from_mesh1d(self, tmp_path):
+        """A Mesh1d given its network writes mesh1d AND network1d, not just the mesh."""
+        out = tmp_path / "from_mesh1d.nc"
+        chain = Mesh1d.from_arrays(
+            np.array([0.0, 1.0, 2.0]),
+            np.array([0.0, 0.0, 0.0]),
+            np.array([[0, 1], [1, 2]]),
+        )
+        chain.to_file(out, network=_network())
+        topos = mesh_topologies(out)
+        assert topos.get("mesh1d") == 1, topos
+        assert topos.get("network1d") == 1, topos
+
+    def test_without_a_network_only_the_discretisation(self, tmp_path):
+        """The default is unchanged: no network argument writes only mesh1d."""
+        out = tmp_path / "mesh1d_only.nc"
+        chain = Mesh1d.from_arrays(
+            np.array([0.0, 1.0, 2.0]),
+            np.array([0.0, 0.0, 0.0]),
+            np.array([[0, 1], [1, 2]]),
+        )
+        chain.to_file(out)
+        assert mesh_topologies(out) == {"mesh1d": 1}, mesh_topologies(out)
+
+
+class TestNetworkParsedBack:
+    """``io.parse_network1d`` is the read counterpart of the branch-layer writer (#1752)."""
+
+    def test_network_round_trips_through_the_parser(self, tmp_path):
+        """A written branch layer parses back with its geometry, ids and counts intact."""
+        from pyramids.netcdf.ugrid.io import parse_network1d
+
+        out = tmp_path / "net.nc"
+        source = _network()
+        _dataset().io.to_file(out, network=source)
+        ds = gdal.OpenEx(str(out), gdal.OF_MULTIDIM_RASTER)
+        try:
+            back = parse_network1d(ds.GetRootGroup(), "network1d")
+        finally:
+            ds = None
+        assert back is not None, "the branch layer must parse back"
+        assert list(back.branch_ids) == list(source.branch_ids), back.branch_ids
+        np.testing.assert_allclose(back.geom_x, source.geom_x)
+        np.testing.assert_allclose(back.geom_y, source.geom_y)
+        np.testing.assert_array_equal(
+            back.vertices_per_branch, source.vertices_per_branch
+        )
+
+    def test_a_file_without_a_branch_layer_parses_to_none(self, tmp_path):
+        """A plain mesh1d file carries no branch layer, so the parser answers ``None``."""
+        from pyramids.netcdf.ugrid.io import parse_network1d
+
+        out = tmp_path / "plain.nc"
+        _dataset().io.to_file(out)
+        ds = gdal.OpenEx(str(out), gdal.OF_MULTIDIM_RASTER)
+        try:
+            assert parse_network1d(ds.GetRootGroup(), "network1d") is None
+        finally:
+            ds = None
+
+
+class TestDatasetCarriesItsNetwork:
+    """``MeshDataset`` holds the branch layer so a write does not need it re-supplied (#1752)."""
+
+    def test_a_carried_network_is_exposed(self):
+        """The constructor takes a network and the property hands it back."""
+        net = _network()
+        ds = MeshDataset(
+            mesh=_dataset().mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=None,
+            network=net,
+        )
+        assert ds.network is net
+
+    def test_no_network_is_none(self):
+        """A dataset built without one answers ``None``."""
+        assert _dataset().network is None
+
+    def test_a_carried_network_on_a_2d_mesh_is_rejected(self, tmp_path):
+        """A carried network is validated like an explicit one, not passed to the 1D writer.
+
+        The mesh-type guard reads the argument, so without this a dataset that *carries* a
+        network over a 2-D mesh skipped validation and reached the 1D writer, which then fails
+        somewhere deeper and less legibly.
+        """
+        out = tmp_path / "bad.nc"
+        surface = make_two_triangle_ds()
+        carried = MeshDataset(
+            mesh=surface.mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=None,
+            network=_network(),
+        )
+        with pytest.raises(TypeError, match="only valid for a 1D dataset"):
+            carried.io.to_file(out)
+        assert not out.exists(), "a rejected write must not leave a file"
+
+    def test_a_carried_network_is_written_without_being_passed_again(self, tmp_path):
+        """``io.to_file`` uses the carried network, so a read -> write keeps network1d.
+
+        The mesh topology's *name* is not asserted: a dataset built without a
+        ``topology_info`` falls back to the 2-D default name whatever its mesh class, which is
+        a separate pre-existing wart. What matters here is that the branch layer was written
+        without the caller passing it again.
+        """
+        out = tmp_path / "carried.nc"
+        base = _dataset()
+        carried = MeshDataset(
+            mesh=base.mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=base.crs_wkt,
+            network=_network(),
+        )
+        carried.io.to_file(out)
+        topos = mesh_topologies(out)
+        assert topos.get("network1d") == 1, topos
+        assert len(topos) == 2, topos
 
 
 class TestCombined1dWrite:

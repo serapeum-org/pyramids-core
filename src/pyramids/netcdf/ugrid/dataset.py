@@ -275,6 +275,7 @@ class MeshDataset(_MeshFacades):
         file_name: str | None = None,
         volume_topology: VolumeTopology | None = None,
         layer_coordinate: LayerCoordinate | None = None,
+        network: Network | None = None,
         boundary_node_strings: Sequence[BoundaryNodeString] | None = None,
         groups: Sequence[MeshGroup] | Mapping[str, MeshGroup] | None = None,
     ):
@@ -309,6 +310,10 @@ class MeshDataset(_MeshFacades):
                 declares (issue #1743). ``None`` (the default) for a 2-D mesh, or a 3-D one that
                 declares no vertical coordinate. The ragged counterpart is
                 :attr:`VolumeTopology.layer_z`; the two never apply at once.
+            network: The ``network1d`` branch layer this 1D discretisation references, when
+                the source carries one (issue #1752). Held so a write does not need it supplied
+                again, which is what made a read -> write drop the branch layer. ``None`` (the
+                default) for a 2D mesh, or a 1D one read without its network.
             boundary_node_strings: Declared, ordered, typed boundary node-strings the source
                 file carries (ADCIRC ``NOPE`` / ``NBOU``, SCHISM segments, ...), complementary
                 to the derived boundary topology (``exterior_edges`` etc.). ``None`` (the
@@ -326,6 +331,7 @@ class MeshDataset(_MeshFacades):
         self._file_name = file_name
         self._volume_topology = volume_topology
         self._layer_coordinate = layer_coordinate
+        self._network = network
         self._boundary_node_strings: tuple[BoundaryNodeString, ...] = tuple(
             boundary_node_strings or ()
         )
@@ -1404,6 +1410,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             crs_wkt=self._crs_wkt,
             volume_topology=self._volume_topology,
             layer_coordinate=self._layer_coordinate,
+            network=self._network,
             file_name=self._file_name,
         )
 
@@ -1444,6 +1451,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         # Local import: `mesh1d` imports from this module, so a module-level import is a cycle.
         from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
+        # An explicit `network=` wins; otherwise fall back to one the dataset carries, so a
+        # read -> write keeps the branch layer without the caller re-supplying it (#1752).
+        # Resolved BEFORE the guard below, so a carried network is validated exactly like an
+        # explicit one -- otherwise it skipped the check and reached the 1D writer, which fails
+        # deeper and far less legibly.
+        network = network if network is not None else self._network
         # Validate the mesh type here, before the writer creates the output file: a rejected
         # write must not create a stray file or truncate whatever sits at `path`.
         if network is not None and not isinstance(self._mesh, Mesh1d):
@@ -2699,6 +2712,26 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self._layer_coordinate
 
     @property
+    def network(self) -> Network | None:
+        """The ``network1d`` branch layer this discretisation references, or ``None`` (#1752).
+
+        A 1D model is two topologies: the ``mesh1d`` discretisation and the ``network1d``
+        branch layer its nodes are placed along. Holding the branch layer here is what lets
+        :meth:`_MeshIO.to_file` write both without the caller supplying it again -- before,
+        a dataset read from a 1D model could not write its own ``network1d`` back.
+
+        ``None`` for a 2D mesh, and for a 1D one whose source carried no branch layer. The
+        built-in UGRID reader never populates it, because it builds a
+        :class:`~pyramids.netcdf.ugrid.mesh.Mesh2d` whatever dimension a file declares; a 1D
+        model is read through a driver, which can pass one here (and get it from
+        :func:`~pyramids.netcdf.ugrid.io.parse_network1d` rather than hand-rolling it).
+
+        Returns:
+            Network | None: The carried branch layer.
+        """
+        return self._network
+
+    @property
     def n_layer(self) -> int | None:
         """The number of layers, or ``None`` when no variable is layered.
 
@@ -3313,6 +3346,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             file_name=self._file_name,
             volume_topology=self._volume_topology,
             layer_coordinate=self._layer_coordinate,
+            network=self._network,
         )
 
     @classmethod
@@ -3415,6 +3449,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             file_name=self._file_name,
             volume_topology=self._volume_topology,
             layer_coordinate=self._layer_coordinate,
+            network=self._network,
         )
 
     def delete_global_attribute(self, name: str) -> MeshDataset:
@@ -3439,6 +3474,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             file_name=self._file_name,
             volume_topology=self._volume_topology,
             layer_coordinate=self._layer_coordinate,
+            network=self._network,
         )
 
     def active_mask(self, variable_name: str) -> np.typing.NDArray | None:

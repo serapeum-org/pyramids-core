@@ -21,7 +21,7 @@ from __future__ import annotations
 import operator
 from collections import deque
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
@@ -53,6 +53,9 @@ from pyramids.netcdf.ugrid.models import (
     UGRID_CONVENTIONS,
     MeshTopologyInfo,
 )
+
+if TYPE_CHECKING:
+    from pyramids.netcdf.ugrid.branches import Network
 
 #: Distance marker for a node a breadth-first sweep from the outlet never reached. Shared by
 #: `_hop_distances` and `_oriented_towards`, which have to agree on it.
@@ -321,6 +324,8 @@ class Mesh1d:
         path: str | Path,
         mesh_name: str = DEFAULT_MESH1D_NAME,
         driver: str | None = None,
+        *,
+        network: Network | None = None,
         **options: Any,
     ) -> None:
         """Write this 1D network to UGRID NetCDF (issue #1700).
@@ -337,6 +342,11 @@ class Mesh1d:
             mesh_name: Name for the topology variable. Defaults to the package 1D default.
             driver: Name of a registered mesh driver to write with, or ``None`` (the
                 default) for the built-in UGRID writer.
+            network: The ``network1d`` branch layer to write alongside this discretisation, so
+                a 1D model lands in one file (issue #1752). ``None`` (the default) writes only
+                the discretisation. Keyword-only, and valid only without ``driver``. It was
+                already reachable by falling through ``**options`` to the engine; naming it
+                here makes it discoverable and type-checked.
             **options: Format-specific settings forwarded to a named ``driver`` uninterpreted.
 
         Examples:
@@ -374,7 +384,7 @@ class Mesh1d:
             topology_info=topo_info,
             crs_wkt=crs_wkt,
         )
-        dataset.io.to_file(path, driver=driver, **options)
+        dataset.io.to_file(path, driver=driver, network=network, **options)
 
     def __getattr__(self, name: str) -> Any:
         """Explain `n_face`, and stay out of the way of every other failed lookup.
