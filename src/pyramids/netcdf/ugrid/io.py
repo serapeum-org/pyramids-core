@@ -816,6 +816,12 @@ def write_ugrid_network1d(
     return dims
 
 
+#: Name of the variable holding a coupled model's per-contact identifiers, and the value of the
+#: ``contact_ids`` pointer attribute that makes it discoverable (issue #1751). Matches the name
+#: both Deltares writers use, so a D-Flow FM consumer finds it where it expects to.
+CONTACT_IDS_VAR = "link1d2d_ids"
+
+
 def write_ugrid_1d2d(
     rg: gdal.Group,
     model: Mesh1d2d,
@@ -862,27 +868,33 @@ def write_ugrid_1d2d(
         )
     )
     contact_arr.Write(np.ascontiguousarray(table))
-    write_attributes_to_md_array(
-        contact_arr,
-        {
-            "cf_role": "mesh_topology_contact",
-            "contact": f"{mesh1d_name}: node {mesh2d_name}: face",
-            "start_index": 0,
-        },
-    )
+    contact_attrs: dict[str, Any] = {
+        "cf_role": "mesh_topology_contact",
+        "contact": f"{mesh1d_name}: node {mesh2d_name}: face",
+        "start_index": 0,
+    }
+    if model.contact_ids is not None:
+        # The UGRID contacts convention makes the ids discoverable through a pointer attribute
+        # on the contact variable, not by a reserved name a reader has to guess (issue #1751).
+        # Both independent Deltares writers emit exactly this -- HYDROLIB-core
+        # `hydrolib/core/dflowfm/net/writer.py` and openearth/delft3dfmpy `io/UgridWriter.py`
+        # set `contact_ids = "link1d2d_ids"`. Without it a conforming reader returns no ids even
+        # though the array is in the file, which is what #1751 reported.
+        contact_attrs["contact_ids"] = CONTACT_IDS_VAR
+    write_attributes_to_md_array(contact_arr, contact_attrs)
 
     if model.contact_ids is not None:
         ids = np.asarray(model.contact_ids)
         if np.issubdtype(ids.dtype, np.integer):
             id_arr = rg.CreateMDArray(
-                "link1d2d_ids",
+                CONTACT_IDS_VAR,
                 [n_contact_dim],
                 gdal.ExtendedDataType.Create(gdal.GDT_Int64),
             )
             id_arr.Write(ids.astype(np.int64))
         else:
             id_arr = rg.CreateMDArray(
-                "link1d2d_ids", [n_contact_dim], gdal.ExtendedDataType.CreateString()
+                CONTACT_IDS_VAR, [n_contact_dim], gdal.ExtendedDataType.CreateString()
             )
             id_arr.Write([str(value) for value in ids.tolist()])
         write_attributes_to_md_array(id_arr, {"long_name": "contact (link) identifier"})
