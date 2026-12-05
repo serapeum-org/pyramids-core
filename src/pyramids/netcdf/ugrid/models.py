@@ -559,7 +559,8 @@ class LayerCoordinate:
 
                 ```
         """
-        return int(np.asarray(self.values).size)
+        # `__post_init__` guarantees a 1-D float64 ndarray, so no re-coercion is needed.
+        return int(self.values.size)
 
 
 @dataclass(frozen=True, eq=False)

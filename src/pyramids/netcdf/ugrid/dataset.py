@@ -2814,7 +2814,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Read from a layered variable's ``layer_values`` attribute. The UGRID reader does not
         populate that attribute -- as with :attr:`time_values`, the coordinate is supplied by
         whoever builds or transforms the dataset -- so this is normally ``None`` for a mesh
-        read straight from a file, and :meth:`sel_layer` then selects by layer position.
+        read straight from a file.
+
+        It is the *first* of the three lists ``selection.sel_layer`` resolves against, ahead of
+        :attr:`layer_coordinate` (which the reader does populate, from the file's CF vertical
+        coordinate) and ahead of layer positions. Setting it therefore overrides the file's own
+        coordinate; leaving it unset is the usual case (issue #1743).
         """
         for var in self._data_variables.values():
             if self._layer_axis(var) is not None:

@@ -1403,7 +1403,7 @@ class _MeshSelection(_MeshEngine):
             # The file's own CF vertical coordinate (issue #1743). Without this the reader
             # populated real sigma / z-level values that `sel_layer` could not see, so a
             # selection by depth fell through to positions and raised.
-            labels = np.asarray(coordinate.values).tolist()
+            labels = coordinate.values.tolist()
         else:
             labels = positions
         # Labels first, then positions. Reading a coordinate ADDS selection by value; it must
@@ -1522,7 +1522,7 @@ class _MeshSelection(_MeshEngine):
         if coordinate is None or isinstance(index, (int, np.integer)):
             selected = None
         else:
-            values = np.asarray(coordinate.values)
+            values = coordinate.values
             positions = (
                 np.arange(values.size)[index]
                 if isinstance(index, slice)

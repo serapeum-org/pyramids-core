@@ -1546,7 +1546,8 @@ def write_layer_coordinate(
         dims: Dimension map from the topology writer; the layer dimension is added to it so a
             later writer can reuse it.
     """
-    values = np.asarray(coordinate.values, dtype=np.float64)
+    # Already a 1-D float64 ndarray: `LayerCoordinate.__post_init__` coerces on build.
+    values = coordinate.values
     dim_name = f"{mesh_name}_nLayers"
     layer_dim = _get_or_create_dimension(rg, dim_name, int(values.size))
     dims[dim_name] = layer_dim
@@ -1677,14 +1678,14 @@ def parse_layer_coordinate(
     owned = [
         coord
         for coord, dim_name in candidates
-        if _owned_by_mesh(str(coord.name), dim_name, mesh_name)
+        if _owned_by_mesh(coord.name or "", dim_name, mesh_name)
     ]
     foreign = [name for name in known_mesh_names if name != mesh_name]
     unqualified = [
         coord
         for coord, dim_name in candidates
         if not any(
-            _owned_by_mesh(str(coord.name), dim_name, other) for other in foreign
+            _owned_by_mesh(coord.name or "", dim_name, other) for other in foreign
         )
     ]
     # One return, per the project's single-return rule: choose the pool first, then the
