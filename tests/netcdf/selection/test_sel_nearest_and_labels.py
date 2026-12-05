@@ -27,7 +27,7 @@ from numpy.testing import assert_array_equal
 
 from pyramids.netcdf._label_select import FULL_FORMAT
 from pyramids.netcdf._plot import NetCDFPlot
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from pyramids.netcdf.plot_options import Selectors
 
 pytestmark = pytest.mark.core
@@ -40,15 +40,15 @@ LEVEL_VALUES = [1000.0, 850.0, 500.0]
 
 
 @pytest.fixture(scope="module")
-def cf_var() -> NetCDF:
+def cf_var() -> NetCDFBase:
     """The ``temperature`` variable of the synthetic 4-D CF fixture."""
-    return NetCDF.read_file(CF_PATH).get_variable("temperature")
+    return NetCDFBase.read_file(CF_PATH).get_variable("temperature")
 
 
 @pytest.fixture(scope="module")
-def coards_var() -> NetCDF:
+def coards_var() -> NetCDFBase:
     """The ``rhum`` variable of the COARDS fixture, whose time units do not parse."""
-    return NetCDF.read_file(COARDS_PATH).get_variable("rhum")
+    return NetCDFBase.read_file(COARDS_PATH).get_variable("rhum")
 
 
 class TestSelNearest:
@@ -289,7 +289,7 @@ class TestSelUndecodableCoordinateValues:
             integer". Selecting by stored offset must still work, and a label selector
             must degrade to "no bands match" rather than crash.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
         holed._band_dim_values_map = dict(holed._band_dim_values_map)
         holed._band_dim_values_map["time"] = [0.0, float("nan"), 12.0, 18.0]
@@ -320,7 +320,7 @@ class TestSelUndecodableCoordinateValues:
             as the raw sentinel unless something masks it first, so it is the likelier
             shape of the two.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
         holed._band_dim_values_map = dict(holed._band_dim_values_map)
         holed._band_dim_values_map["time"] = [0.0, hole, 12.0, 18.0]
@@ -338,7 +338,7 @@ class TestSelUndecodableCoordinateValues:
         Test scenario:
             Both render paths reach `_resolve_selector_indices`; only `sel` was covered.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
         holed._band_dim_values_map = dict(holed._band_dim_values_map)
         holed._band_dim_values_map["time"] = [0.0, 9.96920996839e36, 12.0, 18.0]
@@ -357,7 +357,7 @@ class TestSelUndecodableCoordinateValues:
             outside the `ValueError` contract `sel` documents, and where the scalar and
             list forms both degraded correctly.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
         holed._band_dim_values_map = dict(holed._band_dim_values_map)
         holed._band_dim_values_map["time"] = [0.0, float("nan"), 12.0, 18.0]
@@ -378,7 +378,7 @@ class TestSelUndecodableCoordinateValues:
             ("could not convert string to float"), so the selector has to fall through
             to an exact string match — the behaviour this branch must not take away.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         stringy = nc.get_variable("temperature")
         stringy._band_dim_values_map = dict(stringy._band_dim_values_map)
         stringy._band_dim_values_map["time"] = [
@@ -407,7 +407,7 @@ class TestGetTimeVariableRoundTrip:
             The documented round-trip has to say which precision it round-trips at —
             ``"%Y-%m-%d"`` is a day, and on this 6-hourly fixture that is four steps.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         var = nc.get_variable("temperature")
         label = nc.get_time_variable("time")[1]
         assert label == "2024-01-01", f"got {label!r}"
@@ -415,7 +415,7 @@ class TestGetTimeVariableRoundTrip:
 
     def test_full_precision_format_label_pins_one_step(self):
         """Asking ``get_time_variable`` for the finer format gives labels that pin one step."""
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         var = nc.get_variable("temperature")
         labels = nc.get_time_variable("time", "%Y-%m-%d %H:%M:%S")
         assert labels[1] == "2024-01-01 06:00:00", f"got {labels[1]!r}"
@@ -423,7 +423,7 @@ class TestGetTimeVariableRoundTrip:
 
     def test_every_full_precision_label_round_trips_to_its_own_step(self):
         """Each finer-format label selects exactly the offset it was decoded from."""
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         var = nc.get_variable("temperature")
         labels = nc.get_time_variable("time", "%Y-%m-%d %H:%M:%S")
         for label, offset in zip(labels, TIME_VALUES, strict=True):
@@ -471,13 +471,13 @@ class TestSelDecodesTheAxisOncePerPrecision:
     def _count_decodes(self, monkeypatch, var, selector):
         """Run one `sel` and return how many times the axis was decoded."""
         calls = {"n": 0}
-        original = NetCDF._decode_time_labels
+        original = NetCDFBase._decode_time_labels
 
         def counted(self, *args, **kwargs):
             calls["n"] += 1
             return original(self, *args, **kwargs)
 
-        monkeypatch.setattr(NetCDF, "_decode_time_labels", counted)
+        monkeypatch.setattr(NetCDFBase, "_decode_time_labels", counted)
         var.sel(time=selector)
         return calls["n"]
 
@@ -522,7 +522,7 @@ class TestSelectionErrorMessages:
             Eliding is aimed at a 128k-step cloud axis; a 12-step one is the shape of a
             great many real files, and cutting six of its values helps nobody.
         """
-        var = NetCDF.read_file(COARDS_PATH).get_variable("rhum")
+        var = NetCDFBase.read_file(COARDS_PATH).get_variable("rhum")
         with pytest.raises(ValueError, match=r"17549208.0.*17549472.0"):
             var.sel(time=-1)
 
@@ -533,7 +533,7 @@ class TestSelectionErrorMessages:
             The axis declares CF units, so being shown raw offsets with no explanation
             invites the wrong conclusion — that it is not a time axis at all.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
         holed._band_dim_values_map = dict(holed._band_dim_values_map)
         holed._band_dim_values_map["time"] = [0.0, float("nan"), 12.0, 18.0]
@@ -563,7 +563,7 @@ class TestSelectionErrorMessages:
             value would not decode". When that value is itself the hole, the probe
             raises, which still means the axis declares units.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         holed = nc.get_variable("temperature")
         holed._band_dim_values_map = dict(holed._band_dim_values_map)
         holed._band_dim_values_map["time"] = [float("nan"), 6.0, 12.0, 18.0]

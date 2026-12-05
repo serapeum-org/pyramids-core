@@ -57,7 +57,7 @@ from pyramids.dataset.collection import DatasetCollection
 from pyramids.dataset.engines.analysis import _Analysis
 from pyramids.dataset.engines.io import _IO
 from pyramids.dataset.ops.reproject import _align_sync
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -339,18 +339,18 @@ def _drive_analysis_footprint(tmp_path: Path, monkeypatch: Any) -> None:
 
 
 def _drive_netcdf_to_dict(tmp_path: Path, monkeypatch: Any) -> None:
-    """`NetCDF.to_dict` reads global attributes through the one-word name (netcdf/dict_io.py)."""
-    NetCDF.read_file(str(_NC)).to_dict()
+    """`NetCDFBase.to_dict` reads global attributes through the one-word name (netcdf/dict_io.py)."""
+    NetCDFBase.read_file(str(_NC)).to_dict()
 
 
 def _drive_netcdf_info(tmp_path: Path, monkeypatch: Any) -> None:
-    """`NetCDF.info` prints global attributes through the one-word name (netcdf/netcdf.py)."""
-    NetCDF.read_file(str(_NC)).info(buf=io.StringIO())
+    """`NetCDFBase.info` prints global attributes through the one-word name (netcdf/netcdf.py)."""
+    NetCDFBase.read_file(str(_NC)).info(buf=io.StringIO())
 
 
 def _drive_netcdf_summary(tmp_path: Path, monkeypatch: Any) -> None:
-    """`NetCDF.summary` iterates variables through the one-word name (netcdf/netcdf.py)."""
-    NetCDF.read_file(str(_NC)).summary()
+    """`NetCDFBase.summary` iterates variables through the one-word name (netcdf/netcdf.py)."""
+    NetCDFBase.read_file(str(_NC)).summary()
 
 
 _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
@@ -368,9 +368,9 @@ _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
     ("raster zonal-stats --classes", _drive_raster_zonal_stats_classes),
     ("raster get-metadata", _drive_raster_get_metadata),
     ("analysis.footprint", _drive_analysis_footprint),
-    ("NetCDF.to_dict", _drive_netcdf_to_dict),
-    ("NetCDF.info", _drive_netcdf_info),
-    ("NetCDF.summary", _drive_netcdf_summary),
+    ("NetCDFBase.to_dict", _drive_netcdf_to_dict),
+    ("NetCDFBase.info", _drive_netcdf_info),
+    ("NetCDFBase.summary", _drive_netcdf_summary),
 ]
 
 

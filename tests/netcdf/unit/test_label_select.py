@@ -1,4 +1,4 @@
-"""Unit tests for the label / nearest matching primitives behind ``NetCDF.sel``.
+"""Unit tests for the label / nearest matching primitives behind ``NetCDFBase.sel``.
 
 Pure functions over a synthetic axis — no GDAL, no fixtures. The end-to-end
 behaviour on a real file lives in

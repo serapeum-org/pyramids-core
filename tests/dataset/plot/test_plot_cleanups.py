@@ -8,7 +8,7 @@ import pytest
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.dataset.engines import _Analysis
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 from ._render_helpers import render_array
 
@@ -40,7 +40,7 @@ class TestPlotPhase3CrossCutting:
     """Cross-cutting regressions for the PR-4 D-2 refactor.
 
     The shared ``render_array`` helper now backs ``Analysis.plot``,
-    ``DatasetCollection.plot``, and the NetCDF facet path. These tests
+    ``DatasetCollection.plot``, and the NetCDFBase facet path. These tests
     pin the public-contract invariants: types, return values, and
     behavioural equivalence vs. the engine directly.
     """

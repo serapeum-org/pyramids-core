@@ -18,7 +18,7 @@ import pytest
 
 from pyramids.base._errors import TimeDecodingWarning
 from pyramids.netcdf.engines import interop
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 xr = pytest.importorskip("xarray")
 
@@ -39,14 +39,14 @@ class TestADecodedTimeAxis:
             The fixture declares `hours since 2024-01-01`, so `[0, 6, 12, 18]` decodes
             to four six-hourly stamps.
         """
-        xds = NetCDF.read_file(CF_PATH).to_xarray()
+        xds = NetCDFBase.read_file(CF_PATH).to_xarray()
         assert xds.coords["time"].dtype == np.dtype("datetime64[ns]"), (
             f"got {xds.coords['time'].dtype}"
         )
 
     def test_the_decoded_values_match_the_pyramids_decoder(self):
         """The bridge and `get_time_variable` agree on what the axis says."""
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         exported = nc.to_xarray().coords["time"].dt.strftime("%Y-%m-%d %H:%M:%S")
         assert list(np.asarray(exported)) == nc.get_time_variable(
             "time", "%Y-%m-%d %H:%M:%S"
@@ -54,7 +54,7 @@ class TestADecodedTimeAxis:
 
     def test_the_units_attribute_is_dropped_once_decoded(self):
         """`units` is removed, because the values are no longer expressed in them."""
-        xds = NetCDF.read_file(CF_PATH).to_xarray()
+        xds = NetCDFBase.read_file(CF_PATH).to_xarray()
         assert "units" not in xds.coords["time"].attrs
         assert "calendar" not in xds.coords["time"].attrs
 
@@ -64,17 +64,17 @@ class TestXarrayTimeOperationsNowWork:
 
     def test_resample(self):
         """`resample` runs, where it previously raised on a non-datetime index."""
-        xds = NetCDF.read_file(CF_PATH).to_xarray()
+        xds = NetCDFBase.read_file(CF_PATH).to_xarray()
         assert xds["temperature"].resample(time="1D").mean().shape == (1, 3, 5, 6)
 
     def test_dt_accessor(self):
         """`.dt` components are reachable."""
-        xds = NetCDF.read_file(CF_PATH).to_xarray()
+        xds = NetCDFBase.read_file(CF_PATH).to_xarray()
         assert list(np.asarray(xds["temperature"].time.dt.month)) == [1, 1, 1, 1]
 
     def test_groupby_a_time_component(self):
         """`groupby("time.month")` runs."""
-        xds = NetCDF.read_file(CF_PATH).to_xarray()
+        xds = NetCDFBase.read_file(CF_PATH).to_xarray()
         assert xds["temperature"].groupby("time.month").mean().shape == (1, 3, 5, 6)
 
     def test_resample_agrees_with_the_pyramids_equivalent(self):
@@ -85,7 +85,7 @@ class TestXarrayTimeOperationsNowWork:
             flipped because pyramids presents rasters north-up while the export reports
             storage order.
         """
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         through_xarray = nc.to_xarray()["temperature"].resample(time="1D").mean().values
         through_pyramids = np.asarray(
             nc.reduce("time", "mean", groupby="1D")
@@ -112,7 +112,7 @@ class TestAxesThatAreNotDecoded:
             `cftime` return its own objects rather than `datetime`s, which is the same
             guard the `noleap` fixture trips, not the `is_cf_time_units` early exit.
         """
-        xds = NetCDF.read_file(COARDS_PATH).to_xarray()
+        xds = NetCDFBase.read_file(COARDS_PATH).to_xarray()
         assert xds.coords["time"].dtype == np.dtype("float64")
         assert xds.coords["time"].attrs["units"] == "hours since 1-1-1 00:00:0.0"
 
@@ -123,7 +123,7 @@ class TestAxesThatAreNotDecoded:
             This is the function's first branch and the only one no other test covered:
             every "kept its offsets" fixture was tripping a later guard.
         """
-        pressure = NetCDF.read_file(CF_PATH).to_xarray().coords["pressure_level"]
+        pressure = NetCDFBase.read_file(CF_PATH).to_xarray().coords["pressure_level"]
         assert pressure.dtype == np.dtype("float64"), f"got {pressure.dtype}"
         assert pressure.attrs["units"] == "hPa", f"got {pressure.attrs}"
 
@@ -145,7 +145,7 @@ class TestAxesThatAreNotDecoded:
             object array, so asserting `dtype != object` would pass with the guard
             deleted.
         """
-        nc = NetCDF.read_file(NOLEAP_PATH)
+        nc = NetCDFBase.read_file(NOLEAP_PATH)
         decoded = nc.to_xarray().coords["time"]
         stored = nc.to_xarray(decode_times=False).coords["time"]
         assert decoded.dtype == np.dtype("float64"), f"got {decoded.dtype}"
@@ -161,13 +161,13 @@ class TestAxesThatAreNotDecoded:
             axis that kept its offsets must keep the attributes that explain them, or
             nothing downstream can interpret the numbers.
         """
-        time = NetCDF.read_file(NOLEAP_PATH).to_xarray().coords["time"]
+        time = NetCDFBase.read_file(NOLEAP_PATH).to_xarray().coords["time"]
         assert time.attrs["calendar"] == "noleap", f"got {time.attrs}"
         assert time.attrs["units"] == "days since 0001-01-01", f"got {time.attrs}"
 
     def test_decode_times_false_restores_the_offsets(self):
         """The escape hatch returns exactly what the bridge used to produce."""
-        nc = NetCDF.read_file(CF_PATH)
+        nc = NetCDFBase.read_file(CF_PATH)
         raw = nc.to_xarray(decode_times=False).coords["time"]
         assert raw.dtype == np.dtype("float64")
         assert list(np.asarray(raw.values)) == [0.0, 6.0, 12.0, 18.0]
@@ -186,7 +186,7 @@ class TestAxesThatAreNotDecoded:
             raise ValueError("cannot convert")
 
         monkeypatch.setattr(interop.cftime, "num2date", explode)
-        xds = NetCDF.read_file(CF_PATH).to_xarray()
+        xds = NetCDFBase.read_file(CF_PATH).to_xarray()
         assert xds.coords["time"].dtype == np.dtype("float64"), (
             "a failed decode should leave the stored offsets in place"
         )
@@ -249,10 +249,10 @@ def round_tripped(tmp_path):
 
     Returns:
         A `(exported, written_back)` pair: the `xr.Dataset` `to_xarray` produced and the
-        `NetCDF` `from_xarray` built from it.
+        `NetCDFBase` `from_xarray` built from it.
     """
-    exported = NetCDF.read_file(CF_PATH).to_xarray()
-    return exported, NetCDF.from_xarray(exported, tmp_path / "round-trip.nc")
+    exported = NetCDFBase.read_file(CF_PATH).to_xarray()
+    return exported, NetCDFBase.from_xarray(exported, tmp_path / "round-trip.nc")
 
 
 class TestTheTimeAxisSurvivesTheRoundTrip:
@@ -266,7 +266,7 @@ class TestTheTimeAxisSurvivesTheRoundTrip:
             that string cannot stay an attribute — but discarding it entirely is what
             made the write-back invent an epoch of its own.
         """
-        xds = NetCDF.read_file(CF_PATH).to_xarray()
+        xds = NetCDFBase.read_file(CF_PATH).to_xarray()
         assert xds.coords["time"].encoding.get("units") == "hours since 2024-01-01", (
             f"got {xds.coords['time'].encoding}"
         )
@@ -416,13 +416,13 @@ class TestTheUndecodedAxisIsReported:
             who then reaches for `resample` meets only xarray's error about a
             non-datetime index, with nothing saying pyramids decided not to decode.
         """
-        nc = NetCDF.read_file(NOLEAP_PATH)
+        nc = NetCDFBase.read_file(NOLEAP_PATH)
         with pytest.warns(TimeDecodingWarning, match="time"):
             nc.to_xarray()
 
     def test_the_warning_names_the_dimension(self):
         """The message carries the coordinate's own name, not just "a time axis"."""
-        nc = NetCDF.read_file(NOLEAP_PATH)
+        nc = NetCDFBase.read_file(NOLEAP_PATH)
         with pytest.warns(TimeDecodingWarning) as caught:
             nc.to_xarray()
         # By category, not by position: GDAL's netCDF driver emits its own
@@ -461,7 +461,7 @@ class TestTheUndecodedAxisIsReported:
         """The CF fixture decodes cleanly, so no warning is emitted."""
         with warnings.catch_warnings():
             warnings.simplefilter("error", TimeDecodingWarning)
-            NetCDF.read_file(CF_PATH).to_xarray()
+            NetCDFBase.read_file(CF_PATH).to_xarray()
 
     def test_a_non_time_axis_says_nothing(self):
         """A `hPa` axis is not a decoding candidate, so it is not reported."""
@@ -478,7 +478,7 @@ class TestTheUndecodedAxisIsReported:
         """Asking for the offsets deliberately is not a degradation to report."""
         with warnings.catch_warnings():
             warnings.simplefilter("error", TimeDecodingWarning)
-            NetCDF.read_file(NOLEAP_PATH).to_xarray(decode_times=False)
+            NetCDFBase.read_file(NOLEAP_PATH).to_xarray(decode_times=False)
 
     def test_an_unexpected_error_is_not_swallowed(self, monkeypatch):
         """A defect inside `num2date` propagates instead of becoming a numeric axis.
@@ -534,7 +534,7 @@ def bounded_time_file(tmp_path):
         attrs={"Conventions": "CF-1.8"},
     )
     path = tmp_path / "bounded.nc"
-    NetCDF.from_xarray(source, path)
+    NetCDFBase.from_xarray(source, path)
     return path
 
 
@@ -552,7 +552,7 @@ class TestPromotedBoundsAreDecodedToo:
             was exported next to a numeric `time_bnds` — an internally inconsistent CF
             object, since nothing downstream can relate the two.
         """
-        exported = NetCDF.read_file(str(bounded_time_file)).to_xarray()
+        exported = NetCDFBase.read_file(str(bounded_time_file)).to_xarray()
         assert exported["time_bnds"].dtype == np.dtype("datetime64[ns]"), (
             f"got {exported['time_bnds'].dtype}"
         )
@@ -563,7 +563,7 @@ class TestPromotedBoundsAreDecodedToo:
         Args:
             bounded_time_file: The synthetic bounded-time file.
         """
-        exported = NetCDF.read_file(str(bounded_time_file)).to_xarray()
+        exported = NetCDFBase.read_file(str(bounded_time_file)).to_xarray()
         left = np.asarray(exported["time_bnds"].values)[:, 0]
         assert list(left) == list(np.asarray(exported["time"].values)), (
             "the bounds and the coordinate should be on the same clock"
@@ -575,7 +575,7 @@ class TestPromotedBoundsAreDecodedToo:
         Args:
             bounded_time_file: The synthetic bounded-time file.
         """
-        exported = NetCDF.read_file(str(bounded_time_file)).to_xarray()
+        exported = NetCDFBase.read_file(str(bounded_time_file)).to_xarray()
         assert exported["time_bnds"].encoding.get("units") == "hours since 2024-01-01"
 
     def test_decode_times_false_leaves_the_bounds_numeric(self, bounded_time_file):
@@ -584,7 +584,7 @@ class TestPromotedBoundsAreDecodedToo:
         Args:
             bounded_time_file: The synthetic bounded-time file.
         """
-        exported = NetCDF.read_file(str(bounded_time_file)).to_xarray(
+        exported = NetCDFBase.read_file(str(bounded_time_file)).to_xarray(
             decode_times=False
         )
         assert exported["time_bnds"].dtype == np.dtype("float64")
@@ -598,8 +598,8 @@ class TestPromotedBoundsAreDecodedToo:
             bounded_time_file: The synthetic bounded-time file.
             tmp_path: pytest's per-test temporary directory.
         """
-        exported = NetCDF.read_file(str(bounded_time_file)).to_xarray()
-        written = NetCDF.from_xarray(exported, tmp_path / "round-trip.nc")
+        exported = NetCDFBase.read_file(str(bounded_time_file)).to_xarray()
+        written = NetCDFBase.from_xarray(exported, tmp_path / "round-trip.nc")
         raw = written.to_xarray(decode_times=False)["time_bnds"]
         assert list(np.asarray(raw.values).ravel()) == [0.0, 6.0, 6.0, 12.0, 12.0, 18.0]
 
@@ -632,19 +632,19 @@ class TestTheFacadeSignature:
     """`decode_times` is visible where callers look for it (review round-1 L6)."""
 
     def test_the_keyword_is_in_the_facade_signature(self):
-        """`NetCDF.to_xarray` names it, so help() and editor completion show it.
+        """`NetCDFBase.to_xarray` names it, so help() and editor completion show it.
 
         Test scenario:
             The facade was `*args, **kwargs`, so the keyword worked but appeared in no
             rendered reference, no `help()` output and no completion list.
         """
-        parameters = inspect.signature(NetCDF.to_xarray).parameters
+        parameters = inspect.signature(NetCDFBase.to_xarray).parameters
         assert "decode_times" in parameters, f"got {list(parameters)}"
 
     def test_it_defaults_to_decoding(self):
         """The declared default is the documented one."""
         assert (
-            inspect.signature(NetCDF.to_xarray).parameters["decode_times"].default
+            inspect.signature(NetCDFBase.to_xarray).parameters["decode_times"].default
             is True
         )
 
@@ -773,7 +773,7 @@ class TestTheWarningBlamesTheCaller:
             frame deeper than the dimension path — and a warning naming a pyramids
             source line is unreadable and unfilterable by `module=`.
         """
-        nc = NetCDF.read_file(NOLEAP_PATH)
+        nc = NetCDFBase.read_file(NOLEAP_PATH)
         with pytest.warns(TimeDecodingWarning) as caught:
             nc.to_xarray()
         reported = [w for w in caught if issubclass(w.category, TimeDecodingWarning)]
@@ -800,8 +800,8 @@ class TestTheWarningBlamesTheCaller:
             },
         )
         path = tmp_path / "pre-gregorian.nc"
-        NetCDF.from_xarray(source, path)
-        nc = NetCDF.read_file(str(path))
+        NetCDFBase.from_xarray(source, path)
+        nc = NetCDFBase.read_file(str(path))
         with pytest.warns(TimeDecodingWarning) as caught:
             nc.to_xarray()
         reported = [w for w in caught if issubclass(w.category, TimeDecodingWarning)]
@@ -856,7 +856,7 @@ def auxiliary_time_file(tmp_path):
         attrs={"Conventions": "CF-1.8"},
     )
     path = tmp_path / "auxiliary.nc"
-    NetCDF.from_xarray(source, path)
+    NetCDFBase.from_xarray(source, path)
     return path
 
 
@@ -874,7 +874,7 @@ class TestAnAuxiliaryTimeCoordinateIsDecoded:
             same inconsistency a numeric `time_bnds` was — and unlike a dimension axis
             it warned nothing, so the caller got no signal either.
         """
-        exported = NetCDF.read_file(str(auxiliary_time_file)).to_xarray()
+        exported = NetCDFBase.read_file(str(auxiliary_time_file)).to_xarray()
         assert exported["valid_time"].dtype == np.dtype("datetime64[ns]"), (
             f"got {exported['valid_time'].dtype}"
         )
@@ -885,7 +885,7 @@ class TestAnAuxiliaryTimeCoordinateIsDecoded:
         Args:
             auxiliary_time_file: The synthetic auxiliary-coordinate file.
         """
-        exported = NetCDF.read_file(str(auxiliary_time_file)).to_xarray()
+        exported = NetCDFBase.read_file(str(auxiliary_time_file)).to_xarray()
         valid = exported["valid_time"]
         assert "units" not in valid.attrs, f"got {valid.attrs}"
         assert valid.encoding.get("units") == "hours since 2024-01-01"
@@ -896,7 +896,7 @@ class TestAnAuxiliaryTimeCoordinateIsDecoded:
         Args:
             auxiliary_time_file: The synthetic auxiliary-coordinate file.
         """
-        exported = NetCDF.read_file(str(auxiliary_time_file)).to_xarray()
+        exported = NetCDFBase.read_file(str(auxiliary_time_file)).to_xarray()
         assert exported["valid_time"].attrs.get("standard_name") == "time"
 
     def test_decode_times_false_leaves_it_numeric(self, auxiliary_time_file):
@@ -905,7 +905,7 @@ class TestAnAuxiliaryTimeCoordinateIsDecoded:
         Args:
             auxiliary_time_file: The synthetic auxiliary-coordinate file.
         """
-        exported = NetCDF.read_file(str(auxiliary_time_file)).to_xarray(
+        exported = NetCDFBase.read_file(str(auxiliary_time_file)).to_xarray(
             decode_times=False
         )
         assert exported["valid_time"].dtype == np.dtype("float64")

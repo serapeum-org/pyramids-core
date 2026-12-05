@@ -1,4 +1,4 @@
-"""Plot tests: Dataset.plot, DatasetCollection.plot, NetCDF-via-Dataset, and CRS stamps."""
+"""Plot tests: Dataset.plot, DatasetCollection.plot, NetCDFBase-via-Dataset, and CRS stamps."""
 
 import warnings
 from unittest.mock import patch
@@ -11,7 +11,7 @@ from osgeo import gdal
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.dataset._plot_helpers import RenderRequest, render_array
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.plot
 
@@ -949,12 +949,12 @@ class TestPlotDatasetCollection:
 def _make_nc_subset_with_band_count(tmp_path, n_bands: int):
     """Build a NetCDF variable subset whose ``band_count`` is ``n_bands``.
 
-    Uses the in-memory MEM driver path of :meth:`NetCDF.from_array` so
+    Uses the in-memory MEM driver path of :meth:`NetCDFBase.from_array` so
     each test gets a fresh fixture without disk churn.
     """
     rng = np.random.default_rng(42)
     arr = rng.random((n_bands, 5, 6)).astype("float32")
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(30.0, 0.5, 0, 35.0, 0, -0.5)),
         variable_name="t2m",
@@ -965,12 +965,12 @@ def _make_nc_subset_with_band_count(tmp_path, n_bands: int):
 
 
 class TestNetCDFPlot:
-    """Tests for the NetCDF override of ``plot`` (D-0 NetCDF surface fix).
+    """Tests for the NetCDFBase override of ``plot`` (D-0 NetCDFBase surface fix).
 
-    ``NetCDF.plot`` must:
+    ``NetCDFBase.plot`` must:
     - Default to ``band=0`` even on multi-band variable subsets (no RGB heuristic).
     - Reject the satellite-imagery kwargs (``rgb``, ``surface_reflectance``,
-      ``cutoff``) because NetCDF subsets are not Sentinel imagery.
+      ``cutoff``) because NetCDFBase subsets are not Sentinel imagery.
 
     See also:
         ``tests/dataset/test_plot_resolution.py::TestNetCDFPlotPolicy`` (the
@@ -1002,7 +1002,7 @@ class TestNetCDFPlot:
 
     @pytest.mark.plot
     def test_rgb_kwarg_raises_type_error(self, tmp_path):
-        """``rgb=`` is a Sentinel-imagery kwarg with no meaning on NetCDF."""
+        """``rgb=`` is a Sentinel-imagery kwarg with no meaning on NetCDFBase."""
         nc_subset, _ = _make_nc_subset_with_band_count(tmp_path, n_bands=4)
         with pytest.raises(TypeError, match=r"rgb="):
             nc_subset.plot(rgb=[2, 1, 0])
@@ -1060,15 +1060,15 @@ class TestPlotStampsGlyphCRS:
         )
 
     def test_netcdf_plot_threads_dataset_wkt_into_render_array(self):
-        """`NetCDF.plot` passes `basemap_crs_wkt=nc.crs` into `render_array` (#1572 wiring).
+        """`NetCDFBase.plot` passes `basemap_crs_wkt=nc.crs` into `render_array` (#1572 wiring).
 
         Test scenario:
             The end-to-end WKT stamp is proven via `Dataset.plot` (same `render_array`
-            chokepoint); this pins the `NetCDF.plot` caller wiring the DoD names, by
+            chokepoint); this pins the `NetCDFBase.plot` caller wiring the DoD names, by
             asserting the `RenderRequest` carries the dataset WKT. A `MeshGlyph`-free
-            mock keeps it a wiring assertion, independent of NetCDF-subset CRS mutation.
+            mock keeps it a wiring assertion, independent of NetCDFBase-subset CRS mutation.
         """
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=np.random.default_rng(0).random((2, 5, 6)).astype("float32"),
             geo_ref=GeoReference(geo=(30.0, 0.5, 0, 35.0, 0, -0.5)),
             variable_name="t2m",
@@ -1076,13 +1076,13 @@ class TestPlotStampsGlyphCRS:
             dims=ExtraDimensions(name="time", values=[0, 1]),
         )
         subset = nc.get_variable("t2m")
-        # NetCDF.plot (non-animate) delegates to Analysis.plot, which calls render_array;
-        # patch it there (NetCDF.animate uses netcdf._plot._render_array instead).
+        # NetCDFBase.plot (non-animate) delegates to Analysis.plot, which calls render_array;
+        # patch it there (NetCDFBase.animate uses netcdf._plot._render_array instead).
         with patch("pyramids.dataset.engines.analysis.render_array") as mock_render:
             subset.plot()
         request = mock_render.call_args.args[0]
         assert request.basemap_crs_wkt == subset.crs, (
-            f"NetCDF.plot must thread nc.crs as basemap_crs_wkt, got {request.basemap_crs_wkt!r}"
+            f"NetCDFBase.plot must thread nc.crs as basemap_crs_wkt, got {request.basemap_crs_wkt!r}"
         )
 
     def test_collection_plot_threads_base_wkt_into_render_array(self):
@@ -1128,12 +1128,12 @@ class TestPlotStampsGlyphCRS:
         )
 
     def test_netcdf_animate_threads_dataset_wkt_into_render_array(self):
-        """`NetCDF.animate` threads `basemap_crs_wkt=nc.crs` into `_render_array` (#1572).
+        """`NetCDFBase.animate` threads `basemap_crs_wkt=nc.crs` into `_render_array` (#1572).
 
-        This is the NetCDF-unique animate line (`netcdf/_plot.py`), distinct from the
+        This is the NetCDFBase-unique animate line (`netcdf/_plot.py`), distinct from the
         non-animate path that delegates to `Analysis.plot`.
         """
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=np.random.default_rng(0).random((2, 5, 6)).astype("float32"),
             geo_ref=GeoReference(geo=(30.0, 0.5, 0, 35.0, 0, -0.5)),
             variable_name="t2m",
@@ -1145,7 +1145,7 @@ class TestPlotStampsGlyphCRS:
             subset.animate()
         request = mock_render.call_args.args[0]
         assert request.basemap_crs_wkt == subset.crs, (
-            f"NetCDF.animate must thread nc.crs, got {request.basemap_crs_wkt!r}"
+            f"NetCDFBase.animate must thread nc.crs, got {request.basemap_crs_wkt!r}"
         )
 
     def test_render_array_wkt_fallback_when_no_epsg(self):

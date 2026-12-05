@@ -1,4 +1,4 @@
-"""The per-cell temporal analytics on a NetCDF — mann_kendall / harmonic / anomaly.
+"""The per-cell temporal analytics on a NetCDFBase — mann_kendall / harmonic / anomaly.
 
 Parity with :class:`~pyramids.dataset.DatasetCollection`: each runs the same
 ``base/_timeseries`` kernel the collection does, wired here as an ``_AlongDim`` op that replaces
@@ -10,24 +10,24 @@ answer is written by hand.
 import numpy as np
 import pytest
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 NY, NX = 2, 3
 _GEO = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
 
 
-def _variable(values, *, stamps=None, attrs=None, name="t") -> NetCDF:
+def _variable(values, *, stamps=None, attrs=None, name="t") -> NetCDFBase:
     """A one-variable cube whose cell series along ``time`` is ``values``."""
     planes = np.stack([np.full((NY, NX), v, dtype="float64") for v in values])
     stamps = list(range(len(values))) if stamps is None else list(stamps)
     dims = ExtraDimensions(name="time", values=stamps, attrs=attrs)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         planes, geo_ref=_GEO, variable_name=name, dims=dims
     ).get_variable(name)
 
 
 class TestMannKendall:
-    """`NetCDF.mann_kendall` — the trend test, `dim` replaced by a 4-stat axis."""
+    """`NetCDFBase.mann_kendall` — the trend test, `dim` replaced by a 4-stat axis."""
 
     def test_increasing_cell_is_significant_up_trend(self):
         """A strictly increasing cell has tau 1, direction +1 and a positive Sen slope.
@@ -46,7 +46,7 @@ class TestMannKendall:
         assert arr[3, 0, 0] > 0.0, f"positive Sen slope, got {arr[3, 0, 0]}"
 
     def test_matches_the_collection_bands(self):
-        """The four NetCDF bands equal the collection's for the same series."""
+        """The four NetCDFBase bands equal the collection's for the same series."""
         from pyramids.base.georeference import GeoReference as GR
         from pyramids.dataset import Dataset, DatasetCollection
 
@@ -69,7 +69,7 @@ class TestMannKendall:
 
 
 class TestHarmonic:
-    """`NetCDF.harmonic` — the seasonal decomposition, `dim` replaced by a harmonic axis."""
+    """`NetCDFBase.harmonic` — the seasonal decomposition, `dim` replaced by a harmonic axis."""
 
     def test_recovers_unit_amplitude(self):
         """A pure cosine of period 12 recovers amplitude 1 on its first harmonic.
@@ -86,7 +86,7 @@ class TestHarmonic:
 
 
 class TestAnomaly:
-    """`NetCDF.anomaly` — the climatology departure, keeping the time axis."""
+    """`NetCDFBase.anomaly` — the climatology departure, keeping the time axis."""
 
     def test_keeps_length_and_subtracts_the_month_mean(self):
         """Two identical years of monthly data give a zero anomaly everywhere.
@@ -130,7 +130,7 @@ class TestMannKendallAxisPlacement:
         arr = np.zeros((2, 5, 1, 1), dtype="float64")
         arr[0, :, 0, 0] = [0.0, 2.0, 4.0, 6.0, 8.0]
         arr[1, :, 0, 0] = [8.0, 6.0, 4.0, 2.0, 0.0]
-        var = NetCDF.from_array(
+        var = NetCDFBase.from_array(
             arr,
             geo_ref=_GEO,
             variable_name="t",

@@ -1,4 +1,4 @@
-"""End-to-end workflow tests for ``Dataset.from_bytes`` / ``NetCDF.from_bytes``.
+"""End-to-end workflow tests for ``Dataset.from_bytes`` / ``NetCDFBase.from_bytes``.
 
 Simulates the consumer pattern these helpers exist for: a download client
 hands you the *bytes* of a raster (e.g. ``requests.get(url).content`` from an
@@ -19,7 +19,7 @@ from shapely.geometry import box
 
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = [pytest.mark.core, pytest.mark.e2e]
 GEOTIFF_FIXTURE = "tests/data/acc4000.tif"
@@ -125,36 +125,38 @@ class TestFromBytesDownloadCropPersist:
 
 
 class TestNetCDFFromBytesE2E:
-    """E2E: download NetCDF bytes -> NetCDF -> use -> persist."""
+    """E2E: download NetCDFBase bytes -> NetCDFBase -> use -> persist."""
 
     def test_netcdf_bytes_round_trip_through_disk(self, tmp_path: Path):
-        """A NetCDF arrives as bytes, is reopened, written, and reread.
+        """A NetCDFBase arrives as bytes, is reopened, written, and reread.
 
         Args:
             tmp_path: pytest temp directory.
 
         Test scenario:
-            ``NetCDF.from_bytes(_download(path))`` -> ``to_file`` ->
-            ``NetCDF.read_file`` — expected: same variable list and epsg as the
+            ``NetCDFBase.from_bytes(_download(path))`` -> ``to_file`` ->
+            ``NetCDFBase.read_file`` — expected: same variable list and epsg as the
             original file, and the in-memory backing file is GC-cleaned.
         """
-        nc = NetCDF.from_bytes(_download(NETCDF_FIXTURE), name="downloaded.nc")
+        nc = NetCDFBase.from_bytes(_download(NETCDF_FIXTURE), name="downloaded.nc")
         vsi_path = nc._vsimem_path
-        ref = NetCDF.read_file(NETCDF_FIXTURE)
+        ref = NetCDFBase.read_file(NETCDF_FIXTURE)
         assert list(nc.variables) == list(ref.variables), "variable list mismatch"
         assert nc.epsg == ref.epsg, "epsg mismatch"
 
         out = tmp_path / "out.nc"
         nc.to_file(str(out))
-        assert out.exists(), "NetCDF was not written to disk"
-        reread = NetCDF.read_file(str(out))
+        assert out.exists(), "NetCDFBase was not written to disk"
+        reread = NetCDFBase.read_file(str(out))
         assert list(reread.variables) == list(ref.variables), (
             "variables changed on round-trip"
         )
 
         del nc
         gc.collect()
-        assert gdal.VSIStatL(vsi_path) is None, "in-memory NetCDF was not cleaned up"
+        assert gdal.VSIStatL(vsi_path) is None, (
+            "in-memory NetCDFBase was not cleaned up"
+        )
 
 
 class TestFromBytesErrorWorkflow:

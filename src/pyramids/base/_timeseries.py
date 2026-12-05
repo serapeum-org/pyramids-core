@@ -321,7 +321,7 @@ def _climatology_labels(coord: Any, climatology: str) -> np.ndarray:
         # stamps, so it falls back to step indices 0, 1, 2, …) has no calendar to group by:
         # `astype("datetime64[D]")` would silently read those integers as days since the epoch
         # and bucket every step into January 1970. Refuse it rather than return a degenerate
-        # climatology — matching how `NetCDF.anomaly` refuses an axis with no CF time units. A
+        # climatology — matching how `NetCDFBase.anomaly` refuses an axis with no CF time units. A
         # string coordinate is left to the date parse below, which does handle it.
         raise ValueError(
             "anomaly: the time coordinate is numeric / positional, so there is no calendar to "
@@ -446,7 +446,7 @@ def harmonic_axis(
     ``coord`` is read through :func:`numeric_coordinate` with ``unit="days"``, so a datetime
     axis is measured in **days** and the default ``period=365.25`` is the annual cycle; ``period``
     must share units with ``coord``. A numeric coordinate is taken as-is, so the
-    :class:`DatasetCollection` method (day offsets) and the ``NetCDF`` method (raw axis offsets)
+    :class:`DatasetCollection` method (day offsets) and the ``NetCDFBase`` method (raw axis offsets)
     pass their own numbers unchanged, while a mesh's decoded datetime axis measures in days and
     so agrees with them.
 
@@ -473,7 +473,7 @@ def harmonic_axis(
     # Days, not seconds: `period` is day-scaled (365.25 is the annual cycle), and a day
     # coordinate is what the DatasetCollection sibling passes, so a decoded-datetime axis (a
     # mesh's) agrees with it rather than coming out 86400x off. A numeric coordinate is taken
-    # as-is, so the collection (day offsets) and NetCDF (raw offsets) paths are unaffected.
+    # as-is, so the collection (day offsets) and NetCDFBase (raw offsets) paths are unaffected.
     x = numeric_coordinate(coord, unit="days")
     n = array.shape[0]
     n_params = 2 * n_harmonics + 2
@@ -831,7 +831,7 @@ def argextremum_axis(
         # Mask the sentinel in the SOURCE dtype, then cast — not the other way round. An int64
         # value next to the sentinel (`2**53 + 1` beside a `2**53` no-data) rounds onto it under
         # float64, so masking after the cast would drop the real extremum (the near-sentinel-int
-        # guard in the NetCDF edge tests).
+        # guard in the NetCDFBase edge tests).
         source = np.asarray(values)
         gap = nodata_mask(source, nodata)
         data = source.astype("float64")

@@ -1,6 +1,6 @@
-"""NetCDF I/O export, construction, and combine commands for the ``pyramids nc`` group.
+"""NetCDFBase I/O export, construction, and combine commands for the ``pyramids nc`` group.
 
-Thin wrappers over :class:`pyramids.netcdf.NetCDF`, split across two subgroups —
+Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`, split across two subgroups —
 ``nc export`` (writers) and ``nc import`` (readers). Writers: round-trip to a NetCDF
 (`convert`), tabular export (`dataframe`), a structured dump (`dict`), a per-variable
 Zarr store (`zarr`) and kerchunk reference manifests (`kerchunk`, `combine-kerchunk`).
@@ -24,7 +24,7 @@ from pyramids._cli_shared import (
     needs_lazy_backend,
     refuse_existing,
 )
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 _HELP_NC_FILE = "NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
@@ -42,7 +42,7 @@ def _cmd_nc_convert(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    NetCDF.read_file(args.file).to_file(args.output)
+    NetCDFBase.read_file(args.file).to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -58,7 +58,7 @@ def _cmd_nc_to_dataframe(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     frame = nc.to_dataframe(variables=args.vars or None, dropna=args.dropna)
     frame.to_csv(args.output)
     info_print(args, f"wrote {args.output}")
@@ -77,7 +77,7 @@ def _cmd_nc_to_dict(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     payload = nc.to_dict(data=args.data)
     if args.json:
         print(json.dumps(json_sanitize(payload)))
@@ -104,7 +104,7 @@ def _cmd_nc_to_zarr(args: argparse.Namespace) -> int:
             store already exists without ``--overwrite``.
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     variable = nc.get_variable(args.var)
     if not hasattr(variable, "io"):
         raise ValueError(
@@ -131,7 +131,7 @@ def _cmd_nc_to_kerchunk(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     with needs_lazy_backend():
-        NetCDF.read_file(args.file).to_kerchunk(
+        NetCDFBase.read_file(args.file).to_kerchunk(
             args.output,
             inline_threshold=args.inline_threshold,
             vlen_encode=args.vlen_encode,
@@ -155,7 +155,7 @@ def _cmd_nc_combine_kerchunk(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     with needs_lazy_backend():
-        NetCDF.combine_kerchunk(
+        NetCDFBase.combine_kerchunk(
             args.inputs,
             args.output,
             concat_dims=tuple(args.concat_dims),
@@ -179,7 +179,7 @@ def _cmd_nc_open_mf(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     with needs_lazy_backend():
-        stack = NetCDF.open_mfdataset(args.paths, args.var)
+        stack = NetCDFBase.open_mfdataset(args.paths, args.var)
     payload = {
         "variable": args.var,
         "files": len(args.paths),
@@ -200,7 +200,7 @@ def _cmd_nc_from_dataframe(args: argparse.Namespace) -> int:
 
     Reads ``file`` into a DataFrame indexed by ``--index-col`` (innermost last are the
     ``y`` / ``x`` grid axes; outer levels are band dimensions), builds a container with
-    ``NetCDF.from_dataframe`` and writes it to ``output``. A CSV written by
+    ``NetCDFBase.from_dataframe`` and writes it to ``output``. A CSV written by
     ``nc export dataframe`` round-trips with its index columns named on ``--index-col``.
 
     Args:
@@ -217,7 +217,7 @@ def _cmd_nc_from_dataframe(args: argparse.Namespace) -> int:
     refuse_existing(args.output, args.overwrite)
     frame = pd.read_csv(args.file, index_col=list(args.index_col))
     no_data_value = float("nan") if args.no_data_value is None else args.no_data_value
-    result = NetCDF.from_dataframe(
+    result = NetCDFBase.from_dataframe(
         frame,
         crs=args.crs,
         x=args.x,
@@ -234,7 +234,7 @@ def _cmd_nc_from_dict(args: argparse.Namespace) -> int:
     """Handle ``pyramids nc import dict`` — build a cube from a JSON structure dump.
 
     Reads ``file`` as the JSON payload produced by ``nc export dict --json --data``, rebuilds
-    the container with ``NetCDF.from_dict`` and writes it to ``output``.
+    the container with ``NetCDFBase.from_dict`` and writes it to ``output``.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``overwrite``.
@@ -248,7 +248,7 @@ def _cmd_nc_from_dict(args: argparse.Namespace) -> int:
     refuse_existing(args.output, args.overwrite)
     with open(args.file, encoding="utf-8") as handle:
         payload = json.load(handle)
-    NetCDF.from_dict(payload).to_file(args.output)
+    NetCDFBase.from_dict(payload).to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -272,8 +272,8 @@ def _cmd_nc_concat(args: argparse.Namespace) -> int:
         pyramids.base._errors.AlignmentError: The cubes are not on the same grid.
     """
     refuse_existing(args.output, args.overwrite)
-    cubes = [NetCDF.read_file(path) for path in args.inputs]
-    NetCDF.concat(cubes, args.dim).to_file(args.output)
+    cubes = [NetCDFBase.read_file(path) for path in args.inputs]
+    NetCDFBase.concat(cubes, args.dim).to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
@@ -297,8 +297,8 @@ def _cmd_nc_merge(args: argparse.Namespace) -> int:
         pyramids.base._errors.AlignmentError: The cubes are not on the same grid.
     """
     refuse_existing(args.output, args.overwrite)
-    cubes = [NetCDF.read_file(path) for path in args.inputs]
-    NetCDF.merge(cubes, compat=args.compat).to_file(args.output)
+    cubes = [NetCDFBase.read_file(path) for path in args.inputs]
+    NetCDFBase.merge(cubes, compat=args.compat).to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 

@@ -14,7 +14,7 @@ import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines._weighted import _removed_dimensions, _spatial_names
 
 pytestmark = pytest.mark.core
@@ -26,7 +26,7 @@ SPATIAL_BOUNDS = DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"
 ERA5_T2M = DATA / "cf__5v__1d4-3d1__geog__y-desc.nc"
 
 
-def _mixed_container() -> tuple[NetCDF, np.ndarray, np.ndarray]:
+def _mixed_container() -> tuple[NetCDFBase, np.ndarray, np.ndarray]:
     """A container holding one variable over `time` and one without it.
 
     Returns:
@@ -35,7 +35,7 @@ def _mixed_container() -> tuple[NetCDF, np.ndarray, np.ndarray]:
     """
     stack = np.arange(2 * 3 * 4, dtype="float64").reshape(2, 3, 4)
     flat = np.arange(3 * 4, dtype="float64").reshape(3, 4) * 10.0
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         stack,
         geo_ref=GEO,
         variable_name="over_time",
@@ -90,7 +90,7 @@ class TestWhichAxesAreSpatial:
             Taking the last two declared dimensions named `lev`, a band dimension, so the
             default `dims` mixed a band dimension with a spatial axis and the call was refused.
         """
-        variable = NetCDF.read_file(str(MIS_ORDERED)).get_variable("U")
+        variable = NetCDFBase.read_file(str(MIS_ORDERED)).get_variable("U")
         assert variable._md_array_dims[1:4] == ["subset_lat_63_-1_64", "lev", "lon"]
         assert _spatial_names(variable) == ("subset_lat_63_-1_64", "lon")
         result = variable.weighted("area")
@@ -99,7 +99,7 @@ class TestWhichAxesAreSpatial:
 
     def test_a_store_that_declares_them_last(self):
         """ERA5 declares `(valid_time, latitude, longitude)`, whose pair is the last two."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         assert _spatial_names(variable) == ("latitude", "longitude")
 
     def test_an_in_memory_variable(self):
@@ -109,7 +109,7 @@ class TestWhichAxesAreSpatial:
 
     def test_the_refusal_lists_each_name_once(self):
         """An unknown dimension is refused with the variable's dimensions, none of them twice."""
-        variable = NetCDF.read_file(str(MIS_ORDERED)).get_variable("U")
+        variable = NetCDFBase.read_file(str(MIS_ORDERED)).get_variable("U")
         with pytest.raises(ValueError, match="cannot weight over 'depth'") as error:
             variable.weighted("area", "depth")
         listed = str(error.value)
@@ -121,7 +121,7 @@ class TestARasterOfWeights:
     """Weights given as a raster: a container, a variable, or a plain `Dataset`."""
 
     @staticmethod
-    def _parts() -> tuple[NetCDF, np.ndarray, np.ndarray]:
+    def _parts() -> tuple[NetCDFBase, np.ndarray, np.ndarray]:
         """A 2x2 variable and a grid of weights on the same grid.
 
         Returns:
@@ -130,7 +130,7 @@ class TestARasterOfWeights:
         geo = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
         values = np.array([[1.0, 2.0], [3.0, 4.0]])
         weights = np.array([[1.0, 2.0], [3.0, 1.0]])
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             values, geo_ref=geo, variable_name="v"
         ).get_variable("v")
         return variable, values, weights
@@ -140,7 +140,7 @@ class TestARasterOfWeights:
 
         Test scenario:
             The dispatch accepted anything with `read_array` and then asked it for the band
-            dimensions only a `NetCDF` has, so a GeoTIFF of weights raised
+            dimensions only a `NetCDFBase` has, so a GeoTIFF of weights raised
             `AttributeError: 'Dataset' object has no attribute '_band_dim_names'` from inside
             the engine.
         """
@@ -188,7 +188,7 @@ class TestRemovedDimensions:
     """
 
     @staticmethod
-    def _parts() -> tuple[NetCDF, NetCDF, list[str]]:
+    def _parts() -> tuple[NetCDFBase, NetCDFBase, list[str]]:
         """A y-ascending CF store, its `tos` variable, and the store's dimension names for it.
 
         The read flips the rows through a view, which renames the row dimension, so the
@@ -197,7 +197,7 @@ class TestRemovedDimensions:
         Returns:
             tuple: The container, the variable, and the store's dimension names, positionally.
         """
-        container = NetCDF.read_file(str(SPATIAL_BOUNDS))
+        container = NetCDFBase.read_file(str(SPATIAL_BOUNDS))
         group = container._working_group()
         variable = container._require_raster_variable("tos")
         return container, variable, container._variable_dim_names(group, "tos")

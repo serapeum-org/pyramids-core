@@ -10,7 +10,7 @@ import pytest
 from numpy.testing import assert_array_equal
 
 from pyramids.netcdf import GeoReference, Selectors
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import _make_4d_nc
 
@@ -65,7 +65,7 @@ class TestNetCDFPlotColourForwarding:
         """`levels` folds into a `Contour` group; `extend`/`cbar_kwargs` stay loose.
 
         cleopatra 0.30 moved `levels` onto the typed `contour=Contour(levels=...)`
-        group, passed directly to `NetCDF.plot`; `extend` and the raw `cbar_kwargs`
+        group, passed directly to `NetCDFBase.plot`; `extend` and the raw `cbar_kwargs`
         passthrough are still forwarded verbatim as loose kwargs.
         """
         nc = make_plot_3d_nc()
@@ -99,9 +99,9 @@ class TestNetCDFPlotDefaultRender:
         reason="cleopatra < 0.25 has no glyph.apply_style()",
     )
     def test_returned_glyph_supports_apply_style(self):
-        """The glyph from `NetCDF.plot` can be restyled in place (cleopatra 0.25).
+        """The glyph from `NetCDFBase.plot` can be restyled in place (cleopatra 0.25).
 
-        `DataStyle.style` documents that the glyph `NetCDF.plot` returns exposes
+        `DataStyle.style` documents that the glyph `NetCDFBase.plot` returns exposes
         `apply_style`; verify the round trip via the documented data_style path.
         """
         nc = make_plot_3d_nc()
@@ -115,7 +115,7 @@ class TestNetCDFPlotDefaultRender:
 
         Test scenario:
             A missing ``selectors=`` is normalised to ``Selectors()``
-            inside ``NetCDF.plot``, so ``selectors=None`` must render
+            inside ``NetCDFBase.plot``, so ``selectors=None`` must render
             byte-for-byte the same 2-D array as the bare call.
         """
         nc = make_plot_3d_nc()
@@ -230,7 +230,7 @@ class TestNetCDFPlotForwardingExtra:
             The ``Analysis.plot`` engine enforces
             ``"Dataset must have a CRS (epsg) to use basemap."``. We
             null out ``_epsg`` on the variable subset returned by
-            ``get_variable`` and confirm NetCDF.plot does not
+            ``get_variable`` and confirm NetCDFBase.plot does not
             short-circuit the basemap contract.
         """
         nc = make_plot_3d_nc()
@@ -290,7 +290,7 @@ class TestNetCDFPlotAddColorbar:
         """``colorbar=False`` reaches ``Analysis.plot`` as a hoisted kwarg.
 
         Test scenario:
-            cleopatra drops the colorbar natively, so ``NetCDF.plot``
+            cleopatra drops the colorbar natively, so ``NetCDFBase.plot``
             forwards the hoisted ``colorbar`` value straight through to
             the engine. Patch the engine and confirm ``colorbar=False``
             appears in its kwargs.
@@ -308,7 +308,7 @@ class TestNetCDFPlotAddColorbar:
 
 
 class TestNetCDFPlotContainerBehaviour:
-    """Container/subset dispatch wiring covered end-to-end."""
+    """NetCDF/subset dispatch wiring covered end-to-end."""
 
     def test_container_error_lists_available_variables(self):
         """The missing-variable error message includes every available name.
@@ -346,7 +346,7 @@ class TestNetCDFPlotContainerBehaviour:
 
 
 class TestPlotStampsGlyphCRS:
-    """`NetCDF.plot` stamps the dataset EPSG onto the returned glyph (issue #630).
+    """`NetCDFBase.plot` stamps the dataset EPSG onto the returned glyph (issue #630).
 
     With cleopatra >= 0.20.0 the glyph's reference-layer helpers default their
     `crs=` to `glyph.crs`, so a stamped glyph lets `glyph.add_features("coastline",
@@ -360,7 +360,7 @@ class TestPlotStampsGlyphCRS:
             Plot a 2-D EPSG:4326 variable; the returned glyph's `crs` equals 4326,
             so a subsequent `add_features`/`add_tiles` needs no explicit `crs=`.
         """
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             np.arange(12.0).reshape(3, 4),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 3.0, 0, -1.0), epsg=4326),
             variable_name="d",
@@ -374,7 +374,7 @@ class TestPlotStampsGlyphCRS:
         Test scenario:
             A variable declared EPSG:3857 yields a glyph whose `crs` is 3857.
         """
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             np.arange(12.0).reshape(3, 4),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 3.0, 0, -1.0), epsg=3857),
             variable_name="d",

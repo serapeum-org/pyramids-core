@@ -1,4 +1,4 @@
-"""Container geotransform: the derived X origin must be the WEST edge, even for a descending lon.
+"""NetCDF geotransform: the derived X origin must be the WEST edge, even for a descending lon.
 
 The root container derives its geotransform from the lon/lat coordinate arrays. The Y branch already
 takes the north edge with ``max(lat[0], lat[-1])``; the X branch used a plain ``lon[0]``, which put the
@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from osgeo import gdal, osr
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -31,7 +31,7 @@ def test_container_x_origin_is_west_edge_for_descending_lon(tmp_path):
     """The container geotransform x-origin sits at the west edge, not the east edge (ARC-32)."""
     path = str(tmp_path / "lon_desc.nc")
     _descending_lon_nc(path)
-    nc = NetCDF.read_file(path)
+    nc = NetCDFBase.read_file(path)
     try:
         lon = np.asarray(nc.lon, dtype=float)
         assert lon[0] > lon[-1], "fixture lon must descend east->west"

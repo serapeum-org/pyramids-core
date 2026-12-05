@@ -82,7 +82,7 @@ def _temporal(values: list) -> MeshDataset:
 def _cf(values: list) -> MeshDataset:
     """A temporal mesh whose time axis carries a decoded CF calendar.
 
-    The CF ``units``/``calendar`` attributes survive the NetCDF roundtrip, so the read-back
+    The CF ``units``/``calendar`` attributes survive the NetCDFBase roundtrip, so the read-back
     mesh presents real dates — which ``resample`` / ``convert-calendar`` / ``interp-calendar``
     require.
 

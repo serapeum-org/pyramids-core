@@ -24,8 +24,8 @@ Search and discovery, and authentication:
 
 Reading assets:
 
-- :func:`load_asset` — open one asset as a `Dataset` / `NetCDF`, dispatched by
-  media type (COG/GeoTIFF, JPEG2000, NetCDF, GRIB, Zarr).
+- :func:`load_asset` — open one asset as a `Dataset` / `NetCDFBase`, dispatched by
+  media type (COG/GeoTIFF, JPEG2000, NetCDFBase, GRIB, Zarr).
 - :func:`which_engine` / :func:`resolved_href` — the read-free companions: which
   reader would be used, and what href would be opened.
 - :func:`verify_asset` — pre-flight an href with one HEAD: is it reachable, and

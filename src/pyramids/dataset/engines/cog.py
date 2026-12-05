@@ -398,7 +398,7 @@ class _COG(_Engine["Dataset"]):
             FailedToSaveError: When the stamp-only MEM copy fails.
         """
         # The COG write (and the gdal.Translate pre-process) do tiled reads of the source; a
-        # NetCDF multidim view can't be window-read by GDAL >= 3.13, so materialise it first (no-op
+        # NetCDFBase multidim view can't be window-read by GDAL >= 3.13, so materialise it first (no-op
         # for an ordinary raster).
         self._ds._materialize_md_view()
         needs_translate = bands._needs_translate()
@@ -497,7 +497,7 @@ class _COG(_Engine["Dataset"]):
                 when band-subsetting / casting / setting NoData (PB-4).
         """
         if src is None:
-            # COG CreateCopy does tiled reads of the source; a NetCDF multidim view can't be
+            # COG CreateCopy does tiled reads of the source; a NetCDFBase multidim view can't be
             # window-read by GDAL >= 3.13, so materialise it first (no-op for an ordinary raster).
             self._ds._materialize_md_view()
         source = self._ds._raster if src is None else src
@@ -998,7 +998,7 @@ class _COG(_Engine["Dataset"]):
         dst_width, dst_height = self._gsd_output_size(bbox, gsd, dst_width, dst_height)
         alg = _resolve_read_resampling(resampling)
         self._reject_nonpositive_output_sizes(dst_width, dst_height)
-        # This serves a decimated window from the source; a NetCDF multidim view can't be window-read
+        # This serves a decimated window from the source; a NetCDFBase multidim view can't be window-read
         # by GDAL >= 3.13, so materialise it first (no-op for an ordinary raster).
         self._ds._materialize_md_view()
         ds = self._ds._raster

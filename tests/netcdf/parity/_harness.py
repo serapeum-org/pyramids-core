@@ -1,4 +1,4 @@
-"""Mechanical "same behaviour as xarray" assertions for the NetCDF surface.
+"""Mechanical "same behaviour as xarray" assertions for the NetCDFBase surface.
 
 `pyramids` ships `to_xarray()`, so for any operation implemented on both sides the acceptance
 test for parity can be written once:
@@ -55,7 +55,7 @@ from typing import Any
 
 import numpy as np
 
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 #: `get_variable` renames the axis it subsets to `subset_<name>_<start>_<step>_<count>`.
 _SUBSET_RENAME = re.compile(r"^subset_(.+)_-?\d+_-?\d+_-?\d+$")
@@ -99,9 +99,9 @@ class ParityView:
         - A packed int16 file keeps its stored dtype on the view while the values are float64:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import from_pyramids
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
           >>> view = from_pyramids(nc, "tcw")
           >>> view.dtype
           dtype('int16')
@@ -114,9 +114,9 @@ class ParityView:
         - The dims name the axes of `values`, and `coords` carries one entry per dim:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import from_pyramids
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> view = from_pyramids(nc, "temperature")
           >>> view.dims
           ('time', 'pressure_level', 'lat', 'lon')
@@ -130,9 +130,9 @@ class ParityView:
 
           ```python
           >>> import dataclasses
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import from_pyramids
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> view = from_pyramids(nc, "temperature")
           >>> first_step = dataclasses.replace(view, values=view.values[:1], gaps=view.gaps[:1])
           >>> first_step.values.shape
@@ -169,9 +169,9 @@ class ParityUnsupported(RuntimeError):
           the axis and the reason:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import ParityUnsupported, from_pyramids
-          >>> nc = NetCDF.read_file("tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc")
           >>> try:
           ...     from_pyramids(nc, "Tair")
           ... except ParityUnsupported as error:
@@ -184,9 +184,9 @@ class ParityUnsupported(RuntimeError):
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import ParityUnsupported, from_pyramids
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> try:
           ...     from_pyramids(nc, "temperature", values=np.zeros((2, 3, 5, 6)))
           ... except ParityUnsupported as error:
@@ -201,7 +201,7 @@ class ParityUnsupported(RuntimeError):
     """
 
 
-def _variable_dims(nc: NetCDF, handle: Any) -> tuple[str, ...]:
+def _variable_dims(nc: NetCDFBase, handle: Any) -> tuple[str, ...]:
     """The dimension names of `handle`'s array, spatial axes last.
 
     Taken from the **variable**, not the container. A container declares every dimension any of
@@ -226,9 +226,9 @@ def _variable_dims(nc: NetCDF, handle: Any) -> tuple[str, ...]:
         - A four-dimensional variable reports its own axes, band dimensions first:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _variable_dims
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> _variable_dims(nc, nc.get_variable("temperature"))
           ('time', 'pressure_level', 'lat', 'lon')
 
@@ -237,9 +237,9 @@ def _variable_dims(nc: NetCDF, handle: Any) -> tuple[str, ...]:
           what deriving the axes from the container would have got wrong:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _variable_dims
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
           >>> sorted(nc.dimension_sizes)
           ['bnds', 'lat', 'lon', 'plev', 'time']
           >>> _variable_dims(nc, nc.get_variable("area"))
@@ -250,10 +250,10 @@ def _variable_dims(nc: NetCDF, handle: Any) -> tuple[str, ...]:
           spelling:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _variable_dims
           >>> path = "tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc"
-          >>> nc = NetCDF.read_file(path)
+          >>> nc = NetCDFBase.read_file(path)
           >>> nc.get_variable("z").dimension_names
           ['subset_y_20_-1_21', 'x']
           >>> _variable_dims(nc, nc.get_variable("z"))
@@ -316,7 +316,7 @@ def _unrenamed(name: str, known: set[str]) -> str:
     return resolved
 
 
-def y_dimension(nc: NetCDF) -> str | None:
+def y_dimension(nc: NetCDFBase) -> str | None:
     """The name of a container's y dimension, or `None` when it declares none.
 
     The lookup is by name only, in the fixed order of `Y_DIMENSION_NAMES`; a container whose
@@ -333,9 +333,9 @@ def y_dimension(nc: NetCDF) -> str | None:
         - A CF fixture names it `lat`:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import y_dimension
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> y_dimension(nc)
           'lat'
 
@@ -343,9 +343,9 @@ def y_dimension(nc: NetCDF) -> str | None:
         - A projected fixture names it plainly `y`, and the same lookup finds it:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import y_dimension
-          >>> nc = NetCDF.read_file("tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc")
           >>> y_dimension(nc)
           'y'
           >>> sorted(nc.dimension_sizes)
@@ -355,9 +355,9 @@ def y_dimension(nc: NetCDF) -> str | None:
         - A one-dimensional store has no horizontal axis at all:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import y_dimension
-          >>> nc = NetCDF.read_file("tests/data/netcdf/none__1v__1d1.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/none__1v__1d1.nc")
           >>> print(y_dimension(nc))
           None
 
@@ -370,7 +370,7 @@ def y_dimension(nc: NetCDF) -> str | None:
     return next((name for name in Y_DIMENSION_NAMES if name in sizes), None)
 
 
-def stored_y_ascends(nc: NetCDF) -> bool:
+def stored_y_ascends(nc: NetCDFBase) -> bool:
     """Whether the y coordinate is stored south-to-north, so storage order reverses the raster.
 
     The answer comes from the stored coordinate values, not from the geotransform, which
@@ -396,9 +396,9 @@ def stored_y_ascends(nc: NetCDF) -> bool:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import stored_y_ascends
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> np.asarray(nc.get_dimension_values("lat"))
           array([40., 41., 42., 43., 44.])
           >>> stored_y_ascends(nc)
@@ -408,9 +408,9 @@ def stored_y_ascends(nc: NetCDF) -> bool:
         - The y-descending one is already in raster order:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import stored_y_ascends
-          >>> nc = NetCDF.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
           >>> stored_y_ascends(nc)
           False
 
@@ -418,9 +418,9 @@ def stored_y_ascends(nc: NetCDF) -> bool:
         - A container with no y dimension reports `False`, because there is nothing to flip:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import stored_y_ascends, y_dimension
-          >>> nc = NetCDF.read_file("tests/data/netcdf/none__1v__1d1.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/none__1v__1d1.nc")
           >>> print(y_dimension(nc))
           None
           >>> stored_y_ascends(nc)
@@ -481,7 +481,7 @@ def _is_index_axis(values: np.ndarray) -> bool:
     )
 
 
-def flip_needed(nc: NetCDF, y_name: str | None) -> bool:
+def flip_needed(nc: NetCDFBase, y_name: str | None) -> bool:
     """Whether the xarray side has to be flipped to reach pyramids' north-up raster order.
 
     Decided from the y coordinate, and only when that coordinate can carry the decision.
@@ -505,9 +505,9 @@ def flip_needed(nc: NetCDF, y_name: str | None) -> bool:
         - A real ascending axis is flipped:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import flip_needed
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> flip_needed(nc, "lat")
           True
 
@@ -515,9 +515,9 @@ def flip_needed(nc: NetCDF, y_name: str | None) -> bool:
         - A store whose y is a bare row index is refused rather than guessed at:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import ParityUnsupported, flip_needed
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__9v__1d7-2d2__geos__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__9v__1d7-2d2__geos__y-desc.nc")
           >>> try:
           ...     flip_needed(nc, "y")
           ... except ParityUnsupported as error:
@@ -573,7 +573,7 @@ def _packing(variable: Any) -> tuple[float, float]:
     same arithmetic as a packed one.
 
     Args:
-        variable: The variable handle, from `NetCDF.get_variable()`, whose `scale` and `offset`
+        variable: The variable handle, from `NetCDFBase.get_variable()`, whose `scale` and `offset`
             sequences are read at index 0.
 
     Returns:
@@ -584,9 +584,9 @@ def _packing(variable: Any) -> tuple[float, float]:
         - A packed float32 variable reports the pair the file declares:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _packing
-          >>> nc = NetCDF.read_file("tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc")
           >>> _packing(nc.get_variable("z"))
           (0.01, 1.5)
           >>> _packing(nc.get_variable("q"))
@@ -596,9 +596,9 @@ def _packing(variable: Any) -> tuple[float, float]:
         - An unpacked variable defaults to the identity, so the same arithmetic is a no-op:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _packing
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> _packing(nc.get_variable("temperature"))
           (1.0, 0.0)
 
@@ -606,9 +606,9 @@ def _packing(variable: Any) -> tuple[float, float]:
         - The pair turns a stored int16 count into its physical value:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _packing
-          >>> nc = NetCDF.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
           >>> scale, offset = _packing(nc.get_variable("rhum"))
           >>> round(scale, 4), round(offset, 2)
           (0.01, 302.66)
@@ -671,9 +671,9 @@ def _gap_mask(stored: np.ndarray, sentinel: Any) -> np.ndarray:
         - On a real packed file the mask is taken from the unpacked-nothing read:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _gap_mask
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
           >>> stored = nc.read_array(variable="tcw", unpack=False)
           >>> nc.get_variable("tcw").no_data_value[0]
           -32767.0
@@ -725,7 +725,7 @@ def _is_nan(sentinel: Any) -> bool:
     return bool(np.issubdtype(as_array.dtype, np.floating) and np.isnan(as_array))
 
 
-def _decoded_time(nc: NetCDF, name: str) -> np.ndarray | None:
+def _decoded_time(nc: NetCDFBase, name: str) -> np.ndarray | None:
     """The instants of a CF time dimension, decoded by pyramids' own reader.
 
     `get_time_variable` answers `None` for an axis that is not a time axis, which is the
@@ -743,9 +743,9 @@ def _decoded_time(nc: NetCDF, name: str) -> np.ndarray | None:
         - A CF time axis comes back as instants:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _decoded_time
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> [str(when) for when in _decoded_time(nc, "time")[:2]]
           ['2024-01-01T00:00:00.000000000', '2024-01-01T06:00:00.000000000']
 
@@ -754,9 +754,9 @@ def _decoded_time(nc: NetCDF, name: str) -> np.ndarray | None:
           is why the two sides are compared only where both produced instants:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _decoded_time
-          >>> nc = NetCDF.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
           >>> str(_decoded_time(nc, "time")[0])
           '2003-01-01T00:00:00.000000000'
 
@@ -764,9 +764,9 @@ def _decoded_time(nc: NetCDF, name: str) -> np.ndarray | None:
         - A non-temporal axis answers `None`, which is the discriminator:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import _decoded_time
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> print(_decoded_time(nc, "lat"))
           None
 
@@ -788,7 +788,7 @@ def _decoded_time(nc: NetCDF, name: str) -> np.ndarray | None:
     return decoded
 
 
-def to_xr(nc: NetCDF, variable: str) -> ParityView:
+def to_xr(nc: NetCDFBase, variable: str) -> ParityView:
     """The xarray view of `variable`, normalised onto pyramids' raster orientation.
 
     Applies normalisations 1, 2 and 4: the y axis is flipped to north-up when the file stores it
@@ -813,9 +813,9 @@ def to_xr(nc: NetCDF, variable: str) -> ParityView:
         - The view is north-up and physical, whatever the file stores:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import to_xr
-          >>> nc = NetCDF.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/coards__5v__1d4-4d1__y-desc.nc")
           >>> view = to_xr(nc, "rhum")
           >>> view.dims
           ('time', 'level', 'lat', 'lon')
@@ -827,9 +827,9 @@ def to_xr(nc: NetCDF, variable: str) -> ParityView:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import to_xr
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> np.asarray(nc.get_dimension_values("lat"))
           array([40., 41., 42., 43., 44.])
           >>> to_xr(nc, "temperature").coords["lat"]
@@ -839,9 +839,9 @@ def to_xr(nc: NetCDF, variable: str) -> ParityView:
         - A name the export does not carry is reported with the names it does:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import to_xr
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> to_xr(nc, "humidity")
           Traceback (most recent call last):
               ...
@@ -1056,7 +1056,7 @@ def _result_view(
 
 
 def from_pyramids(
-    nc: NetCDF,
+    nc: NetCDFBase,
     variable: str,
     values: Any = None,
     *,
@@ -1107,9 +1107,9 @@ def from_pyramids(
         - Reading a two-band-dimension variable rebuilds both axes:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import from_pyramids
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> view = from_pyramids(nc, "temperature")
           >>> view.values.shape
           (4, 3, 5, 6)
@@ -1121,9 +1121,9 @@ def from_pyramids(
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import from_pyramids
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
           >>> view = from_pyramids(nc, "tcw")
           >>> view.dtype
           dtype('int16')
@@ -1138,9 +1138,9 @@ def from_pyramids(
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import from_pyramids
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
           >>> unpacked = nc.read_array(variable="tcw")
           >>> view = from_pyramids(nc, "tcw", values=unpacked)
           >>> float(round(unpacked[view.gaps][0], 4))
@@ -1152,9 +1152,9 @@ def from_pyramids(
         - An unknown variable is refused by the container, which lists what it holds:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import from_pyramids
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> from_pyramids(nc, "humidity")
           Traceback (most recent call last):
               ...
@@ -1282,9 +1282,9 @@ def assert_parity(
         - A no-op read matches its own export on every fixture:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import assert_parity, from_pyramids, to_xr
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
           >>> assert_parity(from_pyramids(nc, "temperature"), to_xr(nc, "temperature"))
 
           ```
@@ -1292,9 +1292,9 @@ def assert_parity(
           asks for no dtype claim at all:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import assert_parity, from_pyramids, to_xr
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
           >>> pyr, xr_view = from_pyramids(nc, "tcw"), to_xr(nc, "tcw")
           >>> assert_parity(pyr, xr_view, dtype="int16")
           >>> assert_parity(pyr, xr_view)
@@ -1303,9 +1303,9 @@ def assert_parity(
         - Stating the wrong dtype fails last, after the values have already agreed:
 
           ```python
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import assert_parity, from_pyramids, to_xr
-          >>> nc = NetCDF.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc")
           >>> try:
           ...     assert_parity(from_pyramids(nc, "tcw"), to_xr(nc, "tcw"), dtype="float32")
           ... except AssertionError as error:
@@ -1317,9 +1317,9 @@ def assert_parity(
 
           ```python
           >>> import dataclasses
-          >>> from pyramids.netcdf.netcdf import NetCDF
+          >>> from pyramids.netcdf.netcdf import NetCDFBase
           >>> from tests.netcdf.parity._harness import assert_parity, from_pyramids, to_xr
-          >>> nc = NetCDF.read_file("tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc")
+          >>> nc = NetCDFBase.read_file("tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc")
           >>> pyr = from_pyramids(nc, "z")
           >>> top_row = dataclasses.replace(pyr, values=pyr.values[:1], gaps=pyr.gaps[:1])
           >>> try:

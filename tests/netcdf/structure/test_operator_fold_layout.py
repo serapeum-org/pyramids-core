@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -24,13 +24,13 @@ LEVELS = [1000.0, 850.0, 500.0]
 
 
 @pytest.fixture
-def dated() -> NetCDF:
+def dated() -> NetCDFBase:
     """A `(time=4, level=3)` variable on a 2x2 grid carrying hour units for `time`.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
-    variable = NetCDF.from_array(
+    variable = NetCDFBase.from_array(
         np.arange(1.0, 4 * 3 * 2 * 2 + 1).reshape(4, 3, 2, 2),
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
         variable_name="t",
@@ -51,8 +51,8 @@ def comparisons(monkeypatch) -> list[tuple]:
         list[tuple]: `(helper name, first operand, second operand)` per call.
     """
     calls: list[tuple] = []
-    compare = NetCDF._disagreeing_coordinates
-    fill = NetCDF._fill_band_label
+    compare = NetCDFBase._disagreeing_coordinates
+    fill = NetCDFBase._fill_band_label
 
     def recording_compare(left, right):
         """Record a coordinate comparison, then run it.
@@ -80,9 +80,9 @@ def comparisons(monkeypatch) -> list[tuple]:
         fill(result, partner, name, partner_units)
 
     monkeypatch.setattr(
-        NetCDF, "_disagreeing_coordinates", staticmethod(recording_compare)
+        NetCDFBase, "_disagreeing_coordinates", staticmethod(recording_compare)
     )
-    monkeypatch.setattr(NetCDF, "_fill_band_label", staticmethod(recording_fill))
+    monkeypatch.setattr(NetCDFBase, "_fill_band_label", staticmethod(recording_fill))
     return calls
 
 

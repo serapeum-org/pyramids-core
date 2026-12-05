@@ -14,7 +14,7 @@ from numpy.testing import assert_allclose
 
 from pyramids.dataset import Dataset
 from pyramids.netcdf import GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -24,7 +24,7 @@ PACKED = "tests/data/netcdf/coards__4v__1d2-2d2__scaleoffset__y-asc.nc"
 @pytest.fixture(scope="module")
 def scale_offset_nc():
     """NetCDF file with scale_factor and add_offset on variables."""
-    return NetCDF.read_file(PACKED, open_as_multi_dimensional=True)
+    return NetCDFBase.read_file(PACKED, open_as_multi_dimensional=True)
 
 
 class TestUnpackWithScaleOffset:
@@ -109,7 +109,7 @@ class TestUnpackWithoutScaleOffset:
         """
         arr = np.arange(20, dtype=np.float64).reshape(4, 5)
         geo = (0.0, 1.0, 0, 4.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=geo), variable_name="plain"
         )
         var = nc.get_variable("plain")
@@ -129,7 +129,7 @@ class TestUnpackWithoutScaleOffset:
         """
         arr = np.ones((5, 5), dtype=np.float64)
         geo = (0.0, 1.0, 0, 5.0, 0, -1.0)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=geo), variable_name="v"
         )
         var = nc.get_variable("v")
@@ -140,7 +140,7 @@ class TestUnpackWithoutScaleOffset:
 def _half_packed(scale=None, offset=None):
     """A one-band `int16` raster declaring only one half of a packing recipe.
 
-    The suite's packed NetCDF fixtures always carry both slots, and the netCDF driver
+    The suite's packed NetCDFBase fixtures always carry both slots, and the netCDF driver
     will not let a band's `scale_factor` / `add_offset` be rewritten in place -- GDAL
     answers success and keeps the file's value -- so a scale-only or offset-only
     variable cannot be made by clearing one slot on the fixture. It is built here
@@ -240,9 +240,9 @@ class TestTheVariablesOwnPairCanBeHalfSet:
     @pytest.fixture
     def variable(self):
         """A packed variable opened fresh, so altering its pair leaks nowhere."""
-        return NetCDF.read_file(PACKED, open_as_multi_dimensional=True).get_variable(
-            "z"
-        )
+        return NetCDFBase.read_file(
+            PACKED, open_as_multi_dimensional=True
+        ).get_variable("z")
 
     def test_scale_with_no_offset(self, variable):
         """Only the factor applies; a missing offset means no shift, not no packing."""

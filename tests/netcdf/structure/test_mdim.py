@@ -1,7 +1,7 @@
 """Unit tests for the shared MDIM helpers in :mod:`pyramids.netcdf._mdim`.
 
 The helpers are thin wrappers over the GDAL multidimensional API. Happy paths are
-exercised against real in-memory MDIM datasets built with ``NetCDF.from_array``;
+exercised against real in-memory MDIM datasets built with ``NetCDFBase.from_array``;
 the orientation-probe branches of ``needs_y_flip`` (which depend on the derived
 geotransform sign) are covered with lightweight mocks for determinism.
 """
@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import GeoReference, NetCDF
+from pyramids.netcdf import GeoReference, NetCDFBase
 from pyramids.netcdf._mdim import (
     needs_y_flip,
     open_mdarray,
@@ -33,7 +33,7 @@ def mdim_dataset():
         (plus its ``x``/``y`` coordinate arrays), built north-up.
     """
     arr = np.arange(12, dtype=np.float32).reshape(3, 4)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr,
         geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
         variable_name="v",

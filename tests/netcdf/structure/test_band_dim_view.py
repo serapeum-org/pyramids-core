@@ -1,4 +1,4 @@
-"""Unit tests for :meth:`pyramids.netcdf.NetCDF._derive_primary_band_view` (STR-2).
+"""Unit tests for :meth:`pyramids.netcdf.NetCDFBase._derive_primary_band_view` (STR-2).
 
 The legacy ``(_band_dim_name, _band_dim_values)`` pair is a derived *view* of the
 canonical ``_band_dim_names`` / ``_band_dim_values_map`` / ``_band_dim_sizes`` fields.
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -26,7 +26,7 @@ class TestDerivePrimaryBandView:
             A variable with no non-spatial dimension has no primary band dim, so both
             the legacy name and values are ``None``.
         """
-        name, values = NetCDF._derive_primary_band_view((), {}, (), 0)
+        name, values = NetCDFBase._derive_primary_band_view((), {}, (), 0)
         assert name is None, f"expected no name, got {name!r}"
         assert values is None, f"expected no values, got {values!r}"
 
@@ -37,7 +37,7 @@ class TestDerivePrimaryBandView:
             ``names=("time",)``, four coords, ``band_count=4`` — the primary view is
             current, so the coords come through unchanged.
         """
-        name, values = NetCDF._derive_primary_band_view(
+        name, values = NetCDFBase._derive_primary_band_view(
             ("time",), {"time": [0, 6, 12, 18]}, (4,), 4
         )
         assert name == "time", f"expected primary name 'time', got {name!r}"
@@ -50,7 +50,7 @@ class TestDerivePrimaryBandView:
             Four cached coords but ``band_count=2`` (a band-shrinking op left the view
             stale) — the name survives but the stale coords are dropped.
         """
-        name, values = NetCDF._derive_primary_band_view(
+        name, values = NetCDFBase._derive_primary_band_view(
             ("time",), {"time": [0, 6, 12, 18]}, (4,), 2
         )
         assert name == "time", f"name should survive, got {name!r}"
@@ -63,7 +63,7 @@ class TestDerivePrimaryBandView:
             ``names=("level","time")`` with sizes ``(3, 4)`` → product 12, ``band_count=12``;
             the primary (``level``) coords are exposed unchanged.
         """
-        name, values = NetCDF._derive_primary_band_view(
+        name, values = NetCDFBase._derive_primary_band_view(
             ("level", "time"),
             {"level": [1000, 850, 500], "time": [0, 6, 12, 18]},
             (3, 4),
@@ -79,7 +79,7 @@ class TestDerivePrimaryBandView:
             sizes ``(3, 4)`` → product 12 but ``band_count=6`` (total band count diverged
             from the cached sizes), so the now-stale primary view is dropped.
         """
-        name, values = NetCDF._derive_primary_band_view(
+        name, values = NetCDFBase._derive_primary_band_view(
             ("level", "time"),
             {"level": [1000, 850, 500], "time": [0, 6, 12, 18]},
             (3, 4),
@@ -95,7 +95,7 @@ class TestDerivePrimaryBandView:
             ``band_count=0`` (raster not yet/ no longer reporting bands) — the helper
             cannot prove staleness, so it returns the cached primary coords as-is.
         """
-        name, values = NetCDF._derive_primary_band_view(
+        name, values = NetCDFBase._derive_primary_band_view(
             ("time",), {"time": [0, 6, 12, 18]}, (4,), 0
         )
         assert name == "time", f"expected 'time', got {name!r}"
@@ -108,6 +108,6 @@ class TestDerivePrimaryBandView:
             ``names=("time",)`` but the map has no ``time`` key (e.g. a non-indexed
             dimension) — the name survives, the values are ``None``.
         """
-        name, values = NetCDF._derive_primary_band_view(("time",), {}, (4,), 4)
+        name, values = NetCDFBase._derive_primary_band_view(("time",), {}, (4,), 4)
         assert name == "time", f"expected 'time', got {name!r}"
         assert values is None, f"absent coords should be None, got {values!r}"

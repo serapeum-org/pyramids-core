@@ -10,7 +10,7 @@ import pytest
 from pyramids import cli_netcdf
 from pyramids.cli import main
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -73,7 +73,7 @@ class TestNcNonRasterGuards:
     def test_extract_non_raster_variable(self, tmp_path, monkeypatch, capsys):
         """extract reports a clear error when get_variable yields a non-raster array."""
         monkeypatch.setattr(
-            cli_netcdf.NetCDF, "get_variable", lambda self, *a, **k: object()
+            cli_netcdf.NetCDFBase, "get_variable", lambda self, *a, **k: object()
         )
         rc = main(
             ["nc", "extract", str(_NC), str(tmp_path / "o.tif"), "--var", "Band1"]
@@ -86,7 +86,7 @@ class TestNcNonRasterGuards:
     def test_sel_var_not_selectable(self, tmp_path, monkeypatch, capsys):
         """sel --var reports a clear error when the variable has no .sel method."""
         monkeypatch.setattr(
-            cli_netcdf.NetCDF, "get_variable", lambda self, *a, **k: object()
+            cli_netcdf.NetCDFBase, "get_variable", lambda self, *a, **k: object()
         )
         rc = main(
             [
@@ -107,7 +107,7 @@ class TestNcNonRasterGuards:
 
     def test_sel_selection_not_writable(self, tmp_path, monkeypatch, capsys):
         """sel reports a clear error when the selection cannot be written to a file."""
-        monkeypatch.setattr(cli_netcdf.NetCDF, "sel", lambda self, **k: object())
+        monkeypatch.setattr(cli_netcdf.NetCDFBase, "sel", lambda self, **k: object())
         rc = main(
             ["nc", "sel", str(_NC_TIME), str(tmp_path / "o.nc"), "--time", "2000-05-16"]
         )
@@ -152,23 +152,23 @@ class TestNcSel:
     def test_sel_reduces_time_axis_to_one_step(self, tmp_path):
         """--time selects a single step: the output's time axis shrinks to it."""
         out = str(tmp_path / "sel.nc")
-        source_steps = len(NetCDF.read_file(str(_NC_MULTI)).get_time_variable())
+        source_steps = len(NetCDFBase.read_file(str(_NC_MULTI)).get_time_variable())
         assert source_steps > 1, "fixture must have multiple time steps"
         assert main(["nc", "sel", str(_NC_MULTI), out, "--time", "2001-02-16"]) == 0
-        out_steps = len(NetCDF.read_file(out).get_time_variable())
+        out_steps = len(NetCDFBase.read_file(out).get_time_variable())
         assert out_steps == 1, f"sel should keep one step, got {out_steps}"
         assert out_steps < source_steps
 
     def test_var_narrows_to_one_variable(self, tmp_path):
         """--var narrows the output to a single variable (the source has several)."""
         out = str(tmp_path / "tas.nc")
-        source_vars = len(list(NetCDF.read_file(str(_NC_TIME)).variable_names))
+        source_vars = len(list(NetCDFBase.read_file(str(_NC_TIME)).variable_names))
         assert source_vars > 1, "fixture must have several variables"
         rc = main(
             ["nc", "sel", str(_NC_TIME), out, "--time", "2000-05-16", "--var", "tas"]
         )
         assert rc == 0
-        out_vars = len(list(NetCDF.read_file(out).variable_names))
+        out_vars = len(list(NetCDFBase.read_file(out).variable_names))
         assert out_vars == 1, f"--var should leave one variable, got {out_vars}"
 
     def test_refuses_existing(self, tmp_path):
@@ -251,7 +251,7 @@ class TestNcCrop:
 
     def _centered_bbox(self):
         """A centered quarter-extent bbox inside the file's valid data."""
-        minx, miny, maxx, maxy = (float(v) for v in NetCDF.read_file(str(_NC)).bbox)
+        minx, miny, maxx, maxy = (float(v) for v in NetCDFBase.read_file(str(_NC)).bbox)
         cx, cy = (minx + maxx) / 2, (miny + maxy) / 2
         dx, dy = (maxx - minx) / 4, (maxy - miny) / 4
         return [cx - dx, cy - dy, cx + dx, cy + dy]
@@ -259,10 +259,10 @@ class TestNcCrop:
     def test_crop_changes_the_spatial_extent(self, tmp_path):
         """--bbox produces an output whose bounds differ from the source (not a copy)."""
         out = str(tmp_path / "crop.nc")
-        source_bbox = list(NetCDF.read_file(str(_NC)).bbox)
+        source_bbox = list(NetCDFBase.read_file(str(_NC)).bbox)
         bbox = [str(v) for v in self._centered_bbox()]
         assert main(["nc", "crop", str(_NC), out, "--bbox", *bbox]) == 0
-        assert list(NetCDF.read_file(out).bbox) != source_bbox, (
+        assert list(NetCDFBase.read_file(out).bbox) != source_bbox, (
             "crop must change the spatial extent, not copy the source"
         )
 
@@ -300,10 +300,10 @@ class TestNcInfoFull:
     """`pyramids nc info --full` (issue #1467)."""
 
     def test_full_prints_ncdump_report(self, capsys):
-        """--full prints NetCDF.info()'s ncdump-style report (dims/vars/attrs)."""
+        """--full prints NetCDFBase.info()'s ncdump-style report (dims/vars/attrs)."""
         assert main(["nc", "info", str(_NC_TIME), "--full"]) == 0
         out = capsys.readouterr().out
-        assert "pyramids.NetCDF {" in out
+        assert "pyramids.NetCDFBase {" in out
         assert "dimensions:" in out
         assert "variables:" in out
 
@@ -346,11 +346,11 @@ class TestNcGetGroup:
     """`pyramids nc get-group` (issue #1467)."""
 
     def test_writes_subgroup(self, tmp_path):
-        """A named sub-group is written out as its own readable NetCDF container."""
-        group = NetCDF.read_file(str(_NC_GROUPS)).group_names[0]
+        """A named sub-group is written out as its own readable NetCDFBase container."""
+        group = NetCDFBase.read_file(str(_NC_GROUPS)).group_names[0]
         out = str(tmp_path / "grp.nc")
         assert main(["nc", "get-group", str(_NC_GROUPS), out, "--group", group]) == 0
-        assert len(list(NetCDF.read_file(out).variable_names)) > 0
+        assert len(list(NetCDFBase.read_file(out).variable_names)) > 0
 
     def test_unknown_group_errors(self, tmp_path, capsys):
         """An unknown group exits 1 with a clean error, not a traceback."""
@@ -371,7 +371,7 @@ class TestNcGetGroup:
 
     def test_refuses_existing(self, tmp_path):
         """A second get-group without --overwrite is refused."""
-        group = NetCDF.read_file(str(_NC_GROUPS)).group_names[0]
+        group = NetCDFBase.read_file(str(_NC_GROUPS)).group_names[0]
         out = str(tmp_path / "grp.nc")
         assert main(["nc", "get-group", str(_NC_GROUPS), out, "--group", group]) == 0
         assert main(["nc", "get-group", str(_NC_GROUPS), out, "--group", group]) == 1

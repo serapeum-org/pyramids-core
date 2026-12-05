@@ -68,7 +68,7 @@ class TestReadAll:
     """``pyramids mesh read-all``."""
 
     def test_writes_each_topology(self, tmp_path):
-        """read-all writes one NetCDF per topology into the output directory."""
+        """read-all writes one NetCDFBase per topology into the output directory."""
         out_dir = tmp_path / "out"
         out_dir.mkdir()
         assert _run(["mesh", "read", "read-all", str(_MESH), str(out_dir)]) == 0

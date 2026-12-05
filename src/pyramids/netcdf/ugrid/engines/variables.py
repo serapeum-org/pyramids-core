@@ -44,7 +44,7 @@ class _MeshVariables(_MeshEngine):
     ) -> MeshDataset:
         """Return a new dataset with ``name`` added or replaced.
 
-        UGRID derivations are immutable — unlike ``NetCDF.set_variable`` this does not mutate
+        UGRID derivations are immutable — unlike ``NetCDFBase.set_variable`` this does not mutate
         in place but returns a fresh dataset. A 2-D ``data`` array is treated as temporal
         (leading axis = time); a 1-D array is a static per-element variable.
 

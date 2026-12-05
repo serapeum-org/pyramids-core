@@ -1,7 +1,7 @@
 """What a rebuilt container keeps: its spatial axis names, and its CF time units.
 
 `reduce`, `coarsen`, `rolling`, `cumsum` and `diff` build their result through
-`NetCDF.from_array`, which names the spatial axes and creates the band axis from scratch.
+`NetCDFBase.from_array`, which names the spatial axes and creates the band axis from scratch.
 Three defects live there:
 
 - #1180: the source's `longitude` / `latitude` come out as `x` / `y`, in memory and on the
@@ -25,7 +25,7 @@ from osgeo import gdal
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, NetCDF
+from pyramids.netcdf import ExtraDimensions, NetCDFBase
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS
 from pyramids.netcdf.engines.combine import _agreed_time_attrs
 from pyramids.netcdf.netcdf import _X_AXIS_VARIABLE_NAMES, _Y_AXIS_VARIABLE_NAMES
@@ -37,13 +37,13 @@ UNITS = "hours since 1900-01-01 00:00:0.0"
 CALENDAR = "standard"
 
 
-def _store() -> NetCDF:
+def _store() -> NetCDFBase:
     """The CF fixture, freshly opened.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
-    return NetCDF.read_file(str(STORE))
+    return NetCDFBase.read_file(str(STORE))
 
 
 def _resolve_spatial(rg, preferred: str, values, dim_type):
@@ -63,13 +63,13 @@ def _resolve_spatial(rg, preferred: str, values, dim_type):
         The reused or newly created dimension.
     """
     wanted = np.asarray(values, dtype="float64")
-    found = NetCDF._matching_spatial_dimension(rg, wanted, dim_type)
-    return found or NetCDF._get_or_create_dimension(
+    found = NetCDFBase._matching_spatial_dimension(rg, wanted, dim_type)
+    return found or NetCDFBase._get_or_create_dimension(
         rg, preferred, wanted, gdal.ExtendedDataType.Create(gdal.GDT_Float64), dim_type
     )
 
 
-def _time_attrs(container: NetCDF) -> tuple:
+def _time_attrs(container: NetCDFBase) -> tuple:
     """The `(units, calendar)` a container's first variable reports for `time`.
 
     Args:
@@ -101,7 +101,7 @@ class TestTheFixture:
         """
         out = tmp_path / "plain.nc"
         _store().to_file(str(out))
-        back = NetCDF.read_file(str(out))
+        back = NetCDFBase.read_file(str(out))
         assert sorted(back.dimension_names) == ["latitude", "longitude", "time"]
         assert _time_attrs(back) == (UNITS, CALENDAR)
 
@@ -140,14 +140,14 @@ class TestARebuildKeepsTheSpatialAxisNames:
         """
         out = tmp_path / "coarse.nc"
         _store().coarsen("time", 2).to_file(str(out))
-        names = sorted(NetCDF.read_file(str(out)).dimension_names)
+        names = sorted(NetCDFBase.read_file(str(out)).dimension_names)
         assert names == ["latitude", "longitude", "time"], names
 
     def test_the_written_file_keeps_its_georeference(self, tmp_path):
         """Naming the axes must not cost the grid — the gap that let a regression through.
 
         Test scenario:
-            `NetCDF.lon` / `NetCDF.lat` knew only `lon` / `x` and `lat` / `y`, so a store
+            `NetCDFBase.lon` / `NetCDFBase.lat` knew only `lon` / `x` and `lat` / `y`, so a store
             carrying `latitude` / `longitude` found no coordinate array and
             `_compute_geotransform` fell back to GDAL's index-space placeholder: the
             reopened file reported `(0.0, 1.0, 0, 512.0, 0, -1.0)` and `xy(0, 0)` of
@@ -161,7 +161,7 @@ class TestARebuildKeepsTheSpatialAxisNames:
         source = store.get_variable(store.variable_names[0]).geotransform
         out = tmp_path / "coarse.nc"
         store.coarsen("time", 2).to_file(str(out))
-        back = NetCDF.read_file(str(out))
+        back = NetCDFBase.read_file(str(out))
         assert tuple(back.geotransform) == tuple(source), (
             f"the written file lost its georeference: {tuple(back.geotransform)}"
         )
@@ -181,7 +181,7 @@ class TestARebuildKeepsTheSpatialAxisNames:
         """
         geo = (10.0, 2.0, 0.0, 50.0, 0.0, -2.0)
         extra = {} if names is None else {"spatial_names": names}
-        built = NetCDF.from_array(
+        built = NetCDFBase.from_array(
             np.arange(12.0).reshape(3, 4),
             geo_ref=GeoReference(geo=geo, epsg=4326),
             variable_name="t",
@@ -189,11 +189,11 @@ class TestARebuildKeepsTheSpatialAxisNames:
         )
         out = tmp_path / f"{'-'.join(names) if names else 'default'}.nc"
         built.to_file(str(out))
-        assert tuple(NetCDF.read_file(str(out)).geotransform) == geo
+        assert tuple(NetCDFBase.read_file(str(out)).geotransform) == geo
 
     def test_an_in_memory_build_still_gets_y_and_x(self):
         """A variable with no store to inherit from keeps today's names."""
-        built = NetCDF.from_array(
+        built = NetCDFBase.from_array(
             np.arange(4.0).reshape(2, 2),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -202,7 +202,7 @@ class TestARebuildKeepsTheSpatialAxisNames:
 
 
 class TestTheAxisLookupAcceptsEverySpelling:
-    """`NetCDF.lon` / `NetCDF.lat` walk three spellings each, and must find all of them.
+    """`NetCDFBase.lon` / `NetCDFBase.lat` walk three spellings each, and must find all of them.
 
     This is the half of #1180 that a name assertion cannot see. Keeping the source's
     `latitude` / `longitude` is only an improvement while the coordinate lookup still
@@ -214,16 +214,16 @@ class TestTheAxisLookupAcceptsEverySpelling:
     GEO = (10.0, 2.0, 0.0, 50.0, 0.0, -2.0)
 
     @classmethod
-    def _named(cls, names: tuple[str, str]) -> NetCDF:
+    def _named(cls, names: tuple[str, str]) -> NetCDFBase:
         """A 3x4 container whose spatial axes carry `names`.
 
         Args:
             names: The `(row, column)` names to build under.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(12.0).reshape(3, 4),
             geo_ref=GeoReference(geo=cls.GEO, epsg=4326),
             variable_name="t",
@@ -293,7 +293,7 @@ class TestTheAxisLookupAcceptsEverySpelling:
             `_public_spatial_names` stop keeping private copies of `"y"`. That is only
             true while the build really uses them, which nothing else asserts.
         """
-        built = NetCDF.from_array(
+        built = NetCDFBase.from_array(
             np.arange(12.0).reshape(3, 4),
             geo_ref=GeoReference(geo=self.GEO, epsg=4326),
             variable_name="t",
@@ -316,7 +316,7 @@ class TestARebuildKeepsTheCfTimeUnits:
         """
         out = tmp_path / "coarse.nc"
         _store().coarsen("time", 2).to_file(str(out))
-        assert _time_attrs(NetCDF.read_file(str(out))) == (UNITS, CALENDAR)
+        assert _time_attrs(NetCDFBase.read_file(str(out))) == (UNITS, CALENDAR)
 
     def test_a_frequency_reduce_works_on_the_written_file(self, tmp_path):
         """The symptom the issue was filed for.
@@ -332,7 +332,7 @@ class TestARebuildKeepsTheCfTimeUnits:
         out = tmp_path / "coarse.nc"
         coarse = _store().coarsen("time", 2)
         coarse.to_file(str(out))
-        back = NetCDF.read_file(str(out))
+        back = NetCDFBase.read_file(str(out))
         assert back.reduce("time", how="mean", groupby="1D").variable_names
 
     def test_the_stamps_are_still_raw_offsets(self, tmp_path):
@@ -347,7 +347,7 @@ class TestARebuildKeepsTheCfTimeUnits:
             coarse.get_variable(coarse.variable_names[0])._band_dim_values_map["time"]
         )
         coarse.to_file(str(out))
-        back = NetCDF.read_file(str(out))
+        back = NetCDFBase.read_file(str(out))
         after = list(
             back.get_variable(back.variable_names[0])._band_dim_values_map["time"]
         )
@@ -421,7 +421,7 @@ class TestReuseOnRealisticGrids:
     """
 
     @staticmethod
-    def _container(step: float, dtype: str) -> NetCDF:
+    def _container(step: float, dtype: str) -> NetCDFBase:
         """A container on a `step`-degree grid, named `lat` / `lon`.
 
         Args:
@@ -429,9 +429,9 @@ class TestReuseOnRealisticGrids:
             dtype: The cells' dtype.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(20.0, dtype=dtype).reshape(4, 5),
             geo_ref=GeoReference(geo=(3.0, step, 0.0, 50.0, 0.0, -step), epsg=4326),
             variable_name="t",
@@ -553,18 +553,18 @@ class TestReuseOnAFloat32CoordinateGrid:
             np.arange(20, dtype="f4").reshape(4, 5)
         )
 
-    def _store(self, tmp_path) -> NetCDF:
+    def _store(self, tmp_path) -> NetCDFBase:
         """The float32-coordinate store, freshly written and reopened.
 
         Args:
             tmp_path: pytest's temporary directory.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
         path = tmp_path / "float32-coords.nc"
         self._write(str(path))
-        return NetCDF.read_file(str(path))
+        return NetCDFBase.read_file(str(path))
 
     def test_the_axes_are_classified_as_horizontal(self, tmp_path):
         """The precondition: the reuse rule only sees axes GDAL calls horizontal.
@@ -615,7 +615,7 @@ class TestTheSpatialPairIsDecidedTogether:
             exactly. Resolving the axes one at a time declared the new variable on
             `('y', 'lon')` and left a stray `y` in the store.
         """
-        store = NetCDF.read_file(str(self.Y_ASCENDING))
+        store = NetCDFBase.read_file(str(self.Y_ASCENDING))
         variable = store.get_variable("temperature")
         # #1241: squeeze to the classic flattened layout so [0] yields a 2-D plane, not a 3-D slab.
         plane = np.asarray(variable.read_array(squeeze=True))[0]
@@ -641,12 +641,12 @@ class TestWhatTheRebuildCarries:
 
     def test_no_source_carries_nothing(self):
         """A rebuild with nothing to inherit from keeps today's naming and writes no CF."""
-        assert NetCDF._carried_axis_metadata(None) == (None, None)
+        assert NetCDFBase._carried_axis_metadata(None) == (None, None)
 
     def test_a_store_variable_carries_both(self):
         """The ordinary case: the source's axis names and its CF time attributes."""
         store = _store()
-        names, attrs = NetCDF._carried_axis_metadata(
+        names, attrs = NetCDFBase._carried_axis_metadata(
             store.get_variable(store.variable_names[0])
         )
         assert sorted(names) == ["latitude", "longitude"], names
@@ -684,7 +684,7 @@ class TestWhatTheRebuildCarries:
                 """
                 return {}
 
-        assert NetCDF._carried_axis_metadata(_Unresolvable()) == (None, None)
+        assert NetCDFBase._carried_axis_metadata(_Unresolvable()) == (None, None)
 
     @pytest.mark.parametrize(
         ("pair", "expected"),
@@ -720,7 +720,7 @@ class TestWhatTheRebuildCarries:
                 """
                 return {"time": pair}
 
-        _, attrs = NetCDF._carried_axis_metadata(_Source())
+        _, attrs = NetCDFBase._carried_axis_metadata(_Source())
         assert attrs == {"time": expected}, attrs
 
     def test_an_axis_that_declares_neither_is_left_out(self):
@@ -743,7 +743,7 @@ class TestWhatTheRebuildCarries:
                 """
                 return {"time": (None, None)}
 
-        assert NetCDF._carried_axis_metadata(_Bare())[1] is None
+        assert NetCDFBase._carried_axis_metadata(_Bare())[1] is None
 
 
 class TestResolvingASpatialDimension:
@@ -756,13 +756,13 @@ class TestResolvingASpatialDimension:
     """
 
     @staticmethod
-    def _container() -> NetCDF:
+    def _container() -> NetCDFBase:
         """A writable container whose axes are named for their geography.
 
         Returns:
-            NetCDF: A 4x4 container on `latitude` / `longitude`.
+            NetCDFBase: A 4x4 container on `latitude` / `longitude`.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(16.0).reshape(4, 4),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -770,7 +770,7 @@ class TestResolvingASpatialDimension:
         )
 
     @staticmethod
-    def _resolve(container: NetCDF, preferred: str, values, dim_type):
+    def _resolve(container: NetCDFBase, preferred: str, values, dim_type):
         """Resolve an axis in the container's root group.
 
         Args:
@@ -843,7 +843,7 @@ class TestResolvingASpatialDimension:
             fallback the comparison would divide its slack by nothing and a single-row
             store — a zonal strip, a point extraction — would gain a second axis.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.arange(4.0).reshape(1, 4),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -861,7 +861,7 @@ class TestAJoinKeepsTheAgreedCalendar:
     @staticmethod
     def _cube(
         values: list[float], stamps: list[float], units, name: str = "t"
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """A one-cell cube whose `time` declares `units`, or nothing.
 
         Args:
@@ -871,9 +871,9 @@ class TestAJoinKeepsTheAgreedCalendar:
             name: The variable's name.
 
         Returns:
-            NetCDF: The cube.
+            NetCDFBase: The cube.
         """
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             np.array(values).reshape(len(values), 1, 1),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name=name,
@@ -896,7 +896,7 @@ class TestAJoinKeepsTheAgreedCalendar:
             tmp_path: pytest's temporary directory.
         """
         units = ("hours since 2020-01-01", CALENDAR)
-        joined = NetCDF.concat(
+        joined = NetCDFBase.concat(
             [
                 self._cube([1.0, 2.0], [0.0, 6.0], units),
                 self._cube([3.0, 4.0], [12.0, 18.0], units),
@@ -905,7 +905,7 @@ class TestAJoinKeepsTheAgreedCalendar:
         )
         out = tmp_path / "concat.nc"
         joined.to_file(str(out))
-        assert _time_attrs(NetCDF.read_file(str(out))) == units
+        assert _time_attrs(NetCDFBase.read_file(str(out))) == units
 
     def test_concat_writes_nothing_when_the_parts_disagree(self, tmp_path):
         """Parts declaring different calendars leave the written axis bare.
@@ -918,7 +918,7 @@ class TestAJoinKeepsTheAgreedCalendar:
         Args:
             tmp_path: pytest's temporary directory.
         """
-        joined = NetCDF.concat(
+        joined = NetCDFBase.concat(
             [
                 self._cube(
                     [1.0, 2.0], [0.0, 6.0], ("hours since 2020-01-01", CALENDAR)
@@ -931,7 +931,7 @@ class TestAJoinKeepsTheAgreedCalendar:
         )
         out = tmp_path / "concat.nc"
         joined.to_file(str(out))
-        assert _time_attrs(NetCDF.read_file(str(out))) == ()
+        assert _time_attrs(NetCDFBase.read_file(str(out))) == ()
 
     def test_merge_writes_the_shared_units(self, tmp_path):
         """Two variables agreeing about `time` put those units on the merged store.
@@ -940,7 +940,7 @@ class TestAJoinKeepsTheAgreedCalendar:
             tmp_path: pytest's temporary directory.
         """
         units = ("hours since 2020-01-01", CALENDAR)
-        merged = NetCDF.merge(
+        merged = NetCDFBase.merge(
             [
                 self._cube([1.0, 2.0], [0.0, 6.0], units, name="a"),
                 self._cube([3.0, 4.0], [0.0, 6.0], units, name="b"),
@@ -948,7 +948,7 @@ class TestAJoinKeepsTheAgreedCalendar:
         )
         out = tmp_path / "merge.nc"
         merged.to_file(str(out))
-        assert _time_attrs(NetCDF.read_file(str(out))) == units
+        assert _time_attrs(NetCDFBase.read_file(str(out))) == units
 
     def test_merge_writes_nothing_when_two_variables_disagree(self, tmp_path):
         """A dimension two variables describe differently is written bare.
@@ -961,7 +961,7 @@ class TestAJoinKeepsTheAgreedCalendar:
         Args:
             tmp_path: pytest's temporary directory.
         """
-        merged = NetCDF.merge(
+        merged = NetCDFBase.merge(
             [
                 self._cube(
                     [1.0, 2.0],
@@ -979,10 +979,10 @@ class TestAJoinKeepsTheAgreedCalendar:
         )
         out = tmp_path / "merge.nc"
         merged.to_file(str(out))
-        assert _time_attrs(NetCDF.read_file(str(out))) == ()
+        assert _time_attrs(NetCDFBase.read_file(str(out))) == ()
 
     @staticmethod
-    def _dim_cube(name: str, dim: str, stamps: list[float], units: tuple) -> NetCDF:
+    def _dim_cube(name: str, dim: str, stamps: list[float], units: tuple) -> NetCDFBase:
         """A one-cell cube whose band dimension is `dim`, declaring `units`.
 
         Args:
@@ -992,9 +992,9 @@ class TestAJoinKeepsTheAgreedCalendar:
             units: The `(units, calendar)` pair to declare on `dim`.
 
         Returns:
-            NetCDF: The cube.
+            NetCDFBase: The cube.
         """
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             np.arange(len(stamps), dtype=float).reshape(len(stamps), 1, 1),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name=name,
@@ -1019,7 +1019,7 @@ class TestAJoinKeepsTheAgreedCalendar:
         Args:
             tmp_path: pytest's temporary directory.
         """
-        merged = NetCDF.merge(
+        merged = NetCDFBase.merge(
             [
                 self._dim_cube(
                     "a", "time", [0.0, 6.0], ("hours since 2020-01-01", CALENDAR)
@@ -1031,7 +1031,7 @@ class TestAJoinKeepsTheAgreedCalendar:
         )
         out = tmp_path / "disjoint.nc"
         merged.to_file(str(out))
-        back = NetCDF.read_file(str(out))
+        back = NetCDFBase.read_file(str(out))
         assert back.get_variable("a")._resolved_band_dim_time_attrs() == {
             "time": ("hours since 2020-01-01", CALENDAR)
         }
@@ -1044,7 +1044,7 @@ class TestAnUnlabelledAxisIsNotStamped:
     """CF units belong to coordinates the caller gave, never to fabricated positions."""
 
     @staticmethod
-    def _written(values, tmp_path) -> NetCDF:
+    def _written(values, tmp_path) -> NetCDFBase:
         """A store built with `values` for `time` and CF units asked for regardless.
 
         Args:
@@ -1052,9 +1052,9 @@ class TestAnUnlabelledAxisIsNotStamped:
             tmp_path: pytest's temporary directory.
 
         Returns:
-            NetCDF: The store, read back from disk.
+            NetCDFBase: The store, read back from disk.
         """
-        built = NetCDF.from_array(
+        built = NetCDFBase.from_array(
             np.arange(24.0).reshape(3, 2, 4),
             geo_ref=GeoReference(geo=(10.0, 2.0, 0.0, 50.0, 0.0, -2.0), epsg=4326),
             variable_name="t",
@@ -1065,7 +1065,7 @@ class TestAnUnlabelledAxisIsNotStamped:
         )
         out = tmp_path / f"{'labelled' if values else 'bare'}.nc"
         built.to_file(str(out))
-        return NetCDF.read_file(str(out))
+        return NetCDFBase.read_file(str(out))
 
     def test_supplied_coordinates_are_stamped(self, tmp_path):
         """The units describe the values, so they are written.
@@ -1091,7 +1091,7 @@ class TestAnUnlabelledAxisIsNotStamped:
         assert _time_attrs(self._written(None, tmp_path)) == ()
 
     @staticmethod
-    def _single_dim(values, tmp_path) -> NetCDF:
+    def _single_dim(values, tmp_path) -> NetCDFBase:
         """The same, through the single-dimension `name` / `values` form of the API.
 
         `_coordinate_attrs` has a second branch for the 3-D `ExtraDimensions(name=...,
@@ -1103,9 +1103,9 @@ class TestAnUnlabelledAxisIsNotStamped:
             tmp_path: pytest's temporary directory.
 
         Returns:
-            NetCDF: The store, read back from disk.
+            NetCDFBase: The store, read back from disk.
         """
-        built = NetCDF.from_array(
+        built = NetCDFBase.from_array(
             np.arange(24.0).reshape(3, 2, 4),
             geo_ref=GeoReference(geo=(10.0, 2.0, 0.0, 50.0, 0.0, -2.0), epsg=4326),
             variable_name="t",
@@ -1117,7 +1117,7 @@ class TestAnUnlabelledAxisIsNotStamped:
         )
         out = tmp_path / f"{'named' if values else 'bare'}-single.nc"
         built.to_file(str(out))
-        return NetCDF.read_file(str(out))
+        return NetCDFBase.read_file(str(out))
 
     def test_the_single_dimension_form_stamps_supplied_values(self, tmp_path):
         """`name` / `values` carries the units the same way `dims=[...]` does.
@@ -1156,7 +1156,7 @@ class TestTheGridComparisonToleratesRecomputation:
     def test_the_source_transform_carries(self):
         """The ordinary case: the very transform the source reports."""
         var, arr = self._source()
-        assert NetCDF._same_grid(var, arr, tuple(var.geotransform))
+        assert NetCDFBase._same_grid(var, arr, tuple(var.geotransform))
 
     def test_a_transform_a_float_ulp_away_still_carries(self):
         """A grid re-derived rather than passed through must not lose its names.
@@ -1170,19 +1170,19 @@ class TestTheGridComparisonToleratesRecomputation:
         geo = tuple(float(one) for one in var.geotransform)
         nudged = tuple(float(np.nextafter(one, one + 1.0)) for one in geo)
         assert nudged != geo, "the perturbation did not change the transform"
-        assert NetCDF._same_grid(var, arr, nudged)
+        assert NetCDFBase._same_grid(var, arr, nudged)
 
     def test_a_grid_one_cell_over_does_not(self):
         """A real shift is a different grid, however small the tolerance."""
         var, arr = self._source()
         geo = tuple(float(one) for one in var.geotransform)
-        assert not NetCDF._same_grid(var, arr, (geo[0] + abs(geo[1]), *geo[1:]))
+        assert not NetCDFBase._same_grid(var, arr, (geo[0] + abs(geo[1]), *geo[1:]))
 
     def test_a_different_shape_does_not(self):
         """Half the rows is a different grid whatever the transform says."""
         var, _ = self._source()
         arr = np.zeros((var.rows // 2, var.columns))
-        assert not NetCDF._same_grid(var, arr, tuple(var.geotransform))
+        assert not NetCDFBase._same_grid(var, arr, tuple(var.geotransform))
 
     def test_a_result_with_no_transform_does_not(self):
         """A rebuild that reports no grid cannot be said to be on the source's.
@@ -1192,17 +1192,17 @@ class TestTheGridComparisonToleratesRecomputation:
             source's six, so the names are dropped rather than carried on nothing.
         """
         var, arr = self._source()
-        assert not NetCDF._same_grid(var, arr, None)
+        assert not NetCDFBase._same_grid(var, arr, None)
 
     def test_a_one_dimensional_result_does_not(self):
         """A result with fewer than two axes has no rows and columns to compare."""
         var, _ = self._source()
-        assert not NetCDF._same_grid(var, np.zeros(var.columns), var.geotransform)
+        assert not NetCDFBase._same_grid(var, np.zeros(var.columns), var.geotransform)
 
     def test_a_transform_of_another_length_does_not(self):
         """A truncated transform is rejected before the tolerance is ever applied."""
         var, arr = self._source()
-        assert not NetCDF._same_grid(var, arr, (10.0, 2.0))
+        assert not NetCDFBase._same_grid(var, arr, (10.0, 2.0))
 
     def test_two_transformless_grids_of_one_shape_do(self):
         """With no transform on either side the shape is all there is to agree on.
@@ -1220,23 +1220,23 @@ class TestTheGridComparisonToleratesRecomputation:
             rows = 3
             columns = 4
 
-        assert NetCDF._same_grid(_Transformless(), np.zeros((3, 4)), None)
+        assert NetCDFBase._same_grid(_Transformless(), np.zeros((3, 4)), None)
 
 
 class TestTheNewInputsAreChecked:
     """`spatial_names` and `attrs` refuse what they used to fail on obscurely."""
 
     @staticmethod
-    def _build(**kwargs) -> NetCDF:
+    def _build(**kwargs) -> NetCDFBase:
         """A 3-D store built with the keyword under test.
 
         Args:
             **kwargs: Passed straight to `from_array`.
 
         Returns:
-            NetCDF: The store.
+            NetCDFBase: The store.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(24.0).reshape(3, 2, 4),
             geo_ref=GeoReference(geo=(10.0, 2.0, 0.0, 50.0, 0.0, -2.0), epsg=4326),
             variable_name="t",
@@ -1306,13 +1306,13 @@ class TestWhichMembersKeepTheNames:
     """The split `to_crs`' docstring describes: the grid decides, not the member."""
 
     @staticmethod
-    def _named() -> NetCDF:
+    def _named() -> NetCDFBase:
         """A small store on `latitude` / `longitude`.
 
         Returns:
-            NetCDF: The store.
+            NetCDFBase: The store.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(24.0).reshape(3, 2, 4),
             geo_ref=GeoReference(geo=(10.0, 2.0, 0.0, 50.0, 0.0, -2.0), epsg=4326),
             variable_name="t",

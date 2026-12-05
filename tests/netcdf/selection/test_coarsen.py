@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines._along_dim import _resize_axis, _window_coordinates
 from pyramids.netcdf.engines.selection import _coarsen_windows
 from pyramids.netcdf.netcdf import Variable
@@ -75,9 +75,9 @@ def _container(values: np.ndarray | None = None):
         values: The `(NT, NY, NX)` stack; `_values()` when omitted.
 
     Returns:
-        Container: The container, `NDV` declared.
+        NetCDF: The container, `NDV` declared.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         _values() if values is None else values,
         geo_ref=GEO,
         variable_name="v",
@@ -100,7 +100,7 @@ def _integer_container(dtype: str, ndv: int) -> tuple:
     values = rng.integers(0, 3, size=(NT, NY, NX)).astype(dtype)
     values[:, ALL_MASKED[0], ALL_MASKED[1]] = ndv
     values[1, 2, 3] = ndv
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         values,
         geo_ref=GEO,
         variable_name="v",
@@ -423,7 +423,7 @@ class TestArguments:
 
     def test_a_variable_without_band_dimensions_is_refused(self):
         """A single-band `(y, x)` variable is refused, and the message names `coarsen()`."""
-        flat = NetCDF.from_array(
+        flat = NetCDFBase.from_array(
             np.ones((NY, NX)), geo_ref=GEO, variable_name="flat"
         ).get_variable("flat")
         with pytest.raises(ValueError, match=r"coarsen\(\) requires a variable"):
@@ -493,7 +493,7 @@ class TestLayoutAndLabels:
         """
         ny, nx = NY, NX
         source = np.arange(2 * 3 * ny * nx, dtype=np.float64).reshape(2, 3, ny, nx)
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             source,
             geo_ref=GEO,
             variable_name="v",
@@ -547,7 +547,7 @@ class TestLayoutAndLabels:
             The window arithmetic reads the length of `time` from the first variable that
             has it, so a variable without it, met first, must be skipped rather than asked.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.full((NY, NX), 7.0), geo_ref=GEO, variable_name="elevation"
         )
         container.variables.set("temperature", _container().get_variable("v"))
@@ -585,7 +585,7 @@ class TestLayoutAndLabels:
             `coarsen` and `reduce` share the container loop that raises it, so the name has
             to be passed down rather than written into the message.
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with pytest.warns(UserWarning, match="span the reduced dimension") as record:
             container.coarsen("valid_time", 4)
         messages = [
@@ -600,7 +600,7 @@ class TestLayoutAndLabels:
             The warning is raised two helpers below the user's call, so a wrong
             `stacklevel` would name a pyramids source file instead of this one.
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with pytest.warns(UserWarning, match="span the reduced dimension") as record:
             container.coarsen("valid_time", 4)
         dropped = [w for w in record if "span the reduced dimension" in str(w.message)]
@@ -754,7 +754,7 @@ class TestCoarsenOnASelection:
             Trimming a whole-variable read back to the cut's length would keep the source's
             first eight steps, which is right only for a cut that starts at step 0.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         steps = np.asarray(variable.read_array(), dtype=np.float64)
         result = variable.isel(valid_time=slice(4, 12)).coarsen("valid_time", 4)
         expected = np.stack([steps[4:8].mean(axis=0), steps[8:12].mean(axis=0)])

@@ -1,4 +1,4 @@
-"""Grouped, validated option dataclasses for :func:`NetCDF.from_array`.
+"""Grouped, validated option dataclasses for :func:`NetCDFBase.from_array`.
 
 `from_array` used to take eighteen flat parameters. They are organised here into four
 cohesive, frozen dataclasses so the call site reads as a handful of named groups instead of a long

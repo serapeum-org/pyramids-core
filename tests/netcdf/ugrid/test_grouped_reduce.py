@@ -137,7 +137,7 @@ class TestReduceMinCount:
         Test scenario:
             With nodata=-9999, face 0 is [5, -9999, -9999] (one valid after the
             sentinel is masked); collapsing with min_count=2 gates it and the cell
-            holds -9999 (not NaN), matching NetCDF.reduce. Face 1 [1, 2, 3] is kept.
+            holds -9999 (not NaN), matching NetCDFBase.reduce. Face 1 [1, 2, 3] is kept.
         """
         mesh = _temporal(np.array([[5.0, 1.0], [-9999.0, 2.0], [-9999.0, 3.0]]))
         mesh["d"].nodata = -9999.0

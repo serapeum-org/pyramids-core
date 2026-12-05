@@ -3,7 +3,7 @@
 `reduce`, `coarsen`, `rolling` and the rest work along one band dimension and leave the grid
 alone, so they share `_along_dim`'s loop. A weighted mean over latitude and longitude instead
 collapses the grid itself — the answer has no cells to sit in — so it runs here, rebuilding the
-result on a grid of one cell. That keeps it a `NetCDF`: it still carries its band dimensions and
+result on a grid of one cell. That keeps it a `NetCDFBase`: it still carries its band dimensions and
 their stamps, `reduce` and `to_file` still work on the result, and `sel` / `isel` on the variable
 taken from it.
 
@@ -14,13 +14,13 @@ fallback and the stamp at once. Carrying an auxiliary variable onto that result 
 memoised one: `_carry_aux_variables` adds each variable with `add_variable(copy=False)`, which
 mutates the raster in place and invalidates the caches over it, so `_derived_geotransform` comes
 back `None` while `_geotransform` and `_cell_size` survive. What keeps the answer right there is
-that `NetCDF._compute_geotransform` answers the stamp before deriving anything — without it the
+that `NetCDFBase._compute_geotransform` answers the stamp before deriving anything — without it the
 container reports the single-coordinate derivation again, `(0.0, 360.0, 0, 185.0, 0, -360.0)`
 against a stamp of `(0.0, 360.0, 0, 90.0, 0, -170.0)` on a y-ascending CF store.
-`NetCDF._restore_stamped_grid` covers the routes that rebuild the raster's state outright — an
+`NetCDFBase._restore_stamped_grid` covers the routes that rebuild the raster's state outright — an
 `epsg` setter or an in-place `apply` through `_update_inplace`, a copying `add_variable` through
 `_replace_raster` — where the cell size would otherwise go stale. In memory the grid survives either way; a file round trip is what still loses
-it, since a NetCDF records coordinate values and one value carries no spacing. See
+it, since a NetCDFBase records coordinate values and one value carries no spacing. See
 `Selection.weighted` for what the reopened file reports.
 """
 
@@ -43,7 +43,7 @@ from pyramids.netcdf.engines._along_dim import (
 )
 
 if TYPE_CHECKING:
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
 _WEIGHTED_HOWS = ("mean", "sum", "sum_of_weights", "std", "var", "quantile")
 """The statistics `weighted` computes. A weighted `"quantile"` sorts each slice's values against
@@ -53,26 +53,26 @@ default linear quantile — a weighted quantile and `reduce(how="quantile")` nee
 
 
 def _weighted_result(
-    nc: NetCDF,
+    nc: NetCDFBase,
     weights: Any,
     dims: Any,
     *,
     how: str,
     skipna: bool,
     q: float | None = None,
-) -> NetCDF:
+) -> NetCDFBase:
     """Weight `nc` over `dims` and rebuild the result.
 
     Args:
         nc: The container or variable `weighted` was called on.
-        weights: `"area"`, an array broadcastable to the weighted axes, or a `NetCDF` on the
+        weights: `"area"`, an array broadcastable to the weighted axes, or a `NetCDFBase` on the
             same grid.
         dims: The dimensions to weight over; `None` asks for both spatial axes.
         how: One of `_WEIGHTED_HOWS`.
         skipna: Whether gaps are skipped.
 
     Returns:
-        NetCDF: A container for a container, a variable for a variable.
+        NetCDFBase: A container for a container, a variable for a variable.
 
     Raises:
         ValueError: As `_weighted_axes` and `_weights_for` raise, or the container has no data
@@ -87,15 +87,15 @@ def _weighted_result(
 
 
 def _weighted_variable(
-    nc: NetCDF,
-    var: NetCDF,
+    nc: NetCDFBase,
+    var: NetCDFBase,
     weights: Any,
     dims: Any,
     *,
     how: str,
     skipna: bool,
     q: float | None = None,
-) -> NetCDF:
+) -> NetCDFBase:
     """Weight one variable and hand back a variable.
 
     Args:
@@ -107,7 +107,7 @@ def _weighted_variable(
         skipna: Whether gaps are skipped.
 
     Returns:
-        NetCDF: The weighted variable, on a grid reduced where a spatial axis went.
+        NetCDFBase: The weighted variable, on a grid reduced where a spatial axis went.
 
     Raises:
         ValueError: As `_weighted_axes` and `_weights_for` raise.
@@ -119,14 +119,14 @@ def _weighted_variable(
 
 
 def _weighted_container(
-    nc: NetCDF,
+    nc: NetCDFBase,
     weights: Any,
     dims: Any,
     *,
     how: str,
     skipna: bool,
     q: float | None = None,
-) -> NetCDF:
+) -> NetCDFBase:
     """Weight every gridded variable of a container.
 
     A spatial axis is one every gridded variable has, so weighting the grid reduces them all. A
@@ -142,7 +142,7 @@ def _weighted_container(
         skipna: Whether gaps are skipped.
 
     Returns:
-        NetCDF: The weighted container.
+        NetCDFBase: The weighted container.
 
     Raises:
         ValueError: The container has no data variables, or as `_weighted_axes` and
@@ -222,21 +222,21 @@ def _weighted_container(
             f"weighted() cannot weight over {named}: it is not a non-spatial dimension of any "
             f"variable in this container, which has {available}."
         )
-    _stamped(cast("NetCDF", result), cast(tuple, grid))
-    cast("NetCDF", result)._band_dim_time_attrs = time_attrs
+    _stamped(cast("NetCDFBase", result), cast(tuple, grid))
+    cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
     _carry_auxiliaries(
         nc,
-        cast("NetCDF", result),
+        cast("NetCDFBase", result),
         rg,
         aux_vars,
         removed,
         "weighted",
     )
-    return cast("NetCDF", result)
+    return cast("NetCDFBase", result)
 
 
 def _removed_dimensions(
-    var: NetCDF, names: tuple[str, ...], declared: list[str]
+    var: NetCDFBase, names: tuple[str, ...], declared: list[str]
 ) -> list[str]:
     """The dimensions this weighting leaves no full-length axis of, as the store names them.
 
@@ -276,7 +276,7 @@ def _removed_dimensions(
     return gone
 
 
-def _takes_part(var: NetCDF, names: tuple[str, ...]) -> bool:
+def _takes_part(var: NetCDFBase, names: tuple[str, ...]) -> bool:
     """Whether this variable is weighted, or carried over unchanged.
 
     A spatial axis is one every gridded variable has, so weighting the grid reduces them all. A
@@ -297,8 +297,8 @@ def _takes_part(var: NetCDF, names: tuple[str, ...]) -> bool:
 
 
 def _weighted_applied(
-    nc: NetCDF,
-    var: NetCDF,
+    nc: NetCDFBase,
+    var: NetCDFBase,
     weights: Any,
     dims: Any,
     *,
@@ -344,7 +344,7 @@ def _weighted_applied(
     )
 
 
-def _spatial_names(var: NetCDF) -> tuple[str, str]:
+def _spatial_names(var: NetCDFBase) -> tuple[str, str]:
     """The names of the variable's row and column axes, as its store declares them.
 
     `_md_spatial_dims` records which of `_md_array_dims` the read resolved as the `(x, y)` plane,
@@ -389,7 +389,7 @@ def _reusable_dims(dims: Any) -> Any:
     return dims if dims is None or isinstance(dims, str) else tuple(dims)
 
 
-def _weighted_names(var: NetCDF, dims: Any) -> tuple[str, ...]:
+def _weighted_names(var: NetCDFBase, dims: Any) -> tuple[str, ...]:
     """The dimension names `weighted` was asked for, as a tuple.
 
     Args:
@@ -408,7 +408,9 @@ def _weighted_names(var: NetCDF, dims: Any) -> tuple[str, ...]:
     return names
 
 
-def _weighted_axes(var: NetCDF, dims: Any) -> tuple[tuple[int, ...], tuple[str, ...]]:
+def _weighted_axes(
+    var: NetCDFBase, dims: Any
+) -> tuple[tuple[int, ...], tuple[str, ...]]:
     """The axes of the unflattened array `weighted` reduces, and the names that chose them.
 
     The array is laid out `(*band_dim_sizes, rows, columns)`, so a band dimension is its own
@@ -463,7 +465,9 @@ def _weighted_axes(var: NetCDF, dims: Any) -> tuple[tuple[int, ...], tuple[str, 
     return tuple(sorted(axes)), names
 
 
-def _weights_for(var: NetCDF, weights: Any, shape: tuple, axes: tuple[int, ...]) -> Any:
+def _weights_for(
+    var: NetCDFBase, weights: Any, shape: tuple, axes: tuple[int, ...]
+) -> Any:
     """The weights as an array broadcastable to the variable's own shape.
 
     Only a NaN counts as a missing weight. A weights raster is read as plain numbers, so its own
@@ -473,7 +477,7 @@ def _weights_for(var: NetCDF, weights: Any, shape: tuple, axes: tuple[int, ...])
     Args:
         var: The variable being weighted.
         weights: `"area"` for cos-latitude weights, an array broadcastable to the weighted
-            axes' shape, or a `NetCDF` on the same grid, of which the first band is read.
+            axes' shape, or a `NetCDFBase` on the same grid, of which the first band is read.
         shape: The unflattened shape of the variable, `(*band_dim_sizes, rows, columns)`.
         axes: The axes being weighted.
 
@@ -481,7 +485,7 @@ def _weights_for(var: NetCDF, weights: Any, shape: tuple, axes: tuple[int, ...])
         The weights, shaped to broadcast against `shape`.
 
     Raises:
-        ValueError: `"area"` on a grid that is not geographic; an unknown name; a `NetCDF` on
+        ValueError: `"area"` on a grid that is not geographic; an unknown name; a `NetCDFBase` on
             another grid; weights holding a NaN; or weights that broadcast onto neither the
             weighted axes nor the variable's own shape.
     """
@@ -509,13 +513,13 @@ def _weights_for(var: NetCDF, weights: Any, shape: tuple, axes: tuple[int, ...])
     return spread
 
 
-def _weight_values(var: NetCDF, weights: Any) -> np.ndarray:
+def _weight_values(var: NetCDFBase, weights: Any) -> np.ndarray:
     """The weights as a float64 array, whatever form they were given in.
 
     Args:
         var: The variable being weighted, whose grid a raster of weights must share and whose
             latitudes `"area"` is computed from.
-        weights: `"area"`, an array, or a `NetCDF` on the same grid.
+        weights: `"area"`, an array, or a `NetCDFBase` on the same grid.
 
     Returns:
         numpy.ndarray: The weights, before any broadcasting.
@@ -535,7 +539,7 @@ def _weight_values(var: NetCDF, weights: Any) -> np.ndarray:
         if weights != "area":
             raise ValueError(
                 f"weighted() knows the weighting 'area' (cos-latitude); got {weights!r}. "
-                f"Pass an array or a NetCDF for anything else."
+                f"Pass an array or a NetCDFBase for anything else."
             )
         values = _area_weights(var)
     elif hasattr(weights, "read_array"):
@@ -551,7 +555,7 @@ def _weight_values(var: NetCDF, weights: Any) -> np.ndarray:
     return values
 
 
-def _raster_weights(var: NetCDF, weights: Any) -> np.ndarray:
+def _raster_weights(var: NetCDFBase, weights: Any) -> np.ndarray:
     """The first band of a raster of weights, once its grid is known to match.
 
     A container's own raster is a placeholder rather than its variables' grid, so the comparison
@@ -601,7 +605,7 @@ def _placed_shape(
     return placed
 
 
-def _area_weights(var: NetCDF) -> np.ndarray:
+def _area_weights(var: NetCDFBase) -> np.ndarray:
     """`cos(latitude)` per row of a geographic grid, shaped `(rows, 1)`.
 
     The latitudes come from the geotransform, so they are a row's latitude exactly on a regular
@@ -644,13 +648,13 @@ def _area_weights(var: NetCDF) -> np.ndarray:
     return np.cos(np.deg2rad(latitudes)).reshape(var.rows, 1)
 
 
-def _weighted_geotransform(var: NetCDF, rows: bool, columns: bool) -> tuple:
+def _weighted_geotransform(var: NetCDFBase, rows: bool, columns: bool) -> tuple:
     """The geotransform of a result whose spatial axes were reduced.
 
     A reduced axis becomes one cell spanning the source's whole extent along it, so this describes
     exactly the bounding box the source covered. The rebuild cannot derive this back from the one
     coordinate value it stores, so `_stamped` puts it on the result instead of letting it be
-    guessed, and `NetCDF._restore_stamped_grid` puts it back whenever the raster's state is
+    guessed, and `NetCDFBase._restore_stamped_grid` puts it back whenever the raster's state is
     rebuilt afterwards. A file round trip is what still loses it (`Selection.weighted` documents
     that).
 

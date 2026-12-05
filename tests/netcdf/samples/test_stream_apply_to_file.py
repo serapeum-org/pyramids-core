@@ -3,7 +3,7 @@
 ``crop`` / ``to_crs`` / ``resample`` on a root MDIM container accept a ``path=`` keyword. With it set,
 the op streams every transformed variable straight to that ``.nc`` file one leading-dimension slab at a
 time -- instead of materialising the whole reprojected/cropped cube in an in-memory MEM container -- and
-returns a **file-backed** :class:`NetCDF`. ``path=None`` keeps the historical in-memory fan-out.
+returns a **file-backed** :class:`NetCDFBase`. ``path=None`` keeps the historical in-memory fan-out.
 
 These tests assert the streamed result is value-identical to the in-memory result, that the 3-D write
 really is slab-by-slab (not a single whole-array write), and that a shape the slab writer cannot represent
@@ -14,9 +14,9 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf.engines import interop
-from pyramids.netcdf.netcdf import NetCDF as _NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase as _NetCDF
 from tests.netcdf.samples.conftest import RHUM, TOS
 
 pytestmark = pytest.mark.core
@@ -98,9 +98,9 @@ OPS = {
 def test_streamed_matches_in_memory(sample, tmp_path, op):
     """``op(path=…)`` writes a file-backed container value-identical to the in-memory result."""
     call = OPS[op]
-    mem = call(NetCDF.read_file(sample(TOS)), None)
+    mem = call(NetCDFBase.read_file(sample(TOS)), None)
     out = tmp_path / f"{op}.nc"
-    streamed = call(NetCDF.read_file(sample(TOS)), str(out))
+    streamed = call(NetCDFBase.read_file(sample(TOS)), str(out))
     try:
         assert out.exists()
         assert streamed._raster is not None
@@ -122,7 +122,7 @@ def test_three_d_variable_is_written_slab_by_slab(sample, tmp_path, monkeypatch)
     monkeypatch.setattr(interop._StreamingMultidimWriter, "write_slab", counting)
 
     out = tmp_path / "to_crs.nc"
-    streamed = NetCDF.read_file(sample(TOS)).to_crs(3857, path=str(out))
+    streamed = NetCDFBase.read_file(sample(TOS)).to_crs(3857, path=str(out))
     try:
         bands = streamed.get_variable("tos").shape[0]
         tos_slabs = [index for name, index in slab_calls if name == "tos"]
@@ -146,10 +146,10 @@ def test_two_band_dim_variable_falls_back_to_eager_write(sample, tmp_path, monke
 
     # `resample` avoids any reprojection (RHUM spans past Web Mercator's ±85° limit); the point is
     # the 4-D (time, level) variable, which the slab writer cannot represent.
-    cell = NetCDF.read_file(sample(RHUM)).cell_size
-    mem = NetCDF.read_file(sample(RHUM)).resample(cell * 2)
+    cell = NetCDFBase.read_file(sample(RHUM)).cell_size
+    mem = NetCDFBase.read_file(sample(RHUM)).resample(cell * 2)
     out = tmp_path / "rhum.nc"
-    streamed = NetCDF.read_file(sample(RHUM)).resample(cell * 2, path=str(out))
+    streamed = NetCDFBase.read_file(sample(RHUM)).resample(cell * 2, path=str(out))
     try:
         assert (
             returned["is_none"] is True
@@ -168,11 +168,13 @@ def test_subset_crop_honours_path(sample, tmp_path):
     (``Band1..N``); the point here is that ``path=`` is honoured and the pixel data round-trips.
     """
     in_memory = (
-        NetCDF.read_file(sample(TOS)).get_variable("tos").crop(bbox=(0, -40, 60, 40))
+        NetCDFBase.read_file(sample(TOS))
+        .get_variable("tos")
+        .crop(bbox=(0, -40, 60, 40))
     )
     out = tmp_path / "tos_subset.nc"
     on_disk = (
-        NetCDF.read_file(sample(TOS))
+        NetCDFBase.read_file(sample(TOS))
         .get_variable("tos")
         .crop(bbox=(0, -40, 60, 40), path=str(out))
     )

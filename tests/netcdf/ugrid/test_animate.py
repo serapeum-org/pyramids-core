@@ -1,6 +1,6 @@
-"""``animate()`` across MeshDataset, Dataset, NetCDF and DatasetCollection (issue #1380).
+"""``animate()`` across MeshDataset, Dataset, NetCDFBase and DatasetCollection (issue #1380).
 
-Two of the four could already animate -- ``NetCDF.plot(animate=...)`` and
+Two of the four could already animate -- ``NetCDFBase.plot(animate=...)`` and
 ``DatasetCollection.plot``, whose plot *is* the animation -- but under names that made the
 capability easy to miss, and the mesh could not animate at all. These tests cover the two new
 implementations and pin that the two delegates reach the same path their ``plot`` does.
@@ -22,7 +22,7 @@ matplotlib.use("Agg")
 from pyramids.base.georeference import GeoReference  # noqa: E402
 from pyramids.dataset import Dataset  # noqa: E402
 from pyramids.dataset.collection import DatasetCollection  # noqa: E402
-from pyramids.netcdf import ExtraDimensions, NetCDF  # noqa: E402
+from pyramids.netcdf import ExtraDimensions, NetCDFBase  # noqa: E402
 from pyramids.netcdf.ugrid import MeshDataset  # noqa: E402
 
 pytestmark = [
@@ -179,7 +179,7 @@ class TestNetCDFAnimate:
 
     @staticmethod
     def _cube():
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(12.0).reshape(3, 2, 2),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",

@@ -1,6 +1,6 @@
-"""Shared in-memory NetCDF builders and render side-effects for the plot tests.
+"""Shared in-memory NetCDFBase builders and render side-effects for the plot tests.
 
-Note on time coordinates: `NetCDF.from_array` writes no CF `units` on a dimension, so
+Note on time coordinates: `NetCDFBase.from_array` writes no CF `units` on a dimension, so
 the cubes built here have no decodable time axis. A string time coordinate on one of
 them is matched as a **stored value**, by exact string comparison — not as a decoded CF
 date label. Tests that need the label path proper use an on-disk fixture whose `units`
@@ -14,7 +14,7 @@ import types
 import numpy as np
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 
 def _make_capture(captured: dict):
@@ -42,14 +42,14 @@ def _make_3d_nc_with_dates():
     """Build a 3-D variable with date-string time coords for label selection.
 
     Returns:
-        tuple[NetCDF, list[str], NetCDF]: The container, the list of time
+        tuple[NetCDFBase, list[str], NetCDFBase]: The container, the list of time
             coord values (strings) used for the time axis, and the ``t2m``
             variable subset (whose patched date coords the caller relies on).
     """
     rng = np.random.default_rng(1)
     times = ["2024-01-13", "2024-01-14", "2024-01-15", "2024-01-16"]
     arr = rng.random((len(times), 5, 5)).astype(np.float32)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0, 5.0, 0, -1.0), epsg=4326),
         variable_name="t2m",
@@ -63,15 +63,15 @@ def _make_3d_nc_with_dates():
 
 
 def _make_4d_nc():
-    """Build a 4-D (time, pressure_level, lat, lon) NetCDF in memory.
+    """Build a 4-D (time, pressure_level, lat, lon) NetCDFBase in memory.
 
     Returns:
-        NetCDF: Root MDIM container with a single variable ``temperature``.
+        NetCDFBase: Root MDIM container with a single variable ``temperature``.
     """
     nt, nl, ny, nx = 3, 2, 4, 5
     rng = np.random.default_rng(2)
     arr = rng.random((nt, nl, ny, nx)).astype(np.float32)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0, float(ny), 0, -1.0), epsg=4326),
         variable_name="temperature",
@@ -86,14 +86,14 @@ def _make_4d_nc():
 
 
 def _make_2d_nc():
-    """Build a 2-D (lat, lon) NetCDF in memory with no band dim.
+    """Build a 2-D (lat, lon) NetCDFBase in memory with no band dim.
 
     Returns:
-        NetCDF: Container with a single 2-D variable ``surface``.
+        NetCDFBase: NetCDF with a single 2-D variable ``surface``.
     """
     rng = np.random.default_rng(3)
     arr = rng.random((5, 5)).astype(np.float32)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0, 5.0, 0, -1.0), epsg=4326),
         variable_name="surface",
@@ -102,14 +102,14 @@ def _make_2d_nc():
 
 
 def _make_ensemble_nc():
-    """Build a 3-D (member, lat, lon) NetCDF for ensemble selector tests.
+    """Build a 3-D (member, lat, lon) NetCDFBase for ensemble selector tests.
 
     Returns:
-        NetCDF: Container whose only variable has an ``ensemble`` dim.
+        NetCDFBase: NetCDF whose only variable has an ``ensemble`` dim.
     """
     rng = np.random.default_rng(4)
     arr = rng.random((3, 4, 4)).astype(np.float32)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0, 4.0, 0, -1.0), epsg=4326),
         variable_name="forecast",
@@ -122,12 +122,12 @@ def _make_3d_nc_anon_dim():
     """Build a 3-D NetCDF whose band dim is not a time-coded name.
 
     Returns:
-        NetCDF: Container whose variable has a single ``alpha`` band dim
+        NetCDFBase: NetCDF whose variable has a single ``alpha`` band dim
         (none of ``time`` / ``valid_time`` / ``t``).
     """
     rng = np.random.default_rng(5)
     arr = rng.random((3, 4, 4)).astype(np.float32)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0, 4.0, 0, -1.0), epsg=4326),
         variable_name="signal",
@@ -149,13 +149,13 @@ def _attach_curvilinear_coords(
     """Splice synthetic curvilinear coord arrays (2-D by default, 1-D on request) onto the container.
 
     Helper used by :class:`TestCurvilinearCoords` to simulate a WRF-style
-    NetCDF without authoring a real GDAL MDIM file. Patches are scoped
+    NetCDFBase without authoring a real GDAL MDIM file. Patches are scoped
     to the instance — ``nc.__dict__`` is mutated with overrides for
     ``variable_names`` and ``_read_variable``, leaving other instances
-    of :class:`NetCDF` untouched.
+    of :class:`NetCDFBase` untouched.
 
     Args:
-        nc: NetCDF container to splice onto.
+        nc: NetCDFBase container to splice onto.
         rows: Number of rows for the synthetic coord grid.
         cols: Number of columns for the synthetic coord grid.
         x_name: Name of the synthetic x-coord variable.
@@ -201,7 +201,7 @@ def _attach_curvilinear_coords(
         return subset
 
     # Instance-level patches: bind the closures to this `nc` only by
-    # using `types.MethodType` so other NetCDF instances built inside
+    # using `types.MethodType` so other NetCDFBase instances built inside
     # the same test session see the original implementations.
     nc._read_variable = types.MethodType(_read, nc)
     nc.get_variable = types.MethodType(_get_variable, nc)
@@ -256,14 +256,14 @@ def _make_curvilinear_nc(
     data_var = "CANWAT"
     if n_times is None:
         arr = rng.random((rows, cols)).astype(np.float32)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, float(rows), 0, -1.0), epsg=4326),
             variable_name=data_var,
         )
     else:
         arr = rng.random((n_times, rows, cols)).astype(np.float32)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, float(rows), 0, -1.0), epsg=4326),
             variable_name=data_var,

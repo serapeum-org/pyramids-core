@@ -10,7 +10,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.netcdf.models import DimensionInfo, NetCDFMetadata
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_2d_nc
 from tests.netcdf.unit._netcdf_unit_helpers import (
     _make_3d_nc,
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.core
 
 
 class TestNoDataValueSetter:
-    """Tests for NetCDF.no_data_value setter."""
+    """Tests for NetCDFBase.no_data_value setter."""
 
     def test_setter_with_single_value(self):
         """Verify no_data_value setter handles a single scalar value.
@@ -54,7 +54,7 @@ class TestNoDataValueSetter:
 
 
 class TestMetaDataSetter:
-    """Tests for NetCDF.meta_data setter."""
+    """Tests for NetCDFBase.meta_data setter."""
 
     def test_setter_with_dict(self):
         """Verify meta_data setter accepts a plain dict and sets items.
@@ -100,7 +100,7 @@ def _prepare_elevation_copy():
     Returns:
         A ``(src_arr, dst_rg)`` pair: the source ``elevation`` MDArray and a fresh
         in-memory root group carrying its dimensions, ready to be passed to
-        ``NetCDF._add_md_array_to_group``.
+        ``NetCDFBase._add_md_array_to_group``.
     """
     nc = make_2d_nc()
     src_arr = nc._raster.GetRootGroup().OpenMDArray("elevation")
@@ -108,7 +108,7 @@ def _prepare_elevation_copy():
     dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
     for d in src_arr.GetDimensions():
         iv = d.GetIndexingVariable()
-        NetCDF.create_main_dimension(dst_rg, d.GetName(), dtype, iv.ReadAsArray())
+        NetCDFBase.create_main_dimension(dst_rg, d.GetName(), dtype, iv.ReadAsArray())
     return src_arr, dst_rg
 
 
@@ -151,7 +151,7 @@ class TestAddMdArrayToGroupFallback:
                         side_effect=RuntimeError("simulated GDAL failure"),
                     )
                 )
-            NetCDF._add_md_array_to_group(dst_rg, "copied_var", src_arr)
+            NetCDFBase._add_md_array_to_group(dst_rg, "copied_var", src_arr)
 
         return dst_rg.OpenMDArray("copied_var")
 
@@ -165,7 +165,7 @@ class TestAddMdArrayToGroupFallback:
             plumbing end to end rather than only the mocked contract.
         """
         src_arr, dst_rg = _prepare_elevation_copy()
-        NetCDF._add_md_array_to_group(dst_rg, "copied_var", src_arr)
+        NetCDFBase._add_md_array_to_group(dst_rg, "copied_var", src_arr)
         copied = dst_rg.OpenMDArray("copied_var")
         assert copied is not None, "Copied variable should exist"
         ndv = copied.GetNoDataValue()
@@ -354,7 +354,7 @@ class TestSetVariableAttributes:
 
         Covers .
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -427,7 +427,7 @@ class TestRemoveVariable:
         nc = _make_3d_nc(variable_name="temp")
         out = str(tmp_path / "to_remove.nc")
         nc.to_file(out)
-        file_nc = NetCDF.read_file(
+        file_nc = NetCDFBase.read_file(
             out,
             read_only=False,
             open_as_multi_dimensional=True,
@@ -479,9 +479,11 @@ class TestRemoveVariable:
         nc = _make_3d_nc(variable_name="temp")
         out = str(tmp_path / "on_disk.nc")
         nc.to_file(out)
-        file_nc = NetCDF.read_file(out, read_only=False, open_as_multi_dimensional=True)
+        file_nc = NetCDFBase.read_file(
+            out, read_only=False, open_as_multi_dimensional=True
+        )
         file_nc.variables.remove("temp")
-        reopened = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reopened = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "temp" in reopened.variable_names, (
             "on-disk file must be unchanged — remove must not write to it"
         )
@@ -621,10 +623,12 @@ class TestMutationFileBacked:
         nc = make_2d_nc(variable_name="elevation")
         out = str(tmp_path / "set_disk.nc")
         nc.to_file(out)
-        file_nc = NetCDF.read_file(out, read_only=False, open_as_multi_dimensional=True)
+        file_nc = NetCDFBase.read_file(
+            out, read_only=False, open_as_multi_dimensional=True
+        )
         file_nc.variables.set("added", _make_dataset_2d())
         assert "added" in file_nc.variable_names, "container should gain the variable"
-        reopened = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reopened = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "added" not in reopened.variable_names, (
             "on-disk file must be unchanged — set_variable must not write to it"
         )
@@ -640,10 +644,12 @@ class TestMutationFileBacked:
         nc = make_2d_nc(variable_name="elevation")
         out = str(tmp_path / "set_disk_cf.nc")
         nc.to_file(out)
-        file_nc = NetCDF.read_file(out, read_only=False, open_as_multi_dimensional=True)
+        file_nc = NetCDFBase.read_file(
+            out, read_only=False, open_as_multi_dimensional=True
+        )
         file_nc.variables.set("added", _make_dataset_2d(), copy=False)
         assert "added" in file_nc.variable_names, "container should gain the variable"
-        reopened = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reopened = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "added" not in reopened.variable_names, (
             "copy=False must still not write to the on-disk file"
         )
@@ -658,10 +664,12 @@ class TestMutationFileBacked:
         nc = make_2d_nc(variable_name="elevation")
         out = str(tmp_path / "add_disk.nc")
         nc.to_file(out)
-        file_nc = NetCDF.read_file(out, read_only=False, open_as_multi_dimensional=True)
+        file_nc = NetCDFBase.read_file(
+            out, read_only=False, open_as_multi_dimensional=True
+        )
         file_nc.variables.add(make_2d_nc(variable_name="rain"))
         assert "rain" in file_nc.variable_names, "container should gain the variable"
-        reopened = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reopened = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "rain" not in reopened.variable_names, (
             "on-disk file must be unchanged — add_variable must not write to it"
         )
@@ -676,10 +684,12 @@ class TestMutationFileBacked:
         nc = _make_3d_nc(variable_name="temp")
         out = str(tmp_path / "rename_disk.nc")
         nc.to_file(out)
-        file_nc = NetCDF.read_file(out, read_only=False, open_as_multi_dimensional=True)
+        file_nc = NetCDFBase.read_file(
+            out, read_only=False, open_as_multi_dimensional=True
+        )
         file_nc.variables.rename("temp", "temp2")
         assert "temp2" in file_nc.variable_names, "container should show the new name"
-        reopened = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reopened = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "temp" in reopened.variable_names, (
             "on-disk file must be unchanged — rename must not write to it"
         )

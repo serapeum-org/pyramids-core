@@ -19,7 +19,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines._weighted import (
     _area_weights,
     _placed_shape,
@@ -55,13 +55,13 @@ SPATIAL_BOUNDS = (
 
 
 @pytest.fixture
-def era5_latitude_variable() -> NetCDF:
+def era5_latitude_variable() -> NetCDFBase:
     """The ERA5 `t2m` variable, whose store names its axes `latitude` / `longitude`.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
-    return NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+    return NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
 
 
 def _stack() -> np.ndarray:
@@ -75,16 +75,16 @@ def _stack() -> np.ndarray:
     return values
 
 
-def _container(geo_ref: GeoReference = GEO) -> NetCDF:
+def _container(geo_ref: GeoReference = GEO) -> NetCDFBase:
     """An in-memory container holding the stack as variable `v` over `time`.
 
     Args:
         geo_ref: The georeference; geographic by default.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         _stack(),
         geo_ref=geo_ref,
         variable_name="v",
@@ -93,14 +93,14 @@ def _container(geo_ref: GeoReference = GEO) -> NetCDF:
     )
 
 
-def _variable(geo_ref: GeoReference = GEO) -> NetCDF:
+def _variable(geo_ref: GeoReference = GEO) -> NetCDFBase:
     """The container's variable `v`.
 
     Args:
         geo_ref: The georeference.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
     return _container(geo_ref).get_variable("v")
 
@@ -126,7 +126,7 @@ def _expected(weights: np.ndarray, how: str = "mean") -> np.ndarray:
     return np.asarray(answers)
 
 
-def _read(result: NetCDF) -> np.ndarray:
+def _read(result: NetCDFBase) -> np.ndarray:
     """A container result's values as a flat float64 array.
 
     Args:
@@ -177,7 +177,7 @@ class TestWeightForms:
 
     def test_a_variable_of_weights_on_the_same_grid(self):
         """A `Variable` is read directly, without looking for a container's first variable."""
-        weights = NetCDF.from_array(
+        weights = NetCDFBase.from_array(
             np.full((NY, NX), 3.0), geo_ref=GEO, variable_name="w"
         ).get_variable("w")
         assert_allclose(
@@ -186,7 +186,7 @@ class TestWeightForms:
 
     def test_a_multi_band_raster_uses_its_first_band(self):
         """A stack of weights is read through its first band, the rest ignored."""
-        stack = NetCDF.from_array(
+        stack = NetCDFBase.from_array(
             np.stack([np.full((NY, NX), 3.0), np.full((NY, NX), 99.0)]),
             geo_ref=GEO,
             variable_name="w",
@@ -198,7 +198,7 @@ class TestWeightForms:
 
     def test_the_second_band_is_not_what_is_read(self):
         """Reading the last band instead would answer the mean weighted by 99, which it must not."""
-        stack = NetCDF.from_array(
+        stack = NetCDFBase.from_array(
             np.stack(
                 [
                     np.arange(NY * NX, dtype="float64").reshape(NY, NX) + 1.0,
@@ -509,7 +509,7 @@ class TestWeightedAxes:
 
     def test_two_band_dimensions_do_mix(self):
         """Two band dimensions are not a mix either, so a 4-D variable can weight both."""
-        four = NetCDF.from_array(
+        four = NetCDFBase.from_array(
             np.arange(2 * NT * NY * NX, dtype="float64").reshape(2, NT, NY, NX),
             geo_ref=GEO,
             variable_name="v",
@@ -522,13 +522,13 @@ class TestWeightedTwoBandDimensions:
     """Weighting two band dimensions keeps the grid and removes them both."""
 
     @staticmethod
-    def _four_dimensional() -> NetCDF:
+    def _four_dimensional() -> NetCDFBase:
         """A `(level, time, y, x)` variable of ones.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(2 * NT * NY * NX, dtype="float64").reshape(2, NT, NY, NX),
             geo_ref=GEO,
             variable_name="v",
@@ -602,15 +602,15 @@ class TestWeightedSkipna:
     """`skipna=False` weights the stored values, so a declared sentinel takes part as a number."""
 
     @staticmethod
-    def _nan_gapped() -> NetCDF:
+    def _nan_gapped() -> NetCDFBase:
         """A container whose first step holds one NaN cell and which declares NaN as its gap.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
         values = _stack()
         values[0, 1, 2] = np.nan
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="v",
@@ -684,13 +684,13 @@ class TestWeightedAuxiliaries:
     """A weighted band dimension is a removed one, so an auxiliary spanning it cannot be carried."""
 
     @staticmethod
-    def _era5() -> tuple[NetCDF, int]:
+    def _era5() -> tuple[NetCDFBase, int]:
         """The ERA5 container and the length of its `valid_time` dimension.
 
         Returns:
             tuple: The container and the number of steps.
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         return container, container.get_variable("t2m").band_count
 
     def test_weighting_a_band_dimension_drops_a_spanning_auxiliary(self):
@@ -724,14 +724,14 @@ class TestWeightedAuxiliaries:
         assert "expver" in result.variable_names, result.variable_names
 
     @staticmethod
-    def _bounded() -> NetCDF:
+    def _bounded() -> NetCDFBase:
         """A CF store whose auxiliary variables span its spatial axes.
 
         Returns:
-            NetCDF: `tos(time, lat, lon)` at 170x180, beside `lat_bnds(lat, bnds)`,
+            NetCDFBase: `tos(time, lat, lon)` at 170x180, beside `lat_bnds(lat, bnds)`,
             `lon_bnds(lon, bnds)` and `time_bnds(time, bnds)`.
         """
-        return NetCDF.read_file(str(SPATIAL_BOUNDS))
+        return NetCDFBase.read_file(str(SPATIAL_BOUNDS))
 
     def test_weighting_the_grid_drops_an_auxiliary_spanning_it(self):
         """`lat_bnds` spans `lat`, which the weighting leaves one cell long, so it is dropped.
@@ -864,11 +864,11 @@ class TestWeightedContainerMixedVariables:
     """
 
     @staticmethod
-    def _mixed() -> NetCDF:
+    def _mixed() -> NetCDFBase:
         """A container holding `v` over `time` and `flat`, which has no `time` dimension.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
         container = _container()
         container.variables.set(
@@ -936,7 +936,7 @@ class TestRefusalsSayWhatIsAccepted:
             accepted too — invisible on a `from_array` variable, whose axes are named that way
             already.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         with pytest.raises(ValueError, match="cannot weight over 'depth'") as error:
             variable.weighted("area", "depth")
         listed = str(error.value)
@@ -961,7 +961,7 @@ class TestRefusalsSayWhatIsAccepted:
             The message read "onto the weighted axes (2, 2), nor onto the variable's (2, 2)" —
             the same shape twice, which reads as a bug in the message.
         """
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.ones((2, 2)),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -980,13 +980,13 @@ class TestNearSentinelIntegersAreWeighted:
     """
 
     @staticmethod
-    def _variable() -> NetCDF:
+    def _variable() -> NetCDFBase:
         """A 2x2 `int64` variable holding `2**53 + 1` beside the sentinel `2**53`.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.array([[2**53 + 1, 7], [2**53, 9]], dtype="int64"),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -1026,7 +1026,7 @@ class TestNearSentinelIntegersAreWeighted:
         assert answer == pytest.approx(4.0), answer
 
 
-def _weighted_from_a_helper(container: NetCDF, steps: int) -> int:
+def _weighted_from_a_helper(container: NetCDFBase, steps: int) -> int:
     """Weight `container` from a frame of this module's own, and say which line did it.
 
     The frame the warning must name is this one, not the test that called this: the first frame
@@ -1048,13 +1048,13 @@ class TestTheWarningNamesTheCallerOnEitherRoute:
     """The dropped-auxiliary warning points at the user's line through the engine too."""
 
     @staticmethod
-    def _era5() -> tuple[NetCDF, int]:
+    def _era5() -> tuple[NetCDFBase, int]:
         """The ERA5 store, whose `expver` spans the dimension these calls remove.
 
         Returns:
             tuple: The container and its step count.
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         return container, container.get_variable("t2m").band_count
 
     def test_weighted_through_the_engine(self):
@@ -1140,7 +1140,7 @@ class TestWeightsThatAreNotWeights:
             running past a pole produced negative weights — 20 of 200 rows on this grid — which
             drag the weight total towards zero and leave `mean` NaN with no explanation.
         """
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.ones((200, 4)),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 90.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -1150,7 +1150,7 @@ class TestWeightsThatAreNotWeights:
 
     def test_the_refusal_names_the_first_row_outside(self):
         """The message names which row left the globe, so the crop is obvious."""
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.ones((200, 4)),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 90.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -1160,7 +1160,7 @@ class TestWeightsThatAreNotWeights:
 
     def test_a_grid_inside_the_globe_is_accepted(self):
         """The guard does not fire on a grid whose rows all sit on the globe."""
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.ones((180, 4)),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 90.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -1203,7 +1203,7 @@ class TestWeightsThatAreNotWeights:
             `cos` of a latitude above the north pole is positive but describes no area, and
             the row numbering has to name the first row that left, which is row 0 here.
         """
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.ones((4, 4)),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 92.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -1219,7 +1219,7 @@ class TestWeightsThatAreNotWeights:
             is zero rather than negative — a cell of no area, not an impossible one — so the
             guard must not fire on it.
         """
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.ones((2, 4)),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 90.5, 0.0, -1.0), epsg=4326),
             variable_name="v",

@@ -10,7 +10,7 @@ from osgeo import osr
 
 from pyramids.netcdf import GeoReference
 from pyramids.netcdf.cf import srs_to_grid_mapping
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import GEO, SEED
 
 pytestmark = pytest.mark.core
@@ -88,14 +88,14 @@ class TestGridMappingInCreateFromArray:
         return result
 
     def test_mem_has_grid_mapping_variable(self):
-        """In-memory NetCDF should have a spatial_ref variable.
+        """In-memory NetCDFBase should have a spatial_ref variable.
 
         Test scenario:
             from_array with no path creates MEM dataset
             which should contain a spatial_ref grid_mapping variable.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         rg = nc._raster.GetRootGroup()
@@ -117,7 +117,7 @@ class TestGridMappingInCreateFromArray:
             The data variable should have grid_mapping="spatial_ref".
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         attrs = self._read_var_attrs(nc, "temp")
@@ -133,7 +133,7 @@ class TestGridMappingInCreateFromArray:
             grid_mapping_name=transverse_mercator.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO_UTM, epsg=32637),
             variable_name="temp",
@@ -151,7 +151,7 @@ class TestGridMappingInCreateFromArray:
             out of get_variable_names().
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         assert "spatial_ref" not in nc.variable_names, (
@@ -166,11 +166,11 @@ class TestGridMappingInCreateFromArray:
             CRS is preserved.
         """
         arr = np.random.default_rng(SEED).random((5, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
         out_path = str(tmp_path / "gm_round_trip.nc")
         nc.to_file(out_path)
-        nc2 = NetCDF.read_file(out_path)
+        nc2 = NetCDFBase.read_file(out_path)
         var = nc2.get_variable("temp")
         assert var.epsg == 4326, f"Expected EPSG 4326 after round-trip, got {var.epsg}"

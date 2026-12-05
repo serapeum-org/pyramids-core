@@ -9,7 +9,7 @@ full Cartesian product so each value column reshapes to the grid.
 
 That logic lives here rather than in either engine so `pyramids.dataset` and `pyramids.netcdf`
 share one implementation with no cross-boundary import (`base` is below both). The functions are
-pure — NumPy and pandas only — and know nothing about `Dataset`, `NetCDF`, or GDAL. The error
+pure — NumPy and pandas only — and know nothing about `Dataset`, `NetCDFBase`, or GDAL. The error
 messages say `from_dataframe()` because that is the caller on both sides.
 """
 

@@ -258,7 +258,7 @@ def _write_to_file_sync(
         # `_io.to_ascii`, at full precision, so warning there described a
         # conversion that provably does not happen.
         _warn_if_driver_narrows_dtype(ds, driver_name, path)
-        # CreateCopy does tiled reads of the source; a NetCDF multidim view can't be
+        # CreateCopy does tiled reads of the source; a NetCDFBase multidim view can't be
         # window-read by GDAL >= 3.13, so materialise it first (no-op for an ordinary
         # raster or a MEM dataset). Matches the guard to_bytes / the COG writer already
         # apply, and preserves the safety the old DatasetCollection.to_file got for free

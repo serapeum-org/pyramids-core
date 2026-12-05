@@ -138,13 +138,13 @@ class TestGeolocate:
 
 
 class TestGeolocateNetCDF:
-    """The classic-handle nuance: a NetCDF swath variable geolocates."""
+    """The classic-handle nuance: a NetCDFBase swath variable geolocates."""
 
     def test_variable_geolocates(self):
-        """A NetCDF swath variable warps to the requested grid as a base Dataset."""
-        from pyramids.netcdf import NetCDF
+        """A NetCDFBase swath variable warps to the requested grid as a base Dataset."""
+        from pyramids.netcdf import NetCDFBase
 
-        var = NetCDF.read_file(CURV).get_variable("Tair")
+        var = NetCDFBase.read_file(CURV).get_variable("Tair")
         out = var.georef.geolocate(to_epsg=4326)
         assert type(out) is Dataset
         assert out.epsg == 4326
@@ -152,9 +152,9 @@ class TestGeolocateNetCDF:
 
     def test_variable_geolocation_accessor(self):
         """The accessor reads the domain via the classic handle (multidim drops it)."""
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
-        var = NetCDF.read_file(CURV).get_variable("Tair")
+        var = NetCDFBase.read_file(CURV).get_variable("Tair")
         domain = var.georef.geolocation
         assert domain is not None
         assert "X_DATASET" in domain
@@ -162,10 +162,10 @@ class TestGeolocateNetCDF:
 
     def test_variable_geolocate_lazy_pins_source(self):
         """A lazy geolocate pins its source and reads after the wrapper is dropped."""
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
         out = (
-            NetCDF.read_file(CURV)
+            NetCDFBase.read_file(CURV)
             .get_variable("Tair")
             .georef.geolocate(to_epsg=4326, lazy=True)
         )
@@ -173,10 +173,10 @@ class TestGeolocateNetCDF:
         assert out.io.read_array().shape[0] == out.band_count
 
     def test_container_raises(self):
-        """A NetCDF container (no variable extracted) has no geolocation arrays."""
-        from pyramids.netcdf import NetCDF
+        """A NetCDFBase container (no variable extracted) has no geolocation arrays."""
+        from pyramids.netcdf import NetCDFBase
 
-        container = NetCDF.read_file(CURV)
+        container = NetCDFBase.read_file(CURV)
         with pytest.raises(GeolocationArrayError):
             container.georef.geolocate()
 
@@ -187,9 +187,9 @@ class TestGeolocateNetCDF:
         handle. `close()` must drop and close it, otherwise that handle keeps the source file open
         past `close()`.
         """
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
-        var = NetCDF.read_file(CURV).get_variable("Tair")
+        var = NetCDFBase.read_file(CURV).get_variable("Tair")
         assert var.georef.geolocation is not None, (
             "precondition: fixture must carry geolocation arrays"
         )
@@ -223,10 +223,10 @@ class TestGeolocateFromBytes:
 
     def test_from_bytes_variable_has_geolocation(self):
         """An unnamed from_bytes swath variable exposes the GEOLOCATION domain, like on-disk."""
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
-        on_disk = NetCDF.read_file(CURV).get_variable("Tair")
-        var = NetCDF.from_bytes(self._bytes()).get_variable("Tair")
+        on_disk = NetCDFBase.read_file(CURV).get_variable("Tair")
+        var = NetCDFBase.from_bytes(self._bytes()).get_variable("Tair")
         assert on_disk.georef.has_geolocation is True, (
             "fixture must carry geolocation arrays"
         )
@@ -240,9 +240,9 @@ class TestGeolocateFromBytes:
 
     def test_named_from_bytes_variable_has_geolocation(self):
         """A named from_bytes read resolves through `_vsimem_path`, not the cosmetic name (#1053)."""
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
-        container = NetCDF.from_bytes(self._bytes(), name="swath.nc")
+        container = NetCDFBase.from_bytes(self._bytes(), name="swath.nc")
         assert container.file_name == "swath.nc", (
             "the cosmetic name must shadow file_name for this test to exercise the fix"
         )
@@ -254,9 +254,9 @@ class TestGeolocateFromBytes:
 
     def test_from_bytes_variable_geolocates(self):
         """geolocate() warps an in-memory swath variable to the requested grid as a base Dataset."""
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
-        var = NetCDF.from_bytes(self._bytes()).get_variable("Tair")
+        var = NetCDFBase.from_bytes(self._bytes()).get_variable("Tair")
         out = var.georef.geolocate(to_epsg=4326)
         assert type(out) is Dataset
         assert out.epsg == 4326

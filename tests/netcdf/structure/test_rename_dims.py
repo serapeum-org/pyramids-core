@@ -1,4 +1,4 @@
-"""Tests for NetCDF.rename_dims.
+"""Tests for NetCDFBase.rename_dims.
 
 Style: Google-style docstrings, <=120 char lines, no inline imports,
 single return statement, descriptive assertion messages.
@@ -10,7 +10,7 @@ from numpy.testing import assert_allclose
 from osgeo import gdal
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import SEED
 
 pytestmark = pytest.mark.core
@@ -47,13 +47,13 @@ def _string_aux_container():
         "expver", [dim_time], gdal.ExtendedDataType.CreateString()
     )
     expver.Write(["0001", "0005"])
-    return NetCDF(store, open_as_multi_dimensional=True)
+    return NetCDFBase(store, open_as_multi_dimensional=True)
 
 
 def _make_nc(var_name="temperature"):
     """A one-variable cube with a single band dimension `time` (length 3)."""
     arr = np.random.default_rng(SEED).random((3, 5, 8)).astype(np.float64)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=GEO),
         variable_name=var_name,
@@ -64,7 +64,7 @@ def _make_nc(var_name="temperature"):
 def _make_2d_nc():
     """A one-variable cube with two band dimensions `time` (2) and `level` (3)."""
     arr = np.random.default_rng(SEED).random((2, 3, 5, 8)).astype(np.float64)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=GEO),
         variable_name="v",
@@ -76,7 +76,7 @@ def _make_multi_nc():
     """A container with two variables that both span the band dimension `time`."""
     nc = _make_nc("temp")
     arr2 = np.random.default_rng(99).random((3, 5, 8)).astype(np.float64)
-    second = NetCDF.from_array(
+    second = NetCDFBase.from_array(
         arr=arr2,
         geo_ref=GeoReference(geo=GEO),
         variable_name="pressure",
@@ -164,7 +164,9 @@ class TestRenameDimsHappyPath:
         The single-variable path kept them, but the container path dropped them, because
         `_apply_per_variable` filtered the source's old-keyed attributes by the new names.
         """
-        nc = NetCDF.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
+        nc = NetCDFBase.read_file(
+            "tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"
+        )
         source = nc.get_variable("pr")._resolved_band_dim_time_attrs().get("time")
         assert source is not None, (
             "precondition: 'pr' carries CF time attributes on 'time'"
@@ -217,8 +219,8 @@ class TestRenameDimsHappyPath:
         group does not list, so the rebuild has to resolve the axis from the array itself — it
         used to die with a bare `KeyError` on the dimension name.
         """
-        group = NetCDF.read_file(GROUPS_FIXTURE).get_group(
-            NetCDF.read_file(GROUPS_FIXTURE).group_names[0]
+        group = NetCDFBase.read_file(GROUPS_FIXTURE).get_group(
+            NetCDFBase.read_file(GROUPS_FIXTURE).group_names[0]
         )
         before = sorted(group.variable_names)
         out = group.rename_dims({"recNum": "rec"})
@@ -278,7 +280,7 @@ class TestRenameDimsContainerStoreSurgery:
 
     def test_a_container_rename_removes_the_old_dimension(self):
         """After `rename_dims(time='tt')` the old `time` dimension is gone, not orphaned (M2)."""
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         out = nc.rename_dims(time="tt")
         dims = out.dimension_names or []
         assert "time" not in dims, f"the old dimension must be gone, got {sorted(dims)}"
@@ -286,7 +288,7 @@ class TestRenameDimsContainerStoreSurgery:
 
     def test_a_container_rename_keeps_the_variable_inventory(self):
         """The rebuild leaves the data-variable inventory unchanged — no bounds surface (M2)."""
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         before = sorted(nc.variable_names)
         out = nc.rename_dims(time="tt")
         assert sorted(out.variable_names) == before, (
@@ -300,7 +302,7 @@ class TestRenameDimsContainerStoreSurgery:
         deliberately not a data variable; what matters is that it spans `tt`, not the orphaned
         `time`, so the coordinate-bounds relationship is kept.
         """
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         out = nc.rename_dims(time="tt")
         root = out._raster.GetRootGroup()
         assert "time_bnds" in (root.GetMDArrayNames() or []), (
@@ -321,11 +323,11 @@ class TestRenameDimsContainerStoreSurgery:
         axis (coords ~[100000, 92500, 85000]) must carry none, and this must survive a
         `to_file` + reload so a standards-compliant reader never decodes pressures as dates.
         """
-        nc = NetCDF.read_file(CF_FIXTURE)
+        nc = NetCDFBase.read_file(CF_FIXTURE)
         exchanged = nc.rename_dims(time="plev", plev="time")
         path = tmp_path / "exchanged.nc"
         exchanged.to_file(str(path))
-        reloaded = NetCDF.read_file(str(path)).get_variable("ua")
+        reloaded = NetCDFBase.read_file(str(path)).get_variable("ua")
         attrs = reloaded._resolved_band_dim_time_attrs()
         values = reloaded._band_dim_values_map
         pressure_axis = next(
@@ -357,7 +359,7 @@ class TestRenameDimsDiskRoundTrip:
         out = cont.rename_dims(time="t")
         path = tmp_path / "renamed.nc"
         out.to_file(str(path))
-        reloaded = NetCDF.read_file(str(path)).get_variable("temp")
+        reloaded = NetCDFBase.read_file(str(path)).get_variable("temp")
         assert "t" in reloaded._band_dim_names, (
             f"expected 't' in {reloaded._band_dim_names}"
         )

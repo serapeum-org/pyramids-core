@@ -25,7 +25,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines.interop import _public_spatial_names
 from tests.netcdf.parity._catalogue import open_fixture
 from tests.netcdf.parity._harness import ParityView, assert_parity, from_pyramids
@@ -166,7 +166,7 @@ def gapped():
             [nan, 7.0, 9.0, 3.0],
         ]
     )
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         columns.reshape(5, 1, 4),
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
         variable_name="v",

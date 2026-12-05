@@ -3,7 +3,7 @@
 Owns the serialisation / hand-off-to-disk family -- writing the mesh out (``to_file`` /
 ``to_bytes`` / ``to_zarr``) and the bridges that turn it into a different data model
 (``to_dataset`` to a regular raster, ``rasterize_like`` onto an existing raster's grid, ``burn``
-of vector geometry onto the faces). It mirrors the raster ``Dataset`` / ``NetCDF`` write surface;
+of vector geometry onto the faces). It mirrors the raster ``Dataset`` / ``NetCDFBase`` write surface;
 the flat ``mesh.<name>`` methods remain as deprecating facades that delegate here.
 
 This is the last and most import-entangled of the mesh engines. ``to_file`` / ``to_bytes`` /
@@ -52,7 +52,7 @@ class _MeshIO(_MeshEngine):
     ) -> None:
         """Write the dataset to a file.
 
-        Writes UGRID-compliant NetCDF by default: a topology variable, node coordinates,
+        Writes UGRID-compliant NetCDFBase by default: a topology variable, node coordinates,
         connectivity arrays, face/edge centres, data variables, and global attributes following
         the UGRID convention.
 
@@ -180,7 +180,7 @@ class _MeshIO(_MeshEngine):
         co-registered with it.
 
         Args:
-            reference: The raster whose grid to match (a pyramids ``Dataset`` / ``NetCDF``).
+            reference: The raster whose grid to match (a pyramids ``Dataset`` / ``NetCDFBase``).
             variable_name: The variable to interpolate, or ``None`` for the only one.
             method: ``"nearest"``, ``"linear"`` or ``"idw"``. Defaults to ``"nearest"``.
             nodata: The value for cells the mesh does not cover.

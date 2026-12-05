@@ -1,4 +1,4 @@
-"""Pure coordinate-matching primitives for NetCDF plot coordinate resolution.
+"""Pure coordinate-matching primitives for NetCDFBase plot coordinate resolution.
 
 Shape and name predicates shared across :class:`pyramids.netcdf._plot.NetCDFPlot`'s
 coordinate-resolution paths (explicit ``coords=``, stored curvilinear crop coords,

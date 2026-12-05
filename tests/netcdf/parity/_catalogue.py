@@ -19,9 +19,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
-#: The repo's NetCDF fixture directory, resolved from this file rather than from the working
+#: The repo's NetCDFBase fixture directory, resolved from this file rather than from the working
 #: directory so the catalogue opens the same stores under pytest, a doctest run, and an import
 #: from anywhere else.
 DATA = Path(__file__).resolve().parents[2] / "data" / "netcdf"
@@ -114,11 +114,11 @@ class ParityFixture:
         """
         return f"{self.path.split('__')[0]}-{self.variable}"
 
-    def open(self) -> NetCDF:
+    def open(self) -> NetCDFBase:
         """Open the store.
 
         Returns:
-            NetCDF: The opened container.
+            NetCDFBase: The opened container.
 
         Examples:
             - The opened container carries the variable the fixture names:
@@ -261,7 +261,7 @@ UNSUPPORTED_IDS = tuple(
 )
 
 
-def open_fixture(path: str) -> NetCDF:
+def open_fixture(path: str) -> NetCDFBase:
     """Open a store from the parity data directory by file name.
 
     The name is resolved against `DATA`, so a caller passes the bare file name and never a
@@ -271,7 +271,7 @@ def open_fixture(path: str) -> NetCDF:
         path: The `.nc` file name under `tests/data/netcdf`.
 
     Returns:
-        NetCDF: The opened container.
+        NetCDFBase: The opened container.
 
     Examples:
         - Open one of the catalogued stores and read what it declares:
@@ -301,4 +301,4 @@ def open_fixture(path: str) -> NetCDF:
     See Also:
         ParityFixture.open: The catalogue entry's own accessor, which calls this.
     """
-    return NetCDF.read_file(str(DATA / path))
+    return NetCDFBase.read_file(str(DATA / path))

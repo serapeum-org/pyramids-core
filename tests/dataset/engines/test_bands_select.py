@@ -167,13 +167,13 @@ class TestSelectLazy:
 
 
 class TestSelectNetCDF:
-    """A NetCDF variable subset returns a base Dataset, not a NetCDF."""
+    """A NetCDF variable subset returns a base Dataset, not a NetCDFBase."""
 
     def test_netcdf_variable_returns_base_dataset(self):
         """Selecting bands of a NetCDF variable yields a plain raster."""
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
-        var = NetCDF.read_file(
+        var = NetCDFBase.read_file(
             "tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc"
         ).get_variable("Tair")
         sub = var.bands.select([1])
@@ -181,9 +181,11 @@ class TestSelectNetCDF:
         assert sub.band_count == 1
 
     def test_container_gives_clear_error(self):
-        """Selecting bands on a 0-band NetCDF container points at get_variable."""
-        from pyramids.netcdf import NetCDF
+        """Selecting bands on a 0-band NetCDFBase container points at get_variable."""
+        from pyramids.netcdf import NetCDFBase
 
-        container = NetCDF.read_file("tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc")
+        container = NetCDFBase.read_file(
+            "tests/data/netcdf/none__4v__1d1-2d2-3d1__curv.nc"
+        )
         with pytest.raises(ValueError, match="container"):
             container.bands.select([1])

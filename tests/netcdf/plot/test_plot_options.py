@@ -1,8 +1,8 @@
-"""Tests for the frozen option dataclasses backing :meth:`NetCDF.plot`.
+"""Tests for the frozen option dataclasses backing :meth:`NetCDFBase.plot`.
 
 These tests need neither cleopatra nor matplotlib — the dataclass
 construction / immutability / re-export checks are pure Python and the
-behavioural ``NetCDF.plot`` checks engine-mock ``Analysis.plot`` — so
+behavioural ``NetCDFBase.plot`` checks engine-mock ``Analysis.plot`` — so
 the whole module runs in the main (``-m "not plot"``) suite. The
 end-to-end ``FacetSpec`` -> ``FacetGrid`` and ``selectors=None``
 render-parity cases live in :mod:`tests.netcdf.test_plot`, which is
@@ -18,7 +18,7 @@ import pytest
 
 import pyramids
 from pyramids.netcdf import CoordinateSpec, FacetSpec, Selectors
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import _make_fake_render
 
@@ -31,7 +31,7 @@ class TestPlotOptionDataclasses:
 
         Test scenario:
             A bare ``Selectors`` must be a no-op selector bag so
-            ``NetCDF.plot`` can substitute it for a missing argument
+            ``NetCDFBase.plot`` can substitute it for a missing argument
             without pinning anything.
         """
         sel = Selectors()
@@ -46,7 +46,7 @@ class TestPlotOptionDataclasses:
 
         Test scenario:
             A bare ``CoordinateSpec`` is a no-op axis spec so
-            ``NetCDF.plot`` auto-detects the spatial axes; the fields
+            ``NetCDFBase.plot`` auto-detects the spatial axes; the fields
             hold an explicit curvilinear ``coords`` pair or the
             ``x_dim`` / ``y_dim`` names when set.
         """
@@ -60,7 +60,7 @@ class TestPlotOptionDataclasses:
 
         Test scenario:
             A bare ``FacetSpec`` (or one with both ``col`` and ``row``
-            unset) routes ``NetCDF.plot`` to the single-panel static
+            unset) routes ``NetCDFBase.plot`` to the single-panel static
             path, so the defaults must be ``None``.
         """
         facet = FacetSpec()
@@ -90,7 +90,7 @@ class TestPlotOptionDataclasses:
         Test scenario:
             All three bags are ``@dataclass(frozen=True)`` so a caller
             cannot mutate the option bag after handing it to
-            ``NetCDF.plot``.
+            ``NetCDFBase.plot``.
         """
         instance = factory()
         with pytest.raises(FrozenInstanceError):
@@ -106,7 +106,7 @@ class TestPlotOptionReExports:
         Test scenario:
             Earlier versions exposed ``Selectors`` / ``CoordinateSpec`` /
             ``FacetSpec`` directly on ``pyramids`` — an inconsistency
-            because every other class (``Dataset``, ``NetCDF``,
+            because every other class (``Dataset``, ``NetCDFBase``,
             ``FeatureCollection``, …) required its full subpackage
             path. The plot dataclasses now follow the same convention
             and only live under ``pyramids.netcdf``.
@@ -122,7 +122,7 @@ class TestPlotOptionReExports:
         """The names are also exported from ``pyramids.netcdf``.
 
         Test scenario:
-            ``pyramids.netcdf`` already re-exports ``NetCDF`` and the
+            ``pyramids.netcdf`` already re-exports ``NetCDFBase`` and the
             metadata models; the option bags join them so a single
             ``from pyramids.netcdf import ...`` covers the plot API.
         """
@@ -135,7 +135,7 @@ class TestPlotOptionReExports:
 
 
 class TestPlotConsumesOptionDataclasses:
-    """``NetCDF.plot`` substitutes empty bags for ``None`` and unpacks fields."""
+    """``NetCDFBase.plot`` substitutes empty bags for ``None`` and unpacks fields."""
 
     def test_selectors_none_is_treated_as_empty(self):
         """``plot(..., selectors=None)`` behaves like the no-selector call.
@@ -161,7 +161,7 @@ class TestPlotConsumesOptionDataclasses:
         """``cmap="viridis"`` forwards as a loose kwarg to the engine.
 
         Test scenario:
-            Colour controls are loose keywords on ``NetCDF.plot`` (parity
+            Colour controls are loose keywords on ``NetCDFBase.plot`` (parity
             with ``Dataset.plot``); the engine receives the flat ``cmap=``
             kwarg.
         """
@@ -209,7 +209,7 @@ class TestPlotConsumesOptionDataclasses:
 
         Test scenario:
             The cleopatra data-style preset name and the hillshade blend live on the
-            typed ``DataStyle`` group; ``NetCDF.plot`` forwards the group straight to
+            typed ``DataStyle`` group; ``NetCDFBase.plot`` forwards the group straight to
             the engine as a single ``data_style=`` kwarg.
         """
         from cleopatra.styling.params import DataStyle

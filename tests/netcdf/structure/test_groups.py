@@ -11,13 +11,13 @@ from osgeo import gdal
 
 from pyramids.base._utils import numpy_to_gdal_dtype
 from pyramids.netcdf import GeoReference
-from pyramids.netcdf.netcdf import Container, NetCDF
+from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 
 pytestmark = pytest.mark.core
 
 
 def _make_grouped_nc():
-    """Create an in-memory NetCDF with root + 2 sub-groups.
+    """Create an in-memory NetCDFBase with root + 2 sub-groups.
 
     Structure:
         / (root)
@@ -51,13 +51,13 @@ def _make_grouped_nc():
     ag_var = analysis.CreateMDArray("wind_speed", [dim_y, dim_x], dtype)
     ag_var.Write(np.full((5, 8), 5.5))
 
-    return Container(src)
+    return NetCDF(src)
 
 
 def _make_flat_nc():
-    """Create an in-memory NetCDF with no sub-groups."""
+    """Create an in-memory NetCDFBase with no sub-groups."""
     arr = np.ones((5, 8), dtype=np.float64)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(0, 1, 0, 5, 0, -1)),
         variable_name="v",
@@ -71,7 +71,7 @@ class TestGroupNames:
         """group_names should list direct sub-groups of root.
 
         Test scenario:
-            Container with 'forecast' and 'analysis' sub-groups.
+            NetCDF with 'forecast' and 'analysis' sub-groups.
         """
         nc = _make_grouped_nc()
         names = nc.group_names
@@ -103,14 +103,16 @@ class TestGetGroup:
     """Tests for the get_group method."""
 
     def test_returns_netcdf(self):
-        """get_group should return a NetCDF instance.
+        """get_group should return a NetCDFBase instance.
 
         Test scenario:
-            get_group('forecast') → NetCDF object.
+            get_group('forecast') → NetCDFBase object.
         """
         nc = _make_grouped_nc()
         fg = nc.get_group("forecast")
-        assert isinstance(fg, NetCDF), f"Expected NetCDF, got {type(fg).__name__}"
+        assert isinstance(fg, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(fg).__name__}"
+        )
 
     def test_sub_group_has_correct_variables(self):
         """Sub-group should expose its own variables.
@@ -172,7 +174,7 @@ class TestGetGroup:
         Test scenario:
             Open without MDIM → ValueError.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )

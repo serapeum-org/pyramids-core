@@ -1,9 +1,9 @@
 """Unit tests for the container / variable summary helpers (#1090).
 
-`__str__` used to be defined once on `NetCDF` and inherited by both subclasses, so a container
+`__str__` used to be defined once on `NetCDFBase` and inherited by both subclasses, so a container
 fell through to `rows` / `columns` / `cell_size` — which for an MDIM store have no raster behind
-them and return GDAL's in-memory placeholder. `NetCDF.__str__` now picks the summary by **type**,
-through `_summary_text`, which `Container` and `Variable` override — a band-count test would
+them and return GDAL's in-memory placeholder. `NetCDFBase.__str__` now picks the summary by **type**,
+through `_summary_text`, which `NetCDF` and `Variable` override — a band-count test would
 mislabel a classic-mode container, which carries the store's bands directly.
 
 These cover the helpers directly; `tests/netcdf/test_netcdf_core.py::TestStr` covers the dispatch
@@ -21,7 +21,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf.models import MAX_DISPLAY_VARIABLES
 from pyramids.netcdf.netcdf import (
     _both_nan,
@@ -86,9 +86,9 @@ def _write_store(path: str, variable_count: int = 1, unit: str | None = "K") -> 
 def _raise_from(nc, name: str):
     """Make `name` raise on `nc` alone, by moving it to a throwaway subclass.
 
-    Patching the property onto `Container` itself would affect every live container for the
-    test's duration, and on undo would reinstall the inherited `NetCDF` property as an *own*
-    attribute of `Container`. Re-basing this one instance keeps the blast radius to it.
+    Patching the property onto `NetCDF` itself would affect every live container for the
+    test's duration, and on undo would reinstall the inherited `NetCDFBase` property as an *own*
+    attribute of `NetCDF`. Re-basing this one instance keeps the blast radius to it.
 
     Args:
         nc: The dataset to sabotage.
@@ -248,11 +248,11 @@ class TestBothNan:
 
 
 class TestCrsLabel:
-    """`NetCDF._crs_label` — a short label, never the raw WKT."""
+    """`NetCDFBase._crs_label` — a short label, never the raw WKT."""
 
     def test_epsg_is_preferred(self, tmp_path):
         """A store with an EPSG reports `EPSG:<code>`."""
-        nc = NetCDF.read_file(_write_store(str(tmp_path / "epsg.nc")))
+        nc = NetCDFBase.read_file(_write_store(str(tmp_path / "epsg.nc")))
         try:
             assert nc._crs_label() == f"EPSG:{nc.epsg}"
         finally:
@@ -269,7 +269,7 @@ class TestCrsLabel:
             A CRS with no authority code (a spherical-earth GRIB GEOGCS) has no `epsg`; dumping
             its WKT instead would drown every other line of the summary.
         """
-        nc = NetCDF.read_file(_write_store(str(tmp_path / "name.nc")))
+        nc = NetCDFBase.read_file(_write_store(str(tmp_path / "name.nc")))
         try:
             _override(nc, epsg=None)
             label = nc._crs_label()
@@ -280,7 +280,7 @@ class TestCrsLabel:
 
     def test_unknown_when_nothing_resolves(self, tmp_path):
         """No EPSG and no CRS yields `unknown` rather than an empty label."""
-        nc = NetCDF.read_file(_write_store(str(tmp_path / "none.nc")))
+        nc = NetCDFBase.read_file(_write_store(str(tmp_path / "none.nc")))
         try:
             _override(nc, epsg=None, crs="")
             assert nc._crs_label() == "unknown"
@@ -293,7 +293,7 @@ class TestCrsLabel:
         Test scenario:
             `str()` runs in debuggers and pytest introspection, so it must stay total.
         """
-        nc = NetCDF.read_file(_write_store(str(tmp_path / "raise.nc")))
+        nc = NetCDFBase.read_file(_write_store(str(tmp_path / "raise.nc")))
         try:
             _raise_from(nc, "epsg")
             assert nc._crs_label() == "unknown"
@@ -302,22 +302,22 @@ class TestCrsLabel:
 
 
 class TestBaseDispatch:
-    """`NetCDF._summary_text` -- the fallback for a subclass that overrides neither."""
+    """`NetCDFBase._summary_text` -- the fallback for a subclass that overrides neither."""
 
     def test_a_container_reaches_the_container_summary(self):
         """The base dispatch routes a root container to the container summary.
 
         Test scenario:
-            `Container` and `Variable` override `_summary_text`, so the base is unreachable
+            `NetCDF` and `Variable` override `_summary_text`, so the base is unreachable
             through the public factories -- but it is live for any third-party subclass of
-            `NetCDF`, which the package supports. Its two arms are asserted directly.
+            `NetCDFBase`, which the package supports. Its two arms are asserted directly.
         """
         path = "tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc"
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             assert nc._is_root_container, "fixture must be a root container"
-            assert NetCDF._summary_text(nc).startswith("<Container "), (
-                NetCDF._summary_text(nc)
+            assert NetCDFBase._summary_text(nc).startswith("<NetCDF "), (
+                NetCDFBase._summary_text(nc)
             )
         finally:
             nc.close()
@@ -325,12 +325,12 @@ class TestBaseDispatch:
     def test_a_variable_reaches_the_variable_summary(self):
         """The base dispatch routes a non-root object to the variable summary."""
         path = "tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc"
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             variable = nc.get_variable("t2m")
             assert not variable._is_root_container, "a variable is not a root container"
-            assert NetCDF._summary_text(variable).startswith("<Variable t2m"), (
-                NetCDF._summary_text(variable)
+            assert NetCDFBase._summary_text(variable).startswith("<Variable t2m"), (
+                NetCDFBase._summary_text(variable)
             )
         finally:
             nc.close()
@@ -343,7 +343,7 @@ class TestBaseDispatch:
             `:/group` suffix the two print identically.
         """
         path = "tests/data/netcdf/none__35v__1d35__groups-nc4.nc"
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             name = nc.group_names[0]
             header = str(nc.get_group(name)).split("\n")[0]
@@ -364,7 +364,7 @@ class TestSummaryLogging:
             the property nor the exception, so without the log line the maintainer sees only
             `summary unavailable`.
         """
-        nc = NetCDF.read_file(_write_store(str(tmp_path / "boom.nc")))
+        nc = NetCDFBase.read_file(_write_store(str(tmp_path / "boom.nc")))
         try:
             _raise_from(nc, "dimension_sizes")
             with caplog.at_level(logging.DEBUG, logger="pyramids.netcdf.netcdf"):
@@ -378,7 +378,7 @@ class TestSummaryLogging:
 
     def test_a_failing_crs_label_is_logged(self, tmp_path, caplog):
         """`unknown` is also an honest answer, so a failure behind it must be logged."""
-        nc = NetCDF.read_file(_write_store(str(tmp_path / "nocrs.nc")))
+        nc = NetCDFBase.read_file(_write_store(str(tmp_path / "nocrs.nc")))
         try:
             _raise_from(nc, "epsg")
             with caplog.at_level(logging.DEBUG, logger="pyramids.netcdf.netcdf"):
@@ -396,7 +396,7 @@ class TestContainerSummary:
 
     def test_units_are_shown_when_declared(self, tmp_path):
         """A variable's CF units appear on its row."""
-        nc = NetCDF.read_file(_write_store(str(tmp_path / "units.nc"), unit="K"))
+        nc = NetCDFBase.read_file(_write_store(str(tmp_path / "units.nc"), unit="K"))
         try:
             assert " K" in _container_summary(nc)
         finally:
@@ -409,7 +409,7 @@ class TestContainerSummary:
             A store with dozens of variables would otherwise turn `print(nc)` into a wall of text.
         """
         count = MAX_DISPLAY_VARIABLES + 3
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             _write_store(str(tmp_path / "many.nc"), variable_count=count)
         )
         try:
@@ -433,7 +433,7 @@ class TestContainerSummary:
             only consulted it printed `variables : none` about a store that has variables — a
             positive false claim. `variable_names` is the list classic mode does answer.
         """
-        nc = NetCDF.read_file(_write_store(str(tmp_path / "fallback.nc")))
+        nc = NetCDFBase.read_file(_write_store(str(tmp_path / "fallback.nc")))
         try:
             monkeypatch.setattr(nc.metadata, "variables", {})
             assert "variables  : v0" in _container_summary(nc), _container_summary(nc)
@@ -449,7 +449,7 @@ class TestContainerSummary:
             An MDIM store that genuinely holds no variables should say so; the word is only
             wrong when the mode cannot answer the question at all.
         """
-        nc = NetCDF.read_file(_write_store(str(tmp_path / "empty.nc")))
+        nc = NetCDFBase.read_file(_write_store(str(tmp_path / "empty.nc")))
         try:
             monkeypatch.setattr(nc.metadata, "variables", {})
             _override(nc, variable_names=[])
@@ -463,21 +463,21 @@ class TestContainerSummary:
 
         Test scenario:
             The classic driver exposes the store's bands directly, so `band_count >= 1` on a
-            `Container` — which is why the summary is chosen by type, not by band count. It
+            `NetCDF` — which is why the summary is chosen by type, not by band count. It
             publishes no multidim metadata, so `dimensions` / `groups` are omitted rather than
             reported as `none`.
         """
         path = "tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc"
-        nc = NetCDF.read_file(path, open_as_multi_dimensional=False)
+        nc = NetCDFBase.read_file(path, open_as_multi_dimensional=False)
         try:
             assert nc.band_count > 0, (
                 "classic container must carry bands for this to bite"
             )
             summary = str(nc)
-            assert summary.startswith("<Container "), f"wrong header: {summary}"
+            assert summary.startswith("<NetCDF "), f"wrong header: {summary}"
             # Not `"?" not in ...`: the `?` placeholder is gone from the source, so that
             # assertion could no longer fail while still reading as load-bearing. The header
-            # being a Container at all is round-1 H1's real symptom.
+            # being a NetCDF at all is round-1 H1's real symptom.
             assert not summary.startswith("<Variable"), (
                 f"classic container dispatched to the variable summary: {summary}"
             )
@@ -497,7 +497,7 @@ class TestContainerSummary:
             The labels must carry the group path, the way `variable_names` spells its own names.
         """
         path = "tests/data/netcdf/none__35v__1d35__groups-nc4.nc"
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             assert len(nc.group_names) > 1, "fixture must be grouped for this to bite"
             summary = _container_summary(nc)
@@ -532,7 +532,7 @@ class TestContainerSummary:
         source = Path("tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc")
         target = tmp_path / "cube"
         target.write_bytes(source.read_bytes())
-        nc = NetCDF.read_file(str(target))
+        nc = NetCDFBase.read_file(str(target))
         try:
             header = str(nc).split("\n")[0]
             assert "in-memory" not in header, f"real file called in-memory: {header}"
@@ -549,7 +549,7 @@ class TestContainerSummary:
             the `512 x 512 @ 1.0` this summary exists to stop printing.
         """
         path = "tests/data/netcdf/ugrid__1v__3d1.nc"
-        nc = NetCDF.read_file(path, open_as_multi_dimensional=False)
+        nc = NetCDFBase.read_file(path, open_as_multi_dimensional=False)
         try:
             assert nc.band_count > 0, "fixture must carry bands to reach the grid line"
             assert not _has_georeference(nc), "fixture must be unreferenced to bite"
@@ -567,7 +567,7 @@ class TestContainerSummary:
     def test_a_georeferenced_store_keeps_a_unit_cell_size(self):
         """A genuine 1-unit grid still prints `@ 1`; only the null transform is suppressed."""
         path = "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
-        nc = NetCDF.read_file(path, open_as_multi_dimensional=False)
+        nc = NetCDFBase.read_file(path, open_as_multi_dimensional=False)
         try:
             assert _has_georeference(nc), (
                 "fixture must be georeferenced for this to mean it"
@@ -593,7 +593,7 @@ class TestContainerSummary:
             to swallow into `summary unavailable`.
         """
         path = "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
-        nc = NetCDF.read_file(path, open_as_multi_dimensional=False)
+        nc = NetCDFBase.read_file(path, open_as_multi_dimensional=False)
         assert _has_georeference(nc), "fixture must be georeferenced while it is open"
         nc.close()
         assert nc._raster is None, "close() must release the handle for this to bite"
@@ -608,7 +608,7 @@ class TestContainerSummary:
             289-character one. A summary meant for a debugger or a log line cannot be that.
         """
         path = "tests/data/netcdf/none__111v__1d96-2d13-3d2__str.nc"
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             summary = _container_summary(nc)
             dims = [
@@ -629,12 +629,12 @@ class TestContainerSummary:
             The open handle's `NC_GLOBAL#` keys are the accurate source.
         """
         path = "tests/data/netcdf/cf__48v__1d17-3d21-4d10__y-asc.nc"
-        classic = NetCDF.read_file(path, open_as_multi_dimensional=False)
+        classic = NetCDFBase.read_file(path, open_as_multi_dimensional=False)
         try:
             counted = _global_attribute_count(classic, published=False)
         finally:
             classic.close()
-        mdim = NetCDF.read_file(path)
+        mdim = NetCDFBase.read_file(path)
         try:
             expected = len(mdim.meta_data.global_attributes or {})
         finally:
@@ -719,7 +719,7 @@ class TestStoreLabel:
 class _FakeVariable:
     """The attributes `_variable_summary` reads, and nothing else.
 
-    A formatting function is worth testing against a stand-in: building a real NetCDF for every
+    A formatting function is worth testing against a stand-in: building a real NetCDFBase for every
     combination of present/absent optional field would cost far more than it proves, and the
     combinations are exactly what the branches are.
     """

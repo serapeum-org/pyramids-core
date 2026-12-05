@@ -632,7 +632,7 @@ class _Bands(_Engine["Dataset"]):
         count = self._ds.band_count
         if count == 0:
             raise ValueError(
-                "this dataset has no bands to select; if it is a NetCDF container, "
+                "this dataset has no bands to select; if it is a NetCDFBase container, "
                 "extract a variable first (e.g. with get_variable)."
             )
         names = self._ds.band_names
@@ -690,7 +690,7 @@ class _Bands(_Engine["Dataset"]):
 
         The result is a **base** :class:`~pyramids.dataset.Dataset` even when called
         on a subclass: a band subset is an ordinary classic-mode raster, so — as
-        with :meth:`~pyramids.dataset.Dataset.open_subdataset` — a ``NetCDF``
+        with :meth:`~pyramids.dataset.Dataset.open_subdataset` — a ``NetCDFBase``
         variable subset is returned as a plain raster rather than a re-parsed
         multidimensional view.
 
@@ -1732,7 +1732,7 @@ class _Bands(_Engine["Dataset"]):
 
         That makes one rule across the three writers: none of them answers an
         unstorable request with a storable number. They still differ in how
-        they say so -- `NetCDF._storable_no_data` collapses it to `None`, since
+        they say so -- `NetCDFBase._storable_no_data` collapses it to `None`, since
         a rebuilt variable declares one scalar, while this path and the Zarr
         writer hand the request back unchanged. Either way the band ends up
         with nothing that marks a cell, which is the answer that matters.

@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 ERA5 = "tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc"
 _MASK = gpd.GeoDataFrame(
@@ -24,7 +24,7 @@ _MASK = gpd.GeoDataFrame(
 )
 
 
-def _read_expver(nc: NetCDF) -> list:
+def _read_expver(nc: NetCDFBase) -> list:
     return nc._raster.GetRootGroup().OpenMDArray("expver").Read()
 
 
@@ -44,7 +44,7 @@ class TestCropStringAux:
             silently gained or lost as well as one dropped, which a membership
             check on the readable set alone does not.
         """
-        cube = NetCDF.read_file(ERA5)
+        cube = NetCDFBase.read_file(ERA5)
         source_expver = _read_expver(cube)
         assert cube.variable_names == ["t2m"], (
             f"fixture changed: source data variables are {cube.variable_names}"
@@ -90,7 +90,7 @@ class TestAddMdArrayString:
 
         dst = gdal.GetDriverByName("MEM").CreateMultiDimensional("dst")
         dst_rg = dst.GetRootGroup()
-        NetCDF._add_md_array_to_group(dst_rg, "expver", src_md)
+        NetCDFBase._add_md_array_to_group(dst_rg, "expver", src_md)
 
         copied = dst_rg.OpenMDArray("expver")
         assert copied.GetDataType().GetClass() == gdal.GEDTC_STRING, "dtype preserved"
@@ -109,6 +109,6 @@ class TestAddMdArrayString:
 
         dst = gdal.GetDriverByName("MEM").CreateMultiDimensional("dst")
         dst_rg = dst.GetRootGroup()
-        NetCDF._add_md_array_to_group(dst_rg, "number", src_md)
+        NetCDFBase._add_md_array_to_group(dst_rg, "number", src_md)
 
         np.testing.assert_array_equal(dst_rg.OpenMDArray("number").ReadAsArray(), arr)

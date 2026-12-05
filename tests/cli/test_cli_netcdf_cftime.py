@@ -3,7 +3,7 @@
 These commands are registered by ``add_nc_cftime_commands`` and are not yet wired into
 ``pyramids.cli.main``, so the tests drive them through a local parser built from that
 registrar. Each working command gets a happy path (it writes an output that re-reads as
-a NetCDF with the expected shape) and an error path (a bad dimension/argument surfaces
+a NetCDFBase with the expected shape) and an error path (a bad dimension/argument surfaces
 as a caught ``ValueError``).
 """
 
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 from pyramids.cli_netcdf_cftime import _parse_coords, add_nc_cftime_commands
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -39,7 +39,7 @@ def _time_cube(path: str, values: list[float]) -> str:
     Returns:
         str: ``path``.
     """
-    NetCDF.from_array(
+    NetCDFBase.from_array(
         np.asarray(values, dtype="float64").reshape(len(values), 1, 1),
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
         variable_name="t",
@@ -73,8 +73,8 @@ def run(argv: list[str]) -> int:
 
 
 def _dims(path: str) -> dict[str, int]:
-    """Return the dimension-size mapping of the NetCDF at ``path``."""
-    return dict(NetCDF.read_file(path).dimension_sizes)
+    """Return the dimension-size mapping of the NetCDFBase at ``path``."""
+    return dict(NetCDFBase.read_file(path).dimension_sizes)
 
 
 class TestParseCoords:
@@ -416,7 +416,9 @@ class TestCumulative:
         out = str(tmp_path / "cum.nc")
         rc = run(["cumulative", src, out, _DIM, _TIME, "--how", "sum"])
         assert rc == 0
-        values = NetCDF.read_file(out).get_variable("t").read_array().ravel().tolist()
+        values = (
+            NetCDFBase.read_file(out).get_variable("t").read_array().ravel().tolist()
+        )
         assert values == [1.0, 3.0, 6.0]
 
     def test_running_prod(self, tmp_path):
@@ -425,7 +427,9 @@ class TestCumulative:
         out = str(tmp_path / "cum.nc")
         rc = run(["cumulative", src, out, _DIM, _TIME, "--how", "prod"])
         assert rc == 0
-        values = NetCDF.read_file(out).get_variable("t").read_array().ravel().tolist()
+        values = (
+            NetCDFBase.read_file(out).get_variable("t").read_array().ravel().tolist()
+        )
         assert values == [1.0, 2.0, 6.0]
 
     def test_bad_dimension_raises(self, tmp_path):
@@ -443,7 +447,7 @@ class TestWeighted:
         out = str(tmp_path / "w.nc")
         rc = run(["weighted", str(_NC_PLEV), out, "--weights", "area"])
         assert rc == 0
-        assert NetCDF.read_file(out) is not None
+        assert NetCDFBase.read_file(out) is not None
 
     def test_unknown_how_raises(self, tmp_path):
         """An unknown --how surfaces as a caught ValueError."""

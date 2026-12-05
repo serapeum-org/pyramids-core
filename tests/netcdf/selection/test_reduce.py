@@ -1,4 +1,4 @@
-"""Unit tests for pyramids.netcdf.NetCDF.reduce (dimension reduction)."""
+"""Unit tests for pyramids.netcdf.NetCDFBase.reduce (dimension reduction)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -24,17 +24,17 @@ _ERA5_T2M_PATH = (
 )
 
 
-def _make_time_nc(arr: np.ndarray, time_values: list) -> NetCDF:
-    """Build an in-memory `(time, y, x)` NetCDF with one variable `v`.
+def _make_time_nc(arr: np.ndarray, time_values: list) -> NetCDFBase:
+    """Build an in-memory `(time, y, x)` NetCDFBase with one variable `v`.
 
     Args:
         arr: 3-D `(time, rows, cols)` array.
         time_values: Coordinate values for the time dimension.
 
     Returns:
-        NetCDF: A MEM container with a single variable named `v`.
+        NetCDFBase: A MEM container with a single variable named `v`.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr,
         geo_ref=GeoReference(geo=_GEO, epsg=4326),
         variable_name="v",
@@ -91,14 +91,14 @@ class TestReduceCollapse:
         """A file-backed reduce streams over a chunked dask read and still matches NumPy (ARC-47).
 
         Test scenario:
-            An in-memory cube written to a real NetCDF is read back file-backed, so `reduce()` takes
+            An in-memory cube written to a real NetCDFBase is read back file-backed, so `reduce()` takes
             the dask-streaming path (`_materialize_variable_array(lazy=True)`) rather than an eager
             whole-cube read; the collapsed result must equal `np_func(arr, axis=0)`.
         """
         arr = np.arange(6 * 3 * 5, dtype="float32").reshape(6, 3, 5)
         path = str(tmp_path / "cube.nc")
         _make_time_nc(arr, [0, 1, 2, 3, 4, 5]).to_file(path)
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         try:
             out = nc.reduce("time", how).get_variable("v").read_array()
             assert np.allclose(out, np_func(arr, axis=0)), (
@@ -165,7 +165,7 @@ class TestReduceSkipna:
         arr = np.array(
             [[[10.0, 10.0]], [[-9999.0, 30.0]]], dtype="float32"
         )  # (time=2, y=1, x=2)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr,
             geo_ref=GeoReference(geo=_GEO, epsg=4326),
             no_data_value=-9999.0,
@@ -185,7 +185,7 @@ class TestReduceSkipna:
             `skipna=False` sum includes the -9999 sentinel verbatim.
         """
         arr = np.array([[[10.0]], [[-9999.0]]], dtype="float32")
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr,
             geo_ref=GeoReference(geo=_GEO, epsg=4326),
             no_data_value=-9999.0,
@@ -210,7 +210,7 @@ class TestReduceSkipna:
         arr = np.array(
             [[[1.0, -9999.0]], [[2.0, -9999.0]]], dtype="float32"
         )  # (time=2, y=1, x=2); column 1 is all-NoData
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr,
             geo_ref=GeoReference(geo=_GEO, epsg=4326),
             no_data_value=-9999.0,
@@ -307,7 +307,7 @@ class TestReduceErrors:
 
 
 class TestReduceRealFixtures:
-    """Tests against real CF NetCDF fixtures."""
+    """Tests against real CF NetCDFBase fixtures."""
 
     def test_monthly_frequency_on_era5(self):
         """Monthly grouping of a single-month ERA5 file yields one window.
@@ -316,7 +316,7 @@ class TestReduceRealFixtures:
             `cf__5v__1d4-3d1__geog__y-desc` (12 sub-daily steps in Jan 2022)
             reduced by `"1MS"` over `valid_time` gives a single band.
         """
-        nc = NetCDF.read_file(_ERA5_T2M)
+        nc = NetCDFBase.read_file(_ERA5_T2M)
         result = nc.reduce("valid_time", "mean", groupby="1MS")
         assert result.get_variable("t2m").band_count == 1, "Jan-only data is one month"
 
@@ -325,10 +325,10 @@ class TestReduceRealFixtures:
 
         Test scenario:
             The warning is raised in a helper below `Selection.reduce`, below the
-            `NetCDF.reduce` facade, so its `stacklevel` has to climb past both; one frame
+            `NetCDFBase.reduce` facade, so its `stacklevel` has to climb past both; one frame
             short names a pyramids source file instead of this test.
         """
-        nc = NetCDF.read_file(str(_ERA5_T2M_PATH))
+        nc = NetCDFBase.read_file(str(_ERA5_T2M_PATH))
         with pytest.warns(UserWarning, match="span the reduced dimension") as record:
             nc.reduce("valid_time", "mean")
         dropped = [w for w in record if "span the reduced dimension" in str(w.message)]
@@ -342,7 +342,7 @@ class TestReduceRealFixtures:
         Test scenario:
             The 12 steps span 3 days, so `"1D"` produces 3 bands.
         """
-        nc = NetCDF.read_file(_ERA5_T2M)
+        nc = NetCDFBase.read_file(_ERA5_T2M)
         result = nc.reduce("valid_time", "mean", groupby="1D")
         assert result.get_variable("t2m").band_count == 3, "data spans three days"
 
@@ -353,7 +353,7 @@ class TestReduceRealFixtures:
             `era5_..._pressure_levels` `t` is `(valid_time, pressure_level,
             lat, lon)`; collapsing `pressure_level` leaves `(valid_time,)`.
         """
-        nc = NetCDF.read_file(_ERA5_PL)
+        nc = NetCDFBase.read_file(_ERA5_PL)
         var = nc.reduce("pressure_level", "mean").get_variable("t")
         assert "pressure_level" not in var._band_dim_names, "pressure_level not removed"
         assert "valid_time" in var._band_dim_names, "valid_time should be preserved"
@@ -372,7 +372,7 @@ class TestReduceRealFixtures:
             Before the timestamp-resolution fix every sub-daily frequency
             collapsed to the 3 per-day buckets.
         """
-        nc = NetCDF.read_file(_ERA5_T2M)
+        nc = NetCDFBase.read_file(_ERA5_T2M)
         result = nc.reduce("valid_time", "mean", groupby=freq)
         assert result.get_variable("t2m").band_count == expected, (
             f"{freq} should yield {expected} windows, got "
@@ -386,7 +386,7 @@ class TestReduceRealFixtures:
             With 12 distinct six-hourly steps, `"6h"` makes each window a
             single source step, so the reduced band equals that step's raw data.
         """
-        nc = NetCDF.read_file(_ERA5_T2M)
+        nc = NetCDFBase.read_file(_ERA5_T2M)
         source = nc.reduce("valid_time", "mean", groupby="1MS")  # single month sanity
         assert source.get_variable("t2m").band_count == 1, "Jan-only data is one month"
         per_step = nc.reduce("valid_time", "mean", groupby="6h")
@@ -401,7 +401,7 @@ class TestReduceMultiBandDim:
     """Tests for reducing variables that keep more than one band dimension."""
 
     @staticmethod
-    def _make_5d_two_var_nc() -> tuple[NetCDF, np.ndarray, np.ndarray]:
+    def _make_5d_two_var_nc() -> tuple[NetCDFBase, np.ndarray, np.ndarray]:
         """Build a 5-D `(d0, d1, d2, y, x)` container with two variables.
 
         Returns:
@@ -411,14 +411,14 @@ class TestReduceMultiBandDim:
         a1 = np.arange(2 * 2 * 2 * 3 * 4, dtype="float64").reshape(2, 2, 2, 3, 4)
         a2 = a1 + 1000.0
         extra = [("d0", [0, 1]), ("d1", [0, 1]), ("d2", [0, 1])]
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             a1,
             geo_ref=GeoReference(geo=_GEO, epsg=4326),
             no_data_value=-9999.0,
             variable_name="v1",
             dims=ExtraDimensions(dims=extra),
         )
-        v2 = NetCDF.from_array(
+        v2 = NetCDFBase.from_array(
             a2,
             geo_ref=GeoReference(geo=_GEO, epsg=4326),
             no_data_value=-9999.0,
@@ -468,7 +468,7 @@ class TestReduceMultiBandDim:
 
 
 class TestIsFileBacked:
-    """`NetCDF._is_file_backed` gates the reduce streaming path (review L1)."""
+    """`NetCDFBase._is_file_backed` gates the reduce streaming path (review L1)."""
 
     def test_parses_netcdf_subdataset_spec(self, tmp_path):
         """A `NETCDF:"path":var` spec (path may hold a Windows drive colon) resolves to the real file."""
@@ -478,7 +478,7 @@ class TestIsFileBacked:
         var = SimpleNamespace(
             _parent_nc=SimpleNamespace(_file_name=f'NETCDF:"{real}":temperature')
         )
-        assert NetCDF._is_file_backed(var) is True, (
+        assert NetCDFBase._is_file_backed(var) is True, (
             "quoted NETCDF: spec should resolve to the file"
         )
 
@@ -486,7 +486,7 @@ class TestIsFileBacked:
         """An in-memory container's bare `netcdf` description is not file-backed."""
 
         var = SimpleNamespace(_parent_nc=SimpleNamespace(_file_name="netcdf"))
-        assert NetCDF._is_file_backed(var) is False, (
+        assert NetCDFBase._is_file_backed(var) is False, (
             "an in-memory container is not file-backed"
         )
 
@@ -497,14 +497,14 @@ class TestIsFileBacked:
         var = SimpleNamespace(
             _parent_nc=SimpleNamespace(_file_name=f"NETCDF:{real}:temperature")
         )
-        assert NetCDF._is_file_backed(var) is True, (
+        assert NetCDFBase._is_file_backed(var) is True, (
             "unquoted spec should resolve to the file"
         )
 
     def test_empty_file_name_is_not_file_backed(self):
         """A parent with no `_file_name` is not file-backed."""
         var = SimpleNamespace(_parent_nc=SimpleNamespace(_file_name=""))
-        assert NetCDF._is_file_backed(var) is False, (
+        assert NetCDFBase._is_file_backed(var) is False, (
             "an empty file name is not file-backed"
         )
 
@@ -513,7 +513,7 @@ class TestIsFileBacked:
         real = tmp_path / "self.nc"
         real.write_bytes(b"x")
         var = SimpleNamespace(_parent_nc=None, _file_name=str(real))
-        assert NetCDF._is_file_backed(var) is True, (
+        assert NetCDFBase._is_file_backed(var) is True, (
             "a top-level variable's own file must count"
         )
 
@@ -525,15 +525,15 @@ class TestIsFileBacked:
         """
         with open(_ERA5_T2M, "rb") as fh:
             data = fh.read()
-        unnamed = NetCDF.from_bytes(data)
+        unnamed = NetCDFBase.from_bytes(data)
         var_name = unnamed.variable_names[0]
-        assert NetCDF._is_file_backed(unnamed.get_variable(var_name)) is True, (
+        assert NetCDFBase._is_file_backed(unnamed.get_variable(var_name)) is True, (
             "an unnamed in-memory subset is reopenable via its /vsimem path"
         )
-        named = NetCDF.from_bytes(data, name="downloaded.nc")
+        named = NetCDFBase.from_bytes(data, name="downloaded.nc")
         assert named.file_name == "downloaded.nc", (
             "precondition: the cosmetic name shadows file_name"
         )
-        assert NetCDF._is_file_backed(named.get_variable(var_name)) is True, (
+        assert NetCDFBase._is_file_backed(named.get_variable(var_name)) is True, (
             "a named in-memory subset must also be recognised as file-backed (via _vsimem_path)"
         )

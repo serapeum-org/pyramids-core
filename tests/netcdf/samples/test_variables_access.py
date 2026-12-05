@@ -6,14 +6,14 @@ Covers the read-side variable API across shapes, including the 1-D variable path
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
 
 def test_variable_names_match_get_variable_names(sample_name, sample):
     """The ``variable_names`` property and ``get_variable_names()`` return the same root variables."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         assert list(nc.variable_names) == list(nc.get_variable_names())
     finally:
@@ -22,7 +22,7 @@ def test_variable_names_match_get_variable_names(sample_name, sample):
 
 def test_variables_dict_keys_match_names(sample_name, sample):
     """The lazy ``variables`` mapping exposes exactly the root variable names and loads each on access."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         assert set(nc.variables.keys()) == set(nc.variable_names)
         for name in nc.variable_names:
@@ -34,7 +34,7 @@ def test_variables_dict_keys_match_names(sample_name, sample):
 @pytest.mark.samples("multivar")
 def test_get_variable_2d_plus_has_shape(sample_name, sample):
     """For a multi-variable file, every >=2-D variable loads as a dataset exposing a 2-D+ shape."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata()
         twod_plus = [n for n in nc.variable_names if len(meta.variables[n].shape) >= 2]
@@ -52,7 +52,7 @@ def test_get_variable_1d_does_not_raise(sample_name, sample):
 
     Runs over every file; files with no 1-D enumerated variable simply assert nothing.
     """
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata()
         oned = [n for n in nc.variable_names if len(meta.variables[n].shape) == 1]
@@ -66,7 +66,7 @@ def test_get_variable_1d_does_not_raise(sample_name, sample):
 
 def test_get_variable_unknown_raises(sample_name, sample):
     """Requesting a non-existent variable raises a clear ``ValueError`` naming the bad variable."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         with pytest.raises(ValueError, match="not a valid variable name"):
             nc.get_variable("definitely_not_a_variable_xyz")

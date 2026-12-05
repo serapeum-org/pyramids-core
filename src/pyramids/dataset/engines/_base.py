@@ -17,9 +17,9 @@ if TYPE_CHECKING:
 
 # Every engine is parameterised by the concrete dataset it collaborates with:
 # the raster engines bind `_Engine["Dataset"]`, the netCDF engines
-# `_Engine["NetCDF"]`. This lets the type checker resolve `self._ds.<attr>`
-# against the right surface (e.g. NetCDF-only members on the netCDF engines).
-# Bound to the `RasterBase` ABC that `Dataset`/`NetCDF` extend.
+# `_Engine["NetCDFBase"]`. This lets the type checker resolve `self._ds.<attr>`
+# against the right surface (e.g. NetCDFBase-only members on the netCDF engines).
+# Bound to the `RasterBase` ABC that `Dataset`/`NetCDFBase` extend.
 _DatasetT = TypeVar("_DatasetT", bound="RasterBase")
 
 

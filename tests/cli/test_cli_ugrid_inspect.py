@@ -44,7 +44,7 @@ def _run(argv: list[str]) -> int:
 
 
 def _triangle_mesh(tmp_path) -> str:
-    """Write a 2-triangle mesh NetCDF (triangular, for circumcenters)."""
+    """Write a 2-triangle mesh NetCDFBase (triangular, for circumcenters)."""
     mesh = MeshDataset.from_arrays(
         np.array([0.0, 1.0, 0.5, 1.5, 2.0]),
         np.array([0.0, 0.0, 1.0, 1.0, 0.0]),

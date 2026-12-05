@@ -23,7 +23,7 @@ from pyramids._io import read_file as io_read_file
 from pyramids.base._file_manager import gdal_raster_open
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.dataset.engines import io as io_engine
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from tests._helpers import write_raster
 
 _NETCDF_DIR = Path(__file__).resolve().parents[2] / "data" / "netcdf"
@@ -210,8 +210,8 @@ class TestReadFileLowLevel:
         """Multidimensional open forwards options through `OpenEx` (smoke/coverage).
 
         Test scenario:
-            Opening a NetCDF with `open_as_multi_dimensional=True` and a
-            recognised NetCDF open option must return a live handle, exercising
+            Opening a NetCDFBase with `open_as_multi_dimensional=True` and a
+            recognised NetCDFBase open option must return a live handle, exercising
             the `open_options=options or []` multidim branch with a non-empty
             option list. This is a smoke/line-coverage check only: GDAL treats an
             unrecognised or ignored open option as a warning (not a `CE_Failure`),
@@ -368,28 +368,28 @@ class TestCollectionOpenOptions:
 
 
 class TestNetCDFOpenOptions:
-    """`NetCDF.read_file` honours the widened `open_options` contract (M2)."""
+    """`NetCDFBase.read_file` honours the widened `open_options` contract (M2)."""
 
     def test_read_file_accepts_and_captures(self):
         """A `dict` option is accepted (no `TypeError`) and captured on the container."""
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(_NETCDF_FIXTURE), open_options={"HONOUR_VALID_RANGE": "NO"}
         )
         assert nc.open_options == ["HONOUR_VALID_RANGE=NO"], "option not captured"
 
     def test_default_captures_nothing(self):
-        """An ordinary NetCDF open captures no options (backward-compatible)."""
-        nc = NetCDF.read_file(str(_NETCDF_FIXTURE))
-        assert nc.open_options == [], "a plain NetCDF open must capture nothing"
+        """An ordinary NetCDFBase open captures no options (backward-compatible)."""
+        nc = NetCDFBase.read_file(str(_NETCDF_FIXTURE))
+        assert nc.open_options == [], "a plain NetCDFBase open must capture nothing"
 
     def test_options_survive_pickle_reopen(self):
-        """The captured options round-trip through the NetCDF pickle recipe.
+        """The captured options round-trip through the NetCDFBase pickle recipe.
 
         Test scenario:
             The recipe grew a seventh element (the captured options); a worker
             reopen (unpickle) must reapply them rather than silently dropping.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(_NETCDF_FIXTURE), open_options={"HONOUR_VALID_RANGE": "NO"}
         )
         reopened = pickle.loads(pickle.dumps(nc))
@@ -405,7 +405,7 @@ class TestNetCDFOpenOptions:
             so a worker must reapply the captured options — dropping them would
             silently read different data for a value-affecting option (M1).
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(_NETCDF_MULTIVAR), open_options={"HONOUR_VALID_RANGE": "NO"}
         )
         var = nc.get_variable(nc.variable_names[0])
@@ -424,7 +424,7 @@ class TestNetCDFOpenOptions:
             A group view shares the parent's dataset and reopens the parent on
             unpickle, so it must carry the parent's options.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             str(_NETCDF_GROUPS), open_options={"HONOUR_VALID_RANGE": "NO"}
         )
         group = nc.get_group(nc.group_names[0])

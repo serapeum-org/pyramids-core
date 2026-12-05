@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.interop
 
@@ -30,7 +30,7 @@ def _sides():
     Returns:
         tuple: `(container, xarray_dataarray)` for `temperature`.
     """
-    container = NetCDF.read_file(str(CF_PATH))
+    container = NetCDFBase.read_file(str(CF_PATH))
     return container, container.to_xarray()["temperature"]
 
 

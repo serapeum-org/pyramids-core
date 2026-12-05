@@ -3,7 +3,7 @@
 This module is the **single backend abstraction** (D-6) for every
 raster plot call inside pyramids. The cleopatra dispatch logic that
 used to live in three different places (``Analysis.plot``,
-``DatasetCollection.plot``, the bespoke ``NetCDF.plot`` faceting
+``DatasetCollection.plot``, the bespoke ``NetCDFBase.plot`` faceting
 branch) is collapsed into :func:`render_array` here. Each per-class
 facade resolves the data and metadata it needs (band index, slice
 arrays, extent, exclude value, curvilinear coords) and hands the
@@ -20,9 +20,9 @@ than a long parameter list. ``ModeSpec.mode`` picks between three render shapes:
 * ``"plot"`` — `ArrayGlyph(...).plot(**kwargs)` for a single 2-D slice.
 * ``"animate"`` — `ArrayGlyph(...).animate(animation_axis_values,
   **kwargs)` for a temporal stack (the DatasetCollection path and the
-  PR-5 NetCDF.plot animate path).
+  PR-5 NetCDFBase.plot animate path).
 * ``"facet"`` — `ArrayGlyph(...).facet(**facet_kwargs, **kwargs)` for a
-  multi-subplot grid (the NetCDF.plot N-9 path).
+  multi-subplot grid (the NetCDFBase.plot N-9 path).
 
 Module-private; not part of the public pyramids surface.
 
@@ -558,7 +558,7 @@ class ModeSpec:
         animation_axis_values: Frame labels for the animation path — required
             when ``mode == "animate"``.
         data_getter: Optional ``f(i) -> ndarray`` streamed frame-by-frame into
-            cleopatra's ``ArrayGlyph.animate`` (used by ``NetCDF.plot`` to avoid
+            cleopatra's ``ArrayGlyph.animate`` (used by ``NetCDFBase.plot`` to avoid
             materialising a 3-D stack). Only meaningful when
             ``mode == "animate"``; the callable must return a 2-D array matching
             ``arr.shape[-2:]``.
@@ -709,17 +709,17 @@ class RenderRequest:
 def _translate_facet_kwargs(
     facet_kwargs: dict[str, Any], panel_labels_cls: Any
 ) -> dict[str, Any]:
-    """Translate the loose NetCDF facet kwargs to cleopatra's current facet spelling.
+    """Translate the loose NetCDFBase facet kwargs to cleopatra's current facet spelling.
 
     cleopatra renamed facet's ``figsize`` to ``figure_size`` and moved the per-panel
-    coordinate labels onto a ``PanelLabels`` group (``col`` / ``row``); the NetCDF
+    coordinate labels onto a ``PanelLabels`` group (``col`` / ``row``); the NetCDFBase
     facet builder still emits the historical ``col_coords`` / ``row_coords`` /
     ``figsize`` spelling, so translate it here. The caller then lifts the layout
     fields out of the result onto a ``FacetLayout`` (cleopatra >= 0.38) before the
     render call.
 
     Args:
-        facet_kwargs: The loose facet kwargs from the NetCDF facet path.
+        facet_kwargs: The loose facet kwargs from the NetCDFBase facet path.
         panel_labels_cls: cleopatra's ``PanelLabels`` (injected).
 
     Returns:
@@ -1136,7 +1136,7 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
 
     # Stamp the data CRS onto the glyph so its reference-layer helpers
     # (``glyph.add_features`` / ``glyph.add_tiles``) default to it without the
-    # caller restating ``crs=`` on every call — see issue #630. The raster / NetCDF /
+    # caller restating ``crs=`` on every call — see issue #630. The raster / NetCDFBase /
     # collection plot callers pass the dataset EPSG (``basemap_epsg``) and WKT
     # (``basemap_crs_wkt``); ``crs_spec`` picks the EPSG when pyproj can resolve it and
     # otherwise the WKT — a projected CRS with no EPSG code, or an EPSG newer than
@@ -1189,7 +1189,7 @@ def mesh_render(
     glyph instance. Mirrors the :func:`render_array` contract — "single
     backend abstraction, one entry point per cleopatra glyph" — so the
     raster facade (:meth:`pyramids.dataset.Dataset.plot`,
-    :meth:`pyramids.netcdf.NetCDF.plot`) and the mesh facade
+    :meth:`pyramids.netcdf.NetCDFBase.plot`) and the mesh facade
     (:meth:`pyramids.netcdf.ugrid.dataset.MeshDataset.plot`) now share
     the same dispatch shape.
 

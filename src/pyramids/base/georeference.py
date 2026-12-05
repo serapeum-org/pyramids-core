@@ -7,7 +7,7 @@ built.
 
 It lives in ``base`` rather than in a subpackage because it is shared
 vocabulary: :class:`~pyramids.dataset.Dataset` and
-:class:`~pyramids.netcdf.NetCDF` constructors both take it, and ``base`` is the
+:class:`~pyramids.netcdf.NetCDFBase` constructors both take it, and ``base`` is the
 layer both build on. It is re-exported from ``pyramids.dataset``,
 ``pyramids.netcdf`` and ``pyramids.netcdf.array_options``, so every historical
 import path keeps resolving.

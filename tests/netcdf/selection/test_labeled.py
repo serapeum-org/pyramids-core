@@ -1,4 +1,4 @@
-"""Tests for the label-indexed (non-gridded) NetCDF/Zarr reader (GDAL multidim).
+"""Tests for the label-indexed (non-gridded) NetCDFBase/Zarr reader (GDAL multidim).
 
 Builds a tiny ``feature_id x time`` streamflow store — the shape of an NWM
 ``channel_rt`` table — and checks :class:`LabeledDataset` opens it through GDAL's

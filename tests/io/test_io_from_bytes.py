@@ -2,7 +2,7 @@
 
 Covers :func:`pyramids._io.new_vsimem_path`, :func:`pyramids._io.silent_unlink`
 and :func:`pyramids._io.bytes_to_gdal` — the plumbing behind
-``Dataset.from_bytes`` / ``NetCDF.from_bytes``.
+``Dataset.from_bytes`` / ``NetCDFBase.from_bytes``.
 """
 
 from __future__ import annotations

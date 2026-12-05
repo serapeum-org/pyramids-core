@@ -47,7 +47,7 @@ from pyramids.netcdf.ugrid.curve_models import CURVE_MODELS
 from pyramids.netcdf.ugrid.focal import FOCAL_REDUCERS
 
 _HELP_MESH_FILE = "UGRID NetCDF path"
-_HELP_MESH_OUT = "destination mesh (NetCDF) path"
+_HELP_MESH_OUT = "destination mesh (NetCDFBase) path"
 _HELP_VECTOR_OUT = "destination vector path"
 _HELP_VAR = "mesh variable to act on; defaults to the only data variable"
 _HELP_CSV_OUT = "write x/y/value to this CSV path"

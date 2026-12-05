@@ -82,7 +82,7 @@ from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf._mdim import scalar_no_data
 
 if TYPE_CHECKING:
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
 
 _PACKAGE_ROOT = os.path.dirname(
@@ -174,7 +174,7 @@ class _AlongDim(ABC):
         """Work out what waits for the receiver to pass its own checks. Nothing, by default."""
 
     @abstractmethod
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Run the operation on one variable that has `dim`.
 
         Args:
@@ -233,7 +233,7 @@ class _Reduction(_AlongDim):
         """Resolve the groups."""
         self._positions = self.groups()
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Reduce one variable along `dim` through `_reduced_array`.
 
         Args:
@@ -288,7 +288,7 @@ class _Rolling(_AlongDim):
     verb: ClassVar[str] = "roll"
     keeps_length: ClassVar[bool] = True
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Reduce the window each step of `dim` owns, one step at a time.
 
         Each window is taken out of the variable and reduced along `dim` with the same helper a
@@ -332,7 +332,7 @@ class _Rolling(_AlongDim):
 
 
 def _materialize_inputs(
-    nc: NetCDF, var: NetCDF
+    nc: NetCDFBase, var: NetCDFBase
 ) -> tuple[Any, list[str], dict[str, Any], Any]:
     """The eager `(array, band_names, values_map, no_data)` an along-dim kernel reads from `var`.
 
@@ -348,7 +348,7 @@ def _materialize_inputs(
 
 
 def _rolled_array(
-    _nc: NetCDF,
+    _nc: NetCDFBase,
     arr: Any,
     band_names: list[str],
     values_map: dict[str, Any],
@@ -378,7 +378,7 @@ def _rolled_array(
         # (window_members -> reduce_axis -> count gate) the collection uses, leaving a short
         # window NaN; the op restores the variable's sentinel there (the kernel declares NaN, a
         # container a sentinel). Count / flag stay below: their no-data (`_COUNT_NO_DATA` /
-        # `_FLAG_NO_DATA`) is a NetCDF band-type convention that deliberately is not in `base`.
+        # `_FLAG_NO_DATA`) is a NetCDFBase band-type convention that deliberately is not in `base`.
         result_ndv: Any = np.nan if ndv is None else ndv
         values = rolling_axis(
             arr,
@@ -439,7 +439,7 @@ class _Diff(_AlongDim):
         """Only the identity, `n=0`, leaves the dimension's length alone."""
         return self.n == 0
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Difference one variable along `dim`.
 
         Args:
@@ -476,7 +476,7 @@ class _Diff(_AlongDim):
 
 
 def _diffed_array(
-    _nc: NetCDF,
+    _nc: NetCDFBase,
     arr: Any,
     band_names: list[str],
     values_map: dict[str, Any],
@@ -513,7 +513,7 @@ def _diffed_array(
         result_ndv = None
     else:
         # Shared kernel (#1724): `diff_axis` is `np.diff(gaps_as_nan(arr, ndv), n, axis)` — the
-        # gaps-as-NaN difference. The op keeps its own fill restore (NetCDF declares a sentinel,
+        # gaps-as-NaN difference. The op keeps its own fill restore (NetCDFBase declares a sentinel,
         # the kernel leaves gaps as NaN) and coord relabelling below.
         fill = np.nan if ndv is None else ndv
         differences = diff_axis(arr, n, axis=axis, nodata=ndv)
@@ -548,8 +548,8 @@ class _CumSum(_AlongDim):
 
     def apply(
         self,
-        nc: NetCDF,
-        var: NetCDF,
+        nc: NetCDFBase,
+        var: NetCDFBase,
         dim: str,
         override: tuple[Any, list[str], dict[str, Any], Any] | None = None,
     ) -> _Applied:
@@ -575,7 +575,7 @@ class _CumSum(_AlongDim):
         axis = band_names.index(dim)
         if self.skipna:
             # Shared kernel (#1724): `cumsum_axis` / `cumprod_axis` do the gaps-as-NaN running
-            # accumulation and leave a pre-first-valid step NaN. The op restores NetCDF's
+            # accumulation and leave a pre-first-valid step NaN. The op restores NetCDFBase's
             # sentinel into those NaN positions (the kernel declares NaN, a container a sentinel).
             fill = np.nan if ndv is None else ndv
             accumulated = self._kernel(arr, axis=axis, nodata=ndv, skipna=True)
@@ -634,8 +634,8 @@ class _Shift(_AlongDim):
 
     def apply(
         self,
-        nc: NetCDF,
-        var: NetCDF,
+        nc: NetCDFBase,
+        var: NetCDFBase,
         dim: str,
         override: tuple[Any, list[str], dict[str, Any], Any] | None = None,
     ) -> _Applied:
@@ -717,8 +717,8 @@ class _Extremum(_AlongDim):
 
     def apply(
         self,
-        nc: NetCDF,
-        var: NetCDF,
+        nc: NetCDFBase,
+        var: NetCDFBase,
         dim: str,
         override: tuple[Any, list[str], dict[str, Any], Any] | None = None,
     ) -> _Applied:
@@ -745,7 +745,7 @@ class _Extremum(_AlongDim):
         labels = self._labels(values_map.get(dim), dim) if self.coordinate else None
         # Shared kernel (extracted for the DatasetCollection siblings, #1719): the gap-aware
         # argmin/argmax and the all-gap mask. The label / `_INDEX_NO_DATA` mapping below stays
-        # here, since it is NetCDF's own coordinate and no-data convention.
+        # here, since it is NetCDFBase's own coordinate and no-data convention.
         positions, missing = argextremum_axis(
             arr, axis=axis, extreme=self.extreme, nodata=ndv, skipna=self.skipna
         )
@@ -813,7 +813,7 @@ class _Push(_AlongDim):
     verb: ClassVar[str] = "fill"
     keeps_length: ClassVar[bool] = True
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Carry one variable's valid values into the gaps along `dim`.
 
         Args:
@@ -858,7 +858,7 @@ class _DropNa(_AlongDim):
     verb: ClassVar[str] = "drop from"
     keeps_length: ClassVar[bool] = False
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Keep the steps of `dim` that hold enough data.
 
         Counting the gaps and taking the surviving steps both read the variable, and both
@@ -941,8 +941,8 @@ class _Interpolate(_AlongDim):
 
     def apply(
         self,
-        nc: NetCDF,
-        var: NetCDF,
+        nc: NetCDFBase,
+        var: NetCDFBase,
         dim: str,
         override: tuple[Any, list[str], dict[str, Any], Any] | None = None,
     ) -> _Applied:
@@ -1022,8 +1022,8 @@ class _InterpTo(_AlongDim):
 
     def apply(
         self,
-        nc: NetCDF,
-        var: NetCDF,
+        nc: NetCDFBase,
+        var: NetCDFBase,
         dim: str,
         override: tuple[Any, list[str], dict[str, Any], Any] | None = None,
     ) -> _Applied:
@@ -1120,8 +1120,8 @@ class _Rank(_AlongDim):
 
     def apply(
         self,
-        nc: NetCDF,
-        var: NetCDF,
+        nc: NetCDFBase,
+        var: NetCDFBase,
         dim: str,
         override: tuple[Any, list[str], dict[str, Any], Any] | None = None,
     ) -> _Applied:
@@ -1179,8 +1179,8 @@ class _Pad(_AlongDim):
 
     def apply(
         self,
-        nc: NetCDF,
-        var: NetCDF,
+        nc: NetCDFBase,
+        var: NetCDFBase,
         dim: str,
         override: tuple[Any, list[str], dict[str, Any], Any] | None = None,
     ) -> _Applied:
@@ -1230,8 +1230,8 @@ negative, so it cannot be mistaken for one."""
 
 
 def _reduced_array(
-    nc: NetCDF,
-    var: NetCDF | None,
+    nc: NetCDFBase,
+    var: NetCDFBase | None,
     dim: str,
     how: str,
     *,
@@ -1247,7 +1247,7 @@ def _reduced_array(
 ) -> tuple[Any, list[str], dict[str, Any], Any]:
     """Reduce one raster variable along `dim`: the per-variable step of `reduce` and `coarsen`.
 
-    A file-backed variable that still reads as its store (`NetCDF._reads_as_its_store`) is read
+    A file-backed variable that still reads as its store (`NetCDFBase._reads_as_its_store`) is read
     as a chunked dask array when dask is installed, and the `np.*` / `np.nan*` reducers dispatch
     to dask on it, so the reduction stays lazy until `np.asarray` computes the reduced result
     (ARC-47); `_reduce_variable_array` needs no dask-specific code. Anything else — an in-memory
@@ -1349,7 +1349,7 @@ class _Differentiate(_AlongDim):
     verb: ClassVar[str] = "differentiate"
     keeps_length: ClassVar[bool] = True
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Differentiate one variable along `dim`.
 
         Args:
@@ -1400,7 +1400,7 @@ class _Integrate(_AlongDim):
     verb: ClassVar[str] = "integrate"
     keeps_length: ClassVar[bool] = False
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Integrate one variable along `dim`.
 
         Args:
@@ -1448,7 +1448,7 @@ class _CumulativeIntegrate(_AlongDim):
     verb: ClassVar[str] = "accumulate"
     keeps_length: ClassVar[bool] = True
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Accumulate one variable's integral along `dim`.
 
         Args:
@@ -1505,7 +1505,7 @@ class _PolyFit(_AlongDim):
     verb: ClassVar[str] = "fit"
     keeps_length: ClassVar[bool] = False
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Fit one variable along `dim`.
 
         Args:
@@ -1588,7 +1588,7 @@ class _CurveFit(_AlongDim):
     verb: ClassVar[str] = "fit"
     keeps_length: ClassVar[bool] = False
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Fit one variable along `dim`, one cell at a time.
 
         Gaps are dropped per cell rather than poisoning it: the fit runs over whatever steps
@@ -1706,7 +1706,7 @@ class _MannKendall(_AlongDim):
     verb: ClassVar[str] = "trend-test"
     keeps_length: ClassVar[bool] = False
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Trend-test one variable along `dim`.
 
         Args:
@@ -1765,7 +1765,7 @@ class _Harmonic(_AlongDim):
     verb: ClassVar[str] = "decompose"
     keeps_length: ClassVar[bool] = False
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Decompose one variable along `dim`.
 
         Args:
@@ -1818,7 +1818,7 @@ class _Anomaly(_AlongDim):
     verb: ClassVar[str] = "de-seasonalise"
     keeps_length: ClassVar[bool] = True
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """De-seasonalise one variable along `dim`.
 
         Args:
@@ -1886,7 +1886,7 @@ class _RollingExp(_AlongDim):
     verb: ClassVar[str] = "smooth"
     keeps_length: ClassVar[bool] = True
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Smooth one variable along `dim`.
 
         A gap does not blank the rest of the series: it contributes nothing and the decay carries
@@ -1957,7 +1957,7 @@ class _TakeSteps(_AlongDim):
     # it gets the conservative answer (auxiliaries dropped with a warning) rather than silently
     # carrying an auxiliary across a length change. Both callers pass it explicitly.
     whole: bool = False
-    reader: Callable[[NetCDF, str, tuple[int, ...]], Any] | None = None
+    reader: Callable[[NetCDFBase, str, tuple[int, ...]], Any] | None = None
     caller: str = "convert_calendar"
     # An instance field, not the usual ClassVar: this one operation serves `isel`, `sel`,
     # `squeeze` and `convert_calendar`, and the empty-container refusal reads
@@ -1979,7 +1979,7 @@ class _TakeSteps(_AlongDim):
         unchanged = tuple(self.kept) == tuple(range(len(self.kept)))
         return self.whole and unchanged and not self.squeeze
 
-    def apply(self, nc: NetCDF, var: NetCDF, dim: str) -> _Applied:
+    def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Keep `kept` of one variable's steps along `dim`.
 
         Args:
@@ -2090,7 +2090,7 @@ def _required_axis_positions(
     return np.asarray([float(value) for value in coords], dtype="float64")
 
 
-def _apply_to_variable(nc: NetCDF, dim: str, op: _AlongDim) -> NetCDF:
+def _apply_to_variable(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
     """Run `op` along `dim` of a single variable and hand back a variable.
 
     The result carries `nc`'s units for the band dimensions it keeps (`_band_dim_time_attrs`),
@@ -2102,7 +2102,7 @@ def _apply_to_variable(nc: NetCDF, dim: str, op: _AlongDim) -> NetCDF:
         op: The operation.
 
     Returns:
-        NetCDF: The result, named after `nc` or `"variable"` when `nc` has no name of its own.
+        NetCDFBase: The result, named after `nc` or `"variable"` when `nc` has no name of its own.
 
     Raises:
         ValueError: `nc` has no band dimensions, or `dim` is not one of them — both checked
@@ -2114,7 +2114,7 @@ def _apply_to_variable(nc: NetCDF, dim: str, op: _AlongDim) -> NetCDF:
     return _variable_from_applied(nc, op.apply(nc, nc, dim), declares=op.declares)
 
 
-def _stamped(nc: NetCDF, geotransform: tuple) -> NetCDF:
+def _stamped(nc: NetCDFBase, geotransform: tuple) -> NetCDFBase:
     """Put `geotransform` on a rebuilt raster, and hand the raster back.
 
     A rebuilt container derives its geotransform back from the coordinate values it stores, and
@@ -2138,7 +2138,7 @@ def _stamped(nc: NetCDF, geotransform: tuple) -> NetCDF:
         geotransform: The grid the operation produced.
 
     Returns:
-        NetCDF: `nc`.
+        NetCDFBase: `nc`.
     """
     grid = tuple(geotransform)
     nc._geotransform = grid
@@ -2149,11 +2149,11 @@ def _stamped(nc: NetCDF, geotransform: tuple) -> NetCDF:
 
 
 def _variable_from_applied(
-    nc: NetCDF,
+    nc: NetCDFBase,
     applied: _Applied,
     geotransform: tuple | None = None,
     declares: dict[str, tuple[str, str]] | None = None,
-) -> NetCDF:
+) -> NetCDFBase:
     """Rebuild a variable from what an operation made of it.
 
     Args:
@@ -2167,7 +2167,7 @@ def _variable_from_applied(
             one, so an operation that invalidated those units cannot correct them afterwards.
 
     Returns:
-        NetCDF: The rebuilt variable, named after `nc` or `"variable"` when `nc` has no name of
+        NetCDFBase: The rebuilt variable, named after `nc` or `"variable"` when `nc` has no name of
         its own, holding the coordinates and the CF time units of the dimensions it kept.
     """
     arr, band_names, values_map, ndv = applied
@@ -2186,7 +2186,7 @@ def _variable_from_applied(
     )
     grid = nc.geotransform if geotransform is None else geotransform
     _stamped(container, grid)
-    variable = _stamped(cast("NetCDF", container.get_variable(name)), grid)
+    variable = _stamped(cast("NetCDFBase", container.get_variable(name)), grid)
     # `from_array` numbers a dimension it is given no coordinates for, so a dimension this
     # variable held unlabelled (an operator result's dropped stamps) would come back stamped
     # 0..n-1 and `sel` would match positions as if they were stamps. Put the gap back.
@@ -2214,7 +2214,7 @@ def _variable_from_applied(
     return variable
 
 
-def _apply_to_container(nc: NetCDF, dim: str, op: _AlongDim) -> NetCDF:
+def _apply_to_container(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
     """Run `op` along `dim` of every gridded variable of a container that has it.
 
     Gridded variables without `dim` are carried over, as are auxiliary variables that do not
@@ -2230,7 +2230,7 @@ def _apply_to_container(nc: NetCDF, dim: str, op: _AlongDim) -> NetCDF:
         op: The operation.
 
     Returns:
-        NetCDF: The result container.
+        NetCDFBase: The result container.
 
     Raises:
         ValueError: The container has no data variables (checked before `op` starts), no
@@ -2305,29 +2305,29 @@ def _apply_to_container(nc: NetCDF, dim: str, op: _AlongDim) -> NetCDF:
             f"Dimension {dim!r} is not a non-spatial dimension of any "
             f"variable in this container."
         )
-    _stamped(cast("NetCDF", result), cast(tuple, grid))
-    cast("NetCDF", result)._band_dim_time_attrs = time_attrs
+    _stamped(cast("NetCDFBase", result), cast(tuple, grid))
+    cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
     _carry_auxiliaries(
         nc,
-        cast("NetCDF", result),
+        cast("NetCDFBase", result),
         rg,
         aux_vars,
         [] if op.keeps_length else [dim],
         op.caller,
         op.change_noun,
     )
-    return cast("NetCDF", result)
+    return cast("NetCDFBase", result)
 
 
 def _apply_per_variable(
-    nc: NetCDF,
-    fn: Callable[[NetCDF], tuple],
+    nc: NetCDFBase,
+    fn: Callable[[NetCDFBase], tuple],
     *,
     caller: str,
     dropped: tuple[str, ...] = (),
     noun: str = "reduced",
     as_variable: bool | None = None,
-) -> NetCDF:
+) -> NetCDFBase:
     """Rebuild a variable, or every gridded variable of a container, through `fn`.
 
     `fn(var)` returns `(values, band_names, values_map, no_data, geotransform)`. Unlike
@@ -2353,7 +2353,7 @@ def _apply_per_variable(
             route such a raster down the single-variable path.
 
     Returns:
-        NetCDF: The rebuilt variable or container.
+        NetCDFBase: The rebuilt variable or container.
 
     Raises:
         ValueError: The container has no data variables.
@@ -2361,7 +2361,7 @@ def _apply_per_variable(
     single = _reduces_as_a_variable(nc) if as_variable is None else as_variable
     if single:
         values, band_names, values_map, ndv, geo = fn(nc)
-        out: NetCDF = _variable_from_applied(
+        out: NetCDFBase = _variable_from_applied(
             nc, _Applied(values, band_names, values_map, ndv), geotransform=geo
         )
     else:
@@ -2374,7 +2374,7 @@ def _apply_per_variable(
         if not spatial_vars:
             raise ValueError(f"Cannot {caller} an empty container (no data variables).")
         aux_vars = nc._carryable_aux_names(rg, spatial_vars)
-        result: NetCDF | None = None
+        result: NetCDFBase | None = None
         grid: tuple | None = None
         time_attrs: dict[str, tuple[str, str]] = {}
         for var_name in spatial_vars:
@@ -2399,18 +2399,18 @@ def _apply_per_variable(
                     if name in band_names
                 }
             )
-        _stamped(cast("NetCDF", result), cast(tuple, grid))
-        cast("NetCDF", result)._band_dim_time_attrs = time_attrs
+        _stamped(cast("NetCDFBase", result), cast(tuple, grid))
+        cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
         _carry_auxiliaries(
-            nc, cast("NetCDF", result), rg, aux_vars, list(dropped), caller, noun
+            nc, cast("NetCDFBase", result), rg, aux_vars, list(dropped), caller, noun
         )
-        out = cast("NetCDF", result)
+        out = cast("NetCDFBase", result)
     return out
 
 
 def _carry_auxiliaries(
-    nc: NetCDF,
-    result: NetCDF,
+    nc: NetCDFBase,
+    result: NetCDFBase,
     rg: Any,
     aux_vars: list[str],
     removed: list[str],
@@ -2451,13 +2451,13 @@ def _carry_auxiliaries(
             f"the {noun} dimension {named}; carrying them unchanged would "
             f"leave an inconsistent {named} length in the result.",
             # Whoever called in, however deep: the members are reachable both through the
-            # one-line `NetCDF` facade and directly on the engine.
+            # one-line `NetCDFBase` facade and directly on the engine.
             stacklevel=_user_stacklevel(),
         )
     nc._carry_aux_variables(result, carry_aux, caller)
 
 
-def _reduces_as_a_variable(nc: NetCDF) -> bool:
+def _reduces_as_a_variable(nc: NetCDFBase) -> bool:
     """Whether an operation treats `nc` as one variable rather than a container.
 
     Every member that runs along a band dimension asks this, and so does `weighted`, so that
@@ -2465,8 +2465,8 @@ def _reduces_as_a_variable(nc: NetCDF) -> bool:
     `nc.rolling("time", 3).get_variable("t")`.
 
     A `Variable` is one. So is anything that carries band dimensions: an operator result takes
-    its left operand's class, so a classic-mode NetCDF on the left of a labelled variable gives
-    a `Container`-class raster holding the right operand's layout. A root container, opened
+    its left operand's class, so a classic-mode NetCDFBase on the left of a labelled variable gives
+    a `NetCDF`-class raster holding the right operand's layout. A root container, opened
     multidimensional or classic, has no band dimensions of its own, so this never sends one
     down the variable path.
 
@@ -2482,7 +2482,7 @@ def _reduces_as_a_variable(nc: NetCDF) -> bool:
     return isinstance(nc, Variable) or bool(nc._band_dim_names)
 
 
-def _assert_band_dimension(nc: NetCDF, dim_name: str, *, caller: str) -> None:
+def _assert_band_dimension(nc: NetCDFBase, dim_name: str, *, caller: str) -> None:
     """Refuse a name that is not one of this variable's band dimensions.
 
     Shared by `sel`, `isel` and every operation along a band dimension (`reduce`, `coarsen`,
@@ -2512,7 +2512,7 @@ def _assert_band_dimension(nc: NetCDF, dim_name: str, *, caller: str) -> None:
         )
 
 
-def _read_no_data(var: NetCDF) -> Any:
+def _read_no_data(var: NetCDFBase) -> Any:
     """The no-data value as it appears in the values an operation reads.
 
     Every operation here reads a variable unpacked, so a CF-packed variable's fill cells hold

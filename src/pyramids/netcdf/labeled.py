@@ -1,6 +1,6 @@
-"""Non-gridded, label-indexed NetCDF / Zarr reading (GDAL multidimensional).
+"""Non-gridded, label-indexed NetCDFBase / Zarr reading (GDAL multidimensional).
 
-:class:`~pyramids.dataset.Dataset` and :class:`~pyramids.netcdf.NetCDF` model
+:class:`~pyramids.dataset.Dataset` and :class:`~pyramids.netcdf.NetCDFBase` model
 raster data on a `(y, x)` grid. Many scientific stores are instead indexed by
 a 1-D **label** dimension — a `feature_id` / `station` / `node` axis with
 no spatial grid (for example a river-network `feature_id x time` streamflow
@@ -173,16 +173,16 @@ def _is_remote_url(source: str) -> bool:
     return scheme in _REWRITABLE_SCHEMES
 
 
-# Recognised store engines. ``"zarr"`` selects the Zarr path; the NetCDF / HDF5 family
+# Recognised store engines. ``"zarr"`` selects the Zarr path; the NetCDFBase / HDF5 family
 # names all open via GDAL's multidim NetCDF/HDF5 driver. Anything else (e.g. a typo) is
-# rejected rather than silently treated as NetCDF (API-11).
+# rejected rather than silently treated as NetCDFBase (API-11).
 _VALID_ENGINES = ("zarr", "netcdf", "netcdf4", "hdf5", "h5netcdf")
 
 
 def _is_zarr_store(path: str | Path, engine: str | None) -> bool:
     """Decide whether `path` should be opened as Zarr.
 
-    Honours an explicit `engine` first (`"zarr"` -> Zarr; the NetCDF / HDF5 family names
+    Honours an explicit `engine` first (`"zarr"` -> Zarr; the NetCDFBase / HDF5 family names
     -> not Zarr), then falls back to a `.zarr` suffix check. An unrecognised `engine`
     raises rather than silently falling through to the NetCDF path (API-11).
 
@@ -199,7 +199,7 @@ def _is_zarr_store(path: str | Path, engine: str | None) -> bool:
 
 
 class LabeledDataset:
-    """A non-gridded, label-indexed NetCDF/Zarr store, read via GDAL multidim.
+    """A non-gridded, label-indexed NetCDFBase/Zarr store, read via GDAL multidim.
 
     Wraps a GDAL multidimensional root group whose primary axis is a 1-D label
     dimension (`feature_id` / `station` / `node`) rather than a `(y, x)`
@@ -319,7 +319,7 @@ class LabeledDataset:
         anon: bool = False,
         region: str | None = None,
     ) -> LabeledDataset:
-        """Open a label-indexed NetCDF or Zarr store lazily via GDAL multidim.
+        """Open a label-indexed NetCDFBase or Zarr store lazily via GDAL multidim.
 
         The store kind is inferred from `path` (`.zarr` -> Zarr, otherwise
         NetCDF/HDF5) unless `engine` is given. Only metadata is read on open;
@@ -646,7 +646,7 @@ class LabeledDataset:
     def variables(self) -> list[str]:
         """Deprecated alias of :attr:`variable_names`.
 
-        Renamed to resolve a type collision: `NetCDF.variables` is a mapping, while this
+        Renamed to resolve a type collision: `NetCDFBase.variables` is a mapping, while this
         returned a plain `list[str]` under the same name. `variable_names` says which it is.
         """
         warnings.warn(
@@ -882,7 +882,7 @@ class LabeledDataset:
           "2010-08-31"))` is the range `select_time` used to express).
 
         This is the label counterpart of :meth:`isel` (integer positions), matching
-        :meth:`pyramids.netcdf.NetCDF.sel` / :meth:`~pyramids.netcdf.NetCDF.isel`.
+        :meth:`pyramids.netcdf.NetCDFBase.sel` / :meth:`~pyramids.netcdf.NetCDFBase.isel`.
 
         Args:
             **labels: `dim=value`, `dim=[values]`, or `dim=slice(start, stop)` selectors.
@@ -995,7 +995,7 @@ class LabeledDataset:
         """Select by **integer position** along one or more dimensions.
 
         The positional counterpart of :meth:`sel`, matching
-        :meth:`pyramids.netcdf.NetCDF.isel`. Each keyword maps a dimension to one of:
+        :meth:`pyramids.netcdf.NetCDFBase.isel`. Each keyword maps a dimension to one of:
 
         - an `int` — keep that one step (negative counts from the end) and **drop** the
           dimension;
@@ -1049,7 +1049,7 @@ class LabeledDataset:
         """Deprecated alias of :meth:`sel`.
 
         Renamed so the whole package spells label selection `sel`, as every sibling container
-        class (`NetCDF`, `MeshDataset`) and xarray do.
+        class (`NetCDFBase`, `MeshDataset`) and xarray do.
         """
         warnings.warn(
             "LabeledDataset.select is deprecated; use sel instead.",
@@ -1349,7 +1349,7 @@ class LabeledArray:
     Two accessors hand one back, so instances are user-facing and the public name (API-9)
     reflects that. `LabeledDataset.__getitem__` (`store["var"]`) returns one for any array in
     a label-indexed store, with the store's current selection applied and a CF time axis
-    decoded; `NetCDF.get_variable` returns one for a variable GDAL cannot expose as a raster
+    decoded; `NetCDFBase.get_variable` returns one for a variable GDAL cannot expose as a raster
     — a 1-D array of any dtype, or a non-numeric one of any rank — with the values exactly as
     stored. Only the second populates `name` / `unit` / `no_data_value` / `attributes` /
     `scale` / `offset`; the first leaves all six at their defaults. `_LabeledArray` is kept as
@@ -1357,7 +1357,7 @@ class LabeledArray:
 
     This is a plain value holder: it defines `__slots__`, holds no GDAL handle, and does no
     lazy reading — the values are already in NumPy's own memory by the time you have one. It
-    is mutable until `freeze` runs. The `NetCDF.variables` mapping freezes each one it hands
+    is mutable until `freeze` runs. The `NetCDFBase.variables` mapping freezes each one it hands
     out, since it gives the same object to every caller, while `get_variable` returns a fresh,
     writeable one each call; `copy` gives a mutable instance of either.
 
@@ -1437,7 +1437,7 @@ class LabeledArray:
 
     See Also:
         `LabeledDataset.__getitem__`: reads one out of a label-indexed store.
-        `pyramids.netcdf.NetCDF.get_variable`: returns one for a variable with no raster plane.
+        `pyramids.netcdf.NetCDFBase.get_variable`: returns one for a variable with no raster plane.
         `LabeledArray.freeze` / `LabeledArray.copy`: lock an instance, or get a mutable one.
     """
 
@@ -1592,7 +1592,7 @@ class LabeledArray:
                 ```python
                 >>> import numpy as np
                 >>> from osgeo import gdal
-                >>> from pyramids.netcdf import Container
+                >>> from pyramids.netcdf import NetCDF
                 >>> store = gdal.GetDriverByName("MEM").CreateMultiDimensional("demo")
                 >>> group = store.GetRootGroup()
                 >>> time = group.CreateDimension("time", None, None, 3)
@@ -1601,7 +1601,7 @@ class LabeledArray:
                 ... )
                 >>> t2m.Write(np.array([280.0, 281.5, 283.0]))
                 0
-                >>> nc = Container(store)
+                >>> nc = NetCDF(store)
                 >>> nc.variables["t2m"].values.flags.writeable
                 False
                 >>> nc.get_variable("t2m").values.flags.writeable

@@ -1,17 +1,17 @@
-"""Spatial / dimensional selection engine for :class:`pyramids.netcdf.NetCDF`.
+"""Spatial / dimensional selection engine for :class:`pyramids.netcdf.NetCDFBase`.
 
 Owns the crop / sel / subset / reduce family extracted from the
 ``netcdf.py`` god-object (issue #615, STR-1). Per the agreed design the
-NetCDF-specific cropping (``crop`` and its curvilinear path) is folded in
+NetCDFBase-specific cropping (``crop`` and its curvilinear path) is folded in
 here rather than living in a separate spatial engine.
 
-The public ``NetCDF`` methods are thin façades delegating to this engine;
+The public ``NetCDFBase`` methods are thin façades delegating to this engine;
 signatures, behaviour, and return types are unchanged. Cropping reaches
 the container's own plumbing through the weakref-proxied back-reference
 ``self._ds`` — including ``self._ds.spatial.crop`` for the base affine
 crop (equivalent to the ``super().crop`` call the override used) and the
 shared helpers ``_apply_to_all_variables`` / ``_preserve_netcdf_metadata``
-/ ``_bbox_geotransform`` which stay on ``NetCDF`` because the not-yet-moved
+/ ``_bbox_geotransform`` which stay on ``NetCDFBase`` because the not-yet-moved
 methods still use them.
 """
 
@@ -110,7 +110,7 @@ from pyramids.netcdf.utils import (
 )
 
 if TYPE_CHECKING:
-    from pyramids.netcdf.netcdf import NetCDF
+    from pyramids.netcdf.netcdf import NetCDFBase
 
 # `window_positions` moved to `pyramids.base._reductions` (D6, one coarsen implementation). The
 # old private name is kept as a re-export so this engine, the lazy cube and the lazy-backend
@@ -128,8 +128,8 @@ _coarsen_windows = window_positions
 _MIN_WINDOW_SAVING = 2
 
 
-class _Selection(_Engine["NetCDF"]):
-    """Spatial / dimensional selection collaborator for :class:`NetCDF`.
+class _Selection(_Engine["NetCDFBase"]):
+    """Spatial / dimensional selection collaborator for :class:`NetCDFBase`.
 
     Owns the bodies of :meth:`crop` (with the curvilinear and rectilinear
     helpers folded in), :meth:`sel` (band selection by coordinate value),
@@ -140,7 +140,7 @@ class _Selection(_Engine["NetCDF"]):
     :meth:`diff`, :meth:`cumsum`, :meth:`shift`, the four extremum locators
     :meth:`argmin` / :meth:`argmax` / :meth:`idxmin` / :meth:`idxmax`, and
     :meth:`weighted` (the one member that can reduce the spatial axes).
-    `NetCDF` wires one instance per container as
+    `NetCDFBase` wires one instance per container as
     `nc.selection` and exposes thin façades, so `nc.crop(...)` and
     `nc.selection.crop(...)` are equivalent.
 
@@ -150,7 +150,7 @@ class _Selection(_Engine["NetCDF"]):
     `nc.spatial.crop` (what the override reached with `super().crop`), and
     the shared helpers (`_apply_to_all_variables` /
     `_preserve_netcdf_metadata` / the subset axis helpers / the array-level
-    reduce helpers) which stay on `NetCDF`.
+    reduce helpers) which stay on `NetCDFBase`.
     """
 
     def crop(
@@ -162,14 +162,14 @@ class _Selection(_Engine["NetCDF"]):
         epsg: Any = None,
         chunks: Any = None,
         path: str | Path | None = None,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Crop the dataset using a polygon mask, a raster mask, or a bbox tuple.
 
         On a **root MDIM container** this crops every variable and
-        returns a new in-memory NetCDF container with the cropped
+        returns a new in-memory NetCDFBase container with the cropped
         results. On a **variable subset** it delegates to the parent
         :meth:`pyramids.dataset.Dataset.crop` and re-wraps the result
-        as :class:`NetCDF` to preserve variable metadata
+        as :class:`NetCDFBase` to preserve variable metadata
         (``_band_dim_name``, ``_band_dim_values``, :meth:`sel`).
 
         Args:
@@ -220,18 +220,18 @@ class _Selection(_Engine["NetCDF"]):
             path (keyword-only): Optional output ``.nc`` path. On a **root
                 container** the cropped cube is streamed straight to that
                 file one leading-dimension slab at a time (so the whole
-                result is never resident) and a **file-backed** :class:`NetCDF`
+                result is never resident) and a **file-backed** :class:`NetCDFBase`
                 reading it is returned; ``None`` (default) builds the result
                 in memory.
 
         Returns:
-            NetCDF: Cropped container or variable subset.
+            NetCDFBase: Cropped container or variable subset.
 
         Note:
             The result sits on a **new grid**, so its spatial axes come back named
             `y` / `x` rather than the source's: a cube on `latitude` / `longitude`
             reports `['time', 'x', 'y']` after a crop. See
-            :meth:`pyramids.netcdf.NetCDF.to_crs` for why, and for the members that keep
+            :meth:`pyramids.netcdf.NetCDFBase.to_crs` for why, and for the members that keep
             the source's names.
 
         Raises:
@@ -241,15 +241,15 @@ class _Selection(_Engine["NetCDF"]):
             TypeError: Neither ``mask`` nor ``bbox`` was supplied.
 
         Examples:
-            - Crop every variable of a root NetCDF container by a
+            - Crop every variable of a root NetCDFBase container by a
               bbox in the dataset's own CRS (`epsg` is inferred). The
               noah fixture's geotransform is ``cell_size=0.5°``,
               ``origin=(0, 90)``, 512×512 cells — so its coordinate
               range is ``x ∈ [0, 256)`` and ``y ∈ (-166, 90]``. The
               bbox below sits well inside that range:
                 ```python
-                >>> from pyramids.netcdf import NetCDF
-                >>> nc = NetCDF.read_file(
+                >>> from pyramids.netcdf import NetCDFBase
+                >>> nc = NetCDFBase.read_file(
                 ...     "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc"
                 ... )
                 >>> cropped = nc.crop(bbox=(10.0, -50.0, 50.0, -20.0))
@@ -260,8 +260,8 @@ class _Selection(_Engine["NetCDF"]):
             - Mutual-exclusion guard:
                 ```python
                 >>> from pyramids.feature import FeatureCollection
-                >>> from pyramids.netcdf import NetCDF
-                >>> nc = NetCDF.read_file(
+                >>> from pyramids.netcdf import NetCDFBase
+                >>> nc = NetCDFBase.read_file(
                 ...     "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc"
                 ... )
                 >>> fc = FeatureCollection.from_bbox(
@@ -287,7 +287,7 @@ class _Selection(_Engine["NetCDF"]):
             bbox, mask, epsg, is_container, touch, chunks
         )
         if antimeridian is not None:
-            return cast("NetCDF", antimeridian._persist_to(path))
+            return cast("NetCDFBase", antimeridian._persist_to(path))
         mask = self._resolve_crop_mask(mask, bbox, epsg)
         if is_container:
             # A container crops every variable; `chunks` is a curvilinear-only, per-variable knob
@@ -300,13 +300,13 @@ class _Selection(_Engine["NetCDF"]):
                     "via get_variable(name) instead."
                 )
             # `path` streams every cropped variable straight to `path` slab-by-slab (bounded memory)
-            # and returns a file-backed NetCDF; `path=None` keeps the in-memory fan-out.
+            # and returns a file-backed NetCDFBase; `path=None` keeps the in-memory fan-out.
             result = nc._apply_to_all_variables(
                 "crop", {"mask": mask, "touch": touch}, path=path
             )
         else:
             result = self._crop_one(mask, touch=touch, chunks=chunks)._persist_to(path)
-        return cast("NetCDF", result)
+        return cast("NetCDFBase", result)
 
     def _try_antimeridian(
         self,
@@ -316,7 +316,7 @@ class _Selection(_Engine["NetCDF"]):
         is_container: bool,
         touch: bool,
         chunks: Any,
-    ) -> NetCDF | None:
+    ) -> NetCDFBase | None:
         """Return an antimeridian crop when a geographic west>east bbox warrants it.
 
         Args:
@@ -333,7 +333,7 @@ class _Selection(_Engine["NetCDF"]):
             strip, a masked curvilinear window, or a container with every variable
             cropped — otherwise ``None``.
         """
-        result: NetCDF | None = None
+        result: NetCDFBase | None = None
         if bbox is not None and mask is None:
             nc = self._ds
             crs = epsg if epsg is not None else nc.epsg
@@ -358,7 +358,7 @@ class _Selection(_Engine["NetCDF"]):
         crs: Any,
         touch: bool,
         chunks: Any,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Fan an antimeridian bbox out across every variable of a root container.
 
         The container has no single crop to run — each variable splits the bbox in
@@ -379,14 +379,14 @@ class _Selection(_Engine["NetCDF"]):
             chunks: Must be ``None`` — antimeridian crops are eager.
 
         Returns:
-            NetCDF: A new container with every gridded variable cropped.
+            NetCDFBase: A new container with every gridded variable cropped.
 
         Raises:
             ValueError: ``chunks`` was supplied.
         """
         _reject_antimeridian_chunks(chunks)
         return cast(
-            "NetCDF",
+            "NetCDFBase",
             self._ds._apply_to_all_variables(
                 "crop", {"bbox": bbox, "epsg": crs, "touch": touch}
             ),
@@ -398,7 +398,7 @@ class _Selection(_Engine["NetCDF"]):
         crs: Any,
         touch: bool,
         chunks: Any,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Crop a variable with a geographic ``west > east`` (antimeridian) bbox.
 
         A curvilinear variable (2-D lon/lat coords) is masked on its coordinate
@@ -417,7 +417,7 @@ class _Selection(_Engine["NetCDF"]):
                 path, whose merge is eager.
 
         Returns:
-            NetCDF: The cropped strip (rectilinear) or masked window (curvilinear)
+            NetCDFBase: The cropped strip (rectilinear) or masked window (curvilinear)
             spanning the seam.
 
         Raises:
@@ -444,7 +444,7 @@ class _Selection(_Engine["NetCDF"]):
         coords2d: tuple[np.ndarray, np.ndarray],
         touch: bool,
         chunks: Any,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Crop a curvilinear variable with a ``west > east`` bbox via a split mask.
 
         Curvilinear grids have no affine seam to stitch across, but their crop
@@ -463,7 +463,7 @@ class _Selection(_Engine["NetCDF"]):
             chunks: Forwarded to the curvilinear windowed read (lazy when set).
 
         Returns:
-            NetCDF: The masked + windowed curvilinear subset spanning the seam.
+            NetCDFBase: The masked + windowed curvilinear subset spanning the seam.
         """
         lon2d = np.asarray(coords2d[0], dtype=float)
         finite = lon2d[np.isfinite(lon2d)]
@@ -474,13 +474,15 @@ class _Selection(_Engine["NetCDF"]):
         )
         return self._crop_curvilinear(mask, coords2d, touch=touch, chunks=chunks)
 
-    def _merge_lon_halves(self, west_part: NetCDF, east_part: NetCDF) -> NetCDF:
+    def _merge_lon_halves(
+        self, west_part: NetCDFBase, east_part: NetCDFBase
+    ) -> NetCDFBase:
         """Concatenate two longitude-adjacent variable crops into one contiguous result.
 
         `west_part` (the pre-seam half) sits to the left and `east_part` (the
         wrapped half past the seam) to its right; the merged raster keeps
         `west_part`'s north-up geotransform, so the longitude mapping continues
-        past the seam. The result is re-wrapped as :class:`NetCDF` so variable
+        past the seam. The result is re-wrapped as :class:`NetCDFBase` so variable
         metadata (band dims, ``sel``) survives.
 
         Args:
@@ -488,7 +490,7 @@ class _Selection(_Engine["NetCDF"]):
             east_part: Crop of the post-seam half.
 
         Returns:
-            NetCDF: The concatenated variable.
+            NetCDFBase: The concatenated variable.
         """
         raster = _stitch_lon_halves(self._ds, west_part, east_part)
         return self._ds._preserve_netcdf_metadata(raster)
@@ -526,7 +528,7 @@ class _Selection(_Engine["NetCDF"]):
             if not crs:
                 raise ValueError(
                     "crop(bbox=…) requires an explicit `epsg=` when the "
-                    "NetCDF has no CRS at all — a bbox without a CRS is ambiguous"
+                    "NetCDFBase has no CRS at all — a bbox without a CRS is ambiguous"
                 )
             mask = FeatureCollection.from_bbox(bbox, epsg=crs)
         if mask is None:
@@ -536,7 +538,9 @@ class _Selection(_Engine["NetCDF"]):
             )
         return mask
 
-    def _crop_one(self, mask: Any, touch: bool = True, chunks: Any = None) -> NetCDF:
+    def _crop_one(
+        self, mask: Any, touch: bool = True, chunks: Any = None
+    ) -> NetCDFBase:
         """Crop a single variable/subset, routing curvilinear grids to the 2-D coordinate masker.
 
         Curvilinear grids (2-D lon/lat coords, no single affine geotransform) can't be clipped by the
@@ -557,7 +561,7 @@ class _Selection(_Engine["NetCDF"]):
             chunks: Lazy-read chunking, valid only on the curvilinear path; see :meth:`crop`.
 
         Returns:
-            NetCDF: The cropped variable subset.
+            NetCDFBase: The cropped variable subset.
 
         Raises:
             ValueError: ``chunks`` was given for a rectilinear (affine) crop, which is eager.
@@ -604,7 +608,7 @@ class _Selection(_Engine["NetCDF"]):
                         nc._raster.SetProjection(wkt)
                 source = nc
             # `nc.spatial.crop` is the base Dataset affine crop — exactly what the
-            # NetCDF.crop override reached via `super().crop(...)`, bypassing this engine.
+            # NetCDFBase.crop override reached via `super().crop(...)`, bypassing this engine.
             result = nc._preserve_netcdf_metadata(
                 source.spatial.crop(mask=mask, touch=touch)
             )
@@ -617,7 +621,7 @@ class _Selection(_Engine["NetCDF"]):
         and expensive for a remote one — the classic view a variable is backed by turns a small
         windowed read into a strided gather, so clipping a few cells out of a 14 GB `/vsicurl`
         NetCDF-4 costs seconds. Reading the window through
-        :meth:`~pyramids.netcdf.NetCDF._window_via_mdarray` instead is roughly an order of
+        :meth:`~pyramids.netcdf.NetCDFBase._window_via_mdarray` instead is roughly an order of
         magnitude cheaper, and the clip that follows is identical because the window is built to
         contain the mask.
 
@@ -694,7 +698,7 @@ class _Selection(_Engine["NetCDF"]):
         coords2d: tuple[np.ndarray, np.ndarray],
         touch: bool = True,
         chunks: Any = None,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Crop a curvilinear (2-D coordinate) variable by masking on its lon/lat arrays.
 
         Curvilinear grids have 2-D ``lon(y, x)`` / ``lat(y, x)`` coordinates and no single affine
@@ -715,7 +719,7 @@ class _Selection(_Engine["NetCDF"]):
                 centres, so this currently has no effect. Defaults to True.
 
         Returns:
-            NetCDF: The masked + windowed variable subset, carrying its windowed 2-D coordinates.
+            NetCDFBase: The masked + windowed variable subset, carrying its windowed 2-D coordinates.
 
         Raises:
             ValueError: If the polygon does not overlap the grid (no cell centre inside it).
@@ -775,7 +779,7 @@ class _Selection(_Engine["NetCDF"]):
         result._curvilinear_coords = (lon_win, lat_win)
         return result
 
-    def isel(self, *, drop: bool = False, **indexers: Any) -> NetCDF:
+    def isel(self, *, drop: bool = False, **indexers: Any) -> NetCDFBase:
         """Select bands by **position** along one or more band dimensions.
 
         The positional twin of :meth:`sel`. Where `sel` asks "which band has this
@@ -804,7 +808,7 @@ class _Selection(_Engine["NetCDF"]):
                 no meaningful stride.
 
         Returns:
-            NetCDF: A container for a container and a variable for a variable. On a container,
+            NetCDFBase: A container for a container and a variable for a variable. On a container,
             every variable spanning the named dimension is cut and the rest are carried over, as
             with every other member that runs along a dimension. On a variable, one holding the
             selected bands, with `_band_dim_sizes` and the
@@ -827,8 +831,8 @@ class _Selection(_Engine["NetCDF"]):
               levels untouched:
 
               ```python
-              >>> from pyramids.netcdf import NetCDF
-              >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+              >>> from pyramids.netcdf import NetCDFBase
+              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
               >>> cube = nc["temperature"]
               >>> cube.band_count
               12
@@ -840,8 +844,8 @@ class _Selection(_Engine["NetCDF"]):
             - Several dimensions in one call, down to a single plane:
 
               ```python
-              >>> from pyramids.netcdf import NetCDF
-              >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+              >>> from pyramids.netcdf import NetCDFBase
+              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
               >>> plane = nc["temperature"].isel(time=1, pressure_level=2)
               >>> plane.band_count
               1
@@ -852,8 +856,8 @@ class _Selection(_Engine["NetCDF"]):
             - A negative index counts from the end, as it does in xarray:
 
               ```python
-              >>> from pyramids.netcdf import NetCDF
-              >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+              >>> from pyramids.netcdf import NetCDFBase
+              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
               >>> nc["temperature"].isel(time=-1)._band_dim_values_map["time"]
               [18.0]
 
@@ -862,8 +866,8 @@ class _Selection(_Engine["NetCDF"]):
               instead of carrying it through `to_file` / `to_xarray`:
 
               ```python
-              >>> from pyramids.netcdf import NetCDF
-              >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+              >>> from pyramids.netcdf import NetCDFBase
+              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
               >>> cube = nc["temperature"]
               >>> cube.isel(time=0)._band_dim_names
               ('time', 'pressure_level')
@@ -876,8 +880,8 @@ class _Selection(_Engine["NetCDF"]):
               axis:
 
               ```python
-              >>> from pyramids.netcdf import NetCDF
-              >>> nc = NetCDF.read_file(
+              >>> from pyramids.netcdf import NetCDFBase
+              >>> nc = NetCDFBase.read_file(
               ...     "tests/data/netcdf/none__17v__1d1-2d5-3d6-4d5__stag-str.nc"
               ... )
               >>> levels = nc["T"]
@@ -896,8 +900,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.arange(3.0).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -949,7 +953,7 @@ class _Selection(_Engine["NetCDF"]):
             - A `tuple` of indices is accepted here and rejected by xarray.
 
         See Also:
-            NetCDF.sel: The same cut, addressed by coordinate value.
+            NetCDFBase.sel: The same cut, addressed by coordinate value.
         """
         nc = self._ds
         if not indexers:
@@ -998,7 +1002,7 @@ class _Selection(_Engine["NetCDF"]):
         method: str | None = None,
         tolerance: float | None = None,
         **kwargs: Any,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Select a subset of bands by coordinate values along a band dim.
 
                 Extracts bands whose coordinate values match the given criteria.
@@ -1012,8 +1016,8 @@ class _Selection(_Engine["NetCDF"]):
                 different axis of the same band grid, so the order the keywords
                 are written in does not affect the result.
 
-                The result is always a `NetCDF` instance with the same variable
-                metadata preserved, so `sel()` can be chained and NetCDF-only
+                The result is always a `NetCDFBase` instance with the same variable
+                metadata preserved, so `sel()` can be chained and NetCDFBase-only
                 methods like `read_array(unpack=True)` remain available.
 
         Every keyword is *resolved* before anything is read, so a bad
@@ -1099,7 +1103,7 @@ class _Selection(_Engine["NetCDF"]):
                           label selector on it finds nothing.
 
                 Returns:
-                    NetCDF: A new variable subset with only the selected bands
+                    NetCDFBase: A new variable subset with only the selected bands
                         and full metadata preserved. `_band_dim_sizes` reflects
                         the pinned axis (e.g. `(4, 1)` after pinning a level on
                         a `(4, 3)` cube), and `_band_dim_values_map[dim_name]`
@@ -1140,8 +1144,8 @@ class _Selection(_Engine["NetCDF"]):
                 Examples:
                     - Pin a pressure level on a 4-D `(time, pressure_level)` cube:
                         ```python
-                        >>> from pyramids.netcdf import NetCDF
-                        >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                        >>> from pyramids.netcdf import NetCDFBase
+                        >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> sub = nc.get_variable("temperature").sel(pressure_level=500)
                         >>> sub._band_dim_sizes
                         (4, 1)
@@ -1152,8 +1156,8 @@ class _Selection(_Engine["NetCDF"]):
                     - Name both dims in one call, or chain two calls — the same cut either way,
                       and in either keyword order (collapses to a single 2-D plane):
                         ```python
-                        >>> from pyramids.netcdf import NetCDF
-                        >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                        >>> from pyramids.netcdf import NetCDFBase
+                        >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> var = nc.get_variable("temperature")
                         >>> var.sel(time=12, pressure_level=500)._band_dim_values_map
                         {'time': [12.0], 'pressure_level': [500.0]}
@@ -1165,8 +1169,8 @@ class _Selection(_Engine["NetCDF"]):
                         ```
                     - Use a list selector to keep only two of the levels:
                         ```python
-                        >>> from pyramids.netcdf import NetCDF
-                        >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                        >>> from pyramids.netcdf import NetCDFBase
+                        >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> sub = nc.get_variable("temperature").sel(pressure_level=[1000, 500])
                         >>> sub._band_dim_values_map["pressure_level"]
                         [1000.0, 500.0]
@@ -1177,8 +1181,8 @@ class _Selection(_Engine["NetCDF"]):
                       and on descending ones like this fixture's
                       (`[1000, 850, 500]`):
                         ```python
-                        >>> from pyramids.netcdf import NetCDF
-                        >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                        >>> from pyramids.netcdf import NetCDFBase
+                        >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> var = nc.get_variable("temperature")
                         >>> var.sel(pressure_level=slice(500, 1000))._band_dim_values_map["pressure_level"]
                         [1000.0, 850.0, 500.0]
@@ -1187,8 +1191,8 @@ class _Selection(_Engine["NetCDF"]):
                     - Snap to the nearest level, then read back which one was
                       chosen:
                         ```python
-                        >>> from pyramids.netcdf import NetCDF
-                        >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                        >>> from pyramids.netcdf import NetCDFBase
+                        >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> sub = nc.get_variable("temperature").sel(pressure_level=900, method="nearest")
                         >>> sub.get_dimension_values("pressure_level")
                         array([850.])
@@ -1197,8 +1201,8 @@ class _Selection(_Engine["NetCDF"]):
                     - Bound the snap with `tolerance`; a request whose closest
                       coordinate lies further away raises instead of snapping:
                         ```python
-                        >>> from pyramids.netcdf import NetCDF
-                        >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                        >>> from pyramids.netcdf import NetCDFBase
+                        >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> var = nc.get_variable("temperature")
                         >>> var.sel(pressure_level=900, method="nearest", tolerance=100)._band_dim_values_map[
                         ...     "pressure_level"
@@ -1213,8 +1217,8 @@ class _Selection(_Engine["NetCDF"]):
                     - Select a time step by its date label rather than by the
                       raw CF offset. A full-precision label pins one step:
                         ```python
-                        >>> from pyramids.netcdf import NetCDF
-                        >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                        >>> from pyramids.netcdf import NetCDFBase
+                        >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> sub = nc.get_variable("temperature").sel(time="2024-01-01 12:00:00")
                         >>> sub._band_dim_values_map["time"]
                         [12.0]
@@ -1224,8 +1228,8 @@ class _Selection(_Engine["NetCDF"]):
                       `"%Y-%m-%d"` names a **day**, so it keeps every step in
                       that day — ask for the finer format to pin one:
                         ```python
-                        >>> from pyramids.netcdf import NetCDF
-                        >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                        >>> from pyramids.netcdf import NetCDFBase
+                        >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
                         >>> var = nc.get_variable("temperature")
                         >>> nc.get_time_variable("time")[1]
                         '2024-01-01'
@@ -1275,8 +1279,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.arange(3.0).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1339,7 +1343,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _subset_along_dim(result, dim_name, dim_indices)
         return result
 
-    def head(self, indexers: Any = None, **indexers_kwargs: int) -> NetCDF:
+    def head(self, indexers: Any = None, **indexers_kwargs: int) -> NetCDFBase:
         """Keep the first `n` steps along one or more band dimensions.
 
         **Band dimensions only**, where xarray's `head` also windows the spatial axes: a
@@ -1356,7 +1360,7 @@ class _Selection(_Engine["NetCDF"]):
                 holds keeps it whole.
 
         Returns:
-            NetCDF: A variable holding the kept steps, its coordinates cut to match.
+            NetCDFBase: A variable holding the kept steps, its coordinates cut to match.
 
         Raises:
             ValueError: A dimension is not a band dimension, `n` is below 1 — GDAL has no
@@ -1369,8 +1373,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1384,8 +1388,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1405,8 +1409,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1420,8 +1424,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.tail: The last `n` steps instead.
-            NetCDF.isel: Any positions, by index.
+            NetCDFBase.tail: The last `n` steps instead.
+            NetCDFBase.isel: Any positions, by index.
         """
         _refuse_a_container(self._ds, "head")
         wanted, count = _window_arguments(
@@ -1429,7 +1433,7 @@ class _Selection(_Engine["NetCDF"]):
         )
         return _windowed(self._ds, wanted, "head", _head_positions, default=count)
 
-    def tail(self, indexers: Any = None, **indexers_kwargs: int) -> NetCDF:
+    def tail(self, indexers: Any = None, **indexers_kwargs: int) -> NetCDFBase:
         """Keep the last `n` steps along one or more band dimensions.
 
         :meth:`head` from the other end, with the same arguments and refusals, band
@@ -1442,7 +1446,7 @@ class _Selection(_Engine["NetCDF"]):
                 neither, the last five steps along every band dimension.
 
         Returns:
-            NetCDF: A variable holding the kept steps, its coordinates cut to match.
+            NetCDFBase: A variable holding the kept steps, its coordinates cut to match.
 
         Raises:
             ValueError: A dimension is not a band dimension, `n` is below 1, the receiver
@@ -1454,8 +1458,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1469,8 +1473,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1482,8 +1486,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.head: The first `n` steps instead.
-            NetCDF.thin: Every `n`-th step.
+            NetCDFBase.head: The first `n` steps instead.
+            NetCDFBase.thin: Every `n`-th step.
         """
         _refuse_a_container(self._ds, "tail")
         wanted, count = _window_arguments(
@@ -1491,7 +1495,7 @@ class _Selection(_Engine["NetCDF"]):
         )
         return _windowed(self._ds, wanted, "tail", _tail_positions, default=count)
 
-    def thin(self, indexers: Any = None, **indexers_kwargs: int) -> NetCDF:
+    def thin(self, indexers: Any = None, **indexers_kwargs: int) -> NetCDFBase:
         """Keep every `n`-th step along one or more band dimensions, starting at the first.
 
         Band dimensions only, as :meth:`head` is.
@@ -1504,7 +1508,7 @@ class _Selection(_Engine["NetCDF"]):
                 default step.
 
         Returns:
-            NetCDF: A variable holding the kept steps, its coordinates cut to match.
+            NetCDFBase: A variable holding the kept steps, its coordinates cut to match.
 
         Raises:
             ValueError: No dimension is given, a dimension is not a band dimension, `n` is
@@ -1517,8 +1521,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1532,8 +1536,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1547,8 +1551,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.head: A contiguous run from the start.
-            NetCDF.isel: Any positions, a stepped slice included.
+            NetCDFBase.head: A contiguous run from the start.
+            NetCDFBase.isel: Any positions, a stepped slice included.
         """
         _refuse_a_container(self._ds, "thin")
         wanted, count = _window_arguments(
@@ -1556,7 +1560,7 @@ class _Selection(_Engine["NetCDF"]):
         )
         return _windowed(self._ds, wanted, "thin", _thin_positions, default=count)
 
-    def drop_isel(self, **indexers: Any) -> NetCDF:
+    def drop_isel(self, **indexers: Any) -> NetCDFBase:
         """Drop steps by **position** along one or more band dimensions.
 
         The complement of :meth:`isel`: each selector is read as `isel` reads it — an
@@ -1570,7 +1574,7 @@ class _Selection(_Engine["NetCDF"]):
                 is read here even though :meth:`isel` refuses one.
 
         Returns:
-            NetCDF: A variable without the dropped steps, its coordinates cut to match.
+            NetCDFBase: A variable without the dropped steps, its coordinates cut to match.
 
         Raises:
             ValueError: No indexers were given, a dimension is not a band dimension, or
@@ -1585,8 +1589,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1600,8 +1604,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1615,8 +1619,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1628,8 +1632,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.isel: Keep positions instead of dropping them.
-            NetCDF.drop_sel: Drop by coordinate value.
+            NetCDFBase.isel: Keep positions instead of dropping them.
+            NetCDFBase.drop_sel: Drop by coordinate value.
         """
         nc = self._ds
         _refuse_a_container(nc, "drop_isel")
@@ -1655,7 +1659,7 @@ class _Selection(_Engine["NetCDF"]):
             keep[dim_name] = [i for i in range(size) if i not in dropped]
         return _kept(nc, keep, "drop_isel")
 
-    def drop_sel(self, *, errors: str = "raise", **labels: Any) -> NetCDF:
+    def drop_sel(self, *, errors: str = "raise", **labels: Any) -> NetCDFBase:
         """Drop steps by **coordinate value** along one or more band dimensions.
 
         The complement of :meth:`sel`. Each label is matched exactly, the way `sel`
@@ -1667,7 +1671,7 @@ class _Selection(_Engine["NetCDF"]):
             **labels: `dimension=label` pairs — a coordinate value or a list of them.
 
         Returns:
-            NetCDF: A variable without the dropped steps, its coordinates cut to match.
+            NetCDFBase: A variable without the dropped steps, its coordinates cut to match.
 
         Raises:
             ValueError: No labels were given, `errors` is unknown, a dimension is not a band
@@ -1679,8 +1683,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1694,8 +1698,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1708,8 +1712,8 @@ class _Selection(_Engine["NetCDF"]):
             - A CF date string drops the step `sel` would select for it:
 
               ```python
-              >>> from pyramids.netcdf import NetCDF
-              >>> nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+              >>> from pyramids.netcdf import NetCDFBase
+              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
               >>> cube = nc["temperature"]
               >>> cube.drop_sel(time="2024-01-01T06:00")._band_dim_values_map["time"]
               [0.0, 12.0, 18.0]
@@ -1717,8 +1721,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.sel: Keep labels instead of dropping them.
-            NetCDF.drop_isel: Drop by position, for a dimension with no coordinates.
+            NetCDFBase.sel: Keep labels instead of dropping them.
+            NetCDFBase.drop_isel: Drop by position, for a dimension with no coordinates.
         """
         nc = self._ds
         _refuse_a_container(nc, "drop_sel")
@@ -1743,7 +1747,7 @@ class _Selection(_Engine["NetCDF"]):
             keep[dim_name] = [i for i in range(size) if i not in dropped]
         return _kept(nc, keep, "drop_sel")
 
-    def sortby(self, dim: str, *, ascending: bool = True) -> NetCDF:
+    def sortby(self, dim: str, *, ascending: bool = True) -> NetCDFBase:
         """Reorder a band dimension by its own coordinate values.
 
         Each plane travels with its stamp, so the cells and the coordinates are reordered
@@ -1756,7 +1760,7 @@ class _Selection(_Engine["NetCDF"]):
             ascending: `True` (default) for smallest first.
 
         Returns:
-            NetCDF: A variable with `dim` in sorted order.
+            NetCDFBase: A variable with `dim` in sorted order.
 
         Raises:
             ValueError: `dim` is not a band dimension, or has no coordinates to sort by.
@@ -1766,8 +1770,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(3.0).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1781,8 +1785,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1797,8 +1801,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.drop_duplicates: Remove a repeated stamp once the axis is in order.
-            NetCDF.concat: Joining out-of-order parts is what leaves an axis unsorted.
+            NetCDFBase.drop_duplicates: Remove a repeated stamp once the axis is in order.
+            NetCDFBase.concat: Joining out-of-order parts is what leaves an axis unsorted.
         """
         nc = self._ds
         _refuse_a_container(nc, "sortby")
@@ -1808,7 +1812,7 @@ class _Selection(_Engine["NetCDF"]):
             order = order[::-1]
         return _kept(nc, {dim: order}, "sortby")
 
-    def drop_duplicates(self, dim: str, *, keep: Any = "first") -> NetCDF:
+    def drop_duplicates(self, dim: str, *, keep: Any = "first") -> NetCDFBase:
         """Drop the steps whose stamp repeats one already on the dimension.
 
         What `concat` of overlapping parts leaves behind — the same stamp twice — and the
@@ -1822,7 +1826,7 @@ class _Selection(_Engine["NetCDF"]):
                 as it does in xarray, even though NaN equals nothing.
 
         Returns:
-            NetCDF: A variable with each stamp at most once.
+            NetCDFBase: A variable with each stamp at most once.
 
         Raises:
             ValueError: `dim` is not a band dimension or has no coordinates, `keep` is not
@@ -1833,8 +1837,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1848,8 +1852,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1861,8 +1865,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.concat: What leaves a repeated stamp when two parts overlap.
-            NetCDF.sortby: Put the axis in order first, if it is not.
+            NetCDFBase.concat: What leaves a repeated stamp when two parts overlap.
+            NetCDFBase.sortby: Put the axis in order first, if it is not.
         """
         _refuse_a_container(self._ds, "drop_duplicates")
         if keep not in ("first", "last") and keep is not False:
@@ -1886,7 +1890,7 @@ class _Selection(_Engine["NetCDF"]):
             positions = sorted(chosen.values())
         return _kept(nc, {dim: positions}, "drop_duplicates")
 
-    def squeeze(self, dim: str | None = None) -> NetCDF:
+    def squeeze(self, dim: str | None = None) -> NetCDFBase:
         """Drop the band dimensions of length one.
 
         No cell changes and no plane is reordered — a length-one axis contributes nothing
@@ -1900,7 +1904,7 @@ class _Selection(_Engine["NetCDF"]):
                 every length-one band dimension.
 
         Returns:
-            NetCDF: A variable without those dimensions.
+            NetCDFBase: A variable without those dimensions.
 
         Raises:
             ValueError: `dim` is not a band dimension, or is longer than one.
@@ -1910,8 +1914,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1925,8 +1929,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1943,8 +1947,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.arange(1.0).reshape(1, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -1967,7 +1971,7 @@ class _Selection(_Engine["NetCDF"]):
         dimension to look at.
 
         See Also:
-            NetCDF.expand_dims: The inverse — add a length-one dimension. Still
+            NetCDFBase.expand_dims: The inverse — add a length-one dimension. Still
                 variable-only: adding an axis to a container would have to invent its
                 position in every variable.
         """
@@ -2004,10 +2008,10 @@ class _Selection(_Engine["NetCDF"]):
             values_map,
         )
 
-    def expand_dims(self, dim: str, value: Any = None) -> NetCDF:
+    def expand_dims(self, dim: str, value: Any = None) -> NetCDFBase:
         """Add a band dimension of length one, outermost.
 
-        The step that lifts a raster into a cube before :meth:`NetCDF.concat` joins it to
+        The step that lifts a raster into a cube before :meth:`NetCDFBase.concat` joins it to
         others along the new dimension. No cell changes, though the bands are copied into
         the new variable, as :meth:`squeeze` copies them.
 
@@ -2018,10 +2022,10 @@ class _Selection(_Engine["NetCDF"]):
                 coordinates at all, as xarray's `expand_dims("member")` does — a stamp
                 nothing said is not invented here. One value, not a list: xarray's
                 `expand_dims(member=[0.0, 1.0])` builds a length-two axis, and the way to
-                that here is a plane each, joined with `NetCDF.concat`.
+                that here is a plane each, joined with `NetCDFBase.concat`.
 
         Returns:
-            NetCDF: A variable with `dim` first, length one.
+            NetCDFBase: A variable with `dim` first, length one.
 
         Raises:
             ValueError: `dim` is already a band dimension, or names a spatial axis.
@@ -2032,8 +2036,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import GeoReference, NetCDF
-              >>> flat = NetCDF.from_array(
+              >>> from pyramids.netcdf import GeoReference, NetCDFBase
+              >>> flat = NetCDFBase.from_array(
               ...     np.ones((1, 1)),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2047,8 +2051,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import GeoReference, NetCDF
-              >>> flat = NetCDF.from_array(
+              >>> from pyramids.netcdf import GeoReference, NetCDFBase
+              >>> flat = NetCDFBase.from_array(
               ...     np.ones((1, 1)),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2062,20 +2066,20 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> from pyramids.netcdf import GeoReference, NetCDFBase
               >>> geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> first = NetCDF.from_array(np.ones((1, 1)), geo_ref=geo_ref, variable_name="t")
-              >>> second = NetCDF.from_array(np.zeros((1, 1)), geo_ref=geo_ref, variable_name="t")
+              >>> first = NetCDFBase.from_array(np.ones((1, 1)), geo_ref=geo_ref, variable_name="t")
+              >>> second = NetCDFBase.from_array(np.zeros((1, 1)), geo_ref=geo_ref, variable_name="t")
               >>> a = first.get_variable("t").expand_dims("time", 0.0)
               >>> b = second.get_variable("t").expand_dims("time", 6.0)
-              >>> NetCDF.concat([a, b], "time").get_variable("t").read_array().ravel().tolist()
+              >>> NetCDFBase.concat([a, b], "time").get_variable("t").read_array().ravel().tolist()
               [1.0, 0.0]
 
               ```
 
         See Also:
-            NetCDF.squeeze: The inverse — drop a length-one dimension.
-            NetCDF.concat: Join the lifted rasters along the new dimension.
+            NetCDFBase.squeeze: The inverse — drop a length-one dimension.
+            NetCDFBase.concat: Join the lifted rasters along the new dimension.
         """
         nc = self._ds
         _refuse_a_container(nc, "expand_dims")
@@ -2096,7 +2100,7 @@ class _Selection(_Engine["NetCDF"]):
             raise TypeError(
                 f"expand_dims() adds a dimension of length one, so it takes one "
                 f"coordinate value, not {value!r}. Build each plane and join them with "
-                f"NetCDF.concat() for a longer axis."
+                f"NetCDFBase.concat() for a longer axis."
             )
         values_map = {
             dim: None if value is None else [value],
@@ -2120,13 +2124,13 @@ class _Selection(_Engine["NetCDF"]):
         y_dim: str | None = None,
         x_dim: str | None = None,
         **dims: int | tuple[int, int] | slice,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Read a windowed `(variable, time, bbox)` slice of a gridded cube.
 
         Reads only the requested window from a CF/GeoZarr `(time, y, x[, …])`
         multidimensional store — local or remote — without materialising the
         whole variable, and returns a georeferenced single-variable
-        :class:`~pyramids.netcdf.NetCDF` ready for `to_file` / `to_cog` /
+        :class:`~pyramids.netcdf.NetCDFBase` ready for `to_file` / `to_cog` /
         `to_crs` / `crop` (a `Dataset` subclass, so existing
         `isinstance(result, Dataset)` checks keep working).
 
@@ -2171,7 +2175,7 @@ class _Selection(_Engine["NetCDF"]):
                 A key that is not a selectable non-spatial dimension is an error.
 
         Returns:
-            NetCDF: A georeferenced single-variable raster on the store's native CRS —
+            NetCDFBase: A georeferenced single-variable raster on the store's native CRS —
             one band per selected timestep, with the native no-data value applied.
             The window holds the stored values and the variable's CF packing
             (`scale_factor` / `add_offset`) is carried onto every band, so a default
@@ -2193,13 +2197,13 @@ class _Selection(_Engine["NetCDF"]):
             - Pull one timestep of a NWM land-surface variable over a lon/lat
               box from the public bucket (metadata-only open, windowed read)::
 
-                >>> from pyramids.netcdf import NetCDF  # doctest: +SKIP
+                >>> from pyramids.netcdf import NetCDFBase  # doctest: +SKIP
                 >>> from pyramids.base.remote import CloudConfig  # doctest: +SKIP
                 >>> url = "s3://noaa-nwm-retrospective-3-0-pds/CONUS/zarr/ldasout.zarr"
                 >>> with CloudConfig(  # doctest: +SKIP
                 ...     aws_no_sign_request=True, aws_region="us-east-1"
                 ... ):
-                ...     nc = NetCDF.read_file(url)
+                ...     nc = NetCDFBase.read_file(url)
                 ...     ds = nc.subset("ACCET", time=0, bbox=(-78, 38, -75, 40))
                 >>> ds.to_cog("accet.tif")  # doctest: +SKIP
         """
@@ -2303,10 +2307,10 @@ class _Selection(_Engine["NetCDF"]):
         # values where the full-read path it stands in for returns physical ones.
         for index in range(1, ds.raster.RasterCount + 1):
             carry_band_packing(md_arr, ds.raster.GetRasterBand(index))
-        # API-2: return a NetCDF (consistent with crop / to_crs / resample / sel) rather
+        # API-2: return a NetCDFBase (consistent with crop / to_crs / resample / sel) rather
         # than a bare Dataset. Wrap the just-built classic raster as a classic-backed
-        # NetCDF and transfer ownership (clear ds._raster so the discarded Dataset does
-        # not close the handle the NetCDF now holds); band/CRS semantics are identical.
+        # NetCDFBase and transfer ownership (clear ds._raster so the discarded Dataset does
+        # not close the handle the NetCDFBase now holds); band/CRS semantics are identical.
         result = Variable(ds._raster, access="write", open_as_multi_dimensional=False)
         ds._raster = None
         # The grid mapping carries the true CRS (e.g. a sphere-datum Lambert
@@ -2326,8 +2330,8 @@ class _Selection(_Engine["NetCDF"]):
         skipna: bool = True,
         q: float | None = None,
         min_count: int = 0,
-    ) -> NetCDF:
-        """Reduce along a named dimension and return a new NetCDF.
+    ) -> NetCDFBase:
+        """Reduce along a named dimension and return a new NetCDFBase.
 
         Collapses or groups one non-spatial dimension (`time`, `pressure_level`, `depth`, an
         ensemble member, ...), leaving the other dimensions and their coordinates, the CRS
@@ -2391,7 +2395,7 @@ class _Selection(_Engine["NetCDF"]):
                 `min_count` of `pandas`/`xarray` `sum`, generalised here to every statistic.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with `dim`
+            NetCDFBase: A container for a container, a variable for a variable, with `dim`
             removed (`groupby=None`) or coarsened (windowed). A windowed dimension with a
             numeric coordinate labels each output slice with the first coordinate value of
             its window. The result declares the variable's no-data value in the units the
@@ -2416,8 +2420,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, -9999.0, 10.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2435,8 +2439,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, 10.0]).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2454,8 +2458,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> nc = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> nc = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2503,7 +2507,7 @@ class _Selection(_Engine["NetCDF"]):
         boundary: str = "exact",
         skipna: bool = True,
         q: float | None = None,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Block-aggregate a non-spatial dimension into windows of `window` steps.
 
         The positional sibling of `reduce(groupby=...)`: consecutive runs of `window` steps
@@ -2549,7 +2553,7 @@ class _Selection(_Engine["NetCDF"]):
             `reduce(groupby=...)`.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with `dim`
+            NetCDFBase: A container for a container, a variable for a variable, with `dim`
             shortened to one step per window and the other dimensions kept. The no-data
             value is declared as `reduce` declares it.
 
@@ -2573,8 +2577,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> nc = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> nc = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2592,8 +2596,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> nc = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> nc = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2614,8 +2618,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, -9999.0, 4.0, 5.0]).reshape(5, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2634,8 +2638,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> nc = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> nc = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2645,7 +2649,7 @@ class _Selection(_Engine["NetCDF"]):
               >>> change = var.isel(time=slice(2, 4)) - var.isel(time=slice(0, 2))
               >>> change.coarsen("time", 2)._band_dim_values_map
               {'time': None}
-              >>> numbered = NetCDF.from_array(
+              >>> numbered = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2697,7 +2701,7 @@ class _Selection(_Engine["NetCDF"]):
         include_lowest: bool = False,
         skipna: bool = True,
         q: float | None = None,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Cut a band dimension's coordinates into value intervals and reduce each bin.
 
         The value sibling of `reduce(groupby=...)`: where `reduce` groups by equal labels or a
@@ -2729,7 +2733,7 @@ class _Selection(_Engine["NetCDF"]):
             q: The quantile for `how="quantile"`, refused for every other `how`.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with `dim` reduced
+            NetCDFBase: A container for a container, a variable for a variable, with `dim` reduced
             to one slice per non-empty bin and its coordinate holding those bins' left edges.
 
         Raises:
@@ -2755,8 +2759,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2771,8 +2775,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.reduce: group by equal labels or a calendar window.
-            NetCDF.coarsen: reduce fixed-size positional windows.
+            NetCDFBase.reduce: group by equal labels or a calendar window.
+            NetCDFBase.coarsen: reduce fixed-size positional windows.
         """
         # The reducer registries live in the cycle-free `pyramids.base._reductions`, as `reduce` uses.
         from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
@@ -2832,7 +2836,7 @@ class _Selection(_Engine["NetCDF"]):
         center: bool = False,
         min_periods: int | None = None,
         q: float | None = None,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Reduce a moving window along a non-spatial dimension, keeping its length.
 
         Each step of `dim` becomes the reduction of the `window` steps that end at it, or, with
@@ -2885,7 +2889,7 @@ class _Selection(_Engine["NetCDF"]):
             is left to `reduce(groupby=...)`.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with `dim` and every
+            NetCDFBase: A container for a container, a variable for a variable, with `dim` and every
             other dimension unchanged in length and coordinates.
 
         Raises:
@@ -2901,8 +2905,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 3.0, 5.0, 7.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2918,8 +2922,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> nc = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> nc = NetCDFBase.from_array(
               ...     np.array([1.0, -9999.0, 5.0, 7.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2937,8 +2941,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, np.nan, 5.0, 7.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -2967,7 +2971,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
-    def diff(self, dim: str, n: int = 1, *, label: str = "upper") -> NetCDF:
+    def diff(self, dim: str, n: int = 1, *, label: str = "upper") -> NetCDFBase:
         """Difference neighbouring steps along a non-spatial dimension.
 
         Each step becomes the difference between it and the step before it, so the dimension
@@ -2999,7 +3003,7 @@ class _Selection(_Engine["NetCDF"]):
                 earlier of its pair.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, `dim` shorter by
+            NetCDFBase: A container for a container, a variable for a variable, `dim` shorter by
             `n` steps. A float band, or an integer band declaring a no-data value, answers
             float64 and declares that value (NaN when it declares none); an integer band
             declaring none answers in numpy's own type for the difference, as xarray does —
@@ -3020,8 +3024,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 4.0, 9.0, 16.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -3038,8 +3042,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 4.0, 9.0, 16.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -3056,8 +3060,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1, 4, 9, 16], dtype="int16").reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -3087,7 +3091,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
-    def rank(self, dim: str, *, pct: bool = False) -> NetCDF:
+    def rank(self, dim: str, *, pct: bool = False) -> NetCDFBase:
         """Rank each pixel's values along a band dimension, ties averaged.
 
         The ordinal position `1..N` of every step among the others along `dim`, tied values sharing
@@ -3107,7 +3111,7 @@ class _Selection(_Engine["NetCDF"]):
             pct: Return the rank as a fraction of the valid count rather than the `1..N` position.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, float64, the dimension
+            NetCDFBase: A container for a container, a variable for a variable, float64, the dimension
             unchanged.
 
         Raises:
@@ -3119,8 +3123,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([30.0, 10.0, 10.0, 20.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -3146,7 +3150,7 @@ class _Selection(_Engine["NetCDF"]):
         mode: str = "constant",
         constant_values: Any = None,
         **pad_width: Any,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Pad band or spatial dimensions with a constant fill.
 
         Extends each named dimension by `(before, after)` steps. A **band** dimension grows with the
@@ -3167,7 +3171,7 @@ class _Selection(_Engine["NetCDF"]):
                 dimension or a spatial axis (`x`/`y`/`lon`/`lat`).
 
         Returns:
-            NetCDF: The padded container or variable.
+            NetCDFBase: The padded container or variable.
 
         Raises:
             ValueError: `mode` is not `"constant"`, no dimension is given, a width is negative or
@@ -3178,8 +3182,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0]).reshape(2, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -3213,7 +3217,7 @@ class _Selection(_Engine["NetCDF"]):
                     result = _apply_to_container(result, dim, op)
         return result
 
-    def transpose(self, *dims: Any) -> NetCDF:
+    def transpose(self, *dims: Any) -> NetCDFBase:
         """Reorder the band dimensions; the spatial `(y, x)` plane stays trailing.
 
         xarray's `transpose`, restricted to what a georeferenced cube allows: the horizontal plane
@@ -3230,7 +3234,7 @@ class _Selection(_Engine["NetCDF"]):
                 for the rest; empty reverses them.
 
         Returns:
-            NetCDF: The container or variable with its band axes reordered; values, grid and
+            NetCDFBase: The container or variable with its band axes reordered; values, grid and
             coordinates unchanged.
 
         Raises:
@@ -3242,8 +3246,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(2, 2, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -3258,7 +3262,7 @@ class _Selection(_Engine["NetCDF"]):
         nc = self._ds
         _validate_transpose_dims(nc, dims)
 
-        def _fn(var: NetCDF) -> tuple:
+        def _fn(var: NetCDFBase) -> tuple:
             band_names = list(var._band_dim_names)
             order = _transpose_order(band_names, dims)
             perm = [band_names.index(name) for name in order]
@@ -3269,7 +3273,7 @@ class _Selection(_Engine["NetCDF"]):
 
         return _apply_per_variable(nc, _fn, caller="transpose")
 
-    def set_coords(self, names: str | Sequence[str]) -> NetCDF:
+    def set_coords(self, names: str | Sequence[str]) -> NetCDFBase:
         """Mark existing variables as CF auxiliary coordinates.
 
         xarray's `set_coords`, expressed the way CF and GDAL already express it: a variable
@@ -3315,7 +3319,7 @@ class _Selection(_Engine["NetCDF"]):
             names: A variable name, or a sequence of them, to promote.
 
         Returns:
-            NetCDF: A new container in which those variables are auxiliary coordinates.
+            NetCDFBase: A new container in which those variables are auxiliary coordinates.
 
         Raises:
             ValueError: The receiver is a single variable or a `get_group` view; a name is
@@ -3328,12 +3332,12 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> from pyramids.netcdf import GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
-              >>> cube = NetCDF.from_array(
+              >>> cube = NetCDFBase.from_array(
               ...     np.full((2, 2), 1.0), geo_ref=geo, variable_name="t2m"
               ... )
-              >>> flag = NetCDF.from_array(
+              >>> flag = NetCDFBase.from_array(
               ...     np.full((2, 2), 5.0), geo_ref=geo, variable_name="expver"
               ... ).get_variable("expver")
               >>> cube.set_variable("expver", flag)
@@ -3351,13 +3355,13 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> from pyramids.netcdf import GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> cube = NetCDF.from_array(
+              >>> cube = NetCDFBase.from_array(
               ...     np.full((1, 1), 1.0), geo_ref=geo, variable_name="t2m"
               ... )
               >>> for label in ("expver", "angle"):
-              ...     extra = NetCDF.from_array(
+              ...     extra = NetCDFBase.from_array(
               ...         np.full((1, 1), 2.0), geo_ref=geo, variable_name=label
               ...     ).get_variable(label)
               ...     cube.set_variable(label, extra)
@@ -3370,9 +3374,9 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> from pyramids.netcdf import GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> cube = NetCDF.from_array(
+              >>> cube = NetCDFBase.from_array(
               ...     np.full((1, 1), 1.0), geo_ref=geo, variable_name="t2m"
               ... )
               >>> cube.set_coords("x")
@@ -3383,8 +3387,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.reset_coords: Demotes them back to data variables.
-            NetCDF.rename_variable: Renames an array, the only way to make one a
+            NetCDFBase.reset_coords: Demotes them back to data variables.
+            NetCDFBase.rename_variable: Renames an array, the only way to make one a
                 dimension's coordinate.
         """
         nc = self._ds
@@ -3398,7 +3402,7 @@ class _Selection(_Engine["NetCDF"]):
             else nc.copy()
         )
 
-    def reset_coords(self, names: str | Sequence[str] | None = None) -> NetCDF:
+    def reset_coords(self, names: str | Sequence[str] | None = None) -> NetCDFBase:
         """Demote auxiliary coordinates back to data variables.
 
         The inverse of :meth:`set_coords`, and the reason that one is not a one-way door.
@@ -3424,7 +3428,7 @@ class _Selection(_Engine["NetCDF"]):
                 demotes every auxiliary coordinate in the container.
 
         Returns:
-            NetCDF: A new container in which those variables are data variables again.
+            NetCDFBase: A new container in which those variables are data variables again.
 
         Raises:
             ValueError: The receiver is a single variable or a `get_group` view; a name is
@@ -3436,12 +3440,12 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> from pyramids.netcdf import GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
-              >>> cube = NetCDF.from_array(
+              >>> cube = NetCDFBase.from_array(
               ...     np.full((2, 2), 1.0), geo_ref=geo, variable_name="t2m"
               ... )
-              >>> flag = NetCDF.from_array(
+              >>> flag = NetCDFBase.from_array(
               ...     np.full((2, 2), 5.0), geo_ref=geo, variable_name="expver"
               ... ).get_variable("expver")
               >>> cube.set_variable("expver", flag)
@@ -3457,13 +3461,13 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> from pyramids.netcdf import GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> cube = NetCDF.from_array(
+              >>> cube = NetCDFBase.from_array(
               ...     np.full((1, 1), 1.0), geo_ref=geo, variable_name="t2m"
               ... )
               >>> for label in ("expver", "angle"):
-              ...     extra = NetCDF.from_array(
+              ...     extra = NetCDFBase.from_array(
               ...         np.full((1, 1), 2.0), geo_ref=geo, variable_name=label
               ...     ).get_variable(label)
               ...     cube.set_variable(label, extra)
@@ -3474,7 +3478,7 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.set_coords: The promotion this undoes.
+            NetCDFBase.set_coords: The promotion this undoes.
         """
         nc = self._ds
         _assert_coordinate_partition(nc, caller="reset_coords")
@@ -3485,7 +3489,7 @@ class _Selection(_Engine["NetCDF"]):
             else nc.copy()
         )
 
-    def broadcast_like(self, other: Any) -> NetCDF:
+    def broadcast_like(self, other: Any) -> NetCDFBase:
         """Give this cube `other`'s band layout, repeating cells along the added axes.
 
         xarray's `broadcast_like`, restricted to what a georeferenced cube can mean: the
@@ -3533,15 +3537,15 @@ class _Selection(_Engine["NetCDF"]):
             other: The cube whose band layout to take, on this cube's grid.
 
         Returns:
-            NetCDF: This cube on the broadcast layout.
+            NetCDFBase: This cube on the broadcast layout.
 
         Raises:
-            TypeError: `other` is not a `NetCDF`.
+            TypeError: `other` is not a `NetCDFBase`.
             AlignmentError: `other` is on a different spatial grid.
             ValueError: A band dimension the two share has different lengths and neither is
                 one, so there is nothing to stretch and a join would be needed; or this
                 cube holds more planes than its band dimensions account for, which is the
-                state an unlabelled broadcast result is in (see `NetCDF.combine`) and
+                state an unlabelled broadcast result is in (see `NetCDFBase.combine`) and
                 leaves nothing to repeat the extra planes along.
 
         Examples:
@@ -3549,15 +3553,15 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> cube = NetCDF.from_array(
+              >>> cube = NetCDFBase.from_array(
               ...     np.arange(3.0).reshape(3, 1, 1),
               ...     geo_ref=geo,
               ...     variable_name="t",
               ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0, 12.0]),
               ... ).get_variable("t")
-              >>> mask = NetCDF.from_array(
+              >>> mask = NetCDFBase.from_array(
               ...     np.full((1, 1), 2.0), geo_ref=geo, variable_name="m"
               ... ).get_variable("m")
               >>> lifted = mask.broadcast_like(cube)
@@ -3572,16 +3576,16 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
               >>> levels = [("time", [0.0, 6.0]), ("level", [1000.0, 850.0, 500.0])]
-              >>> donor = NetCDF.from_array(
+              >>> donor = NetCDFBase.from_array(
               ...     np.zeros((2, 3, 1, 1)),
               ...     geo_ref=geo,
               ...     variable_name="d",
               ...     dims=ExtraDimensions(dims=levels),
               ... ).get_variable("d")
-              >>> one_level = NetCDF.from_array(
+              >>> one_level = NetCDFBase.from_array(
               ...     np.arange(2.0).reshape(2, 1, 1, 1),
               ...     geo_ref=geo,
               ...     variable_name="v",
@@ -3601,15 +3605,15 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> two = NetCDF.from_array(
+              >>> two = NetCDFBase.from_array(
               ...     np.zeros((2, 1, 1)),
               ...     geo_ref=geo,
               ...     variable_name="a",
               ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
               ... ).get_variable("a")
-              >>> three = NetCDF.from_array(
+              >>> three = NetCDFBase.from_array(
               ...     np.zeros((3, 1, 1)),
               ...     geo_ref=geo,
               ...     variable_name="b",
@@ -3624,10 +3628,10 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.combine: Broadcasts a single band without materialising it, which is
+            NetCDFBase.combine: Broadcasts a single band without materialising it, which is
                 what the arithmetic operators use.
-            NetCDF.expand_dims: Adds one band dimension of length one.
-            NetCDF.broadcast_equals: Compares two cubes after broadcasting.
+            NetCDFBase.expand_dims: Adds one band dimension of length one.
+            NetCDFBase.broadcast_equals: Compares two cubes after broadcasting.
         """
         nc = self._ds
         donor = _donor_band_layout(other, caller="broadcast_like")
@@ -3637,7 +3641,7 @@ class _Selection(_Engine["NetCDF"]):
         sources = _broadcast_sources(nc)
         _assert_broadcast_grids(sources, other)
 
-        def _fn(var: NetCDF) -> tuple:
+        def _fn(var: NetCDFBase) -> tuple:
             out_names, out_sizes, values_map = _broadcast_layout(var, donor)
             values = np.asarray(nc._materialize_variable_array(var, lazy=True))
             return (
@@ -3693,7 +3697,7 @@ class _Selection(_Engine["NetCDF"]):
         A **container** on *either* side is refused rather than answered, for the same
         reason `equals` refuses one: a container has no cells of its own, so there is nothing to
         compare. (Before this was explicit, `equals`' own refusal was caught and turned
-        into `False`, which made a container not broadcast-equal to *itself*.) "Container"
+        into `False`, which made a container not broadcast-equal to *itself*.) "NetCDF"
         here means what it means to `equals` — a cube that has variables and no band
         dimensions. A **classic-mode** raster is not one: it carries real bands and an
         empty variable list, and it is compared like any other raster.
@@ -3716,12 +3720,12 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> mask = NetCDF.from_array(
+              >>> mask = NetCDFBase.from_array(
               ...     np.full((1, 1), 2.0), geo_ref=geo, variable_name="m"
               ... ).get_variable("m")
-              >>> cube = NetCDF.from_array(
+              >>> cube = NetCDFBase.from_array(
               ...     np.full((3, 1, 1), 2.0),
               ...     geo_ref=geo,
               ...     variable_name="t",
@@ -3737,12 +3741,12 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> mask = NetCDF.from_array(
+              >>> mask = NetCDFBase.from_array(
               ...     np.full((1, 1), 2.0), geo_ref=geo, variable_name="m"
               ... ).get_variable("m")
-              >>> rising = NetCDF.from_array(
+              >>> rising = NetCDFBase.from_array(
               ...     np.arange(3.0).reshape(3, 1, 1),
               ...     geo_ref=geo,
               ...     variable_name="t",
@@ -3750,7 +3754,7 @@ class _Selection(_Engine["NetCDF"]):
               ... ).get_variable("t")
               >>> mask.broadcast_equals(rising)
               False
-              >>> two_steps = NetCDF.from_array(
+              >>> two_steps = NetCDFBase.from_array(
               ...     np.zeros((2, 1, 1)),
               ...     geo_ref=geo,
               ...     variable_name="s",
@@ -3762,7 +3766,7 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.broadcast_like: The broadcast this is built on.
+            NetCDFBase.broadcast_like: The broadcast this is built on.
             Analysis.equals: The comparison it ends in.
         """
         nc = self._ds
@@ -3808,7 +3812,7 @@ class _Selection(_Engine["NetCDF"]):
 
     def rename_dims(
         self, dims: Mapping[str, str] | None = None, **dims_kwargs: str
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Rename one or more band dimensions; cells, band count and coordinates unchanged.
 
         xarray's `rename_dims`, restricted to the band (non-spatial) axes: the geotransform pins
@@ -3825,7 +3829,7 @@ class _Selection(_Engine["NetCDF"]):
             **dims_kwargs: The same as `old=new` keywords; merged with `dims`.
 
         Returns:
-            NetCDF: The cube with those band dimensions renamed.
+            NetCDFBase: The cube with those band dimensions renamed.
 
         Raises:
             ValueError: An `old` name is not a band dimension, a `new` name is a spatial axis
@@ -3838,8 +3842,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="v",
@@ -3851,7 +3855,7 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.rename_variable: Rename a *variable* rather than a dimension.
+            NetCDFBase.rename_variable: Rename a *variable* rather than a dimension.
         """
         nc = self._ds
         mapping = {**(dims or {}), **dims_kwargs}
@@ -3895,7 +3899,7 @@ class _Selection(_Engine["NetCDF"]):
             # of which a per-variable in-memory rebuild could do.
             return nc._rebuilt_container(rename=effective)
 
-        def relabel(var: NetCDF) -> tuple[list[str], dict]:
+        def relabel(var: NetCDFBase) -> tuple[list[str], dict]:
             names = [mapping.get(name, name) for name in var._band_dim_names]
             values_map = {
                 mapping.get(name, name): stamps
@@ -3907,7 +3911,7 @@ class _Selection(_Engine["NetCDF"]):
 
     def assign_coords(
         self, coords: Mapping[str, Any] | None = None, **coords_kwargs: Any
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Replace the coordinate stamps of one or more existing band dimensions.
 
         The honest subset of xarray's `assign_coords`: pyramids has no index model, so it cannot
@@ -3922,7 +3926,7 @@ class _Selection(_Engine["NetCDF"]):
             **coords_kwargs: The same as `dim=values` keywords; merged with `coords`.
 
         Returns:
-            NetCDF: The cube with those band dimensions restamped.
+            NetCDFBase: The cube with those band dimensions restamped.
 
         Raises:
             ValueError: A name is not an existing band dimension (a new/non-dimension coordinate
@@ -3934,8 +3938,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="v",
@@ -3947,7 +3951,7 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.rename_dims: Rename a band dimension rather than restamp it.
+            NetCDFBase.rename_dims: Rename a band dimension rather than restamp it.
         """
         nc = self._ds
         mapping = {**(coords or {}), **coords_kwargs}
@@ -3955,7 +3959,7 @@ class _Selection(_Engine["NetCDF"]):
         if not coerced:
             return _unchanged(nc)
 
-        def relabel(var: NetCDF) -> tuple[list[str], dict]:
+        def relabel(var: NetCDFBase) -> tuple[list[str], dict]:
             names = list(var._band_dim_names)
             values_map = dict(var._band_dim_values_map)
             for dim, values in coerced.items():
@@ -3976,7 +3980,7 @@ class _Selection(_Engine["NetCDF"]):
 
     def drop_dims(
         self, drop_dims: str | Sequence[str], *, errors: str = "raise"
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Drop one or more band dimensions and every variable that spans them.
 
         xarray's `drop_dims`: a dimension cannot be dropped on its own — the variables defined
@@ -3991,7 +3995,7 @@ class _Selection(_Engine["NetCDF"]):
             errors: `"raise"` (default) to refuse an unknown dimension, `"ignore"` to skip it.
 
         Returns:
-            NetCDF: A new container without those dimensions or the variables that spanned them.
+            NetCDFBase: A new container without those dimensions or the variables that spanned them.
 
         Raises:
             ValueError: `errors` is not `"raise"`/`"ignore"`; the receiver is a single variable;
@@ -4002,8 +4006,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.arange(12.0).reshape(3, 2, 2),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="v",
@@ -4063,12 +4067,12 @@ class _Selection(_Engine["NetCDF"]):
         the first donor variable).
 
         Args:
-            other: A `NetCDF` container, or a `{name: variable}` mapping, whose variables share this
+            other: A `NetCDFBase` container, or a `{name: variable}` mapping, whose variables share this
                 container's grid.
 
         Raises:
             ValueError: The receiver is a single variable (it has no variable mapping to update).
-            TypeError: `other` is neither a `NetCDF` container nor a `{name: variable}` mapping.
+            TypeError: `other` is neither a `NetCDFBase` container nor a `{name: variable}` mapping.
             AlignmentError: A variable in `other` is on a different spatial grid, or spans a band
                 dimension sharing a name with one of this container's but of a different length
                 (both raised before any write, so the receiver is left untouched).
@@ -4078,11 +4082,11 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
               >>> dims = ExtraDimensions(name="time", values=[0.0, 1.0])
-              >>> a = NetCDF.from_array(np.zeros((2, 1, 1)), geo_ref=geo, variable_name="a", dims=dims)
-              >>> b = NetCDF.from_array(np.ones((2, 1, 1)), geo_ref=geo, variable_name="b", dims=dims)
+              >>> a = NetCDFBase.from_array(np.zeros((2, 1, 1)), geo_ref=geo, variable_name="a", dims=dims)
+              >>> b = NetCDFBase.from_array(np.ones((2, 1, 1)), geo_ref=geo, variable_name="b", dims=dims)
               >>> a.update(b)
               >>> sorted(a.variable_names)
               ['a', 'b']
@@ -4090,7 +4094,7 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.merge: Combine cubes into a new container rather than mutating this one.
+            NetCDFBase.merge: Combine cubes into a new container rather than mutating this one.
         """
         nc = self._ds
         if _reduces_as_a_variable(nc):
@@ -4103,7 +4107,7 @@ class _Selection(_Engine["NetCDF"]):
         for name, variable in items:
             nc.variables.set(name, variable)
 
-    def interp(self, method: str = "linear", **coords: Any) -> NetCDF:
+    def interp(self, method: str = "linear", **coords: Any) -> NetCDFBase:
         """Interpolate a band dimension onto new coordinate values.
 
         Puts each pixel's series onto new stamps by 1-D interpolation — xarray's
@@ -4135,7 +4139,7 @@ class _Selection(_Engine["NetCDF"]):
                 interpolation kind — the same reserved-name limitation as `xarray.Dataset.interp`.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, float64, with each named
+            NetCDFBase: A container for a container, a variable for a variable, float64, with each named
             dimension relabelled to its targets.
 
         Raises:
@@ -4148,8 +4152,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([0.0, 10.0, 20.0]).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4166,8 +4170,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([0.0, 10.0, 20.0]).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4189,7 +4193,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _run_interp(result, dim, target, kind)
         return result
 
-    def interp_like(self, other: NetCDF, method: str = "linear") -> NetCDF:
+    def interp_like(self, other: NetCDFBase, method: str = "linear") -> NetCDFBase:
         """Interpolate the band dimensions shared with `other` onto `other`'s coordinates.
 
         The band-axis half of xarray's `interp_like`: for every band dimension this cube shares
@@ -4204,7 +4208,7 @@ class _Selection(_Engine["NetCDF"]):
             method: The interpolation kind, as in `interp`.
 
         Returns:
-            NetCDF: This cube with each shared band dimension interpolated onto `other`'s
+            NetCDFBase: This cube with each shared band dimension interpolated onto `other`'s
             coordinates.
 
         Raises:
@@ -4216,13 +4220,13 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> ref = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> a = NetCDF.from_array(
+              >>> a = NetCDFBase.from_array(
               ...     np.array([0.0, 20.0]).reshape(2, 1, 1), geo_ref=ref, variable_name="t",
               ...     dims=ExtraDimensions(name="time", values=[0.0, 20.0]),
               ... ).get_variable("t")
-              >>> b = NetCDF.from_array(
+              >>> b = NetCDFBase.from_array(
               ...     np.zeros((3, 1, 1)), geo_ref=ref, variable_name="t",
               ...     dims=ExtraDimensions(name="time", values=[0.0, 10.0, 20.0]),
               ... ).get_variable("t")
@@ -4250,7 +4254,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _run_interp(result, dim, target, kind, caller="interp_like")
         return result
 
-    def cumsum(self, dim: str, *, skipna: bool = True) -> NetCDF:
+    def cumsum(self, dim: str, *, skipna: bool = True) -> NetCDFBase:
         """Total the values along a non-spatial dimension, step by step.
 
         Each step holds the sum of itself and every step before it. The dimension keeps its
@@ -4271,7 +4275,7 @@ class _Selection(_Engine["NetCDF"]):
                 no cell holds it any more and declaring it would mask a total that landed on it.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with every dimension
+            NetCDFBase: A container for a container, a variable for a variable, with every dimension
             unchanged. Skipping gaps the total is float64 and declares the variable's no-data
             value, or NaN when it declares none; otherwise it is numpy's own type for the total
             and declares none.
@@ -4285,8 +4289,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, 3.0, 4.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4302,8 +4306,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([np.nan, 2.0, np.nan, 4.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4319,8 +4323,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1, 2, 3, -1], dtype="int16").reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4343,7 +4347,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
-    def cumprod(self, dim: str, *, skipna: bool = True) -> NetCDF:
+    def cumprod(self, dim: str, *, skipna: bool = True) -> NetCDFBase:
         """Multiply the values along a non-spatial dimension, step by step.
 
         :meth:`cumsum`'s multiplicative twin, and it shares everything else: each step holds
@@ -4363,7 +4367,7 @@ class _Selection(_Engine["NetCDF"]):
                 sentinel went into the products.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable. Skipping gaps the
+            NetCDFBase: A container for a container, a variable for a variable. Skipping gaps the
             values are float64 and declare the variable's no-data value, or NaN when it
             declares none.
 
@@ -4376,8 +4380,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([2.0, 3.0, np.nan, 4.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4391,8 +4395,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, 3.0, 4.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4404,8 +4408,8 @@ class _Selection(_Engine["NetCDF"]):
               ```
 
         See Also:
-            NetCDF.cumsum: The running total instead.
-            NetCDF.reduce: `how="prod"` for the whole product at once.
+            NetCDFBase.cumsum: The running total instead.
+            NetCDFBase.reduce: `how="prod"` for the whole product at once.
         """
         nc = self._ds
         op = _CumProd(skipna=bool(skipna))
@@ -4417,7 +4421,7 @@ class _Selection(_Engine["NetCDF"]):
 
     def convert_calendar(
         self, calendar: str, *, dim: str = "time", align_on: str = "date"
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Restamp a time axis onto another CF calendar.
 
         Climate-model output uses model calendars — `360_day`, `noleap`, `all_leap`, `julian` —
@@ -4455,7 +4459,7 @@ class _Selection(_Engine["NetCDF"]):
                 `sel` all refuse. :meth:`interp_calendar` is the route that keeps every step.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with `dim` restamped
+            NetCDFBase: A container for a container, a variable for a variable, with `dim` restamped
             and carrying the target `calendar` (its `units` string is kept, so the offsets are
             re-counted in the same unit and epoch). `to_file` writes both attributes.
 
@@ -4469,8 +4473,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.arange(3.0).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4494,8 +4498,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.arange(3.0).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4517,7 +4521,7 @@ class _Selection(_Engine["NetCDF"]):
         """
         return _run_convert_calendar(self._ds, calendar, dim=dim, align_on=align_on)
 
-    def interp_calendar(self, target: NetCDF, *, dim: str = "time") -> NetCDF:
+    def interp_calendar(self, target: NetCDFBase, *, dim: str = "time") -> NetCDFBase:
         """Interpolate the values onto another cube's time stamps, across calendars.
 
         :meth:`convert_calendar`'s lossless counterpart. Where that one restamps the steps it has
@@ -4535,7 +4539,7 @@ class _Selection(_Engine["NetCDF"]):
             dim: The time dimension on both sides. `"time"` by default.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, on `target`'s time
+            NetCDFBase: A container for a container, a variable for a variable, on `target`'s time
             stamps and carrying its `units` and `calendar`.
 
         Raises:
@@ -4556,9 +4560,9 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
-              >>> source = NetCDF.from_array(
+              >>> source = NetCDFBase.from_array(
               ...     np.array([0.0, 10.0, 20.0]).reshape(3, 1, 1),
               ...     geo_ref=geo,
               ...     variable_name="t",
@@ -4573,7 +4577,7 @@ class _Selection(_Engine["NetCDF"]):
               ...         },
               ...     ),
               ... )
-              >>> onto = NetCDF.from_array(
+              >>> onto = NetCDFBase.from_array(
               ...     np.zeros((2, 1, 1)),
               ...     geo_ref=geo,
               ...     variable_name="t",
@@ -4605,10 +4609,10 @@ class _Selection(_Engine["NetCDF"]):
               ```python
               >>> import warnings
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> geo = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
               >>> def cube(stamps, calendar, values):
-              ...     return NetCDF.from_array(
+              ...     return NetCDFBase.from_array(
               ...         np.array(values, dtype="float64").reshape(len(stamps), 1, 1),
               ...         geo_ref=geo,
               ...         variable_name="t",
@@ -4637,7 +4641,7 @@ class _Selection(_Engine["NetCDF"]):
         """
         return _run_interp_calendar(self._ds, target, dim=dim)
 
-    def differentiate(self, dim: str) -> NetCDF:
+    def differentiate(self, dim: str) -> NetCDFBase:
         """Differentiate the values along a non-spatial dimension, by its coordinate spacing.
 
         The derivative `numpy.gradient` computes: a central difference inside the axis and a
@@ -4662,7 +4666,7 @@ class _Selection(_Engine["NetCDF"]):
                 positions, so uneven spacing is honoured.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, every dimension
+            NetCDFBase: A container for a container, a variable for a variable, every dimension
             unchanged. Float64 declaring the variable's no-data value, or NaN when it declares
             none.
 
@@ -4675,8 +4679,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([0.0, 10.0, 30.0]).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4690,8 +4694,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([0.0, 10.0, 30.0]).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4710,7 +4714,7 @@ class _Selection(_Engine["NetCDF"]):
             verb="differentiates",
         )
 
-    def integrate(self, dim: str) -> NetCDF:
+    def integrate(self, dim: str) -> NetCDFBase:
         """Integrate the values along a non-spatial dimension, which the integral consumes.
 
         The trapezoidal integral `numpy.trapezoid` computes, weighted by the real distance
@@ -4733,7 +4737,7 @@ class _Selection(_Engine["NetCDF"]):
             dim: The non-spatial dimension to integrate along.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with `dim` gone.
+            NetCDFBase: A container for a container, a variable for a variable, with `dim` gone.
             Float64 declaring the variable's no-data value, or NaN when it declares none.
 
         Raises:
@@ -4745,8 +4749,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.full((4, 1, 1), 2.0),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4762,8 +4766,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.full((3, 1, 1), 1.0),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4778,7 +4782,7 @@ class _Selection(_Engine["NetCDF"]):
             self._ds, dim, _Integrate(), caller="integrate", verb="integrates"
         )
 
-    def cumulative_integrate(self, dim: str) -> NetCDF:
+    def cumulative_integrate(self, dim: str) -> NetCDFBase:
         """Accumulate the integral along a non-spatial dimension, step by step.
 
         :meth:`integrate`'s length-preserving twin: each step holds the integral *up to* itself
@@ -4796,7 +4800,7 @@ class _Selection(_Engine["NetCDF"]):
             dim: The non-spatial dimension to accumulate along.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, every dimension
+            NetCDFBase: A container for a container, a variable for a variable, every dimension
             unchanged. Float64 declaring the variable's no-data value, or NaN when it declares
             none.
 
@@ -4809,8 +4813,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.full((4, 1, 1), 2.0),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4826,8 +4830,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.full((3, 1, 1), 5.0),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4848,7 +4852,7 @@ class _Selection(_Engine["NetCDF"]):
             verb="accumulates",
         )
 
-    def polyfit(self, dim: str, deg: int) -> NetCDF:
+    def polyfit(self, dim: str, deg: int) -> NetCDFBase:
         """Fit a polynomial per cell along a non-spatial dimension, returning its coefficients.
 
         The least-squares fit `numpy.polyfit` computes, vectorised over every cell, so a whole
@@ -4877,7 +4881,7 @@ class _Selection(_Engine["NetCDF"]):
             deg: The polynomial degree. `1` is a linear trend.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with `dim` replaced by
+            NetCDFBase: A container for a container, a variable for a variable, with `dim` replaced by
             `degree` of length `deg + 1`, stamped highest power first. Float64 declaring NaN.
 
         Raises:
@@ -4893,8 +4897,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 3.0, 5.0, 7.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4911,8 +4915,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 3.0, 5.0, 7.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -4942,7 +4946,7 @@ class _Selection(_Engine["NetCDF"]):
         *,
         bounds: tuple[Any, Any] | None = None,
         full: bool = False,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Fit an arbitrary model per cell along a non-spatial dimension.
 
         :meth:`polyfit`'s general case. A polynomial is linear in its coefficients, so a whole
@@ -4997,7 +5001,7 @@ class _Selection(_Engine["NetCDF"]):
                 members usable on the result.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with `dim` replaced
+            NetCDFBase: A container for a container, a variable for a variable, with `dim` replaced
             by `param` of length `len(p0)`, or `len(p0) + 1` with `full`. Float64 declaring NaN,
             which is also what an unfittable cell holds.
 
@@ -5019,8 +5023,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 3.0, 5.0, 7.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5037,8 +5041,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 3.0, 5.0, 7.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5077,7 +5081,7 @@ class _Selection(_Engine["NetCDF"]):
             monotonic=False,
         )
 
-    def mann_kendall(self, dim: str, *, alpha: float = 0.05) -> NetCDF:
+    def mann_kendall(self, dim: str, *, alpha: float = 0.05) -> NetCDFBase:
         """The non-parametric Mann-Kendall trend test per cell, with Sen's slope.
 
         The standard trend test paired with Sen's slope for climate / hydrology / remote-sensing
@@ -5098,7 +5102,7 @@ class _Selection(_Engine["NetCDF"]):
             alpha: Two-sided significance level deciding the `direction` band (-1 / 0 / +1).
 
         Returns:
-            NetCDF: `dim` replaced by `statistic` of length 4. Float64 declaring NaN.
+            NetCDFBase: `dim` replaced by `statistic` of length 4. Float64 declaring NaN.
 
         Raises:
             ValueError: `dim` is a spatial axis, is not a band dimension, carries no coordinate
@@ -5109,8 +5113,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(8.0).reshape(8, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5136,7 +5140,7 @@ class _Selection(_Engine["NetCDF"]):
 
     def harmonic(
         self, dim: str, *, n_harmonics: int = 2, period: float = 365.25
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """The harmonic (seasonal) decomposition per cell along a non-spatial dimension.
 
         Fits `mean + linear trend + K` harmonics per cell through
@@ -5158,7 +5162,7 @@ class _Selection(_Engine["NetCDF"]):
                 day-counted axis).
 
         Returns:
-            NetCDF: `dim` replaced by `harmonic` of length `2 * n_harmonics + 1`. Float64
+            NetCDFBase: `dim` replaced by `harmonic` of length `2 * n_harmonics + 1`. Float64
             declaring NaN.
 
         Raises:
@@ -5170,9 +5174,9 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
               >>> values = np.cos(2 * np.pi * np.arange(12) / 12.0).reshape(12, 1, 1)
-              >>> var = NetCDF.from_array(
+              >>> var = NetCDFBase.from_array(
               ...     values,
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5198,7 +5202,7 @@ class _Selection(_Engine["NetCDF"]):
 
     def anomaly(
         self, dim: str, *, climatology: str = "month", z: bool = True
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """The per-cell departure from a per-calendar-group climatology, along a time dimension.
 
         How unusual each step is versus the normal for its calendar period — the standard
@@ -5221,7 +5225,7 @@ class _Selection(_Engine["NetCDF"]):
                 the plain anomaly `x - mu`.
 
         Returns:
-            NetCDF: A cube of the same length, each step the anomaly of the input step, with
+            NetCDFBase: A cube of the same length, each step the anomaly of the input step, with
             `dim` and its stamps preserved. Float64 declaring NaN.
 
         Raises:
@@ -5236,7 +5240,7 @@ class _Selection(_Engine["NetCDF"]):
             return _apply_to_variable(self._ds, dim, op)
         return _apply_to_container(self._ds, dim, op)
 
-    def rolling_exp(self, dim: str, alpha: float, *, how: str = "mean") -> NetCDF:
+    def rolling_exp(self, dim: str, alpha: float, *, how: str = "mean") -> NetCDFBase:
         """Smooth along a non-spatial dimension with exponentially decaying weights.
 
         :meth:`rolling` with an infinite window. `rolling` averages a fixed window with equal
@@ -5294,7 +5298,7 @@ class _Selection(_Engine["NetCDF"]):
                 here.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, the band layout
+            NetCDFBase: A container for a container, a variable for a variable, the band layout
             unchanged. Float64 declaring NaN — which step 0 holds for `std` and `var`, and which
             a leading gap holds for all four.
 
@@ -5308,8 +5312,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([10.0, 10.0, 10.0, 20.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5324,8 +5328,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([10.0, 10.0, 10.0, 20.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5374,8 +5378,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, 3.0]).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5391,8 +5395,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, 3.0]).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5407,7 +5411,9 @@ class _Selection(_Engine["NetCDF"]):
         _assert_accumulable_dimension(nc, dim)
         return CumulativeAccessor(nc, dim)
 
-    def shift(self, dim: str, periods: int = 1, *, fill_value: Any = None) -> NetCDF:
+    def shift(
+        self, dim: str, periods: int = 1, *, fill_value: Any = None
+    ) -> NetCDFBase:
         """Move the values along a non-spatial dimension, filling the steps that are vacated.
 
         A positive `periods` moves the values towards the end of the dimension, so each step
@@ -5430,7 +5436,7 @@ class _Selection(_Engine["NetCDF"]):
                 as `numpy.result_type` says.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, with every dimension
+            NetCDFBase: A container for a container, a variable for a variable, with every dimension
             unchanged. With no `fill_value`, a band declaring a no-data value keeps its own type
             and fills with that value, while one declaring none fills with NaN and declares it —
             keeping a float band's own floating type, and widening an integer band to float64. A
@@ -5449,8 +5455,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, 3.0, 4.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5467,8 +5473,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, 4.0, 8.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5487,8 +5493,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1, 2, 3, 4], dtype="int16").reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5516,7 +5522,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
-    def argmin(self, dim: str, *, skipna: bool = True) -> NetCDF:
+    def argmin(self, dim: str, *, skipna: bool = True) -> NetCDFBase:
         """Answer the position along a non-spatial dimension where the value is smallest.
 
         The dimension is removed, as a collapsing `reduce` removes it, and each cell holds the
@@ -5535,7 +5541,7 @@ class _Selection(_Engine["NetCDF"]):
                 wins and a sentinel competes as a value.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, `int64`, declaring
+            NetCDFBase: A container for a container, a variable for a variable, `int64`, declaring
             `-1`, with `dim` removed and the other dimensions kept.
 
         Raises:
@@ -5547,8 +5553,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([[3.0, np.nan], [1.0, np.nan], [2.0, np.nan]]).reshape(3, 1, 2),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5564,8 +5570,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([3.0, np.nan, 2.0]).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5589,7 +5595,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
-    def argmax(self, dim: str, *, skipna: bool = True) -> NetCDF:
+    def argmax(self, dim: str, *, skipna: bool = True) -> NetCDFBase:
         """Answer the position along a non-spatial dimension where the value is largest.
 
         The mirror of `argmin`: the dimension is removed, each cell holds the zero-based
@@ -5601,7 +5607,7 @@ class _Selection(_Engine["NetCDF"]):
             skipna: Whether gaps are skipped, as `argmin` documents it.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, `int64`, declaring
+            NetCDFBase: A container for a container, a variable for a variable, `int64`, declaring
             `-1`, with `dim` removed.
 
         Raises:
@@ -5613,8 +5619,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([[3.0, 1.0], [1.0, 2.0], [2.0, 9.0]]).reshape(3, 1, 2),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5635,7 +5641,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
-    def idxmin(self, dim: str, *, skipna: bool = True) -> NetCDF:
+    def idxmin(self, dim: str, *, skipna: bool = True) -> NetCDFBase:
         """Answer the coordinate value along a non-spatial dimension where the value is smallest.
 
         `argmin`'s answer read through the dimension's own coordinates: the stamp of the
@@ -5649,7 +5655,7 @@ class _Selection(_Engine["NetCDF"]):
             skipna: Whether gaps are skipped, as `argmin` documents it.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, float64, declaring
+            NetCDFBase: A container for a container, a variable for a variable, float64, declaring
             NaN, with `dim` removed.
 
         Raises:
@@ -5663,8 +5669,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([[3.0, np.nan], [1.0, np.nan], [2.0, np.nan]]).reshape(3, 1, 2),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5680,8 +5686,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.arange(4.0).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5709,7 +5715,7 @@ class _Selection(_Engine["NetCDF"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
-    def idxmax(self, dim: str, *, skipna: bool = True) -> NetCDF:
+    def idxmax(self, dim: str, *, skipna: bool = True) -> NetCDFBase:
         """Answer the coordinate value along a non-spatial dimension where the value is largest.
 
         The mirror of `idxmin`: the stamp of the largest value, NaN for a slice with no valid
@@ -5720,7 +5726,7 @@ class _Selection(_Engine["NetCDF"]):
             skipna: Whether gaps are skipped, as `argmin` documents it.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, float64, declaring
+            NetCDFBase: A container for a container, a variable for a variable, float64, declaring
             NaN, with `dim` removed.
 
         Raises:
@@ -5734,8 +5740,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([[1.0, 9.0], [5.0, 2.0]]).reshape(2, 1, 2),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5764,7 +5770,7 @@ class _Selection(_Engine["NetCDF"]):
         how: str = "mean",
         skipna: bool = True,
         q: float | None = None,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Weight the cells along one or more dimensions and reduce them.
 
         The statistic every cell contributes to in proportion to its weight: a weighted mean is
@@ -5810,7 +5816,7 @@ class _Selection(_Engine["NetCDF"]):
                 cosine turns negative; an
                 array broadcastable to the weighted axes — `(rows, 1)`, `(1, columns)` or
                 `(rows, columns)` for the grid, one weight per step for a band dimension; or a
-                raster on the same grid — a `NetCDF` or a `Dataset`, a GeoTIFF of weights
+                raster on the same grid — a `NetCDFBase` or a `Dataset`, a GeoTIFF of weights
                 included — whose first band is read as the weights. Weights may
                 be negative, as xarray allows, but must all be finite: replace a NaN or an
                 infinity with zero to leave that cell out. Only those are refused — a weights
@@ -5836,7 +5842,7 @@ class _Selection(_Engine["NetCDF"]):
                 NaN.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, float64 and
+            NetCDFBase: A container for a container, a variable for a variable, float64 and
             declaring NaN, on a grid reduced where a spatial axis was weighted.
 
         Raises:
@@ -5863,8 +5869,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> nc = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> nc = NetCDFBase.from_array(
               ...     np.array([[[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]]]),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 60.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5887,8 +5893,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([[1.0, 2.0], [3.0, 4.0]]),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5907,8 +5913,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([[[1.0, 1.0]], [[3.0, 3.0]]]),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5935,7 +5941,7 @@ class _Selection(_Engine["NetCDF"]):
             )
         return _weighted_result(nc, weights, dims, how=how, skipna=bool(skipna), q=q)
 
-    def ffill(self, dim: str, *, limit: int | None = None) -> NetCDF:
+    def ffill(self, dim: str, *, limit: int | None = None) -> NetCDFBase:
         """Carry the last valid value along a non-spatial dimension into the gaps after it.
 
         Each gap takes the nearest valid value **before** it along `dim`. A gap before the
@@ -5953,7 +5959,7 @@ class _Selection(_Engine["NetCDF"]):
                 longer than the limit keeps the gaps beyond it.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, float64, with
+            NetCDFBase: A container for a container, a variable for a variable, float64, with
             every dimension unchanged in length and coordinates. It declares the variable's
             no-data value, or NaN when it declares none, since a gap the fill could not reach
             is still a gap.
@@ -5969,8 +5975,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([np.nan, 2.0, np.nan, np.nan]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -5996,7 +6002,7 @@ class _Selection(_Engine["NetCDF"]):
         )
         return _along_either(self._ds, dim, op)
 
-    def bfill(self, dim: str, *, limit: int | None = None) -> NetCDF:
+    def bfill(self, dim: str, *, limit: int | None = None) -> NetCDFBase:
         """Carry the next valid value along a non-spatial dimension back into the gaps before it.
 
         `ffill` read the other way: each gap takes the nearest valid value **after** it along
@@ -6012,7 +6018,7 @@ class _Selection(_Engine["NetCDF"]):
                 1. `None` (default) lets a value carry as far as the previous valid cell.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, float64, with
+            NetCDFBase: A container for a container, a variable for a variable, float64, with
             every dimension unchanged in length and coordinates, declaring the variable's
             no-data value or NaN when it declares none.
 
@@ -6027,8 +6033,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([np.nan, 2.0, np.nan, np.nan]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -6046,7 +6052,7 @@ class _Selection(_Engine["NetCDF"]):
 
     def dropna(
         self, dim: str, *, how: str = "any", thresh: int | None = None
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Remove the steps of a non-spatial dimension whose cells are missing.
 
         The one member here whose result length depends on the values rather than on the
@@ -6072,7 +6078,7 @@ class _Selection(_Engine["NetCDF"]):
                 least 1. `None` (default) defers to `how`.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, holding the
+            NetCDFBase: A container for a container, a variable for a variable, holding the
             steps that survived with their own values — nothing is computed here, only
             selected. A CF-packed variable comes back unpacked, in physical units and
             declaring the unpacked fill, as it does from every other member here.
@@ -6092,8 +6098,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, np.nan, 3.0, np.nan]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -6121,7 +6127,7 @@ class _Selection(_Engine["NetCDF"]):
         *,
         limit: int | None = None,
         use_coordinate: bool = True,
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """Fill the gaps along a non-spatial dimension from the valid cells around them.
 
         The temporal counterpart of the spatial `fill_gaps`: where `ffill` carries one
@@ -6149,7 +6155,7 @@ class _Selection(_Engine["NetCDF"]):
                 what a dimension carrying no coordinates falls back to.
 
         Returns:
-            NetCDF: A container for a container, a variable for a variable, float64, with
+            NetCDFBase: A container for a container, a variable for a variable, float64, with
             every dimension unchanged in length and coordinates. It declares the variable's
             no-data value, or NaN when it declares none, since a gap that could not be
             reached is still a gap.
@@ -6166,8 +6172,8 @@ class _Selection(_Engine["NetCDF"]):
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> var = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> var = NetCDFBase.from_array(
               ...     np.array([1.0, np.nan, np.nan, 7.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -6181,7 +6187,7 @@ class _Selection(_Engine["NetCDF"]):
             - On an uneven axis the distance is the coordinate's, not the position's:
 
               ```python
-              >>> uneven = NetCDF.from_array(
+              >>> uneven = NetCDFBase.from_array(
               ...     np.array([1.0, np.nan, np.nan, 7.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -6217,7 +6223,7 @@ _DROPNA_HOWS = ("any", "all")
 """The `how` modes of `dropna`, in xarray's vocabulary."""
 
 
-def _along_either(nc: NetCDF, dim: str, op: Any) -> NetCDF:
+def _along_either(nc: NetCDFBase, dim: str, op: Any) -> NetCDFBase:
     """Run `op` along `dim`, on whichever receiver `nc` is.
 
     Args:
@@ -6226,7 +6232,7 @@ def _along_either(nc: NetCDF, dim: str, op: Any) -> NetCDF:
         op: The operation.
 
     Returns:
-        NetCDF: A container for a container, a variable for a variable.
+        NetCDFBase: A container for a container, a variable for a variable.
     """
     if _reduces_as_a_variable(nc):
         return _apply_to_variable(nc, dim, op)
@@ -6404,7 +6410,7 @@ def _resolve_interp_kind(method: str, caller: str = "interp") -> str:
     return method
 
 
-def _assert_coordinate_partition(nc: NetCDF, *, caller: str) -> None:
+def _assert_coordinate_partition(nc: NetCDFBase, *, caller: str) -> None:
     """Refuse the coordinate-role members on a single variable.
 
     CF marks a coordinate by naming it in *another* variable's `coordinates` attribute, so
@@ -6500,7 +6506,7 @@ def _requested_names(names: str | Iterable[str]) -> list[str]:
     return list(dict.fromkeys(requested))
 
 
-def _cf_roles(nc: NetCDF) -> dict[str, str]:
+def _cf_roles(nc: NetCDFBase) -> dict[str, str]:
     """The CF role `classify_variables` gives each of the store's arrays.
 
     Args:
@@ -6513,7 +6519,7 @@ def _cf_roles(nc: NetCDF) -> dict[str, str]:
     return dict(cf.classifications or {}) if cf is not None else {}
 
 
-def _auxiliary_coordinates(nc: NetCDF) -> list[str]:
+def _auxiliary_coordinates(nc: NetCDFBase) -> list[str]:
     """The container's auxiliary-coordinate variables, in the store's own order.
 
     Args:
@@ -6526,7 +6532,7 @@ def _auxiliary_coordinates(nc: NetCDF) -> list[str]:
     return [name for name, role in roles.items() if role == "auxiliary_coordinate"]
 
 
-def _validated_promotions(nc: NetCDF, requested: list[str]) -> list[str]:
+def _validated_promotions(nc: NetCDFBase, requested: list[str]) -> list[str]:
     """The names `set_coords` will promote, refusing the ones it cannot.
 
     A name that is *already* an auxiliary coordinate is dropped rather than refused, so
@@ -6567,7 +6573,7 @@ def _validated_promotions(nc: NetCDF, requested: list[str]) -> list[str]:
     return promoted
 
 
-def _band_axes_of(nc: NetCDF, name: str) -> set[str]:
+def _band_axes_of(nc: NetCDFBase, name: str) -> set[str]:
     """The non-spatial dimensions of one of a container's arrays, read from the store.
 
     Read from the **store**, not from `_band_dim_names`. A container's inventory is not all
@@ -6590,7 +6596,7 @@ def _band_axes_of(nc: NetCDF, name: str) -> set[str]:
     return {dim for dim in declared if dim.lower() not in _SPATIAL_AXIS_NAMES}
 
 
-def _promotion_receivers(nc: NetCDF, promoted: list[str]) -> list[str]:
+def _promotion_receivers(nc: NetCDFBase, promoted: list[str]) -> list[str]:
     """The data variables that will reference the promoted coordinates.
 
     CF's `coordinates` attribute means "these variables label *my* cells", so only a data
@@ -6635,7 +6641,7 @@ def _promotion_receivers(nc: NetCDF, promoted: list[str]) -> list[str]:
     return spanning
 
 
-def _demotion_receivers(nc: NetCDF) -> list[str]:
+def _demotion_receivers(nc: NetCDFBase) -> list[str]:
     """Every array that can be holding a `coordinates` reference to demote.
 
     The store's whole classified inventory, minus the dimension coordinates. Two narrower
@@ -6667,7 +6673,9 @@ def _demotion_receivers(nc: NetCDF) -> list[str]:
     return list(dict.fromkeys([*nc.variable_names, *classified]))
 
 
-def _validated_demotions(nc: NetCDF, names: str | Sequence[str] | None) -> list[str]:
+def _validated_demotions(
+    nc: NetCDFBase, names: str | Sequence[str] | None
+) -> list[str]:
     """The names `reset_coords` will demote, refusing the ones it cannot.
 
     Args:
@@ -6732,7 +6740,7 @@ def _donor_band_layout(
         order, each with its size and coordinate values (`None` when it has none).
 
     Raises:
-        TypeError: `other` is not a cube carrying the NetCDF band surface.
+        TypeError: `other` is not a cube carrying the NetCDFBase band surface.
     """
     if not isinstance(other, Dataset) or not hasattr(other, "_band_dim_names"):
         raise TypeError(
@@ -6741,7 +6749,7 @@ def _donor_band_layout(
         )
     # The `hasattr` above is the real check -- a plain `Dataset` has no band surface -- so
     # the cast carries that for the type checker rather than widening the signature.
-    cube = cast("NetCDF", other)
+    cube = cast("NetCDFBase", other)
     names = _band_dims_of(cube)
     if _reduces_as_a_variable(cube):
         sizes = dict(zip(cube._band_dim_names, cube._band_dim_sizes))
@@ -6757,7 +6765,7 @@ def _donor_band_layout(
     return [(name, sizes[name], stamps.get(name)) for name in names if name in sizes]
 
 
-def _broadcast_sources(nc: NetCDF) -> list[NetCDF]:
+def _broadcast_sources(nc: NetCDFBase) -> list[NetCDFBase]:
     """The cubes a broadcast will rebuild: a variable itself, or a container's gridded set.
 
     Resolved once per call and passed on, because the grid check, the changed-dimension
@@ -6768,20 +6776,20 @@ def _broadcast_sources(nc: NetCDF) -> list[NetCDF]:
         nc: The cube being broadcast.
 
     Returns:
-        list[NetCDF]: `[nc]` for a single raster, else its gridded variables. Empty when a
+        list[NetCDFBase]: `[nc]` for a single raster, else its gridded variables. Empty when a
         container has none, which `_apply_per_variable` then refuses by name.
     """
     if _reduces_as_a_variable(nc) or not nc.variable_names:
         resolved = [nc]
     else:
         resolved = [
-            cast("NetCDF", nc.get_variable(name))
+            cast("NetCDFBase", nc.get_variable(name))
             for name in nc._spatial_variable_names()
         ]
     return resolved
 
 
-def _assert_broadcast_grids(sources: list[NetCDF], other: Any) -> None:
+def _assert_broadcast_grids(sources: list[NetCDFBase], other: Any) -> None:
     """Refuse a broadcast whose operands are not cell-for-cell on one grid.
 
     Compared variable to variable: a root container's own raster is a 512x512 placeholder,
@@ -6802,9 +6810,9 @@ def _assert_broadcast_grids(sources: list[NetCDF], other: Any) -> None:
     # empty list, and an empty inner loop would check nothing and accept it silently.
     # Falling back to the container itself compares against its placeholder raster, which
     # is what reports the mismatch.
-    fallback = [cast("NetCDF", other)]
+    fallback = [cast("NetCDFBase", other)]
     donor_grids = (
-        _broadcast_sources(cast("NetCDF", other)) or fallback
+        _broadcast_sources(cast("NetCDFBase", other)) or fallback
         if isinstance(other, Dataset) and hasattr(other, "variable_names")
         else fallback
     )
@@ -6820,7 +6828,7 @@ def _assert_broadcast_grids(sources: list[NetCDF], other: Any) -> None:
 
 
 def _broadcast_changed_dims(
-    sources: list[NetCDF], donor: list[tuple[str, int, list | None]]
+    sources: list[NetCDFBase], donor: list[tuple[str, int, list | None]]
 ) -> tuple[str, ...]:
     """The band dimensions a broadcast against `donor` changes the length of.
 
@@ -6845,7 +6853,7 @@ def _broadcast_changed_dims(
 
 
 def _broadcast_layout(
-    var: NetCDF, donor: list[tuple[str, int, list | None]]
+    var: NetCDFBase, donor: list[tuple[str, int, list | None]]
 ) -> tuple[list[str], list[int], dict[str, list | None]]:
     """The band layout `var` takes when broadcast against `donor`.
 
@@ -6964,7 +6972,7 @@ def _broadcast_values(
             f"broadcast_like(): this cube holds {planes} planes but its band dimensions "
             f"{list(mine)} account for {accounted}, so there is no way to tell what the "
             f"extra planes are and nothing to repeat them along. A cube reaches this "
-            f"state when a broadcast dropped its layout — see `NetCDF.combine` — and it "
+            f"state when a broadcast dropped its layout — see `NetCDFBase.combine` — and it "
             f"cannot be labelled after the fact: `expand_dims` only adds a length-one "
             f"axis and `assign_coords` needs a dimension that already exists. Broadcast "
             f"the operands *before* combining them instead."
@@ -6974,7 +6982,7 @@ def _broadcast_values(
     return np.ascontiguousarray(np.broadcast_to(lifted, (*sizes, *spatial)))
 
 
-def _band_dims_of(nc: NetCDF) -> list[str]:
+def _band_dims_of(nc: NetCDFBase) -> list[str]:
     """The band (non-spatial) dimension names of a variable or container.
 
     Args:
@@ -6991,7 +6999,7 @@ def _band_dims_of(nc: NetCDF) -> list[str]:
     ]
 
 
-def _same_spatial_grid(nc: NetCDF, other: NetCDF) -> bool:
+def _same_spatial_grid(nc: NetCDFBase, other: NetCDFBase) -> bool:
     """Whether two cubes occupy the same horizontal grid (CRS, size and geotransform).
 
     Compared from the raster properties directly rather than through `Dataset.same_grid`, so it
@@ -7016,7 +7024,7 @@ def _same_spatial_grid(nc: NetCDF, other: NetCDF) -> bool:
 
 
 def _refuse_spatial_band_op(
-    nc: NetCDF, dim: str, *, caller: str, verb: str = "interpolates"
+    nc: NetCDFBase, dim: str, *, caller: str, verb: str = "interpolates"
 ) -> None:
     """Refuse operating on a spatial axis, pointing at the operations that regrid it correctly.
 
@@ -7043,7 +7051,7 @@ def _refuse_spatial_band_op(
 
 
 def _numeric_band_coordinates(
-    nc: NetCDF, dim: str, caller: str = "interp", purpose: str = "interpolate from"
+    nc: NetCDFBase, dim: str, caller: str = "interp", purpose: str = "interpolate from"
 ) -> np.ndarray:
     """The numeric coordinates of band dimension `dim`, as a sample axis.
 
@@ -7138,7 +7146,7 @@ def _interp_targets(target: Any, dim: str, caller: str = "interp") -> np.ndarray
     return values
 
 
-def _cf_time_units(nc: NetCDF, dim: str, *, caller: str) -> tuple[str, str]:
+def _cf_time_units(nc: NetCDFBase, dim: str, *, caller: str) -> tuple[str, str]:
     """The CF `(units, calendar)` the time dimension `dim` declares.
 
     Args:
@@ -7165,7 +7173,7 @@ def _cf_time_units(nc: NetCDF, dim: str, *, caller: str) -> tuple[str, str]:
     return str(units), str(calendar)
 
 
-def _decoded_instants(nc: NetCDF, dim: str, *, caller: str) -> tuple[Any, str, str]:
+def _decoded_instants(nc: NetCDFBase, dim: str, *, caller: str) -> tuple[Any, str, str]:
     """`dim`'s offsets decoded to calendar-aware `cftime` objects.
 
     Deliberately **not** `interop._decode_cf_offsets`, which targets `datetime64[ns]` and
@@ -7199,7 +7207,7 @@ def _decoded_instants(nc: NetCDF, dim: str, *, caller: str) -> tuple[Any, str, s
     return np.asarray(instants, dtype=object), units, calendar
 
 
-def _gridded_band_coordinates(nc: NetCDF, dim: str) -> Any:
+def _gridded_band_coordinates(nc: NetCDFBase, dim: str) -> Any:
     """A container's coordinate values for `dim`, read through its **working group**.
 
     The coordinate counterpart of :func:`_gridded_band_dimensions`, and it exists for the same
@@ -7410,7 +7418,7 @@ def _assert_initial_guess(p0: Any) -> int:
     return len(values)
 
 
-def _refuse_colliding_fit_dim(nc: NetCDF, name: str, caller: str) -> None:
+def _refuse_colliding_fit_dim(nc: NetCDFBase, name: str, caller: str) -> None:
     """Refuse to land fitted coefficients on a dimension name the cube already uses.
 
     Without this the rebuild reaches GDAL with two dimensions of one name and fails there, with a
@@ -7485,7 +7493,7 @@ def _declared_dimensions(group: Any, name: str) -> list[Any]:
 
 
 def _gridded_band_dimensions(
-    nc: NetCDF, caller: str = "this operation"
+    nc: NetCDFBase, caller: str = "this operation"
 ) -> dict[str, int]:
     """A container's band dimensions and lengths, read through its **working group**.
 
@@ -7537,7 +7545,7 @@ def _gridded_band_dimensions(
     return sizes
 
 
-def _container_band_dimensions(nc: NetCDF, caller: str) -> dict[str, int]:
+def _container_band_dimensions(nc: NetCDFBase, caller: str) -> dict[str, int]:
     """The container's non-spatial dimensions and their lengths.
 
     The container-side answer to `_band_dim_names` / `_band_dim_sizes`, which a container has
@@ -7598,7 +7606,7 @@ def _assert_container_dimension(
 
 
 def _selected_bands_of(
-    var: NetCDF, dim: str, kept: tuple[int, ...]
+    var: NetCDFBase, dim: str, kept: tuple[int, ...]
 ) -> np.typing.NDArray:
     """Read only `kept` along `dim` of `var`, shaped to the result's band layout.
 
@@ -7632,11 +7640,11 @@ def _selected_bands_of(
 
 
 def _cut_container_along(
-    nc: NetCDF,
+    nc: NetCDFBase,
     cuts: list[tuple[str, list[int], bool]],
     sizes: dict[str, int],
     caller: str,
-) -> NetCDF:
+) -> NetCDFBase:
     """Apply one positional cut per dimension to every variable that spans it.
 
     Shared by the container routes of `isel`, `sel` and `squeeze`: each resolves its own
@@ -7649,7 +7657,7 @@ def _cut_container_along(
         caller: The member the user called, named in refusals and warnings.
 
     Returns:
-        NetCDF: A container holding the selected steps.
+        NetCDFBase: A container holding the selected steps.
     """
     result = nc
     for dim_name, indices, collapse in cuts:
@@ -7666,11 +7674,11 @@ def _cut_container_along(
 
 
 def _container_sel(
-    nc: NetCDF,
+    nc: NetCDFBase,
     kwargs: dict[str, Any],
     method: str | None,
     tolerance: float | None,
-) -> NetCDF:
+) -> NetCDFBase:
     """`sel` on a container: resolve each label against the store, then cut.
 
     Args:
@@ -7680,7 +7688,7 @@ def _container_sel(
         tolerance: The furthest a `"nearest"` snap may travel.
 
     Returns:
-        NetCDF: A container holding the selected steps.
+        NetCDFBase: A container holding the selected steps.
 
     Raises:
         ValueError: A name is not a band dimension of the container, the axis carries no
@@ -7707,7 +7715,7 @@ def _container_sel(
     return _cut_container_along(nc, cuts, sizes, "sel")
 
 
-def _container_squeeze(nc: NetCDF, dim: str | None) -> NetCDF:
+def _container_squeeze(nc: NetCDFBase, dim: str | None) -> NetCDFBase:
     """`squeeze` on a container: drop a length-one band dimension from every variable.
 
     Unlike the variable route, which only relabels metadata and so is free, this rebuilds
@@ -7719,7 +7727,7 @@ def _container_squeeze(nc: NetCDF, dim: str | None) -> NetCDF:
         dim: The dimension to drop, or `None` for every band dimension of length one.
 
     Returns:
-        NetCDF: A container without those dimensions, or a fresh container over the same store
+        NetCDFBase: A container without those dimensions, or a fresh container over the same store
         when there is nothing of length one to drop — never the receiver, which inside an
         engine is a weak proxy.
 
@@ -7748,7 +7756,9 @@ def _container_squeeze(nc: NetCDF, dim: str | None) -> NetCDF:
     )
 
 
-def _container_isel(nc: NetCDF, indexers: dict[str, Any], *, drop: bool) -> NetCDF:
+def _container_isel(
+    nc: NetCDFBase, indexers: dict[str, Any], *, drop: bool
+) -> NetCDFBase:
     """`isel` on a container: cut every variable that spans each named dimension.
 
     A container tracks no band layout of its own, so the variable route
@@ -7767,7 +7777,7 @@ def _container_isel(nc: NetCDF, indexers: dict[str, Any], *, drop: bool) -> NetC
         drop: Whether a scalar selector collapses its dimension out of the layout.
 
     Returns:
-        NetCDF: A container holding the selected steps.
+        NetCDFBase: A container holding the selected steps.
 
     Raises:
         ValueError: A name is not a dimension of the container, is a spatial axis, or its
@@ -7786,8 +7796,8 @@ def _container_isel(nc: NetCDF, indexers: dict[str, Any], *, drop: bool) -> NetC
 
 
 def _run_convert_calendar(
-    nc: NetCDF, calendar: str, *, dim: str, align_on: str
-) -> NetCDF:
+    nc: NetCDFBase, calendar: str, *, dim: str, align_on: str
+) -> NetCDFBase:
     """Restamp `nc`'s `dim` onto `calendar`, dropping the dates it has no day for.
 
     Args:
@@ -7797,7 +7807,7 @@ def _run_convert_calendar(
         align_on: `"date"` or `"year"`.
 
     Returns:
-        NetCDF: The converted cube.
+        NetCDFBase: The converted cube.
 
     Raises:
         ValueError: `align_on` is not one of the two alignments; `calendar` is unknown to
@@ -7828,7 +7838,7 @@ def _run_convert_calendar(
     return result
 
 
-def _run_interp_calendar(nc: NetCDF, target: NetCDF, *, dim: str) -> NetCDF:
+def _run_interp_calendar(nc: NetCDFBase, target: NetCDFBase, *, dim: str) -> NetCDFBase:
     """Interpolate `nc` onto `target`'s `dim` stamps, across calendars.
 
     Args:
@@ -7837,7 +7847,7 @@ def _run_interp_calendar(nc: NetCDF, target: NetCDF, *, dim: str) -> NetCDF:
         dim: The time dimension on both sides.
 
     Returns:
-        NetCDF: The interpolated cube on `target`'s stamps.
+        NetCDFBase: The interpolated cube on `target`'s stamps.
 
     Raises:
         TypeError: `target` is not a cube.
@@ -7847,7 +7857,7 @@ def _run_interp_calendar(nc: NetCDF, target: NetCDF, *, dim: str) -> NetCDF:
     caller = "interp_calendar"
     if not isinstance(target, Dataset) or not hasattr(target, "_band_dim_names"):
         raise TypeError(
-            f"{caller}() needs a NetCDF to take the stamps from, but got "
+            f"{caller}() needs a NetCDFBase to take the stamps from, but got "
             f"{type(target).__name__}."
         )
     source_instants, _units, _calendar = _decoded_instants(nc, dim, caller=caller)
@@ -7882,7 +7892,7 @@ def _run_interp_calendar(nc: NetCDF, target: NetCDF, *, dim: str) -> NetCDF:
 
 
 def _run_numerical(
-    nc: NetCDF,
+    nc: NetCDFBase,
     dim: str,
     op: _AlongDim,
     *,
@@ -7890,7 +7900,7 @@ def _run_numerical(
     verb: str,
     minimum: int = 2,
     monotonic: bool = True,
-) -> NetCDF:
+) -> NetCDFBase:
     """Run a coordinate-aware numerical operation along one band dimension.
 
     The gate the four numerical members share: refuse a spatial axis, read `dim`'s coordinates
@@ -7914,7 +7924,7 @@ def _run_numerical(
             indifferent to their order.
 
     Returns:
-        NetCDF: The result, a container for a container and a variable for a variable.
+        NetCDFBase: The result, a container for a container and a variable for a variable.
 
     Raises:
         ValueError: `dim` is a spatial axis, is not a band dimension, carries no usable
@@ -7954,7 +7964,7 @@ def _run_numerical(
     return result
 
 
-def _assert_accumulable_dimension(nc: NetCDF, dim: str) -> None:
+def _assert_accumulable_dimension(nc: NetCDFBase, dim: str) -> None:
     """Refuse a dimension `cumulative` could not accumulate along, when it is named.
 
     `cumsum` / `cumprod` validate `dim` inside the along-dim path, which the accessor does not
@@ -8003,8 +8013,8 @@ class CumulativeAccessor:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-          >>> cube = NetCDF.from_array(
+          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+          >>> cube = NetCDFBase.from_array(
           ...     np.array([1.0, 2.0, 3.0]).reshape(3, 1, 1),
           ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
           ...     variable_name="t",
@@ -8021,8 +8031,8 @@ class CumulativeAccessor:
 
           ```python
           >>> import numpy as np
-          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-          >>> cube = NetCDF.from_array(
+          >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+          >>> cube = NetCDFBase.from_array(
           ...     np.array([1.0, 2.0, 3.0]).reshape(3, 1, 1),
           ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
           ...     variable_name="t",
@@ -8042,25 +8052,25 @@ class CumulativeAccessor:
         Selection.cumprod: The member `prod` forwards to.
     """
 
-    cube: NetCDF
+    cube: NetCDFBase
     dim: str
 
-    def sum(self, *, skipna: bool = True) -> NetCDF:
+    def sum(self, *, skipna: bool = True) -> NetCDFBase:
         """The running total along the dimension.
 
         Args:
             skipna: Whether gaps are skipped, forwarded to :meth:`Selection.cumsum`.
 
         Returns:
-            NetCDF: Exactly what `cumsum(dim, skipna=skipna)` answers.
+            NetCDFBase: Exactly what `cumsum(dim, skipna=skipna)` answers.
 
         Examples:
             - Each step holds the total of itself and every step before it:
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, 3.0, 4.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -8074,8 +8084,8 @@ class CumulativeAccessor:
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.array([2.0, 4.0]).reshape(2, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -8092,22 +8102,22 @@ class CumulativeAccessor:
         """
         return self.cube.cumsum(self.dim, skipna=skipna)
 
-    def prod(self, *, skipna: bool = True) -> NetCDF:
+    def prod(self, *, skipna: bool = True) -> NetCDFBase:
         """The running product along the dimension.
 
         Args:
             skipna: Whether gaps are skipped, forwarded to :meth:`Selection.cumprod`.
 
         Returns:
-            NetCDF: Exactly what `cumprod(dim, skipna=skipna)` answers.
+            NetCDFBase: Exactly what `cumprod(dim, skipna=skipna)` answers.
 
         Examples:
             - Each step holds the product of itself and every step before it:
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.array([1.0, 2.0, 3.0, 4.0]).reshape(4, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -8121,8 +8131,8 @@ class CumulativeAccessor:
 
               ```python
               >>> import numpy as np
-              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
-              >>> cube = NetCDF.from_array(
+              >>> from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
+              >>> cube = NetCDFBase.from_array(
               ...     np.array([3.0, 1.0, 2.0]).reshape(3, 1, 1),
               ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
               ...     variable_name="t",
@@ -8145,13 +8155,13 @@ class CumulativeAccessor:
 
 
 def _run_interp(
-    nc: NetCDF,
+    nc: NetCDFBase,
     dim: str,
     target: Any,
     kind: str,
     caller: str = "interp",
     declares: dict[str, tuple[str, str]] | None = None,
-) -> NetCDF:
+) -> NetCDFBase:
     """Interpolate one band dimension of `nc` onto `target`, container or variable.
 
     Args:
@@ -8166,7 +8176,7 @@ def _run_interp(
             `interp` / `interp_like`, which only move the stamps within one calendar.
 
     Returns:
-        NetCDF: The interpolated container or variable.
+        NetCDFBase: The interpolated container or variable.
     """
     _refuse_spatial_band_op(nc, dim, caller=caller)
     source = _numeric_band_coordinates(nc, dim, caller=caller)
@@ -8242,8 +8252,8 @@ def _pad_width_int(value: Any, dim: str) -> int:
 
 
 def _pad_spatial(
-    nc: NetCDF, dim: str, before: int, after: int, constant_values: Any
-) -> NetCDF:
+    nc: NetCDFBase, dim: str, before: int, after: int, constant_values: Any
+) -> NetCDFBase:
     """Pad a spatial axis, growing the grid and moving the geotransform with the data.
 
     Padding `before` cells on the left/top shifts the origin so the padded corner becomes the new
@@ -8258,11 +8268,11 @@ def _pad_spatial(
         constant_values: The fill; `None` uses the variable's no-data value.
 
     Returns:
-        NetCDF: The spatially padded container or variable.
+        NetCDFBase: The spatially padded container or variable.
     """
     is_x = dim.lower() in {name.lower() for name in X_AXIS_NAMES}
 
-    def _fn(var: NetCDF) -> tuple:
+    def _fn(var: NetCDFBase) -> tuple:
         arr = np.asarray(
             nc._materialize_variable_array(var, lazy=True), dtype="float64"
         )
@@ -8326,7 +8336,7 @@ def _transpose_order(band_names: list[str], dims: tuple) -> list[str]:
     return order
 
 
-def _validate_transpose_dims(nc: NetCDF, dims: tuple) -> None:
+def _validate_transpose_dims(nc: NetCDFBase, dims: tuple) -> None:
     """Refuse a `transpose` that names a spatial axis, an unknown dim, or a duplicate.
 
     Args:
@@ -8366,7 +8376,7 @@ def _validate_transpose_dims(nc: NetCDF, dims: tuple) -> None:
         raise ValueError(f"transpose() got duplicate dimensions: {explicit!r}.")
 
 
-def _bin_coordinates(nc: NetCDF, dim: str) -> np.ndarray:
+def _bin_coordinates(nc: NetCDFBase, dim: str) -> np.ndarray:
     """The numeric coordinates of band dimension `dim`, for `groupby_bins` to cut into bins.
 
     Read from the variable's `_band_dim_values_map` (a variable) or the store's dimension
@@ -8491,7 +8501,7 @@ def _bin_membership(
     return np.asarray(edges, dtype="float64"), np.asarray(codes, dtype="float64")
 
 
-def _band_dimension_size(nc: NetCDF, dim: str, *, is_variable: bool) -> int:
+def _band_dimension_size(nc: NetCDFBase, dim: str, *, is_variable: bool) -> int:
     """The length of band dimension `dim`, from the variable or the container's first gridded one.
 
     Args:
@@ -8568,7 +8578,7 @@ def _check_quantile(how: str, q: Any) -> float | None:
 
 
 def _curvilinear_coords_2d(
-    nc: NetCDF,
+    nc: NetCDFBase,
 ) -> tuple[np.typing.NDArray, np.typing.NDArray] | None:
     """Return the variable's 2-D ``(lon, lat)`` coords when it is curvilinear.
 
@@ -8638,7 +8648,7 @@ def _reconcile_mask_to_crs(mask: FeatureCollection, epsg: int | None) -> Any:
     return gdf.geometry.union_all()
 
 
-def _window_no_data(nc: NetCDF) -> Any:
+def _window_no_data(nc: NetCDFBase) -> Any:
     """Return the scalar no-data value to stamp on out-of-polygon cells.
 
     Collapses a per-band ``no_data_value`` sequence to its first entry and
@@ -8650,7 +8660,7 @@ def _window_no_data(nc: NetCDF) -> Any:
 
 
 def _read_curvilinear_window(
-    nc: NetCDF, r0: int, r1: int, c0: int, c1: int, chunks: Any
+    nc: NetCDFBase, r0: int, r1: int, c0: int, c1: int, chunks: Any
 ) -> np.typing.NDArray:
     """Read just the ``(r0:r1, c0:c1)`` bounding window of a curvilinear variable.
 
@@ -8702,7 +8712,7 @@ def _resolve_dim_indices(coords: list, selector: Any) -> list[int]:
 
 
 def _undecodable_label_hint(
-    nc: NetCDF, dim_name: str, coords: list, selector: Any
+    nc: NetCDFBase, dim_name: str, coords: list, selector: Any
 ) -> str:
     """Explain a failed label match on an axis whose CF values would not decode.
 
@@ -8731,9 +8741,9 @@ def _undecodable_label_hint(
         - An axis that decodes end to end gets no hint, because the values the caller was
           shown are already dates:
             ```python
-            >>> from pyramids.netcdf.netcdf import NetCDF
+            >>> from pyramids.netcdf.netcdf import NetCDFBase
             >>> from pyramids.netcdf.engines.selection import _undecodable_label_hint
-            >>> nc = NetCDF.read_file(
+            >>> nc = NetCDFBase.read_file(
             ...     "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
             ... )
             >>> coords = [0.0, 6.0, 12.0, 18.0]
@@ -8745,9 +8755,9 @@ def _undecodable_label_hint(
         - A value the converter cannot handle leaves the axis undecodable, and the caller
           is told why their label matched nothing:
             ```python
-            >>> from pyramids.netcdf.netcdf import NetCDF
+            >>> from pyramids.netcdf.netcdf import NetCDFBase
             >>> from pyramids.netcdf.engines.selection import _undecodable_label_hint
-            >>> nc = NetCDF.read_file(
+            >>> nc = NetCDFBase.read_file(
             ...     "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
             ... )
             >>> hint = _undecodable_label_hint(
@@ -8761,9 +8771,9 @@ def _undecodable_label_hint(
         - A non-temporal axis gets no hint either, since its stored values are the whole
           story:
             ```python
-            >>> from pyramids.netcdf.netcdf import NetCDF
+            >>> from pyramids.netcdf.netcdf import NetCDFBase
             >>> from pyramids.netcdf.engines.selection import _undecodable_label_hint
-            >>> nc = NetCDF.read_file(
+            >>> nc = NetCDFBase.read_file(
             ...     "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
             ... )
             >>> _undecodable_label_hint(
@@ -8795,7 +8805,7 @@ def _undecodable_label_hint(
     return hint
 
 
-def _decodes(nc: NetCDF, dim_name: str, coords: Any, *, on_error: bool) -> bool:
+def _decodes(nc: NetCDFBase, dim_name: str, coords: Any, *, on_error: bool) -> bool:
     """Whether `coords` decode to time labels on `dim_name`.
 
     Never raises: a decode that blows up is reported as `on_error`, so a probe on the error
@@ -8818,9 +8828,9 @@ def _decodes(nc: NetCDF, dim_name: str, coords: Any, *, on_error: bool) -> bool:
     Examples:
         - A CF time axis decodes, so both answers agree and `on_error` never comes up:
             ```python
-            >>> from pyramids.netcdf.netcdf import NetCDF
+            >>> from pyramids.netcdf.netcdf import NetCDFBase
             >>> from pyramids.netcdf.engines.selection import _decodes
-            >>> nc = NetCDF.read_file(
+            >>> nc = NetCDFBase.read_file(
             ...     "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
             ... )
             >>> _decodes(nc, "time", [0.0, 6.0], on_error=True)
@@ -8833,9 +8843,9 @@ def _decodes(nc: NetCDF, dim_name: str, coords: Any, *, on_error: bool) -> bool:
         - A non-temporal axis has no CF `units` to decode with, which is a `False` of its
           own rather than an error:
             ```python
-            >>> from pyramids.netcdf.netcdf import NetCDF
+            >>> from pyramids.netcdf.netcdf import NetCDFBase
             >>> from pyramids.netcdf.engines.selection import _decodes
-            >>> nc = NetCDF.read_file(
+            >>> nc = NetCDFBase.read_file(
             ...     "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
             ... )
             >>> _decodes(nc, "pressure_level", [1000.0], on_error=True)
@@ -8845,9 +8855,9 @@ def _decodes(nc: NetCDF, dim_name: str, coords: Any, *, on_error: bool) -> bool:
 
         - A value the converter chokes on is where the two answers part company:
             ```python
-            >>> from pyramids.netcdf.netcdf import NetCDF
+            >>> from pyramids.netcdf.netcdf import NetCDFBase
             >>> from pyramids.netcdf.engines.selection import _decodes
-            >>> nc = NetCDF.read_file(
+            >>> nc = NetCDFBase.read_file(
             ...     "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
             ... )
             >>> _decodes(nc, "time", [float("nan")], on_error=True)
@@ -8958,7 +8968,7 @@ def _nearest_or_raise(
 
 
 def _resolve_selector_indices(
-    nc: NetCDF,
+    nc: NetCDFBase,
     dim_name: str,
     coords: list,
     selector: Any,
@@ -9052,7 +9062,7 @@ def _resolve_selector_indices(
 
 
 def _labelled_positions(
-    nc: NetCDF, dim_name: str, selector: Any, errors: str
+    nc: NetCDFBase, dim_name: str, selector: Any, errors: str
 ) -> set[int]:
     """The positions `drop_sel` should remove along one dimension.
 
@@ -9148,7 +9158,7 @@ def _stamp_key(stamp: Any) -> Any:
 
     NaN equals nothing, itself included, so two NaN stamps landed in two dictionary
     entries of one each and a repeated NaN was never a duplicate — the case
-    `keep=False` exists for. `NetCDF._dimension_holds` treats two NaNs at the same
+    `keep=False` exists for. `NetCDFBase._dimension_holds` treats two NaNs at the same
     position as agreeing for the same reason.
 
     Args:
@@ -9212,7 +9222,7 @@ def _as_a_sequence_of_labels(selector: Any) -> Any:
 
 
 def _resolve_one_dim(
-    nc: NetCDF,
+    nc: NetCDFBase,
     dim_name: str,
     selector: Any,
     method: str | None,
@@ -9607,7 +9617,7 @@ def _thin_positions(size: int, n: int) -> list[int]:
 
 
 def _window_arguments(
-    nc: NetCDF,
+    nc: NetCDFBase,
     indexers: Any,
     keywords: dict,
     caller: str,
@@ -9663,8 +9673,8 @@ def _window_arguments(
 
 
 def _windowed(
-    nc: NetCDF, indexers: dict, caller: str, positions: Any, *, default: int | None
-) -> NetCDF:
+    nc: NetCDFBase, indexers: dict, caller: str, positions: Any, *, default: int | None
+) -> NetCDFBase:
     """Cut `nc` to a positional window along each named band dimension.
 
     Args:
@@ -9676,7 +9686,7 @@ def _windowed(
             or `None` to refuse an empty call — `thin`'s case, which xarray gives no default.
 
     Returns:
-        NetCDF: The cut variable.
+        NetCDFBase: The cut variable.
 
     Raises:
         ValueError: `indexers` is empty and there is no default, or the receiver has no
@@ -9703,7 +9713,7 @@ def _windowed(
     return _kept(nc, keep, caller)
 
 
-def _kept(nc: NetCDF, keep: dict[str, list[int]], caller: str) -> NetCDF:
+def _kept(nc: NetCDFBase, keep: dict[str, list[int]], caller: str) -> NetCDFBase:
     """Cut `nc` to the given positions along each dimension, refusing an empty result.
 
     Every Tier 2 positional member ends here, so the one band-cutting primitive `sel` and
@@ -9715,7 +9725,7 @@ def _kept(nc: NetCDF, keep: dict[str, list[int]], caller: str) -> NetCDF:
         caller: The member, for the refusal.
 
     Returns:
-        NetCDF: The cut variable.
+        NetCDFBase: The cut variable.
 
     Raises:
         ValueError: A dimension would keep no positions, or no dimension is named at all —
@@ -9739,7 +9749,7 @@ def _kept(nc: NetCDF, keep: dict[str, list[int]], caller: str) -> NetCDF:
     return result
 
 
-def _refuse_a_container(nc: NetCDF, caller: str) -> None:
+def _refuse_a_container(nc: NetCDFBase, caller: str) -> None:
     """Refuse a container by name: the band members cut one variable's bands.
 
     A container's raster is a placeholder — its variables hold the cells — so there is
@@ -9767,7 +9777,7 @@ def _refuse_a_container(nc: NetCDF, caller: str) -> None:
         )
 
 
-def _spatial_dimension_names(nc: NetCDF) -> set[str]:
+def _spatial_dimension_names(nc: NetCDFBase) -> set[str]:
     """The names of `nc`'s spatial axes — its own, and the grid axes of its store.
 
     Two sources, each asked only what it can answer:
@@ -9800,7 +9810,7 @@ def _spatial_dimension_names(nc: NetCDF) -> set[str]:
     return names
 
 
-def _coordinates_of(nc: NetCDF, dim_name: str, caller: str) -> list:
+def _coordinates_of(nc: NetCDFBase, dim_name: str, caller: str) -> list:
     """A band dimension's coordinates, refusing a dimension that has none.
 
     Args:
@@ -9823,13 +9833,13 @@ def _coordinates_of(nc: NetCDF, dim_name: str, caller: str) -> list:
     return list(coords)
 
 
-def _rewrapped_container(nc: NetCDF) -> NetCDF:
+def _rewrapped_container(nc: NetCDFBase) -> NetCDFBase:
     """`nc` as a fresh container over the same store, reading nothing.
 
     The container counterpart of :func:`_rewrapped`, and it exists for the same reason: inside
     an engine `self._ds` is a `weakref.proxy` to the dataset, so handing it back as a result
     gives the caller an object that dies with the receiver. The idiomatic one-liner is exactly
-    the case that breaks — `NetCDF.from_array(...).squeeze()` drops the receiver on the same
+    the case that breaks — `NetCDFBase.from_array(...).squeeze()` drops the receiver on the same
     line, so the "result" is already dead when it is returned.
 
     No cells are copied: the wrapper is built over `nc._raster`, so the result reads as
@@ -9839,12 +9849,12 @@ def _rewrapped_container(nc: NetCDF) -> NetCDF:
         nc: The container.
 
     Returns:
-        NetCDF: A fresh container over the same raster.
+        NetCDFBase: A fresh container over the same raster.
     """
     # Local import breaks the netcdf.py <-> engines.selection cycle, as `_rewrapped` does.
-    from pyramids.netcdf.netcdf import Container
+    from pyramids.netcdf.netcdf import NetCDF
 
-    fresh = Container(nc._raster, access=nc._access)
+    fresh = NetCDF(nc._raster, access=nc._access)
     # A `get_group` view is identified by three fields `get_group` sets on an otherwise plain
     # container, and none of them is derivable from the raster. Dropping them turned
     # `view.squeeze()` into the **store root** — same type, same class name, wrong group, and a
@@ -9859,7 +9869,7 @@ def _rewrapped_container(nc: NetCDF) -> NetCDF:
     return fresh
 
 
-def _rewrapped(nc: NetCDF) -> NetCDF:
+def _rewrapped(nc: NetCDFBase) -> NetCDFBase:
     """`nc` under its own layout again, without reading a single band.
 
     The answer to a squeeze that drops nothing. It is not `nc` itself — inside an engine
@@ -9872,7 +9882,7 @@ def _rewrapped(nc: NetCDF) -> NetCDF:
         nc: The variable.
 
     Returns:
-        NetCDF: A wrapper carrying `nc`'s layout and metadata.
+        NetCDFBase: A wrapper carrying `nc`'s layout and metadata.
     """
     # Local import breaks the netcdf.py <-> engines.selection cycle, as `subset` does.
     from pyramids.netcdf.netcdf import Variable
@@ -9884,7 +9894,9 @@ def _rewrapped(nc: NetCDF) -> NetCDF:
     return result
 
 
-def _relabelled(nc: NetCDF, names: tuple, sizes: tuple, values_map: dict) -> NetCDF:
+def _relabelled(
+    nc: NetCDFBase, names: tuple, sizes: tuple, values_map: dict
+) -> NetCDFBase:
     """Every band of `nc`, rebuilt under a new band-dimension layout.
 
     `squeeze` and `expand_dims` change the layout without moving any data, and neither can
@@ -9899,7 +9911,7 @@ def _relabelled(nc: NetCDF, names: tuple, sizes: tuple, values_map: dict) -> Net
         values_map: Their coordinates.
 
     Returns:
-        NetCDF: The relabelled variable.
+        NetCDFBase: The relabelled variable.
     """
     selected = _read_selected_bands(nc, list(range(nc.band_count)))
     rebuilt = Dataset.from_array(
@@ -9925,10 +9937,10 @@ def _relabelled(nc: NetCDF, names: tuple, sizes: tuple, values_map: dict) -> Net
     return result
 
 
-def _declared_band_sizes(nc: NetCDF, known: list[str]) -> dict[str, int]:
+def _declared_band_sizes(nc: NetCDFBase, known: list[str]) -> dict[str, int]:
     """Each band dimension's declared length, as the receiver itself declares it.
 
-    A `Variable` carries its own `(name, size)` pairs; a `Container` declares its dimensions in the
+    A `Variable` carries its own `(name, size)` pairs; a `NetCDF` declares its dimensions in the
     store, including auxiliary-only ones no data variable spans (CF `bnds`), which is exactly the
     case a per-variable length check cannot see.
 
@@ -9949,7 +9961,7 @@ def _declared_band_sizes(nc: NetCDF, known: list[str]) -> dict[str, int]:
 
 
 def _validated_restamp(
-    nc: NetCDF, mapping: dict[str, Any], known: list[str]
+    nc: NetCDFBase, mapping: dict[str, Any], known: list[str]
 ) -> dict[str, list]:
     """The requested coordinate restamp, checked against the cube's declared dimensions.
 
@@ -10002,14 +10014,14 @@ def _validated_restamp(
     return coerced
 
 
-def _donor_variables(other: Any) -> list[tuple[str, NetCDF]]:
+def _donor_variables(other: Any) -> list[tuple[str, NetCDFBase]]:
     """The `(name, variable)` pairs `update` will write, from either accepted donor form.
 
     Args:
-        other: A `NetCDF` container, or a `{name: variable}` mapping.
+        other: A `NetCDFBase` container, or a `{name: variable}` mapping.
 
     Returns:
-        list[tuple[str, NetCDF]]: The donors, in the order they will be written.
+        list[tuple[str, NetCDFBase]]: The donors, in the order they will be written.
 
     Raises:
         TypeError: `other` is neither a container nor a `{name: variable}` mapping.
@@ -10018,19 +10030,19 @@ def _donor_variables(other: Any) -> list[tuple[str, NetCDF]]:
         items = list(other.items())
     elif hasattr(other, "variable_names") and hasattr(other, "get_variable"):
         items = [
-            (name, cast("NetCDF", other.get_variable(name)))
+            (name, cast("NetCDFBase", other.get_variable(name)))
             for name in other.variable_names
         ]
     else:
         raise TypeError(
-            "update() accepts a NetCDF container or a {name: variable} mapping, got "
+            "update() accepts a NetCDFBase container or a {name: variable} mapping, got "
             f"{type(other).__name__}."
         )
     return items
 
 
 def _assert_band_axes_fit(
-    name: str, variable: NetCDF, band_sizes: dict[str, int]
+    name: str, variable: NetCDFBase, band_sizes: dict[str, int]
 ) -> None:
     """Refuse a donor spanning a same-named band axis of a different length.
 
@@ -10058,7 +10070,7 @@ def _assert_band_axes_fit(
             )
 
 
-def _assert_donors_fit(nc: NetCDF, items: list[tuple[str, NetCDF]]) -> None:
+def _assert_donors_fit(nc: NetCDFBase, items: list[tuple[str, NetCDFBase]]) -> None:
     """Refuse the whole update unless every donor fits the receiver's grid and band axes.
 
     The pre-write pass that makes `update` all-or-nothing: checking as we wrote left a valid donor
@@ -10075,8 +10087,8 @@ def _assert_donors_fit(nc: NetCDF, items: list[tuple[str, NetCDF]]) -> None:
         AlignmentError: A donor is on a different spatial grid, or disagrees on a band axis with
             the receiver or with an earlier donor.
     """
-    reference: NetCDF | None = (
-        cast("NetCDF", nc.get_variable(nc.variable_names[0]))
+    reference: NetCDFBase | None = (
+        cast("NetCDFBase", nc.get_variable(nc.variable_names[0]))
         if nc.variable_names
         else None
     )
@@ -10098,10 +10110,10 @@ def _assert_donors_fit(nc: NetCDF, items: list[tuple[str, NetCDF]]) -> None:
         band_sizes.update(zip(variable._band_dim_names, variable._band_dim_sizes))
 
 
-def _unchanged(nc: NetCDF) -> NetCDF:
+def _unchanged(nc: NetCDFBase) -> NetCDFBase:
     """A cheap, non-mutating copy of the receiver for a no-op relabel.
 
-    A single `Variable` is `_rewrapped` (shares the raster, keeps the lazy read); a `Container` is
+    A single `Variable` is `_rewrapped` (shares the raster, keeps the lazy read); a `NetCDF` is
     a `copy` (a single store copy, not the per-variable in-memory rebuild `_apply_per_variable`
     would do for a guaranteed no-op).
 
@@ -10109,7 +10121,7 @@ def _unchanged(nc: NetCDF) -> NetCDF:
         nc: The receiver.
 
     Returns:
-        NetCDF: An equivalent, independent cube.
+        NetCDFBase: An equivalent, independent cube.
     """
     if _reduces_as_a_variable(nc):
         return _rewrapped(nc)
@@ -10117,21 +10129,21 @@ def _unchanged(nc: NetCDF) -> NetCDF:
 
 
 def _relabel_per_variable(
-    nc: NetCDF,
-    relabel: Callable[[NetCDF], tuple[list[str], dict]],
+    nc: NetCDFBase,
+    relabel: Callable[[NetCDFBase], tuple[list[str], dict]],
     *,
     caller: str,
-) -> NetCDF:
+) -> NetCDFBase:
     """Relabel a variable's band dimensions without moving a single cell, or every variable's.
 
     The cell-free sibling of `_apply_per_variable`: `assign_coords` (and the single-variable
     path of `rename_dims`) change a band dimension's *label* — its name or its coordinate
     stamps — never its cells or the band count, so a single `Variable` is answered by
     `_rewrapped` (shares the raster, keeps a lazy read) with its band metadata overwritten,
-    exactly as a no-op `squeeze` is. A `Container` keeps its band dimensions in the store rather
+    exactly as a no-op `squeeze` is. A `NetCDF` keeps its band dimensions in the store rather
     than in memory, so it is rebuilt per variable through `_apply_per_variable` — the same path
     `transpose` takes — with each variable's cells carried over unchanged. (A container
-    *rename* takes the store-level path instead, `NetCDF._rebuilt_container`, which renames the
+    *rename* takes the store-level path instead, `NetCDFBase._rebuilt_container`, which renames the
     dimension in place; this per-variable rebuild is the `assign_coords` container path.)
 
     On the single-variable path the CF time attributes are re-keyed from the **resolved** view
@@ -10150,7 +10162,7 @@ def _relabel_per_variable(
         caller: The member named in any refusal or warning.
 
     Returns:
-        NetCDF: The relabelled variable or container; cells and band count unchanged.
+        NetCDFBase: The relabelled variable or container; cells and band count unchanged.
     """
     if _reduces_as_a_variable(nc):
         names, values_map = relabel(nc)
@@ -10173,7 +10185,7 @@ def _relabel_per_variable(
         )
         return result
 
-    def _fn(var: NetCDF) -> tuple:
+    def _fn(var: NetCDFBase) -> tuple:
         names, values_map = relabel(var)
         arr = np.asarray(nc._materialize_variable_array(var, lazy=True))
         return arr, list(names), dict(values_map), _read_no_data(var), var.geotransform
@@ -10181,7 +10193,9 @@ def _relabel_per_variable(
     return _apply_per_variable(nc, _fn, caller=caller)
 
 
-def _subset_along_dim(nc: NetCDF, dim_name: str, dim_indices: list[int]) -> NetCDF:
+def _subset_along_dim(
+    nc: NetCDFBase, dim_name: str, dim_indices: list[int]
+) -> NetCDFBase:
     """Build the variable holding only `dim_indices` along `dim_name`.
 
     Everything after "which positions do we want" — the band arithmetic, the read, and
@@ -10201,7 +10215,7 @@ def _subset_along_dim(nc: NetCDF, dim_name: str, dim_indices: list[int]) -> NetC
             negative-step slice, which reverses the axis.
 
     Returns:
-        NetCDF: A variable with `len(dim_indices)` planes along `dim_name`.
+        NetCDFBase: A variable with `len(dim_indices)` planes along `dim_name`.
     """
     dim_axis = nc._band_dim_names.index(dim_name)
     sizes = nc._band_dim_sizes
@@ -10315,7 +10329,7 @@ def _map_dim_to_band_indices(
     return band_indices
 
 
-def _read_selected_bands(nc: NetCDF, band_indices: list[int]) -> np.typing.NDArray:
+def _read_selected_bands(nc: NetCDFBase, band_indices: list[int]) -> np.typing.NDArray:
     """Read just the selected classic bands into one pre-allocated buffer.
 
     Mirrors the all-bands read path in ``IO.read_array`` rather than stacking N

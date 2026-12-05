@@ -2,7 +2,7 @@
 
 The writer is exercised in isolation with a duck-typed mock collection and a
 patched streaming writer, so its three phases (guard + derived state, schema
-assembly, streaming write) are pinned independently of real NetCDF I/O. The
+assembly, streaming write) are pinned independently of real NetCDFBase I/O. The
 end-to-end round-trip is covered by ``tests/dataset/collection/test_to_netcdf.py``.
 """
 
@@ -19,7 +19,7 @@ from pyramids.base._errors import AlignmentError
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
 from pyramids.dataset._cube_time import TimeAxis
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf._cube_netcdf_writer import CubeNetCDFWriter
 
 _WRITER_MODULE = "pyramids.netcdf._cube_netcdf_writer.open_streaming_multidim_netcdf"
@@ -721,7 +721,7 @@ class TestTheCubeReadsBackItsValues:
         collection = _packed_timesteps(tmp_path, [[0.01], [0.1]])
         collection.to_netcdf(str(tmp_path / "out.nc"), var_per_band=True)
 
-        variable = NetCDF.read_file(str(tmp_path / "out.nc")).get_variable("Band_1")
+        variable = NetCDFBase.read_file(str(tmp_path / "out.nc")).get_variable("Band_1")
         values = np.asarray(variable.read_array(), dtype="float64").reshape(2, -1)
 
         np.testing.assert_allclose(
@@ -739,7 +739,7 @@ class TestTheCubeReadsBackItsValues:
         collection = _packed_timesteps(tmp_path, [[0.01, 0.1]], bands=2)
         collection.to_netcdf(str(tmp_path / "out.nc"), var_per_band=False)
 
-        data = NetCDF.read_file(str(tmp_path / "out.nc")).get_variable("data")
+        data = NetCDFBase.read_file(str(tmp_path / "out.nc")).get_variable("data")
         values = np.asarray(data.read_array(), dtype="float64").ravel()
 
         assert np.nanmax(values) == pytest.approx(30.0), values
@@ -750,7 +750,7 @@ class TestTheCubeReadsBackItsValues:
         collection = _packed_timesteps(tmp_path, [[0.01], [0.01]])
         collection.to_netcdf(str(tmp_path / "out.nc"), var_per_band=True)
 
-        variable = NetCDF.read_file(str(tmp_path / "out.nc")).get_variable("Band_1")
+        variable = NetCDFBase.read_file(str(tmp_path / "out.nc")).get_variable("Band_1")
         assert variable._scale == pytest.approx(0.01), variable._scale
         np.testing.assert_allclose(
             np.asarray(variable.read_array(), dtype="float64").reshape(2, -1)[

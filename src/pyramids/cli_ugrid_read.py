@@ -9,7 +9,7 @@ call. Registered by :func:`add_ugrid_read_commands` onto the ``mesh`` sub-action
 
 Commands registered here:
 
-- ``read-all`` → :meth:`MeshDataset.read_all` (writes one NetCDF per topology)
+- ``read-all`` → :meth:`MeshDataset.read_all` (writes one NetCDFBase per topology)
 - ``arrays`` → :meth:`MeshDataset.from_arrays` (node/face ``.npy`` arrays)
 - ``geodataframe`` → :meth:`MeshDataset.from_geodataframe` (a polygon vector layer)
 - ``structured`` → :meth:`MeshDataset.from_structured` (a raster, one quad per cell)

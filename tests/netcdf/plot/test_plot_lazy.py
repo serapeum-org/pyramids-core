@@ -9,7 +9,7 @@ import pytest
 
 from pyramids.netcdf import Selectors
 from pyramids.netcdf._plot import _LAZY_HINT_THRESHOLD_BYTES
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import _make_4d_nc
 
@@ -36,7 +36,7 @@ class TestNetCDFPlotLazy:
 
         Test scenario:
             Requires the optional ``dask`` dep and a real on-disk
-            NetCDF (the lazy path needs a file the dask graph can
+            NetCDFBase (the lazy path needs a file the dask graph can
             reopen). With ``chunks=`` set, ``Analysis.plot`` calls
             ``read_array(chunks=...)`` and ``.compute()``s only the
             requested band. The result is the same cleopatra
@@ -45,7 +45,7 @@ class TestNetCDFPlotLazy:
         nc_mem = make_plot_3d_nc(n_times=2, rows=4, cols=4)
         out = tmp_path / "tiny.nc"
         nc_mem.to_file(out)
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         result = nc.plot(
             variable="t2m",
             selectors=Selectors(time=0),
@@ -68,7 +68,7 @@ class TestNetCDFPlotLazy:
         nc_mem = make_plot_3d_nc(n_times=4, rows=4, cols=4)
         out = tmp_path / "slices.nc"
         nc_mem.to_file(out)
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         eager = np.asarray(nc.plot(variable="t2m", selectors=Selectors(time=2)).arr)
         lazy = np.asarray(
             nc.plot(
@@ -99,7 +99,7 @@ class TestNetCDFPlotLazy:
         nc_mem = _make_4d_nc()
         out = tmp_path / "cube4d.nc"
         nc_mem.to_file(out)
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         sel = Selectors(time=6, sel={"pressure_level": 500})
         eager = np.asarray(nc.plot(variable="temperature", selectors=sel).arr)
         lazy = np.asarray(
@@ -142,7 +142,7 @@ class TestNetCDFPlotLazy:
         """A user-supplied ``chunks=`` is forwarded to ``Analysis.plot``.
 
         Test scenario:
-            With ``chunks={"cols": 1}``, ``NetCDF.plot`` must inject
+            With ``chunks={"cols": 1}``, ``NetCDFBase.plot`` must inject
             ``_chunks={"cols": 1}`` into the engine call so ``Analysis.plot``
             can pick it up and route the read through the dask path.
         """
@@ -225,7 +225,7 @@ class TestNetCDFPlotLazy:
         nc_mem = _make_4d_nc()
         out = tmp_path / "cube4d.nc"
         nc_mem.to_file(out)
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         eager = nc.get_variable("temperature").read_array(band=0)
         result = nc.plot(variable="temperature", chunks={"cols": 1, "rows": 1})
         assert isinstance(result, ArrayGlyph)
@@ -247,7 +247,7 @@ class TestNetCDFPlotLazyEdges:
 
         Test scenario:
             String chunk specs (``"auto"``) are accepted alongside dicts;
-            the NetCDF.plot façade only checks ``chunks is not None``
+            the NetCDFBase.plot façade only checks ``chunks is not None``
             before injecting the engine's ``_chunks`` kwarg. The string
             must be preserved verbatim — the engine decides how to
             interpret it on the dask side.
@@ -358,7 +358,7 @@ class TestNetCDFPlotChunksKeyContract:
         nc_mem = make_plot_3d_nc(n_times=3, rows=4, cols=4)
         out = tmp_path / "animate_chunks.nc"
         nc_mem.to_file(out)
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         result = nc.plot(variable="t2m", animate="time", chunks=spec)
         assert isinstance(result, ArrayGlyph), (
             f"animate= must ignore chunks={spec}; got {type(result).__name__}"
@@ -385,7 +385,7 @@ class TestNetCDFPlotChunksKeyContract:
         nc_mem = make_plot_3d_nc(n_times=3, rows=4, cols=4)
         out = tmp_path / "static_chunks.nc"
         nc_mem.to_file(out)
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         with pytest.raises(ValueError, match=match):
             nc.plot(variable="t2m", selectors=Selectors(time=0), chunks=spec)
 
@@ -407,7 +407,7 @@ class TestNetCDFPlotLazySelectorMethod:
         nc_mem = _make_4d_nc()
         out = tmp_path / "cube4d_nearest.nc"
         nc_mem.to_file(out)
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         sel = Selectors(time=6, sel={"pressure_level": 520}, method="nearest")
         eager = np.asarray(nc.plot(variable="temperature", selectors=sel).arr)
         lazy = np.asarray(
@@ -441,7 +441,7 @@ class TestNetCDFPlotLazySelectorMethod:
             strings; this uses the on-disk fixture whose `hours since 2024-01-01`
             decodes, which is the path the feature is about.
         """
-        nc = NetCDF.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+        nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
         sel = Selectors(
             sel={"time": "2024-01-01 06:00:00", "pressure_level": 900},
             method="nearest",

@@ -84,7 +84,7 @@ from pyramids.netcdf._mdim import axis_flips, no_data_value_of, open_mdarray
 
 # The lazy NetCDF cube (LazyNetCDF, moved to pyramids-lazy) delegates its along-dimension cube
 # operations (rolling / diff / cumsum / shift / rank / interpolate / pad / reduce / extremum) to
-# these shared core engine primitives, which the EAGER NetCDF surface uses too -- so they stay in
+# these shared core engine primitives, which the EAGER NetCDFBase surface uses too -- so they stay in
 # core and are re-exported here, per the facade's "private primitives re-exported on purpose" rule.
 from pyramids.netcdf.engines._along_dim import (
     _Applied,

@@ -575,7 +575,7 @@ class TestDriftIsRefused:
         )
 
     def test_a_missing_library_is_refused(self, tmp_path):
-        """A binary wheel without HDF5 cannot read NetCDF, so its absence is a regression too."""
+        """A binary wheel without HDF5 cannot read NetCDFBase, so its absence is a regression too."""
         result = _run(_wheel(tmp_path, include_hdf5=False))
 
         assert result.returncode == 1, "a wheel with no bundled HDF5 must fail"

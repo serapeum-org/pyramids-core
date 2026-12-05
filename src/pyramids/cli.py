@@ -17,7 +17,7 @@ Command groups (all now `pyramids <domain> [<subsystem>] <verb>`):
   `FeatureCollection` surface: core (`info`/`bounds`/`convert`/`warp`/`clip`), inspection, unary geometry ops,
   overlay/set ops + predicate `filter`, tessellation/binning/sampling, measurements, I/O export, and remote
   readers (each sub-module documents its own commands; `pyramids vector --help` lists them)
-- NetCDF (`pyramids.cli_netcdf` + `cli_netcdf_{inspect,vars,select,cftime,io,plot}`) —
+- NetCDFBase (`pyramids.cli_netcdf` + `cli_netcdf_{inspect,vars,select,cftime,io,plot}`) —
   the full `nc` surface across six sub-modules: inspection + global attributes, variable & dimension
   management, positional/label selection & subsetting, CF/time/calendar/calculus, I/O export, and headless
   plotting (each sub-module documents its own commands; `pyramids nc --help` lists them)

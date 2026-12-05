@@ -23,7 +23,7 @@ from pyramids.base._array_ops import holds as _holds
 from pyramids.base._array_ops import regap as _regapped
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -71,13 +71,13 @@ def _read(raster: Dataset) -> list:
     return values.ravel().tolist()
 
 
-def _store_variable() -> NetCDF:
+def _store_variable() -> NetCDFBase:
     """A variable read from a CF store — the path `from_array` never reaches.
 
     Returns:
-        NetCDF: The first gridded variable.
+        NetCDFBase: The first gridded variable.
     """
-    store = NetCDF.read_file(str(STORE))
+    store = NetCDFBase.read_file(str(STORE))
     return store.get_variable(store.variable_names[0])
 
 
@@ -577,13 +577,13 @@ class TestAStoreVariableWithGaps:
     """
 
     @staticmethod
-    def _variable() -> NetCDF:
+    def _variable() -> NetCDFBase:
         """The gap-holding store variable.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        store = NetCDF.read_file(str(GAPPY_STORE))
+        store = NetCDFBase.read_file(str(GAPPY_STORE))
         return store.get_variable("values")
 
     def test_the_fixture_has_gaps(self):
@@ -640,13 +640,13 @@ class TestAPackedStoreVariable:
     """
 
     @staticmethod
-    def _variable() -> NetCDF:
+    def _variable() -> NetCDFBase:
         """The packed store variable.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        store = NetCDF.read_file(str(PACKED_STORE))
+        store = NetCDFBase.read_file(str(PACKED_STORE))
         return store.get_variable("z")
 
     def test_the_fixture_is_packed(self):
@@ -747,7 +747,7 @@ class TestAContainerIsRefusedByName:
             member: The member under test.
             arguments: What to call it with.
         """
-        container = NetCDF.read_file(str(STORE))
+        container = NetCDFBase.read_file(str(STORE))
         call = getattr(container, member)
         with pytest.raises(ValueError, match=rf"^{member}\(\) works on a raster"):
             call(*arguments)

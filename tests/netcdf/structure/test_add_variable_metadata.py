@@ -15,7 +15,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 gdal.UseExceptions()
 pytestmark = pytest.mark.core
@@ -55,7 +55,7 @@ def _write_packed_nc(path):
 def _write_simple_nc(path):
     """Write a file-backed netCDF with one plain float variable, as an add_variable destination."""
     arr = np.random.default_rng(0).random((2, 3, 4)).astype(np.float64)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0, 3.0, 0, -1.0)),
         variable_name="tas",
@@ -82,8 +82,8 @@ class TestAddVariableFileBacked:
         """Copying into a file-backed container should not raise a netCDF data-mode error."""
         _write_packed_nc(tmp_path / "packed.nc")
         _write_simple_nc(tmp_path / "dst.nc")
-        src = NetCDF.read_file(str(tmp_path / "packed.nc"))
-        dst = NetCDF.read_file(str(tmp_path / "dst.nc"))
+        src = NetCDFBase.read_file(str(tmp_path / "packed.nc"))
+        dst = NetCDFBase.read_file(str(tmp_path / "dst.nc"))
         dst.variables.add(src, "rh")
         assert "rh" in dst.variable_names, f"variable not copied: {dst.variable_names}"
         assert "tas" in dst.variable_names, (
@@ -94,8 +94,8 @@ class TestAddVariableFileBacked:
         """The copied variable should retain scale/offset/unit/no-data and its attributes."""
         _write_packed_nc(tmp_path / "packed.nc")
         _write_simple_nc(tmp_path / "dst.nc")
-        src = NetCDF.read_file(str(tmp_path / "packed.nc"))
-        dst = NetCDF.read_file(str(tmp_path / "dst.nc"))
+        src = NetCDFBase.read_file(str(tmp_path / "packed.nc"))
+        dst = NetCDFBase.read_file(str(tmp_path / "dst.nc"))
         dst.variables.add(src, "rh")
         _packed(dst.refresh_metadata().variables["rh"])
 
@@ -103,11 +103,11 @@ class TestAddVariableFileBacked:
         """Packing should still be intact after the destination is saved and reloaded."""
         _write_packed_nc(tmp_path / "packed.nc")
         _write_simple_nc(tmp_path / "dst.nc")
-        src = NetCDF.read_file(str(tmp_path / "packed.nc"))
-        dst = NetCDF.read_file(str(tmp_path / "dst.nc"))
+        src = NetCDFBase.read_file(str(tmp_path / "packed.nc"))
+        dst = NetCDFBase.read_file(str(tmp_path / "dst.nc"))
         dst.variables.add(src, "rh")
         dst.to_file(str(tmp_path / "out.nc"))
-        reloaded = NetCDF.read_file(str(tmp_path / "out.nc"))
+        reloaded = NetCDFBase.read_file(str(tmp_path / "out.nc"))
         _packed(reloaded.refresh_metadata().variables["rh"])
 
 
@@ -132,8 +132,8 @@ class TestAddVariableRefusesANameItCannotResolve:
         """
         _write_packed_nc(tmp_path / "packed.nc")
         _write_simple_nc(tmp_path / "dst.nc")
-        src = NetCDF.read_file(str(tmp_path / "packed.nc"))
-        dst = NetCDF.read_file(str(tmp_path / "dst.nc"))
+        src = NetCDFBase.read_file(str(tmp_path / "packed.nc"))
+        dst = NetCDFBase.read_file(str(tmp_path / "dst.nc"))
 
         with pytest.raises(ValueError) as excinfo:
             dst.variables.add(src, "zzz_not_here")
@@ -155,8 +155,8 @@ class TestAddVariableRefusesANameItCannotResolve:
         """
         _write_packed_nc(tmp_path / "packed.nc")
         _write_simple_nc(tmp_path / "dst.nc")
-        src = NetCDF.read_file(str(tmp_path / "packed.nc"))
-        dst = NetCDF.read_file(str(tmp_path / "dst.nc"))
+        src = NetCDFBase.read_file(str(tmp_path / "packed.nc"))
+        dst = NetCDFBase.read_file(str(tmp_path / "dst.nc"))
         before = list(dst.variable_names)
 
         with pytest.raises(ValueError):
@@ -176,8 +176,8 @@ class TestAddVariableRefusesANameItCannotResolve:
             behaviour the silent skip was protecting, now with a signal.
         """
         _write_simple_nc(tmp_path / "dst.nc")
-        source = NetCDF.read_file(str(tmp_path / "dst.nc"))
-        result = NetCDF.read_file(str(tmp_path / "dst.nc"))
+        source = NetCDFBase.read_file(str(tmp_path / "dst.nc"))
+        result = NetCDFBase.read_file(str(tmp_path / "dst.nc"))
 
         with pytest.warns(UserWarning, match="zzz_not_here"):
             source._carry_aux_variables(result, ["zzz_not_here"], "crop")
@@ -193,7 +193,7 @@ class TestRenameVariableFileBacked:
     def test_rename_preserves_packing_on_file_backed(self, tmp_path):
         """Renaming a packed variable on a file-backed container should not crash or strip metadata."""
         _write_packed_nc(tmp_path / "packed.nc")
-        nc = NetCDF.read_file(str(tmp_path / "packed.nc"))
+        nc = NetCDFBase.read_file(str(tmp_path / "packed.nc"))
         nc.variables.rename("rh", "relhum")
         assert "rh" not in nc.variable_names, f"old name remains: {nc.variable_names}"
         assert "relhum" in nc.variable_names, f"new name missing: {nc.variable_names}"

@@ -2,7 +2,7 @@
 
 Owns the hand-off to the wider PyData stack -- ``to_xarray`` (UGRID-CF encoded), the tidy
 ``to_dataframe``, and its lazy ``to_dask_dataframe`` sibling. Mirrors the raster
-``NetCDF.interop`` engine; the UGRID-CF marshalling lives in
+``NetCDFBase.interop`` engine; the UGRID-CF marshalling lives in
 :mod:`pyramids.netcdf.ugrid.interop_xarray` and the tidy-frame layout on ``MeshDataset`` itself.
 """
 
@@ -27,7 +27,7 @@ class _MeshInterop(_MeshEngine):
         """Hand the mesh and its variables to xarray, in the UGRID-CF encoding.
 
         xarray is a **peer dependency**, imported only here (as the raster
-        :meth:`pyramids.netcdf.NetCDF.to_xarray` does), so nothing here imports it at module
+        :meth:`pyramids.netcdf.NetCDFBase.to_xarray` does), so nothing here imports it at module
         scope. Note the parent ``pyramids.netcdf`` package does currently pull xarray and dask
         at import time for unrelated reasons, so that cost is not avoided in practice yet.
 
@@ -55,7 +55,7 @@ class _MeshInterop(_MeshEngine):
     ) -> pd.DataFrame:
         """A tidy frame of the mesh values, one row per element (and step).
 
-        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.to_dataframe`, in the **tidy**
+        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.to_dataframe`, in the **tidy**
         shape rather than the raster ``(y, x)`` MultiIndex one: an unstructured element has no
         row/column address, so each row carries the element index, its centroid coordinates,
         the time step where the variable has one, and the value.
@@ -118,7 +118,7 @@ class _MeshInterop(_MeshEngine):
         chunked store, so there is nothing to stream and the frame is built then partitioned.
         The result is a real dask graph — it composes with the rest of a dask pipeline and
         computes lazily from here on — but it does not reduce the peak memory of building it.
-        That is the same thing :meth:`NetCDF.to_dask_dataframe` does for a cube with no
+        That is the same thing :meth:`NetCDFBase.to_dask_dataframe` does for a cube with no
         on-disk store.
 
         Args:

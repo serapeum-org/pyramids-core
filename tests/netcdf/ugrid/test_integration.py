@@ -23,7 +23,7 @@ class TestFullLifecycle:
 
         Test scenario:
             1. Create a 4-face mesh from arrays with face data.
-            2. Write to NetCDF.
+            2. Write to NetCDFBase.
             3. Read back from file.
             4. Clip to a polygon.
             5. Interpolate to a regular grid (Dataset).

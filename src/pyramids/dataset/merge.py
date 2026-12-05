@@ -180,7 +180,7 @@ def _match_longitude_convention(
 ) -> tuple[float, float]:
     """Rewrite a lon/lat window into the longitude convention the mosaic uses.
 
-    Global grids derived from climate NetCDF commonly run ``0..360`` while callers
+    Global grids derived from climate NetCDFBase commonly run ``0..360`` while callers
     write bboxes as ``-180..180``. Left alone the two conventions overlap only
     partially, and the clamp in `_restrict_grid` silently reduces the window to that
     partial overlap — the caller gets the eastern sliver of the area they asked for

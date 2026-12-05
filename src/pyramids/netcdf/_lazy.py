@@ -1,7 +1,7 @@
-"""Core lazy helper for NetCDF reads: the no-data mask applied after a lazy read.
+"""Core lazy helper for NetCDFBase reads: the no-data mask applied after a lazy read.
 
 The lazy MDArray readers (``build_lazy_array`` and the per-chunk machinery) now live in the
-``pyramids-lazy`` compute backend; :meth:`NetCDF.read_array` with ``chunks=`` dispatches to it through
+``pyramids-lazy`` compute backend; :meth:`NetCDFBase.read_array` with ``chunks=`` dispatches to it through
 ``require_compute_backend``. What stays here is :func:`mask_no_data`, the small dask-array masking step
 core applies to the returned lazy array after unpacking — the lazy counterpart of the eager
 ``read_array(masked=True)``.
@@ -15,7 +15,7 @@ import numpy as np
 
 from pyramids.base._utils import import_dask, lazy_backend_hint
 
-_DASK_MISSING_MESSAGE = lazy_backend_hint("dask is required for lazy NetCDF reads.")
+_DASK_MISSING_MESSAGE = lazy_backend_hint("dask is required for lazy NetCDFBase reads.")
 
 
 def mask_no_data(arr: Any, fill: Any) -> Any:

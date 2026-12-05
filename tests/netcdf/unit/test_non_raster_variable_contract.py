@@ -36,8 +36,8 @@ from osgeo import gdal, osr
 
 from pyramids.netcdf import LabeledArray
 from pyramids.netcdf.netcdf import (
-    Container,
     NetCDF,
+    NetCDFBase,
     _compound_dtype,
     _has_raster_plane,
     _labeled_array_from_md_array,
@@ -404,10 +404,10 @@ class TestARasterOnlyOperationNamesTheVariableItRefuses:
         """A container whose only variable is a 1-D axis, so every op below meets one.
 
         Yields:
-            Container: The open store; closed on teardown.
+            NetCDF: The open store; closed on teardown.
         """
         store, _ = _series_store(np.array([1.0, 2.0, 3.0]))
-        container = Container(store)
+        container = NetCDF(store)
         yield container
         container.close()
 
@@ -477,7 +477,7 @@ class TestARasterOnlyOperationNamesTheVariableItRefuses:
 
         Test scenario:
             A refusal that fired for everything would satisfy the tests above, so the same
-            container is asked for a gridded variable. Expected: the `NetCDF` subset itself,
+            container is asked for a gridded variable. Expected: the `NetCDFBase` subset itself,
             identical to what `get_variable` answers.
         """
         store = _mem_store()
@@ -488,7 +488,7 @@ class TestARasterOnlyOperationNamesTheVariableItRefuses:
             "t2m", [lat, lon], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
         )
         grid.Write(np.arange(6, dtype="float64").reshape(2, 3))
-        container = Container(store)
+        container = NetCDF(store)
         try:
             required = container._require_raster_variable("t2m")
 
@@ -558,7 +558,7 @@ class TestARasterOnlyOperationNamesTheVariableItRefuses:
             could not open. Expected: the raster subset, with the shape `get_variable` gives
             the same name.
         """
-        store = NetCDF.read_file(
+        store = NetCDFBase.read_file(
             str(CLASSIC_SAMPLE), read_only=True, open_as_multi_dimensional=False
         )
         try:
@@ -567,7 +567,7 @@ class TestARasterOnlyOperationNamesTheVariableItRefuses:
 
             required = store._require_raster_variable(name)
 
-            assert isinstance(required, NetCDF), (
+            assert isinstance(required, NetCDFBase), (
                 f"a classic variable must be handed through, got {type(required).__name__}"
             )
             assert required.shape == store.get_variable(name).shape, (
@@ -585,7 +585,7 @@ class TestReadArrayOnAVariableWithNoRasterPlane:
         """A container holding a 1-D `Int16` series with a CF scale and offset.
 
         Yields:
-            Container: The open store; closed on teardown.
+            NetCDF: The open store; closed on teardown.
         """
         store, array = _series_store(
             np.array([10, 20, 30], dtype="int16"),
@@ -593,7 +593,7 @@ class TestReadArrayOnAVariableWithNoRasterPlane:
         )
         array.SetScale(0.5)
         array.SetOffset(100.0)
-        container = Container(store)
+        container = NetCDF(store)
         yield container
         container.close()
 
@@ -713,7 +713,7 @@ class TestTheLabelsTheWrapperCarries:
             "long_name", [], gdal.ExtendedDataType.CreateString()
         )
         attribute.Write("a series")
-        container = Container(store)
+        container = NetCDF(store)
         try:
             variable = container.get_variable("series")
 
@@ -745,7 +745,7 @@ class TestTheLabelsTheWrapperCarries:
         array.SetUnit("K")
         array.SetScale(1.0)
         array.SetOffset(95.0)
-        container = Container(store)
+        container = NetCDF(store)
         try:
             series = container.get_variable("series")
 
@@ -765,7 +765,7 @@ class TestTheLabelsTheWrapperCarries:
             indistinguishable from a declared zero fill -- and `attributes` an empty dict.
         """
         store, _ = _series_store(np.array([1.0, 2.0, 3.0]))
-        container = Container(store)
+        container = NetCDF(store)
         try:
             variable = container.get_variable("series")
 
@@ -789,7 +789,7 @@ class TestTheLabelsTheWrapperCarries:
             rather than `0.0`. Expected: both `None` on an array that declares neither.
         """
         store, _ = _series_store(np.array([1.0, 2.0, 3.0]))
-        container = Container(store)
+        container = NetCDF(store)
         try:
             variable = container.get_variable("series")
 
@@ -834,7 +834,7 @@ class TestTheLabelsTheWrapperCarries:
             gdal.ExtendedDataType.Create(gdal_type),
         )
         getattr(array, setter)(fill)
-        container = Container(store)
+        container = NetCDF(store)
         try:
             variable = container.get_variable("series")
 
@@ -870,7 +870,7 @@ class TestTheLabelsTheWrapperCarries:
         store, _ = _series_store(
             np.array([1, 2, 3], dtype="int64"), gdal.ExtendedDataType.Create(gdal_type)
         )
-        container = Container(store)
+        container = NetCDF(store)
         try:
             variable = container.get_variable("series")
 
@@ -1130,7 +1130,7 @@ class TestACompoundRecordWithAStringField:
             name the store lists will not read. Expected: a `ValueError` naming `stations`
             and saying it cannot be read, with GDAL's own error kept as the cause.
         """
-        container = Container(_one_array_store("stations", (2,), "record_with_text"))
+        container = NetCDF(_one_array_store("stations", (2,), "record_with_text"))
         try:
             with pytest.raises(ValueError) as excinfo:
                 container.get_variable("stations")
@@ -1154,7 +1154,7 @@ class TestACompoundRecordWithAStringField:
             not be cropped even if it were readable. The declaration answers without a read.
             Expected: the "no raster plane" refusal, printing both dimensions.
         """
-        container = Container(_one_array_store("stations", (2, 3), "record_with_text"))
+        container = NetCDF(_one_array_store("stations", (2, 3), "record_with_text"))
         try:
             with pytest.raises(ValueError) as excinfo:
                 container.crop_variable("stations", None)
@@ -1204,7 +1204,7 @@ class TestTheDeclarationAgreesWithWhatGetVariableReturns:
             `get_variable` actually returns all give the same answer.
         """
         store = _one_array_store("v", sizes, kind)
-        container = Container(store)
+        container = NetCDF(store)
         try:
             predicted = _has_raster_plane(store.GetRootGroup().OpenMDArray("v"))
             declared = container._declares_raster_plane("v")
@@ -1212,7 +1212,7 @@ class TestTheDeclarationAgreesWithWhatGetVariableReturns:
 
             assert predicted is expected, f"_has_raster_plane said {predicted}"
             assert declared is expected, f"_declares_raster_plane said {declared}"
-            assert isinstance(returned, NetCDF) is expected, (
+            assert isinstance(returned, NetCDFBase) is expected, (
                 f"get_variable returned a {type(returned).__name__}"
             )
         finally:
@@ -1237,7 +1237,7 @@ class TestTheDeclarationAgreesWithWhatGetVariableReturns:
             to be walked down to its group before the declaration can be read. Expected: the
             same answer `get_variable` gives through the group, for a series and a grid.
         """
-        container = Container(_one_array_store("v", sizes, "float64", "forecast"))
+        container = NetCDF(_one_array_store("v", sizes, "float64", "forecast"))
         try:
             assert "forecast/v" in container.variable_names, "fixture changed"
 
@@ -1245,7 +1245,7 @@ class TestTheDeclarationAgreesWithWhatGetVariableReturns:
             returned = container.get_variable("forecast/v")
 
             assert declared is expected, f"_declares_raster_plane said {declared}"
-            assert isinstance(returned, NetCDF) is expected, (
+            assert isinstance(returned, NetCDFBase) is expected, (
                 f"get_variable returned a {type(returned).__name__}"
             )
         finally:
@@ -1290,7 +1290,7 @@ class TestTheContainerCrsSkipsAVariableWithNoRasterPlane:
         reference = osr.SpatialReference()
         reference.ImportFromEPSG(3857)
         grid.SetSpatialRef(reference)
-        container = Container(store)
+        container = NetCDF(store)
         try:
             assert isinstance(
                 container.get_variable(container.variable_names[0]), LabeledArray
@@ -1316,7 +1316,7 @@ class TestTheContainerCrsSkipsAVariableWithNoRasterPlane:
             store is even built, so a read at construction would be caught too. Expected:
             EPSG:3857 from the grid, and `aaa_axis` never read.
         """
-        container = Container(_axis_before_a_projected_grid())
+        container = NetCDF(_axis_before_a_projected_grid())
         try:
             assert container.variable_names[0] == "aaa_axis", "fixture changed"
 
@@ -1337,7 +1337,7 @@ class TestTheContainerCrsSkipsAVariableWithNoRasterPlane:
             carries no projection of its own, so it would report no CRS at all. Expected: the
             WGS 84 its variables declare.
         """
-        store = NetCDF.read_file(
+        store = NetCDFBase.read_file(
             str(CLASSIC_SAMPLE), read_only=True, open_as_multi_dimensional=False
         )
         try:
@@ -1372,7 +1372,7 @@ class TestTheRound2FixesTheirOwnTestPassFound:
             if kind == "string"
             else _data_type("compound")
         )
-        container = Container(_grid_beside_a_flag(flag_type))
+        container = NetCDF(_grid_beside_a_flag(flag_type))
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -1392,7 +1392,7 @@ class TestTheRound2FixesTheirOwnTestPassFound:
             for having "no raster plane" and pointed at `get_variable` -- which then
             rejected the name outright. Expected: `get_variable`'s own refusal.
         """
-        container = Container(_grid_beside_a_flag(gdal.ExtendedDataType.CreateString()))
+        container = NetCDF(_grid_beside_a_flag(gdal.ExtendedDataType.CreateString()))
 
         with pytest.raises(ValueError, match="not a valid variable name"):
             container._require_raster_variable("x")
@@ -1433,7 +1433,7 @@ class TestTheRound2FixesTheirOwnTestPassFound:
         """
         store, array = _series_store(np.array([10.0, 20.0, 30.0]))
         array.SetUnit("K")
-        container = Container(store)
+        container = NetCDF(store)
         try:
             cached = container.variables["series"]
 
@@ -1457,7 +1457,7 @@ class TestTheRound2FixesTheirOwnTestPassFound:
         """
         store, array = _series_store(np.array([10.0, 20.0, 30.0]))
         array.SetUnit("K")
-        container = Container(store)
+        container = NetCDF(store)
         try:
             own = container.variables["series"].copy()
             own.unit = "m"
@@ -1484,7 +1484,7 @@ class TestTheCarryAndTheLockTheDocstringPassFound:
             such auxiliary failed the whole `to_crs` -- on `main` too. Expected: the
             raster reprojected, the auxiliary dropped with a warning naming it.
         """
-        container = Container(
+        container = NetCDF(
             _grid_with_an_auxiliary(gdal.ExtendedDataType.CreateString())
         )
 
@@ -1509,7 +1509,7 @@ class TestTheCarryAndTheLockTheDocstringPassFound:
             not supported" while the same call in memory succeeded -- on `main` too.
             Expected: the streamed call succeeds.
         """
-        container = Container(_grid_with_an_auxiliary(_data_type("compound")))
+        container = NetCDF(_grid_with_an_auxiliary(_data_type("compound")))
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -1545,7 +1545,7 @@ class TestTheCarryAndTheLockTheDocstringPassFound:
             "flags", [2], gdal.ExtendedDataType.CreateString()
         )
         flags.Write(["a", "b"])
-        container = Container(store)
+        container = NetCDF(store)
         try:
             cached = container.variables["series"]
 
@@ -1566,7 +1566,7 @@ class TestTheCarryAndTheLockTheDocstringPassFound:
             branch set neither, so a string auxiliary came out of a crop with a unit of
             '' where it went in with '1'. Expected: the unit carried.
         """
-        container = Container(
+        container = NetCDF(
             _grid_with_an_auxiliary(
                 gdal.ExtendedDataType.CreateString(), aux_values=["ok", "ok"], unit="1"
             )

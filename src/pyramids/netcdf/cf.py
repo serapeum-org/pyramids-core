@@ -2,7 +2,7 @@
 
 Pure functions for detecting, reading, writing, and validating
 CF convention attributes on NetCDF files. Used by both the
-structured-grid NetCDF class and the unstructured-grid
+structured-grid NetCDFBase class and the unstructured-grid
 MeshDataset class.
 """
 
@@ -33,9 +33,9 @@ def write_single_attr(
     The single type dispatch every attribute writer in the package shares. Both
     `gdal.MDArray` and `gdal.Group` expose the same `CreateAttribute` interface, so this
     serves the MDArray writers, `write_global_attributes`, and
-    `NetCDF.set_global_attribute` alike.
+    `NetCDFBase.set_global_attribute` alike.
 
-    Handles str, bool (stored as int32, since NetCDF has no bool type), int, float, a
+    Handles str, bool (stored as int32, since NetCDFBase has no bool type), int, float, a
     non-empty numeric `list`/`tuple` (written as a real CF vector attribute rather than its
     Python repr), and fallback-to-string for everything else.
 
@@ -128,7 +128,7 @@ def write_attributes_to_md_array(
 
     Handles str, bool, int, float, and list values. Silently skips
     attributes that can't be written (GDAL limitation). Bool values
-    are stored as int32 (1/0) since NetCDF has no boolean type.
+    are stored as int32 (1/0) since NetCDFBase has no boolean type.
 
     Args:
         md_arr: The GDAL MDArray to write attributes to.

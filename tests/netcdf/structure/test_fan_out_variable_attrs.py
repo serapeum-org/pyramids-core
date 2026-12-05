@@ -1,6 +1,6 @@
 """A container-wide operation must preserve each variable's own CF attributes.
 
-`NetCDF.crop` / `to_crs` / `resample` fan out over every gridded variable and
+`NetCDFBase.crop` / `to_crs` / `resample` fan out over every gridded variable and
 rebuild the container from the results. That rebuild goes through `from_array`,
 which takes CF *global* attributes only, so per-variable attributes such as
 `long_name` and `standard_name` used to be dropped -- while the identical
@@ -13,7 +13,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -28,21 +28,21 @@ FIXTURES_WITH_ATTRS = [
 
 
 def variable_attrs(dataset) -> dict:
-    """The per-variable CF attributes a NetCDF view carries."""
+    """The per-variable CF attributes a NetCDFBase view carries."""
     return dict(getattr(dataset, "_variable_attrs", {}) or {})
 
 
 @pytest.fixture(params=FIXTURES_WITH_ATTRS, ids=FIXTURES_WITH_ATTRS)
-def container(request) -> NetCDF:
+def container(request) -> NetCDFBase:
     """A real CF container whose first variable has CF attributes."""
-    return NetCDF.read_file(str(DATA / request.param))
+    return NetCDFBase.read_file(str(DATA / request.param))
 
 
 class TestFanOutPreservesVariableAttrs:
     """The container route keeps what the single-variable route keeps."""
 
     def test_crop_keeps_the_attributes_the_single_variable_route_keeps(
-        self, container: NetCDF
+        self, container: NetCDFBase
     ):
         """A container-wide crop loses none of a variable's CF attributes.
 
@@ -67,7 +67,7 @@ class TestFanOutPreservesVariableAttrs:
         missing = set(expected) - set(variable_attrs(whole))
         assert not missing, f"container route dropped {sorted(missing)}"
 
-    def test_the_carried_attribute_values_are_unchanged(self, container: NetCDF):
+    def test_the_carried_attribute_values_are_unchanged(self, container: NetCDFBase):
         """Carried attributes keep their values, not just their names.
 
         Args:
@@ -109,7 +109,7 @@ class TestCarryVariableAttrsGuards:
         target = Mock()
         source = Mock(_variable_attrs={}, _scale=None, _offset=None)
 
-        NetCDF._carry_variable_attrs(target, "v", source)
+        NetCDFBase._carry_variable_attrs(target, "v", source)
 
         target._working_group.assert_not_called()
 
@@ -126,7 +126,7 @@ class TestCarryVariableAttrsGuards:
         target = Mock()
         source = Mock(_variable_attrs={}, _scale=0.01, _offset=1.5)
 
-        NetCDF._carry_variable_attrs(target, "v", source)
+        NetCDFBase._carry_variable_attrs(target, "v", source)
 
         target._working_group.assert_called_once()
 
@@ -148,7 +148,7 @@ class TestCarryVariableAttrsGuards:
         target = Mock()
         source = Mock(_variable_attrs={}, _scale=0.01, _offset=1.5)
 
-        NetCDF._carry_variable_attrs(target, "v", source)
+        NetCDFBase._carry_variable_attrs(target, "v", source)
 
         md_array.SetScale.assert_called_once_with(0.01)
         md_array.SetOffset.assert_called_once_with(1.5)
@@ -170,7 +170,7 @@ class TestCarryVariableAttrsGuards:
         target = Mock()
         source = Mock(_variable_attrs={"long_name": "t"}, _scale=None, _offset=None)
 
-        NetCDF._carry_variable_attrs(target, "v", source)
+        NetCDFBase._carry_variable_attrs(target, "v", source)
 
         md_array.SetScale.assert_not_called()
         md_array.SetOffset.assert_not_called()
@@ -188,7 +188,7 @@ class TestCarryVariableAttrsGuards:
             _variable_attrs={"long_name": "temperature"}, _scale=None, _offset=None
         )
 
-        NetCDF._carry_variable_attrs(target, "v", source)
+        NetCDFBase._carry_variable_attrs(target, "v", source)
 
         assert not written, "nothing should be written without a root group"
 
@@ -206,6 +206,6 @@ class TestCarryVariableAttrsGuards:
             _variable_attrs={"long_name": "temperature"}, _scale=None, _offset=None
         )
 
-        NetCDF._carry_variable_attrs(target, "v", source)
+        NetCDFBase._carry_variable_attrs(target, "v", source)
 
         assert not written, "nothing should be written for a missing array"

@@ -516,7 +516,7 @@ class TestCoordinateEdgeCases:
 
         It depends on the design matrix — the coordinate alone — so it flags a genuinely fragile
         fit, and hiding it would leave a caller a fit with no hint it is ill-conditioned. xarray's
-        `polyfit` does not suppress it either, and NetCDF's `polyfit` relies on it reaching through.
+        `polyfit` does not suppress it either, and NetCDFBase's `polyfit` relies on it reaching through.
         A 1970-epoch time axis counted in seconds, fitted at a high degree, is the ordinary trigger.
         """
         seconds = [1.7e9 + 86400.0 * step for step in range(6)]

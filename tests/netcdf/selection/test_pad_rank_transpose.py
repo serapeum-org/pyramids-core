@@ -1,4 +1,4 @@
-"""Tests for `NetCDF.rank` / `NetCDF.pad` / `NetCDF.transpose` — the last Tier 2c members.
+"""Tests for `NetCDFBase.rank` / `NetCDFBase.pad` / `NetCDFBase.transpose` — the last Tier 2c members.
 
 `rank` ranks a band axis (ties averaged, gaps excluded); `pad` extends a band axis with a fill or
 grows the spatial grid while moving the geotransform; `transpose` reorders band dimensions with the
@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines.selection import _transpose_order
 
 pytestmark = pytest.mark.core
@@ -35,7 +35,7 @@ ERA5_T2M = (
 def _var(stamps, values, *, dim="time", no_data_value=-9999.0, cols=1):
     """A single variable of `len(stamps)` bands over a `1 x cols` grid."""
     n = len(stamps)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.asarray(values, "float64").reshape(n, 1, cols),
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name="t",
@@ -46,7 +46,7 @@ def _var(stamps, values, *, dim="time", no_data_value=-9999.0, cols=1):
 
 def _grid(bands, rows, cols, *, no_data_value=-9999.0):
     """A `bands x rows x cols` container on `time`."""
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.arange(bands * rows * cols, dtype="float64").reshape(bands, rows, cols),
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name="t",
@@ -58,7 +58,7 @@ def _grid(bands, rows, cols, *, no_data_value=-9999.0):
 def _cube2(time_vals, level_vals):
     """A 4-D container with band dims `time` then `level`."""
     nt, nl = len(time_vals), len(level_vals)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.arange(nt * nl, dtype="float64").reshape(nt, nl, 1, 1),
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name="t",
@@ -71,7 +71,7 @@ def _cube2(time_vals, level_vals):
 def _cube3(time_vals, level_vals, depth_vals):
     """A 5-D container with band dims `time`, `level`, `depth`, filled `arange`."""
     nt, nl, nd = len(time_vals), len(level_vals), len(depth_vals)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.arange(nt * nl * nd, dtype="float64").reshape(nt, nl, nd, 1, 1),
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name="t",
@@ -345,7 +345,7 @@ class TestTranspose:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             cube = _cube2([0, 1], [10, 20])
-            other = NetCDF.from_array(
+            other = NetCDFBase.from_array(
                 np.arange(4.0).reshape(2, 2, 1, 1),
                 geo_ref=GeoReference(geo=GEO, epsg=4326),
                 variable_name="v",
@@ -469,7 +469,7 @@ class TestPadContainerAuxiliary:
 
     def test_spanning_auxiliary_is_dropped_with_a_padded_dimension_warning(self):
         """The ERA5 `expver` auxiliary spans `valid_time`, so padding it drops it and warns."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with warnings.catch_warnings(record=True) as record:
             warnings.simplefilter("always")
             out = container.pad(valid_time=(1, 1))

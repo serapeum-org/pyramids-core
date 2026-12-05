@@ -4,7 +4,7 @@
 constructor in #1075, so its two accepted forms — an affine `geo` transform, or
 a `top_left_corner` plus `cell_size` — and the precedence between them are now
 load-bearing for `Dataset.from_array`, `Dataset.create`, `Dataset.create_empty`
-and `NetCDF.from_array` alike.
+and `NetCDFBase.from_array` alike.
 """
 
 from __future__ import annotations

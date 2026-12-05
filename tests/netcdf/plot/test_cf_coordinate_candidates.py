@@ -19,7 +19,7 @@ _SHAPE = (4, 5)  # (rows, cols)
 
 
 class _FakeParent:
-    """A duck-typed stand-in for a NetCDF container: name -> coord array (or None).
+    """A duck-typed stand-in for a NetCDFBase container: name -> coord array (or None).
 
     The arrays it holds are auxiliary *coordinate* arrays, so — exactly like a real
     container — they are readable by name while being absent from the data-variable

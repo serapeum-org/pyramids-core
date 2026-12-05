@@ -1,7 +1,7 @@
 """A refusal must list the names the check it failed actually accepts.
 
 Five sites reject a variable name, and every one of them gated on
-:meth:`NetCDF._readable_variable_names` while printing :attr:`variable_names`
+:meth:`NetCDFBase._readable_variable_names` while printing :attr:`variable_names`
 in the message. Those two lists deliberately differ -- the property enumerates
 *data* variables, the gate asks what the store holds -- so a user who mistyped
 `lat_rho` on a curvilinear store was told the file contains only `salt` and
@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf._plot import CurvilinearCoordResolver, NetCDFPlot
 
 pytestmark = pytest.mark.core
@@ -55,7 +55,7 @@ class TestTheRefusalNamesWhatTheGateAccepts:
             only `['salt', 'zeta']` -- so a typo in `lat_rho` was unfixable
             from the message, which is the whole point of listing anything.
         """
-        dataset = NetCDF.read_file(str(CURVILINEAR))
+        dataset = NetCDFBase.read_file(str(CURVILINEAR))
         readable = dataset._readable_variable_names()
         assert "lat_rho" in readable, "fixture no longer carries the auxiliary"
 
@@ -76,7 +76,7 @@ class TestTheRefusalNamesWhatTheGateAccepts:
             while the message listed the enumeration, so it advertised a
             narrower contract than the code honours.
         """
-        dataset = NetCDF.read_file(str(CURVILINEAR))
+        dataset = NetCDFBase.read_file(str(CURVILINEAR))
         readable = dataset._readable_variable_names()
 
         with pytest.raises(ValueError) as excinfo:
@@ -97,7 +97,7 @@ class TestTheRefusalNamesWhatTheGateAccepts:
             listing `variable_names` here could not name a single valid
             answer.
         """
-        dataset = NetCDF.read_file(str(CURVILINEAR))
+        dataset = NetCDFBase.read_file(str(CURVILINEAR))
         readable = dataset._readable_variable_names()
         resolver = CurvilinearCoordResolver(dataset.get_variable("salt"))
 
@@ -121,7 +121,7 @@ class TestTheRefusalNamesWhatTheGateAccepts:
             was told `lat_rho` and `h` were never considered when both had been
             tested and rejected.
         """
-        dataset = NetCDF.read_file(str(CURVILINEAR))
+        dataset = NetCDFBase.read_file(str(CURVILINEAR))
         readable = dataset._readable_variable_names()
         assert not dataset._spatial_variable_names(), (
             "the fixture must have no gridded variable for this refusal to fire"
@@ -146,7 +146,7 @@ class TestTheRefusalNamesWhatTheGateAccepts:
             a raw MDArray with no `plot`. The gridded set is the honest answer,
             so the refusal names it rather than either of the other two lists.
         """
-        dataset = NetCDF.read_file(str(GEOS))
+        dataset = NetCDFBase.read_file(str(GEOS))
         plot = NetCDFPlot(dataset)
 
         with pytest.raises(ValueError) as excinfo:

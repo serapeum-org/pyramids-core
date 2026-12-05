@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 from pyramids.base.georeference import GeoReference
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -46,7 +46,7 @@ class TestARefusedReadableNamePointsAtTheAccessor:
             them -- but the file has them, and the message has to say which
             accessor does.
         """
-        nc = NetCDF.read_file(str(CURVILINEAR))
+        nc = NetCDFBase.read_file(str(CURVILINEAR))
         assert nc.get_variable(name) is not None
 
         with pytest.raises(KeyError, match="is not a data variable") as excinfo:
@@ -62,7 +62,7 @@ class TestARefusedReadableNamePointsAtTheAccessor:
             neither set gets the ordinary `KeyError`, with no advice to reach
             for `get_variable` -- which would not have worked either.
         """
-        nc = NetCDF.read_file(str(CURVILINEAR))
+        nc = NetCDFBase.read_file(str(CURVILINEAR))
 
         with pytest.raises(KeyError) as excinfo:
             nc.variables["not_a_variable"]
@@ -78,7 +78,7 @@ class TestARefusedReadableNamePointsAtTheAccessor:
             `get` already expresses tolerance for a miss, so it must stay
             silent for both kinds.
         """
-        nc = NetCDF.read_file(str(CURVILINEAR))
+        nc = NetCDFBase.read_file(str(CURVILINEAR))
 
         assert nc.variables.get("lat_rho") is None
         assert nc.variables.get("not_a_variable", "fallback") == "fallback"
@@ -95,7 +95,7 @@ class TestTheDataVariableViewIsUnchanged:
             by widening it instead, this equality -- and the sample test that
             checks it across the whole corpus -- would have broken.
         """
-        nc = NetCDF.read_file(str(CURVILINEAR))
+        nc = NetCDFBase.read_file(str(CURVILINEAR))
 
         assert set(nc.variables) == set(nc.variable_names) == {"salt", "zeta"}
 
@@ -106,7 +106,7 @@ class TestTheDataVariableViewIsUnchanged:
             The guard runs before the cache fill, so an over-eager one would
             refuse the enumerated names too and break every reader.
         """
-        nc = NetCDF.read_file(str(CURVILINEAR))
+        nc = NetCDFBase.read_file(str(CURVILINEAR))
 
         assert all(nc.variables[name] is not None for name in nc.variable_names)
 
@@ -118,7 +118,7 @@ class TestTheDataVariableViewIsUnchanged:
             the same object comes back and `get_variable` is not called
             again.
         """
-        nc = NetCDF.read_file(str(RECTILINEAR))
+        nc = NetCDFBase.read_file(str(RECTILINEAR))
         name = nc.variable_names[0]
 
         assert nc.variables[name] is nc.variables[name]
@@ -136,7 +136,7 @@ class TestInvalidateCachesDropsEveryDerivedValue:
             is exactly that, and it was left behind while the variables cache
             it is computed through was cleared out from under it.
         """
-        variable = NetCDF.read_file(str(RECTILINEAR)).get_variable("temperature")
+        variable = NetCDFBase.read_file(str(RECTILINEAR)).get_variable("temperature")
         _ = variable.geotransform
         assert variable._derived_geotransform is not None
 
@@ -152,7 +152,7 @@ class TestInvalidateCachesDropsEveryDerivedValue:
             cache that came back with a different origin would move every
             subsequent point lookup.
         """
-        variable = NetCDF.read_file(str(RECTILINEAR)).get_variable("temperature")
+        variable = NetCDFBase.read_file(str(RECTILINEAR)).get_variable("temperature")
         before = tuple(variable.geotransform)
 
         variable._invalidate_caches()
@@ -169,7 +169,7 @@ class TestInvalidateCachesDropsEveryDerivedValue:
             rather than read from disk: the fixtures open read-only, and
             `CreateAttribute` refuses those.
         """
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=np.ones((5, 5), dtype=np.float64),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 5.0, 0.0, -1.0)),
             variable_name="v",

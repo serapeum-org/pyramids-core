@@ -1,4 +1,4 @@
-"""CF `history` provenance on single-`Dataset` NetCDF write / round-trip (#1706).
+"""CF `history` provenance on single-`Dataset` NetCDFBase write / round-trip (#1706).
 
 The chain is seeded from an input file's own root `history` on read, extended by
 mutating operations, and stamped back on write — so lineage round-trips. A value
@@ -13,7 +13,7 @@ import re
 import numpy as np
 import pytest
 
-from pyramids.netcdf import GeoReference, NetCDF
+from pyramids.netcdf import GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -22,9 +22,9 @@ EXTERNAL = "2020-01-01T00:00:00Z: external step"
 
 
 def _make_nc():
-    """A small writable in-memory NetCDF container (float32, 4x5, EPSG:4326)."""
+    """A small writable in-memory NetCDFBase container (float32, 4x5, EPSG:4326)."""
     arr = np.arange(20, dtype="float32").reshape(4, 5)
-    return NetCDF.from_array(arr=arr, geo_ref=GEO, variable_name="temp")
+    return NetCDFBase.from_array(arr=arr, geo_ref=GEO, variable_name="temp")
 
 
 def _written_history(tmp_path, nc, name="out.nc") -> str | None:
@@ -32,12 +32,12 @@ def _written_history(tmp_path, nc, name="out.nc") -> str | None:
     path = str(tmp_path / name)
     nc.to_file(path)
     return dict(
-        NetCDF.read_file(path, open_as_multi_dimensional=True).global_attributes
+        NetCDFBase.read_file(path, open_as_multi_dimensional=True).global_attributes
     ).get("history")
 
 
 class TestNetcdfHistoryProvenance:
-    """Seed-from-file, append-on-op, and manual override for the NetCDF write seam."""
+    """Seed-from-file, append-on-op, and manual override for the NetCDFBase write seam."""
 
     def test_pristine_netcdf_writes_no_history_key(self, tmp_path):
         """A cube with no history and no ops writes no `history` attribute.
@@ -58,7 +58,7 @@ class TestNetcdfHistoryProvenance:
         src = str(tmp_path / "src.nc")
         seeded.to_file(src)
 
-        nc = NetCDF.read_file(src, open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(src, open_as_multi_dimensional=True)
         assert _written_history(tmp_path, nc, "back.nc").splitlines() == [EXTERNAL], (
             "an unmodified round-trip must preserve the single existing line"
         )
@@ -78,7 +78,7 @@ class TestNetcdfHistoryProvenance:
         src = str(tmp_path / "src.nc")
         seeded.to_file(src)
 
-        nc = NetCDF.read_file(src, open_as_multi_dimensional=True)
+        nc = NetCDFBase.read_file(src, open_as_multi_dimensional=True)
         nc._stamp_history("reduce(dim='time')")
         lines = _written_history(tmp_path, nc, "appended.nc").splitlines()
         assert lines[0] == EXTERNAL, f"seed must stay line 1, got {lines}"
@@ -127,11 +127,11 @@ class TestStreamingPathSeam:
         src = str(tmp_path / "src.nc")
         seeded.to_file(src)
 
-        rd = NetCDF.read_file(src, open_as_multi_dimensional=True)
+        rd = NetCDFBase.read_file(src, open_as_multi_dimensional=True)
         out = str(tmp_path / "reproj.nc")
         rd.to_crs(3857, path=out)
         written = dict(
-            NetCDF.read_file(out, open_as_multi_dimensional=True).global_attributes
+            NetCDFBase.read_file(out, open_as_multi_dimensional=True).global_attributes
         ).get("history")
         assert written is not None, f"streaming write dropped the history: {written!r}"
         assert EXTERNAL in written, (
@@ -149,7 +149,7 @@ class TestStreamingPathSeam:
         out = str(tmp_path / "reproj.nc")
         nc.to_crs(3857, path=out)
         written = dict(
-            NetCDF.read_file(out, open_as_multi_dimensional=True).global_attributes
+            NetCDFBase.read_file(out, open_as_multi_dimensional=True).global_attributes
         ).get("history")
         assert written == "hand set value", (
             f"streaming write must emit the override, got {written!r}"
@@ -157,7 +157,7 @@ class TestStreamingPathSeam:
 
 
 class TestDeleteAndEndToEnd:
-    """Delete clears the chain, and a wrapped NetCDF op writes its line end-to-end (#1706)."""
+    """Delete clears the chain, and a wrapped NetCDFBase op writes its line end-to-end (#1706)."""
 
     def test_delete_history_clears_the_chain_so_it_is_not_resurrected(self, tmp_path):
         """`delete_global_attribute("history")` after a `set` writes no `history` (M1).
@@ -177,7 +177,7 @@ class TestDeleteAndEndToEnd:
         )
 
     def test_a_wrapped_netcdf_op_writes_its_line_end_to_end(self, tmp_path):
-        """A wrapped NetCDF transform's line reaches the written file (two-step write).
+        """A wrapped NetCDFBase transform's line reaches the written file (two-step write).
 
         Args:
             tmp_path: pytest temp directory.
@@ -195,7 +195,7 @@ class TestDeleteAndEndToEnd:
 
 
 class TestEveryNetcdfTransformIsStamped:
-    """Every NetCDF-level data-transforming op records a provenance line (#1706)."""
+    """Every NetCDFBase-level data-transforming op records a provenance line (#1706)."""
 
     NETCDF_OPS = [
         "crop",
@@ -221,12 +221,12 @@ class TestEveryNetcdfTransformIsStamped:
 
     @pytest.mark.parametrize("op", NETCDF_OPS)
     def test_netcdf_transform_is_history_stamped(self, op):
-        """`NetCDF.<op>` is wrapped by the history-stamping decorator.
+        """`NetCDFBase.<op>` is wrapped by the history-stamping decorator.
 
         Args:
-            op: The transforming method name defined on NetCDF.
+            op: The transforming method name defined on NetCDFBase.
         """
-        assert hasattr(getattr(NetCDF, op), "__wrapped__"), f"{op} must be stamped"
+        assert hasattr(getattr(NetCDFBase, op), "__wrapped__"), f"{op} must be stamped"
 
     @pytest.mark.parametrize("op", ["clip", "fillna", "round", "astype", "apply"])
     def test_inherited_cellwise_raster_op_is_not_stamped(self, op):
@@ -235,6 +235,6 @@ class TestEveryNetcdfTransformIsStamped:
         Args:
             op: The inherited raster cell-wise method name.
         """
-        assert not hasattr(getattr(NetCDF, op), "__wrapped__"), (
+        assert not hasattr(getattr(NetCDFBase, op), "__wrapped__"), (
             f"{op} is a raster cell-wise op inherited from Dataset; out of scope for #1706"
         )

@@ -1,6 +1,6 @@
-"""End-to-end tests for ``NetCDF.from_array``.
+"""End-to-end tests for ``NetCDFBase.from_array``.
 
-Every test creates a NetCDF, inspects the MDIM structure, reads data
+Every test creates a NetCDFBase, inspects the MDIM structure, reads data
 back through ``get_variable``, and — where applicable — saves to disk,
 reloads, and verifies the round-trip.
 
@@ -14,14 +14,14 @@ from numpy.testing import assert_allclose
 
 from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import GEO, SEED
 
 pytestmark = pytest.mark.core
 
 
 class TestCreateFromArray2D:
-    """2-D array (rows, cols) -> single-variable NetCDF with x/y dims only."""
+    """2-D array (rows, cols) -> single-variable NetCDFBase with x/y dims only."""
 
     def test_variable_exists(self):
         """A 2-D array should produce a container with one named variable.
@@ -31,7 +31,7 @@ class TestCreateFromArray2D:
             in ``variable_names``.
         """
         arr = np.random.default_rng(SEED).random((10, 20)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="elevation",
@@ -48,7 +48,7 @@ class TestCreateFromArray2D:
             Dimension names should be ``["x", "y"]`` (no extra dim).
         """
         arr = np.random.default_rng(SEED).random((8, 12)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="dem",
@@ -66,7 +66,7 @@ class TestCreateFromArray2D:
             A single 2-D slice becomes 1 band in classic raster view.
         """
         arr = np.random.default_rng(SEED).random((10, 20)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="sst",
@@ -82,7 +82,7 @@ class TestCreateFromArray2D:
             Read the variable back and compare to the original array.
         """
         arr = np.random.default_rng(SEED).random((6, 8)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="precip",
@@ -105,7 +105,7 @@ class TestCreateFromArray2D:
             variable.
         """
         arr = np.random.default_rng(SEED).random((5, 5)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             no_data_value=-999.0,
@@ -127,7 +127,7 @@ class TestCreateFromArray2D:
             Create with ``epsg=32637`` and verify.
         """
         arr = np.random.default_rng(SEED).random((5, 5)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO, epsg=32637),
             variable_name="utm_var",
@@ -147,7 +147,7 @@ class TestCreateFromArray3D:
             Create with ``extra_dim_name="time"`` and verify.
         """
         arr = np.random.default_rng(SEED).random((5, 10, 20)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -165,7 +165,7 @@ class TestCreateFromArray3D:
             Use ``extra_dim_name="depth"`` and verify it appears.
         """
         arr = np.random.default_rng(SEED).random((4, 6, 8)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="salinity",
@@ -184,7 +184,7 @@ class TestCreateFromArray3D:
             back from the root group.
         """
         arr = np.random.default_rng(SEED).random((3, 5, 5)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="pressure",
@@ -208,7 +208,7 @@ class TestCreateFromArray3D:
             the stored coordinates.
         """
         arr = np.random.default_rng(SEED).random((4, 5, 5)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="wind",
@@ -227,7 +227,7 @@ class TestCreateFromArray3D:
             A (5, 10, 20) array -> variable with 5 bands.
         """
         arr = np.random.default_rng(SEED).random((5, 10, 20)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -243,7 +243,7 @@ class TestCreateFromArray3D:
             Create 3-D -> extract variable -> read all bands -> compare.
         """
         arr = np.random.default_rng(SEED).random((3, 8, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="rain",
@@ -270,7 +270,7 @@ class TestCreateFromArrayGeoParams:
             extracted variable.
         """
         arr = np.random.default_rng(SEED).random((10, 20)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -289,7 +289,7 @@ class TestCreateFromArrayGeoParams:
             ``cell_size=0.5``. Verify the resulting geotransform.
         """
         arr = np.random.default_rng(SEED).random((10, 20)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(top_left_corner=(30.0, 35.0), cell_size=0.5),
             variable_name="v",
@@ -311,7 +311,7 @@ class TestCreateFromArrayGeoParams:
         """
         arr = np.random.default_rng(SEED).random((5, 5)).astype(np.float64)
         with pytest.raises(TypeError, match="geo_ref"):
-            NetCDF.from_array(arr=arr, variable_name="v", path=None)
+            NetCDFBase.from_array(arr=arr, variable_name="v", path=None)
 
     def test_an_empty_geo_ref_still_raises(self):
         """A ``GeoReference`` carrying no transform at all is still rejected.
@@ -324,7 +324,7 @@ class TestCreateFromArrayGeoParams:
         arr = np.random.default_rng(SEED).random((5, 5)).astype(np.float64)
         empty = GeoReference()
         with pytest.raises(ValueError, match="top_left_corner"):
-            NetCDF.from_array(arr=arr, geo_ref=empty, variable_name="v")
+            NetCDFBase.from_array(arr=arr, geo_ref=empty, variable_name="v")
 
 
 class TestCreateFromArrayValidation:
@@ -340,7 +340,7 @@ class TestCreateFromArrayValidation:
         geo_ref = GeoReference(geo=GEO)
         dims = ExtraDimensions(name="time", values=[0, 6])
         with pytest.raises(ValueError, match="values length.*does not match size"):
-            NetCDF.from_array(
+            NetCDFBase.from_array(
                 arr=arr, geo_ref=geo_ref, variable_name="v", dims=dims, path=None
             )
 
@@ -354,7 +354,7 @@ class TestCreateFromArrayValidation:
         geo_ref = GeoReference(geo=GEO)
         dims = ExtraDimensions(name="")
         with pytest.raises(ValueError, match="name cannot be empty"):
-            NetCDF.from_array(
+            NetCDFBase.from_array(
                 arr=arr, geo_ref=geo_ref, variable_name="v", dims=dims, path=None
             )
 
@@ -365,7 +365,7 @@ class TestCreateFromArrayValidation:
             Pass 3 values for a 3-slice array -> no error.
         """
         arr = np.random.default_rng(SEED).random((3, 5, 5)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -387,7 +387,7 @@ class TestCreateFromArrayDefaults:
             Omit ``variable_name`` and verify.
         """
         arr = np.random.default_rng(SEED).random((5, 5)).astype(np.float64)
-        nc = NetCDF.from_array(arr=arr, geo_ref=GeoReference(geo=GEO), path=None)
+        nc = NetCDFBase.from_array(arr=arr, geo_ref=GeoReference(geo=GEO), path=None)
         assert "data" in nc.variable_names, f"Expected 'data' in {nc.variable_names}"
 
     def test_default_extra_dim_name_is_time(self):
@@ -397,7 +397,7 @@ class TestCreateFromArrayDefaults:
             Create a 3-D array without specifying ``extra_dim_name``.
         """
         arr = np.random.default_rng(SEED).random((3, 5, 5)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -412,7 +412,7 @@ class TestCreateFromArrayDefaults:
             Omit ``epsg`` and verify on the extracted variable.
         """
         arr = np.random.default_rng(SEED).random((5, 5)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -433,7 +433,7 @@ class TestCreateFromArrayDiskRoundTrip:
             array values.
         """
         arr = np.random.default_rng(SEED).random((8, 12)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="elev",
@@ -441,7 +441,7 @@ class TestCreateFromArrayDiskRoundTrip:
         )
         out = str(tmp_path / "test_2d.nc")
         nc.to_file(out)
-        reloaded = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reloaded = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "elev" in reloaded.variable_names, (
             f"Expected 'elev' in {reloaded.variable_names}"
         )
@@ -461,7 +461,7 @@ class TestCreateFromArrayDiskRoundTrip:
             the dimension name and all slices.
         """
         arr = np.random.default_rng(SEED).random((4, 6, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temperature",
@@ -470,7 +470,7 @@ class TestCreateFromArrayDiskRoundTrip:
         )
         out = str(tmp_path / "test_3d.nc")
         nc.to_file(out)
-        reloaded = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reloaded = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "temperature" in reloaded.variable_names, (
             f"Expected 'temperature' in {reloaded.variable_names}"
         )
@@ -491,7 +491,7 @@ class TestCreateFromArrayDiskRoundTrip:
             read the dimension's indexing variable.
         """
         arr = np.random.default_rng(SEED).random((3, 5, 5)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="p",
@@ -500,7 +500,7 @@ class TestCreateFromArrayDiskRoundTrip:
         )
         out = str(tmp_path / "dim_values.nc")
         nc.to_file(out)
-        reloaded = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reloaded = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         rg = reloaded._raster.GetRootGroup()
         level_arr = rg.OpenMDArray("level")
         stored = level_arr.ReadAsArray().tolist()
@@ -535,7 +535,7 @@ class TestCreateFromArrayDtypes:
             the read-back array has the same dtype.
         """
         arr = np.ones((5, 8), dtype=dtype)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="typed",
@@ -555,11 +555,11 @@ class TestCreateFromArraySetVariableRoundTrip:
         """Modified data written via ``set_variable`` should be readable.
 
         Test scenario:
-            Create 3-D NetCDF, extract variable, multiply by 2, write
+            Create 3-D NetCDFBase, extract variable, multiply by 2, write
             back as a new variable, verify stored values.
         """
         arr = np.random.default_rng(SEED).random((3, 6, 8)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="original",
@@ -596,7 +596,7 @@ class TestCreateFromArraySetVariableRoundTrip:
             reloading the modified variable.
         """
         arr = np.random.default_rng(SEED).random((2, 10, 15)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="precip",
@@ -613,7 +613,7 @@ class TestCreateFromArraySetVariableRoundTrip:
         nc.variables.set("precip_offset", ds)
         out = str(tmp_path / "workflow.nc")
         nc.to_file(out)
-        reloaded = NetCDF.read_file(out, open_as_multi_dimensional=True)
+        reloaded = NetCDFBase.read_file(out, open_as_multi_dimensional=True)
         assert "precip_offset" in reloaded.variable_names, (
             f"Expected 'precip_offset' in {reloaded.variable_names}"
         )

@@ -1,4 +1,4 @@
-"""Shared in-memory NetCDF/Dataset builders for the tests/netcdf/test_netcdf_unit_* split.
+"""Shared in-memory NetCDFBase/Dataset builders for the tests/netcdf/test_netcdf_unit_* split.
 
 Extracted verbatim from the original tests/netcdf/test_netcdf_unit.py module-level helpers.
 """
@@ -10,7 +10,7 @@ from osgeo import gdal
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf.netcdf import Container
+from pyramids.netcdf.netcdf import NetCDF
 from tests.netcdf.conftest import make_3d_nc
 
 
@@ -22,7 +22,7 @@ def _make_3d_nc(
     variable_name="temperature",
     no_data_value=-9999.0,
 ):
-    """Create a 3D in-memory NetCDF for testing.
+    """Create a 3D in-memory NetCDFBase for testing.
 
     Delegates to the shared ``make_3d_nc`` helper in conftest.
     """
@@ -71,7 +71,7 @@ def _make_dataset_3d(bands=3, rows=10, cols=12, no_data=-9999.0):
 def _make_nc_with_time_units(
     rows=4, cols=5, n_times=3, units="days since 1979-01-01", time_name="time"
 ):
-    """Create an MDIM NetCDF with a time dimension that has a 'units' attr.
+    """Create an MDIM NetCDFBase with a time dimension that has a 'units' attr.
 
     This is needed to exercise the get_time_variable conversion path.
 
@@ -86,7 +86,7 @@ def _make_nc_with_time_units(
             pass e.g. ``"time_counter"`` to exercise a non-standard axis name.
 
     Returns:
-        NetCDF: An in-memory NetCDF with a time dimension carrying the given
+        NetCDFBase: An in-memory NetCDFBase with a time dimension carrying the given
             ``units`` attribute.
     """
     src = gdal.GetDriverByName("MEM").CreateMultiDimensional("time_test")
@@ -121,4 +121,4 @@ def _make_nc_with_time_units(
     data_arr.Write(np.random.default_rng(55).random((n_times, rows, cols)))
     data_arr.SetNoDataValueDouble(-9999.0)
 
-    return Container(src)
+    return NetCDF(src)

@@ -1,4 +1,4 @@
-"""Tests for NetCDF.drop_dims (container-only; removes variables spanning a dimension).
+"""Tests for NetCDFBase.drop_dims (container-only; removes variables spanning a dimension).
 
 Style: Google-style docstrings, <=120 char lines, no inline imports,
 single return statement, descriptive assertion messages.
@@ -9,7 +9,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import Container, NetCDF
+from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 from tests.netcdf.conftest import SEED
 
 pytestmark = pytest.mark.core
@@ -20,7 +20,7 @@ GEO = (0.0, 1.0, 0, 5.0, 0, -1.0)
 def _time_var(name, length=3):
     """A one-variable cube with a `time` band dimension of the given length."""
     arr = np.random.default_rng(SEED).random((length, 5, 8)).astype(np.float64)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=GEO),
         variable_name=name,
@@ -31,7 +31,7 @@ def _time_var(name, length=3):
 def _level_var(name, length=2):
     """A one-variable cube with a `level` band dimension of the given length."""
     arr = np.random.default_rng(7).random((length, 5, 8)).astype(np.float64)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=GEO),
         variable_name=name,
@@ -84,7 +84,7 @@ def _packed_survivor_container():
         gdal.ExtendedDataType.Create(gdal.GDT_Float32),
     )
     on_time.Write(np.zeros((3, 2, 2), dtype="float32"))
-    return Container(store)
+    return NetCDF(store)
 
 
 class TestDropDimsHappyPath:

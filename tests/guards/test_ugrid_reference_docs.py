@@ -2,7 +2,7 @@
 
 MESH-7 made ``Mesh2d.from_gdal_group`` / ``Connectivity.from_gdal_array`` private
 (``_from_gdal_*``) with **no** deprecation alias, so a reader who copies the bare public
-spelling from a reference page hits ``AttributeError``. The reflection guard on the NetCDF
+spelling from a reference page hits ``AttributeError``. The reflection guard on the NetCDFBase
 ``public-api.md`` has no UGRID equivalent, which is how the stale references slipped through;
 this closes that gap for the names that are genuinely gone.
 """

@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_equal
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -26,16 +26,16 @@ LEVELS = [1000.0, 850.0, 500.0]
 ERA5_UNITS = ("seconds since 1970-01-01", "proleptic_gregorian")
 
 
-def _levelled(units: str) -> NetCDF:
+def _levelled(units: str) -> NetCDFBase:
     """An in-memory `(level=3)` variable whose `level` carries `units`.
 
     Args:
         units: The `units` the level dimension is said to have.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
-    variable = NetCDF.from_array(
+    variable = NetCDFBase.from_array(
         np.arange(3 * 2 * 2, dtype=np.float64).reshape(3, 2, 2),
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
         variable_name="v",
@@ -50,7 +50,7 @@ class TestOnlyTimeUnitsAreCandidates:
 
     def test_a_millibar_level_offers_no_time_units(self):
         """The COARDS store's `level` is in millibar, so it offers nothing; `time` offers its units."""
-        variable = NetCDF.read_file(str(COARDS)).get_variable("rhum")
+        variable = NetCDFBase.read_file(str(COARDS)).get_variable("rhum")
         assert list(variable._time_attr_candidates("level")) == []
         assert list(variable._time_attr_candidates("time")) == [
             ("hours since 1-1-1 00:00:0.0", "standard")
@@ -58,7 +58,7 @@ class TestOnlyTimeUnitsAreCandidates:
 
     def test_resolved_attributes_hold_only_time_dimensions(self):
         """What a derived result would carry names `time` and not `level`."""
-        variable = NetCDF.read_file(str(COARDS)).get_variable("rhum")
+        variable = NetCDFBase.read_file(str(COARDS)).get_variable("rhum")
         assert sorted(variable._resolved_band_dim_time_attrs()) == ["time"]
 
     def test_levels_in_different_non_time_units_compare_by_value(self):
@@ -70,7 +70,7 @@ class TestOnlyTimeUnitsAreCandidates:
         """
         left = _levelled("millibar")
         right = _levelled("hPa")
-        assert NetCDF._disagreeing_coordinates(left, right) == []
+        assert NetCDFBase._disagreeing_coordinates(left, right) == []
         assert (left + right)._band_dim_values_map["level"] == LEVELS
 
 
@@ -85,7 +85,7 @@ class TestAnInPlaceChangeKeepsTheCarriedUnits:
             it carries. The in-place rebuild used to drop them, and the date label stopped
             matching.
         """
-        result = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m") * 1.0
+        result = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m") * 1.0
         units = dict(result._band_dim_time_attrs)
         result.fill(1.0, inplace=True)
         assert result._band_dim_time_attrs == units, result._band_dim_time_attrs
@@ -99,9 +99,9 @@ def outlived():
     """`t2m` taken inside a `with` block, returned after the block has closed its container.
 
     Returns:
-        tuple[NetCDF, np.ndarray]: The variable and its values, read while the container was open.
+        tuple[NetCDFBase, np.ndarray]: The variable and its values, read while the container was open.
     """
-    with NetCDF.read_file(str(ERA5_T2M)) as nc:
+    with NetCDFBase.read_file(str(ERA5_T2M)) as nc:
         variable = nc.get_variable("t2m")
         values = np.asarray(variable.read_array(), dtype=np.float64)
     return variable, values
@@ -163,7 +163,7 @@ class TestAVariableOutlivesItsContainer:
 
     def test_an_operand_agrees_with_itself_without_looking_up_units(self, monkeypatch):
         """A scalar operator compares a variable with itself, and that asks for no units at all."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
 
         def refuse(name: str) -> None:
             """A units lookup that must not happen.
@@ -177,11 +177,11 @@ class TestAVariableOutlivesItsContainer:
             raise AssertionError(f"units were looked up for {name!r}")
 
         monkeypatch.setattr(variable, "_time_attr_candidates", refuse)
-        assert NetCDF._disagreeing_coordinates(variable, variable) == []
+        assert NetCDFBase._disagreeing_coordinates(variable, variable) == []
 
     def test_candidates_are_not_repeated(self):
         """The units the parent declares and the units the variable carries are yielded once."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         candidates = list(variable._time_attr_candidates("valid_time"))
         assert len(candidates) == 1, candidates
 
@@ -195,7 +195,7 @@ class TestAVariableOutlivesItsContainer:
             Only the very same object may skip the comparison; a copy equal in every label
             still has to be compared, and agrees.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         copy = variable.copy()
         asked: list[str] = []
 
@@ -212,7 +212,7 @@ class TestAVariableOutlivesItsContainer:
             return iter([ERA5_UNITS])
 
         monkeypatch.setattr(copy, "_time_attr_candidates", record)
-        assert NetCDF._disagreeing_coordinates(variable, copy) == []
+        assert NetCDFBase._disagreeing_coordinates(variable, copy) == []
         assert asked == ["valid_time"], asked
 
     def test_the_candidates_after_the_block_are_the_carried_units(self, outlived):
@@ -251,12 +251,12 @@ class TestGetVariableCarriesTheTimeUnits:
             name: The variable taken from it.
             expected: The units the variable must carry.
         """
-        variable = NetCDF.read_file(str(path)).get_variable(name)
+        variable = NetCDFBase.read_file(str(path)).get_variable(name)
         assert variable._band_dim_time_attrs == expected, variable._band_dim_time_attrs
 
     def test_a_variable_without_time_units_carries_nothing(self):
         """An in-memory variable whose `level` has no CF units carries an empty map."""
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.ones((3, 2, 2)),
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -273,7 +273,7 @@ class TestGetVariableCarriesTheTimeUnits:
         """
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
-            coarsened = NetCDF.read_file(str(ERA5_T2M)).coarsen("valid_time", 2)
+            coarsened = NetCDFBase.read_file(str(ERA5_T2M)).coarsen("valid_time", 2)
         variable = coarsened.get_variable("t2m")
         assert variable._band_dim_time_attrs == {"valid_time": ERA5_UNITS}, (
             variable._band_dim_time_attrs
