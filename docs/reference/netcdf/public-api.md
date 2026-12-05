@@ -1,13 +1,14 @@
-# `NetCDF` — public API
+# `NetCDFBase` — the shared NetCDF public API
 
-A one-line map of every public member the `NetCDF` class itself defines — 146 in all: 105 methods, 32 properties,
+A one-line map of every public member the `NetCDFBase` base class itself defines — inherited unchanged by both
+concrete types, `NetCDF` (the container) and `Variable` — 146 in all: 105 methods, 32 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (`__getitem__`, `__contains__`, `__iter__`,
 `__len__`). `concat` and `merge` are counted among the methods: each is callable on the class
 (`NetCDF.concat([a, b], dim)`) and on a cube (`a.concat([b], dim)`, which joins the
 receiver first). For the full signatures, arguments and examples, see the rendered
 [NetCDF Class](index.md) reference; this page is the index you scan to find the member you want.
 
-`NetCDF` extends `Dataset`, so it also inherits a further 163 public members it does not redefine — band
+`NetCDFBase` extends `Dataset`, so it also inherits a further 163 public members it does not redefine — band
 handling, the COG surface, the missing-data members (`where`, `fillna`, `isnull`, `notnull`, `equals`,
 `identical`), the cell-wise members (`clip`, `round`, `astype`, `isin`) and the rest of the raster API.
 147 of those are declared in `Dataset`'s own body and the
@@ -17,9 +18,10 @@ chain contributed by the `CFHistoryMixin` (shared with `DatasetCollection`). The
 [Missing data and comparison](../dataset/analysis.md#missing-data-and-comparison) and the four cell-wise
 members under [Cell-wise transforms](../dataset/analysis.md#cell-wise-transforms).
 
-Two object shapes share this class, and several members behave differently across them:
+Two concrete shapes share this base, and several members behave differently across them:
 
-- a **Container** — what `read_file` / `from_bytes` / `from_array` return; `band_count == 0`; describes the file.
+- a **`NetCDF`** (the container) — what `read_file` / `from_bytes` / `from_array` return; `band_count == 0`;
+  describes the file.
 - a **Variable** — what `get_variable` / `variables[name]` / `sel` / `subset` return; `band_count >= 1`;
   behaves as a single raster.
 
@@ -29,11 +31,11 @@ Two object shapes share this class, and several members behave differently acros
 
 | Member          | What it does                                                                     |
 |-----------------|----------------------------------------------------------------------------------|
-| `read_file()`   | Opens a `.nc` from a path, URL, or archive member; returns a Container.          |
+| `read_file()`   | Opens a `.nc` from a path, URL, or archive member; returns a NetCDF.          |
 | `from_bytes()`  | Opens a NetCDF held in memory as a byte string.                                  |
-| `from_array()`  | Builds a Container from a NumPy array plus a geo-reference.                      |
-| `from_dataframe()` | Rebuilds a Container from a `MultiIndex` DataFrame — the inverse of `to_dataframe`. |
-| `from_dict()`   | Rebuilds a Container from a nested dict — the inverse of `to_dict`.              |
+| `from_array()`  | Builds a NetCDF from a NumPy array plus a geo-reference.                      |
+| `from_dataframe()` | Rebuilds a NetCDF from a `MultiIndex` DataFrame — the inverse of `to_dataframe`. |
+| `from_dict()`   | Rebuilds a NetCDF from a nested dict — the inverse of `to_dict`.              |
 | `from_xarray()` | Builds a `NetCDF` from an `xarray.Dataset` (needs the optional xarray peer dep). |
 | `copy()`        | Deep, standalone copy of this dataset, optionally written to `path`.             |
 | `close()`       | Releases every GDAL handle this container holds, then closes the base.           |
@@ -57,8 +59,8 @@ Two object shapes share this class, and several members behave differently acros
 | `dimension_sizes`        | `{name: size}` for every dimension, read from the multidimensional group.       |
 | `get_dimension_values()` | Stored coordinates of any dimension — `level`, `depth`, `member`, `time`.       |
 | `group_names`            | Names of the sub-groups in the root group.                                      |
-| `get_group()`            | Opens a netCDF-4 sub-group as its own Container, without copying data.          |
-| `is_subset`              | Whether this object is a single-variable subset rather than a Container.        |
+| `get_group()`            | Opens a netCDF-4 sub-group as its own NetCDF, without copying data.          |
+| `is_subset`              | Whether this object is a single-variable subset rather than a NetCDF.        |
 | `is_md_array`            | Whether the dataset was opened in multidimensional mode.                        |
 | `file_name`              | The file path, with any `NETCDF:"path":var` prefix stripped.                    |
 
@@ -94,7 +96,7 @@ A variable with no raster plane is the exception — see each member's docstring
 | `lat` / `y`               | Latitude / y coordinate values as a 1-D array.                            |
 | `top_left_corner`         | Coordinates of the raster's top-left corner.                              |
 | `geotransform`            | Geotransform derived from the coordinate arrays, then cached.             |
-| `epsg`                    | EPSG code, resolved from the variables when asked of a Container.         |
+| `epsg`                    | EPSG code, resolved from the variables when asked of a NetCDF.         |
 | `time_stamp`              | Time coordinate values parsed from the CF `time` variable.                |
 | `get_time_variable()`     | Decodes the time axis to date strings; `time_format` sets the precision.  |
 | `get_time_values()`       | Raw, undecoded values of the time axis — `get_dimension_values()` for it. |
@@ -106,7 +108,7 @@ A variable with no raster plane is the exception — see each member's docstring
 
 | Member                   | What it does                                                                          |
 |--------------------------|---------------------------------------------------------------------------------------|
-| `read_array()`           | Reads eagerly, or lazily into dask with `chunks=`. Needs `variable=` on a Container.  |
+| `read_array()`           | Reads eagerly, or lazily into dask with `chunks=`. Needs `variable=` on a NetCDF.  |
 | `chunk()`                | A lazy, dask-backed `LazyNetCDF` view of the cube — `compute`/`chunks`/`persist`.     |
 | `subset()`               | Reads a windowed `(variable, time, bbox)` slice without materialising the cube.       |
 | `sel()`                  | Selects bands by coordinate value, date label, or `method="nearest"`.                 |
@@ -232,6 +234,6 @@ A variable with no raster plane is the exception — see each member's docstring
 ---
 
 **"Variable only"** marks the members that are container-guarded: they are `Dataset` operations that need a
-single raster, so calling them on a Container raises with a message pointing at `get_variable`. Two members
-are restricted only in part, noted in their own rows: `read_array()` needs `variable=` on a Container, and
+single raster, so calling them on a NetCDF raises with a message pointing at `get_variable`. Two members
+are restricted only in part, noted in their own rows: `read_array()` needs `variable=` on a NetCDF, and
 `crop()` accepts `chunks=` only on a Variable.

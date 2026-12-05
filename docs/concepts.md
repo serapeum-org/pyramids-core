@@ -34,10 +34,11 @@ flowchart TB
 
 A NetCDF file holds *several* variables, so `NetCDF.read_file` cannot return "a raster" — it returns a
 **container**: a `NetCDF` with `band_count == 0` that describes the whole file. Pin one variable and you get a
-**variable**: a `NetCDF` with `band_count >= 1` that behaves like a single raster.
+**variable**: a `Variable` with `band_count >= 1` that behaves like a single raster. Both `NetCDF` and
+`Variable` subclass the abstract base `NetCDFBase`.
 
 ```python
-nc = NetCDF.read_file("air.nc")     # Container: band_count == 0
+nc = NetCDF.read_file("air.nc")     # NetCDF container: band_count == 0
 nc.variable_names                    # ['t2m', 'tp', ...]
 t2m = nc.get_variable("t2m")         # Variable: band_count >= 1 — read_array / crop / plot / to_file
 bnds = nc.get_variable("time_bnds")  # LabeledArray: a 1-D or string array — .values / .dims / .unit
