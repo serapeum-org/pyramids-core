@@ -4,7 +4,7 @@ import warnings
 
 import pytest
 
-from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf import NetCDF, NetCDFBase
 from tests.netcdf.samples.conftest import TOS
 
 pytestmark = pytest.mark.core
