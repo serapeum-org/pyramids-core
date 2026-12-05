@@ -433,6 +433,46 @@ class LayerCoordinate:
             read the sign of the values correctly.
         name: The source variable's name, e.g. ``"mesh2d_layer_sigma"``, or ``None`` for a
             coordinate built in memory.
+
+    Examples:
+        - Four terrain-following sigma layers, as a D-Flow FM map declares them:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid.models import LayerCoordinate
+            >>> coord = LayerCoordinate(
+            ...     values=np.array([-0.875, -0.625, -0.375, -0.125]),
+            ...     standard_name="ocean_sigma_coordinate",
+            ...     units="1",
+            ...     positive="up",
+            ...     name="mesh2d_layer_sigma",
+            ... )
+            >>> coord.n_layer
+            4
+            >>> coord.units, coord.positive
+            ('1', 'up')
+            >>> float(coord.values[-1])
+            -0.125
+
+            ```
+        - Fixed z-levels, whose values are depths in metres, with the metadata left off:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid.models import LayerCoordinate
+            >>> coord = LayerCoordinate(
+            ...     values=np.array([-20.0, -10.0, -2.5]),
+            ...     standard_name="ocean_zlevel_coordinate",
+            ... )
+            >>> [float(value) for value in coord.values]
+            [-20.0, -10.0, -2.5]
+            >>> coord.units is None and coord.name is None
+            True
+
+            ```
+
+    See Also:
+        pyramids.netcdf.ugrid.io.parse_layer_coordinate: Reads one of these off a file.
+        pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate: Where a read mesh holds it.
+        VolumeTopology: The ragged counterpart, whose ``layer_z`` plays the same role.
     """
 
     values: np.ndarray

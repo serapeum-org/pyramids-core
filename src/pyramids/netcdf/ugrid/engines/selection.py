@@ -1309,6 +1309,11 @@ class _MeshSelection(_MeshEngine):
         populate `layer_values` (see :attr:`layer_values`). So on a mesh read from a file,
         ``sel_layer(1)`` selects layer position 1.
 
+        It resolves to a single position and so always collapses the layer axis, which means
+        the result's :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` is
+        dropped with it (issue #1743); use :meth:`isel_layer` with a ``slice`` or a sequence to
+        keep a layered result and its coordinate.
+
         Args:
             value: The layer coordinate value to select.
 
@@ -1350,16 +1355,31 @@ class _MeshSelection(_MeshEngine):
         made explicit, never padded silently. The volume variable becomes a plain
         ``location="face"`` field; other variables carry through as on the uniform path.
 
+        Because this is the one selector that *changes* the layer axis, the result's
+        :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` is adjusted with it,
+        so the coordinate never describes layers the result has lost (issue #1743). A ``slice``
+        or a sequence keeps an axis, so the same index is applied to the coordinate's own
+        values; an ``int`` collapses the axis, so the coordinate is dropped (``None``) along
+        with it. A dataset that carries no vertical coordinate is unaffected, and the ragged
+        path drops the volume topology — and the per-volume :attr:`VolumeTopology.layer_z`
+        with it.
+
         Args:
             index: An ``int`` layer, a ``slice``, or a sequence of layer positions. A ragged
                 mesh accepts only an ``int``.
 
         Returns:
-            MeshDataset: A new dataset with the layer selection applied.
+            MeshDataset: A new dataset with the layer selection applied, its layer coordinate
+            sliced to the layers it kept or dropped when the axis was collapsed.
 
         Raises:
             ValueError: No variable has a layer dimension, or a non-``int`` ``index`` was given
                 for a ragged mesh.
+
+        See Also:
+            sel_layer: Select a layer by coordinate value instead of position.
+            pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate: The vertical coordinate
+                this adjusts.
         """
         if self._ds._volume_topology is not None:
             return self._ds._isel_layer_ragged(index)
