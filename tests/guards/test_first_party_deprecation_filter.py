@@ -1,6 +1,7 @@
 r"""Guard: the config filter that fails the suite on a deprecation pyramids raises at itself.
 
-`pyproject.toml` declares `filterwarnings = ["error::DeprecationWarning:pyramids\..*", ...]`, so a
+`pyproject.toml` declares `filterwarnings = ['error::DeprecationWarning:pyramids\..*']` — that one
+entry and no other, which `TestNothingWeakensItInConfig` below pins — so a
 `DeprecationWarning` attributed to a module inside `pyramids` is an error. That catches the library
 calling its own deprecated members, which downstream reads as
 `site-packages/pyramids/...: DeprecationWarning` that no consumer can act on (#1698).

@@ -3031,8 +3031,10 @@ class _Analysis(_Engine["Dataset"]):
         A plain raster keeps them in `meta_data`, a `dict` of GDAL items. A `NetCDF`
         variable's `meta_data` is a `NetCDFMetadata` — a structured snapshot of the whole
         *store*, not of this variable — and `dict()` on it raises, which is what made
-        `identical` fail on every variable read from a file. Its own tags are `attrs`,
-        the xarray-shaped mapping, and those are what xarray compares here.
+        `identical` fail on every variable read from a file. Its own tags are
+        `global_attributes` (whose deprecated alias is the xarray-shaped `attrs`), and those
+        are what xarray compares here. A foreign, xarray-shaped object spells it `attrs` and
+        only that, which is why the fallback below keeps trying it second.
 
         Reading the snapshot would be wrong even if it were a mapping: every variable in
         a file answers the same one, so it would say nothing about the variable.
