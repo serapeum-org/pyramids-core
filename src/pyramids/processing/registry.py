@@ -116,9 +116,24 @@ _BUILTINS: tuple[ToolMetadata, ...] = (
         method="spatial.to_crs",
         input_type="Dataset",
         output_type="Dataset",
-        description="Reproject a raster to a target EPSG.",
+        description="Reproject a raster to a target CRS.",
         parameters=(
-            Parameter("to_epsg", "Integer", None, False, "Target EPSG code."),
+            Parameter(
+                "crs",
+                "CRS",
+                None,
+                False,
+                "Target CRS — an EPSG code, a WKT/PROJ/authority string, or a "
+                "pyproj/osr object.",
+            ),
+            Parameter(
+                "to_epsg",
+                "CRS",
+                None,
+                True,
+                "Deprecated alias for `crs` (removed in 0.90.0).",
+                deprecated_for="crs",
+            ),
             Parameter(
                 "method",
                 "OptionList",

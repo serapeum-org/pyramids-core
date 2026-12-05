@@ -10,6 +10,7 @@ deselectable with ``-m "not slow"``. These are the tests whose stability depends
 OS process spawning + per-worker GDAL init.
 """
 
+import os
 import warnings
 
 import geopandas as gpd
@@ -22,7 +23,7 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.processing import Pipeline, run
-from pyramids.processing.schema import Parameter, ToolMetadata
+from pyramids.processing.schema import Parameter, ToolMetadata, validate_parameters
 
 
 @pytest.fixture(scope="module")
@@ -220,8 +221,8 @@ class TestRun:
     @pytest.mark.parametrize(
         "tool, parameters",
         [
-            ("to_crs", {"to_epsg": 3857}),
-            ("to_crs", {"to_epsg": 3857, "method": "bilinear", "cell_size": 200000.0}),
+            ("to_crs", {"crs": 3857}),
+            ("to_crs", {"crs": 3857, "method": "bilinear", "cell_size": 200000.0}),
             ("resample", {"cell_size": 2.0}),
             ("resample", {"cell_size": 2.0, "method": "average"}),
             ("slope", {"band": 0, "units": "radians"}),
@@ -574,3 +575,111 @@ class TestRun:
         pipe = Pipeline([("slope", {})])
         with pytest.raises(ValueError, match="file-path inputs"):
             run(pipe, [points_fc], parallel=True, out=str(tmp_path))
+
+
+class TestToCrsCanonicalParameter:
+    """The ``to_crs`` tool takes the canonical ``crs`` and still accepts ``to_epsg``.
+
+    Pins issue #1753: the catalog used to declare only the deprecated ``to_epsg``,
+    so a spec could not spell the parameter ``crs`` (the engine's own name), and
+    running an old ``to_epsg`` spec leaked a ``DeprecationWarning`` attributed to
+    ``pyramids/processing/runner.py`` — a pyramids-internal frame the pipeline
+    author could not act on.
+    """
+
+    def test_catalog_declares_crs_as_canonical(self):
+        """``resolve('to_crs')`` exposes ``crs`` and keeps ``to_epsg`` as an alias.
+
+        Test scenario:
+            The tool's parameter names include the canonical ``crs``, and
+            ``to_epsg`` is still declared so an old spec validates.
+        """
+        tool = reg.resolve("to_crs")
+        names = [p.name for p in tool.parameters]
+        assert "crs" in names, names
+        assert "to_epsg" in names, names
+
+    def test_validate_accepts_crs(self):
+        """``validate_parameters`` accepts the canonical ``crs`` name.
+
+        Test scenario:
+            The exact call from the issue — ``{"crs": 3857}`` — no longer raises.
+        """
+        tool = reg.resolve("to_crs")
+        validate_parameters(tool, {"crs": 3857})
+
+    def test_validate_still_accepts_to_epsg(self):
+        """An old spec spelling ``to_epsg`` still validates (back-compat).
+
+        Test scenario:
+            ``{"to_epsg": 3857}`` validates because the deprecated alias satisfies
+            the required canonical parameter.
+        """
+        tool = reg.resolve("to_crs")
+        validate_parameters(tool, {"to_epsg": 3857})
+
+    def test_crs_accepts_a_string_form(self):
+        """``crs`` takes any CRS form, not just an EPSG integer.
+
+        Test scenario:
+            A ``"EPSG:3857"`` string validates and the step runs, reprojecting the
+            raster to the requested CRS.
+        """
+        tool = reg.resolve("to_crs")
+        validate_parameters(tool, {"crs": "EPSG:3857"})
+        result = run(
+            Pipeline([("to_crs", {"crs": "EPSG:3857"})]),
+            self._raster(),
+            on_error="raise",
+        )
+        assert result.ok, result.failures
+        assert result.outputs[0].epsg == 3857, result.outputs[0].epsg
+
+    def test_crs_runs_without_any_deprecation(self):
+        """The canonical ``crs`` spelling runs with no deprecation at all.
+
+        Test scenario:
+            A ``crs=`` pipeline emits no ``DeprecationWarning`` — the runner does
+            not touch the deprecated engine path.
+        """
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = run(
+                Pipeline([("to_crs", {"crs": 3857})]), self._raster(), on_error="raise"
+            )
+        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+        assert not deprecations, [str(w.message) for w in deprecations]
+        assert result.outputs[0].epsg == 3857, result.outputs[0].epsg
+
+    def test_to_epsg_warns_but_not_from_a_pyramids_engine_frame(self):
+        """An old ``to_epsg`` spec warns, runs, and the warning is actionable.
+
+        Test scenario:
+            The deprecation is emitted when the pipeline is built, so its frame is
+            the caller's own spec — never ``runner.py`` (the #1753 leak) nor the
+            engine shim in ``spatial.py``. The step still reprojects.
+        """
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = run(
+                Pipeline([("to_crs", {"to_epsg": 3857})]),
+                self._raster(),
+                on_error="raise",
+            )
+        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+        assert deprecations, "an old to_epsg spec must still warn"
+        offenders = [
+            os.path.basename(w.filename)
+            for w in deprecations
+            if os.path.basename(w.filename) in {"runner.py", "spatial.py"}
+        ]
+        assert not offenders, f"warning leaked from a pyramids frame: {offenders}"
+        assert result.outputs[0].epsg == 3857, result.outputs[0].epsg
+
+    @staticmethod
+    def _raster() -> Dataset:
+        """A fresh 8x8 EPSG:4326 raster (each run consumes its input)."""
+        arr = np.arange(64, dtype="float32").reshape(1, 8, 8)
+        return Dataset.from_array(
+            arr, geo_ref=GeoReference(geo=(0, 1, 0, 8, 0, -1), epsg=4326)
+        )

@@ -28,6 +28,7 @@ PARAMETER_TYPES = frozenset(
         "String",
         "Field",
         "OptionList",
+        "CRS",
     }
 )
 
@@ -61,6 +62,10 @@ class Parameter:
         choices: Allowed values for an ``"OptionList"`` parameter.
         serializable: Override for whether the value can be serialized; when
             ``None`` it is derived from ``parameter_type``.
+        deprecated_for: When set, this parameter is a deprecated alias for the
+            parameter it names — kept declared so an old spec still validates, but
+            translated to the canonical name (with a ``DeprecationWarning``) at the
+            pipeline boundary. ``None`` for an ordinary parameter.
 
     Raises:
         ValueError: If ``parameter_type`` is unknown or ``choices`` is given for a
@@ -74,6 +79,7 @@ class Parameter:
     description: str = ""
     choices: tuple[str, ...] | None = None
     serializable: bool | None = None
+    deprecated_for: str | None = None
 
     def __post_init__(self) -> None:
         if self.parameter_type not in PARAMETER_TYPES:
@@ -94,6 +100,27 @@ class Parameter:
             result = self.serializable
         else:
             result = self.parameter_type in _SERIALIZABLE_TYPES
+        return result
+
+    def is_value_serializable(self, value: Any) -> bool:
+        """Whether a *specific* value for this parameter can be written to a file.
+
+        Type-level :attr:`is_serializable` is the answer for every parameter whose
+        serializability does not depend on the value. A ``"CRS"`` parameter is the
+        exception: an EPSG code (``int``) or a WKT/PROJ/authority string round-trips
+        through YAML, but an in-memory ``pyproj``/``osr`` object does not — so it is
+        judged per value, keeping ``to_yaml`` from writing a file it cannot read back.
+
+        Args:
+            value: The value supplied for the parameter.
+
+        Returns:
+            ``True`` if this value can be serialized into a pipeline file.
+        """
+        if self.parameter_type == "CRS":
+            result = isinstance(value, (int, str)) and not isinstance(value, bool)
+        else:
+            result = self.is_serializable
         return result
 
     def validate(self, value: Any) -> None:
@@ -122,6 +149,12 @@ class Parameter:
             )
         elif pt == "NewFile":
             ok = isinstance(value, (str, os.PathLike))
+        elif pt == "CRS":
+            # Any CRS form the engine's `sr_from_user_input` accepts: an EPSG code
+            # (int), a WKT/PROJ/authority string, or a pyproj/osr object. Only None
+            # or a bool is categorically not a CRS; a malformed string/code is left
+            # for the engine to reject at reprojection time with a GDAL/PROJ message.
+            ok = value is not None and not isinstance(value, bool)
         # Raster/Vector accept an object or a path; left permissive, flagged non-serializable.
         if not ok:
             expected = pt if self.choices is None else f"one of {list(self.choices)}"
@@ -219,6 +252,13 @@ class ToolMetadata:
         seen = [p.name for p in self.parameters]
         if len(seen) != len(set(seen)):
             raise ValueError(f"tool {self.name!r}: duplicate parameter names in {seen}")
+        declared = set(seen)
+        for param in self.parameters:
+            if param.deprecated_for is not None and param.deprecated_for not in declared:
+                raise ValueError(
+                    f"tool {self.name!r}: parameter {param.name!r} is a deprecated alias "
+                    f"for {param.deprecated_for!r}, which is not a declared parameter"
+                )
 
     @property
     def method_name(self) -> str:
@@ -233,6 +273,45 @@ class ToolMetadata:
                 found = param
                 break
         return found
+
+    def normalize_parameters(
+        self, parameters: dict[str, Any]
+    ) -> tuple[dict[str, Any], list[Parameter]]:
+        """Translate every deprecated-alias parameter to its canonical name.
+
+        An alias (a :class:`Parameter` whose ``deprecated_for`` is set) is replaced
+        by the canonical parameter it points at — e.g. ``to_epsg`` becomes ``crs`` —
+        so the runner dispatches to the engine with the name the method actually
+        uses and never triggers the engine's own deprecated-keyword path. The
+        caller emits one deprecation per returned alias, attributing the warning to
+        the spec author rather than to a pyramids frame (issue #1753).
+
+        Args:
+            parameters: The supplied ``{name: value}`` mapping. Not mutated.
+
+        Returns:
+            ``(normalized, applied)``: a copy of ``parameters`` with each alias
+            renamed to its canonical parameter, and the list of alias
+            :class:`Parameter` objects that were translated (in declaration order).
+
+        Raises:
+            ValueError: If both a deprecated alias and its canonical name are
+                supplied for the same parameter.
+        """
+        normalized = dict(parameters)
+        applied: list[Parameter] = []
+        for param in self.parameters:
+            if param.deprecated_for is None or param.name not in normalized:
+                continue
+            canonical = param.deprecated_for
+            if canonical in parameters:
+                raise ValueError(
+                    f"tool {self.name!r}: pass either {canonical!r} or its deprecated "
+                    f"alias {param.name!r}, not both"
+                )
+            normalized[canonical] = normalized.pop(param.name)
+            applied.append(param)
+        return normalized, applied
 
     def help(self) -> str:
         """Render a multi-line help block describing the tool and its parameters."""
@@ -274,13 +353,21 @@ def validate_parameters(
                 f"tool {tool.name!r}: unknown parameter {key!r}; valid: {sorted(known)}"
             ) from exc
         param.validate(value)
-        if for_serialization and not param.is_serializable:
+        if for_serialization and not param.is_value_serializable(value):
             raise ValueError(
                 f"tool {tool.name!r}: parameter {key!r} ({param.parameter_type}) is not "
                 "pipeline-serializable and cannot be written to a pipeline file"
             )
+    # A required parameter is satisfied by its canonical name OR by any deprecated alias
+    # that points at it, so an old spec spelling the alias (e.g. `to_epsg` for `crs`)
+    # validates instead of failing the missing-required check.
+    satisfied = set(parameters)
+    for key in parameters:
+        param = known.get(key)
+        if param is not None and param.deprecated_for is not None:
+            satisfied.add(param.deprecated_for)
     missing = [
-        p.name for p in tool.parameters if not p.optional and p.name not in parameters
+        p.name for p in tool.parameters if not p.optional and p.name not in satisfied
     ]
     if missing:
         raise ValueError(
