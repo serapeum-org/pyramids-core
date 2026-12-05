@@ -6189,6 +6189,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-vertical-coordinate-of-a-uniform-layer-mesh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The vertical coordinate of a uniform-layer mesh
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#on-disk-layout" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7868,6 +7879,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-vertical-coordinate-of-a-uniform-layer-mesh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The vertical coordinate of a uniform-layer mesh
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#on-disk-layout" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7988,10 +8010,52 @@ use. <code>to_dataframe()</code> lays a ragged variable out one row per volume, 
 (<code>element</code>) and the 0-based <code>layer</code> within it — no row is fabricated for an absent layer. The
 uniform-layer path (<code>n_layer</code>, <code>isel_layer</code>, <code>sel_layer</code>, <code>layer_values</code>) is unchanged whenever
 no <code>VolumeTopology</code> is set.</p>
+<h2 id="the-vertical-coordinate-of-a-uniform-layer-mesh"><a class="toclink" href="#the-vertical-coordinate-of-a-uniform-layer-mesh">The vertical coordinate of a uniform-layer mesh</a><a class="headerlink" href="#the-vertical-coordinate-of-a-uniform-layer-mesh" title="Permanent link">#</a></h2>
+<p>A uniform-layer 3-D map — every column the same layer count, which is what D-Flow FM writes —
+has no <code>VolumeTopology</code>, so it has no <code>layer_z</code>. Its vertical coordinate instead comes back as
+<code>layer_coordinate</code>, read from whichever variable the file declares with a CF
+<code>ocean_sigma_coordinate</code>, <code>depth</code>, <code>altitude</code> or another CF vertical <code>standard_name</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">MeshDataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"fm3d_map.nc"</span><span class="p">)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">ds</span><span class="o">.</span><span class="n">n_layer</span>                  <span class="c1"># 4 — how many layers a variable has</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">ds</span><span class="o">.</span><span class="n">layer_coordinate</span><span class="o">.</span><span class="n">values</span>  <span class="c1"># array([-0.875, -0.625, -0.375, -0.125]) — where they are</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">ds</span><span class="o">.</span><span class="n">layer_coordinate</span><span class="o">.</span><span class="n">standard_name</span>   <span class="c1"># 'ocean_sigma_coordinate'</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">ds</span><span class="o">.</span><span class="n">layer_coordinate</span><span class="o">.</span><span class="n">units</span>           <span class="c1"># '1'   ('m' for a z-level coordinate)</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">ds</span><span class="o">.</span><span class="n">layer_coordinate</span><span class="o">.</span><span class="n">positive</span>        <span class="c1"># 'up'  — needed to read the sign of the values</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="c1"># Select by coordinate value rather than by position:</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="n">ds</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">sel_layer</span><span class="p">(</span><span class="o">-</span><span class="mf">0.625</span><span class="p">)</span>      <span class="c1"># the second layer, axis collapsed</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="c1"># A position still works on that same file: 1 is not one of the sigma levels, so sel_layer</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="c1"># falls through to the layer positions and selects what isel_layer(1) would.</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="n">ds</span><span class="o">.</span><span class="n">selection</span><span class="o">.</span><span class="n">sel_layer</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>           <span class="c1"># layer position 1, axis collapsed</span>
+</code></pre></div>
+<p>It is matched on the CF <code>standard_name</code> rather than a reserved variable name, because this reads
+foreign files where only the attribute is portable. A file declaring the layer <em>interfaces</em> as
+well as the centres matches twice under the same <code>standard_name</code>; the centres (the shorter of the
+two) win, since the layered results sit on them. In a multi-topology file each mesh resolves to
+its own coordinate — FM qualifies both the variable and its dimension (<code>mesh2d_layer_sigma</code> over
+<code>nmesh2d_layer</code>) — and a mesh whose file-mates own every candidate gets <code>None</code> rather than a
+neighbour's coordinate.</p>
+<p>Reading a coordinate therefore only <em>adds</em> selection by value; it never takes positional
+selection away, which is what <code>sel_layer</code> meant on every file-read mesh before and what
+<code>pyramids mesh select sel-layer --value</code> passes. A value that is neither one of the layer labels
+nor a layer position raises, and the message names both lists.</p>
+<p>A derivation keeps the coordinate when the vertical axis survives and adjusts it when it does
+not: <code>copy</code>, attribute edits, <code>spatial.crop</code> and <code>spatial.to_crs</code> keep it (they move elements,
+not layers); <code>selection.isel_layer</code> slices it to the layers it selected, or drops it when a
+scalar index collapses the axis; <code>sel_layer</code> always collapses, so it always drops it.</p>
+<p><code>layer_coordinate</code> and <code>VolumeTopology.layer_z</code> are the uniform and ragged halves of the same
+idea, and a mesh has at most one of the two. <code>volume_topology</code> and <code>n_volume</code> stay <code>None</code> for a
+uniform-layer mesh — that is their documented contract, not a gap.</p>
 <h2 id="on-disk-layout"><a class="toclink" href="#on-disk-layout">On-disk layout</a><a class="headerlink" href="#on-disk-layout" title="Permanent link">#</a></h2>
-<p>Both features round-trip through the built-in NetCDF writer/reader and the xarray/Zarr bridge,
-using companion variables so an older reader still sees a valid UGRID file and simply ignores
-them:</p>
+<p>All three features — the active mask, the ragged <code>VolumeTopology</code> and the uniform-layer
+<code>layer_coordinate</code> — round-trip through the built-in NetCDF writer/reader, using companion
+variables so an older reader still sees a valid UGRID file and simply ignores them. The
+xarray/Zarr bridge carries the first two only: <code>interop.to_xarray</code> leaves the vertical
+coordinate variable out, so <code>from_xarray</code> answers <code>layer_coordinate = None</code> (<code>n_layer</code> survives
+either way). Round-trip a vertical coordinate through <code>io.to_file</code> / <code>read_file</code>, not through
+xarray.</p>
 <table>
 <thead>
 <tr>
@@ -8032,12 +8096,24 @@ them:</p>
 <td><code>(n_volume + n_face,)</code></td>
 <td>per-interface vertical coordinate (optional)</td>
 </tr>
+<tr>
+<td><code>&lt;mesh&gt;_layer_coordinate</code></td>
+<td>— (CF <code>standard_name</code>)</td>
+<td><code>(n_layer,)</code></td>
+<td>uniform-layer vertical coordinate</td>
+</tr>
 </tbody>
 </table>
 <p>The mask companion carries <strong>no</strong> <code>location</code>/<code>mesh</code> attribute, so the topology parser never
 mistakes it for a data variable; it is re-attached to its variable by the <code>ancillary_for</code>
-attribute. The volume arrays are found by name and <code>pyramids_role</code>. The main variable also gains
-a CF <code>ancillary_variables</code> attribute pointing at its mask companion.</p>
+attribute, and the main variable also gains a CF <code>ancillary_variables</code> attribute pointing at it.
+The volume arrays are found by name and <code>pyramids_role</code>. The layer coordinate is the one
+exception to that: it carries no <code>pyramids_role</code> and is found by its CF <code>standard_name</code>, because
+the reader has to recognise the same thing in a foreign file that never heard of pyramids. It
+keeps the source variable's own name when the file supplied one (<code>mesh2d_layer_sigma</code> for a
+D-Flow FM map), falling back to <code>&lt;mesh&gt;_layer_coordinate</code>, and sits on its own <code>&lt;mesh&gt;_nLayers</code>
+dimension rather than the layered data's layer dimension — which is why that per-mesh name
+matters to the scoping.</p>
 <h2 id="downstream"><a class="toclink" href="#downstream">Downstream</a><a class="headerlink" href="#downstream" title="Permanent link">#</a></h2>
 <p>These are the two 3-D results-fidelity models that unblock true-3D reading in the <code>pyramids-mesh</code>
 driver plugins (TUFLOW FV, XMDF, DFSU). Once the <code>pyramids-mesh</code> floor is bumped, those drivers
