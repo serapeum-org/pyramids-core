@@ -2701,16 +2701,20 @@ class NetCDF(CFHistoryMixin, Dataset):
 
     @classmethod
     def _concrete_cls(cls) -> type[NetCDF]:
-        """Wrap a newly built store as a `Container`, not a bare `NetCDF` (#1754).
+        """Wrap a newly built store as a `Container` only when called on the base `NetCDF`.
 
         The inherited creation entry points (`create`, `create_empty`, `empty_like`,
         `dataset_like`, `from_features`, `from_points`) build a GDAL handle in the shared
-        `Dataset` machinery and wrap it with this hook. Returning `Container` gives callers
-        the concrete type the API-1 split (#614) promises — matching `read_file` /
-        `from_array` — and keeps `NetCDF.__init__`'s `type(self) is NetCDF` deprecation from
-        firing on a path the caller used correctly.
+        `Dataset` machinery and wrap it with this hook. On the base `NetCDF` that must be a
+        `Container` — the concrete type the API-1 split (#614) promises, matching `read_file`
+        / `from_array`, and the one that keeps `NetCDF.__init__`'s `type(self) is NetCDF`
+        deprecation from firing on a path the caller used correctly (#1754).
+
+        A concrete subclass is returned unchanged, so a `Variable` operation that builds its
+        result through `_build_dataset` (the scalar operators, `resample`) keeps yielding a
+        `Variable`, not a `Container` (#614 return-type contract).
         """
-        return Container
+        return Container if cls is NetCDF else cls
 
     @property
     def interop(self) -> _Interop:

@@ -19,7 +19,7 @@ from shapely.geometry import Point, box
 
 from pyramids.base.georeference import GeoReference
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import Container, NetCDF
+from pyramids.netcdf import Container, NetCDF, Variable
 
 pytestmark = pytest.mark.core
 
@@ -45,6 +45,18 @@ def no_direct_construction_warning():
     assert not leaked, (
         f"inherited constructor warned about direct construction: {leaked}"
     )
+
+
+def test_concrete_cls_only_rewrites_the_base_netcdf():
+    """`_concrete_cls` maps base `NetCDF` to `Container` but leaves subclasses alone (#1754).
+
+    A `Variable` operation that builds through `_build_dataset` (the scalar operators,
+    `resample`) must keep yielding a `Variable`, not a `Container` — so the hook rewrites
+    only the base class, never a concrete subclass.
+    """
+    assert NetCDF._concrete_cls() is Container, "base NetCDF must build a Container"
+    assert Variable._concrete_cls() is Variable, "a Variable must stay a Variable"
+    assert Container._concrete_cls() is Container, "a Container must stay a Container"
 
 
 def test_create():
