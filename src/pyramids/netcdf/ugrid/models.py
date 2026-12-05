@@ -403,10 +403,12 @@ def _read_time_slab(
 
 
 #: CF ``standard_name`` values that mark a variable as a mesh's vertical layer coordinate
-#: (issue #1743). Deliberately the project's existing curated set rather than a second list:
-#: a bespoke tuple here already drifted once, advertising ``ocean_zlevel_coordinate``, which is
-#: not in the CF standard-name table at all -- so a fixed-depth map declaring ``depth`` read
-#: back with no coordinate. Sorted for a deterministic repr.
+#: (issue #1743). Deliberately :data:`pyramids.base.crs.VERTICAL_STANDARD_NAMES`, the project's
+#: existing curated set of 12 vertical names -- ``depth``, ``height``, ``altitude``,
+#: ``ocean_sigma_coordinate`` and friends -- rather than a second list: a bespoke tuple here
+#: already drifted once, advertising ``ocean_zlevel_coordinate``, which is not in the CF
+#: standard-name table at all, so a fixed-depth map declaring ``depth`` read back with no
+#: coordinate. Sorted for a deterministic repr.
 LAYER_COORDINATE_STANDARD_NAMES = tuple(sorted(VERTICAL_STANDARD_NAMES))
 
 

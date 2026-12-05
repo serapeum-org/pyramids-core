@@ -1533,8 +1533,14 @@ def write_layer_coordinate(
     keeps the coordinate instead of returning a file that still declares N layers with no way
     to tell what depths they are. Emits a 1-D array over a ``{mesh_name}_nLayers`` dimension,
     named from :attr:`LayerCoordinate.name` when the source file supplied one -- which keeps a
-    D-Flow FM round trip byte-recognisable (``mesh2d_layer_sigma``) -- and mesh-qualified
-    otherwise, so :func:`parse_layer_coordinate`'s per-mesh scoping finds it again.
+    D-Flow FM round trip byte-recognisable (``mesh2d_layer_sigma``) -- and
+    ``{mesh_name}_layer_coordinate`` otherwise, so :func:`parse_layer_coordinate`'s per-mesh
+    scoping finds it again.
+
+    The dimension is the writer's own, not the one the layered data variables sit on (a file read
+    from D-Flow FM keeps its ``nmesh2d_layer`` for those), because a mesh-qualified name is what
+    the per-mesh scoping needs. Nothing re-attaches the two: :func:`parse_layer_coordinate`
+    matches on the CF ``standard_name``, not on a shared dimension.
 
     ``units`` is written as an attribute. GDAL's netCDF driver promotes it to the array's
     first-class unit, which is where the parser reads it from.
@@ -1622,9 +1628,9 @@ def parse_layer_coordinate(
 
     A CF vertical ``standard_name`` on a 1-D array is NOT sufficient on its own: a mesh's
     per-node bed level (``mesh2d_node_z``, ``standard_name: altitude``) is also a 1-D vertical
-    array, and claiming it would attach a node-length "coordinate" to the layer axis. Two
-    further tests exclude it -- its dimension is one of the mesh's element dimensions, and it
-    is itself a data variable.
+    array, and claiming it would attach a node-length "coordinate" to the layer axis. Either of
+    two further tests rejects a candidate -- it sits on one of the mesh's element dimensions, or
+    it is itself a data variable.
 
     Args:
         rg: GDAL root group.

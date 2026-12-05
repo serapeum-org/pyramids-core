@@ -1304,13 +1304,19 @@ class _MeshSelection(_MeshEngine):
     def sel_layer(self, value: Any) -> MeshDataset:
         """Select along the layer axis by coordinate value.
 
-        Resolves ``value`` in three steps: a caller-supplied :attr:`layer_values` attribute
-        first, then the file's own vertical coordinate
+        Resolves ``value`` in two stages. First against the layer **labels**: a caller-supplied
+        :attr:`layer_values` attribute when there is one, else the file's own vertical coordinate
         (:attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` -- the
-        ``ocean_sigma_coordinate`` / ``depth`` / other CF vertical name the reader populates, issue
-        #1743), then layer positions. So a 3-D file that declares sigma levels selects by
-        sigma value, and one that declares no vertical coordinate still selects by position:
-        ``sel_layer(1)`` picks layer position 1.
+        ``ocean_sigma_coordinate`` / ``depth`` / other CF vertical name the reader populates,
+        issue #1743), else the layer positions. Then, when ``value`` is not one of those labels,
+        against the layer **positions** anyway.
+
+        That second stage is why reading a coordinate only *adds* selection by value. A 3-D file
+        declaring sigma levels selects by sigma value -- ``sel_layer(-0.375)`` -- while
+        ``sel_layer(1)`` still picks layer position 1 on the same file. That is what ``sel_layer``
+        meant on every file-read mesh before a coordinate was read (the reader never populates
+        :attr:`layer_values`), and what ``pyramids mesh select sel-layer --value`` passes. A file
+        declaring no vertical coordinate selects by position outright.
 
         It resolves to a single position and so always collapses the layer axis, which means
         the result's :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.layer_coordinate` is
@@ -1318,13 +1324,16 @@ class _MeshSelection(_MeshEngine):
         keep a layered result and its coordinate.
 
         Args:
-            value: The layer coordinate value to select.
+            value: The layer coordinate value to select, or a layer position when the labels do
+                not carry it.
 
         Returns:
             MeshDataset: A new dataset with that layer selected.
 
         Raises:
-            ValueError: No layer dimension, or the value is not among the layer coordinates.
+            ValueError: No layer dimension, or ``value`` is neither one of the layer labels nor
+                a layer position. The message names both lists, so which of the two was missed
+                is readable from it.
 
         Examples:
             - Select by sigma value on a mesh that declares a vertical coordinate; the layer
@@ -1357,8 +1366,41 @@ class _MeshSelection(_MeshEngine):
                 True
 
                 ```
-            - With no vertical coordinate the value is a layer *position*, and a value the
-                coordinate does not carry is refused:
+            - A layer *position* keeps working on that same coordinate-bearing mesh: ``1`` is not
+                one of the sigma levels, so it falls through to the positions and selects
+                exactly what :meth:`isel_layer` would:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import (
+                ...     LayerCoordinate, Mesh2d, MeshDataset, MeshVariable
+                ... )
+                >>> mesh = Mesh2d(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> salinity = MeshVariable(
+                ...     name="salinity", location="face", mesh_name="mesh2d", shape=(4, 2),
+                ...     dimensions=("nmesh2d_layer", "mesh2d_nFaces"),
+                ... ).with_data(np.arange(8.0).reshape(4, 2))
+                >>> md = MeshDataset(
+                ...     mesh, {"salinity": salinity}, {},
+                ...     layer_coordinate=LayerCoordinate(
+                ...         values=[-0.875, -0.625, -0.375, -0.125],
+                ...         standard_name="ocean_sigma_coordinate", units="1", positive="up",
+                ...     ),
+                ... )
+                >>> md.selection.sel_layer(1)["salinity"].data.tolist()
+                [2.0, 3.0]
+                >>> md.selection.isel_layer(1)["salinity"].data.tolist()
+                [2.0, 3.0]
+                >>> md.selection.sel_layer(9.5)  # doctest: +ELLIPSIS
+                Traceback (most recent call last):
+                ValueError: sel_layer: layer value 9.5 not found in ...nor a layer position in [0, 1, 2, 3]. ...
+
+                ```
+            - With no vertical coordinate the labels *are* the positions, so the message names
+                only those, and a sigma value is refused with a pointer to :meth:`isel_layer`:
                 ```python
                 >>> import numpy as np
                 >>> from pyramids.netcdf.ugrid import Mesh2d, MeshDataset, MeshVariable
@@ -1374,10 +1416,9 @@ class _MeshSelection(_MeshEngine):
                 >>> md = MeshDataset(mesh, {"salinity": salinity}, {})
                 >>> md.selection.sel_layer(1)["salinity"].data.tolist()
                 [2.0, 3.0]
-                >>> md.selection.sel_layer(-0.375)
+                >>> md.selection.sel_layer(-0.375)  # doctest: +ELLIPSIS
                 Traceback (most recent call last):
-                    ...
-                ValueError: sel_layer: layer value -0.375 not found in the layer coordinate [0, 1, 2, 3].
+                ValueError: sel_layer: layer value -0.375 not found in the layer coordinate [0, 1, 2, 3]. ...
 
                 ```
 

@@ -2674,6 +2674,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         The ragged counterpart is :attr:`VolumeTopology.layer_z`, which carries a per-volume
         coordinate instead; a mesh has at most one of the two.
 
+        It is not read-only: the constructor takes one, and ``io.to_file`` writes it back, so
+        ``read_file -> to_file -> read_file`` returns the same values, ``standard_name``,
+        ``units``, ``positive`` and source variable name. The xarray/Zarr bridge does **not**
+        carry it -- ``interop.to_xarray`` leaves the coordinate variable out and
+        :meth:`from_xarray` therefore answers ``None`` for it, while ``n_layer`` survives either
+        way. Round-trip it through the NetCDF writer, not through xarray, when the depths matter.
+
         A derivation keeps it when the vertical axis survives and adjusts it when it does not,
         so the coordinate never describes layers the result has lost. :meth:`copy`, attribute
         edits, data attachment, a **spatial** subset and a **reprojection**
@@ -2816,10 +2823,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         whoever builds or transforms the dataset -- so this is normally ``None`` for a mesh
         read straight from a file.
 
-        It is the *first* of the three lists ``selection.sel_layer`` resolves against, ahead of
+        It supplies the **labels** ``selection.sel_layer`` resolves against first, ahead of
         :attr:`layer_coordinate` (which the reader does populate, from the file's CF vertical
-        coordinate) and ahead of layer positions. Setting it therefore overrides the file's own
-        coordinate; leaving it unset is the usual case (issue #1743).
+        coordinate). Setting it therefore hides the file's own coordinate from ``sel_layer``,
+        which then reports these values and not the file's when a lookup misses. Layer positions
+        stay available either way -- they are ``sel_layer``'s fallback, not a third list behind
+        these two. Leaving it unset is the usual case (issue #1743).
         """
         for var in self._data_variables.values():
             if self._layer_axis(var) is not None:
