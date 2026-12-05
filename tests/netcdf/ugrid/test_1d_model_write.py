@@ -14,6 +14,7 @@ import pytest
 from osgeo import gdal
 from pyproj import CRS
 
+from pyramids.netcdf.cf import write_attributes_to_md_array
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid._drivers import MESH_DRIVER_API_VERSION
 from pyramids.netcdf.ugrid.branches import Network
@@ -120,6 +121,31 @@ def _branch_layer_without(*omit: str) -> gdal.Group:
         rg.CreateMDArray("network1d_edge_length", [branch_dim], f64).Write(
             np.array([2.0, 2.0])
         )
+    return rg
+
+
+def _branch_layer_with_crs_vars(*variables: tuple[str, dict]) -> gdal.Group:
+    """Build an in-memory branch layer carrying the named CRS-candidate variables.
+
+    Extends :func:`_branch_layer_without` rather than rebuilding the geometry, because the
+    parser only reaches the CRS scan once the geometry arrays are present.
+
+    Args:
+        *variables: ``(variable_name, attributes)`` pairs, created in the order given. Each
+            becomes a scalar ``Int32`` array carrying those attributes, the shape
+            :func:`pyramids.netcdf.ugrid.io._write_crs_variable` writes.
+
+    Returns:
+        gdal.Group: Root group of the in-memory store, ready for :func:`parse_network1d`.
+    """
+    rg = _branch_layer_without()
+    scalar_dim = rg.CreateDimension("crs_scalar", None, None, 1)
+    for name, attrs in variables:
+        arr = rg.CreateMDArray(
+            name, [scalar_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+        )
+        arr.Write(np.array([0], dtype=np.int32))
+        write_attributes_to_md_array(arr, dict(attrs))
     return rg
 
 
@@ -272,6 +298,93 @@ class TestNetworkParsedBack:
         assert back is not None, "the hand-built layer must parse"
         assert [int(value) for value in back.branch_ids] == [7, 9], back.branch_ids
         np.testing.assert_allclose(back.edge_length, np.array([2.0, 2.0]))
+
+
+class TestNetworkCrsScan:
+    """``io._network_crs_wkt`` scans a branch layer's CRS-candidate variables (#1752).
+
+    Pyramids' own writer emits exactly one of the three candidate names (``crs``), so the other
+    two -- and the CF ``grid_mapping_name`` arm -- are only reachable from a file pyramids did
+    not write. Each layer is therefore built by hand, the way a driver reading a third-party 1D
+    file hands one over.
+    """
+
+    @pytest.mark.parametrize(
+        "candidate", ["projected_coordinate_system", "crs", "spatial_ref"]
+    )
+    def test_every_candidate_variable_name_is_scanned(self, candidate):
+        """All three candidate names resolve the CRS, not only the one the writer emits.
+
+        Args:
+            candidate: A CRS-variable name from the scan order.
+        """
+        wkt = CRS.from_epsg(28992).to_wkt()
+        back = parse_network1d(
+            _branch_layer_with_crs_vars((candidate, {"crs_wkt": wkt})), "network1d"
+        )
+        assert back is not None, "the hand-built layer must parse"
+        assert back.crs is not None, f"{candidate!r} was not scanned for a CRS"
+        assert back.crs.to_epsg() == 28992, back.crs
+
+    def test_a_candidate_without_a_crs_signal_does_not_stop_the_scan(self):
+        """A candidate variable carrying no CRS signal must be skipped, not end the search.
+
+        ``_crs_wkt_from_grid_mapping_attrs`` answers ``matched=False`` for such a variable, and
+        the loop has to keep going: a file with an attribute-less ``projected_coordinate_system``
+        placeholder ahead of a real ``crs`` would otherwise parse CRS-less.
+        """
+        wkt = CRS.from_epsg(28992).to_wkt()
+        back = parse_network1d(
+            _branch_layer_with_crs_vars(
+                ("projected_coordinate_system", {"long_name": "no crs signal here"}),
+                ("crs", {"crs_wkt": wkt}),
+            ),
+            "network1d",
+        )
+        assert back is not None, "the hand-built layer must parse"
+        assert back.crs is not None, "an unmatched candidate stopped the scan early"
+        assert back.crs.to_epsg() == 28992, back.crs
+
+    def test_a_layer_whose_only_candidate_has_no_crs_signal_parses_crs_less(self):
+        """With no candidate carrying a CRS signal the scan answers ``None``, not a guess."""
+        back = parse_network1d(
+            _branch_layer_with_crs_vars(("crs", {"long_name": "no crs signal here"})),
+            "network1d",
+        )
+        assert back is not None, "the hand-built layer must parse"
+        assert back.crs is None, back.crs
+
+    def test_a_cf_grid_mapping_without_a_stored_wkt_is_honoured(self):
+        """A CF ``grid_mapping_name`` with no stored WKT is converted, not ignored.
+
+        This is the arm the scan gained by routing through
+        ``_crs_wkt_from_grid_mapping_attrs``: a CF-conformant file may declare the projection
+        only through ``grid_mapping_name`` plus its parameters.
+        """
+        back = parse_network1d(
+            _branch_layer_with_crs_vars(
+                (
+                    "crs",
+                    {
+                        "grid_mapping_name": "transverse_mercator",
+                        "longitude_of_central_meridian": 5.38763888888889,
+                        "latitude_of_projection_origin": 52.1561605555556,
+                        "scale_factor_at_central_meridian": 0.9999079,
+                        "false_easting": 155000.0,
+                        "false_northing": 463000.0,
+                    },
+                )
+            ),
+            "network1d",
+        )
+        assert back is not None, "the hand-built layer must parse"
+        assert back.crs is not None, "the CF grid mapping was not converted to a CRS"
+        assert back.crs.is_projected, back.crs
+        operation = back.crs.coordinate_operation
+        assert operation is not None, "the converted CRS declares no projection method"
+        assert operation.method_name == "Transverse Mercator", operation.method_name
+        params = {param.name: param.value for param in operation.params}
+        assert params["False easting"] == 155000.0, params
 
 
 class TestDatasetCarriesItsNetwork:
@@ -451,7 +564,7 @@ class TestDatasetCarriesItsNetwork:
         assert result.network is not None, "reprojection dropped the branch layer"
         assert result.network.edge_length is None, result.network.edge_length
 
-    @pytest.mark.parametrize("reserved", ["ugrid", "netcdf", "UGRID"])
+    @pytest.mark.parametrize("reserved", ["ugrid", "netcdf", "UGRID", "  UGRID  "])
     def test_the_built_in_writer_named_explicitly_still_writes_the_network(
         self, tmp_path, reserved
     ):
@@ -459,9 +572,11 @@ class TestDatasetCarriesItsNetwork:
 
         The reserved names route back to ``_write_ugrid_netcdf``; routing past the network
         resolution dropped the branch layer on the one write path the #1752 fix did not cover.
+        The recognition is ``driver.strip().lower()``, so a padded name has to be accepted too
+        -- it is the only input class that exercises the ``strip()``.
 
         Args:
-            reserved: A reserved driver name, including a differently-cased one.
+            reserved: A reserved driver name: plain, differently cased, and padded.
         """
         carried = MeshDataset(
             mesh=_dataset().mesh,
@@ -471,12 +586,46 @@ class TestDatasetCarriesItsNetwork:
             network=_network(),
         )
         bare = tmp_path / "bare.nc"
-        named = tmp_path / f"named_{reserved.lower()}.nc"
+        named = tmp_path / "named.nc"
         carried.io.to_file(bare)
         carried.io.to_file(named, driver=reserved)
         assert mesh_topologies(named) == mesh_topologies(bare), (
             f"driver={reserved!r} dropped the carried branch layer"
         )
+
+    @pytest.mark.parametrize("explicit", [True, False])
+    def test_the_built_in_writer_named_explicitly_still_rejects_a_2d_mesh(
+        self, tmp_path, explicit
+    ):
+        """The reserved-name route resolves the network, so it must refuse a 2-D mesh too.
+
+        ``driver="ugrid"`` now reaches ``_resolve_write_network``, which carries the mesh-type
+        guard. Both ways in have to be refused there -- an explicit ``network=`` (which the
+        third-party refusal deliberately lets past for a reserved name) and a carried one --
+        rather than reaching the 1D writer, which fails deeper and far less legibly.
+
+        Args:
+            explicit: Pass the network as ``network=`` when True, carry it on the dataset when
+                False.
+        """
+        surface = make_two_triangle_ds()
+        out = tmp_path / "bad.nc"
+        if explicit:
+            dataset, kwargs = surface, {"network": _network()}
+        else:
+            dataset, kwargs = (
+                MeshDataset(
+                    mesh=surface.mesh,
+                    data_variables={},
+                    global_attributes={},
+                    crs_wkt=None,
+                    network=_network(),
+                ),
+                {},
+            )
+        with pytest.raises(TypeError, match="only valid for a 1D dataset"):
+            dataset.io.to_file(out, driver="ugrid", **kwargs)
+        assert not out.exists(), "a rejected write must not leave a file"
 
     def test_an_explicit_network_is_allowed_with_the_built_in_writer_named(
         self, tmp_path
