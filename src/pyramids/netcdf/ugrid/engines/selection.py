@@ -1396,21 +1396,35 @@ class _MeshSelection(_MeshEngine):
         # them twice.
         stored = self._ds.layer_values
         coordinate = self._ds.layer_coordinate
+        positions = list(range(count))
         if stored is not None:
-            coords = stored
+            labels = stored
         elif coordinate is not None:
             # The file's own CF vertical coordinate (issue #1743). Without this the reader
             # populated real sigma / z-level values that `sel_layer` could not see, so a
             # selection by depth fell through to positions and raised.
-            coords = np.asarray(coordinate.values).tolist()
+            labels = np.asarray(coordinate.values).tolist()
         else:
-            coords = list(range(count))
-        if value not in coords:
+            labels = positions
+        # Labels first, then positions. Reading a coordinate ADDS selection by value; it must
+        # not take positional selection away, which is what `sel_layer` meant on any file-read
+        # mesh before (the reader never populated `layer_values`) and is what the CLI's
+        # `--value` is documented as. Falling back keeps both callers working.
+        if value in labels:
+            index = labels.index(value)
+        elif labels is not positions and value in positions:
+            index = positions.index(value)
+        else:
+            extra = (
+                ""
+                if labels is positions
+                else f", nor a layer position in {positions!r}"
+            )
             raise ValueError(
                 f"sel_layer: layer value {value!r} not found in the layer coordinate "
-                f"{coords!r}."
+                f"{labels!r}{extra}. Use isel_layer for positional selection."
             )
-        return self.isel_layer(coords.index(value))
+        return self.isel_layer(index)
 
     def isel_layer(self, index: int | slice | list[int] | np.ndarray) -> MeshDataset:
         """Select along the layer axis by position.

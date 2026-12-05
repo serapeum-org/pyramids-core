@@ -648,6 +648,28 @@ class TestLayerCoordinateDerivations:
         with pytest.raises(ValueError, match="20.0"):
             layered.selection.sel_layer(-0.625)
 
+    def test_sel_layer_still_accepts_a_layer_position(self, layered):
+        """A positional call keeps working on a file that declares a coordinate (#1743 H1).
+
+        Before the coordinate was read, ``sel_layer(1)`` meant layer position 1 on any
+        file-read mesh, and the CLI's ``--value`` is documented that way. Reading a coordinate
+        must add selection by value, not take positional selection away.
+        """
+        picked = layered.selection.sel_layer(1)
+        expected = layered.selection.isel_layer(1)
+        np.testing.assert_allclose(
+            picked.data_vars["mesh2d_sa1"].data, expected.data_vars["mesh2d_sa1"].data
+        )
+
+    def test_sel_layer_prefers_the_coordinate_over_the_position(self, layered):
+        """When a value is both a coordinate value and an index, the coordinate wins."""
+        assert layered.layer_coordinate.values[0] == -0.875
+        by_value = layered.selection.sel_layer(-0.875)
+        np.testing.assert_allclose(
+            by_value.data_vars["mesh2d_sa1"].data,
+            layered.selection.isel_layer(0).data_vars["mesh2d_sa1"].data,
+        )
+
     def test_sel_layer_rejects_a_value_not_in_the_coordinate(self, layered):
         """An unknown value names the coordinate it was matched against."""
         with pytest.raises(ValueError, match="-0.875"):
