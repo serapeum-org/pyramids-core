@@ -366,9 +366,11 @@ def validate_parameters(
     # validates instead of failing the missing-required check.
     satisfied = set(parameters)
     for key in parameters:
-        param = known.get(key)
-        if param is not None and param.deprecated_for is not None:
-            satisfied.add(param.deprecated_for)
+        # Every key is known here (the loop above raised on any unknown one), so the
+        # lookup is a plain Parameter, not Optional.
+        alias = known[key]
+        if alias.deprecated_for is not None:
+            satisfied.add(alias.deprecated_for)
     missing = [
         p.name for p in tool.parameters if not p.optional and p.name not in satisfied
     ]
