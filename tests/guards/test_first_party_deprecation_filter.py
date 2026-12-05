@@ -1,4 +1,4 @@
-"""Guard: the config filter that fails the suite on a deprecation pyramids raises at itself.
+r"""Guard: the config filter that fails the suite on a deprecation pyramids raises at itself.
 
 `pyproject.toml` declares `filterwarnings = ["error::DeprecationWarning:pyramids\..*", ...]`, so a
 `DeprecationWarning` attributed to a module inside `pyramids` is an error. That catches the library
@@ -22,6 +22,19 @@ hundreds of tests that call deprecated members on purpose, and the five that car
 `@pytest.mark.filterwarnings("default::DeprecationWarning")` because they legitimately drive
 pyramids into its own deprecation, are its continuous proof. If config filters stopped applying,
 or marks stopped overriding them, those modules would fail immediately.
+
+What these checks do NOT cover, since they read configuration rather than run it:
+
+* `-o filterwarnings=` turns the rule off for a run with every assertion here still passing.
+  This branch adds exactly that flag at two sites on purpose — the `static` CI job and the
+  `doctest` pre-commit hook, both of which sweep `src` doctests — so the override is a
+  deliberate, reviewable part of the design rather than something to detect.
+* three modules carry a blanket `@pytest.mark.filterwarnings("ignore::DeprecationWarning")`
+  predating this rule (`tests/dataset/io/test_create_empty.py`,
+  `tests/dataset/spatial/test_warped_view.py`,
+  `tests/netcdf/samples/test_inherited_constructors.py`), so a leak reachable only from those is
+  not caught. There was a real one behind the second: nothing asserted `Dataset.warped_view`
+  warns, which is now a test of its own.
 """
 
 from __future__ import annotations
@@ -115,7 +128,7 @@ class TestNothingWeakensItInConfig:
             are scoped and reviewable -- not here.
         """
         entries = _filters()
-        assert entries == ["error::DeprecationWarning:pyramids\..*"], (
+        assert entries == [r"error::DeprecationWarning:pyramids\..*"], (
             f"expected exactly the one pyramids error entry, got {entries}. A per-test opt-out "
             "belongs on the test as a filterwarnings mark, not in the global list."
         )
