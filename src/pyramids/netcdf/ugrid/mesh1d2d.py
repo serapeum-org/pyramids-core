@@ -25,12 +25,20 @@ from typing import Any
 
 import geopandas as gpd
 import numpy as np
+from osgeo import gdal
 from pyproj import CRS as PyProjCRS
 from shapely.geometry import LineString
 
+from pyramids.netcdf.cf import write_global_attributes
 from pyramids.netcdf.ugrid.dataset import _read_object_through_driver
+from pyramids.netcdf.ugrid.io import write_ugrid_1d2d
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+from pyramids.netcdf.ugrid.models import (
+    DEFAULT_MESH1D_NAME,
+    DEFAULT_MESH_NAME,
+    UGRID_CONVENTIONS,
+)
 
 __all__ = ["Mesh1d2d"]
 
@@ -315,6 +323,68 @@ class Mesh1d2d:
             cls=cls,
             type_label="a coupled 1D2D model (two meshes and their link1d2d contacts)",
         )
+
+    def to_file(
+        self,
+        path: str | Path,
+        mesh1d_name: str = DEFAULT_MESH1D_NAME,
+        mesh2d_name: str = DEFAULT_MESH_NAME,
+    ) -> None:
+        """Write this coupled 1D2D model to UGRID NetCDF (issue #1738).
+
+        Serialises both meshes and their contacts into one file: the ``mesh1d``
+        discretisation, the ``mesh2d`` surface, and a ``link1d2d`` ``mesh_topology_contact``
+        variable carrying the ``(n_contact, 2)`` 1D-node / 2D-face index table (0-based). The
+        counterpart of :meth:`read_file`; the serialisation lives in
+        :func:`~pyramids.netcdf.ugrid.io.write_ugrid_1d2d`, so a driver re-serialising a coupled
+        model does not hand-roll the UGRID layout.
+
+        Args:
+            path: Output file path.
+            mesh1d_name: Name for the 1D topology variable. Defaults to ``"mesh1d"``.
+            mesh2d_name: Name for the 2D topology variable. Defaults to ``"mesh2d"``.
+
+        Examples:
+            - Write a coupled model and confirm the file exists:
+                ```python
+                >>> import numpy as np, tempfile, os
+                >>> from pyramids.netcdf.ugrid.connectivity import Connectivity
+                >>> from pyramids.netcdf.ugrid.mesh import Mesh2d
+                >>> from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+                >>> from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+                >>> chain = Mesh1d.from_arrays(
+                ...     np.array([0.0, 1.0, 2.0]),
+                ...     np.array([0.0, 0.0, 0.0]),
+                ...     np.array([[0, 1], [1, 2]]),
+                ... )
+                >>> surface = Mesh2d(
+                ...     node_x=np.array([0.0, 1.0, 0.5, 1.5]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=Connectivity(
+                ...         data=np.array([[0, 1, 2], [1, 3, 2]]),
+                ...         fill_value=-1,
+                ...         cf_role="face_node_connectivity",
+                ...         original_start_index=0,
+                ...     ),
+                ... )
+                >>> model = Mesh1d2d(
+                ...     mesh1d=chain, mesh2d=surface,
+                ...     contact_1d_node=np.array([0, 2]), contact_2d_face=np.array([0, 1]),
+                ... )
+                >>> out = os.path.join(tempfile.mkdtemp(), "coupled.nc")
+                >>> model.to_file(out)
+                >>> os.path.exists(out)
+                True
+
+                ```
+        """
+        crs_wkt = self._crs.to_wkt() if self._crs is not None else None
+        drv = gdal.GetDriverByName("netCDF")
+        ds = drv.CreateMultiDimensional(str(path))
+        rg = ds.GetRootGroup()
+        write_ugrid_1d2d(rg, self, mesh1d_name, mesh2d_name, crs_wkt)
+        write_global_attributes(rg, {"Conventions": UGRID_CONVENTIONS})
+        ds = None
 
     @property
     def mesh1d(self) -> Mesh1d:

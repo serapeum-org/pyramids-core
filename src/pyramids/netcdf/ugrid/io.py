@@ -18,6 +18,8 @@ from osgeo import gdal
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.branches import Network
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+    from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+    from pyramids.netcdf.ugrid.mesh3d import Mesh3d
 
 from pyramids.netcdf._mdim import open_mdarray
 from pyramids.netcdf.cf import (
@@ -35,12 +37,16 @@ from pyramids.netcdf.ugrid.models import (
     ACTIVE_MASK_PARENT_ATTR,
     ACTIVE_MASK_ROLE,
     ACTIVE_MASK_SUFFIX,
+    DEFAULT_MESH1D_NAME,
+    DEFAULT_MESH3D_NAME,
     DEFAULT_MESH_NAME,
     PYRAMIDS_ROLE_ATTR,
     VOLUME_ROLE_INTERFACE_Z,
     VOLUME_ROLE_LAYER_COUNT,
     VOLUME_ROLE_LAYER_Z,
     VOLUME_ROLE_VOLUME_OFFSET,
+    BoundaryNodeString,
+    MeshGroup,
     MeshTopologyInfo,
     MeshVariable,
     VolumeTopology,
@@ -409,6 +415,27 @@ def _detect_crs(scan: _MeshArrayScan, node_x_var: str) -> str | None:
     return None
 
 
+def _get_or_create_dimension(rg: gdal.Group, name: str, size: int) -> Any:
+    """Return the root-group dimension ``name`` if it exists, else create it with ``size``.
+
+    Lets several topology writers share one dimension (notably the ``Two`` pair dimension)
+    when they are composed into a single group -- a coupled 1D2D model or a combined
+    mesh1d + network1d file -- without a duplicate-name error (issues #1738, #1739).
+
+    Args:
+        rg: GDAL root group.
+        name: Dimension name.
+        size: Size to create it with, if it does not already exist.
+
+    Returns:
+        The existing or newly created GDAL dimension.
+    """
+    for dim in rg.GetDimensions():
+        if dim.GetName() == name:
+            return dim
+    return rg.CreateDimension(name, None, None, size)
+
+
 def _write_mesh_topology_variable(
     rg: gdal.Group, mesh_name: str, attrs: dict[str, Any]
 ) -> Any:
@@ -472,6 +499,7 @@ def write_ugrid_topology(
     mesh: Mesh2d,
     mesh_name: str = DEFAULT_MESH_NAME,
     crs_wkt: str | None = None,
+    write_crs: bool = True,
 ) -> dict[str, Any]:
     """Write UGRID topology to a GDAL root group.
 
@@ -489,6 +517,9 @@ def write_ugrid_topology(
         mesh: Mesh2d instance.
         mesh_name: Name for the topology variable.
         crs_wkt: WKT CRS string (optional).
+        write_crs: Whether to write the ``crs`` grid-mapping variable here. ``True`` (the
+            default) writes it; ``False`` lets a composing writer (a coupled 1D2D or combined
+            1D model) own the single shared ``crs`` when this topology is one of several.
 
     Returns:
         Dict mapping dimension names to GDAL dimension objects,
@@ -508,7 +539,7 @@ def write_ugrid_topology(
         None,
         fnc.max_nodes_per_element,
     )
-    two_dim = rg.CreateDimension("Two", None, None, 2)
+    two_dim = _get_or_create_dimension(rg, "Two", 2)
 
     topo_attrs = {
         "cf_role": "mesh_topology",
@@ -566,7 +597,7 @@ def write_ugrid_topology(
             crs_wkt,
         )
 
-    if crs_wkt is not None:
+    if crs_wkt is not None and write_crs:
         _write_crs_variable(rg, crs_wkt, topo_dim)
 
     return dims
@@ -577,6 +608,8 @@ def write_ugrid_1d_topology(
     mesh: Mesh1d,
     mesh_name: str = DEFAULT_MESH_NAME,
     crs_wkt: str | None = None,
+    write_crs: bool = True,
+    coordinate_space: str | None = None,
 ) -> dict[str, Any]:
     """Write a 1D UGRID topology (nodes + edges, no faces) to a GDAL root group.
 
@@ -594,6 +627,13 @@ def write_ugrid_1d_topology(
         mesh_name: Name for the topology variable.
         crs_wkt: WKT CRS string (optional); when given, a ``crs`` grid-mapping variable is
             written and the node coordinates gain CF geographic/projected metadata.
+        write_crs: Whether to write the ``crs`` grid-mapping variable here. ``True`` (the
+            default) writes it; ``False`` lets a composing writer (the combined 1D model) own
+            the single shared ``crs`` when this discretisation sits beside a branch network.
+        coordinate_space: Name of the branch network this discretisation references, written
+            as the mesh topology's ``coordinate_space`` attribute (the Deltares ``network1d``
+            link). ``None`` (the default) writes a standalone 1D topology with no such link;
+            set only by the combined 1D writer (#1739).
 
     Returns:
         Dict mapping the ``{mesh_name}_nNodes`` and ``{mesh_name}_nEdges`` dimension names to
@@ -607,18 +647,19 @@ def write_ugrid_1d_topology(
     enc = mesh.edge_node_connectivity
     n_edge_dim = rg.CreateDimension(f"{mesh_name}_nEdges", None, None, enc.n_elements)
     dims[f"{mesh_name}_nEdges"] = n_edge_dim
-    two_dim = rg.CreateDimension("Two", None, None, 2)
+    two_dim = _get_or_create_dimension(rg, "Two", 2)
 
-    topo_dim = _write_mesh_topology_variable(
-        rg,
-        mesh_name,
-        {
-            "cf_role": "mesh_topology",
-            "topology_dimension": 1,
-            "node_coordinates": f"{mesh_name}_node_x {mesh_name}_node_y",
-            "edge_node_connectivity": f"{mesh_name}_edge_nodes",
-        },
-    )
+    topo_attrs_1d = {
+        "cf_role": "mesh_topology",
+        "topology_dimension": 1,
+        "node_coordinates": f"{mesh_name}_node_x {mesh_name}_node_y",
+        "edge_node_connectivity": f"{mesh_name}_edge_nodes",
+    }
+    if coordinate_space is not None:
+        # Links the discretisation to its branch network (Deltares UGRID network1d);
+        # set only by the combined 1D writer (#1739).
+        topo_attrs_1d["coordinate_space"] = coordinate_space
+    topo_dim = _write_mesh_topology_variable(rg, mesh_name, topo_attrs_1d)
     _write_coordinate_pair(
         rg,
         f"{mesh_name}_node_x",
@@ -636,7 +677,7 @@ def write_ugrid_1d_topology(
         enc,
     )
 
-    if crs_wkt is not None:
+    if crs_wkt is not None and write_crs:
         _write_crs_variable(rg, crs_wkt, topo_dim)
 
     return dims
@@ -666,6 +707,7 @@ def write_ugrid_network1d(
     network: Network,
     mesh_name: str = DEFAULT_MESH_NAME,
     crs_wkt: str | None = None,
+    write_crs: bool = True,
 ) -> dict[str, Any]:
     """Write a standalone 1D branch network (the ``network1d`` layer) to a GDAL root group.
 
@@ -687,6 +729,9 @@ def write_ugrid_network1d(
         mesh_name: Name for the network topology variable (conventionally ``"network1d"``).
         crs_wkt: WKT CRS string (optional); when given, a ``crs`` grid-mapping variable is
             written and the geometry coordinates gain CF geographic/projected metadata.
+        write_crs: Whether to write the ``crs`` grid-mapping variable here. ``True`` (the
+            default) writes it; ``False`` lets a composing writer (the combined 1D model) own
+            the single shared ``crs`` when this branch layer sits beside a discretisation.
 
     Returns:
         Dict mapping the ``{mesh_name}_nBranches`` and ``{mesh_name}_nGeometryNodes``
@@ -762,9 +807,315 @@ def write_ugrid_network1d(
         )
         length_arr.Write(np.asarray(network.edge_length, dtype=np.float64))
 
-    if crs_wkt is not None:
+    if crs_wkt is not None and write_crs:
         _write_crs_variable(rg, crs_wkt, topo_dim)
 
+    return dims
+
+
+def write_ugrid_1d2d(
+    rg: gdal.Group,
+    model: Mesh1d2d,
+    mesh1d_name: str = DEFAULT_MESH1D_NAME,
+    mesh2d_name: str = DEFAULT_MESH_NAME,
+    crs_wkt: str | None = None,
+) -> None:
+    """Write a coupled 1D2D model (two meshes + their contacts) into one GDAL root group.
+
+    Emits the ``mesh1d`` discretisation (:func:`write_ugrid_1d_topology`), the ``mesh2d``
+    surface (:func:`write_ugrid_topology`), and a ``mesh_topology_contact`` variable
+    ``link1d2d`` holding the ``(n_contact, 2)`` index table -- column 0 the 1D node, column 1
+    the 2D face, both 0-based positional with ``start_index: 0`` -- whose ``contact`` attribute
+    names the two topologies and their locations (issue #1738). When the model carries per-contact
+    ids, they are written as a ``link1d2d_ids`` variable (integer or string, matching the ids'
+    dtype). The two topologies share the ``Two`` dimension and a single ``crs`` grid-mapping
+    variable, written once here rather than by either sub-topology (which run with
+    ``write_crs=False``).
+
+    Args:
+        rg: GDAL root group to write into.
+        model: The coupled model (:class:`~pyramids.netcdf.ugrid.mesh1d2d.Mesh1d2d`).
+        mesh1d_name: Name for the 1D topology variable. Defaults to ``"mesh1d"``.
+        mesh2d_name: Name for the 2D topology variable. Defaults to ``"mesh2d"``.
+        crs_wkt: WKT CRS string (optional); when given, one shared ``crs`` variable is written
+            and both meshes' coordinates gain CF geographic/projected metadata.
+    """
+    write_ugrid_1d_topology(rg, model.mesh1d, mesh1d_name, crs_wkt, write_crs=False)
+    write_ugrid_topology(rg, model.mesh2d, mesh2d_name, crs_wkt, write_crs=False)
+
+    n_contact_dim = rg.CreateDimension(
+        f"{mesh1d_name}_{mesh2d_name}_nContacts", None, None, model.n_contact
+    )
+    two_dim = _get_or_create_dimension(rg, "Two", 2)
+    contact_arr = rg.CreateMDArray(
+        "link1d2d",
+        [n_contact_dim, two_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+    )
+    table = np.column_stack(
+        (
+            np.asarray(model.contact_1d_node, dtype=np.int64),
+            np.asarray(model.contact_2d_face, dtype=np.int64),
+        )
+    )
+    contact_arr.Write(np.ascontiguousarray(table))
+    write_attributes_to_md_array(
+        contact_arr,
+        {
+            "cf_role": "mesh_topology_contact",
+            "contact": f"{mesh1d_name}: node {mesh2d_name}: face",
+            "start_index": 0,
+        },
+    )
+
+    if model.contact_ids is not None:
+        ids = np.asarray(model.contact_ids)
+        if np.issubdtype(ids.dtype, np.integer):
+            id_arr = rg.CreateMDArray(
+                "link1d2d_ids",
+                [n_contact_dim],
+                gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+            )
+            id_arr.Write(ids.astype(np.int64))
+        else:
+            id_arr = rg.CreateMDArray(
+                "link1d2d_ids", [n_contact_dim], gdal.ExtendedDataType.CreateString()
+            )
+            id_arr.Write([str(value) for value in ids.tolist()])
+        write_attributes_to_md_array(id_arr, {"long_name": "contact (link) identifier"})
+
+    if crs_wkt is not None:
+        _write_crs_variable(
+            rg, crs_wkt, _get_or_create_dimension(rg, f"{mesh1d_name}_scalar", 1)
+        )
+
+
+def write_ugrid_3d_topology(
+    rg: gdal.Group,
+    mesh: Mesh3d,
+    mesh_name: str = DEFAULT_MESH3D_NAME,
+    crs_wkt: str | None = None,
+    write_crs: bool = True,
+) -> dict[str, Any]:
+    """Write a general 3-D unstructured cell topology to a GDAL root group (issue #1742).
+
+    A :class:`~pyramids.netcdf.ugrid.mesh3d.Mesh3d` is arbitrary polyhedral cells
+    (tet/prism/hex/mixed) with a ragged cell->node connectivity -- not a layered 2-D footprint
+    (that is :class:`~pyramids.netcdf.ugrid.models.VolumeTopology`). This writes
+    ``topology_dimension: 3`` with node x/y/z coordinates, a ``volume_node_connectivity`` table
+    (fill-padded ragged, via the shared connectivity writer, honouring ``original_start_index``)
+    and, when present, a per-cell ``volume_types`` element-type tag, following the UGRID 3-D
+    convention.
+
+    Args:
+        rg: GDAL root group to write into.
+        mesh: The 3-D cell mesh to serialise.
+        mesh_name: Name for the topology variable. Defaults to ``"mesh3d"``.
+        crs_wkt: WKT CRS string (optional).
+        write_crs: Whether to write the ``crs`` variable here (``False`` lets a composer own it).
+
+    Returns:
+        Dict mapping the ``{mesh_name}_nNodes`` and ``{mesh_name}_nVolumes`` dimension names to
+        their GDAL dimension objects.
+    """
+    dims: dict[str, Any] = {}
+    n_node_dim = rg.CreateDimension(f"{mesh_name}_nNodes", None, None, mesh.n_node)
+    dims[f"{mesh_name}_nNodes"] = n_node_dim
+
+    cnc = mesh.cell_node_connectivity
+    n_cell_dim = rg.CreateDimension(f"{mesh_name}_nVolumes", None, None, cnc.n_elements)
+    max_dim = rg.CreateDimension(
+        f"{mesh_name}_nMaxVolumeNodes", None, None, cnc.max_nodes_per_element
+    )
+    dims[f"{mesh_name}_nVolumes"] = n_cell_dim
+
+    topo_dim = _write_mesh_topology_variable(
+        rg,
+        mesh_name,
+        {
+            "cf_role": "mesh_topology",
+            "topology_dimension": 3,
+            "node_coordinates": (
+                f"{mesh_name}_node_x {mesh_name}_node_y {mesh_name}_node_z"
+            ),
+            "volume_node_connectivity": f"{mesh_name}_volume_nodes",
+        },
+    )
+    _write_coordinate_pair(
+        rg,
+        f"{mesh_name}_node_x",
+        f"{mesh_name}_node_y",
+        n_node_dim,
+        mesh.node_x,
+        mesh.node_y,
+        crs_wkt,
+    )
+    z_arr = rg.CreateMDArray(
+        f"{mesh_name}_node_z",
+        [n_node_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Float64),
+    )
+    z_arr.Write(np.ascontiguousarray(np.asarray(mesh.node_z, dtype=np.float64)))
+    write_attributes_to_md_array(
+        z_arr,
+        {
+            "standard_name": "height",
+            "long_name": "z coordinate of mesh nodes",
+            "axis": "Z",
+        },
+    )
+
+    _write_connectivity_array(
+        rg, f"{mesh_name}_volume_nodes", [n_cell_dim, max_dim], cnc
+    )
+
+    if mesh.cell_types is not None:
+        types = np.asarray(mesh.cell_types)
+        if np.issubdtype(types.dtype, np.integer):
+            t_arr = rg.CreateMDArray(
+                f"{mesh_name}_volume_types",
+                [n_cell_dim],
+                gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+            )
+            t_arr.Write(types.astype(np.int64))
+        else:
+            t_arr = rg.CreateMDArray(
+                f"{mesh_name}_volume_types",
+                [n_cell_dim],
+                gdal.ExtendedDataType.CreateString(),
+            )
+            t_arr.Write([str(value) for value in types.tolist()])
+        write_attributes_to_md_array(t_arr, {"long_name": "volume (cell) element type"})
+
+    if crs_wkt is not None and write_crs:
+        _write_crs_variable(rg, crs_wkt, topo_dim)
+
+    return dims
+
+
+def write_mesh_groups(
+    rg: gdal.Group,
+    groups: dict[str, MeshGroup],
+    mesh_name: str = DEFAULT_MESH_NAME,
+) -> None:
+    """Write named entity sets (groups / zones) to a GDAL root group (issue #1740).
+
+    Each group becomes an ``{mesh_name}_group_{name}`` integer array of its 0-based member
+    indices, tagged ``cf_role: mesh_entity_set`` with the ``entity_kind`` (``node`` / ``face``
+    / ``edge``) and the ``group_name``, so a named set round-trips as a named set rather than
+    collapsing to a per-entity label that loses the name and the kind.
+
+    Args:
+        rg: GDAL root group to write into.
+        groups: The named groups, keyed by name.
+        mesh_name: Name of the mesh the groups belong to, used to prefix the variables.
+    """
+    for group in groups.values():
+        members = np.asarray(group.members, dtype=np.int64)
+        dim = rg.CreateDimension(
+            f"{mesh_name}_group_{group.name}_nMembers",
+            None,
+            None,
+            int(members.shape[0]),
+        )
+        arr = rg.CreateMDArray(
+            f"{mesh_name}_group_{group.name}",
+            [dim],
+            gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+        )
+        arr.Write(np.ascontiguousarray(members))
+        write_attributes_to_md_array(
+            arr,
+            {
+                "cf_role": "mesh_entity_set",
+                "entity_kind": group.kind,
+                "group_name": group.name,
+            },
+        )
+
+
+def write_boundary_node_strings(
+    rg: gdal.Group,
+    strings: list[BoundaryNodeString] | tuple[BoundaryNodeString, ...],
+    mesh_name: str = DEFAULT_MESH_NAME,
+) -> None:
+    """Write declared boundary node-strings to a GDAL root group (issue #1741).
+
+    Each string becomes an ``{mesh_name}_boundary_nodes_{i}`` integer array of its ordered
+    0-based node indices, tagged ``cf_role: boundary_node_string`` with a ``boundary_type``
+    (``"open"`` / ``"land"`` / ...) and, when named, a ``long_name``. The order of the strings
+    and of the nodes within each is preserved -- the grouping a per-node marker cannot carry.
+
+    Args:
+        rg: GDAL root group to write into.
+        strings: The declared boundary node-strings, in order.
+        mesh_name: Name of the mesh the boundaries belong to, used to prefix the variables.
+    """
+    for index, boundary in enumerate(strings):
+        nodes = np.asarray(boundary.nodes, dtype=np.int64)
+        dim = rg.CreateDimension(
+            f"{mesh_name}_boundary{index}_nNodes", None, None, int(nodes.shape[0])
+        )
+        arr = rg.CreateMDArray(
+            f"{mesh_name}_boundary_nodes_{index}",
+            [dim],
+            gdal.ExtendedDataType.Create(gdal.GDT_Int64),
+        )
+        arr.Write(np.ascontiguousarray(nodes))
+        attrs: dict[str, Any] = {
+            "cf_role": "boundary_node_string",
+            "boundary_type": boundary.kind,
+        }
+        if boundary.name is not None:
+            attrs["long_name"] = boundary.name
+        write_attributes_to_md_array(arr, attrs)
+
+
+def write_ugrid_1d_model(
+    rg: gdal.Group,
+    mesh1d: Mesh1d,
+    network: Network,
+    mesh1d_name: str = DEFAULT_MESH1D_NAME,
+    network_name: str = "network1d",
+    crs_wkt: str | None = None,
+    write_crs: bool = True,
+) -> dict[str, Any]:
+    """Write a 1D discretisation together with its branch network into one group (#1739).
+
+    Emits the ``network1d`` branch layer (:func:`write_ugrid_network1d`) and the ``mesh1d``
+    discretisation (:func:`write_ugrid_1d_topology`) that references it through the mesh1d
+    topology's ``coordinate_space`` attribute, sharing one ``Two`` dimension and a single
+    ``crs`` grid-mapping variable (written once here, not by either sub-topology). This is the
+    "write both together" primitive neither #1700 (discretisation) nor #1702 (branch layer)
+    covered, so a Deltares ``net.nc`` round-trips with its branches intact.
+
+    Args:
+        rg: GDAL root group to write into.
+        mesh1d: The 1D discretisation (:class:`~pyramids.netcdf.ugrid.mesh1d.Mesh1d`).
+        network: The branch layer (:class:`~pyramids.netcdf.ugrid.branches.Network`).
+        mesh1d_name: Name for the discretisation topology variable. Defaults to ``"mesh1d"``.
+        network_name: Name for the branch-network topology variable. Defaults to ``"network1d"``.
+        crs_wkt: WKT CRS string (optional); when given, one shared ``crs`` variable is written.
+        write_crs: Whether to write the shared ``crs`` variable here. ``False`` lets a larger
+            composed writer own it.
+
+    Returns:
+        The ``mesh1d`` node/edge dimensions, so a caller can write the discretisation's data
+        variables against them.
+    """
+    write_ugrid_network1d(rg, network, network_name, crs_wkt, write_crs=False)
+    dims = write_ugrid_1d_topology(
+        rg,
+        mesh1d,
+        mesh1d_name,
+        crs_wkt,
+        write_crs=False,
+        coordinate_space=network_name,
+    )
+    if crs_wkt is not None and write_crs:
+        _write_crs_variable(
+            rg, crs_wkt, _get_or_create_dimension(rg, f"{network_name}_scalar", 1)
+        )
     return dims
 
 

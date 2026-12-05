@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from osgeo import gdal
 
 try:
     # Imported once at module scope rather than inside the autouse fixture, which would run
@@ -30,8 +31,8 @@ from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshTopologyInfo, MeshVariable
 
 
-def _two_triangle_mesh() -> Mesh2d:
-    """Return the shared 4-node / 2-face triangle mesh."""
+def two_triangle_mesh() -> Mesh2d:
+    """Return the shared 4-node / 2-face triangle mesh (shared across ugrid test modules)."""
     fnc = Connectivity(
         data=np.array([[0, 1, 2], [1, 3, 2]], dtype=np.intp),
         fill_value=-1,
@@ -75,7 +76,7 @@ def make_two_triangle_ds(
     Parameters ``nodata``, ``global_attributes``, and ``load_data``
     let callers test edge cases without rebuilding the mesh inline.
     """
-    mesh = _two_triangle_mesh()
+    mesh = two_triangle_mesh()
     if load_data:
         if values is None:
             values = np.array([10.0, 20.0])
@@ -307,3 +308,63 @@ def netcdf_path(tmp_path):
     target = tmp_path / "mesh_driver_input_net.nc"
     target.write_bytes(b"")
     return target
+
+
+def read_mdarray(path, name: str) -> np.ndarray:
+    """Return a named MDArray's values from a written UGRID NetCDF file (shared test helper)."""
+    ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    arr = ds.GetRootGroup().OpenMDArray(name)
+    if arr is None:
+        ds = None
+        raise AssertionError(f"MDArray {name!r} not found in {path}")
+    values = np.asarray(arr.ReadAsArray())
+    ds = None
+    return values
+
+
+def read_string_mdarray(path, name: str) -> list[str]:
+    """Return a named string MDArray's values as a list (shared test helper).
+
+    String MDArrays are not readable via ``ReadAsArray`` (the SWIG bindings reject the string
+    buffer type), so this reads them with ``MDArray.Read``, which returns a Python list.
+    """
+    ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    arr = ds.GetRootGroup().OpenMDArray(name)
+    if arr is None:
+        ds = None
+        raise AssertionError(f"MDArray {name!r} not found in {path}")
+    values = list(arr.Read())
+    ds = None
+    return values
+
+
+def md_attrs(path, name: str) -> dict:
+    """Return a named MDArray's attribute map from a written UGRID NetCDF file."""
+    ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    arr = ds.GetRootGroup().OpenMDArray(name)
+    attrs = {} if arr is None else {a.GetName(): a.Read() for a in arr.GetAttributes()}
+    ds = None
+    return attrs
+
+
+def mesh_topologies(path) -> dict:
+    """Return ``{topology_var_name: topology_dimension}`` for every mesh_topology in the file."""
+    ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    rg = ds.GetRootGroup()
+    out = {}
+    for n in rg.GetMDArrayNames():
+        arr = rg.OpenMDArray(n)
+        attrs = {a.GetName(): a.Read() for a in arr.GetAttributes()}
+        if attrs.get("cf_role") == "mesh_topology":
+            td = attrs.get("topology_dimension")
+            out[n] = None if td is None else int(td)
+    ds = None
+    return out
+
+
+def mdarray_names(path) -> set:
+    """Return the set of root-group MDArray names in a written UGRID NetCDF file."""
+    ds = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    names = set(ds.GetRootGroup().GetMDArrayNames())
+    ds = None
+    return names

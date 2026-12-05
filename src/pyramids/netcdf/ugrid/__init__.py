@@ -48,7 +48,10 @@ from pyramids.netcdf.ugrid.linear_referencing import place_nodes_on_network
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+from pyramids.netcdf.ugrid.mesh3d import Mesh3d
 from pyramids.netcdf.ugrid.models import (
+    BoundaryNodeString,
+    MeshGroup,
     MeshMetadata,
     MeshTopologyInfo,
     MeshVariable,
@@ -63,14 +66,17 @@ __all__ = [
     "MESH_DRIVER_API_VERSION",
     "NETCDF_SUFFIXES",
     "RESERVED_NAMES",
+    "BoundaryNodeString",
     "Connectivity",
     "MeshDriver",
     "Mesh2d",
     "MeshSpatialIndex",
+    "MeshGroup",
     "MeshTopologyInfo",
     "MeshVariable",
     "Mesh1d",
     "Mesh1d2d",
+    "Mesh3d",
     "Network",
     "NoMeshTopologyError",
     "Regridder",

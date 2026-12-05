@@ -13,7 +13,7 @@ import inspect
 import sys
 import tempfile
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from glob import glob
 from pathlib import Path
 from types import MethodType
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.branches import Network
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
     from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
+    from pyramids.netcdf.ugrid.mesh3d import Mesh3d
 from osgeo import gdal
 from pyproj import CRS
 from shapely.geometry import LineString
@@ -106,6 +107,9 @@ from pyramids.netcdf.ugrid.interpolation import mesh_to_grid
 from pyramids.netcdf.ugrid.io import (
     parse_ugrid_topology,
     parse_volume_topology,
+    write_boundary_node_strings,
+    write_mesh_groups,
+    write_ugrid_1d_model,
     write_ugrid_1d_topology,
     write_ugrid_data_variable,
     write_ugrid_topology,
@@ -121,6 +125,8 @@ from pyramids.netcdf.ugrid.models import (
     DEFAULT_MESH1D_NAME,
     DEFAULT_MESH_NAME,
     UGRID_CONVENTIONS,
+    BoundaryNodeString,
+    MeshGroup,
     MeshMetadata,
     MeshTopologyInfo,
     MeshVariable,
@@ -259,6 +265,8 @@ class MeshDataset(_MeshFacades):
         crs_wkt: str | None = None,
         file_name: str | None = None,
         volume_topology: VolumeTopology | None = None,
+        boundary_node_strings: Sequence[BoundaryNodeString] | None = None,
+        groups: Sequence[MeshGroup] | Mapping[str, MeshGroup] | None = None,
     ):
         """Assemble a dataset from an already-built mesh and its variables.
 
@@ -286,6 +294,14 @@ class MeshDataset(_MeshFacades):
                 ``location="volume"`` variable is indexed through (issue #1330). ``None`` (the
                 default) for a 2-D mesh or a uniform-layer 3-D one, where the dense
                 ``(layer, element)`` path applies and :attr:`n_volume` answers ``None``.
+            boundary_node_strings: Declared, ordered, typed boundary node-strings the source
+                file carries (ADCIRC ``NOPE`` / ``NBOU``, SCHISM segments, ...), complementary
+                to the derived boundary topology (``exterior_edges`` etc.). ``None`` (the
+                default) means none were declared (issue #1741).
+            groups: Named entity sets (zones) the source file carries -- Kratos SubModelParts,
+                gmsh physical groups, Exodus node/side sets -- as a sequence of
+                :class:`~pyramids.netcdf.ugrid.models.MeshGroup` or a name-keyed mapping.
+                ``None`` (the default) means none (issue #1740).
         """
         self._mesh = mesh
         self._data_variables = data_variables
@@ -294,6 +310,15 @@ class MeshDataset(_MeshFacades):
         self._crs_wkt = crs_wkt
         self._file_name = file_name
         self._volume_topology = volume_topology
+        self._boundary_node_strings: tuple[BoundaryNodeString, ...] = tuple(
+            boundary_node_strings or ()
+        )
+        if groups is None:
+            self._groups: dict[str, MeshGroup] = {}
+        elif isinstance(groups, Mapping):
+            self._groups = dict(groups)
+        else:
+            self._groups = {group.name: group for group in groups}
         self._cached_crs: Any = None
         # D4: the dataset is the single owner of its coordinate system. `crs` / `epsg` /
         # `crs_wkt` and every geometry export (`contour`, `polygonize`, `to_geodataframe`)
@@ -551,6 +576,29 @@ class MeshDataset(_MeshFacades):
             self._topology_info.mesh_name if self._topology_info else DEFAULT_MESH_NAME
         )
         return result
+
+    @property
+    def boundary_node_strings(self) -> tuple[BoundaryNodeString, ...]:
+        """Declared, ordered, typed boundary node-strings, or ``()`` when none (#1741).
+
+        The boundary the source file *declares* (ADCIRC ``NOPE`` / ``NBOU``, SCHISM segments),
+        complementary to the derived boundary topology (:meth:`~_MeshTopology.exterior_edges`
+        etc.). Set at construction / read; a structural derivation (subset, isel) drops it,
+        since it would otherwise carry node indices the subset has renumbered.
+        """
+        return self._boundary_node_strings
+
+    @property
+    def groups(self) -> dict[str, MeshGroup]:
+        """Named entity sets (zones), keyed by name, or ``{}`` when none (#1740).
+
+        Each :class:`~pyramids.netcdf.ugrid.models.MeshGroup` records an entity kind
+        (``node`` / ``face`` / ``edge``) and 0-based member indices. Set at construction /
+        read; a structural derivation (subset, isel) drops them, since it renumbers the
+        indices the members point at. Returns a copy, so mutating it does not change the
+        dataset (matching the tuple :attr:`boundary_node_strings` hands back).
+        """
+        return dict(self._groups)
 
     @property
     def analysis(self) -> _MeshAnalysis:
@@ -1337,18 +1385,40 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self.io.to_file(path, driver, **options)
 
     def _to_file_impl(
-        self, path: str | Path, driver: str | None = None, **options: Any
+        self,
+        path: str | Path,
+        driver: str | None = None,
+        *,
+        network: Network | None = None,
+        **options: Any,
     ) -> None:
         """Implementation of :meth:`_MeshIO.to_file`; see that method for the contract."""
         if driver is not None:
+            if network is not None:
+                raise TypeError(
+                    "to_file() `network=` writes the combined 1D model through the built-in "
+                    "UGRID writer and is valid only without `driver`; drop one of them."
+                )
             self._write_through_driver(path, driver, options)
-        elif options:
+            return
+        if options:
             raise TypeError(
                 f"to_file() got unexpected keyword argument(s) "
                 f"{sorted(options)}; format options apply to a `driver=` write only."
             )
-        else:
-            self._write_ugrid_netcdf(Path(path))
+        # Local import: `mesh1d` imports from this module, so a module-level import is a cycle.
+        from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
+        # Validate the mesh type here, before the writer creates the output file: a rejected
+        # write must not create a stray file or truncate whatever sits at `path`.
+        if network is not None and not isinstance(self._mesh, Mesh1d):
+            raise TypeError(
+                "writing with an associated `network` is only valid for a 1D dataset "
+                f"(mesh is {type(self._mesh).__name__}); drop `network` for a 2D mesh."
+            )
+        # `network` (combined 1D write, #1739) defaults to None, which is the plain
+        # single-topology write.
+        self._write_ugrid_netcdf(Path(path), network=network)
 
     def to_bytes(self) -> bytes:
         """Facade -- delegates to :meth:`_MeshIO.to_bytes`."""
@@ -1374,16 +1444,25 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 pass
         return data
 
-    def _write_ugrid_netcdf(self, path: Path) -> None:
+    def _write_ugrid_netcdf(self, path: Path, network: Network | None = None) -> None:
         """Write UGRID-compliant NetCDF through GDAL's multidimensional API.
 
         The built-in writer. It routes on the mesh's topology dimension: a 2D mesh goes
         through :func:`write_ugrid_topology` (faces), a 1D mesh (:class:`Mesh1d`) through
-        :func:`write_ugrid_1d_topology` (edges, ``topology_dimension: 1``; issue #1700). The
-        data-variable, time-coordinate and global-attribute passes are shared.
+        :func:`write_ugrid_1d_topology` (edges, ``topology_dimension: 1``; issue #1700). When
+        ``network`` is given (a 1D dataset only), both the ``network1d`` branch layer and the
+        ``mesh1d`` discretisation are written into one file via :func:`write_ugrid_1d_model`
+        (issue #1739). The data-variable, time-coordinate and global-attribute passes are
+        shared across all routes.
 
         Args:
             path: Output file path.
+            network: Optional branch :class:`~pyramids.netcdf.ugrid.branches.Network` to write
+                alongside a 1D discretisation. ``None`` (the default) writes the dataset's own
+                topology only.
+
+        Raises:
+            TypeError: ``network`` is given for a dataset whose mesh is not 1D.
         """
         drv = gdal.GetDriverByName("netCDF")
         ds = drv.CreateMultiDimensional(str(path))
@@ -1393,7 +1472,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         # Local import: `mesh1d` imports from this module, so a module-level import is a cycle.
         from pyramids.netcdf.ugrid.mesh1d import Mesh1d
 
-        if isinstance(self._mesh, Mesh1d):
+        if network is not None:
+            # Combined 1D model: the network1d branch layer + the mesh1d discretisation that
+            # references it, in one file (issue #1739). Only a 1D dataset has a discretisation;
+            # `_to_file_impl` -- the sole caller that passes `network` -- rejects a 2D mesh
+            # before this method creates the file, hence the cast rather than a re-check here.
+            dims = write_ugrid_1d_model(
+                rg, cast(Mesh1d, self._mesh), network, mesh_name, crs_wkt=self._crs_wkt
+            )
+        elif isinstance(self._mesh, Mesh1d):
             # A 1D mesh has no faces: write `topology_dimension: 1` with an edge-node table
             # rather than routing through the face-only `_require_mesh2d` writer (issue #1700).
             dims = write_ugrid_1d_topology(rg, self._mesh, mesh_name, self._crs_wkt)
@@ -1425,6 +1512,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             write_ugrid_data_variable(
                 rg, var.with_data(var.load_array()), mesh_name, dims
             )
+
+        if self._boundary_node_strings:
+            # Declared boundary node-strings the file carries (issue #1741), complementary to
+            # the derived boundary topology; written after the mesh + data variables.
+            write_boundary_node_strings(rg, self._boundary_node_strings, mesh_name)
+
+        if self._groups:
+            # Named entity sets (zones) the file carries (issue #1740).
+            write_mesh_groups(rg, self._groups, mesh_name)
 
         # Write the CF time coordinate beside its dimension, so a round trip keeps the stamps
         # the reader decoded instead of dropping them to positional indices (issue #1381).
@@ -6484,7 +6580,9 @@ def _read_data_variables(
 #: unconstrained: the shapes a driver may return are a surface mesh (:class:`MeshDataset`),
 #: a 1D network (:class:`Mesh1d`), a standalone branch layer (:class:`Network`, #1702) and a
 #: coupled 1D2D model (:class:`Mesh1d2d`, #1701); each entry point passes its own.
-_MeshObject = TypeVar("_MeshObject", bound="MeshDataset | Mesh1d | Network | Mesh1d2d")
+_MeshObject = TypeVar(
+    "_MeshObject", bound="MeshDataset | Mesh1d | Network | Mesh1d2d | Mesh3d"
+)
 
 
 def _unknown_driver_message(driver: str) -> str:

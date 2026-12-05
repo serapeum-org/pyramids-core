@@ -25,6 +25,11 @@ DEFAULT_MESH_NAME = "mesh2d"
 #: mislabelled with the 2D default (issue #1652).
 DEFAULT_MESH1D_NAME = "mesh1d"
 
+#: Default mesh-topology variable name for a 3D unstructured cell (volume) topology
+#: (issue #1742). Lives here, beside its 1D/2D siblings, so the writer in `io` and
+#: `Mesh3d.to_file` share one definition instead of two literals kept in sync by hand.
+DEFAULT_MESH3D_NAME = "mesh3d"
+
 #: The ``Conventions`` string a pyramids-written UGRID file declares: CF for the
 #: coordinate/attribute conventions, UGRID for the mesh topology on top of them. One
 #: definition, because the reader, the writer and both bridges have to agree on it.
@@ -394,6 +399,83 @@ def _read_time_slab(
     else:
         result = slab[0] if stop is None else slab
     return result
+
+
+@dataclass(frozen=True, eq=False)
+class BoundaryNodeString:
+    """An ordered, named, typed boundary node-string a mesh file declares (issue #1741).
+
+    Unstructured formats carry boundaries as *ordered groups of nodes* with a type -- an
+    ADCIRC ``fort.14`` ``NOPE`` open-sea string, an ``NBOU`` land string, a SCHISM ``.gr3``
+    boundary segment. That ordering and grouping is what a per-node marker variable cannot
+    express, so it is modelled here as a first-class value the mesh model can hold and
+    serialise, complementary to the *derived* topology (``exterior_edges`` etc.) which is left
+    as-is.
+
+    Attributes:
+        nodes: Ordered 0-based node indices forming the string, shape ``(n,)``.
+        kind: Boundary type -- at minimum ``"open"`` vs ``"land"``; free-form otherwise.
+            Defaults to ``"open"``.
+        name: Optional human-readable name / id for the string. Defaults to ``None``.
+
+    Examples:
+        - A three-node open-sea boundary:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid.models import BoundaryNodeString
+            >>> bnd = BoundaryNodeString(np.array([0, 1, 2]), kind="open", name="sea")
+            >>> bnd.n_nodes
+            3
+
+            ```
+    """
+
+    nodes: np.ndarray
+    kind: str = "open"
+    name: str | None = None
+
+    @property
+    def n_nodes(self) -> int:
+        """Number of nodes in the string."""
+        return int(np.asarray(self.nodes).shape[0])
+
+
+@dataclass(frozen=True, eq=False)
+class MeshGroup:
+    """A named set of mesh entities of one kind -- a zone / group (issue #1740).
+
+    The shared idea behind Kratos ``SubModelPart``s, gmsh physical groups, Exodus node / side
+    sets, CGNS BC families and SMS nodestrings: a named list of entities of a single kind that
+    gives a mesh its physical structure (an inlet, a wall, a material, a part). Modelled as a
+    value object the mesh model can hold keyed by name, so a driver no longer has to drop it.
+
+    Attributes:
+        name: The group's name / id (unique within a dataset's groups).
+        kind: The entity kind the members index -- ``"node"``, ``"face"`` (element) or
+            ``"edge"``.
+        members: 0-based indices into that topology, shape ``(m,)``. Overlap between groups is
+            allowed.
+
+    Examples:
+        - A two-node inlet group:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid.models import MeshGroup
+            >>> g = MeshGroup(name="inlet", kind="node", members=np.array([0, 1]))
+            >>> g.n_members
+            2
+
+            ```
+    """
+
+    name: str
+    kind: str
+    members: np.ndarray
+
+    @property
+    def n_members(self) -> int:
+        """Number of members in the group."""
+        return int(np.asarray(self.members).shape[0])
 
 
 @dataclass

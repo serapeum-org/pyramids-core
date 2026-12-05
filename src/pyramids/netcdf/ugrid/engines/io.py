@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pyramids.dataset import Dataset
+    from pyramids.netcdf.ugrid.branches import Network
 
 
 class _MeshIO(_MeshEngine):
@@ -42,7 +43,12 @@ class _MeshIO(_MeshEngine):
     __slots__ = ()
 
     def to_file(
-        self, path: str | Path, driver: str | None = None, **options: Any
+        self,
+        path: str | Path,
+        driver: str | None = None,
+        *,
+        network: Network | None = None,
+        **options: Any,
     ) -> None:
         """Write the dataset to a file.
 
@@ -61,6 +67,10 @@ class _MeshIO(_MeshEngine):
                 GDAL driver short name, which is what ``driver`` means elsewhere in pyramids.
                 ``None`` (the default) writes UGRID NetCDF through the built-in writer, and
                 the output format is never inferred from ``path``'s suffix.
+            network: Optional branch :class:`~pyramids.netcdf.ugrid.branches.Network` to write
+                alongside a 1D discretisation, so the ``network1d`` branch layer and the
+                ``mesh1d`` discretisation land in one file with the ``coordinate_space`` link
+                (issue #1739). Valid only for a 1D dataset and only without ``driver``.
             **options: Format-specific settings for the driver, passed through uninterpreted
                 (for example Selafin endianness, or PLY ascii versus binary). The built-in
                 writer takes none, so passing any without a ``driver`` raises ``TypeError``
@@ -71,7 +81,7 @@ class _MeshIO(_MeshEngine):
             UnsupportedMeshFormatError: If the named driver cannot write a mesh.
             TypeError: If ``options`` are given without a ``driver``.
         """
-        return self._ds._to_file_impl(path, driver, **options)
+        return self._ds._to_file_impl(path, driver, network=network, **options)
 
     def to_bytes(self) -> bytes:
         """Serialise the dataset to an in-memory UGRID NetCDF buffer.
