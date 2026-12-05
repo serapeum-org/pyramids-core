@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids.netcdf.ugrid.branches import Network
 from pyramids.netcdf.ugrid.connectivity import Connectivity
@@ -150,6 +151,34 @@ class TestReadOptionsReachTheDriver:
         assert driver.read_options == [{"crs": 28992, "strict": True}], (
             driver.read_options
         )
+
+
+class TestReadOptionsOnTheFallbackPath:
+    """A driver reached by fallback gets options too, not a false rejection (#1749)."""
+
+    def test_a_fallback_driver_receives_the_options(self, tmp_path, registered):
+        """A NetCDF file with no UGRID topology falls back to a driver, which gets the options.
+
+        The rejection below must not fire here: no ``driver=`` was named, yet a driver really
+        does the reading, so refusing with "options apply to a ``driver=`` read only" would be
+        both a lost option and a false statement.
+        """
+        driver = _OptionDriver()
+        registered(driver)
+        plain = tmp_path / "no_topology.nc"
+        # A real NetCDF that opens cleanly but declares no mesh_topology -- the 3Di / TUFLOW FV
+        # shape. An empty file would fail in GDAL's open instead, never reaching the fallback.
+        ds = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(plain))
+        rg = ds.GetRootGroup()
+        dim = rg.CreateDimension("n", None, None, 2)
+        arr = rg.CreateMDArray(
+            "values", [dim], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+        )
+        arr.Write(np.array([1.0, 2.0]))
+        del arr, dim, rg
+        ds = None
+        MeshDataset.read_file(plain, crs=28992)
+        assert driver.read_options == [{"crs": 28992}], driver.read_options
 
 
 class TestReadOptionsNeedADriver:

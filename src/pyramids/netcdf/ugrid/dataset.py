@@ -417,14 +417,6 @@ class MeshDataset(_MeshFacades):
                 selected, path, mesh_name, cls, lazy, **options
             )
         else:
-            if options:
-                # Mirrors the write path, which refuses format options without a `driver=`:
-                # the built-in UGRID reader interprets none, so accepting them silently would
-                # drop a caller's `crs=` on the floor (issue #1749).
-                raise TypeError(
-                    f"read_file() got unexpected keyword argument(s) {sorted(options)}; "
-                    f"format options apply to a `driver=` read only."
-                )
             try:
                 result = cls._read_ugrid_netcdf(
                     path, mesh_name, wrap_unreadable=not native, lazy=lazy
@@ -439,7 +431,23 @@ class MeshDataset(_MeshFacades):
                 fallback = _netcdf_fallback_driver(path, driver)
                 if fallback is None:
                     raise
-                result = _read_through_driver(fallback, path, mesh_name, cls, lazy)
+                # A driver really does the reading here even though none was named, so it gets
+                # the options too (issue #1749). Rejecting them earlier, before this fallback
+                # was known, refused a read that a driver was about to perform -- and said
+                # "options apply to a `driver=` read only", which was untrue in this branch.
+                result = _read_through_driver(
+                    fallback, path, mesh_name, cls, lazy, **options
+                )
+            else:
+                if options:
+                    # The built-in UGRID reader interprets no format options, so accepting
+                    # them silently would drop a caller's `crs=` on the floor. Checked only
+                    # now: until the built-in read succeeds, a driver may still take them.
+                    raise TypeError(
+                        f"read_file() got unexpected keyword argument(s) "
+                        f"{sorted(options)}; format options need a driver, and the built-in "
+                        f"UGRID reader handled this file."
+                    )
         return result
 
     @classmethod
