@@ -14,14 +14,21 @@ from pyramids.base.georeference import GeoReference
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDF
 
-# Every one of these constructors reaches `Dataset._build_dataset`, which does `cls(dst, ...)` --
-# constructing a bare `NetCDF`, which `NetCDF.__init__` deprecates (`if type(self) is NetCDF`).
-# So the warning is attributed to `pyramids/dataset/dataset.py` and a caller of the public
-# `NetCDF.create(...)` is told not to construct NetCDF directly, which they did not do. That is a
-# real first-party leak, and the unfinished half of the API-1 split (#614): these entry points
-# should return a `Container`. Changing what they return is an API decision, out of scope for the
-# filter that found it, so the module downgrades the warning until that lands. Tracked in #1754 —
-# remove the filterwarnings mark when it is fixed.
+# These constructors build a bare `NetCDF` via `cls(...)`, which `NetCDF.__init__` deprecates
+# (`if type(self) is NetCDF`), so a caller of the public `NetCDF.create(...)` is told not to
+# construct NetCDF directly -- which they did not do. It is a real first-party leak and the
+# unfinished half of the API-1 split (#614): these entry points should return a `Container`.
+#
+# There are TWO construction sites, not one. Measured with
+# `-o filterwarnings=default::DeprecationWarning` over this module:
+#
+#     dataset/dataset.py:6811        (Dataset._build_dataset -> cls(dst, access=access))
+#     dataset/ops/interpolate.py:260 (grid_points -> dataset_cls(result), the from_points path)
+#
+# So hooking `_build_dataset` alone fixes five of the six tests here and leaves
+# `test_from_points` leaking. Changing what a public constructor returns is an API decision, out
+# of scope for the filter that found it, so the module downgrades the warning until that lands.
+# Tracked in #1754 — remove the filterwarnings mark once BOTH sites are fixed, not just the first.
 pytestmark = [
     pytest.mark.core,
     pytest.mark.filterwarnings("default::DeprecationWarning"),
