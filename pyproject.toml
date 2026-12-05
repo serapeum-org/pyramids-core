@@ -110,8 +110,10 @@ dev = [
     "pytest-timeout>=2.3.0",
     "pytest-benchmark>=5.1.0",
     "pytest-xdist>=3.6.1",
-    # Security floor (transitive via pytest-xdist): CVE-2026-112913 affects filelock <4.2.1.
-    "filelock>=4.2.1",
+    # Security floor (transitive via virtualenv/tox): CVE-2026-112913 affects filelock <4.2.1,
+    # and the CVE-2026-1443xx batch (30 advisories, lock-integrity and local-DoS) affects
+    # <4.3.0. virtualenv caps it at <5, so 4.3.x resolves without an override.
+    "filelock>=4.3.0",
     # Dev/CI only: keeps scipy 2.0 from floating in on a lock regen. The published
     # [project.dependencies] floor stays uncapped so users are not held back.
     "scipy>=1.17.1,<2"
@@ -132,7 +134,10 @@ docs = [
     "notebook<7.0",
     # For the mkdocs-deploy notebook-execution step (imports them + registers the python3 kernel).
     "jupyter",
-    "nbconvert",
+    # Security floor: CVE-2026-114140 (path traversal writing cell-output files on
+    # markdown export) affects nbconvert <7.17.2. Also arrives transitively via
+    # jupyter_server/notebook, neither of which caps it.
+    "nbconvert>=7.17.2",
     "ipykernel",
 ]
 
