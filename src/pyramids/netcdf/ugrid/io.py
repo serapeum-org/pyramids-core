@@ -1507,34 +1507,37 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
     # cycle. Pushed into the one function that needs `Network` at runtime.
     from pyramids.netcdf.ugrid.branches import Network
 
+    result = None
     geom_x = open_mdarray(rg, f"{mesh_name}_geom_x")
     geom_y = open_mdarray(rg, f"{mesh_name}_geom_y")
     counts = open_mdarray(rg, f"{mesh_name}_geom_node_count")
-    if geom_x is None or geom_y is None or counts is None:
-        return None
-    ids_arr = open_mdarray(rg, f"{mesh_name}_branch_id")
-    if ids_arr is None:
-        branch_ids: list[Any] = list(range(int(np.asarray(counts.ReadAsArray()).size)))
-    elif ids_arr.GetDataType().GetClass() == gdal.GEDTC_STRING:
-        # A string array is unreadable through `ReadAsArray` (the SWIG bindings reject the
-        # string buffer type); `Read` hands back a Python list instead.
-        branch_ids = list(ids_arr.Read())
-    else:
-        branch_ids = list(np.asarray(ids_arr.ReadAsArray()))
-    length_arr = open_mdarray(rg, f"{mesh_name}_edge_length")
-    return Network(
-        branch_ids=branch_ids,
-        geom_x=np.asarray(geom_x.ReadAsArray()),
-        geom_y=np.asarray(geom_y.ReadAsArray()),
-        vertices_per_branch=np.asarray(counts.ReadAsArray()),
-        edge_length=None
-        if length_arr is None
-        else np.asarray(length_arr.ReadAsArray()),
-        # The writer emits the grid mapping, so its counterpart reads it: without this the
-        # branch layer arrives CRS-less inside a dataset that has one, and
-        # `Network.to_geodataframe()` yields an unprojected frame (issue #1752).
-        crs=_network_crs_wkt(rg),
-    )
+    if geom_x is not None and geom_y is not None and counts is not None:
+        ids_arr = open_mdarray(rg, f"{mesh_name}_branch_id")
+        if ids_arr is None:
+            branch_ids: list[Any] = list(
+                range(int(np.asarray(counts.ReadAsArray()).size))
+            )
+        elif ids_arr.GetDataType().GetClass() == gdal.GEDTC_STRING:
+            # A string array is unreadable through `ReadAsArray` (the SWIG bindings reject the
+            # string buffer type); `Read` hands back a Python list instead.
+            branch_ids = list(ids_arr.Read())
+        else:
+            branch_ids = list(np.asarray(ids_arr.ReadAsArray()))
+        length_arr = open_mdarray(rg, f"{mesh_name}_edge_length")
+        result = Network(
+            branch_ids=branch_ids,
+            geom_x=np.asarray(geom_x.ReadAsArray()),
+            geom_y=np.asarray(geom_y.ReadAsArray()),
+            vertices_per_branch=np.asarray(counts.ReadAsArray()),
+            edge_length=None
+            if length_arr is None
+            else np.asarray(length_arr.ReadAsArray()),
+            # The writer emits the grid mapping, so its counterpart reads it: without this the
+            # branch layer arrives CRS-less inside a dataset that has one, and
+            # `Network.to_geodataframe()` yields an unprojected frame (issue #1752).
+            crs=_network_crs_wkt(rg),
+        )
+    return result
 
 
 def write_ugrid_data_variable(
