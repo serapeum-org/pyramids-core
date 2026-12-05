@@ -375,6 +375,61 @@ class TestDatasetCarriesItsNetwork:
         )
         assert "network1d" in mesh_topologies(from_bytes)
 
+    def test_to_bytes_rejects_a_carried_network_on_a_2d_mesh(self):
+        """``to_bytes`` resolves the network, so it must reject what ``to_file`` rejects.
+
+        The mesh-type guard lives in the shared resolution step, but each serialiser reaches it
+        on its own call. ``to_bytes`` previously wrote no network at all, so it could not have
+        raised here; now that it resolves one, a carried network over a 2-D mesh has to be
+        refused from this entry point too rather than reaching the 1D writer.
+        """
+        carried = MeshDataset(
+            mesh=make_two_triangle_ds().mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=None,
+            network=_network(),
+        )
+        with pytest.raises(TypeError, match="only valid for a 1D dataset"):
+            carried.io.to_bytes()
+
+    def test_an_explicit_network_wins_over_the_carried_one(self, tmp_path):
+        """``network=`` overrides the carried layer rather than being merged or ignored.
+
+        The fallback to the carried network must not shadow the caller's argument: a workflow
+        that reads a model and writes it back with a *revised* branch layer has to get the
+        revision on disk, not the layer that came off the original file.
+        """
+        out = tmp_path / "explicit.nc"
+        base = _dataset()
+        carried = MeshDataset(
+            mesh=base.mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=base.crs_wkt,
+            network=_network(branch_ids=("A", "B")),
+        )
+        carried.io.to_file(out, network=_network(branch_ids=("X", "Y")))
+        assert list(_parsed(out).branch_ids) == ["X", "Y"], _parsed(out).branch_ids
+
+    def test_reprojecting_passes_an_undeclared_edge_length_through_as_none(self):
+        """A branch layer declaring no length must still declare none after reprojection.
+
+        ``edge_length`` is optional, and the reprojection rebuilds the ``Network`` field by
+        field. Synthesising a length from the reprojected geometry would invent a declaration
+        the source file never made, so the absent case has to survive as ``None``.
+        """
+        carried = MeshDataset(
+            mesh=_dataset().mesh,
+            data_variables={},
+            global_attributes={},
+            crs_wkt=CRS.from_epsg(4326).to_wkt(),
+            network=_network(edge_length=None),
+        )
+        result = carried.spatial.to_crs(3857)
+        assert result.network is not None, "reprojection dropped the branch layer"
+        assert result.network.edge_length is None, result.network.edge_length
+
     def test_reprojecting_carries_the_network_and_transforms_its_geometry(self):
         """Reprojecting must move the branch geometry with the mesh, not drop or strand it.
 

@@ -202,6 +202,28 @@ class TestTheWholeReadSurfaceSharesTheChannel:
         MeshDataset.open_mfdataset([netcdf_path], driver="optrec", crs=28992)
         assert driver.read_options == [{"crs": 28992}], driver.read_options
 
+    def test_open_mfdataset_forwards_the_options_to_every_file(
+        self, netcdf_path, registered
+    ):
+        """Each file in the stack is read with the options, not just the first.
+
+        ``open_mfdataset`` builds one ``read_file`` call per resolved path, so a forwarding bug
+        that reached only the head of the list -- or that consumed the option set on the first
+        read -- is invisible to a single-path check. The driver is handed two files and must
+        record the same options twice.
+        """
+        driver = _OptionDriver()
+        registered(driver)
+        second = netcdf_path.parent / "mesh_driver_input_two_net.nc"
+        second.write_bytes(b"")
+        MeshDataset.open_mfdataset(
+            [netcdf_path, second], driver="optrec", crs=28992, strict=False
+        )
+        assert driver.read_options == [
+            {"crs": 28992, "strict": False},
+            {"crs": 28992, "strict": False},
+        ], driver.read_options
+
 
 class TestReadOptionsNeedADriver:
     """Options are a driver channel, mirroring the write side's rejection (#1749)."""
