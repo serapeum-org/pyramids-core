@@ -155,7 +155,7 @@ repos:
     hooks:
       - id: doctest
         name: doctest
-        entry: pixi run --frozen -e dev python -c 'import matplotlib; matplotlib.use("Agg"); import pytest; import sys; sys.exit(pytest.main(["--doctest-modules", "src", "-p", "no:cacheprovider"]))'
+        entry: pixi run --frozen -e dev python -c 'import matplotlib; matplotlib.use("Agg"); import pytest; import sys; sys.exit(pytest.main(["--doctest-modules", "src", "-p", "no:cacheprovider", "-o", "filterwarnings=error::DeprecationWarning:pyramids\\..*"]))'
         language: system
         always_run: true
         # The entry hardcodes `--doctest-modules src`, so staged filenames would land
