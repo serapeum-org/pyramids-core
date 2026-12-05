@@ -110,8 +110,10 @@ dev = [
     "pytest-timeout>=2.3.0",
     "pytest-benchmark>=5.1.0",
     "pytest-xdist>=3.6.1",
-    # Security floor (transitive via pytest-xdist): CVE-2026-112913 affects filelock <4.2.1.
-    "filelock>=4.2.1",
+    # Security floor (transitive via pytest-xdist). Raised from 4.2.1 (CVE-2026-112913) for the
+    # CVE-2026-1443xx batch -- 30 advisories against the lock backends, affecting 4.2.1 through
+    # 4.2.12 and fixed in 4.3.0.
+    "filelock>=4.3.0",
     # Dev/CI only: keeps scipy 2.0 from floating in on a lock regen. The published
     # [project.dependencies] floor stays uncapped so users are not held back.
     "scipy>=1.17.1,<2"
