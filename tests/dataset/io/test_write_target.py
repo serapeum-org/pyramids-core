@@ -96,22 +96,24 @@ class TestWriteTarget:
             marker value. Exercises the GDAL-handle serialisation without dask.
         """
         target = target_dataset.io.write_target(lock=target_dataset.io.write_lock())
-        quadrants = {
-            (slice(0, 4), slice(0, 4)): 1.0,
-            (slice(0, 4), slice(4, 8)): 2.0,
-            (slice(4, 8), slice(0, 4)): 3.0,
-            (slice(4, 8), slice(4, 8)): 4.0,
-        }
+        # A list of pairs, not a dict: `slice` is unhashable before Python 3.12, so a
+        # dict keyed by slices raises `TypeError: unhashable type: 'slice'` on py311.
+        quadrants = [
+            ((slice(0, 4), slice(0, 4)), 1.0),
+            ((slice(0, 4), slice(4, 8)), 2.0),
+            ((slice(4, 8), slice(0, 4)), 3.0),
+            ((slice(4, 8), slice(4, 8)), 4.0),
+        ]
 
         def write(item):
             key, value = item
             target[key] = np.full((4, 4), value, dtype="float32")
 
         with ThreadPoolExecutor(max_workers=4) as pool:
-            list(pool.map(write, quadrants.items()))
+            list(pool.map(write, quadrants))
 
         arr = np.asarray(target_dataset.io.read_array())
-        for key, value in quadrants.items():
+        for key, value in quadrants:
             assert np.all(arr[key] == value), f"quadrant {key} torn: {arr[key]}"
 
 
