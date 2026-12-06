@@ -454,6 +454,47 @@ class TestWriteTargetMultiBand:
         assert np.all(stack[0] == -9999.0), f"band 0 must be untouched: {stack[0]}"
         assert np.all(stack[2] == -9999.0), f"band 2 must be untouched: {stack[2]}"
 
+    def test_a_lazy_2d_write_without_band_is_refused_on_a_multi_band_raster(
+        self, three_band: Dataset, recording_backend
+    ):
+        """A 2-D lazy array needs an explicit `band` when the raster has several.
+
+        Test scenario:
+            The eager path refuses the same call -- GDAL's `DatasetWriteArray` wants one
+            plane per band and answers `ValueError: expected array of dim 3`. The lazy
+            path must not instead pick band 0 silently, leaving a partially written
+            raster with no diagnostic. This is the mirror of the 3-D case: there the array
+            had too many dimensions for one band, here it has too few for all of them.
+        """
+        _backend, calls = recording_backend
+
+        with pytest.raises(ValueError) as exc:
+            three_band.io.write_array(
+                LazyStandIn(np.full((4, 4), 9.0, dtype="float32"))
+            )
+
+        assert "band" in str(exc.value), f"message must name band=: {exc.value}"
+        assert not calls, "nothing should have been dispatched to the backend"
+        stack = np.asarray(three_band.io.read_array())
+        assert np.all(stack == -9999.0), f"no band may be written: {stack}"
+
+    def test_a_lazy_2d_write_with_an_explicit_band_is_accepted(
+        self, three_band: Dataset, recording_backend
+    ):
+        """With `band=` given, a 2-D lazy write into a multi-band raster proceeds."""
+        _backend, calls = recording_backend
+
+        three_band.io.write_array(
+            LazyStandIn(np.full((2, 2), 4.0, dtype="float32")),
+            band=2,
+            top_left_corner=[0, 0],
+        )
+
+        assert len(calls) == 1, f"expected one dispatch, got {len(calls)}"
+        stack = np.asarray(three_band.io.read_array())
+        assert np.all(stack[2][0:2, 0:2] == 4.0), stack[2]
+        assert np.all(stack[0] == -9999.0), stack[0]
+
     def test_dtype_is_read_from_the_targeted_band(self, three_band: Dataset):
         """`dtype` indexes `numpy_dtype` by the target's own band."""
         assert np.dtype(three_band.io.write_target(band=2).dtype) == np.dtype("float32")

@@ -2140,6 +2140,15 @@ class _IO(_Engine["Dataset"]):
             store = require_backend_method(
                 "write_raster_array_lazy", "write_array(dask array)"
             )
+            if band is None and self._ds.band_count > 1:
+                # The eager path hands a `band=None` write to `Dataset.WriteArray`, which
+                # wants one plane per band and refuses a 2D array ("expected array of dim
+                # 3"). A write target addresses one band, so picking band 0 here would
+                # accept a call the eager path rejects and silently half-fill the raster.
+                raise ValueError(
+                    f"a lazy write targets a single band, so `band` is required on this "
+                    f"{self._ds.band_count}-band raster. Write each band separately."
+                )
             target = self.write_target(band=0 if band is None else band, lock=False)
             store(
                 array,
