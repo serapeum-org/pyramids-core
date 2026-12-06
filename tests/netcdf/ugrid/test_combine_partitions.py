@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 from pyramids.netcdf.ugrid import Connectivity, Mesh1d, Mesh2d, MeshDataset
-from pyramids.netcdf.ugrid.models import MeshVariable
+from pyramids.netcdf.ugrid.models import LayerCoordinate, MeshVariable
 
 pytestmark = pytest.mark.core
 
@@ -781,3 +781,58 @@ class TestDuplicateDomainIds:
         with pytest.raises(ValueError) as excinfo:
             MeshDataset.combine_partitions(_two_partitions(), domains=[0, 0])
         assert "[0]" in str(excinfo.value), str(excinfo.value)
+
+
+class TestTheVerticalCoordinateSurvives:
+    """Combining must keep the layer coordinate, or depth selection stops working (#1762)."""
+
+    @staticmethod
+    def _layered() -> list[MeshDataset]:
+        """Two partitions of the 4-face strip carrying a two-layer sigma coordinate."""
+        parts = []
+        for part in _two_partitions():
+            layered = MeshVariable(
+                name="sal",
+                location="face",
+                mesh_name="mesh2d",
+                shape=(2, part.mesh.n_face),
+                attributes={},
+                dimensions=("nmesh2d_layer", "mesh2d_nFaces"),
+                _data=np.tile(part["waterlevel"].data, (2, 1)),
+            )
+            variables = {name: part[name] for name in part.keys()}
+            variables["sal"] = layered
+            parts.append(
+                MeshDataset(
+                    mesh=part.mesh,
+                    data_variables=variables,
+                    global_attributes={},
+                    crs_wkt=None,
+                    layer_coordinate=LayerCoordinate(
+                        values=np.array([-0.75, -0.25]),
+                        standard_name="ocean_sigma_coordinate",
+                    ),
+                )
+            )
+        return parts
+
+    def test_the_layer_coordinate_is_carried_onto_the_combined_dataset(self):
+        """A spatial stitch renumbers elements but leaves the vertical axis untouched.
+
+        ``_wrap_subset`` carries it for the identical face-subset path with a comment citing
+        issue #1743; the combine dropped it, so the combined dataset reported ``None``.
+        """
+        combined = MeshDataset.combine_partitions(self._layered())
+        assert combined.layer_coordinate is not None, (
+            "the vertical coordinate was dropped"
+        )
+        np.testing.assert_allclose(combined.layer_coordinate.values, [-0.75, -0.25])
+
+    def test_depth_selection_still_works_after_combining(self):
+        """``sel_layer`` resolves against the layer coordinate, so it must survive the stitch."""
+        parts = self._layered()
+        combined = MeshDataset.combine_partitions(parts)
+        on_partition = parts[0].selection.sel_layer(-0.75)
+        on_combined = combined.selection.sel_layer(-0.75)
+        assert on_partition["sal"].data is not None
+        np.testing.assert_allclose(on_combined["sal"].data, combined["waterlevel"].data)

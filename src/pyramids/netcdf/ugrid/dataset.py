@@ -5600,6 +5600,14 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             global_attributes=head._global_attributes,
             topology_info=head._topology_info,
             crs_wkt=head._crs_wkt,
+            # Carried for the same reason `_wrap_subset` carries it on the face-subset path
+            # this reuses: stitching renumbers elements but leaves the vertical axis untouched,
+            # so the layer coordinate still describes the result (issue #1743). Partitions of
+            # one model share that axis, so the first one's is taken -- as `_wrap_subset` takes
+            # its own, and `LayerCoordinate` is `eq=False` so comparing them is not cheap.
+            # `volume_topology` is deliberately NOT carried: it maps faces to volumes, and
+            # those indices move.
+            layer_coordinate=head._layer_coordinate,
         )
 
     @_joins_meshes
