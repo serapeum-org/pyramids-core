@@ -101,8 +101,64 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
             f"{path.name} no longer compares a pinned digest ({needle} is gone): it downloads a "
             f"third-party binary and executes it, which is exactly the gap #1553 closed"
         )
-        assert re.search(r"sha256sum|shasum -a 256|Get-FileHash", text), (
+        assert re.search(
+            r"sha256sum|shasum -a 256|Security\.Cryptography\.SHA256", text
+        ), (
             f"{path.name} has no SHA256 primitive, so nothing can be verifying the download"
+        )
+
+    @pytest.mark.parametrize(
+        ("banned", "replacement"),
+        [
+            ("Get-FileHash", "Security.Cryptography.SHA256"),
+            ("Expand-Archive", "Compression.ZipFile"),
+        ],
+        ids=["hash", "unzip"],
+    )
+    def test_the_windows_script_avoids_modules_the_51_child_cannot_use(
+        self, banned: str, replacement: str
+    ):
+        """Two commands are unusable in the PowerShell 5.1 child the wheel build spawns.
+
+        Test scenario:
+            bundle-pypi-wheels.yml runs its steps in pwsh 7, and cibuildwheel's before-all
+            invokes `powershell -File ci/setup-gdal-from-pixi.ps1` -- Windows PowerShell 5.1
+            -- which inherits pwsh's `PSModulePath`, where PowerShell 7's module root
+            precedes Windows PowerShell's. Most commands survive that: `Write-Host`,
+            `Test-Path`, `Copy-Item` and the other eleven used here are compiled cmdlets the
+            5.1 engine already satisfies, so the shadowing manifest is irrelevant to them.
+            Two do not survive, each in its own way:
+
+            - `Get-FileHash` does not resolve at all -- "The term 'Get-FileHash' is not
+              recognized" (run 47617237654, the 0.86.0 release).
+            - `Expand-Archive` resolves, because PowerShell 7 ships it as a **script
+              function**, and then fails inside itself: that function calls the
+              3-argument `ZipFile::ExtractToDirectory`, which exists on .NET Core but not
+              on the .NET Framework 4.x that 5.1 runs on -- "Cannot find an overload for
+              ExtractToDirectory and the argument count: 3" (run 47658099772).
+
+            The second one is why `Get-Command` is not a sufficient check: it reports
+            `Expand-Archive` as present. The discriminator is `CommandType` -- a `Function`
+            comes from PowerShell 7's `.psm1` and is suspect; a `Cmdlet` is fine. Both
+            replacements are .NET calls that need no module lookup and behave identically
+            on either engine.
+        """
+        text = _PIXI_PS1.read_text(encoding="utf-8")
+        # Comment lines are stripped so the guard reads executable code only: the script
+        # *names* both commands in the comments explaining why it must not call them.
+        code = " ".join(
+            line for line in text.splitlines() if not line.lstrip().startswith("#")
+        )
+
+        assert banned not in code, (
+            f"ci/setup-gdal-from-pixi.ps1 calls {banned}, which the PowerShell 5.1 child "
+            "that cibuildwheel's before-all spawns from pwsh 7 cannot use -- the inherited "
+            "PSModulePath puts PowerShell 7's modules first. Use the .NET equivalent "
+            f"({replacement}) instead, which needs no module lookup."
+        )
+        assert replacement in code, (
+            f"ci/setup-gdal-from-pixi.ps1 must use {replacement}, the only form of that "
+            "operation available to the PowerShell 5.1 child the wheel build spawns"
         )
 
     def test_micromamba_does_not_pipe_a_download_into_tar(self):
