@@ -1020,13 +1020,30 @@ class TestEdgeTopologyAndFields:
             combined["mesh2d_edge_type"].data, 100.0 * midpoint_x + midpoint_y
         )
 
-    def test_face_coordinates_are_carried_when_present(self):
-        """``face_x``/``face_y`` are per-face, so they travel with the faces."""
-        combined = MeshDataset.combine_partitions(
-            _with_edges(_two_partitions(), face_centres=True)
-        )
+    def test_face_coordinates_are_carried_in_global_face_order(self):
+        """``face_x``/``face_y`` are per-face, so they travel with the faces -- reordered.
+
+        The partitions are handed over reversed, so the concatenated centres are
+        ``[2.5, 3.5, 0.5, 1.5]`` and only applying the global face order turns them back into
+        ``[0.5, 1.5, 2.5, 3.5]``. The earlier version of this test wrapped the result in
+        ``sorted(...)`` on a fixture whose order was the identity, so neither the reordering nor
+        ``face_y`` was pinned at all: dropping the permutation survived every test in this
+        module, and so did returning ``face_x`` for a ``face_y`` request.
+        """
+        p0, p1 = _with_edges(_two_partitions(), face_centres=True)
+        combined = MeshDataset.combine_partitions([p1, p0], domains=[1, 0])
         assert combined.mesh.face_x is not None, "face_x was discarded by the stitch"
-        np.testing.assert_allclose(sorted(combined.mesh.face_x), [0.5, 1.5, 2.5, 3.5])
+        assert combined.mesh.face_y is not None, "face_y was discarded by the stitch"
+        np.testing.assert_allclose(combined.mesh.face_x, [0.5, 1.5, 2.5, 3.5])
+        np.testing.assert_allclose(combined.mesh.face_y, [0.5, 0.5, 0.5, 0.5])
+
+    def test_face_coordinates_are_dropped_when_a_partition_lacks_them(self):
+        """A centre array covering only some faces is worse than none, so it is dropped."""
+        p0, p1 = _with_edges(_two_partitions(), face_centres=True)
+        bare = _two_partitions()[1]
+        combined = MeshDataset.combine_partitions([p0, bare])
+        assert combined.mesh.face_x is None
+        assert combined.mesh.face_y is None
 
     def test_edge_centre_coordinates_are_scattered_onto_the_fused_edges(self):
         """``edge_x``/``edge_y`` are per-edge, so they travel through the fused edge map.
