@@ -431,7 +431,7 @@ def _scatter_edge_coord(
     ):
         target = np.empty(len(global_edges), dtype=np.asarray(values[0]).dtype)
         offset = 0
-        for mesh, value in zip((m for m, _ in subsets), values):
+        for value in values:
             count = len(np.asarray(value))
             target[edge_inverse[offset : offset + count]] = np.asarray(value)
             offset += count
