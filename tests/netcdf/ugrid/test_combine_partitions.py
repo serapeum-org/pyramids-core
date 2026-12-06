@@ -450,8 +450,16 @@ class TestCombinePartitionsRefusals:
         with pytest.raises(ValueError, match="one domain id per partition"):
             MeshDataset.combine_partitions(_two_partitions(), domains=[0])
 
-    def test_an_edge_located_variable_is_refused_not_mis_assigned(self):
-        """An edge cannot be matched across partitions without a global edge id."""
+    def test_an_edge_field_without_edge_topology_is_dropped_with_a_warning(self):
+        """Without edge topology an edge field cannot be matched, so it is dropped, not refused.
+
+        This replaces a refusal of the whole call. That refusal claimed an edge "cannot be
+        matched across partitions without a global edge id" -- untrue once the nodes are fused,
+        since an edge is then its pair of global node indices. It also rejected the repo's own
+        FM-shaped ``ugrid.nc``, which carries an edge-located ``mesh2d_edge_type``. Where the
+        partitions *do* carry edge topology the field is now carried; see
+        :class:`TestEdgeTopologyAndFields`.
+        """
         parts = _two_partitions()
         first = parts[0]
         variables = {n: first[n] for n in first.keys()}
@@ -469,8 +477,10 @@ class TestCombinePartitionsRefusals:
             global_attributes={},
             crs_wkt=None,
         )
-        with pytest.raises(ValueError, match="edge_flux"):
-            MeshDataset.combine_partitions(parts)
+        with pytest.warns(UserWarning, match="edge_flux"):
+            combined = MeshDataset.combine_partitions(parts)
+        assert "edge_flux" not in combined.keys()
+        assert combined.mesh.n_face == 4, "the rest of the combine still works"
 
     def test_a_variable_missing_from_one_partition_is_dropped_with_a_warning(self):
         """A half-length field would leave the combined dataset internally inconsistent."""
@@ -836,3 +846,108 @@ class TestTheVerticalCoordinateSurvives:
         on_combined = combined.selection.sel_layer(-0.75)
         assert on_partition["sal"].data is not None
         np.testing.assert_allclose(on_combined["sal"].data, combined["waterlevel"].data)
+
+
+def _edged_partitions() -> list[MeshDataset]:
+    """The two partitions, each also carrying edge topology and an edge-located field.
+
+    A real FM map file carries both (``mesh2d_edge_type`` is edge-located in the repo's own
+    ``ugrid.nc``), so the combine has to handle them rather than discard or refuse them.
+    """
+    parts = []
+    for part in _two_partitions():
+        faces = part.mesh.face_node_connectivity.data
+        pairs = sorted(
+            {
+                tuple(sorted((int(r[i]), int(r[(i + 1) % len(r)]))))
+                for r in faces
+                for i in range(len(r))
+            }
+        )
+        mesh = Mesh2d(
+            node_x=part.mesh.node_x,
+            node_y=part.mesh.node_y,
+            face_node_connectivity=part.mesh.face_node_connectivity,
+            edge_node_connectivity=Connectivity(
+                data=np.array(pairs),
+                fill_value=-1,
+                cf_role="edge_node_connectivity",
+                original_start_index=0,
+            ),
+        )
+        variables = {name: part[name] for name in part.keys()}
+        variables["mesh2d_edge_type"] = MeshVariable(
+            name="mesh2d_edge_type",
+            location="edge",
+            mesh_name="mesh2d",
+            shape=(len(pairs),),
+            attributes={},
+            _data=np.arange(len(pairs), dtype=float),
+        )
+        parts.append(
+            MeshDataset(
+                mesh=mesh,
+                data_variables=variables,
+                global_attributes={},
+                crs_wkt=None,
+            )
+        )
+    return parts
+
+
+class TestEdgeTopologyAndFields:
+    """Edges are fused like nodes, so neither topology nor edge fields are lost (#1762)."""
+
+    def test_the_combined_mesh_keeps_its_edge_connectivity(self):
+        """Building the global mesh from nodes and faces alone discarded every edge."""
+        combined = MeshDataset.combine_partitions(_edged_partitions())
+        assert combined.mesh.edge_node_connectivity is not None, (
+            "edge_node_connectivity was discarded by the stitch"
+        )
+        assert combined.mesh.n_edge > 0
+
+    def test_seam_edges_are_fused_not_duplicated(self):
+        """The edge the partitions share must appear once, like the seam nodes.
+
+        A 4-face strip has 13 edges; the naive concatenation of the two owner subsets counts
+        the shared seam edge twice.
+        """
+        combined = MeshDataset.combine_partitions(_edged_partitions())
+        edges = combined.mesh.edge_node_connectivity.data
+        pairs = {tuple(sorted(map(int, row))) for row in edges}
+        assert len(pairs) == len(edges), "a duplicate edge survived the fuse"
+        assert edges.max() < combined.mesh.n_node
+
+    def test_an_edge_located_field_is_carried_not_refused(self):
+        """A real FM file carries edge fields, so refusing them rejected the primary use case."""
+        combined = MeshDataset.combine_partitions(_edged_partitions())
+        assert "mesh2d_edge_type" in combined.keys(), (
+            "the edge-located field was dropped or the combine refused"
+        )
+        assert combined["mesh2d_edge_type"].data.shape == (combined.mesh.n_edge,)
+
+    def test_face_coordinates_are_carried_when_present(self):
+        """``face_x``/``face_y`` are per-face, so they travel with the faces."""
+        parts = _edged_partitions()
+        with_centres = []
+        for part in parts:
+            faces = part.mesh.face_node_connectivity.data
+            mesh = Mesh2d(
+                node_x=part.mesh.node_x,
+                node_y=part.mesh.node_y,
+                face_node_connectivity=part.mesh.face_node_connectivity,
+                edge_node_connectivity=part.mesh.edge_node_connectivity,
+                face_x=np.array([part.mesh.node_x[r].mean() for r in faces]),
+                face_y=np.array([part.mesh.node_y[r].mean() for r in faces]),
+            )
+            with_centres.append(
+                MeshDataset(
+                    mesh=mesh,
+                    data_variables={n: part[n] for n in part.keys()},
+                    global_attributes={},
+                    crs_wkt=None,
+                )
+            )
+        combined = MeshDataset.combine_partitions(with_centres)
+        assert combined.mesh.face_x is not None, "face_x was discarded by the stitch"
+        np.testing.assert_allclose(sorted(combined.mesh.face_x), [0.5, 1.5, 2.5, 3.5])

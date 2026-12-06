@@ -13,6 +13,14 @@ split :mod:`pyramids.netcdf.ugrid.spatial` uses (STR-3, it breaks the import cyc
 caller, :meth:`~pyramids.netcdf.ugrid.MeshDataset.combine_partitions`, wraps the parts back into
 a dataset.
 
+What the combined mesh carries is exactly what that face subsetter carries: node coordinates,
+face and edge connectivity, and the face/edge centre coordinates. ``face_edge``, ``face_face``
+and ``edge_face`` connectivity are already gone before this module sees a subset. One
+consequence is worth knowing: a node referenced by an edge but by **no face** does not survive a
+face subset, so its edge does not either -- measured on ``tests/data/netcdf/ugrid/ugrid.nc``,
+which has exactly one such node, giving 8916 -> 8915 nodes and 17270 -> 17269 edges. That is the
+subsetter's established behaviour for every crop/clip/isel, not something the stitch introduces.
+
 Per-partition ghost removal is **not** re-implemented here: a partition's owner faces are a face
 subset, so :func:`pyramids.netcdf.ugrid.spatial.subset_mesh_by_faces` already does the node
 renumbering, edge filtering and data slicing. What this module adds is the cross-partition
@@ -184,14 +192,6 @@ def combine_partitions(
                 f"partitions is defined for 2-D meshes, whose faces the owning-domain variable "
                 f"marks as owned or ghost."
             )
-        for name in partition.keys():
-            if partition[name].location == "edge":
-                raise ValueError(
-                    f"partition {index} carries the edge-located variable {name!r}; an edge "
-                    f"cannot be matched across partitions without a global edge id, so "
-                    f"combining would silently mis-assign its values. Drop it first with "
-                    f"`drop_variables`."
-                )
 
     subsets = [
         subset_mesh_by_faces(partition, _owner_faces(partition, owner, domain))
@@ -229,8 +229,9 @@ def combine_partitions(
         else np.empty((0, width), dtype=np.intp)
     )
 
-    order = _face_order(subsets, partitions, ids, owner, global_id)
+    order = _face_order(subsets, global_id)
     global_faces = global_faces[order]
+    global_edges, edge_inverse = _fuse_edges(subsets, inverse)
 
     mesh = Mesh2d(
         node_x=global_node_x,
@@ -241,25 +242,131 @@ def combine_partitions(
             cf_role="face_node_connectivity",
             original_start_index=0,
         ),
+        edge_node_connectivity=None
+        if global_edges is None
+        else Connectivity(
+            data=global_edges,
+            fill_value=-1,
+            cf_role="edge_node_connectivity",
+            original_start_index=0,
+        ),
+        face_x=_gather_face_coord(subsets, "face_x", order),
+        face_y=_gather_face_coord(subsets, "face_y", order),
+        edge_x=_scatter_edge_coord(subsets, "edge_x", edge_inverse, global_edges),
+        edge_y=_scatter_edge_coord(subsets, "edge_y", edge_inverse, global_edges),
     )
-    variables = _combine_variables(subsets, inverse, len(global_node_x), order)
+    variables = _combine_variables(
+        subsets, inverse, len(global_node_x), order, edge_inverse, global_edges
+    )
     return mesh, variables
+
+
+def _fuse_edges(
+    subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
+    inverse: np.ndarray,
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """Fuse the partitions' edges by their global node pair.
+
+    An edge has no global id in these formats, but it does not need one: once the nodes are
+    fused, an edge *is* its pair of global node indices, so the same ``np.unique`` that fuses
+    the seam nodes fuses the seam edges. Sorting each pair first makes the match independent of
+    the direction each partition happened to store it in.
+
+    Args:
+        subsets: The per-partition owner-face subsets.
+        inverse: Partition-local node index -> global node index, concatenated.
+
+    Returns:
+        tuple: ``(global_edges, edge_inverse)``, or ``(None, None)`` when any partition's subset
+        carries no edge topology -- a global edge set built from only some of the partitions
+        would describe edges that do not exist.
+    """
+    pairs: list[np.ndarray] = []
+    offset = 0
+    complete = True
+    for mesh, _ in subsets:
+        enc = mesh.edge_node_connectivity
+        if enc is None:
+            complete = False
+        else:
+            pairs.append(np.sort(inverse[offset + enc.data], axis=1))
+        offset += mesh.n_node
+    result: tuple[np.ndarray | None, np.ndarray | None] = (None, None)
+    if complete and pairs:
+        stacked = np.concatenate(pairs, axis=0)
+        unique_edges, edge_inverse = np.unique(stacked, axis=0, return_inverse=True)
+        result = (unique_edges, np.asarray(edge_inverse).reshape(-1))
+    return result
+
+
+def _gather_face_coord(
+    subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
+    attribute: str,
+    order: np.ndarray,
+) -> np.ndarray | None:
+    """Concatenate a per-face coordinate across subsets and put it in global face order.
+
+    Args:
+        subsets: The per-partition owner-face subsets.
+        attribute: ``"face_x"`` or ``"face_y"``.
+        order: Permutation taking concatenated faces to global face order.
+
+    Returns:
+        np.ndarray | None: The combined coordinate, or ``None`` when any subset lacks it.
+    """
+    values = [getattr(mesh, attribute) for mesh, _ in subsets]
+    result = None
+    if all(v is not None for v in values):
+        result = np.concatenate(values)[order]
+    return result
+
+
+def _scatter_edge_coord(
+    subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
+    attribute: str,
+    edge_inverse: np.ndarray | None,
+    global_edges: np.ndarray | None,
+) -> np.ndarray | None:
+    """Scatter a per-edge coordinate onto the fused edges.
+
+    A seam edge is written once per partition that carries it, with the same value, so the last
+    write wins harmlessly -- the same reasoning the node scatter relies on.
+
+    Args:
+        subsets: The per-partition owner-face subsets.
+        attribute: ``"edge_x"`` or ``"edge_y"``.
+        edge_inverse: Partition-local edge index -> global edge index, or ``None``.
+        global_edges: The fused edge table, or ``None``.
+
+    Returns:
+        np.ndarray | None: The combined coordinate, or ``None`` when the edges were not fused or
+        any subset lacks it.
+    """
+    values = [getattr(mesh, attribute) for mesh, _ in subsets]
+    result = None
+    if (
+        edge_inverse is not None
+        and global_edges is not None
+        and all(v is not None for v in values)
+    ):
+        target = np.empty(len(global_edges), dtype=np.asarray(values[0]).dtype)
+        offset = 0
+        for mesh, value in zip((m for m, _ in subsets), values):
+            count = len(np.asarray(value))
+            target[edge_inverse[offset : offset + count]] = np.asarray(value)
+            offset += count
+        result = target
+    return result
 
 
 def _face_order(
     subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
-    partitions: Sequence[Any],
-    ids: Sequence[int],
-    owner: str,
     global_id: str | None,
 ) -> np.ndarray:
     """Order for the combined faces -- by global cell id when every partition supplies one.
 
     Args:
         subsets: The per-partition owner-face subsets.
-        partitions: The source partitions, for their global-id variable.
-        ids: Each partition's domain id.
-        owner: Name of the owning-domain variable.
         global_id: Name of the global cell id variable, or ``None``.
 
     Returns:
@@ -270,7 +377,7 @@ def _face_order(
     # Bound to a local so the `is not None` test narrows the type for the indexing below;
     # mypy cannot carry the narrowing across the `all(...)` generator.
     name = global_id
-    if name is not None and all(name in partition.keys() for partition in partitions):
+    if name is not None and all(name in variables for _, variables in subsets):
         pieces = [
             np.asarray(variables[name].data).reshape(-1) for _, variables in subsets
         ]
@@ -284,6 +391,8 @@ def _combine_variables(
     inverse: np.ndarray,
     n_global_node: int,
     order: np.ndarray,
+    edge_inverse: np.ndarray | None = None,
+    global_edges: np.ndarray | None = None,
 ) -> dict[str, MeshVariable]:
     """Carry each partition's fields onto the global elements.
 
@@ -321,6 +430,29 @@ def _combine_variables(
             combined[name] = template.with_data(
                 np.concatenate(pieces, axis=-1)[..., order]
             )
+        elif template.location == "edge":
+            # An edge field travels through the fused edge map, the same way a node field
+            # travels through the node map. Earlier this whole call was refused on the grounds
+            # that "an edge cannot be matched across partitions without a global edge id" --
+            # untrue once the nodes are fused, since an edge is then its global node pair, and
+            # the refusal rejected the repo's own FM-shaped `ugrid.nc` outright.
+            if edge_inverse is None or global_edges is None:
+                warnings.warn(
+                    f"dropping edge-located variable {name!r} from the combined mesh: not "
+                    f"every partition carries edge topology, so its edges cannot be matched "
+                    f"across them.",
+                    stacklevel=4,
+                )
+                continue
+            head = np.asarray(subsets[0][1][name].data)
+            target = np.empty(head.shape[:-1] + (len(global_edges),), dtype=head.dtype)
+            offset = 0
+            for _, variables in subsets:
+                values = np.asarray(variables[name].data)
+                count = values.shape[-1]
+                target[..., edge_inverse[offset : offset + count]] = values
+                offset += count
+            combined[name] = template.with_data(target)
         elif template.location == "node":
             pieces = [np.asarray(v[name].data) for _, v in subsets]
             head = pieces[0]
