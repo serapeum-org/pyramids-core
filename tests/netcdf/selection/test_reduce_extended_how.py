@@ -20,9 +20,9 @@ import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 from osgeo import gdal
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines._along_dim import _read_no_data, _reduces_as_a_variable
-from pyramids.netcdf.netcdf import Container, Variable
+from pyramids.netcdf.netcdf import NetCDF, Variable
 
 pytestmark = pytest.mark.core
 
@@ -86,16 +86,16 @@ def _masked() -> np.ndarray:
     return np.where(values == NDV, np.nan, values)
 
 
-def _container(values: np.ndarray | None = None) -> Container:
+def _container(values: np.ndarray | None = None) -> NetCDF:
     """An in-memory container holding `values` as variable `v` over `time`.
 
     Args:
         values: The `(NT, NY, NX)` stack; `_values()` when omitted.
 
     Returns:
-        Container: The container, with `NDV` declared as the variable's no-data value.
+        NetCDF: The container, with `NDV` declared as the variable's no-data value.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         _values() if values is None else values,
         geo_ref=GEO,
         variable_name="v",
@@ -104,7 +104,7 @@ def _container(values: np.ndarray | None = None) -> Container:
     )
 
 
-def _integer_container(dtype: str, ndv: int | None) -> tuple[Container, np.ndarray]:
+def _integer_container(dtype: str, ndv: int | None) -> tuple[NetCDF, np.ndarray]:
     """An integer-typed `(time, y, x)` container, with the usual two gaps when `ndv` is set.
 
     Values are `0`, `1` or `2` from a fixed seed, so zeros occur for `all` / `any` and
@@ -122,7 +122,7 @@ def _integer_container(dtype: str, ndv: int | None) -> tuple[Container, np.ndarr
     if ndv is not None:
         values[:, ALL_MASKED[0], ALL_MASKED[1]] = ndv
         values[1, ONCE_MASKED[0], ONCE_MASKED[1]] = ndv
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         values,
         geo_ref=GEO,
         variable_name="v",
@@ -132,16 +132,16 @@ def _integer_container(dtype: str, ndv: int | None) -> tuple[Container, np.ndarr
     return container, values
 
 
-def _float_container_without_sentinel(values: np.ndarray) -> Container:
+def _float_container_without_sentinel(values: np.ndarray) -> NetCDF:
     """An in-memory float container that declares no no-data value at all.
 
     Args:
         values: The `(NT, NY, NX)` stack, NaN wherever a cell is missing.
 
     Returns:
-        Container: The container, with `no_data_value=None` on its variable `v`.
+        NetCDF: The container, with `no_data_value=None` on its variable `v`.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         values,
         geo_ref=GEO,
         variable_name="v",
@@ -150,29 +150,29 @@ def _float_container_without_sentinel(values: np.ndarray) -> Container:
     )
 
 
-def _classic_container(tmp_path: Path) -> NetCDF:
+def _classic_container(tmp_path: Path) -> NetCDFBase:
     """`_container()` written to disk and reopened in classic mode: four bands, no band dimensions.
 
     Args:
         tmp_path: pytest temp directory.
 
     Returns:
-        NetCDF: The classic-mode store, a `Container` with `_band_dim_names == ()`.
+        NetCDFBase: The classic-mode store, a `NetCDF` with `_band_dim_names == ()`.
     """
     path = str(tmp_path / "classic.nc")
     _container().to_file(path)
-    return NetCDF.read_file(path, open_as_multi_dimensional=False)
+    return NetCDFBase.read_file(path, open_as_multi_dimensional=False)
 
 
-def _time_level_variable() -> NetCDF:
+def _time_level_variable() -> NetCDFBase:
     """A `(time, level)` variable of two steps and three levels, carrying hour units for `time`.
 
     `from_array` writes no CF units, so they are set the way a derived result carries them.
 
     Returns:
-        NetCDF: The variable subset.
+        NetCDFBase: The variable subset.
     """
-    variable = NetCDF.from_array(
+    variable = NetCDFBase.from_array(
         np.arange(2 * 3 * NY * NX, dtype=np.float64).reshape(2, 3, NY, NX),
         geo_ref=GEO,
         variable_name="v",
@@ -517,7 +517,7 @@ class TestCount:
             count every cell; the NaN test is what excludes them.
         """
         masked = _masked()
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             masked,
             geo_ref=GEO,
             variable_name="v",
@@ -656,7 +656,7 @@ class TestReduceOnAVariable:
     def test_a_four_dimensional_variable_keeps_its_other_dimension(self):
         """Reducing `level` out of `(time, level)` leaves `time` labelled."""
         values = np.arange(2 * 3 * NY * NX, dtype=np.float64).reshape(2, 3, NY, NX)
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="v",
@@ -697,20 +697,20 @@ class TestReduceOnAVariable:
     def test_a_labelled_result_of_a_container_class_reduces_as_a_variable(
         self, tmp_path, call
     ):
-        """A classic-mode NetCDF on the left of a labelled variable still gives a reducible result.
+        """A classic-mode NetCDFBase on the left of a labelled variable still gives a reducible result.
 
         Args:
             tmp_path: pytest temp directory.
             call: `reduce` or `coarsen`.
 
         Test scenario:
-            An operator result takes its left operand's class, so the result is a `Container`
+            An operator result takes its left operand's class, so the result is a `NetCDF`
             that holds twelve bands labelled `(time,)` from the right operand. Dispatching on
             the class sent it down the container path, which refused it as empty.
         """
         path = str(tmp_path / "stack.nc")
         _container().to_file(path)
-        classic = NetCDF.read_file(path, open_as_multi_dimensional=False)
+        classic = NetCDFBase.read_file(path, open_as_multi_dimensional=False)
         labelled = _container().get_variable("v")
         combined = classic + labelled
         assert tuple(combined._band_dim_names) == ("time",), combined._band_dim_names
@@ -783,7 +783,7 @@ class TestReduceOnAVariable:
 
     def test_a_variable_without_band_dimensions_is_refused(self):
         """A single-band `(y, x)` variable has nothing to reduce, and `reduce()` says so."""
-        flat = NetCDF.from_array(
+        flat = NetCDFBase.from_array(
             np.ones((NY, NX)), geo_ref=GEO, variable_name="flat"
         ).get_variable("flat")
         with pytest.raises(ValueError, match=r"reduce\(\) requires a variable"):
@@ -820,7 +820,7 @@ class TestReduceOnAVariable:
             groups it into three days — and the documented contract is that a variable
             reduces to the same cells its container's reduction holds.
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with pytest.warns(UserWarning, match="span the reduced dimension"):
             expected = container.reduce("valid_time", "mean", groupby="1D")
         result = container.get_variable("t2m").reduce(
@@ -836,7 +836,7 @@ class TestReduceOnAVariable:
             are two whole days, so the cut reduces to two daily bands whose means equal the
             numpy means of steps 0-3 and 4-7; the parent's axis would give three.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         steps = np.asarray(variable.read_array(), dtype=np.float64)
         result = variable.isel(valid_time=slice(0, 8)).reduce(
             "valid_time", "mean", groupby="1D"
@@ -854,7 +854,7 @@ class TestReduceOnAVariable:
             The operator result computes in memory, with no parent to read the units from;
             it carries them from its operand alongside the band labels.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         doubled = (variable * 2.0).reduce("valid_time", "mean", groupby="1D")
         plain = variable.reduce("valid_time", "mean", groupby="1D")
         assert doubled.band_count == 3, doubled.band_count
@@ -872,14 +872,14 @@ class TestReduceOnASelection:
             would reopen the file and reduce the whole variable — silently, with the right
             shape. The expectation is numpy on an eager read of the same steps.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         steps = np.asarray(variable.read_array(), dtype=np.float64)
         result = variable.isel(valid_time=slice(4, 12)).reduce("valid_time", "mean")
         assert_allclose(result.read_array(), steps[4:12].mean(axis=0))
 
     def test_a_reversed_cut_is_grouped_in_its_own_order(self):
         """A reversed cut has the source's length, so only its order shows it is not the source."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         steps = np.asarray(variable.read_array(), dtype=np.float64)[::-1]
         result = variable.isel(valid_time=slice(None, None, -1)).reduce(
             "valid_time", "sum", groupby=[0] * 4 + [1] * 8
@@ -889,14 +889,14 @@ class TestReduceOnASelection:
 
     def test_a_sel_of_three_stamps_counts_three(self):
         """`count` over a three-stamp `sel` answers three wherever the steps have data."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         steps = np.asarray(variable.read_array(), dtype=np.float64)
         stamps = variable._band_dim_values_map["valid_time"][:3]
         result = variable.sel(valid_time=stamps).reduce("valid_time", "count")
         assert_array_equal(result.read_array(), np.sum(~np.isnan(steps[:3]), axis=0))
 
 
-def _eager_mean(variable: NetCDF, dim: str) -> np.ndarray:
+def _eager_mean(variable: NetCDFBase, dim: str) -> np.ndarray:
     """The NaN-aware mean along `dim` of an eager read of `variable`, as the expectation.
 
     Args:
@@ -922,7 +922,7 @@ class TestReduceOnADerivedVariable:
             The warped variable keeps its parent file, so a streamed read would rebuild the
             unprojected source and hand back its 5x5 mean labelled with the 3035 grid.
         """
-        warped = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m").to_crs(3035)
+        warped = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m").to_crs(3035)
         result = warped.reduce("valid_time", "mean")
         expected = _eager_mean(warped, "valid_time")
         values = np.asarray(result.read_array(), dtype=np.float64)
@@ -933,7 +933,7 @@ class TestReduceOnADerivedVariable:
     def test_a_warped_view_coarsens_its_warped_values(self):
         """`warped_view(3857, cell_size=50000)` then `coarsen` averages the view's cells."""
         view = (
-            NetCDF.read_file(str(ERA5_T2M))
+            NetCDFBase.read_file(str(ERA5_T2M))
             .get_variable("t2m")
             .warped_view(3857, cell_size=50000.0)
         )
@@ -979,35 +979,35 @@ class TestReadsAsItsStore:
             A variable with no raster and no record must not pass as reading from its store
             because `None is None`.
         """
-        answer = NetCDF._reads_as_its_store(SimpleNamespace(**attributes))
+        answer = NetCDFBase._reads_as_its_store(SimpleNamespace(**attributes))
         assert answer is expected, f"expected {expected} for {attributes}, got {answer}"
 
     def test_get_variable_records_the_raster_it_returns(self):
         """A fresh store variable holds its record, and its container holds none."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         variable = container.get_variable("t2m")
         assert variable._store_raster is variable._raster, (
             "the record should be the raster"
         )
-        assert NetCDF._reads_as_its_store(variable) is True
-        assert NetCDF._reads_as_its_store(container) is False
+        assert NetCDFBase._reads_as_its_store(variable) is True
+        assert NetCDFBase._reads_as_its_store(container) is False
 
     def test_a_store_variable_keeps_its_record_across_materialization(self):
         """Copying a store variable's view into memory moves the record onto the copy."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         view = variable._raster
         variable._materialize_md_view()
         assert variable._raster is not view, "the view should have been replaced"
         assert variable._store_raster is variable._raster, "the record should follow"
-        assert NetCDF._reads_as_its_store(variable) is True
+        assert NetCDFBase._reads_as_its_store(variable) is True
 
     def test_a_reprojection_gains_no_record_when_materialized(self):
         """A `to_crs` result copied into memory by a later `resample` still does not read as its store."""
-        warped = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m").to_crs(3035)
+        warped = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m").to_crs(3035)
         _ = warped.resample(abs(warped.geotransform[1]) * 2)
         assert warped._md_view_materialized, "resample should have copied the view"
         assert getattr(warped, "_store_raster", None) is None, warped._store_raster
-        assert NetCDF._reads_as_its_store(warped) is False
+        assert NetCDFBase._reads_as_its_store(warped) is False
 
     @pytest.mark.parametrize(
         "prepare",
@@ -1028,47 +1028,47 @@ class TestReadsAsItsStore:
             A record kept past the swap holds the replaced raster, and so a full copy of the
             store's values, alive for as long as the variable lives.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         prepare(variable)
         variable.fill(1.0, inplace=True)
         assert variable._store_raster is None, variable._store_raster
 
     def test_a_geostationary_in_place_fill_drops_its_memory_copy(self):
         """The geostationary `CMI`, copied into memory by `get_variable`, lets that copy go."""
-        variable = NetCDF.read_file(str(GEOS)).get_variable("CMI")
+        variable = NetCDFBase.read_file(str(GEOS)).get_variable("CMI")
         variable.fill(0.0, inplace=True)
         assert variable._store_raster is None, variable._store_raster
 
     def test_a_swap_to_the_same_raster_keeps_the_record(self):
         """`_update_inplace` handed the raster the variable already holds, as the `epsg` setter does."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         variable._update_inplace(variable._raster)
         assert variable._store_raster is variable._raster, variable._store_raster
-        assert NetCDF._reads_as_its_store(variable) is True
+        assert NetCDFBase._reads_as_its_store(variable) is True
 
     def test_replacing_the_raster_drops_the_record(self):
         """`_replace_raster` with another raster leaves no record behind."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         copy = gdal.GetDriverByName("MEM").CreateCopy("", variable._raster)
         variable._replace_raster(copy)
         assert variable._store_raster is None, variable._store_raster
 
     def test_replacing_the_raster_with_itself_keeps_the_record(self):
         """`_replace_raster` handed the recorded raster keeps the record."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         variable._replace_raster(variable._raster)
         assert variable._store_raster is variable._raster, variable._store_raster
 
     def test_close_drops_the_record(self):
         """A closed variable holds no record of its store's raster."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         variable.close()
         assert variable._store_raster is None, variable._store_raster
 
     @pytest.mark.parametrize(
         "build",
         [
-            pytest.param(lambda: NetCDF.read_file(str(ERA5_T2M)), id="from-a-file"),
+            pytest.param(lambda: NetCDFBase.read_file(str(ERA5_T2M)), id="from-a-file"),
             pytest.param(_container, id="in-memory"),
         ],
     )
@@ -1103,18 +1103,18 @@ class TestReadsAsItsStore:
             The variable now reads the GeoTIFF, a different raster from the store's view, so a
             read rebuilt from the store no longer describes it and the view must not be kept.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         store_view = variable._raster
         variable.to_file(str(tmp_path / "t2m.tif"))
         assert variable._raster is not store_view, (
             "to_file should reopen the written file"
         )
         assert variable._store_raster is None, variable._store_raster
-        assert NetCDF._reads_as_its_store(variable) is False
+        assert NetCDFBase._reads_as_its_store(variable) is False
 
     def test_closing_a_container_drops_its_cached_variables_records(self):
         """`close()` on the container closes the variables it cached, and each lets its record go."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         variable = container.variables["t2m"]
         assert variable._store_raster is variable._raster, (
             "a cached variable holds its record"
@@ -1131,7 +1131,7 @@ def _packed_tcw() -> tuple[np.ndarray, np.ndarray]:
         tuple: The `(time, y, x)` boolean mask of cells that are not the stored `_FillValue`,
         and the physical values with every fill cell as NaN.
     """
-    variable = NetCDF.read_file(str(PACKED)).get_variable("tcw")
+    variable = NetCDFBase.read_file(str(PACKED)).get_variable("tcw")
     stored = np.asarray(variable.read_array(unpack=False))
     scale, offset = variable._effective_packing(0)
     valid = stored != variable.no_data_value[0]
@@ -1203,7 +1203,7 @@ class TestPackedVariables:
             sentinel, so a mask built from the sentinel counts every fill cell as data.
         """
         valid, _ = _packed_tcw()
-        nc = NetCDF.read_file(str(PACKED))
+        nc = NetCDFBase.read_file(str(PACKED))
         if receiver == "container":
             result = nc.reduce("time", "count").get_variable("tcw")
         else:
@@ -1214,7 +1214,7 @@ class TestPackedVariables:
         """The mean of the physical cells that are not fill, where fill is every other step."""
         valid, physical = _packed_tcw()
         result = (
-            NetCDF.read_file(str(PACKED)).get_variable("tcw").reduce("time", "mean")
+            NetCDFBase.read_file(str(PACKED)).get_variable("tcw").reduce("time", "mean")
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
@@ -1235,7 +1235,7 @@ class TestPackedVariables:
             gap: What each column must hold: `None` for the result's declared no-data value,
                 `255` for a flag, `0` for a count.
         """
-        variable = NetCDF.read_file(str(PACKED)).get_variable("tcw")
+        variable = NetCDFBase.read_file(str(PACKED)).get_variable("tcw")
         valid, _ = _packed_tcw()
         assert not valid[[1, 3, 5]].any(), "steps 1, 3 and 5 should be fill throughout"
         result = variable.isel(time=[1, 3, 5]).reduce("time", how)
@@ -1253,7 +1253,7 @@ class TestPackedVariables:
         """
         path = str(tmp_path / "packed.nc")
         _write_packed_store(path)
-        source = NetCDF.read_file(path)
+        source = NetCDFBase.read_file(path)
         stored = np.asarray(source.get_variable("still").read_array(unpack=False))
         physical = stored * 0.5 + 100.0
         fill = stored == -32767
@@ -1271,7 +1271,7 @@ class TestPackedVariables:
         """Windows of four steps count each window's non-fill cells."""
         valid, _ = _packed_tcw()
         result = (
-            NetCDF.read_file(str(PACKED))
+            NetCDFBase.read_file(str(PACKED))
             .get_variable("tcw")
             .coarsen("time", 4, how="count")
         )
@@ -1311,12 +1311,12 @@ class TestTimeUnitsSurviveDerivation:
             bands: How many of its steps fall on 2022-01-01 — four six-hourly steps, or two
                 windows of two.
         """
-        result = derive(NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m"))
+        result = derive(NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m"))
         assert result.sel(valid_time="2022-01-01").band_count == bands
 
     def test_a_coarsened_container_s_variable_selects_by_date(self):
         """A variable taken from a coarsened container decodes its window-mean stamps."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with pytest.warns(UserWarning, match="span the reduced dimension"):
             coarsened = container.coarsen("valid_time", 2)
         variable = coarsened.get_variable("t2m")
@@ -1364,7 +1364,7 @@ class TestTimeUnitsSurviveDerivation:
             call: The reduction on the ERA5 container.
             carried: The units the rebuilt container must carry.
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             result = call(container)
@@ -1378,7 +1378,7 @@ class TestTimeUnitsSurviveDerivation:
             groups the six twelve-hour windows into three days. The container itself must group
             them the same way; measured, it raises "no decodable time coordinate found".
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             coarsened = container.coarsen("valid_time", 2)
@@ -1392,7 +1392,7 @@ class TestTimeUnitsSurviveDerivation:
 
     def test_a_twice_grouped_container_groups_again(self):
         """`reduce(groupby="12h")` then `reduce(groupby="1D")` on the container gives three days."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             half_days = container.reduce("valid_time", "mean", groupby="12h")
@@ -1400,7 +1400,7 @@ class TestTimeUnitsSurviveDerivation:
         assert days.get_variable("t2m").band_count == 3
 
 
-def _dated_container(times: list[float], carried: tuple[str, str] | None) -> Container:
+def _dated_container(times: list[float], carried: tuple[str, str] | None) -> NetCDF:
     """An in-memory `(time, y, x)` container stamped `times`, carrying `carried` for `time`.
 
     `from_array` writes no CF units, so the container stands for one rebuilt by `reduce` or
@@ -1411,9 +1411,9 @@ def _dated_container(times: list[float], carried: tuple[str, str] | None) -> Con
         carried: The `(units, calendar)` carried for `time`, or `None` to carry nothing.
 
     Returns:
-        Container: The container.
+        NetCDF: The container.
     """
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         np.arange(len(times) * NY * NX, dtype=np.float64).reshape(len(times), NY, NX),
         geo_ref=GEO,
         variable_name="v",
@@ -1441,13 +1441,13 @@ class TestGroupStamps:
 
     def test_a_store_variable_decodes_its_own_coordinates(self):
         """ERA5 `t2m` decodes its twelve six-hourly stamps with the units its store declares."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         stamps = variable._group_stamps("valid_time")
         assert stamps == _era5_stamps([1, 2, 3], [0, 6, 12, 18]), stamps
 
     def test_a_selection_decodes_only_the_steps_it_keeps(self):
         """`isel(valid_time=[5, 6])` decodes its own two stamps, not the store's whole axis."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         stamps = variable.isel(valid_time=[5, 6])._group_stamps("valid_time")
         assert stamps == ["2022-01-02 06:00:00", "2022-01-02 12:00:00"], stamps
 
@@ -1464,7 +1464,7 @@ class TestGroupStamps:
             would raise out of it where a variable's stamps give `None`; the container decodes the
             axis it reads with `_decode_time_labels` instead.
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
 
         def refuse(var_name: str, time_format: str) -> None:
             """A strict read of the time axis, which must not happen.
@@ -1491,7 +1491,7 @@ class TestGroupStamps:
             `to_file` (#1179). The rebuild writes them onto the axis now, so the store
             declares them and the stamps decode the same way either side of a write.
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             coarsened = container.coarsen("valid_time", 2)
@@ -1535,7 +1535,7 @@ class TestGroupStamps:
         Test scenario:
             The result carries the store's units, so units alone are not what is missing.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         change = variable.isel(valid_time=[1, 2]) - variable.isel(valid_time=[0, 1])
         change._band_dim_time_attrs = {"valid_time": ERA5_UNITS}
         assert change._band_dim_values_map["valid_time"] is None, (
@@ -1554,7 +1554,7 @@ class TestGroupStamps:
             it, but those stamps describe the container, not this variable's steps. Only a
             container falls back to its stored stamps.
         """
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         variable = container.get_variable("t2m")
         stored = container.get_dimension_values("valid_time")
         variable._band_dim_values_map["valid_time"] = None
@@ -1589,7 +1589,7 @@ class TestGroupStamps:
         """
         path = str(tmp_path / "nan_stamp.nc")
         _write_dated_store(path, [0.0, np.nan, 12.0, 18.0])
-        variable = NetCDF.read_file(path).get_variable("v")
+        variable = NetCDFBase.read_file(path).get_variable("v")
         assert variable._group_stamps("time") is None
 
     def test_a_store_with_a_stamp_that_does_not_convert_gives_no_stamps(self, tmp_path):
@@ -1607,7 +1607,7 @@ class TestGroupStamps:
         """
         path = str(tmp_path / "nan_stamp.nc")
         _write_dated_store(path, [0.0, np.nan, 12.0, 18.0])
-        container = NetCDF.read_file(path)
+        container = NetCDFBase.read_file(path)
         assert container._group_stamps("time") is None
 
 
@@ -1692,7 +1692,7 @@ class TestTimeAttrCandidates:
             ("seconds since 1970-01-01", "proleptic_gregorian"),
             parent,
         )
-        candidates = list(NetCDF._time_attr_candidates(child, "time"))
+        candidates = list(NetCDFBase._time_attr_candidates(child, "time"))
         assert candidates == [
             ("hours since 2000-01-01", "standard"),
             ("days since 1990-01-01", "noleap"),
@@ -1703,20 +1703,22 @@ class TestTimeAttrCandidates:
     def test_a_missing_calendar_defaults_to_standard(self):
         """Metadata with `units` and no `calendar` yields the `standard` calendar."""
         candidates = list(
-            NetCDF._time_attr_candidates(self._owner("hours since 2000-01-01"), "time")
+            NetCDFBase._time_attr_candidates(
+                self._owner("hours since 2000-01-01"), "time"
+            )
         )
         assert candidates == [("hours since 2000-01-01", "standard")], candidates
 
     def test_metadata_without_units_is_passed_over(self):
         """A `time` dimension with a calendar but no units yields nothing; the carried units follow."""
         owner = self._owner(None, "noleap", HOURS_2000)
-        candidates = list(NetCDF._time_attr_candidates(owner, "time"))
+        candidates = list(NetCDFBase._time_attr_candidates(owner, "time"))
         assert candidates == [HOURS_2000], candidates
 
     def test_an_owner_carrying_nothing_is_passed_over(self):
         """A parent with no carried-units attribute at all is skipped without error."""
         child = self._owner(carried=HOURS_2000, parent=self._owner())
-        candidates = list(NetCDF._time_attr_candidates(child, "time"))
+        candidates = list(NetCDFBase._time_attr_candidates(child, "time"))
         assert candidates == [HOURS_2000], candidates
 
     def test_another_dimension_yields_nothing(self):
@@ -1724,7 +1726,7 @@ class TestTimeAttrCandidates:
         child = self._owner(
             "hours since 2000-01-01", carried=HOURS_2000, parent=self._owner()
         )
-        candidates = list(NetCDF._time_attr_candidates(child, "level"))
+        candidates = list(NetCDFBase._time_attr_candidates(child, "level"))
         assert candidates == [], candidates
 
     def test_the_nearest_candidate_does_not_read_the_parent(self):
@@ -1750,7 +1752,7 @@ class TestTimeAttrCandidates:
             metadata=SimpleNamespace(get_dimension=unreadable), _raster=object()
         )
         child = self._owner("hours since 2000-01-01", parent=parent)
-        nearest = next(iter(NetCDF._time_attr_candidates(child, "time")))
+        nearest = next(iter(NetCDFBase._time_attr_candidates(child, "time")))
         assert nearest == ("hours since 2000-01-01", "standard"), nearest
 
     def test_a_closed_parent_s_metadata_is_not_read(self):
@@ -1778,25 +1780,25 @@ class TestTimeAttrCandidates:
             _band_dim_time_attrs={"time": HOURS_2000},
         )
         child = self._owner(parent=parent)
-        candidates = list(NetCDF._time_attr_candidates(child, "time"))
+        candidates = list(NetCDFBase._time_attr_candidates(child, "time"))
         assert candidates == [HOURS_2000], candidates
 
     def test_a_closed_owner_s_own_metadata_is_not_read(self):
         """A closed owner yields only what it carries."""
         owner = self._owner("days since 1990-01-01", carried=HOURS_2000, is_open=False)
-        candidates = list(NetCDF._time_attr_candidates(owner, "time"))
+        candidates = list(NetCDFBase._time_attr_candidates(owner, "time"))
         assert candidates == [HOURS_2000], candidates
 
     def test_a_pair_found_twice_is_yielded_once(self):
         """The same units in the parent's metadata and carried on the child are offered once."""
         parent = self._owner("hours since 2000-01-01", carried=HOURS_2000)
         child = self._owner(carried=HOURS_2000, parent=parent)
-        candidates = list(NetCDF._time_attr_candidates(child, "time"))
+        candidates = list(NetCDFBase._time_attr_candidates(child, "time"))
         assert candidates == [HOURS_2000], candidates
 
     def test_a_store_variable_offers_its_parents_units_before_carried_ones(self):
         """ERA5 `t2m` finds the store's units on its parent first, then units carried on itself."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         variable._band_dim_time_attrs = {"valid_time": HOURS_2000}
         candidates = list(variable._time_attr_candidates("valid_time"))
         assert candidates == [ERA5_UNITS, HOURS_2000], candidates
@@ -1805,7 +1807,7 @@ class TestTimeAttrCandidates:
         """An owner that has no `_parent_nc` at all yields its own metadata, then what it carries."""
         owner = self._owner("days since 1990-01-01", "noleap", HOURS_2000)
         del owner._parent_nc
-        candidates = list(NetCDF._time_attr_candidates(owner, "time"))
+        candidates = list(NetCDFBase._time_attr_candidates(owner, "time"))
         assert candidates == [("days since 1990-01-01", "noleap"), HOURS_2000], (
             candidates
         )
@@ -1814,7 +1816,7 @@ class TestTimeAttrCandidates:
         """`millibar` declared on the child and carried on the parent is passed over for the child's hours."""
         parent = self._owner(carried=("millibar", "standard"))
         child = self._owner("millibar", carried=HOURS_2000, parent=parent)
-        candidates = list(NetCDF._time_attr_candidates(child, "time"))
+        candidates = list(NetCDFBase._time_attr_candidates(child, "time"))
         assert candidates == [HOURS_2000], candidates
 
     def test_a_pair_declared_on_both_owners_is_yielded_once(self):
@@ -1825,7 +1827,7 @@ class TestTimeAttrCandidates:
             carried=("days since 1990-01-01", "noleap"),
             parent=parent,
         )
-        candidates = list(NetCDF._time_attr_candidates(child, "time"))
+        candidates = list(NetCDFBase._time_attr_candidates(child, "time"))
         assert candidates == [HOURS_2000, ("days since 1990-01-01", "noleap")], (
             candidates
         )
@@ -1888,7 +1890,7 @@ class TestDeclaredTimeAttrs:
             dim: The dimension asked for.
             expected: The `(units, calendar)` pair, or `None`.
         """
-        pair = NetCDF._declared_time_attrs(make_owner(), dim)
+        pair = NetCDFBase._declared_time_attrs(make_owner(), dim)
         assert pair == expected, pair
 
     def test_a_closed_owner_s_metadata_is_not_read(self):
@@ -1908,19 +1910,19 @@ class TestDeclaredTimeAttrs:
         owner = SimpleNamespace(
             metadata=SimpleNamespace(get_dimension=unreadable), _raster=None
         )
-        assert NetCDF._declared_time_attrs(owner, "time") is None
+        assert NetCDFBase._declared_time_attrs(owner, "time") is None
 
     def test_an_open_store_declares_its_units(self):
         """The ERA5 container declares `seconds since 1970-01-01` on the proleptic Gregorian calendar."""
-        container = NetCDF.read_file(str(ERA5_T2M))
-        pair = NetCDF._declared_time_attrs(container, "valid_time")
+        container = NetCDFBase.read_file(str(ERA5_T2M))
+        pair = NetCDFBase._declared_time_attrs(container, "valid_time")
         assert pair == ERA5_UNITS, pair
 
     def test_a_closed_store_declares_nothing(self):
         """Once closed, the same container is not read and answers `None` rather than raising."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         container.close()
-        assert NetCDF._declared_time_attrs(container, "valid_time") is None
+        assert NetCDFBase._declared_time_attrs(container, "valid_time") is None
 
 
 class TestCarriedTimeAttrs:
@@ -1964,7 +1966,7 @@ class TestCarriedTimeAttrs:
             owner: The owner stand-in, or `None`.
             expected: The `(units, calendar)` pair, or `None`.
         """
-        pair = NetCDF._carried_time_attrs(owner, "time")
+        pair = NetCDFBase._carried_time_attrs(owner, "time")
         assert pair == expected, pair
 
     @pytest.mark.parametrize(
@@ -1981,7 +1983,7 @@ class TestCarriedTimeAttrs:
             dim: The dimension asked for.
             expected: The carried pair, or `None`.
         """
-        pair = NetCDF._carried_time_attrs(_time_level_variable(), dim)
+        pair = NetCDFBase._carried_time_attrs(_time_level_variable(), dim)
         assert pair == expected, pair
 
 
@@ -2001,7 +2003,7 @@ class TestResolvedBandDimTimeAttrs:
 
     def test_a_store_variable_resolves_its_parents_metadata(self):
         """ERA5 `t2m` resolves `valid_time` to the store's own CF units."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         resolved = variable._resolved_band_dim_time_attrs()
         assert resolved == {"valid_time": ERA5_UNITS}, resolved
 
@@ -2036,13 +2038,15 @@ class TestDecodeTimeLabelsWalksTheCandidates:
     def test_an_unparseable_candidate_gives_way_to_the_next(self):
         """`gregorian` names no origin, so the hour units after it decode the stamps."""
         owner = self._decoding([("gregorian", "standard"), HOURS_2000])
-        labels = NetCDF._decode_time_labels(owner, "time", [0.0, 6.0], "%Y-%m-%d %H:%M")
+        labels = NetCDFBase._decode_time_labels(
+            owner, "time", [0.0, 6.0], "%Y-%m-%d %H:%M"
+        )
         assert labels == ["2000-01-01 00:00", "2000-01-01 06:00"], labels
 
     def test_only_the_first_parseable_candidate_is_used(self):
         """Hours since 2000 decode the stamps; the days since 1990 behind them are never tried."""
         owner = self._decoding([HOURS_2000, ("days since 1990-01-01", "standard")])
-        labels = NetCDF._decode_time_labels(owner, "time", [24.0], "%Y-%m-%d")
+        labels = NetCDFBase._decode_time_labels(owner, "time", [24.0], "%Y-%m-%d")
         assert labels == ["2000-01-02"], labels
 
     @pytest.mark.parametrize(
@@ -2058,7 +2062,9 @@ class TestDecodeTimeLabelsWalksTheCandidates:
         Args:
             candidates: The candidates offered.
         """
-        labels = NetCDF._decode_time_labels(self._decoding(candidates), "time", [0.0])
+        labels = NetCDFBase._decode_time_labels(
+            self._decoding(candidates), "time", [0.0]
+        )
         assert labels is None, labels
 
 
@@ -2069,7 +2075,7 @@ class TestReducesAsAVariable:
         ("build", "expected"),
         [
             pytest.param(
-                lambda tmp: NetCDF.read_file(str(ERA5_T2M)),
+                lambda tmp: NetCDFBase.read_file(str(ERA5_T2M)),
                 False,
                 id="root-container-from-a-file",
             ),
@@ -2081,7 +2087,7 @@ class TestReducesAsAVariable:
                 lambda tmp: _container().get_variable("v"), True, id="variable"
             ),
             pytest.param(
-                lambda tmp: NetCDF.from_array(
+                lambda tmp: NetCDFBase.from_array(
                     np.ones((NY, NX)), geo_ref=GEO, variable_name="flat"
                 ).get_variable("flat"),
                 True,
@@ -2113,7 +2119,7 @@ class TestReducesAsAVariable:
             tmp_path: pytest temp directory.
         """
         result = _classic_container(tmp_path) + _container().get_variable("v")
-        assert type(result) is Container, type(result).__name__
+        assert type(result) is NetCDF, type(result).__name__
         assert tuple(result._band_dim_names) == ("time",), result._band_dim_names
 
     @pytest.mark.parametrize(
@@ -2180,7 +2186,7 @@ class TestReadNoData:
         """
         path = str(tmp_path / "packed.nc")
         _write_packed_store(path)
-        variable = NetCDF.read_file(path).get_variable(name)
+        variable = NetCDFBase.read_file(path).get_variable(name)
         assert variable.no_data_value[0] == -32767, variable.no_data_value
         sentinel = _read_no_data(variable)
         assert sentinel == -32767 * 0.5 + 100.0, sentinel
@@ -2192,7 +2198,7 @@ class TestReadNoData:
             The mask compares for equality, so the sentinel must be the same number the read
             produces, not merely a close one, at `tcw`'s non-dyadic scale and offset.
         """
-        variable = NetCDF.read_file(str(PACKED)).get_variable("tcw")
+        variable = NetCDFBase.read_file(str(PACKED)).get_variable("tcw")
         stored = np.asarray(variable.read_array(unpack=False))
         unpacked = np.asarray(variable.read_array())
         fill = stored == variable.no_data_value[0]

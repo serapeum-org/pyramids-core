@@ -1,4 +1,4 @@
-"""Tests for NetCDF convenience methods: crop_variable, reproject_variable, resample_variable.
+"""Tests for NetCDFBase convenience methods: crop_variable, reproject_variable, resample_variable.
 
 Style: Google-style docstrings, <=120 char lines, no inline imports,
 single return statement, descriptive assertion messages.
@@ -12,16 +12,16 @@ from shapely.geometry import box
 
 from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
 
 def _make_nc(rows=20, cols=30, bands=5):
-    """Create an in-memory NetCDF with a regular geographic grid."""
+    """Create an in-memory NetCDFBase with a regular geographic grid."""
     arr = np.random.default_rng(42).random((bands, rows, cols)).astype(np.float64)
     geo = (30.0, 0.5, 0, 35.0, 0, -0.5)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=geo, epsg=4326),
         no_data_value=-9999.0,
@@ -32,7 +32,7 @@ def _make_nc(rows=20, cols=30, bands=5):
 
 
 class TestCropVariable:
-    """Tests for NetCDF.crop_variable convenience method."""
+    """Tests for NetCDFBase.crop_variable convenience method."""
 
     def test_crops_and_stores_back(self):
         """crop_variable should replace the variable with cropped data.
@@ -53,7 +53,7 @@ class TestCropVariable:
         """crop_variable should return the container for chaining.
 
         Test scenario:
-            The return value should be the same NetCDF object.
+            The return value should be the same NetCDFBase object.
         """
         nc = _make_nc()
         mask = gpd.GeoDataFrame(geometry=[box(31.0, 32.0, 33.0, 34.0)], crs="EPSG:4326")
@@ -78,7 +78,7 @@ class TestCropVariable:
 
 
 class TestResampleVariable:
-    """Tests for NetCDF.resample_variable convenience method."""
+    """Tests for NetCDFBase.resample_variable convenience method."""
 
     def test_resamples_and_stores_back(self):
         """resample_variable should change the cell size.
@@ -119,7 +119,7 @@ class TestResampleVariable:
 
 
 class TestReprojectVariable:
-    """Tests for NetCDF.reproject_variable convenience method."""
+    """Tests for NetCDFBase.reproject_variable convenience method."""
 
     def test_reprojects_and_stores_back(self):
         """reproject_variable should change the EPSG.
@@ -136,7 +136,7 @@ class TestReprojectVariable:
         """reproject_variable should return self for chaining.
 
         Test scenario:
-            The return value should be the same NetCDF object.
+            The return value should be the same NetCDFBase object.
         """
         nc = _make_nc()
         result = nc.reproject_variable("temperature", to_epsg=32636)
@@ -162,7 +162,7 @@ class TestWholeContainerCrop:
         """crop() on container should crop every variable.
 
         Test scenario:
-            Container with 2 variables, crop, both should have
+            NetCDF with 2 variables, crop, both should have
             smaller spatial dimensions.
         """
         nc = self._make_multi_var_nc()
@@ -184,7 +184,7 @@ class TestWholeContainerCrop:
         )
 
     def test_returns_new_container(self):
-        """crop() should return a new NetCDF, not modify the original.
+        """crop() should return a new NetCDFBase, not modify the original.
 
         Test scenario:
             The original container should be unchanged after crop.
@@ -220,7 +220,7 @@ class TestWholeContainerResample:
         """resample() on container should resample every variable.
 
         Test scenario:
-            Container with 2 variables, resample to larger cell size,
+            NetCDF with 2 variables, resample to larger cell size,
             both should have smaller spatial dimensions.
         """
         nc = _make_nc()
@@ -239,7 +239,7 @@ class TestWholeContainerResample:
         )
 
     def test_returns_new_container(self):
-        """resample() should return a new NetCDF.
+        """resample() should return a new NetCDFBase.
 
         Test scenario:
             Original should be unchanged.
@@ -247,8 +247,8 @@ class TestWholeContainerResample:
         nc = _make_nc()
         resampled = nc.resample(cell_size=1.0)
         assert resampled is not nc, "Should return a new container"
-        assert isinstance(resampled, NetCDF), (
-            f"Expected NetCDF, got {type(resampled).__name__}"
+        assert isinstance(resampled, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(resampled).__name__}"
         )
 
     def test_band_count_preserved(self):
@@ -270,7 +270,7 @@ class TestWholeContainerReproject:
         """to_crs() on container should reproject every variable.
 
         Test scenario:
-            Container with temperature, reproject to UTM.
+            NetCDF with temperature, reproject to UTM.
         """
         nc = _make_nc()
         reprojected = nc.to_crs(crs=32636)
@@ -290,7 +290,7 @@ class TestWholeContainerReproject:
         assert var.epsg == 32636, f"Expected 32636, got {var.epsg}"
 
     def test_returns_new_container(self):
-        """to_crs() should return a new NetCDF.
+        """to_crs() should return a new NetCDFBase.
 
         Test scenario:
             Original should be unchanged.
@@ -298,8 +298,8 @@ class TestWholeContainerReproject:
         nc = _make_nc()
         reprojected = nc.to_crs(crs=32636)
         assert reprojected is not nc, "Should return a new container"
-        assert isinstance(reprojected, NetCDF), (
-            f"Expected NetCDF, got {type(reprojected).__name__}"
+        assert isinstance(reprojected, NetCDFBase), (
+            f"Expected NetCDFBase, got {type(reprojected).__name__}"
         )
 
 

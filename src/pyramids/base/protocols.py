@@ -8,7 +8,7 @@ This module exposes three cross-cutting structural types:
   write generic utilities that accept either without importing both
   concrete classes (and without creating import cycles).
 * :class:`RasterLike` — the raster-specific surface shared by
-  :class:`pyramids.dataset.Dataset` and its :class:`pyramids.netcdf.NetCDF`
+  :class:`pyramids.dataset.Dataset` and its :class:`pyramids.netcdf.NetCDFBase`
   subclass (extends :class:`SpatialObject`), for raster-only generic
   utilities that should accept either without importing the concrete classes.
 * :class:`ArrayLike` — the structural type matching both
@@ -143,7 +143,7 @@ class SpatialObject(Protocol):
 
 @runtime_checkable
 class RasterLike(SpatialObject, Protocol):
-    """Structural type for the full pyramids raster surface (`Dataset` / `NetCDF`).
+    """Structural type for the full pyramids raster surface (`Dataset` / `NetCDFBase`).
 
     The protocol-based type constraint for the dataset surface (ARC-18). It
     extends :class:`SpatialObject` with the raster **read** surface
@@ -154,13 +154,13 @@ class RasterLike(SpatialObject, Protocol):
     structural mirror of the
     :class:`pyramids.dataset.abstract_dataset.RasterBase` abstract contract.
     Use it to annotate code that accepts or returns "a pyramids raster"
-    (`Dataset`, `NetCDF`, or a future raster type) **without importing the
+    (`Dataset`, `NetCDFBase`, or a future raster type) **without importing the
     concrete classes**, which also lets `base`-layer code below `dataset` in
     the import graph reference a raster without an import cycle.
 
     This is a typing aid, not a replacement for the ABC: a `Protocol` cannot
     hold the instance state (`_raster`, the geotransform) or the shared method
-    bodies that `Dataset` / `NetCDF` inherit, so `RasterBase` remains the
+    bodies that `Dataset` / `NetCDFBase` inherit, so `RasterBase` remains the
     concrete implementation base and nominal `isinstance(x, RasterBase)`
     checks are unaffected. `RasterLike` is the *type/contract* layer;
     `RasterBase` is the *implementation* layer.
@@ -170,7 +170,7 @@ class RasterLike(SpatialObject, Protocol):
     call sites generally use the concrete `Dataset` / `RasterBase` types and
     their nominal `isinstance` checks, so `RasterLike` is deliberately not
     forced onto internal signatures (e.g. it is *not* `align`'s parameter type:
-    a 0-band `NetCDF` *container* structurally satisfies this protocol yet is
+    a 0-band `NetCDFBase` *container* structurally satisfies this protocol yet is
     not a usable alignment source). It is kept `runtime_checkable` so consumers
     *can* `isinstance`-check it — at the cost of a 26-attribute presence probe,
     so prefer it for annotations over hot-loop `isinstance`.

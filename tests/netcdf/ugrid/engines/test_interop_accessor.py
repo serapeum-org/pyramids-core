@@ -1,7 +1,7 @@
 """The ``mesh.interop`` accessor owns to_xarray/to_dataframe/to_dask_dataframe; facades agree.
 
 Pins the ugrid engine-accessor migration (issue #1650): the PyData hand-off family moves onto a
-dedicated ``mesh.interop`` engine, mirroring ``NetCDF.interop``, and the flat
+dedicated ``mesh.interop`` engine, mirroring ``NetCDFBase.interop``, and the flat
 ``mesh.to_xarray`` / ``mesh.to_dataframe`` / ``mesh.to_dask_dataframe`` methods become
 deprecating facades that delegate to it, so both call forms return identical results.
 """

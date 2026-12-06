@@ -35,7 +35,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines.interop import _public_spatial_names
 from tests.netcdf.parity._catalogue import open_fixture
 from tests.netcdf.parity._harness import ParityView, assert_parity, from_pyramids
@@ -214,7 +214,7 @@ ALL_GAP, ONE_GAP, WITH_ZERO, ALL_VALID, ZERO_GAP_ZERO = range(5)
 @pytest.fixture(scope="module")
 def gapped():
     """A one-row store holding `GAPPED_COLUMNS`, with NaN declared as its no-data value."""
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         GAPPED_COLUMNS.reshape(3, 1, 5),
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
         variable_name="v",
@@ -232,7 +232,7 @@ def _columns(result) -> np.ndarray:
     Returns:
         np.ndarray: The five values.
     """
-    if isinstance(result, NetCDF):
+    if isinstance(result, NetCDFBase):
         values = result.get_variable("v").read_array()
     else:
         values = result.values

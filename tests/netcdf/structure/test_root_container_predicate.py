@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 import pyramids
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf._plot import NetCDFPlot
 
 pytestmark = pytest.mark.core
@@ -59,7 +59,7 @@ class _RecordingPredicate:
             original: The real `_is_root_container` property object.
         """
         self.original = original
-        self.asked: list[NetCDF] = []
+        self.asked: list[NetCDFBase] = []
 
     def __get__(self, instance, owner=None):
         """Record the asker, then answer exactly as the real property would.
@@ -104,24 +104,24 @@ def conjunction_spellings(package: Path) -> list[str]:
 
 
 @pytest.fixture
-def container() -> NetCDF:
+def container() -> NetCDFBase:
     """The store itself, opened multidimensionally.
 
     Returns:
-        NetCDF: A root container -- no bands of its own.
+        NetCDFBase: A root container -- no bands of its own.
     """
-    return NetCDF.read_file(str(STORE))
+    return NetCDFBase.read_file(str(STORE))
 
 
 @pytest.fixture
-def variable(container) -> NetCDF:
+def variable(container) -> NetCDFBase:
     """One variable of that store.
 
     Args:
         container: The store fixture.
 
     Returns:
-        NetCDF: A subset view, which carries bands.
+        NetCDFBase: A subset view, which carries bands.
     """
     return container.get_variable(VARIABLE)
 
@@ -168,7 +168,7 @@ class TestThePredicate:
             that was never narrowed -- so `not _is_subset` is true of it, and
             only `_is_md_array` keeps it out.
         """
-        classic = NetCDF.read_file(str(STORE), open_as_multi_dimensional=False)
+        classic = NetCDFBase.read_file(str(STORE), open_as_multi_dimensional=False)
 
         assert classic._is_root_container is False
         assert classic._is_md_array is False, "classic mode is not multidimensional"
@@ -187,7 +187,7 @@ class TestThePredicate:
             two fails a *different* condition. A conjunction that lost a term
             would start calling one of them a container.
         """
-        classic = NetCDF.read_file(str(STORE), open_as_multi_dimensional=False)
+        classic = NetCDFBase.read_file(str(STORE), open_as_multi_dimensional=False)
         table = {
             name: (obj._is_md_array, not obj._is_subset, obj.band_count == 0)
             for name, obj in (
@@ -304,8 +304,8 @@ class TestEveryAskerGoesThroughTheProperty:
             is whether the property is consulted at all. Recorded here by
             replacing it with one that answers identically and counts.
         """
-        recorder = _RecordingPredicate(NetCDF.__dict__["_is_root_container"])
-        monkeypatch.setattr(NetCDF, "_is_root_container", recorder)
+        recorder = _RecordingPredicate(NetCDFBase.__dict__["_is_root_container"])
+        monkeypatch.setattr(NetCDFBase, "_is_root_container", recorder)
         monkeypatch.setattr(
             NetCDFPlot, "_delegate_to_variable", lambda *a, **k: "delegated"
         )

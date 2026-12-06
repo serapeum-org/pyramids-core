@@ -1,6 +1,6 @@
 """`to_dataframe` without xarray — the index, the sentinel and the refusals.
 
-`NetCDF.to_dataframe` builds its frame with pandas, which is a core dependency, so the
+`NetCDFBase.to_dataframe` builds its frame with pandas, which is a core dependency, so the
 cases that do not need xarray to state an expectation belong in the extras-free suite. The
 frame-for-frame comparison against `xarray.Dataset.to_dataframe` lives beside it in
 `tests/netcdf/parity/test_to_dataframe_matches_xarray.py` and carries the `interop` marker.
@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -38,7 +38,7 @@ NO_GRIDDED_VARIABLE = (
 
 def _container(
     values: np.ndarray = CELLS, no_data_value: float | None = None
-) -> NetCDF:
+) -> NetCDFBase:
     """A `(time, y, x)` container holding one variable.
 
     Args:
@@ -46,9 +46,9 @@ def _container(
         no_data_value: The sentinel to declare.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         values,
         geo_ref=GEO,
         variable_name="t",
@@ -222,7 +222,7 @@ class TestRefusals:
             describe. The refusal has to say that rather than fail while reading a
             variable it never found.
         """
-        container = NetCDF.read_file(str(NO_GRIDDED_VARIABLE))
+        container = NetCDFBase.read_file(str(NO_GRIDDED_VARIABLE))
         assert container.variable_names, "precondition: the store enumerates variables"
         assert not container._spatial_variable_names(), (
             "precondition: none of them is gridded"
@@ -324,7 +324,7 @@ class TestAPackedVariable:
         Args:
             tmp_path: pytest's temporary directory.
         """
-        nc = NetCDF.read_file(self._packed(tmp_path))
+        nc = NetCDFBase.read_file(self._packed(tmp_path))
         column = nc.to_dataframe().iloc[:, 0].tolist()
         assert column[0] == pytest.approx(6.0)
         assert np.isnan(column[1])
@@ -335,7 +335,7 @@ class TestAPackedVariable:
         Args:
             tmp_path: pytest's temporary directory.
         """
-        nc = NetCDF.read_file(self._packed(tmp_path))
+        nc = NetCDFBase.read_file(self._packed(tmp_path))
         assert len(nc.to_dataframe()) == 2
         assert len(nc.to_dataframe(dropna=True)) == 1
 
@@ -345,7 +345,7 @@ class TestAPackedVariable:
         Args:
             tmp_path: pytest's temporary directory.
         """
-        nc = NetCDF.read_file(self._packed(tmp_path))
+        nc = NetCDFBase.read_file(self._packed(tmp_path))
         variable = nc.get_variable(nc.variable_names[0])
         flags = np.asarray(variable.analysis.isnull().read_array()).ravel().tolist()
         missing = [int(np.isnan(value)) for value in nc.to_dataframe().iloc[:, 0]]

@@ -19,7 +19,7 @@ import pytest
 from pandas.testing import assert_frame_equal
 
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.interop
 
@@ -32,7 +32,7 @@ CELLS = np.arange(8.0).reshape(2, 2, 2)
 
 def _container(
     values: np.ndarray = CELLS, no_data_value: float | None = None
-) -> NetCDF:
+) -> NetCDFBase:
     """A `(time, y, x)` container holding one variable.
 
     Args:
@@ -40,9 +40,9 @@ def _container(
         no_data_value: The sentinel to declare.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         values,
         geo_ref=GEO,
         variable_name="t",
@@ -201,7 +201,7 @@ class TestAYAscendingStore:
             — came through as the frame's index level, leaking an implementation detail
             and breaking any comparison against xarray.
         """
-        variable = NetCDF.read_file(str(self.FIXTURE)).get_variable("tos")
+        variable = NetCDFBase.read_file(str(self.FIXTURE)).get_variable("tos")
         assert list(variable.to_dataframe().index.names) == ["time", "lat", "lon"]
 
     def test_the_rows_run_north_to_south(self):
@@ -214,13 +214,13 @@ class TestAYAscendingStore:
             order differs. `TestTheFrameMatchesXarray` covers the north-up stores where the
             two agree exactly.
         """
-        variable = NetCDF.read_file(str(self.FIXTURE)).get_variable("tos")
+        variable = NetCDFBase.read_file(str(self.FIXTURE)).get_variable("tos")
         latitudes = [key[1] for key in variable.to_dataframe().index[:400]]
         assert latitudes[0] > latitudes[-1], "the first row is the northernmost"
 
     def test_the_cells_are_still_right(self):
         """Ordering aside, each label still carries the value that belongs to it."""
-        variable = NetCDF.read_file(str(self.FIXTURE)).get_variable("tos")
+        variable = NetCDFBase.read_file(str(self.FIXTURE)).get_variable("tos")
         frame = variable.to_dataframe()
         read = np.asarray(variable.read_array(), dtype="float64")
         assert frame.iloc[0, 0] == pytest.approx(read[0, 0, 0], nan_ok=True)

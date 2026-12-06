@@ -1,4 +1,4 @@
-"""Tests for NetCDF.rename_variable.
+"""Tests for NetCDFBase.rename_variable.
 
 Style: Google-style docstrings, <=120 char lines, no inline imports,
 single return statement, descriptive assertion messages.
@@ -9,7 +9,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import SEED
 
 pytestmark = pytest.mark.core
@@ -18,9 +18,9 @@ GEO = (0.0, 1.0, 0, 5.0, 0, -1.0)
 
 
 def _make_nc(var_name="temperature"):
-    """Create an in-memory NetCDF with one 3D variable."""
+    """Create an in-memory NetCDFBase with one 3D variable."""
     arr = np.random.default_rng(SEED).random((3, 5, 8)).astype(np.float64)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=GEO),
         variable_name=var_name,
@@ -29,7 +29,7 @@ def _make_nc(var_name="temperature"):
 
 
 def _make_multi_nc():
-    """Create an in-memory NetCDF with two variables."""
+    """Create an in-memory NetCDFBase with two variables."""
     from pyramids.dataset import Dataset
 
     nc = _make_nc("temp")
@@ -104,7 +104,7 @@ class TestRenameVariableHappyPath:
         """Renaming one variable should not affect others.
 
         Test scenario:
-            Container with 'temp' and 'pressure'. Rename 'temp' →
+            NetCDF with 'temp' and 'pressure'. Rename 'temp' →
             'air_temp'. 'pressure' should still be accessible.
         """
         nc = _make_multi_nc()
@@ -148,7 +148,7 @@ class TestRenameVariableErrors:
         """Renaming to an existing name should raise ValueError.
 
         Test scenario:
-            Container with 'temp' and 'pressure'. Rename 'temp' →
+            NetCDF with 'temp' and 'pressure'. Rename 'temp' →
             'pressure' → ValueError.
         """
         nc = _make_multi_nc()
@@ -161,7 +161,7 @@ class TestRenameVariableErrors:
         Test scenario:
             Open in classic mode → ValueError.
         """
-        nc = NetCDF.read_file(
+        nc = NetCDFBase.read_file(
             "tests/data/netcdf/cf__6v__1d2-2d4__geog__y-asc.nc",
             open_as_multi_dimensional=False,
         )
@@ -211,7 +211,7 @@ class TestRenameVariableDiskRoundTrip:
         nc.variables.rename("temperature", "air_temp")
         out = str(tmp_path / "renamed.nc")
         nc.to_file(out)
-        reloaded = NetCDF.read_file(out)
+        reloaded = NetCDFBase.read_file(out)
         assert "air_temp" in reloaded.variable_names, (
             f"Renamed variable not on disk: {reloaded.variable_names}"
         )
@@ -230,7 +230,7 @@ class TestRenameVariableDiskRoundTrip:
         nc.variables.rename("temperature", "t")
         out = str(tmp_path / "rt.nc")
         nc.to_file(out)
-        reloaded = NetCDF.read_file(out)
+        reloaded = NetCDFBase.read_file(out)
         loaded = reloaded.get_variable("t").read_array()
         assert_allclose(
             loaded,

@@ -1,4 +1,4 @@
-"""Tests for :meth:`pyramids.netcdf.NetCDF.read_file` archive kwargs (PY-7).
+"""Tests for :meth:`pyramids.netcdf.NetCDFBase.read_file` archive kwargs (PY-7).
 
 The kwargs ``vsi=`` and ``file_i=`` are forwarded to
 :func:`pyramids._io.read_file`. GDAL's netCDF driver requires Linux
@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 
 import pyramids._io as pyramids_io
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -35,12 +35,12 @@ class TestNetCDFReadFileArchiveForwarding:
     """Cross-platform tests: kwargs are forwarded to ``_io.read_file``."""
 
     def test_plain_path_no_regression(self):
-        """Test plain-path open still returns a multi-variable NetCDF.
+        """Test plain-path open still returns a multi-variable NetCDFBase.
 
         Test scenario:
             Existing single-arg call must keep its pre-PY-7 behaviour.
         """
-        nc = NetCDF.read_file(NC_FIXTURE)
+        nc = NetCDFBase.read_file(NC_FIXTURE)
         assert sorted(nc.variables) == [
             "Band1",
             "Band2",
@@ -60,7 +60,7 @@ class TestNetCDFReadFileArchiveForwarding:
             "pyramids.netcdf.netcdf._io.read_file",
             wraps=pyramids_io.read_file,
         )
-        NetCDF.read_file(NC_FIXTURE, vsi=None, file_i=0)
+        NetCDFBase.read_file(NC_FIXTURE, vsi=None, file_i=0)
         spy.assert_called_once()
         kwargs = spy.call_args.kwargs
         assert kwargs.get("vsi") is None, f"vsi forwarded as {kwargs.get('vsi')!r}"
@@ -81,7 +81,7 @@ class TestNetCDFReadFileArchiveForwarding:
             side_effect=sentinel,
         )
         with pytest.raises(RuntimeError, match="intercepted"):
-            NetCDF.read_file("anything.zip", vsi="zip", file_i=3)
+            NetCDFBase.read_file("anything.zip", vsi="zip", file_i=3)
         forwarded = spy.call_args.kwargs
         assert forwarded.get("vsi") == "zip", (
             f"Expected vsi='zip', got {forwarded.get('vsi')!r}"
@@ -126,9 +126,9 @@ class TestNetCDFReadFileArchiveLinux:
 
         Test scenario:
             Auto-detection from the ``.zip`` extension should find the
-            sole member and return a real NetCDF container.
+            sole member and return a real NetCDFBase container.
         """
-        nc = NetCDF.read_file(zipped_nc, vsi="auto")
+        nc = NetCDFBase.read_file(zipped_nc, vsi="auto")
         assert sorted(nc.variables) == ["Band1", "Band2", "Band3", "Band4"]
 
     def test_open_zipped_nc_via_vsi_zip(self, zipped_nc: Path):
@@ -140,5 +140,5 @@ class TestNetCDFReadFileArchiveLinux:
         Test scenario:
             Explicit kind selection bypasses extension sniffing.
         """
-        nc = NetCDF.read_file(zipped_nc, vsi="zip", file_i=0)
+        nc = NetCDFBase.read_file(zipped_nc, vsi="zip", file_i=0)
         assert sorted(nc.variables) == ["Band1", "Band2", "Band3", "Band4"]

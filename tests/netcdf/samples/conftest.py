@@ -1,6 +1,6 @@
 """Shared fixtures and the capability registry for the ground-up netcdf-subpackage suite.
 
-Each NetCDF sample file in ``tests/data/netcdf/`` is a distinct structural shape (convention,
+Each NetCDFBase sample file in ``tests/data/netcdf/`` is a distinct structural shape (convention,
 dimensionality, dtype mix, grid type). ``SAMPLES`` tags every file with the properties that decide which
 tests apply; ``files_with(*flags)`` selects the subset carrying all the given flags.
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "netcdf"
 
@@ -240,7 +240,7 @@ def rank_histogram():
 @pytest.fixture
 def tos(sample):
     """Open the TOS sample and yield its ``tos`` variable view; close the parent on teardown."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         yield nc.get_variable("tos")
     finally:

@@ -2,7 +2,7 @@
 
 Covers the `IO.read_array` masked path (nodata comparison, NaN nodata, GDAL
 mask bands, multi-band stacking, windowed reads), the unchanged default
-behaviour, the dask guard, and the `NetCDF.read_array` threading.
+behaviour, the dask guard, and the `NetCDFBase.read_array` threading.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from osgeo import gdal, osr
 
 from pyramids.dataset import Dataset
 from pyramids.dataset.window import Window
-from pyramids.netcdf import GeoReference, NetCDF
+from pyramids.netcdf import GeoReference, NetCDFBase
 from tests._marks import requires_lazy
 
 pytestmark = pytest.mark.core
@@ -650,17 +650,17 @@ class TestMaskedBoundlessReads:
 
 
 class TestNetCDFMaskedReads:
-    """Tests for the masked= threading through NetCDF.read_array."""
+    """Tests for the masked= threading through NetCDFBase.read_array."""
 
     @pytest.fixture
-    def nc_subset(self) -> NetCDF:
-        """A single-variable NetCDF subset with one -9999 cell.
+    def nc_subset(self) -> NetCDFBase:
+        """A single-variable NetCDFBase subset with one -9999 cell.
 
         Returns:
-            NetCDF: The `t` variable subset of an in-memory container.
+            NetCDFBase: The `t` variable subset of an in-memory container.
         """
         arr = np.array([[[1.0, -9999.0], [3.0, 4.0]]], dtype="float32")
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr,
             geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
             variable_name="t",
@@ -678,7 +678,7 @@ class TestNetCDFMaskedReads:
         """
         arr = np.arange(2 * 3 * 4 * 5, dtype="float32").reshape(2, 3, 4, 5)
         arr[1, 2, 3, 4] = -9999.0
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr,
             geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
             variable_name="t",
@@ -708,7 +708,7 @@ class TestNetCDFMaskedReads:
 
     @requires_lazy
     def test_lazy_masked_matches_eager(self, tmp_path):
-        """The NetCDF lazy path masks the same cells as the eager read (#1227).
+        """The NetCDFBase lazy path masks the same cells as the eager read (#1227).
 
         Test scenario:
             chunks= + masked= on a file-backed variable returns a dask masked array whose
@@ -717,7 +717,7 @@ class TestNetCDFMaskedReads:
             not compared — a masked array leaves it unspecified (see the packed variant).
         """
         arr = np.array([[[1.0, -9999.0], [3.0, 4.0]]], dtype="float32")
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr,
             geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
             variable_name="t",
@@ -725,7 +725,7 @@ class TestNetCDFMaskedReads:
         )
         path = tmp_path / "masked_subset.nc"
         nc.to_file(str(path))
-        var = NetCDF.read_file(str(path)).get_variable("t")
+        var = NetCDFBase.read_file(str(path)).get_variable("t")
         eager = var.read_array(masked=True)
         lazy = var.read_array(chunks=2, masked=True).compute()
         assert isinstance(lazy, np.ma.MaskedArray), f"got {type(lazy).__name__}"
@@ -749,7 +749,7 @@ class TestNetCDFMaskedReads:
             boundary so the contract is not silently over-tightened to "same getdata".
         """
         arr = np.array([[[1.0, -9999.0], [3.0, 4.0]]], dtype="float32")
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr,
             geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
             variable_name="t",
@@ -757,7 +757,7 @@ class TestNetCDFMaskedReads:
         )
         path = tmp_path / "masked_packed.nc"
         nc.to_file(str(path))
-        var = NetCDF.read_file(str(path)).get_variable("t")
+        var = NetCDFBase.read_file(str(path)).get_variable("t")
         var._scale = 2.0
         var._offset = 1.0
         eager = var.read_array(masked=True, unpack=True)

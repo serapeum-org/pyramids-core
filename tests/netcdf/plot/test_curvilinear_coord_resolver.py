@@ -1,6 +1,6 @@
 """Unit tests for curvilinear coordinate resolution in ``NetCDFPlot``.
 
-Drives ``_resolve_curvilinear_coords`` in isolation with a duck-typed fake NetCDF slice — no
+Drives ``_resolve_curvilinear_coords`` in isolation with a duck-typed fake NetCDFBase slice — no
 cleopatra, no sample files — so these run in the main (``not plot``) suite. The end-to-end
 render path is covered by ``tests/netcdf/plot/test_plot_coords.py`` and the real-sample
 curvilinear crops by ``tests/netcdf/samples/test_curvilinear_crop.py``.
@@ -41,7 +41,7 @@ def _bad_2d():
 
 
 class _FakeNC:
-    """Minimal duck-typed NetCDF slice exposing only what ``_resolve_curvilinear_coords`` reads.
+    """Minimal duck-typed NetCDFBase slice exposing only what ``_resolve_curvilinear_coords`` reads.
 
     ``lat_rho``, ``XLAT``, ``xc``/``yc`` and friends are 2-D coordinate fields: a real
     container reads them by name but never enumerates them as data variables. The stub

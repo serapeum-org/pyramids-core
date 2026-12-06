@@ -1,4 +1,4 @@
-"""`NetCDF._persist_to` releases the in-memory handle even when the write fails.
+"""`NetCDFBase._persist_to` releases the in-memory handle even when the write fails.
 
 Four spatial-operation paths honoured a `path=` argument the same way: write the
 in-memory result out, drop the handle, reopen the file. Three of them closed only
@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from pyramids.netcdf import GeoReference, NetCDF
+from pyramids.netcdf import GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -53,9 +53,9 @@ def _recording_close(calls: list[str], real_close: Callable) -> Callable:
 
 
 @pytest.fixture
-def container() -> NetCDF:
+def container() -> NetCDFBase:
     """A small in-memory container with one gridded variable."""
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.arange(8, dtype="float32").reshape(2, 2, 2),
         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
         variable_name="v",
@@ -66,7 +66,7 @@ class TestPersistToReleasesTheHandle:
     """The in-memory handle is closed whether the write succeeds or raises."""
 
     def test_a_failed_write_still_closes_the_handle(
-        self, container: NetCDF, tmp_path: Path, monkeypatch
+        self, container: NetCDFBase, tmp_path: Path, monkeypatch
     ):
         """When `to_file` raises, the handle is closed and the error propagates.
 
@@ -90,7 +90,7 @@ class TestPersistToReleasesTheHandle:
         assert closed == ["close"], "the handle was not closed on the failure path"
 
     def test_a_successful_write_returns_a_file_backed_reopen(
-        self, container: NetCDF, tmp_path: Path
+        self, container: NetCDFBase, tmp_path: Path
     ):
         """The happy path writes the file and hands back a reopened dataset.
 
@@ -110,7 +110,7 @@ class TestPersistToReleasesTheHandle:
             f"the variable did not survive the round trip: {result.variable_names}"
         )
 
-    def test_no_path_returns_the_same_object(self, container: NetCDF):
+    def test_no_path_returns_the_same_object(self, container: NetCDFBase):
         """`path=None` is a no-op that keeps the in-memory result.
 
         Test scenario:

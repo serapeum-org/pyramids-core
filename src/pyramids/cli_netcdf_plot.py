@@ -1,6 +1,6 @@
-"""Headless NetCDF plotting commands for the ``pyramids nc`` group.
+"""Headless NetCDFBase plotting commands for the ``pyramids nc`` group.
 
-Thin wrappers over :class:`pyramids.netcdf.NetCDF` plotting, which goes through
+Thin wrappers over :class:`pyramids.netcdf.NetCDFBase` plotting, which goes through
 cleopatra. The Agg backend is forced before any plot import so a headless CLI/CI
 run never pops a blocking GUI window. ``plot`` covers filled/contour renders via
 ``--kind`` (including ``contour``); ``plot-histogram`` and ``animate`` cover the
@@ -19,7 +19,7 @@ from pyramids._cli_shared import (
     map_lookup_errors,
     refuse_existing,
 )
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 _HELP_NC_FILE = "NetCDF path"
 _HELP_OVERWRITE = "replace the output if it already exists"
@@ -38,7 +38,7 @@ def _cmd_nc_plot(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     force_agg_backend()
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     glyph = nc.plot(variable=args.var, kind=args.kind, title=args.title)
     glyph.fig.savefig(args.output, dpi=args.dpi, bbox_inches="tight")
     info_print(args, f"wrote {args.output}")
@@ -59,10 +59,10 @@ def _cmd_nc_plot_histogram(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     force_agg_backend()
-    variable = NetCDF.read_file(args.file).get_variable(args.var)
+    variable = NetCDFBase.read_file(args.file).get_variable(args.var)
     if not hasattr(variable, "plot_histogram"):
         raise ValueError(f"variable {args.var!r} cannot be plotted as a histogram")
-    figure = cast("NetCDF", variable).glyph.histogram()[0]
+    figure = cast("NetCDFBase", variable).glyph.histogram()[0]
     figure.savefig(args.output, dpi=args.dpi, bbox_inches="tight")
     info_print(args, f"wrote {args.output}")
     return 0
@@ -80,7 +80,7 @@ def _cmd_nc_animate(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     force_agg_backend()
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     with map_lookup_errors():
         glyph = nc.animate(variable=args.var, dim=args.dim)
     glyph.save_animation(args.output, fps=args.fps)

@@ -4,7 +4,7 @@ import warnings
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDF, NetCDFBase
 from tests.netcdf.samples.conftest import TOS
 
 pytestmark = pytest.mark.core
@@ -12,7 +12,7 @@ pytestmark = pytest.mark.core
 
 def test_crop_bbox_reduces_extent(sample):
     """``crop(bbox=...)`` shrinks the spatial extent of the variables."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         full_cols = nc.get_variable("tos").shape[-1]
         cropped = nc.crop(bbox=(0, -40, 60, 40))
@@ -23,7 +23,7 @@ def test_crop_bbox_reduces_extent(sample):
 
 def test_to_crs_reprojects_variables(sample):
     """``to_crs`` reprojects the container's variables to the target CRS."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         assert nc.get_variable("tos").epsg == 4326
         reprojected = nc.to_crs(3857)
@@ -34,7 +34,7 @@ def test_to_crs_reprojects_variables(sample):
 
 def test_reproject_variable_updates_crs(sample):
     """``reproject_variable`` reprojects one variable in place on a file-backed container (issue #587)."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         result = nc.reproject_variable("tos", 3857)
         assert result.get_variable("tos").epsg == 3857
@@ -44,10 +44,10 @@ def test_reproject_variable_updates_crs(sample):
 
 def test_warped_view_changes_crs(sample):
     """``warped_view`` yields a reprojected view of the container."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         view = nc.get_variable("tos").warped_view(3857)
-        assert isinstance(view, NetCDF)
+        assert isinstance(view, NetCDFBase)
         assert view.epsg == 3857
     finally:
         nc.close()
@@ -95,7 +95,7 @@ def test_warped_view_on_a_root_container_raises_without_warning(sample):
 
 def test_resample_changes_cell_size(sample):
     """``resample`` changes the cell size of a variable view (regression for issue #588)."""
-    nc = NetCDF.read_file(sample(TOS))
+    nc = NetCDFBase.read_file(sample(TOS))
     try:
         original = nc.cell_size
         resampled = nc.get_variable("tos").resample(original * 2)

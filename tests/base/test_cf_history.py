@@ -31,7 +31,7 @@ class _Host(CFHistoryMixin):
 
 
 class _SeededHost(CFHistoryMixin):
-    """Host whose seed hook pulls from a backing value, like a read NetCDF."""
+    """Host whose seed hook pulls from a backing value, like a read NetCDFBase."""
 
     def __init__(self, backing):
         self._init_cf_history()

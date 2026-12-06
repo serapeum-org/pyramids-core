@@ -2,14 +2,14 @@
 
 Four `path=` operations shared one persist-and-reopen trailer, and the call
 sites it replaced disagreed: one reopened with `type(result).read_file`, the
-others hard-coded `NetCDF.read_file`. The shared trailer keeps the `type(self)`
+others hard-coded `NetCDFBase.read_file`. The shared trailer keeps the `type(self)`
 form, so the *lookup* goes through the receiver's class and an override of
 `read_file` on a subclass is honoured rather than skipped.
 
 What it does **not** do -- and what these tests therefore do not claim -- is
-hand a subclass an instance of itself. `NetCDF.read_file` ends in
-`return Container(...)` and ignores `cls`, so persisting a `Variable` yields a
-`Container` here exactly as it did before (`netcdf.py:2783-2790` says so). The
+hand a subclass an instance of itself. `NetCDFBase.read_file` ends in
+`return NetCDF(...)` and ignores `cls`, so persisting a `Variable` yields a
+`NetCDF` here exactly as it did before (`netcdf.py:2783-2790` says so). The
 divergence this closes is which classmethod runs, not which class comes back.
 """
 
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -32,7 +32,7 @@ class _RecordingReadFile:
 
     Installed as a plain attribute on the *instance's own* class, so it answers
     a `type(self).read_file(...)` lookup and is invisible to a hard-coded
-    `NetCDF.read_file(...)` one.
+    `NetCDFBase.read_file(...)` one.
     """
 
     def __init__(self, original):
@@ -52,19 +52,19 @@ class _RecordingReadFile:
             **kwargs: Keyword arguments, forwarded untouched.
 
         Returns:
-            NetCDF: Whatever the real `read_file` returns.
+            NetCDFBase: Whatever the real `read_file` returns.
         """
         self.calls.append(str(args[0]) if args else "")
         return self.original(*args, **kwargs)
 
 
 class TestPersistToUsesTheCallersClass:
-    """The reopen is `type(self).read_file`, not `NetCDF.read_file`."""
+    """The reopen is `type(self).read_file`, not `NetCDFBase.read_file`."""
 
     def test_the_reopen_goes_through_the_instance_s_own_class(
         self, tmp_path, monkeypatch
     ):
-        """Hard-coding `NetCDF.read_file` would bypass a subclass override.
+        """Hard-coding `NetCDFBase.read_file` would bypass a subclass override.
 
         Args:
             tmp_path: Fixture supplying a temporary directory.
@@ -72,14 +72,14 @@ class TestPersistToUsesTheCallersClass:
 
         Test scenario:
             `read_file` is replaced on the *instance's own* class, which is a
-            `Container` and not `NetCDF` itself. A trailer spelled
-            `NetCDF.read_file(...)` resolves on the base class and never sees
+            `NetCDF` and not `NetCDFBase` itself. A trailer spelled
+            `NetCDFBase.read_file(...)` resolves on the base class and never sees
             that replacement, so a recorder left empty is exactly what the
             hard-coded form looks like from here.
         """
-        dataset = NetCDF.read_file(str(SOURCE))
+        dataset = NetCDFBase.read_file(str(SOURCE))
         own_class = type(dataset)
-        assert own_class is not NetCDF, "fixture no longer exercises a subclass"
+        assert own_class is not NetCDFBase, "fixture no longer exercises a subclass"
 
         recorder = _RecordingReadFile(own_class.read_file)
         monkeypatch.setattr(own_class, "read_file", recorder)
@@ -99,7 +99,7 @@ class TestPersistToUsesTheCallersClass:
             With none given it has to hand back the very object it was called
             on, still open.
         """
-        dataset = NetCDF.read_file(str(SOURCE))
+        dataset = NetCDFBase.read_file(str(SOURCE))
 
         assert dataset._persist_to(None) is dataset, (
             "path=None must return the receiver itself, not a reopen of it"
@@ -115,7 +115,7 @@ class TestPersistToUsesTheCallersClass:
             The reopen has to be of the file just written, so the result must
             enumerate the source's variables rather than come back empty.
         """
-        dataset = NetCDF.read_file(str(SOURCE))
+        dataset = NetCDFBase.read_file(str(SOURCE))
         expected = sorted(dataset.variable_names)
         destination = tmp_path / "written.nc"
 

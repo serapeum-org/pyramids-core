@@ -1,4 +1,4 @@
-"""Tests for `NetCDF.interp` / `NetCDF.interp_like` — band-axis 1-D interpolation.
+"""Tests for `NetCDFBase.interp` / `NetCDFBase.interp_like` — band-axis 1-D interpolation.
 
 `interp` resamples a band dimension onto new coordinate values with `scipy.interpolate.interp1d`;
 a spatial axis is refused (that is a GDAL warp — `resample`/`to_crs`/`align`). `interp_like` does
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -42,7 +42,7 @@ def _cube(stamps, values=None, *, name="t", cols=1, dim="time", no_data_value=-9
         no_data_value: The declared no-data value, or `None` for none.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
     n = len(stamps)
     arr = (
@@ -50,7 +50,7 @@ def _cube(stamps, values=None, *, name="t", cols=1, dim="time", no_data_value=-9
         if values is None
         else np.asarray(values, "float64")
     )
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr.reshape(n, 1, cols),
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name=name,
@@ -105,7 +105,7 @@ class TestInterpValues:
         (Multi-dimension chaining is covered by ``TestInterpMultiDim.test_two_band_dims_chained``;
         this pins the single-dim container path.)
         """
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             np.arange(6.0).reshape(3, 2, 1),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
@@ -226,7 +226,7 @@ class TestInterpRefusals:
     def test_interp_like_grid_mismatch(self):
         """`interp_like` across differing spatial grids is refused, naming the warp verbs."""
         source = _var([0.0, 20.0], [0.0, 20.0])
-        other = NetCDF.from_array(
+        other = NetCDFBase.from_array(
             np.zeros((2, 1, 1)),
             geo_ref=GeoReference(geo=GEO, epsg=3857),
             variable_name="t",
@@ -253,7 +253,7 @@ def _cube2(time_vals, level_vals, values=None, *, cols=1):
         cols: The number of grid columns.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
     nt, nl = len(time_vals), len(level_vals)
     arr = (
@@ -261,7 +261,7 @@ def _cube2(time_vals, level_vals, values=None, *, cols=1):
         if values is None
         else np.asarray(values, "float64")
     )
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr.reshape(nt, nl, 1, cols),
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name="t",
@@ -346,7 +346,7 @@ class TestInterpMoreRefusals:
 
     def test_text_axis_is_refused(self):
         """A non-numeric band axis cannot be interpolated."""
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             np.arange(2.0).reshape(2, 1, 1),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
@@ -396,17 +396,17 @@ def _two_var_cube(stamps):
         stamps: The shared `time` coordinate values.
 
     Returns:
-        NetCDF: The two-variable container.
+        NetCDFBase: The two-variable container.
     """
     ref = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
     n = len(stamps)
-    a = NetCDF.from_array(
+    a = NetCDFBase.from_array(
         np.arange(n * 4, dtype="float64").reshape(n, 2, 2),
         geo_ref=ref,
         variable_name="a",
         dims=ExtraDimensions(name="time", values=list(stamps)),
     )
-    b = NetCDF.from_array(
+    b = NetCDFBase.from_array(
         (np.arange(n * 4, dtype="float64") + 100.0).reshape(n, 2, 2),
         geo_ref=ref,
         variable_name="b",
@@ -528,13 +528,13 @@ class TestSetVariablePreservesSingleBand:
     def test_direct_set_variable_keeps_a_length_one_band_dim(self):
         """A single-band variable that tracks a band dim keeps it through public set_variable."""
         ref = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
-        a = NetCDF.from_array(
+        a = NetCDFBase.from_array(
             np.arange(4.0).reshape(1, 2, 2),
             geo_ref=ref,
             variable_name="a",
             dims=ExtraDimensions(name="time", values=[0.0]),
         )
-        b = NetCDF.from_array(
+        b = NetCDFBase.from_array(
             (np.arange(4.0) + 100.0).reshape(1, 2, 2),
             geo_ref=ref,
             variable_name="b",
@@ -552,12 +552,12 @@ class TestInterpContainerBranches:
     def test_a_gridded_variable_without_the_dim_is_carried_through(self):
         """A raster variable lacking the interpolated dim is passed through unchanged."""
         ref = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.full((2, 2), 7.0), geo_ref=ref, variable_name="elevation"
         )
         container.variables.set(
             "temperature",
-            NetCDF.from_array(
+            NetCDFBase.from_array(
                 np.arange(8.0).reshape(2, 2, 2),
                 geo_ref=ref,
                 variable_name="temperature",
@@ -572,7 +572,7 @@ class TestInterpContainerBranches:
 
     def test_a_spanning_auxiliary_is_dropped_and_the_warning_names_interp(self):
         """An auxiliary variable spanning the interpolated dim is dropped, the warning naming interp."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         stamps = list(container.get_dimension_values("valid_time"))[:2]
         with pytest.warns(UserWarning, match=r"interp\(\) dropped auxiliary") as record:
             container.interp(valid_time=stamps)

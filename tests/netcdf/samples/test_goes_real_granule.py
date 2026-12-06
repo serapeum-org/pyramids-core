@@ -31,7 +31,7 @@ import sys
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = [pytest.mark.slow, pytest.mark.live]
 
@@ -97,7 +97,7 @@ class TestRealGoesGranule:
             pytest.skip(f"no CMIPF granule reachable at s3://{bucket}/{_PREFIX}")
 
         with gdal.config_options(_S3_CONFIG):
-            cube = NetCDF.read_file(path).get_variable("CMI")
+            cube = NetCDFBase.read_file(path).get_variable("CMI")
 
             assert cube._is_geostationary(), "granule CRS not read as geostationary"
 

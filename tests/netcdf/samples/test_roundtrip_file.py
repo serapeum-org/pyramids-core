@@ -6,14 +6,14 @@ Includes the convention-preservation regression for issue #583 (``to_file`` was 
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
 
 def test_roundtrip_preserves_variable_set(sample_name, sample, tmp_path):
     """Writing then re-reading preserves the variable count and the rank histogram."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         before = nc.refresh_metadata()
         before_count = len(before.variables)
@@ -23,7 +23,7 @@ def test_roundtrip_preserves_variable_set(sample_name, sample, tmp_path):
         nc.to_file(out)
         nc.close()
 
-    reopened = NetCDF.read_file(out)
+    reopened = NetCDFBase.read_file(out)
     try:
         after = reopened.refresh_metadata()
         assert len(after.variables) == before_count, (
@@ -38,7 +38,7 @@ def test_roundtrip_preserves_variable_set(sample_name, sample, tmp_path):
 
 def test_roundtrip_preserves_convention(sample_name, sample, tmp_path):
     """``to_file`` keeps the source's ``Conventions`` verbatim — including *no* convention (issue #583)."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     source_conventions = nc.global_attributes.get("Conventions")
     out = str(tmp_path / "roundtrip.nc")
     try:
@@ -46,7 +46,7 @@ def test_roundtrip_preserves_convention(sample_name, sample, tmp_path):
     finally:
         nc.close()
 
-    reopened = NetCDF.read_file(out)
+    reopened = NetCDFBase.read_file(out)
     try:
         assert reopened.global_attributes.get("Conventions") == source_conventions, (
             f"{sample_name}: Conventions changed on write "
@@ -59,7 +59,7 @@ def test_roundtrip_preserves_convention(sample_name, sample, tmp_path):
 @pytest.mark.samples("packed")
 def test_roundtrip_preserves_packing(sample_name, sample, tmp_path):
     """A packed (int16 scale/offset) variable keeps its scale, offset, and dtype across a round-trip."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata()
         packed = {
@@ -73,7 +73,7 @@ def test_roundtrip_preserves_packing(sample_name, sample, tmp_path):
         nc.to_file(out)
         nc.close()
 
-    reopened = NetCDF.read_file(out)
+    reopened = NetCDFBase.read_file(out)
     try:
         after = reopened.refresh_metadata().variables
         for name, (scale, offset, dtype) in packed.items():

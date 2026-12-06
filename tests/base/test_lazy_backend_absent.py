@@ -56,13 +56,13 @@ def test_dataset_from_zarr_branded(no_backend, tmp_path):
 
 
 def test_netcdf_lazy_entry_points_branded(no_backend):
-    """NetCDF.open_mfdataset / to_kerchunk / combine_kerchunk raise the branded error."""
-    from pyramids.netcdf import NetCDF
+    """NetCDFBase.open_mfdataset / to_kerchunk / combine_kerchunk raise the branded error."""
+    from pyramids.netcdf import NetCDFBase
 
     with pytest.raises(OptionalPackageDoesNotExist):
-        NetCDF.open_mfdataset(["a.nc"], "v")
+        NetCDFBase.open_mfdataset(["a.nc"], "v")
     with pytest.raises(OptionalPackageDoesNotExist):
-        NetCDF.combine_kerchunk(["a.nc"], "out.json")
+        NetCDFBase.combine_kerchunk(["a.nc"], "out.json")
 
 
 def test_feature_dask_read_branded(no_backend, tmp_path):
@@ -100,11 +100,11 @@ def test_public_lazy_fc_without_dask_geopandas_is_branded(monkeypatch):
 
 
 def test_netcdf_to_kerchunk_branded(no_backend, tmp_path):
-    """NetCDF.to_kerchunk raises the branded error (covers the to_kerchunk op)."""
+    """NetCDFBase.to_kerchunk raises the branded error (covers the to_kerchunk op)."""
     from pyramids.netcdf import GeoReference as NCGeoRef
-    from pyramids.netcdf import NetCDF
+    from pyramids.netcdf import NetCDFBase
 
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         np.zeros((1, 2, 2), dtype="float32"),
         geo_ref=NCGeoRef(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
         variable_name="v",
@@ -114,28 +114,28 @@ def test_netcdf_to_kerchunk_branded(no_backend, tmp_path):
 
 
 def test_netcdf_chunk_branded(no_backend, tmp_path):
-    """NetCDF.chunk raises the branded error (covers the build_lazy_cube op)."""
+    """NetCDFBase.chunk raises the branded error (covers the build_lazy_cube op)."""
     from pyramids.netcdf import GeoReference as NCGeoRef
-    from pyramids.netcdf import NetCDF
+    from pyramids.netcdf import NetCDFBase
 
     path = str(tmp_path / "c.nc")
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         np.zeros((1, 2, 2), dtype="float32"),
         geo_ref=NCGeoRef(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
         variable_name="v",
     )
     nc.to_file(path)
-    nc_read = NetCDF.read_file(path)
+    nc_read = NetCDFBase.read_file(path)
     with pytest.raises(OptionalPackageDoesNotExist):
         nc_read.chunk()
 
 
 def test_netcdf_to_dask_dataframe_branded(no_backend):
-    """NetCDF.to_dask_dataframe raises the branded error (covers the to_dask_dataframe op)."""
+    """NetCDFBase.to_dask_dataframe raises the branded error (covers the to_dask_dataframe op)."""
     from pyramids.netcdf import GeoReference as NCGeoRef
-    from pyramids.netcdf import NetCDF
+    from pyramids.netcdf import NetCDFBase
 
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         np.zeros((1, 2, 2), dtype="float32"),
         geo_ref=NCGeoRef(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
         variable_name="v",

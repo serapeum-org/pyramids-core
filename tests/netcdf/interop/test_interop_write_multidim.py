@@ -2,9 +2,9 @@
 :mod:`pyramids.netcdf.engines.interop`.
 
 `write_multidim_netcdf` (plus the `_build_multidim` / `_apply_md_array_attrs` /
-`_create_copy_to_netcdf` helpers) assembles a NetCDF from plain ``numpy`` arrays
+`_create_copy_to_netcdf` helpers) assembles a NetCDFBase from plain ``numpy`` arrays
 through GDAL's multidimensional API. `DatasetCollection.to_netcdf` and
-`NetCDF.from_xarray` both route through it, but they never exercise a few
+`NetCDFBase.from_xarray` both route through it, but they never exercise a few
 branches directly (a coordinate that is not a dimension, the ``units`` ->
 ``SetUnit`` routing, an empty-attrs array, a raw ``datetime64`` axis, and the
 write-failure path) — this module covers those with a ``core`` suite that needs
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.core
 
 
 def _root(path: str):
-    """Return the root group of a NetCDF opened in multidim mode.
+    """Return the root group of a NetCDFBase opened in multidim mode.
 
     Args:
         path: Path to the ``.nc`` file.
@@ -42,7 +42,7 @@ def _root(path: str):
 
 
 def _array_names(path: str) -> set[str]:
-    """Return the set of MD-array names in a NetCDF's root group.
+    """Return the set of MD-array names in a NetCDFBase's root group.
 
     Args:
         path: Path to the ``.nc`` file.
@@ -542,7 +542,7 @@ class TestOpenStreamingMultidimNetcdf:
             lambda name: _NullCreateDriver() if name == "netCDF" else real(name),
         )
         out = tmp_path / "boom.nc"
-        with pytest.raises(RuntimeError, match="Failed to create NetCDF"):
+        with pytest.raises(RuntimeError, match="Failed to create NetCDFBase"):
             with open_streaming_multidim_netcdf(
                 out,
                 {"x": 1},
@@ -560,7 +560,7 @@ class TestOpenStreamingMultidimNetcdf:
             Write one slab, then raise inside the ``with`` block — expected: the
             error propagates and the partially written file is cleaned up, so a
             surviving file always means a complete write (no silently truncated
-            NetCDF left behind).
+            NetCDFBase left behind).
         """
         out = tmp_path / "err.nc"
         dims = {"time": 2, "y": 1, "x": 1}

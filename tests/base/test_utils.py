@@ -2,7 +2,7 @@
 
 Covers :func:`apply_unpack` (the CF packed-value helper
 install hint) and :func:`apply_unpack` (the shared scale/offset primitive behind both
-the NetCDF CF unpack path and the raster ``read_array(scaled=True)`` path).
+the NetCDFBase CF unpack path and the raster ``read_array(scaled=True)`` path).
 """
 
 from __future__ import annotations

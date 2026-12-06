@@ -22,7 +22,7 @@ from pyramids.base._timeseries import (
     differentiate_axis,
     integrate_axis,
 )
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines import _along_dim as along_dim
 from pyramids.netcdf.engines._along_dim import (
     _apply_to_variable,
@@ -53,7 +53,7 @@ def _cube(
     stamps: list[float] | None = None,
     name: str = "t",
     no_data_value: float | None = None,
-) -> NetCDF:
+) -> NetCDFBase:
     """A one-variable container whose band axis holds `values`, one plane per step.
 
     Each plane is filled with its step's value, so a cell's series along the band axis is
@@ -67,10 +67,10 @@ def _cube(
         no_data_value: The sentinel to declare, or `None` to declare none.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
     planes = np.stack([np.full((NY, NX), value, dtype="float64") for value in values])
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         planes,
         geo_ref=_geo_ref(),
         variable_name=name,
@@ -81,7 +81,7 @@ def _cube(
     )
 
 
-def _series(nc: NetCDF, name: str = "t") -> list[float]:
+def _series(nc: NetCDFBase, name: str = "t") -> list[float]:
     """One cell's series along the band axis of `nc`'s variable `name`.
 
     Args:
@@ -593,7 +593,7 @@ class TestTheSharedGate:
             the member rather than failing inside numpy.
         """
         planes = np.stack([np.full((NY, NX), value) for value in (1.0, 2.0, 3.0)])
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             planes,
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -661,7 +661,7 @@ class TestPolyFitsCoefficientAxis:
             — `time` untouched beside the new axis.
         """
         planes = np.arange(2.0 * 4 * NY * NX).reshape(2, 4, NY, NX)
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             planes,
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -752,7 +752,7 @@ class TestAContainerOfSeveralVariables:
 
         cube.differentiate("level").to_file(str(path))
 
-        assert _series(NetCDF.read_file(str(path))) == [10.0, 10.0, 10.0]
+        assert _series(NetCDFBase.read_file(str(path))) == [10.0, 10.0, 10.0]
 
 
 class TestPolyFitSurfacesIllConditioning:
@@ -873,7 +873,7 @@ class TestPolyFitRefusesWhatItCannotName:
             pointing at `rename_dims`.
         """
         planes = np.arange(2.0 * 4 * NY * NX).reshape(2, 4, NY, NX)
-        cube = NetCDF.from_array(
+        cube = NetCDFBase.from_array(
             planes,
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -1080,7 +1080,7 @@ class TestTheCalculusDelegatesToTheSharedKernels:
         planes = np.stack(
             [np.full((NY, NX), v, dtype="float64") for v in (1.0, 2.0, 4.0)]
         )
-        source = NetCDF.from_array(
+        source = NetCDFBase.from_array(
             planes,
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -1105,7 +1105,7 @@ class TestTheCalculusDelegatesToTheSharedKernels:
             own ``<2`` refusal stays shadowed and the length-1 behaviour does not regress.
         """
         plane = np.full((1, NY, NX), 5.0, dtype="float64")
-        source = NetCDF.from_array(
+        source = NetCDFBase.from_array(
             plane,
             geo_ref=_geo_ref(),
             variable_name="t",
@@ -1142,7 +1142,7 @@ class TestTheCalculusDelegatesToTheSharedKernels:
         values = [1.0, -9999.0, 3.0]
         stamps = [0.0, 1.0, 3.0]
         planes = np.stack([np.full((NY, NX), v, dtype="float64") for v in values])
-        source = NetCDF.from_array(
+        source = NetCDFBase.from_array(
             planes,
             geo_ref=_geo_ref(),
             variable_name="t",

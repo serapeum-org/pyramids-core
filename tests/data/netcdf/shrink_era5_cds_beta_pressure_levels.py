@@ -8,7 +8,7 @@ of timesteps don't matter for correctness, only for size.
 This script slices the original down to (valid_time=4, pressure_level=1,
 latitude=8, longitude=10), preserves dim names, indexing variables, the
 ``t`` variable, and the CF attributes, and writes a fresh ~10 KB
-NetCDF in place. Idempotent — re-running on the (already small) output
+NetCDFBase in place. Idempotent — re-running on the (already small) output
 yields the same result.
 
 Run once after intentional changes; do not run on every test invocation.
@@ -113,7 +113,7 @@ def _read_pass(src_path: str, sidecar_path: str) -> None:
 
 
 def _write_pass(out_path: str, sidecar_path: str) -> None:
-    """Read the sidecar pickle and build the small NetCDF at out_path."""
+    """Read the sidecar pickle and build the small NetCDFBase at out_path."""
     with open(sidecar_path, "rb") as fh:
         payload = pickle.load(fh)
     iv_attrs = payload["iv_attrs"]

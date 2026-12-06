@@ -67,7 +67,7 @@ class _MeshGlyph(_MeshEngine):
         N-6 — this facade now goes through the same module-level
         helper as the raster path. The mesh-specific dispatch lives in
         :func:`pyramids.dataset._plot_helpers.mesh_render`; both
-        ``Dataset.plot``/``NetCDF.plot`` and ``MeshDataset.plot`` share
+        ``Dataset.plot``/``NetCDFBase.plot`` and ``MeshDataset.plot`` share
         the "resolve data, hand to a single helper" contract so the
         two formats no longer maintain independent plotting code paths.
 
@@ -393,7 +393,7 @@ class _MeshGlyph(_MeshEngine):
         Returns:
             matplotlib.animation.FuncAnimation: The animation — save it with
             ``anim.save("out.gif")``. Note this differs from :meth:`Dataset.animate` and
-            :meth:`NetCDF.animate`, which return a glyph whose ``anim`` attribute holds the
+            :meth:`NetCDFBase.animate`, which return a glyph whose ``anim`` attribute holds the
             animation: cleopatra's mesh and array glyph families return different objects and
             pyramids passes each through rather than wrapping one to look like the other.
             **Keep a reference to it** — matplotlib warns and stops an animation that is only

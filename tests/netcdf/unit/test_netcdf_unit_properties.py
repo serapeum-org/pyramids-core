@@ -1,4 +1,4 @@
-"""Unit tests for NetCDF core properties, caches, exception propagation, and spatial delegates."""
+"""Unit tests for NetCDFBase core properties, caches, exception propagation, and spatial delegates."""
 
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ class TestNarrowedExceptionPropagation:
             group_names_side_effect: Exception instance to raise from `GetGroupNames`.
 
         Returns:
-            NetCDF: An in-memory dataset with its `_raster` swapped for a mock whose
+            NetCDFBase: An in-memory dataset with its `_raster` swapped for a mock whose
             root group raises on `GetGroupNames`.
         """
         nc = make_2d_nc()

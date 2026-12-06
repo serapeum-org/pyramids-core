@@ -16,7 +16,7 @@ sub-group arrays are indexed by the root's `UTC_time`, so the leaf happens to
 be root-relative and the bug cannot fire).
 
 The stores are written as real netCDF-4 files and read back through
-`NetCDF.read_file`, and the assertions are on the arrays a user finds in the
+`NetCDFBase.read_file`, and the assertions are on the arrays a user finds in the
 result, not on the private helper alone.
 """
 
@@ -28,7 +28,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -74,7 +74,7 @@ def _write_colliding_axis_store(path: Path, *, root_axis: bool) -> None:
     dataset.Close()
 
 
-def _result_array(result: NetCDF, name: str) -> list[float]:
+def _result_array(result: NetCDFBase, name: str) -> list[float]:
     """Read one array of a fan-out result as a flat list."""
     return list(np.asarray(result._working_group().OpenMDArray(name).ReadAsArray()))
 
@@ -92,7 +92,7 @@ class TestTheCarriedCoordinateIsTheAuxiliarysOwn:
         """
         path = tmp_path / "collide.nc"
         _write_colliding_axis_store(path, root_axis=True)
-        dataset = NetCDF.read_file(str(path))
+        dataset = NetCDFBase.read_file(str(path))
         rg = dataset._working_group()
         aux = dataset._carryable_aux_names(rg, dataset._spatial_variable_names(rg))
 
@@ -112,7 +112,7 @@ class TestTheCarriedCoordinateIsTheAuxiliarysOwn:
         """
         path = tmp_path / "collide.nc"
         _write_colliding_axis_store(path, root_axis=True)
-        dataset = NetCDF.read_file(str(path))
+        dataset = NetCDFBase.read_file(str(path))
 
         result = dataset.resample(cell_size=2.0)
 
@@ -136,7 +136,7 @@ class TestTheCarriedCoordinateIsTheAuxiliarysOwn:
         """
         path = tmp_path / "no_root_axis.nc"
         _write_colliding_axis_store(path, root_axis=False)
-        dataset = NetCDF.read_file(str(path))
+        dataset = NetCDFBase.read_file(str(path))
 
         result = dataset.resample(cell_size=2.0)
         arrays = set(result._working_group().GetMDArrayNames() or [])
@@ -160,7 +160,7 @@ class TestTheCarriedCoordinateIsTheAuxiliarysOwn:
         """
         path = tmp_path / "collide.nc"
         _write_colliding_axis_store(path, root_axis=True)
-        dataset = NetCDF.read_file(str(path))
+        dataset = NetCDFBase.read_file(str(path))
         rg = dataset._working_group()
         coords: dict = {}
 

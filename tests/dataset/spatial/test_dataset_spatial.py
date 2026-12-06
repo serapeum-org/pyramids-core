@@ -1832,7 +1832,7 @@ class TestCropFillValues:
             stamping `-dstnodata` would put a sentinel on the output that the
             source never had. The netCDF fan-out rebuilds each variable from
             what the crop declares, which is the invention
-            `NetCDF._storable_no_data` exists to refuse.
+            `NetCDFBase._storable_no_data` exists to refuse.
         """
         geo = GeoReference(geo=(0.0, 1.0, 0.0, 8.0, 0.0, -1.0), epsg=4326)
         source = Dataset.from_array(

@@ -1,6 +1,6 @@
-"""The one-line facades `NetCDF` exposes for the selection engine's newest members.
+"""The one-line facades `NetCDFBase` exposes for the selection engine's newest members.
 
-`NetCDF.rolling` and its eight siblings do nothing but forward to the `Selection` method of the
+`NetCDFBase.rolling` and its eight siblings do nothing but forward to the `Selection` method of the
 same name. That is one line each, and the way a one-line facade goes wrong is silently: a
 keyword dropped, a default restated differently from the engine's, or a positional passed in the
 wrong order. This module pins the signatures against the engine's own and pins that calling the
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_equal
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.engines.selection import _Selection
 
 pytestmark = pytest.mark.core
@@ -40,16 +40,16 @@ CALLS: dict[str, tuple[tuple, dict[str, Any]]] = {
 MEMBERS = tuple(CALLS) + ("weighted",)
 
 
-def _container() -> NetCDF:
+def _container() -> NetCDFBase:
     """A four-step container holding `v(time, y, x)`, one cell a gap.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
     rng = np.random.default_rng(1337)
     values = np.round(rng.uniform(-5.0, 15.0, size=(NT, NY, NX)), 2)
     values[1, 0, 1] = -9999.0
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         values,
         geo_ref=GEO,
         variable_name="v",
@@ -67,14 +67,14 @@ def _weights() -> np.ndarray:
     return np.array([3.0, 1.0, 2.0, 4.0])
 
 
-def _through_the_facade(member: str) -> NetCDF:
+def _through_the_facade(member: str) -> NetCDFBase:
     """Call `member` on the container itself.
 
     Args:
         member: One of `MEMBERS`.
 
     Returns:
-        NetCDF: The result.
+        NetCDFBase: The result.
     """
     container = _container()
     if member == "weighted":
@@ -85,14 +85,14 @@ def _through_the_facade(member: str) -> NetCDF:
     return result
 
 
-def _through_the_engine(member: str) -> NetCDF:
+def _through_the_engine(member: str) -> NetCDFBase:
     """Call `member` on the container's selection engine, with the same arguments.
 
     Args:
         member: One of `MEMBERS`.
 
     Returns:
-        NetCDF: The result.
+        NetCDFBase: The result.
     """
     container = _container()
     if member == "weighted":
@@ -105,7 +105,7 @@ def _through_the_engine(member: str) -> NetCDF:
     return result
 
 
-def _read(nc: NetCDF) -> np.ndarray:
+def _read(nc: NetCDFBase) -> np.ndarray:
     """The container's one variable as a float64 array.
 
     Args:
@@ -117,7 +117,7 @@ def _read(nc: NetCDF) -> np.ndarray:
     return np.asarray(nc.get_variable("v").read_array(), dtype="float64")
 
 
-def _declared_gap(nc: NetCDF) -> tuple:
+def _declared_gap(nc: NetCDFBase) -> tuple:
     """The no-data value of the container's one variable, NaN reported as a name.
 
     A NaN never equals itself, so the two routes' declarations are compared through a token
@@ -146,7 +146,9 @@ class TestTheFacadesMatchTheEngine:
         Args:
             member: The member whose two signatures are compared.
         """
-        facade = list(inspect.signature(getattr(NetCDF, member)).parameters.values())
+        facade = list(
+            inspect.signature(getattr(NetCDFBase, member)).parameters.values()
+        )
         engine = list(
             inspect.signature(getattr(_Selection, member)).parameters.values()
         )
@@ -161,7 +163,7 @@ class TestTheFacadesMatchTheEngine:
         Args:
             member: The member whose two signatures are compared.
         """
-        facade = inspect.signature(getattr(NetCDF, member)).parameters
+        facade = inspect.signature(getattr(NetCDFBase, member)).parameters
         engine = inspect.signature(getattr(_Selection, member)).parameters
         assert {n: p.default for n, p in facade.items()} == {
             n: p.default for n, p in engine.items()
@@ -169,13 +171,13 @@ class TestTheFacadesMatchTheEngine:
 
     @pytest.mark.parametrize("member", MEMBERS)
     def test_the_facade_exists_on_the_class(self, member):
-        """The facade is a method of `NetCDF`, not something reached only through `selection`.
+        """The facade is a method of `NetCDFBase`, not something reached only through `selection`.
 
         Args:
-            member: The member that must be public on `NetCDF`.
+            member: The member that must be public on `NetCDFBase`.
         """
-        assert callable(getattr(NetCDF, member, None)), (
-            f"NetCDF.{member} is not callable"
+        assert callable(getattr(NetCDFBase, member, None)), (
+            f"NetCDFBase.{member} is not callable"
         )
 
 
@@ -252,7 +254,7 @@ class TestTheFacadesForwardEveryArgument:
 
 
 class TestTheFacadesReachAVariable:
-    """A variable is a `NetCDF` too, so the same facades answer a variable for a variable."""
+    """A variable is a `NetCDFBase` too, so the same facades answer a variable for a variable."""
 
     @pytest.mark.parametrize("member", MEMBERS)
     def test_a_variable_receiver_matches_the_engine(self, member):

@@ -121,7 +121,7 @@ class TestToXyzMatchesGdal2xyz:
 
 
 class TestNetcdfToXyzMatchesHandle:
-    """The inherited `NetCDF.to_xyz` reads the same GDAL handle `gdal2xyz` used (M1)."""
+    """The inherited `NetCDFBase.to_xyz` reads the same GDAL handle `gdal2xyz` used (M1)."""
 
     @pytest.mark.parametrize(
         "fixture, variable",
@@ -134,10 +134,10 @@ class TestNetcdfToXyzMatchesHandle:
         """A NetCDF variable view (y-asc and y-desc) exports exactly gdal2xyz(raster)'s rows."""
         from pathlib import Path
 
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
         path = Path(__file__).resolve().parents[2] / "data" / "netcdf" / fixture
-        nc = NetCDF.read_file(str(path))
+        nc = NetCDFBase.read_file(str(path))
         try:
             view = nc.get_variable(variable)
             got = view.io.to_xyz()

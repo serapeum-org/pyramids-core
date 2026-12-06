@@ -1,4 +1,4 @@
-"""Tests for chunking and compression in NetCDF.from_array.
+"""Tests for chunking and compression in NetCDFBase.from_array.
 
 Covers the chunk_sizes, compression, and compression_level parameters
 added in NEW-2, including the _create_dimension helper and the
@@ -16,7 +16,7 @@ from numpy.testing import assert_allclose
 from osgeo import gdal
 
 from pyramids.netcdf import Encoding, ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import SEED
 
 pytestmark = pytest.mark.core
@@ -25,7 +25,7 @@ GEO = (0.0, 0.01, 0, 1.0, 0, -0.01)
 
 
 class TestCompressionOnDisk:
-    """Integration tests: create compressed NetCDF on disk."""
+    """Integration tests: create compressed NetCDFBase on disk."""
 
     def test_deflate_reduces_file_size(self, tmp_path):
         """DEFLATE compression should produce a smaller file than no compression.
@@ -38,7 +38,7 @@ class TestCompressionOnDisk:
         compressed = str(tmp_path / "compressed.nc")
         uncompressed = str(tmp_path / "uncompressed.nc")
 
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -46,7 +46,7 @@ class TestCompressionOnDisk:
             path=compressed,
             encoding=Encoding(compression="DEFLATE", compression_level=4),
         )
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -70,7 +70,7 @@ class TestCompressionOnDisk:
         low = str(tmp_path / "level1.nc")
         high = str(tmp_path / "level9.nc")
 
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -78,7 +78,7 @@ class TestCompressionOnDisk:
             path=low,
             encoding=Encoding(compression="DEFLATE", compression_level=1),
         )
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -93,7 +93,7 @@ class TestCompressionOnDisk:
 
 
 class TestChunkingOnDisk:
-    """Integration tests: create chunked NetCDF on disk."""
+    """Integration tests: create chunked NetCDFBase on disk."""
 
     def test_chunk_sizes_applied(self, tmp_path):
         """Chunk sizes should be readable from the created file.
@@ -104,7 +104,7 @@ class TestChunkingOnDisk:
         """
         arr = np.random.default_rng(SEED).random((5, 50, 50)).astype(np.float64)
         path = str(tmp_path / "chunked.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -128,7 +128,7 @@ class TestChunkingOnDisk:
         """
         arr = np.random.default_rng(SEED).random((5, 50, 50)).astype(np.float64)
         path = str(tmp_path / "chunk_compress.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -160,14 +160,14 @@ class TestRoundTripDataIntegrity:
         """
         arr = np.random.default_rng(SEED).random((50, 50)).astype(np.float64)
         path = str(tmp_path / "rt_2d.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="elev",
             path=path,
             encoding=Encoding(compression="DEFLATE"),
         )
-        reloaded = NetCDF.read_file(path)
+        reloaded = NetCDFBase.read_file(path)
         var = reloaded.get_variable("elev")
         assert_allclose(
             var.read_array(band=0),
@@ -184,7 +184,7 @@ class TestRoundTripDataIntegrity:
         """
         arr = np.random.default_rng(SEED).random((5, 30, 40)).astype(np.float64)
         path = str(tmp_path / "rt_3d.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -194,7 +194,7 @@ class TestRoundTripDataIntegrity:
                 chunk_sizes=(1, 30, 40), compression="DEFLATE", compression_level=4
             ),
         )
-        reloaded = NetCDF.read_file(path)
+        reloaded = NetCDFBase.read_file(path)
         var = reloaded.get_variable("temp")
         assert_allclose(
             var.read_array(),
@@ -211,7 +211,7 @@ class TestRoundTripDataIntegrity:
         """
         arr = np.random.default_rng(SEED).random((10, 10)).astype(np.float64)
         path = str(tmp_path / "rt_ndv.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -219,7 +219,7 @@ class TestRoundTripDataIntegrity:
             no_data_value=-9999.0,
             encoding=Encoding(compression="DEFLATE"),
         )
-        reloaded = NetCDF.read_file(path)
+        reloaded = NetCDFBase.read_file(path)
         var = reloaded.get_variable("v")
         assert_allclose(
             var.no_data_value[0],
@@ -239,7 +239,7 @@ class TestInMemoryIgnoresOptions:
             In-memory creation ignores chunking options silently.
         """
         arr = np.random.default_rng(SEED).random((3, 10, 10)).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -256,7 +256,7 @@ class TestInMemoryIgnoresOptions:
             In-memory creation ignores compression silently.
         """
         arr = np.ones((5, 5), dtype=np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -281,7 +281,7 @@ class TestBoundaryChunkSizes:
         """
         arr = np.random.default_rng(SEED).random((5, 50, 50)).astype(np.float64)
         path = str(tmp_path / "single_chunk.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -303,7 +303,7 @@ class TestBoundaryChunkSizes:
         """
         arr = np.random.default_rng(SEED).random((50, 50)).astype(np.float64)
         path = str(tmp_path / "chunk_2d.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -331,7 +331,7 @@ class TestChunkingViaMetadataAPI:
 
         arr = np.random.default_rng(SEED).random((5, 60, 80)).astype(np.float64)
         path = str(tmp_path / "chunked_meta.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="precip",
@@ -361,7 +361,7 @@ class TestChunkingViaMetadataAPI:
 
         arr = np.random.default_rng(SEED).random((40, 60)).astype(np.float64)
         path = str(tmp_path / "2d_chunked_meta.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="elev",
@@ -386,7 +386,7 @@ class TestChunkingViaMetadataAPI:
 
         arr = np.random.default_rng(SEED).random((3, 25, 25)).astype(np.float64)
         path = str(tmp_path / "no_chunk_meta.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="temp",
@@ -412,7 +412,7 @@ class TestChunkingViaMetadataAPI:
 
         arr = np.random.default_rng(SEED).random((4, 80, 100)).astype(np.float64)
         path = str(tmp_path / "chunk_compress_meta.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="var",
@@ -434,17 +434,17 @@ class TestChunkingViaMetadataAPI:
         )
 
     def test_read_file_preserves_chunking_info(self, tmp_path):
-        """NetCDF.read_file followed by get_metadata should preserve chunking.
+        """NetCDFBase.read_file followed by get_metadata should preserve chunking.
 
         Test scenario:
-            Create chunked file, read via NetCDF.read_file, extract
-            metadata from the NetCDF instance, verify block_size.
+            Create chunked file, read via NetCDFBase.read_file, extract
+            metadata from the NetCDFBase instance, verify block_size.
         """
         from pyramids.netcdf.metadata import get_metadata
 
         arr = np.random.default_rng(SEED).random((3, 45, 55)).astype(np.float64)
         path = str(tmp_path / "read_chunk.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="data",
@@ -452,7 +452,7 @@ class TestChunkingViaMetadataAPI:
             path=path,
             encoding=Encoding(chunk_sizes=(1, 15, 15)),
         )
-        nc = NetCDF.read_file(path)
+        nc = NetCDFBase.read_file(path)
         metadata = get_metadata(nc)
         var_info = metadata.variables["data"]
         assert var_info.block_size == [
@@ -463,7 +463,7 @@ class TestChunkingViaMetadataAPI:
 
 
 class TestCreateDimensionHelper:
-    """Tests for NetCDF._create_dimension static method."""
+    """Tests for NetCDFBase._create_dimension static method."""
 
     def test_with_set_indexing(self):
         """MEM driver: _create_dimension with set_indexing=True.
@@ -475,7 +475,7 @@ class TestCreateDimensionHelper:
         rg = src.GetRootGroup()
         dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
         values = np.array([1.0, 2.0, 3.0])
-        dim = NetCDF._create_dimension(
+        dim = NetCDFBase._create_dimension(
             rg,
             "x",
             dtype,
@@ -498,7 +498,7 @@ class TestCreateDimensionHelper:
         rg = src.GetRootGroup()
         dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
         values = np.array([10.0, 20.0])
-        dim = NetCDF._create_dimension(
+        dim = NetCDFBase._create_dimension(
             rg,
             "y",
             dtype,
@@ -519,7 +519,7 @@ class TestCreateDimensionHelper:
         rg = src.GetRootGroup()
         dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
         values = np.array([5.0, 10.0, 15.0])
-        NetCDF._create_dimension(rg, "z", dtype, values)
+        NetCDFBase._create_dimension(rg, "z", dtype, values)
         coord = rg.OpenMDArray("z")
         assert_allclose(
             coord.ReadAsArray(),
@@ -540,7 +540,7 @@ class TestNodataBeforeWrite:
         """
         arr = np.full((10, 10), -9999.0, dtype=np.float64)
         path = str(tmp_path / "ndv_order.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -572,7 +572,7 @@ class TestCompressionOnly:
         """
         arr = np.random.default_rng(SEED).random((20, 30)).astype(np.float64)
         path = str(tmp_path / "compress_no_chunk.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="v",
@@ -580,7 +580,7 @@ class TestCompressionOnly:
             encoding=Encoding(compression="DEFLATE"),
         )
         assert os.path.getsize(path) > 0, "File should be created"
-        reloaded = NetCDF.read_file(path)
+        reloaded = NetCDFBase.read_file(path)
         var = reloaded.get_variable("v")
         assert_allclose(
             var.read_array(band=0),

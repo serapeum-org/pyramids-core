@@ -3,9 +3,10 @@
 This guide helps downstream packages that depend on `pyramids` migrate across breaking changes. It is
 organized by **subpackage**, and under each subpackage by the **release that introduced the changes**.
 
-`isinstance(x, NetCDF)` keeps working throughout, so most code needs no change. Everything below either emits a
-`DeprecationWarning` (discoverable with the command in the next section) or is a hard behavior change (called
-out explicitly).
+`isinstance(x, NetCDF)` kept working throughout every release so far, so most code needed no change — with one
+exception, the `NetCDF` / `Container` rename under **netcdf → unreleased**, where `NetCDF` is repurposed to mean
+the container only. Everything below either emits a `DeprecationWarning` (discoverable with the command in the
+next section) or is a hard behavior change (called out explicitly).
 
 ## Finding what affects you (one command)
 
@@ -1260,6 +1261,40 @@ replace the georeference wholesale.
 ## netcdf
 
 ### unreleased
+
+**`NetCDF` and `Container` are renamed (hard break, batched for 0.90.0).** The abstract base class `NetCDF` is
+renamed to **`NetCDFBase`**, and the concrete whole-file container `Container` is renamed to **`NetCDF`**.
+`Variable` keeps its name. The entry points (`read_file` / `from_bytes` / `from_array` / `create` / ...) return
+the type that is now simply called `NetCDF`, so the type you hold matches the name you called.
+
+This is the one place in this guide where `isinstance(x, NetCDF)` does **not** keep working unchanged — `NetCDF`
+now names the container only:
+
+| check | before | after |
+|---|---|---|
+| `isinstance(container, NetCDF)` | `True` | `True` |
+| `isinstance(variable, NetCDF)` | `True` | **`False`** — a variable is not the container type |
+| `isinstance(x, NetCDFBase)` | (base was named `NetCDF`) | `True` for both — the "any netcdf object" check |
+
+Migration:
+
+- Replace any `isinstance(x, NetCDF)` that meant "any netcdf object" with `isinstance(x, NetCDFBase)`.
+- `Container` keeps working as a `DeprecationWarning`-emitting alias of `NetCDF` (`Container is NetCDF`); switch
+  imports from `Container` to `NetCDF`.
+- Code that already wrote `NetCDF.read_file(...)` and expected a container is unaffected — the result now *is* a
+  `NetCDF`.
+
+```python
+# before
+from pyramids.netcdf import Container
+nc = NetCDF.read_file("cube.nc")           # a Container
+is_nc = isinstance(nc.get_variable("t"), NetCDF)   # True
+
+# after
+from pyramids.netcdf import NetCDF, NetCDFBase
+nc = NetCDF.read_file("cube.nc")           # a NetCDF
+is_nc = isinstance(nc.get_variable("t"), NetCDFBase)   # True (isinstance(..., NetCDF) is now False)
+```
 
 **`NetCDF.get_all_metadata` is now `NetCDF.refresh_metadata`.** "all" implied it returned *more* metadata than
 the cached `metadata` property; the only difference is that it is an uncached re-read. The new name says so, and

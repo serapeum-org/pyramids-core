@@ -15,7 +15,7 @@ from shapely.geometry import Point, box
 from pyramids.base._errors import ReadOnlyError
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -76,7 +76,7 @@ def test_read_part_window(tos):
 
 
 def test_sieve(tos):
-    assert isinstance(tos.analysis.sieve(threshold=4), NetCDF)
+    assert isinstance(tos.analysis.sieve(threshold=4), NetCDFBase)
 
 
 def test_extract_with_exclude_value(tos):
@@ -85,7 +85,7 @@ def test_extract_with_exclude_value(tos):
 
 def test_cluster_single_band(sample):
     """cluster vectorizes a value range; run it on a single-band 2-D variable view (rasm xc)."""
-    nc = NetCDF.read_file(sample("none__4v__1d1-2d2-3d1__curv.nc"))
+    nc = NetCDFBase.read_file(sample("none__4v__1d1-2d2-3d1__curv.nc"))
     try:
         view = nc.get_variable("xc")  # 2-D coordinate -> single-band raster view
         assert view.vector.cluster(0, 100) is not None
@@ -105,7 +105,9 @@ def test_add_band(tos):
 
 
 def test_map_blocks(tos):
-    assert isinstance(tos.analysis.map_blocks(lambda a: a * 2, tile_size=32), NetCDF)
+    assert isinstance(
+        tos.analysis.map_blocks(lambda a: a * 2, tile_size=32), NetCDFBase
+    )
 
 
 def test_focal_apply(tos):
@@ -113,7 +115,7 @@ def test_focal_apply(tos):
 
 
 def test_fill(tos):
-    assert isinstance(tos.fill(0), NetCDF)
+    assert isinstance(tos.fill(0), NetCDFBase)
 
 
 def test_to_stac_item(tos):

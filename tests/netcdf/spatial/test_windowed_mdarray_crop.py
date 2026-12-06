@@ -26,7 +26,7 @@ import pyramids.netcdf.engines.selection as selection_module
 from pyramids.base.crs import crs_equal
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -226,7 +226,7 @@ class TestWindowViaMdArray:
             undo that flip to line up with the north-up full read. An off-by-one or a transposed
             axis shows up as a mismatch rather than merely wrong-looking numbers.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         full = _as_bands(var.read_array())
         window = var._window_via_mdarray(x_off, y_off, x_size, y_size)
         assert window is not None, "the window read must be served"
@@ -252,7 +252,7 @@ class TestWindowViaMdArray:
             cannot supply it. An EPSG-backed fixture would be satisfied by an `epsg`-only fallback
             too, and the test would not distinguish the two.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         srs = osr.SpatialReference()
         srs.ImportFromProj4(
             "+proj=longlat +a=6371229 +b=6371229 +no_defs"
@@ -291,7 +291,7 @@ class TestWindowViaMdArray:
             `SetSpatialRef`, an `AsClassicDataset` view silently ignores `SetScale`, so setting
             them there would leave nothing to carry and the test would pass on an empty check.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         stand_in = gdal.GetDriverByName("MEM").Create(
             "", N_LON, N_LAT, 1, gdal.GDT_Float32
         )
@@ -323,7 +323,7 @@ class TestWindowViaMdArray:
             same indices. `columns` is a cached attribute, not a read of the raster, so the
             mismatch has to be introduced there rather than by swapping the raster.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         var._columns = N_LON - 3
         assert var.columns != N_LON, "the wrapper must disagree with the source array"
         assert var._window_via_mdarray(0, 0, 2, 2) is None
@@ -342,7 +342,7 @@ class TestWindowViaMdArray:
             two branches apart; an `AsClassicDataset` view silently ignores `SetSpatialRef`, so the
             wrapper is stood in for by a raster that does keep one.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         stand_in = gdal.GetDriverByName("MEM").Create(
             "", N_LON, N_LAT, 1, gdal.GDT_Float32
         )
@@ -367,7 +367,7 @@ class TestWindowViaMdArray:
             The clip that follows relies on this affine, so a wrong origin would silently move
             the cropped region.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         parent = var.geotransform
         window = var._window_via_mdarray(3, 2, 4, 4)
         assert window is not None
@@ -403,7 +403,7 @@ class TestWindowViaMdArray:
             The caller treats `None` as "use the full-read path", so declining must be explicit
             rather than a truncated or wrapped read.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         assert var._window_via_mdarray(x_off, y_off, x_size, y_size) is None
 
 
@@ -433,7 +433,7 @@ class TestWindowViaMdArrayMultiBand:
             band read in the wrong order, or an axis un-reversed on the wrong side, shows up as a
             mismatch against the classic view's own full read.
         """
-        var = NetCDF.read_file(cube_path).get_variable("v")
+        var = NetCDFBase.read_file(cube_path).get_variable("v")
         full = _as_bands(var.read_array())
         window = var._window_via_mdarray(x_off, y_off, x_size, y_size)
         assert window is not None, "the window read must be served"
@@ -469,7 +469,7 @@ class TestWindowViaMdArrayMultiBand:
             `time` must vary slowest and `level` fastest, exactly as `AsClassicDataset` orders
             them, or band `k` of the window holds a different slice than band `k` of a full read.
         """
-        var = NetCDF.read_file(hypercube_path).get_variable("v")
+        var = NetCDFBase.read_file(hypercube_path).get_variable("v")
         # #1241: squeeze folds (time, level) into the classic band axis the windowed read uses.
         full = _as_bands(var.read_array(squeeze=True))
         window = var._window_via_mdarray(x_off, y_off, x_size, y_size)
@@ -493,7 +493,7 @@ class TestWindowViaMdArrayMultiBand:
             Pinning the time dimension to index 0 must select the whole axis for the band stack;
             reading only one slice would silently drop the other time steps.
         """
-        var = NetCDF.read_file(cube_path).get_variable("v")
+        var = NetCDFBase.read_file(cube_path).get_variable("v")
         window = var._window_via_mdarray(2, 2, 3, 3)
         assert window is not None
         assert window.RasterCount == N_TIME, (
@@ -514,7 +514,7 @@ class TestWindowViaMdArrayDeclines:
             `_materialize_md_view` nulls `_gdal_rg_ref`; the shortcut must then decline instead of
             dereferencing `None`.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         var._gdal_rg_ref = None
         assert var._window_via_mdarray(0, 0, 4, 4) is None
 
@@ -529,7 +529,7 @@ class TestWindowViaMdArrayDeclines:
             The caller treats `None` as "use the full-read path", so a GDAL error here must not
             escape to the user.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
 
         def _raise(_name):
             raise RuntimeError("cannot open")
@@ -552,7 +552,7 @@ class TestWindowViaMdArrayDeclines:
             Both failure shapes must reach the same fallback; a `None` block reaching NumPy would
             raise far from the cause.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         real_open = var._gdal_rg_ref.OpenMDArray
 
         def _open(name):
@@ -606,7 +606,11 @@ class TestCropUsesTheWindow:
             return source
 
         monkeypatch.setattr(selection_module._Selection, "_mask_window_source", _spy)
-        fast = NetCDF.read_file(grid_path).get_variable("v").crop(mask=mask, touch=True)
+        fast = (
+            NetCDFBase.read_file(grid_path)
+            .get_variable("v")
+            .crop(mask=mask, touch=True)
+        )
         assert taken, "the crop never consulted the window shortcut at all"
         assert any(taken), (
             "the crop did not take the window shortcut, so this comparison proves nothing"
@@ -615,7 +619,9 @@ class TestCropUsesTheWindow:
             selection_module._Selection, "_mask_window_source", lambda self, mask: None
         )
         reference = (
-            NetCDF.read_file(grid_path).get_variable("v").crop(mask=mask, touch=True)
+            NetCDFBase.read_file(grid_path)
+            .get_variable("v")
+            .crop(mask=mask, touch=True)
         )
         assert (fast.rows, fast.columns) == (reference.rows, reference.columns), (
             f"shape differs: {(fast.rows, fast.columns)} vs "
@@ -640,7 +646,7 @@ class TestCropUsesTheWindow:
             the bare-`GeoDataFrame` case is covered separately, since the two reach the guard by
             different attributes.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         mask = FeatureCollection(
             geometry=[box(-19970000, -19970000, -19900000, -19900000)],
             crs="EPSG:3857",
@@ -666,7 +672,7 @@ class TestCropUsesTheWindow:
             reason — an out-of-range window — and the test would pass without ever reaching the
             CRS guard.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         mask = gpd.GeoDataFrame(
             geometry=[box(-179.6, -89.6, -178.9, -89.1)], crs="EPSG:3857"
         )
@@ -686,7 +692,7 @@ class TestCropUsesTheWindow:
             raster's own CRS is neither, so it must still take the fast path — otherwise the fix
             for the fail-open would have quietly removed the feature.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         mask = gpd.GeoDataFrame(
             geometry=[box(-179.6, -89.6, -178.9, -89.1)], crs="EPSG:4326"
         )
@@ -704,7 +710,7 @@ class TestCropUsesTheWindow:
             clear domain error into that, from an optimisation the caller never asked for, is a
             regression in the error contract.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         empty = gpd.GeoDataFrame(geometry=[], crs="EPSG:4326")
         assert var.selection._mask_window_source(empty) is None
         with pytest.raises(RuntimeError, match="cutline"):
@@ -727,7 +733,7 @@ class TestCropUsesTheWindow:
             Exercises `_mask_window_source` directly so the guard is pinned regardless of what the
             surrounding crop does; the end-to-end raster-mask crop is covered separately.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         template = gdal.GetDriverByName("MEM").Create("", 4, 3, 1, gdal.GDT_Float32)
         template.SetGeoTransform([-179.75, CELL, 0.0, -88.25, 0.0, -CELL])
         srs = osr.SpatialReference()
@@ -751,7 +757,7 @@ class TestCropUsesTheWindow:
             A raster mask is an alignment target, not just a clip: the crop takes the mask's own
             grid. This whole path used to raise `TypeError: from_array() got an unexpected
             keyword argument 'geo'`, because the shared trim builds an intermediate through
-            `self.__class__` and the NetCDF override of `from_array` takes a different
+            `self.__class__` and the NetCDFBase override of `from_array` takes a different
             signature (#1073). Asserts the result matches the mask *and* that the shortcut changes
             nothing.
         """
@@ -762,7 +768,7 @@ class TestCropUsesTheWindow:
         template.SetSpatialRef(srs)
 
         def _cropped():
-            var = NetCDF.read_file(grid_path).get_variable("v")
+            var = NetCDFBase.read_file(grid_path).get_variable("v")
             return var.crop(mask=Dataset(template), touch=True)
 
         fast = _cropped()
@@ -801,7 +807,7 @@ class TestCropUsesTheWindow:
         )
 
         def _cropped():
-            var = NetCDF.read_file(grid_path).get_variable("v")
+            var = NetCDFBase.read_file(grid_path).get_variable("v")
             var.analysis.apply(lambda values: values + 1000.0, inplace=True)
             return np.asarray(var.crop(mask=mask, touch=True).read_array())
 
@@ -827,7 +833,7 @@ class TestCropUsesTheWindow:
             The window is derived by dividing through `gt[1]`/`gt[5]`, which only describes an
             axis-aligned grid; a rotation term would place the window somewhere else entirely.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         gt = list(var.geotransform)
         gt[2] = 0.1
         var._geotransform = tuple(gt)
@@ -846,7 +852,7 @@ class TestCropUsesTheWindow:
             An empty window must decline rather than clamp to a zero-sized read, which the
             MDArray could not serve anyway.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         mask = gpd.GeoDataFrame(
             geometry=[box(120.0, 40.0, 121.0, 41.0)], crs="EPSG:4326"
         )
@@ -864,7 +870,7 @@ class TestCropUsesTheWindow:
             must carry a *matching* CRS, or it declines at the CRS guard and never reaches the
             `total_bounds` unpacking this test exists to cover.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
 
         class _NoBounds:
             crs = var.crs
@@ -885,7 +891,7 @@ class TestCropUsesTheWindow:
             Reading nearly everything through the window path only adds risk, so the whole-grid
             case keeps the ordinary read.
         """
-        var = NetCDF.read_file(grid_path).get_variable("v")
+        var = NetCDFBase.read_file(grid_path).get_variable("v")
         mask = gpd.GeoDataFrame(
             geometry=[box(-180.0, -90.0, -176.0, -87.0)], crs="EPSG:4326"
         )

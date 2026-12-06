@@ -1,4 +1,4 @@
-"""Regression tests for #564 — ``NetCDF.close()`` releases the GDAL handle.
+"""Regression tests for #564 — ``NetCDFBase.close()`` releases the GDAL handle.
 
 A spatial op (``crop`` / ``to_crs`` / ``reduce``) extracts per-variable views
 whose GDAL SWIG wrappers (``AsClassicDataset`` view + MDArray + root group) form
@@ -21,7 +21,7 @@ import warnings
 import geopandas as gpd
 import shapely
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 ERA5 = "tests/data/netcdf/cf__5v__1d4-3d1__geog__y-desc.nc"
 _MASK = gpd.GeoDataFrame(
@@ -41,7 +41,7 @@ class TestCloseHandleRelease:
         shutil.copy(ERA5, target)
         out = tmp_path / "cube.masked.nc"
 
-        cube = NetCDF.read_file(str(target))
+        cube = NetCDFBase.read_file(str(target))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # #565: string aux var warn-and-drop
             masked = cube.crop(mask=_MASK, touch=True)
@@ -57,7 +57,7 @@ class TestCloseHandleRelease:
         target = tmp_path / "cube.nc"
         shutil.copy(ERA5, target)
 
-        cube = NetCDF.read_file(str(target))
+        cube = NetCDFBase.read_file(str(target))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             cube.crop(mask=_MASK, touch=True)
@@ -71,7 +71,7 @@ class TestCloseHandleRelease:
         target = tmp_path / "cube.nc"
         shutil.copy(ERA5, target)
 
-        cube = NetCDF.read_file(str(target))
+        cube = NetCDFBase.read_file(str(target))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             cube.reduce("valid_time", "mean")
@@ -89,7 +89,7 @@ class TestAClosedVariableReleasesItsFile:
         target = tmp_path / "cube.nc"
         shutil.copy(ERA5, target)
 
-        cube = NetCDF.read_file(str(target))
+        cube = NetCDFBase.read_file(str(target))
         variable = cube.get_variable("t2m")
         variable.read_array()
         variable.close()
@@ -105,7 +105,7 @@ class TestAClosedVariableReleasesItsFile:
         target = tmp_path / "cube.nc"
         shutil.copy(ERA5, target)
 
-        cube = NetCDF.read_file(str(target))
+        cube = NetCDFBase.read_file(str(target))
         variable = cube.get_variable("t2m")
         variable.read_array()
         cube.close()
@@ -123,7 +123,7 @@ class TestAClosedVariableReleasesItsFile:
         target = tmp_path / "cube.nc"
         shutil.copy(ERA5, target)
 
-        cube = NetCDF.read_file(str(target))
+        cube = NetCDFBase.read_file(str(target))
         variable = cube.variables["t2m"]
         variable.read_array()
         cube.close()
@@ -137,7 +137,7 @@ class TestAClosedVariableReleasesItsFile:
         target = tmp_path / "cube.nc"
         shutil.copy(ERA5, target)
 
-        cube = NetCDF.read_file(str(target))
+        cube = NetCDFBase.read_file(str(target))
         variable = cube.get_variable("t2m")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

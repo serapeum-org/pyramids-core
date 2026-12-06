@@ -1,6 +1,6 @@
 """Regression tests for issue #513.
 
-``NetCDF.crop`` (and the shared ``_apply_to_all_variables`` fan-out used by
+``NetCDFBase.crop`` (and the shared ``_apply_to_all_variables`` fan-out used by
 ``to_crs``) used to crash on a multi-variable root container that carried a
 non-spatial auxiliary variable — e.g. an ERA5 cube with ``t2m(valid_time,
 y, x)`` plus a 1-D ``expver(valid_time)`` / ``number(valid_time)`` that has no
@@ -9,9 +9,9 @@ per variable) and **carries the non-spatial auxiliary variables through
 unchanged** into the result, leaving them alone.
 
 The cubes are built with pyramids' own writers: the gridded variable through
-``NetCDF.from_array``, and the non-spatial / non-gridded auxiliaries —
+``NetCDFBase.from_array``, and the non-spatial / non-gridded auxiliaries —
 which ``from_array`` cannot express — straight through the GDAL
-multidim API (``_attach``), so the module needs no third-party NetCDF
+multidim API (``_attach``), so the module needs no third-party NetCDFBase
 engine. ERA5's real
 ``expver`` is a string variable; the defect is dtype-agnostic (it is about a
 1-D non-spatial variable in the fan-out), so a numeric ``number`` aux
@@ -30,7 +30,7 @@ from osgeo import gdal
 from shapely.geometry import box
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import Container, NetCDF
+from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -52,7 +52,7 @@ def _attach(nc, name, dims, values, gdal_dtype):
             ``gdal.GDT_Int32``).
 
     Returns:
-        Container: ``nc``, for chaining.
+        NetCDF: ``nc``, for chaining.
     """
     rg = nc._raster.GetRootGroup()
     existing = {d.GetName(): d for d in (rg.GetDimensions() or [])}
@@ -73,7 +73,7 @@ def _era5_like_cube(*, with_spatial=True, with_aux=True, with_second_spatial=Fal
     """Build an ERA5-shaped multidimensional cube with pyramids' native writers.
 
     The gridded ``t2m(valid_time, y, x)`` is written by
-    ``NetCDF.from_array``; the non-spatial 1-D ``number(valid_time)`` and
+    ``NetCDFBase.from_array``; the non-spatial 1-D ``number(valid_time)`` and
     the optional second gridded ``tp`` are attached onto the same root group via
     :func:`_attach`, so the aux variable shares ``t2m``'s ``valid_time``.
 
@@ -83,18 +83,18 @@ def _era5_like_cube(*, with_spatial=True, with_aux=True, with_second_spatial=Fal
         with_second_spatial: Also include a second gridded ``tp`` variable.
 
     Returns:
-        NetCDF: The opened multi-variable container.
+        NetCDFBase: The opened multi-variable container.
     """
     n_t, n_lat, n_lon = 4, 5, 5
     if with_spatial:
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             np.ones((n_t, n_lat, n_lon), "float32"),
             geo_ref=GeoReference(top_left_corner=(0.0, 5.0), cell_size=1.0, epsg=4326),
             dims=ExtraDimensions(dims=[("valid_time", list(range(n_t)))]),
             variable_name="t2m",
         )
     else:
-        nc = Container(gdal.GetDriverByName("MEM").CreateMultiDimensional("netcdf"))
+        nc = NetCDF(gdal.GetDriverByName("MEM").CreateMultiDimensional("netcdf"))
     if with_second_spatial:
         _attach(
             nc,
@@ -350,7 +350,7 @@ class TestVariableIsSpatial:
             A single-dimension variable cannot form a raster -> ``False``.
         """
         rg = _fake_rg({"number": ["valid_time"]})
-        assert NetCDF._variable_is_spatial(NetCDF, rg, "number") is False
+        assert NetCDFBase._variable_is_spatial(NetCDFBase, rg, "number") is False
 
     def test_two_non_spatial_dims_is_not_spatial(self):
         """A 2-D variable with no recognised spatial axes is non-spatial.
@@ -360,7 +360,7 @@ class TestVariableIsSpatial:
             fan-out must not treat bounds as a raster.
         """
         rg = _fake_rg({"time_bnds": ["valid_time", "nbnds"]})
-        assert NetCDF._variable_is_spatial(NetCDF, rg, "time_bnds") is False
+        assert NetCDFBase._variable_is_spatial(NetCDFBase, rg, "time_bnds") is False
 
     @pytest.mark.parametrize("type_class", [gdal.GEDTC_STRING, gdal.GEDTC_COMPOUND])
     def test_a_non_numeric_array_on_grid_axes_is_not_spatial(self, type_class):
@@ -378,7 +378,7 @@ class TestVariableIsSpatial:
         """
         rg = _fake_rg({"flag": ["y", "x"]}, type_classes={"flag": type_class})
 
-        assert NetCDF._variable_is_spatial(NetCDF, rg, "flag") is False
+        assert NetCDFBase._variable_is_spatial(NetCDFBase, rg, "flag") is False
 
     def test_known_name_axes_is_spatial(self):
         """Well-known ``y`` / ``x`` dimension names mark a variable spatial.
@@ -387,7 +387,7 @@ class TestVariableIsSpatial:
             ``t2m(valid_time, y, x)`` -> ``True`` via name detection.
         """
         rg = _fake_rg({"t2m": ["valid_time", "y", "x"]})
-        assert NetCDF._variable_is_spatial(NetCDF, rg, "t2m") is True
+        assert NetCDFBase._variable_is_spatial(NetCDFBase, rg, "t2m") is True
 
     def test_cf_attr_axes_is_spatial(self):
         """CF ``standard_name`` attributes mark a variable spatial.
@@ -405,7 +405,7 @@ class TestVariableIsSpatial:
                 "cols": {"standard_name": "longitude"},
             },
         )
-        assert NetCDF._variable_is_spatial(NetCDF, rg, "t2m") is True
+        assert NetCDFBase._variable_is_spatial(NetCDFBase, rg, "t2m") is True
 
     def test_missing_variable_is_not_spatial(self):
         """A variable whose ``OpenMDArray`` raises is treated as non-spatial.
@@ -414,7 +414,7 @@ class TestVariableIsSpatial:
             ``OpenMDArray`` raises ``RuntimeError`` -> ``False`` (no crash).
         """
         rg = _fake_rg({})
-        assert NetCDF._variable_is_spatial(NetCDF, rg, "ghost") is False
+        assert NetCDFBase._variable_is_spatial(NetCDFBase, rg, "ghost") is False
 
     def test_none_mdarray_is_not_spatial(self):
         """A ``None`` MDArray is treated as non-spatial.
@@ -424,7 +424,7 @@ class TestVariableIsSpatial:
         """
         rg = Mock()
         rg.OpenMDArray.side_effect = lambda name: None
-        assert NetCDF._variable_is_spatial(NetCDF, rg, "v") is False
+        assert NetCDFBase._variable_is_spatial(NetCDFBase, rg, "v") is False
 
 
 class TestSpatialVariableNames:

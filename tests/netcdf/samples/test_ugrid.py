@@ -1,8 +1,8 @@
-"""UGRID unstructured-mesh support and the underlying NetCDF structure of the mesh files."""
+"""UGRID unstructured-mesh support and the underlying NetCDFBase structure of the mesh files."""
 
 import pytest
 
-from pyramids.netcdf import MeshDataset, NetCDF
+from pyramids.netcdf import MeshDataset, NetCDFBase
 from tests.netcdf.samples.conftest import MESH
 
 pytestmark = pytest.mark.core
@@ -17,7 +17,7 @@ DATA_ONLY = [
 @pytest.mark.samples("ugrid")
 def test_ugrid_files_have_unstructured_dimensions(sample_name, sample):
     """Each UGRID file exposes an unstructured dimension (n_face / n_node / ncol) via the NetCDF reader."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         dims = set(nc.dimension_sizes)
         assert dims & _UNSTRUCTURED_DIMS, (

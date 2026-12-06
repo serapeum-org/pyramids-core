@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 MULTIVAR = (
     Path(__file__).resolve().parents[2]
@@ -27,19 +27,19 @@ class TestReadArraySqueeze:
 
     def test_squeeze_false_preserves_band_dimensions_eager(self):
         """`squeeze=False` keeps one axis per band dimension on the eager read (`ua` → 4-D)."""
-        ua = NetCDF.read_file(str(MULTIVAR)).get_variable("ua")
+        ua = NetCDFBase.read_file(str(MULTIVAR)).get_variable("ua")
         assert ua.read_array(squeeze=False).ndim == len(ua._band_dim_names) + 2
 
     def test_squeeze_false_keeps_the_size1_axis_eager(self):
         """A size-1 band dimension is kept, not squeezed, under `squeeze=False`."""
-        tas = NetCDF.read_file(str(MULTIVAR)).get_variable("tas")
+        tas = NetCDFBase.read_file(str(MULTIVAR)).get_variable("tas")
         preserved = tas.read_array(squeeze=False)
         assert preserved.shape[0] == 1, f"size-1 time axis dropped: {preserved.shape}"
         assert preserved.ndim == len(tas._band_dim_names) + 2
 
     def test_the_default_is_dimension_preserving_eager(self):
         """Since #1241 the default eager read keeps one axis per band dimension (not 2-D)."""
-        tas = NetCDF.read_file(str(MULTIVAR)).get_variable("tas")
+        tas = NetCDFBase.read_file(str(MULTIVAR)).get_variable("tas")
         preserved = tas.read_array()
         assert preserved.ndim == len(tas._band_dim_names) + 2
         assert preserved.shape[0] == 1, (

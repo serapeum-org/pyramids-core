@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 # Every test here goes through `to_xarray` / `from_xarray`, so the module is
 # gated on the [interop] extra rather than marked `core`: a bare wheel install
@@ -58,8 +58,8 @@ def round_trip(fixture: str, destination: Path) -> tuple[set[str], set[str]]:
         tuple[set[str], set[str]]: `(source array names, round-tripped array names)`.
     """
     source = str(DATA / fixture)
-    exported = NetCDF.read_file(source).to_xarray()
-    NetCDF.from_xarray(exported, path=str(destination))
+    exported = NetCDFBase.read_file(source).to_xarray()
+    NetCDFBase.from_xarray(exported, path=str(destination))
     return store_array_names(source), store_array_names(str(destination))
 
 
@@ -130,10 +130,12 @@ class TestTheCurvilinearGeoreferencingSurvives:
         """
         source = str(DATA / CURVILINEAR)
         destination = tmp_path / "roms.nc"
-        NetCDF.from_xarray(NetCDF.read_file(source).to_xarray(), path=str(destination))
+        NetCDFBase.from_xarray(
+            NetCDFBase.read_file(source).to_xarray(), path=str(destination)
+        )
 
-        original = NetCDF.read_file(source)
-        written = NetCDF.read_file(str(destination))
+        original = NetCDFBase.read_file(source)
+        written = NetCDFBase.read_file(str(destination))
         for name in ("lat_rho", "lon_rho"):
             expected = np.asarray(original.get_variable(name).read_array())
             actual = np.asarray(written.get_variable(name).read_array())
@@ -151,8 +153,8 @@ class TestTheCurvilinearGeoreferencingSurvives:
             a usable vertical or time axis.
         """
         destination = tmp_path / "roms.nc"
-        NetCDF.from_xarray(
-            NetCDF.read_file(str(DATA / CURVILINEAR)).to_xarray(),
+        NetCDFBase.from_xarray(
+            NetCDFBase.read_file(str(DATA / CURVILINEAR)).to_xarray(),
             path=str(destination),
         )
 

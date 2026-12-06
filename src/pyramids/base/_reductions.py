@@ -3,7 +3,7 @@
 Geometry-agnostic NumPy kernels for the along-axis operation family (reduce, rolling,
 shift, gap-fill, interpolate) and for weighted statistics. Every function here takes a
 NumPy (or dask) array plus integer axis/axes and nothing else — no GDAL object, no
-geotransform, no CRS, no band model — so the raster ``NetCDF`` stack, the unstructured
+geotransform, no CRS, no band model — so the raster ``NetCDFBase`` stack, the unstructured
 ``MeshDataset`` mesh, and any future non-gridded dataset can share one implementation.
 
 The module lives in ``pyramids.base`` rather than beside ``pyramids.netcdf`` because
@@ -296,7 +296,7 @@ def diff_axis(values: Any, n: int, axis: int = 0, nodata: Any = None) -> Any:
     those gaps if it declares one. ``np.diff`` dispatches on a dask array, so a lazy cube stays
     deferred.
 
-    A follow-up converges the NetCDF ``_Diff`` op's float path onto this kernel; today it is the
+    A follow-up converges the NetCDFBase ``_Diff`` op's float path onto this kernel; today it is the
     :class:`~pyramids.dataset.DatasetCollection` path.
 
     Args:
@@ -338,7 +338,7 @@ def cumsum_axis(
     add up as numpy adds them, sentinel and ``NaN`` included. ``np.cumsum`` / ``np.nancumsum``
     dispatch on a dask array, so a lazy cube stays deferred.
 
-    A follow-up converges the NetCDF ``_CumSum`` op's skip-gaps path onto this kernel; today it
+    A follow-up converges the NetCDFBase ``_CumSum`` op's skip-gaps path onto this kernel; today it
     is the :class:`~pyramids.dataset.DatasetCollection` path.
 
     Args:
@@ -1205,9 +1205,9 @@ def rolling_axis(
     / :func:`count_axis` / ``np.stack`` all dispatch on a dask array, so a lazy cube stays deferred.
 
     The shared home for the statistic path of the along-axis rolling reduction. A follow-up
-    converges the NetCDF ``_Rolling`` op's statistic path onto this kernel; today it is the
+    converges the NetCDFBase ``_Rolling`` op's statistic path onto this kernel; today it is the
     :class:`~pyramids.dataset.DatasetCollection` path. The ``count`` / ``all`` / ``any`` window
-    reducers are NetCDF-container-specific (their no-data is an integer / flag sentinel, not
+    reducers are NetCDFBase-container-specific (their no-data is an integer / flag sentinel, not
     ``NaN``) and are deliberately **not** handled here.
 
     Args:
@@ -1265,7 +1265,7 @@ def rolling_exp_axis(
     not the value ``ewm`` would carry into it — an unobserved scene must not become fabricated
     data. ``std`` / ``var`` are ``NaN`` at the first step (one step has no spread).
 
-    A follow-up converges the NetCDF ``_RollingExp`` op onto this kernel; today it is both that
+    A follow-up converges the NetCDFBase ``_RollingExp`` op onto this kernel; today it is both that
     op and the :class:`~pyramids.dataset.DatasetCollection` path.
 
     Args:

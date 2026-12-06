@@ -89,7 +89,7 @@ class _MeshSelection(_MeshEngine):
     ) -> MeshDataset:
         """Select time steps by coordinate value, exactly or by nearest.
 
-        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.sel` over time. A scalar selects
+        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.sel` over time. A scalar selects
         one step and collapses the time dimension; a sequence keeps it. Values are matched
         against the dataset's :attr:`time_values` (which fall back to step positions when the
         file carries no explicit time coordinate). ``method="nearest"`` snaps each value to the
@@ -123,7 +123,7 @@ class _MeshSelection(_MeshEngine):
     ) -> MeshDataset:
         """Select by position along the time axis, the element axis, or both.
 
-        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.isel`. Over **time** an integer
+        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.isel`. Over **time** an integer
         selects a single step and collapses the time dimension (the variables become static);
         a slice or sequence keeps the time dimension, trimmed to the chosen steps. Over
         **element** the selection is a topology change: the chosen faces are kept and the mesh
@@ -188,7 +188,7 @@ class _MeshSelection(_MeshEngine):
     ) -> MeshDataset:
         """Reduce the time dimension of every temporal variable, whole or in groups.
 
-        The mesh counterpart of :meth:`pyramids.netcdf.NetCDF.reduce` over time. Each
+        The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.reduce` over time. Each
         temporal variable is reduced along its time axis through the shared
         :func:`pyramids.base._reductions.reduce_axis` — the very kernel the raster reductions
         use. Non-temporal variables are kept unchanged.
@@ -218,7 +218,7 @@ class _MeshSelection(_MeshEngine):
                 with fewer holds the no-data value instead of a statistic from too few
                 samples. ``0`` (default) gates nothing. Only meaningful with ``skipna=True``
                 and the statistics (not ``count`` / ``all`` / ``any``); matches
-                :meth:`pyramids.netcdf.NetCDF.reduce`.
+                :meth:`pyramids.netcdf.NetCDFBase.reduce`.
 
         Returns:
             MeshDataset: A new dataset. Without ``groupby`` each temporal variable is
@@ -469,7 +469,7 @@ class _MeshSelection(_MeshEngine):
             sum of its steps along the time axis; static variables are unchanged.
 
         Note:
-            Gaps are skipped, matching the datacube `NetCDF.cumsum`: a gap adds nothing and holds
+            Gaps are skipped, matching the datacube `NetCDFBase.cumsum`: a gap adds nothing and holds
             the total so far, while a step before the first valid cell is itself a gap -- stored as
             the variable's declared no-data sentinel, or NaN when it declares none.
 
@@ -508,7 +508,7 @@ class _MeshSelection(_MeshEngine):
             product of its steps along the time axis; static variables are unchanged.
 
         Note:
-            Gaps are skipped like `cumsum`, matching the datacube `NetCDF.cumprod`: a gap multiplies
+            Gaps are skipped like `cumsum`, matching the datacube `NetCDFBase.cumprod`: a gap multiplies
             by nothing and holds the product so far, and a step before the first valid cell is a gap
             stored as the declared no-data sentinel (or NaN when none is declared).
 
@@ -650,7 +650,7 @@ class _MeshSelection(_MeshEngine):
 
         Note:
             A gap with no earlier valid step to carry (a leading gap) holds the variable's declared
-            no-data sentinel, or NaN when it declares none -- matching the datacube `NetCDF.ffill`.
+            no-data sentinel, or NaN when it declares none -- matching the datacube `NetCDFBase.ffill`.
 
         Raises:
             ValueError: ``dim`` names anything but ``"time"``, no variable has a time
@@ -677,7 +677,7 @@ class _MeshSelection(_MeshEngine):
 
         Note:
             A gap with no later valid step to carry (a trailing gap) holds the variable's declared
-            no-data sentinel, or NaN when it declares none -- matching the datacube `NetCDF.bfill`.
+            no-data sentinel, or NaN when it declares none -- matching the datacube `NetCDFBase.bfill`.
 
         Raises:
             ValueError: ``dim`` names anything but ``"time"``, no variable has a time
@@ -788,7 +788,7 @@ class _MeshSelection(_MeshEngine):
     def squeeze(self) -> MeshDataset:
         """Drop the time dimension when it has length 1; otherwise return unchanged.
 
-        Mirrors :meth:`pyramids.netcdf.NetCDF.squeeze` for the time axis: a single-step
+        Mirrors :meth:`pyramids.netcdf.NetCDFBase.squeeze` for the time axis: a single-step
         temporal variable becomes static, a multi-step one is left alone.
 
         Returns:
@@ -1059,7 +1059,7 @@ class _MeshSelection(_MeshEngine):
     ) -> MeshDataset:
         """Mann-Kendall trend test with Sen's slope per element along time (#1712).
 
-        The mesh counterpart of :meth:`NetCDF.mann_kendall <pyramids.netcdf.NetCDF.mann_kendall>`
+        The mesh counterpart of :meth:`NetCDFBase.mann_kendall <pyramids.netcdf.NetCDFBase.mann_kendall>`
         and :meth:`DatasetCollection.mann_kendall
         <pyramids.dataset.DatasetCollection.mann_kendall>`, over the same ``base/_timeseries``
         kernels. The time axis is replaced by a ``statistic`` axis of length 4, in the order
@@ -1110,7 +1110,7 @@ class _MeshSelection(_MeshEngine):
     ) -> MeshDataset:
         """Harmonic (seasonal) decomposition per element along time (#1712).
 
-        The mesh counterpart of :meth:`NetCDF.harmonic <pyramids.netcdf.NetCDF.harmonic>` and
+        The mesh counterpart of :meth:`NetCDFBase.harmonic <pyramids.netcdf.NetCDFBase.harmonic>` and
         :meth:`DatasetCollection.harmonic <pyramids.dataset.DatasetCollection.harmonic>`, over
         the same kernel. The time axis is replaced by a ``harmonic`` axis of length
         ``2 * n_harmonics + 1``, in the order ``amp_1, phase_1, …, amp_K, phase_K,
@@ -1118,7 +1118,7 @@ class _MeshSelection(_MeshEngine):
 
         ``period`` is read in **days** — a decoded datetime axis is measured in days elapsed from
         the first stamp, so ``period=365.25`` is the annual cycle, agreeing with the
-        ``DatasetCollection`` and ``NetCDF`` siblings (a positional / numeric axis is taken in its
+        ``DatasetCollection`` and ``NetCDFBase`` siblings (a positional / numeric axis is taken in its
         own units, where ``period`` is a step count).
 
         Args:
@@ -1158,7 +1158,7 @@ class _MeshSelection(_MeshEngine):
     ) -> MeshDataset:
         """Per-element departure from a per-calendar-group climatology (#1712).
 
-        The mesh counterpart of :meth:`NetCDF.anomaly <pyramids.netcdf.NetCDF.anomaly>` and
+        The mesh counterpart of :meth:`NetCDFBase.anomaly <pyramids.netcdf.NetCDFBase.anomaly>` and
         :meth:`DatasetCollection.anomaly <pyramids.dataset.DatasetCollection.anomaly>`, over the
         same kernel. Keeps the time axis: each step becomes its anomaly (or z-score) against the
         normal for its calendar group. The grouping reads each variable's decoded time stamps,
@@ -1199,7 +1199,7 @@ class _MeshSelection(_MeshEngine):
     def convert_calendar(self, calendar: str, *, align_on: str = "date") -> MeshDataset:
         """Restamp the time axis onto another CF calendar (issue #1381).
 
-        The mesh counterpart of :meth:`NetCDF.convert_calendar`, and what lets a mesh run on a
+        The mesh counterpart of :meth:`NetCDFBase.convert_calendar`, and what lets a mesh run on a
         model calendar be compared or :meth:`concat`-enated with one on another.
 
         **Only the time coordinate changes.** No value is touched and nothing is interpolated:

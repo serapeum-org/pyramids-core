@@ -1,6 +1,6 @@
 """Every operator `Dataset` defines, exercised on the classes that inherit it.
 
-`NetCDF`, `Variable` and `Container` are `Dataset` subclasses, so `__add__`, `__sub__`,
+`NetCDFBase`, `Variable` and `NetCDF` are `Dataset` subclasses, so `__add__`, `__sub__`,
 `__mul__`, `__truediv__`, `__radd__`, `__rsub__`, `__rmul__`, `__rtruediv__`, the four
 comparisons and `__bool__` all reach them for free — and "for free" is exactly the kind of
 inheritance that goes untested until it breaks. It did: carrying `meta_data` through
@@ -23,7 +23,7 @@ import pytest
 
 from pyramids.base._errors import NoDataCollisionWarning
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.netcdf.netcdf import Container, NetCDF, Variable
+from pyramids.netcdf.netcdf import NetCDF, NetCDFBase, Variable
 from pyramids.netcdf.ugrid import MeshDataset
 
 pytestmark = pytest.mark.core
@@ -35,7 +35,7 @@ UGRID_SAMPLE = (
 
 
 def _variable(tmp_path, name: str, value: float) -> Variable:
-    """Write a one-variable NetCDF and return its variable view.
+    """Write a one-variable NetCDFBase and return its variable view.
 
     Args:
         tmp_path: pytest temp directory.
@@ -46,10 +46,10 @@ def _variable(tmp_path, name: str, value: float) -> Variable:
         Variable: The variable view, ready to combine.
     """
     path = str(tmp_path / name)
-    NetCDF.from_array(
+    NetCDFBase.from_array(
         np.full((4, 4), value, "float32"), geo_ref=GEO_REF, variable_name="t"
     ).to_file(path)
-    return NetCDF.read_file(path).get_variable("t")
+    return NetCDFBase.read_file(path).get_variable("t")
 
 
 class TestOperatorsOnNetCDFVariables:
@@ -170,17 +170,17 @@ class TestTruthinessAcrossTheHierarchy:
     """`__bool__` refuses for every class that inherits it, and only those."""
 
     def test_a_variable_and_a_container_both_refuse(self, tmp_path):
-        """The breaking change reaches the whole NetCDF hierarchy, by inheritance.
+        """The breaking change reaches the whole NetCDFBase hierarchy, by inheritance.
 
         Test scenario:
             `bool()` raises on a `Variable` and on the root store alike, so `if nc:`
             cannot be silently true anywhere; `is not None` is the presence check.
         """
         path = str(tmp_path / "root.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             np.full((4, 4), 1.0, "float32"), geo_ref=GEO_REF, variable_name="t"
         ).to_file(path)
-        container = NetCDF.read_file(path)
+        container = NetCDFBase.read_file(path)
         variable = container.get_variable("t")
 
         assert isinstance(container, Dataset), "the container is a Dataset"
@@ -196,11 +196,11 @@ class TestTruthinessAcrossTheHierarchy:
         """The premise of every test above, asserted rather than assumed.
 
         Test scenario:
-            `NetCDF`, `Variable` and `Container` are `Dataset` subclasses, which is why
+            `NetCDFBase`, `Variable` and `NetCDF` are `Dataset` subclasses, which is why
             they get the operators for free — and why they have to be tested for free
             too.
         """
-        for cls in (NetCDF, Variable, Container):
+        for cls in (NetCDFBase, Variable, NetCDF):
             assert issubclass(cls, Dataset), f"{cls.__name__} must be a Dataset"
 
 
@@ -354,10 +354,10 @@ class TestScalarOperandsOnSubclasses:
             apply_operator: The operator under test.
         """
         path = str(tmp_path / "c.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             np.full((4, 4), 10.0, "float32"), geo_ref=GEO_REF, variable_name="t"
         ).to_file(path)
-        container = NetCDF.read_file(path)
+        container = NetCDFBase.read_file(path)
         with pytest.raises(ValueError, match="get_variable"):
             apply_operator(container, 2)
 
@@ -390,18 +390,18 @@ class TestScalarOperandsOnSubclasses:
             pinned here because it is the one scalar a container accepts.
         """
         path = str(tmp_path / "c.nc")
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             np.full((4, 4), 10.0, "float32"), geo_ref=GEO_REF, variable_name="t"
         ).to_file(path)
-        container = NetCDF.read_file(path)
+        container = NetCDFBase.read_file(path)
 
-        assert isinstance(apply_operator(container, scalar), Container)
+        assert isinstance(apply_operator(container, scalar), NetCDF)
         if commutes:
-            assert isinstance(apply_operator(scalar, container), Container)
+            assert isinstance(apply_operator(scalar, container), NetCDF)
 
 
 class TestNetCDFCombineWarningProvenance:
-    """`nc.combine`'s collision warning blames the caller, not the NetCDF override."""
+    """`nc.combine`'s collision warning blames the caller, not the NetCDFBase override."""
 
     def test_nc_combine_collision_warning_points_at_the_caller(self, tmp_path):
         """The recorded warning's filename is this test file, not `netcdf.py`.
@@ -411,7 +411,7 @@ class TestNetCDFCombineWarningProvenance:
 
         Test scenario:
             Two NetCDF variables combined with an explicit `no_data_value` the result also
-            computes raise `NoDataCollisionWarning`; routed through `NetCDF.combine` it must
+            computes raise `NoDataCollisionWarning`; routed through `NetCDFBase.combine` it must
             still blame the caller, so a `-W` rule keyed on the user's module matches.
         """
         left = _variable(tmp_path, "a.nc", 3.0)

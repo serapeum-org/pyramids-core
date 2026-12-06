@@ -24,7 +24,7 @@ from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, GeoReference
 from pyramids.netcdf._mdim import copy_band_values_map
 from pyramids.netcdf.engines.variables import _create_multi_band_dims
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -90,7 +90,7 @@ class _ArrayOperand(np.ndarray):
     """A numpy array that answers `combine` as a raster does, so an operator expression runs on it."""
 
     def combine(self, other: np.ndarray, func) -> np.ndarray:
-        """Apply `func` to the two arrays, as `NetCDF.combine` applies it to two rasters.
+        """Apply `func` to the two arrays, as `NetCDFBase.combine` applies it to two rasters.
 
         Args:
             other: The second operand.
@@ -102,7 +102,7 @@ class _ArrayOperand(np.ndarray):
         return func(np.asarray(self), np.asarray(other))
 
 
-def _variable(dims: list[tuple[str, list]], name: str = "temperature") -> NetCDF:
+def _variable(dims: list[tuple[str, list]], name: str = "temperature") -> NetCDFBase:
     """An in-memory variable over a 5x6 grid with the given band dimensions.
 
     Every variable built here shares `GEO`, so two of them always pass the same-grid
@@ -114,11 +114,11 @@ def _variable(dims: list[tuple[str, list]], name: str = "temperature") -> NetCDF
         name: The variable name.
 
     Returns:
-        NetCDF: The variable subset.
+        NetCDFBase: The variable subset.
     """
     shape = tuple(len(values) for _, values in dims) + (NY, NX)
     array = np.arange(1, int(np.prod(shape)) + 1, dtype=np.float64).reshape(shape)
-    container = NetCDF.from_array(
+    container = NetCDFBase.from_array(
         array,
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name=name,
@@ -127,17 +127,17 @@ def _variable(dims: list[tuple[str, list]], name: str = "temperature") -> NetCDF
     return container.get_variable(name)
 
 
-def _variable_on_another_grid(dims: list[tuple[str, list]]) -> NetCDF:
+def _variable_on_another_grid(dims: list[tuple[str, list]]) -> NetCDFBase:
     """A variable like `_variable`'s, but on a grid shifted 100 degrees east of `GEO`.
 
     Args:
         dims: `(name, coordinate values)` for each band dimension, outermost first.
 
     Returns:
-        NetCDF: The variable subset, filled with ones.
+        NetCDFBase: The variable subset, filled with ones.
     """
     shape = tuple(len(values) for _, values in dims) + (NY, NX)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.ones(shape),
         geo_ref=GeoReference(geo=(100.0, 1.0, 0.0, 5.0, 0.0, -1.0), epsg=4326),
         variable_name="temperature",
@@ -145,47 +145,47 @@ def _variable_on_another_grid(dims: list[tuple[str, list]]) -> NetCDF:
     ).get_variable("temperature")
 
 
-def _label_less_twin(tmp_path: Path) -> NetCDF:
+def _label_less_twin(tmp_path: Path) -> NetCDFBase:
     """The `_variable` 4x3 cube reopened in classic mode: twelve bands, no band dimensions.
 
-    Classic mode is the realistic way to hold a `NetCDF` operand that tracks no band
+    Classic mode is the realistic way to hold a `NetCDFBase` operand that tracks no band
     dimensions while still carrying as many bands as a labelled one on the same grid.
 
     Args:
         tmp_path: pytest temp directory.
 
     Returns:
-        NetCDF: The classic-mode store, `band_count == NT * NL` and `_band_dim_names == ()`.
+        NetCDFBase: The classic-mode store, `band_count == NT * NL` and `_band_dim_names == ()`.
     """
     path = str(tmp_path / "twin.nc")
     shape = (NT, NL, NY, NX)
     array = np.arange(1, int(np.prod(shape)) + 1, dtype=np.float64).reshape(shape)
-    NetCDF.from_array(
+    NetCDFBase.from_array(
         array,
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name="temperature",
         dims=ExtraDimensions(dims=[("time", TIMES), ("pressure_level", LEVELS)]),
     ).to_file(path)
-    return NetCDF.read_file(path, open_as_multi_dimensional=False)
+    return NetCDFBase.read_file(path, open_as_multi_dimensional=False)
 
 
-def _flat_variable(value: float = 3.0) -> NetCDF:
+def _flat_variable(value: float = 3.0) -> NetCDFBase:
     """A single-band `(y, x)` variable, which tracks no band dimensions at all.
 
     Args:
         value: The constant every cell holds.
 
     Returns:
-        NetCDF: The variable subset, `band_count == 1`.
+        NetCDFBase: The variable subset, `band_count == 1`.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.full((NY, NX), value),
         geo_ref=GeoReference(geo=GEO, epsg=4326),
         variable_name="flat",
     ).get_variable("flat")
 
 
-def _layout(nc: NetCDF) -> tuple:
+def _layout(nc: NetCDFBase) -> tuple:
     """The band-dimension bookkeeping a result carries, as one comparable value.
 
     Args:
@@ -204,9 +204,9 @@ def _layout(nc: NetCDF) -> tuple:
 
 
 @pytest.fixture(scope="module")
-def cube() -> NetCDF:
+def cube() -> NetCDFBase:
     """The on-disk 4x3 `temperature` variable, band dims `(time, pressure_level)`."""
-    return NetCDF.read_file(str(CUBE_PATH)).get_variable("temperature")
+    return NetCDFBase.read_file(str(CUBE_PATH)).get_variable("temperature")
 
 
 class TestEveryOperatorKeepsTheBandDimensions:
@@ -380,13 +380,13 @@ class TestTwoVariablesMustAgreeOnTheirDimensions:
     def test_a_long_disagreement_combines_without_building_a_message(self):
         """Two 2000-step axes differing only at the end combine, with `time` unlabelled."""
         stamps = [float(step) for step in range(2000)]
-        left = NetCDF.from_array(
+        left = NetCDFBase.from_array(
             np.ones((2000, 1, 1)),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
             dims=ExtraDimensions(name="time", values=stamps),
         ).get_variable("t")
-        right = NetCDF.from_array(
+        right = NetCDFBase.from_array(
             np.ones((2000, 1, 1)),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
@@ -439,7 +439,7 @@ class TestASingleBandOperandBroadcasts:
         """`mask * cube` carries the cube's layout, exactly as `cube * mask` does.
 
         Test scenario:
-            A one-band *variable* on the left — so both operands are NetCDF and the
+            A one-band *variable* on the left — so both operands are NetCDFBase and the
             left one carries a band dimension of its own — still yields the cube's
             layout, because a single plane cannot describe twelve.
         """
@@ -486,7 +486,7 @@ class TestASingleBandOperandBroadcasts:
         """Broadcasting onto a plain multi-band raster leaves the result unlabelled.
 
         Test scenario:
-            A one-band variable times a 3-band plain `Dataset` has no NetCDF layout
+            A one-band variable times a 3-band plain `Dataset` has no NetCDFBase layout
             describing the result's planes, so no band dimensions are claimed.
         """
         single = _variable([("time", [0.0])], name="mask")
@@ -554,7 +554,7 @@ class TestWhatABroadcastDoesToTheLayout:
         A plain raster has no band dimensions to lend, and keeping the one-band
         operand's `time` at the result's length would claim four steps where the
         operands held one. The result is therefore unlabelled — documented on
-        `NetCDF.combine`, and pinned here because it used to raise.
+        `NetCDFBase.combine`, and pinned here because it used to raise.
 
         Test scenario:
             A one-step variable times a 3-band plain raster gives three bands with no
@@ -615,7 +615,7 @@ class TestWhatMustNotChange:
         Args:
             apply: The operator expression under test.
         """
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             np.ones((NT, NY, NX)),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
@@ -679,7 +679,7 @@ class TestWhichOperandLabelsTheResult:
             tmp_path: pytest temp directory.
 
         Test scenario:
-            The right operand is a `NetCDF` with twelve bands and no band dimensions, so
+            The right operand is a `NetCDFBase` with twelve bands and no band dimensions, so
             there is no second layout to compare and the check must not refuse.
         """
         labelled = _variable([("time", TIMES), ("pressure_level", LEVELS)])
@@ -771,7 +771,7 @@ class TestHowTheLayoutsAreCompared:
                 ("pressure_level", [1.0, 2.0]),
             ]
         )
-        difference = NetCDF._band_layout_difference(left, right)
+        difference = NetCDFBase._band_layout_difference(left, right)
         assert difference == (
             "sizes {'time': 4, 'pressure_level': 3} against "
             "{'time': 6, 'pressure_level': 2}"
@@ -781,7 +781,7 @@ class TestHowTheLayoutsAreCompared:
         """A name mismatch spells out both operands' dimension names in order."""
         left = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         right = _variable([("step", [0, 1, 2, 3]), ("pressure_level", LEVELS)])
-        difference = NetCDF._band_layout_difference(left, right)
+        difference = NetCDFBase._band_layout_difference(left, right)
         assert (
             difference
             == "['time', 'pressure_level'] against ['step', 'pressure_level']"
@@ -791,7 +791,7 @@ class TestHowTheLayoutsAreCompared:
         """Two operands built from the same dimensions compare equal."""
         left = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         right = _variable([("time", TIMES), ("pressure_level", LEVELS)])
-        difference = NetCDF._band_layout_difference(left, right)
+        difference = NetCDFBase._band_layout_difference(left, right)
         assert difference is None, difference
 
     def test_coordinates_alone_are_not_a_layout_difference(self):
@@ -800,7 +800,7 @@ class TestHowTheLayoutsAreCompared:
         right = _variable(
             [("time", [24.0, 30.0, 36.0, 42.0]), ("pressure_level", [1.0, 2.0, 3.0])]
         )
-        difference = NetCDF._band_layout_difference(left, right)
+        difference = NetCDFBase._band_layout_difference(left, right)
         assert difference is None, difference
 
     def test_equal_coordinates_of_different_numeric_types_agree(self):
@@ -839,7 +839,7 @@ class TestHowTheLayoutsAreCompared:
             not pre-empt it with a message about dimension names.
         """
         left = _variable([("time", TIMES), ("pressure_level", LEVELS)])
-        shifted = NetCDF.from_array(
+        shifted = NetCDFBase.from_array(
             np.ones((NT, NL, NY, NX)),
             geo_ref=GeoReference(geo=(100.0, 1.0, 0.0, 5.0, 0.0, -1.0), epsg=4326),
             variable_name="temperature",
@@ -873,41 +873,41 @@ class TestHowTheLayoutsAreCompared:
         left._band_dim_values_map["time"] = list(stamps)
         same._band_dim_values_map["time"] = list(stamps)
         other._band_dim_values_map["time"] = ["00:00", "06:00", "12:00", "19:00"]
-        assert NetCDF._disagreeing_coordinates(left, same) == []
-        assert NetCDF._disagreeing_coordinates(left, other) == ["time"]
+        assert NetCDFBase._disagreeing_coordinates(left, same) == []
+        assert NetCDFBase._disagreeing_coordinates(left, other) == ["time"]
 
 
 class TestLabelResultBands:
-    """`_label_result_bands` only labels a `NetCDF` result that has the source's bands."""
+    """`_label_result_bands` only labels a `NetCDFBase` result that has the source's bands."""
 
     def test_a_result_with_a_different_band_count_is_left_alone(self):
         """A one-band result is not given a twelve-band layout."""
         labelled = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         one_band = labelled.combine(labelled, np.add, band=0)
-        NetCDF._label_result_bands(one_band, labelled)
+        NetCDFBase._label_result_bands(one_band, labelled)
         assert tuple(one_band._band_dim_names) == (), one_band._band_dim_names
 
     def test_not_implemented_is_passed_over(self):
         """A declined operand's `NotImplemented` is not treated as a raster."""
         labelled = _variable([("time", TIMES), ("pressure_level", LEVELS)])
-        assert NetCDF._label_result_bands(NotImplemented, labelled) is None
+        assert NetCDFBase._label_result_bands(NotImplemented, labelled) is None
 
     def test_no_source_leaves_the_result_as_it_was(self):
         """With no operand to copy from, an unlabelled result stays unlabelled."""
         labelled = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         one_band = labelled.combine(labelled, np.add, band=0)
-        NetCDF._label_result_bands(one_band, None)
+        NetCDFBase._label_result_bands(one_band, None)
         assert tuple(one_band._band_dim_names) == (), one_band._band_dim_names
 
     def test_a_matching_result_receives_the_layout(self, tmp_path):
-        """An unlabelled `NetCDF` with the source's band count is labelled like it.
+        """An unlabelled `NetCDFBase` with the source's band count is labelled like it.
 
         Args:
             tmp_path: pytest temp directory.
         """
         labelled = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         target = _label_less_twin(tmp_path)
-        NetCDF._label_result_bands(target, labelled)
+        NetCDFBase._label_result_bands(target, labelled)
         assert _layout(target) == _layout(labelled), _layout(target)
 
 
@@ -1011,7 +1011,7 @@ class TestOperandKindsKeepTheLabels:
         """
         shape = (NT, NL, NY, NX)
         array = (np.arange(int(np.prod(shape))) % 50).astype(dtype).reshape(shape)
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             array,
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="counts",
@@ -1061,7 +1061,7 @@ class TestEveryRouteToCombineSharesTheLayout:
 
         Args:
             cube: The on-disk 4x3 variable.
-            route: A way of reaching `_Analysis._combine` other than the `NetCDF.combine` facade.
+            route: A way of reaching `_Analysis._combine` other than the `NetCDFBase.combine` facade.
         """
         result = route(cube)
         assert _layout(result) == _layout(cube), _layout(result)
@@ -1151,7 +1151,7 @@ class TestTimeUnitsDecideAgreement:
     @staticmethod
     def _with_units(
         dims: list[tuple[str, list]], units: str, calendar: str = "standard"
-    ) -> NetCDF:
+    ) -> NetCDFBase:
         """A variable whose `time` stamps are read in `units`.
 
         Args:
@@ -1160,7 +1160,7 @@ class TestTimeUnitsDecideAgreement:
             calendar: The CF calendar for `time`.
 
         Returns:
-            NetCDF: The variable, carrying `units` for its `time` dimension.
+            NetCDFBase: The variable, carrying `units` for its `time` dimension.
         """
         variable = _variable(dims)
         variable._band_dim_time_attrs = {"time": (units, calendar)}
@@ -1257,7 +1257,7 @@ class TestTimeUnitsDecideAgreement:
         left_labels = left._decode_time_labels("time", TIMES, instant)
         right_labels = right._decode_time_labels("time", nudged, instant)
         assert left_labels == right_labels, (left_labels, right_labels)
-        disagreeing = NetCDF._disagreeing_coordinates(left, right)
+        disagreeing = NetCDFBase._disagreeing_coordinates(left, right)
         assert disagreeing == ["time"], disagreeing
 
     def test_the_same_day_an_hour_later_disagrees(self):
@@ -1281,7 +1281,7 @@ class TestTimeUnitsDecideAgreement:
             [("time", TIMES), ("pressure_level", LEVELS)],
             "hours since 2000-01-01 00:00:00",
         )
-        disagreeing = NetCDF._disagreeing_coordinates(left, right)
+        disagreeing = NetCDFBase._disagreeing_coordinates(left, right)
         assert disagreeing == [], disagreeing
 
     def test_the_same_instants_on_equivalent_calendars_agree(self):
@@ -1296,7 +1296,7 @@ class TestTimeUnitsDecideAgreement:
             "hours since 2000-01-01",
             "proleptic_gregorian",
         )
-        disagreeing = NetCDF._disagreeing_coordinates(left, right)
+        disagreeing = NetCDFBase._disagreeing_coordinates(left, right)
         assert disagreeing == [], disagreeing
 
     @pytest.mark.parametrize(
@@ -1333,7 +1333,7 @@ class TestTimeUnitsDecideAgreement:
         right = self._with_units(
             [("time", TIMES), ("pressure_level", LEVELS)], right_units
         )
-        disagreeing = NetCDF._disagreeing_coordinates(left, right)
+        disagreeing = NetCDFBase._disagreeing_coordinates(left, right)
         assert disagreeing == ["time"], disagreeing
 
     def test_units_that_are_not_time_units_compare_the_raw_stamps(self):
@@ -1342,7 +1342,7 @@ class TestTimeUnitsDecideAgreement:
             [("time", TIMES), ("pressure_level", LEVELS)], "gregorian"
         )
         right = self._with_units([("time", TIMES), ("pressure_level", LEVELS)], "days")
-        disagreeing = NetCDF._disagreeing_coordinates(left, right)
+        disagreeing = NetCDFBase._disagreeing_coordinates(left, right)
         assert disagreeing == [], disagreeing
 
     def test_a_stamp_that_does_not_decode_disagrees(self):
@@ -1360,7 +1360,7 @@ class TestTimeUnitsDecideAgreement:
             [("time", [0.0, np.nan, 0.5, 0.75]), ("pressure_level", LEVELS)],
             "days since 2000-01-01",
         )
-        disagreeing = NetCDF._disagreeing_coordinates(left, right)
+        disagreeing = NetCDFBase._disagreeing_coordinates(left, right)
         assert disagreeing == ["time"], disagreeing
 
     def test_a_coordinate_less_dimension_is_skipped_whatever_its_units(self):
@@ -1373,7 +1373,7 @@ class TestTimeUnitsDecideAgreement:
             [("time", [24.0, 30.0, 36.0, 42.0]), ("pressure_level", LEVELS)],
             "days since 1990-01-01",
         )
-        disagreeing = NetCDF._disagreeing_coordinates(left, right)
+        disagreeing = NetCDFBase._disagreeing_coordinates(left, right)
         assert disagreeing == [], disagreeing
 
     def test_a_dropped_dimension_loses_its_units(self):
@@ -1383,7 +1383,7 @@ class TestTimeUnitsDecideAgreement:
             Its stamps are gone, so units for them would decode nothing. The result has no
             parent either, so no source of units is left for the dimension at all.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         result = variable.isel(valid_time=[1]) - variable.isel(valid_time=[0])
         assert result._band_dim_values_map == {"valid_time": None}, (
             result._band_dim_values_map
@@ -1400,18 +1400,18 @@ class TestTimeUnitsDecideAgreement:
             both sides finds the year between them; skipping it for equal-looking operands
             would keep stamps that name the wrong instants.
         """
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         copy = variable.copy()
         copy._band_dim_time_attrs = {
             "valid_time": ("seconds since 1971-01-01", "proleptic_gregorian")
         }
         assert copy._band_dim_values_map == variable._band_dim_values_map
-        disagreeing = NetCDF._disagreeing_coordinates(variable, copy)
+        disagreeing = NetCDFBase._disagreeing_coordinates(variable, copy)
         assert disagreeing == ["valid_time"], disagreeing
 
     def test_an_agreeing_dimension_keeps_its_units(self):
         """`t2m + t2m` carries `valid_time`'s units, resolved from the store, on the result."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         result = variable + variable
         assert result._band_dim_time_attrs == {"valid_time": ERA5_UNITS}, (
             result._band_dim_time_attrs
@@ -1421,7 +1421,9 @@ class TestTimeUnitsDecideAgreement:
 DAYS_1990 = ("days since 1990-01-01", "noleap")
 
 
-def _time_level(stamps: list | None, units: tuple[str, str] | None = None) -> NetCDF:
+def _time_level(
+    stamps: list | None, units: tuple[str, str] | None = None
+) -> NetCDFBase:
     """A 4x3 `(time, pressure_level)` variable with `time` stamped `stamps` in `units`.
 
     Args:
@@ -1429,7 +1431,7 @@ def _time_level(stamps: list | None, units: tuple[str, str] | None = None) -> Ne
         units: The `(units, calendar)` carried for `time`, or `None` for none.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
     variable = _variable([("time", TIMES), ("pressure_level", LEVELS)])
     variable._band_dim_values_map["time"] = None if stamps is None else list(stamps)
@@ -1437,7 +1439,7 @@ def _time_level(stamps: list | None, units: tuple[str, str] | None = None) -> Ne
     return variable
 
 
-def _time_label(nc: NetCDF) -> tuple:
+def _time_label(nc: NetCDFBase) -> tuple:
     """`time`'s coordinates and carried units on `nc`.
 
     Args:
@@ -1460,7 +1462,7 @@ class TestLabelsDoNotDependOnOperandOrder:
             cube: The shared `(time, pressure_level)` variable.
 
         Returns:
-            tuple[NetCDF, NetCDF, NetCDF]: `(early, late, change)`.
+            tuple[NetCDFBase, NetCDFBase, NetCDFBase]: `(early, late, change)`.
         """
         early = cube.isel(time=[0, 1])
         late = cube.isel(time=[2, 3])
@@ -1540,11 +1542,11 @@ class TestLabelCombined:
     """`_label_combined` labels the raster `_Analysis._combine` built, and unlabels what disagreed."""
 
     @staticmethod
-    def _labelled() -> NetCDF:
+    def _labelled() -> NetCDFBase:
         """The 4x3 `_variable`, carrying hour units for `time`.
 
         Returns:
-            NetCDF: The labelled variable.
+            NetCDFBase: The labelled variable.
         """
         variable = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         variable._band_dim_time_attrs = {"time": HOURS_2000}
@@ -1648,7 +1650,7 @@ class TestLabelCombined:
         """`NotImplemented` and a plain `Dataset` come back without band-dimension bookkeeping.
 
         Args:
-            make_result: Builds the non-`NetCDF` result.
+            make_result: Builds the non-`NetCDFBase` result.
         """
         source = self._labelled()
         result = make_result()
@@ -1819,7 +1821,7 @@ class TestFillBandLabel:
         """
         result = _time_level(*result_label)
         partner = _time_level(*partner_label)
-        NetCDF._fill_band_label(
+        NetCDFBase._fill_band_label(
             result, partner, "time", partner._resolved_band_dim_time_attrs()
         )
         assert _time_label(result) == expected, _time_label(result)
@@ -1828,7 +1830,7 @@ class TestFillBandLabel:
         """Editing the result's filled stamps leaves the partner's alone."""
         result = _time_level(None)
         partner = _time_level(TIMES)
-        NetCDF._fill_band_label(result, partner, "time", {})
+        NetCDFBase._fill_band_label(result, partner, "time", {})
         result._band_dim_values_map["time"][0] = -1.0
         assert partner._band_dim_values_map["time"] == TIMES, (
             partner._band_dim_values_map
@@ -1853,7 +1855,7 @@ class TestFillBandLabel:
         """
         result = _time_level(result_stamps)
         partner = _time_level(TIMES, HOURS_2000)
-        NetCDF._fill_band_label(result, partner, "time", {"time": DAYS_1990})
+        NetCDFBase._fill_band_label(result, partner, "time", {"time": DAYS_1990})
         assert _time_label(result) == (TIMES, DAYS_1990), _time_label(result)
 
     @pytest.mark.parametrize(
@@ -1872,7 +1874,9 @@ class TestFillBandLabel:
         """
         result = _time_level(result_stamps)
         partner = _time_level(TIMES)
-        NetCDF._fill_band_label(result, partner, "time", {"pressure_level": HOURS_2000})
+        NetCDFBase._fill_band_label(
+            result, partner, "time", {"pressure_level": HOURS_2000}
+        )
         assert _time_label(result) == expected, _time_label(result)
         assert "pressure_level" not in result._band_dim_time_attrs, (
             result._band_dim_time_attrs
@@ -1883,7 +1887,7 @@ class TestFillBandLabel:
         result = _time_level(None)
         result._band_dim_values_map["pressure_level"] = None
         partner = _time_level(TIMES, HOURS_2000)
-        NetCDF._fill_band_label(result, partner, "time", {"time": HOURS_2000})
+        NetCDFBase._fill_band_label(result, partner, "time", {"time": HOURS_2000})
         assert result._band_dim_values_map == {
             "time": TIMES,
             "pressure_level": None,
@@ -1935,7 +1939,7 @@ class TestCombineLayoutSource:
         assert labelled._combine_layout_source(flat, None) == (labelled, [], None)
 
     def test_a_plain_raster_right_operand_is_no_partner(self):
-        """A plain twelve-band `Dataset` on the right is not a `NetCDF`, so it lends no labels."""
+        """A plain twelve-band `Dataset` on the right is not a `NetCDFBase`, so it lends no labels."""
         labelled = _variable([("time", TIMES), ("pressure_level", LEVELS)])
         plain = Dataset.from_array(
             np.ones((NT * NL, NY, NX)), geo_ref=GeoReference(geo=GEO, epsg=4326)
@@ -2085,11 +2089,11 @@ class TestACoordinatelessDimensionIsWrittenWithoutStamps:
     """T20's coordinate-less axis survives `set_variable` and `to_file` as None (#1192)."""
 
     @staticmethod
-    def _coordinateless_result() -> NetCDF:
+    def _coordinateless_result() -> NetCDFBase:
         """A variable whose `time` has no coordinates, from two operands that disagree.
 
         Returns:
-            NetCDF: `left + right`, whose `time` stamps are `None` (T20).
+            NetCDFBase: `left + right`, whose `time` stamps are `None` (T20).
         """
         result = _variable([("time", TIMES)]) + _variable(
             [("time", [1.0, 7.0, 13.0, 19.0])]
@@ -2134,12 +2138,12 @@ class TestACoordinatelessDimensionIsWrittenWithoutStamps:
             container.variables.set("summed", result)
         out = tmp_path / "coordless.nc"
         container.to_file(str(out))
-        back = NetCDF.read_file(str(out))
+        back = NetCDFBase.read_file(str(out))
         assert back.get_variable("summed")._band_dim_values_map == {"time_4": None}
 
     def test_a_fresh_store_keeps_the_dimension_name(self):
         """With no coordinated `time` to collide with, the axis keeps its name and is None."""
-        fresh = NetCDF.from_array(
+        fresh = NetCDFBase.from_array(
             np.zeros((1, NY, NX)),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="seed",
@@ -2155,11 +2159,11 @@ class TestACoordinatelessDimensionIsWrittenWithoutStamps:
         assert container.get_variable("normal")._band_dim_values_map == {"time": TIMES}
 
     @staticmethod
-    def _multi_band_dim_result() -> NetCDF:
+    def _multi_band_dim_result() -> NetCDFBase:
         """A two-band-dim variable whose `time` disagrees but `pressure_level` agrees.
 
         Returns:
-            NetCDF: `left + right` over `(time, pressure_level)`, where T20 drops `time`'s
+            NetCDFBase: `left + right` over `(time, pressure_level)`, where T20 drops `time`'s
             coordinates and keeps `pressure_level`'s, so writing it drives the 4-D+ rebuild
             through both arms of `_create_multi_band_dims` at once.
         """
@@ -2182,7 +2186,7 @@ class TestACoordinatelessDimensionIsWrittenWithoutStamps:
             The fresh store's `band` axis leaves `time` nothing coordinated to collide with, so
             it keeps its name and reads back None while `pressure_level` keeps its stamps.
         """
-        fresh = NetCDF.from_array(
+        fresh = NetCDFBase.from_array(
             np.zeros((1, NY, NX)),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="seed",
@@ -2198,7 +2202,7 @@ class TestACoordinatelessDimensionIsWrittenWithoutStamps:
         Args:
             tmp_path: pytest's temporary directory.
         """
-        fresh = NetCDF.from_array(
+        fresh = NetCDFBase.from_array(
             np.zeros((1, NY, NX)),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="seed",
@@ -2207,12 +2211,14 @@ class TestACoordinatelessDimensionIsWrittenWithoutStamps:
         fresh.variables.set("summed", self._multi_band_dim_result())
         out = tmp_path / "coordless_2d.nc"
         fresh.to_file(str(out))
-        back = NetCDF.read_file(str(out)).get_variable("summed")._band_dim_values_map
+        back = (
+            NetCDFBase.read_file(str(out)).get_variable("summed")._band_dim_values_map
+        )
         assert back == {"time": None, "pressure_level": LEVELS}, back
 
 
 class TestCoordinatelessDimensionHelper:
-    """`NetCDF._coordinateless_dimension` creates/reuses a dimension with no coordinates."""
+    """`NetCDFBase._coordinateless_dimension` creates/reuses a dimension with no coordinates."""
 
     @staticmethod
     def _group():
@@ -2225,7 +2231,7 @@ class TestCoordinatelessDimensionHelper:
 
     def test_creates_a_dimension_with_no_indexing_variable(self):
         """The created dimension has the right size and carries no coordinate array."""
-        dim = NetCDF._coordinateless_dimension(
+        dim = NetCDFBase._coordinateless_dimension(
             self._group(), "time", 4, gdal.DIM_TYPE_TEMPORAL
         )
         assert dim.GetSize() == 4
@@ -2234,8 +2240,12 @@ class TestCoordinatelessDimensionHelper:
     def test_reuses_an_existing_coordinateless_dimension(self):
         """Writing the same axis twice reuses the one dimension, not a suffixed sibling."""
         rg = self._group()
-        first = NetCDF._coordinateless_dimension(rg, "time", 4, gdal.DIM_TYPE_TEMPORAL)
-        second = NetCDF._coordinateless_dimension(rg, "time", 4, gdal.DIM_TYPE_TEMPORAL)
+        first = NetCDFBase._coordinateless_dimension(
+            rg, "time", 4, gdal.DIM_TYPE_TEMPORAL
+        )
+        second = NetCDFBase._coordinateless_dimension(
+            rg, "time", 4, gdal.DIM_TYPE_TEMPORAL
+        )
         assert second.GetName() == first.GetName() == "time"
         assert len(rg.GetDimensions()) == 1
 
@@ -2248,9 +2258,11 @@ class TestCoordinatelessDimensionHelper:
         """
         rg = self._group()
         f64 = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-        NetCDF.create_main_dimension(rg, "time", f64, np.array([0.0, 6.0, 12.0, 18.0]))
+        NetCDFBase.create_main_dimension(
+            rg, "time", f64, np.array([0.0, 6.0, 12.0, 18.0])
+        )
         with pytest.warns(UserWarning, match="written as"):
-            dim = NetCDF._coordinateless_dimension(
+            dim = NetCDFBase._coordinateless_dimension(
                 rg, "time", 4, gdal.DIM_TYPE_TEMPORAL
             )
         assert dim.GetName() != "time", dim.GetName()
@@ -2261,10 +2273,10 @@ class TestCoordinatelessDimensionHelper:
         rg = self._group()
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            first = NetCDF._coordinateless_dimension(
+            first = NetCDFBase._coordinateless_dimension(
                 rg, "time", 4, gdal.DIM_TYPE_TEMPORAL
             )
-            second = NetCDF._coordinateless_dimension(
+            second = NetCDFBase._coordinateless_dimension(
                 rg, "time", 4, gdal.DIM_TYPE_TEMPORAL
             )
         assert first.GetName() == second.GetName() == "time"
@@ -2278,9 +2290,11 @@ class TestCoordinatelessDimensionHelper:
         collision never reaches: dropping `match.GetSize() == size` would leave it green.
         """
         rg = self._group()
-        NetCDF._coordinateless_dimension(rg, "bottom_top", 27, gdal.DIM_TYPE_TEMPORAL)
+        NetCDFBase._coordinateless_dimension(
+            rg, "bottom_top", 27, gdal.DIM_TYPE_TEMPORAL
+        )
         with pytest.warns(UserWarning, match="written as"):
-            dim = NetCDF._coordinateless_dimension(rg, "bottom_top", 12)
+            dim = NetCDFBase._coordinateless_dimension(rg, "bottom_top", 12)
         assert dim.GetName() != "bottom_top", dim.GetName()
         assert dim.GetSize() == 12, dim.GetSize()
         assert dim.GetIndexingVariable() is None, (
@@ -2318,7 +2332,7 @@ class TestCreateMultiBandDimsInvariantGuard:
         coord_dtype = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
 
         band_dims = _create_multi_band_dims(
-            NetCDF, rg, ("time", "level"), (3, 2), {"level": None}, coord_dtype
+            NetCDFBase, rg, ("time", "level"), (3, 2), {"level": None}, coord_dtype
         )
 
         by_name = {dim.GetName(): dim for dim in band_dims}
@@ -2351,7 +2365,7 @@ class TestABandAxisWithoutValuesGetsPositionalCoordinates:
             default, matching `from_array`, rather than being written with no indexing variable.
             The result reads back three positional stamps under the default `bands` axis.
         """
-        fresh = NetCDF.from_array(
+        fresh = NetCDFBase.from_array(
             np.zeros((1, NY, NX)),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="seed",

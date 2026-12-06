@@ -2,14 +2,14 @@
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
 
 def test_variable_info_shape_matches_dimensions(sample_name, sample):
     """Each VariableInfo has a string dtype and a shape whose rank equals its dimension count."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         for name, info in nc.refresh_metadata().variables.items():
             assert isinstance(info.dtype, str) and info.dtype, (
@@ -24,7 +24,7 @@ def test_variable_info_shape_matches_dimensions(sample_name, sample):
 
 def test_variable_dimensions_resolve(sample_name, sample):
     """Every dimension referenced by a variable resolves in the metadata's dimension table."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata()
         for name, info in meta.variables.items():
@@ -38,7 +38,7 @@ def test_variable_dimensions_resolve(sample_name, sample):
 
 def test_dimension_size_matches_variable_extent(sample_name, sample):
     """A DimensionInfo's size equals the variable extent along that axis."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata()
         for info in meta.variables.values():
@@ -58,7 +58,7 @@ def test_packed_variables_expose_scale_or_offset(sample_name, sample):
 
     (CF packing may set only scale_factor — e.g. the air_temperature sample has scale but no offset.)
     """
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         variables = nc.refresh_metadata().variables.values()
         assert any(
@@ -71,7 +71,7 @@ def test_packed_variables_expose_scale_or_offset(sample_name, sample):
 @pytest.mark.samples("groups")
 def test_group_metadata_has_children(sample_name, sample):
     """A hierarchical file reports more than the root group, with child groups recorded."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         groups = nc.refresh_metadata().groups
         assert len(groups) > 1, (
@@ -84,7 +84,7 @@ def test_group_metadata_has_children(sample_name, sample):
 def test_convention_field_matches_registry(sample_name, sample, caps):
     """The file's declared ``Conventions`` agrees with the registry's expected convention."""
     expected = caps.get("convention")
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         declared = nc.global_attributes.get("Conventions")
         if expected == "none":

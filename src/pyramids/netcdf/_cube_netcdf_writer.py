@@ -1,4 +1,4 @@
-"""``CubeNetCDFWriter`` — streams a datacube into a single multidim NetCDF.
+"""``CubeNetCDFWriter`` — streams a datacube into a single multidim NetCDFBase.
 
 The transient-engine counterpart of :meth:`DatasetCollection.to_netcdf` (compare
 :class:`pyramids.netcdf._plot.NetCDFPlot`): a ``CubeNetCDFWriter(collection)`` is
@@ -86,7 +86,7 @@ class CubeNetCDFWriter:
         time_coords: Sequence[Any] | None = None,
         var_per_band: bool = True,
     ) -> None:
-        """Write the collection's cube to a single multidim NetCDF at `path`.
+        """Write the collection's cube to a single multidim NetCDFBase at `path`.
 
         The storage is decided before the schema is built (see `_decide_storage`):
         stored counts under one CF recipe when a single recipe fits every slab, else a

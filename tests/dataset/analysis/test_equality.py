@@ -15,7 +15,7 @@ import pytest
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import ExtraDimensions, NetCDF
+from pyramids.netcdf import ExtraDimensions, NetCDFBase
 from pyramids.netcdf import GeoReference as NCGeoReference
 
 pytestmark = pytest.mark.core
@@ -158,16 +158,16 @@ class TestOnANetCDFVariable:
     """A variable carries band dimensions, and two cubes stamped differently differ."""
 
     @staticmethod
-    def _variable(stamps: list[float]) -> NetCDF:
+    def _variable(stamps: list[float]) -> NetCDFBase:
         """A two-step variable over `time`.
 
         Args:
             stamps: The `time` coordinate values.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.arange(8.0).reshape(2, 2, 2),
             geo_ref=NCGeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
             variable_name="t",
@@ -254,13 +254,13 @@ class TestOnAVariableReadFromAStore:
     )
 
     @staticmethod
-    def _variable() -> NetCDF:
+    def _variable() -> NetCDFBase:
         """The `tos` variable, which carries six CF attributes of its own.
 
         Returns:
-            NetCDF: The variable.
+            NetCDFBase: The variable.
         """
-        store = NetCDF.read_file(str(TestOnAVariableReadFromAStore.STORE))
+        store = NetCDFBase.read_file(str(TestOnAVariableReadFromAStore.STORE))
         return store.get_variable("tos")
 
     def test_identical_answers_instead_of_raising(self):
@@ -303,7 +303,7 @@ class TestOnAVariableReadFromAStore:
         """
         variable = self._variable()
         dim = variable._band_dim_names[0]
-        twin = NetCDF.from_array(
+        twin = NetCDFBase.from_array(
             np.asarray(variable.read_array()),
             geo_ref=NCGeoReference(geo=variable.geotransform, epsg=variable.epsg),
             variable_name="tos",
@@ -318,7 +318,7 @@ class TestOnAVariableReadFromAStore:
 
     def test_a_variable_with_no_tags_is_identical_to_its_copy(self):
         """An empty `attrs` is not a reason to answer `False`."""
-        store = NetCDF.read_file(
+        store = NetCDFBase.read_file(
             str(
                 Path(__file__).parents[2]
                 / "data"

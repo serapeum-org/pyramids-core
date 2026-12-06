@@ -554,7 +554,7 @@ class TestConvertCommand:
     """`pyramids convert`."""
 
     def test_extension_inferred_conversion(self, src_raster, tmp_path, capsys):
-        """The output driver is inferred from the extension (.nc -> NetCDF)."""
+        """The output driver is inferred from the extension (.nc -> NetCDFBase)."""
         out_path = str(tmp_path / "out.nc")
         assert main(["raster", "convert", src_raster, out_path]) == 0
         converted = Dataset.read_file(out_path)
@@ -568,7 +568,7 @@ class TestConvertCommand:
         """--driver wins over the output extension.
 
         Test scenario:
-            `.nc` would infer NetCDF; `--driver geotiff` must produce a
+            `.nc` would infer NetCDFBase; `--driver geotiff` must produce a
             GTiff file regardless.
         """
         out_path = str(tmp_path / "tiff_in_disguise.nc")

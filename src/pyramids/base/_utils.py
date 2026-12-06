@@ -1828,7 +1828,7 @@ def write_packing(target: Any, scale: Any, offset: Any) -> bool:
 
     The one place a recipe is written, shared by `carry_band_packing` (which reads the pair
     off a source band) and by callers that have resolved the pair themselves -- through
-    `Dataset._effective_packing`, which a `NetCDF` variable answers from Python rather than
+    `Dataset._effective_packing`, which a `NetCDFBase` variable answers from Python rather than
     from its band. Taking the values rather than a band-shaped object is what lets both
     reuse it. A slot given as `None` is left unset on the target.
 
@@ -1929,7 +1929,7 @@ def apply_unpack(
     """Apply a scale/offset unpacking transform to a lazy or eager array.
 
     Computes `arr * scale + offset` as `float64`, the single shared primitive behind both
-    the NetCDF CF `scale_factor` / `add_offset` path and the raster
+    the NetCDFBase CF `scale_factor` / `add_offset` path and the raster
     `_IO.read_array(unpack=True)` path, which is the default. `scale` / `offset` may be
     scalars or a broadcastable `numpy` array (e.g. a per-band `(bands, 1, 1)` factor); a
     `dask` array input keeps the arithmetic lazy, and a masked array keeps its mask.

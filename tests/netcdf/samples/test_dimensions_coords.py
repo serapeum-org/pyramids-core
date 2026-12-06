@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -19,7 +19,7 @@ _REGULAR_GRID = {
 
 def test_dimension_names_match_sizes(sample_name, sample):
     """``dimension_names`` and ``dimension_sizes`` describe the same set of dimensions."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         sizes = nc.dimension_sizes
         names = nc.dimension_names
@@ -34,7 +34,7 @@ def test_dimension_names_match_sizes(sample_name, sample):
 
 def test_dimension_sizes_match_metadata(sample_name, sample):
     """``dimension_sizes`` agrees with the metadata DimensionInfo sizes."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         meta = nc.refresh_metadata()
         for name, size in nc.dimension_sizes.items():
@@ -49,7 +49,7 @@ def test_dimension_sizes_match_metadata(sample_name, sample):
 @pytest.mark.samples("time")
 def test_time_values_decode_when_named_time(sample_name, sample):
     """When a dimension is literally named ``time``, ``get_time_values`` returns that many values."""
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         if "time" not in nc.dimension_sizes:
             pytest.skip(f"{sample_name}: time dimension is not named 'time'")
@@ -68,7 +68,7 @@ def test_lat_lon_are_1d_on_regular_grids(sample_name, sample):
     """On rectilinear grids ``lat`` and ``lon`` are 1-D arrays whose lengths match their dimensions."""
     if sample_name not in _REGULAR_GRID:
         pytest.skip(f"{sample_name}: not a rectilinear lat/lon grid")
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         lat, lon = nc.lat, nc.lon
         assert isinstance(lat, np.ndarray) and lat.ndim == 1 and lat.size > 0
@@ -81,7 +81,7 @@ def test_geotransform_on_regular_grids(sample_name, sample):
     """Regular grids expose a 6-element geotransform (origin + pixel size) without raising."""
     if sample_name not in _REGULAR_GRID:
         pytest.skip(f"{sample_name}: not a rectilinear lat/lon grid")
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         gt = nc.geotransform
         assert gt is not None and len(gt) == 6

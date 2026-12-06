@@ -1,6 +1,6 @@
 """NetCDF variable- and dimension-management commands for the ``pyramids nc`` group.
 
-Thin wrappers over :class:`pyramids.netcdf.NetCDF`: rename or remove a variable
+Thin wrappers over :class:`pyramids.netcdf.NetCDFBase`: rename or remove a variable
 (`rename-var`/`remove-var`), copy a variable in from another NetCDF (`add-var`), write a
 raster in as a variable (`set-var`), crop one variable to a vector mask (`crop-var`),
 reproject or resample one variable in place (`reproject-var`/`resample-var`), lift one
@@ -12,7 +12,7 @@ coordinates (`set-coords`/`reset-coords`) and drop length-one band dimensions
 mutators (`rename-var`/`remove-var`/`add-var`/`set-var`/`crop-var`/`reproject-var`/
 `resample-var`) mutate a read-only read's in-memory copy and write it out, while the
 dimension/coordinate verbs return a new cube that is written out. No xarray is imported
-here — reads go through the ``NetCDF`` class.
+here — reads go through the ``NetCDFBase`` class.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import argparse
 from pyramids._cli_shared import info_print, refuse_existing
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 _HELP_NC_FILE = "NetCDF path"
 _HELP_OUTPUT = "destination NetCDF path"
@@ -103,7 +103,7 @@ def _cmd_nc_rename_var(args: argparse.Namespace) -> int:
             ``rename_variable``), or ``--new`` already exists.
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     nc.variables.rename(args.old, args.new)
     nc.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -127,7 +127,7 @@ def _cmd_nc_remove_var(args: argparse.Namespace) -> int:
             ``remove_variable``).
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     nc.variables.remove(args.var)
     nc.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -153,7 +153,7 @@ def _cmd_nc_reproject_var(args: argparse.Namespace) -> int:
             ``reproject_variable`` via ``get_variable``).
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).reproject_variable(
+    result = NetCDFBase.read_file(args.file).reproject_variable(
         args.var, args.epsg, method=args.method
     )
     result.to_file(args.output)
@@ -180,7 +180,7 @@ def _cmd_nc_resample_var(args: argparse.Namespace) -> int:
             ``resample_variable`` via ``get_variable``).
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).resample_variable(
+    result = NetCDFBase.read_file(args.file).resample_variable(
         args.var, args.cell_size, method=args.method
     )
     result.to_file(args.output)
@@ -205,7 +205,7 @@ def _cmd_nc_rename_dims(args: argparse.Namespace) -> int:
             or an ``old`` name is not a band dimension (raised by ``rename_dims``).
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).rename_dims(_parse_pairs(args.map))
+    result = NetCDFBase.read_file(args.file).rename_dims(_parse_pairs(args.map))
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -230,7 +230,7 @@ def _cmd_nc_drop_dims(args: argparse.Namespace) -> int:
             by ``drop_dims``).
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).drop_dims(args.dims, errors=args.errors)
+    result = NetCDFBase.read_file(args.file).drop_dims(args.dims, errors=args.errors)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -254,7 +254,7 @@ def _cmd_nc_set_coords(args: argparse.Namespace) -> int:
             (raised by ``set_coords``).
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).set_coords(args.names)
+    result = NetCDFBase.read_file(args.file).set_coords(args.names)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -278,7 +278,7 @@ def _cmd_nc_reset_coords(args: argparse.Namespace) -> int:
             ``reset_coords``).
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).reset_coords(args.names)
+    result = NetCDFBase.read_file(args.file).reset_coords(args.names)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -302,7 +302,7 @@ def _cmd_nc_squeeze(args: argparse.Namespace) -> int:
             by ``squeeze``).
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).squeeze(args.dim)
+    result = NetCDFBase.read_file(args.file).squeeze(args.dim)
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -327,8 +327,8 @@ def _cmd_nc_add_var(args: argparse.Namespace) -> int:
             multidimensional container (raised by ``add_variable``).
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
-    source = NetCDF.read_file(args.source)
+    nc = NetCDFBase.read_file(args.file)
+    source = NetCDFBase.read_file(args.source)
     nc.variables.add(source, args.var)
     nc.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -353,7 +353,7 @@ def _cmd_nc_set_var(args: argparse.Namespace) -> int:
             ``set_variable``).
     """
     refuse_existing(args.output, args.overwrite)
-    nc = NetCDF.read_file(args.file)
+    nc = NetCDFBase.read_file(args.file)
     nc.variables.set(args.var, Dataset.read_file(args.raster))
     nc.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -381,7 +381,7 @@ def _cmd_nc_crop_var(args: argparse.Namespace) -> int:
     """
     refuse_existing(args.output, args.overwrite)
     mask = FeatureCollection.read_file(args.mask)
-    result = NetCDF.read_file(args.file).crop_variable(
+    result = NetCDFBase.read_file(args.file).crop_variable(
         args.var, mask, touch=not args.no_touch
     )
     result.to_file(args.output)
@@ -409,8 +409,8 @@ def _cmd_nc_expand_dims(args: argparse.Namespace) -> int:
             dimension or names a spatial axis (raised by ``expand_dims``).
     """
     refuse_existing(args.output, args.overwrite)
-    variable = NetCDF.read_file(args.file).get_variable(args.var)
-    if not isinstance(variable, NetCDF):
+    variable = NetCDFBase.read_file(args.file).get_variable(args.var)
+    if not isinstance(variable, NetCDFBase):
         raise ValueError(
             f"variable {args.var!r} is not a raster plane, so a dimension cannot be "
             "added to it"
@@ -441,7 +441,9 @@ def _cmd_nc_assign_coords(args: argparse.Namespace) -> int:
             ``assign_coords``).
     """
     refuse_existing(args.output, args.overwrite)
-    result = NetCDF.read_file(args.file).assign_coords(_parse_coord_lists(args.coord))
+    result = NetCDFBase.read_file(args.file).assign_coords(
+        _parse_coord_lists(args.coord)
+    )
     result.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0

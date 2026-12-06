@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.netcdf import Variable
 
 pytestmark = pytest.mark.core
@@ -60,7 +60,7 @@ def _masked(values: np.ndarray | None = None) -> np.ndarray:
     return np.where(values == NDV, np.nan, values)
 
 
-def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> NetCDF:
+def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> NetCDFBase:
     """An in-memory container holding the stack as variable `v` over `time`.
 
     Args:
@@ -68,9 +68,9 @@ def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> Net
         ndv: The declared no-data value.
 
     Returns:
-        NetCDF: The container.
+        NetCDFBase: The container.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         _values() if values is None else values,
         geo_ref=GEO,
         variable_name="v",
@@ -79,19 +79,19 @@ def _container(values: np.ndarray | None = None, ndv: float | None = NDV) -> Net
     )
 
 
-def _variable(result: NetCDF) -> NetCDF:
+def _variable(result: NetCDFBase) -> NetCDFBase:
     """The variable `v` of a result container, or the result itself when it is a variable.
 
     Args:
         result: A container holding `v`, or a variable.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
     return result if isinstance(result, Variable) else result.get_variable("v")
 
 
-def _read(result: NetCDF) -> np.ndarray:
+def _read(result: NetCDFBase) -> np.ndarray:
     """A result's values as float64, its declared no-data value read as NaN.
 
     Args:
@@ -193,7 +193,7 @@ class TestDiff:
             dim: The dimension differenced; `level` is the inner one.
         """
         stack = np.random.default_rng(5).uniform(size=(NT, 3, 2, 2))
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             stack,
             geo_ref=GEO,
             variable_name="t",
@@ -207,7 +207,7 @@ class TestDiff:
 
     def test_the_time_units_are_carried(self):
         """ERA5 `t2m` differenced over `valid_time` still selects its second day by date."""
-        variable = NetCDF.read_file(str(ERA5_T2M)).get_variable("t2m")
+        variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         result = variable.diff("valid_time")
         assert result.sel(valid_time="2022-01-02").band_count == 4
 
@@ -219,7 +219,7 @@ class TestDiff:
 
     def test_an_auxiliary_spanning_the_dimension_is_dropped(self):
         """ERA5's `expver` spans `valid_time`, which `diff` shortens, so it is dropped with a warning."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with pytest.warns(UserWarning, match=r"diff\(\) dropped auxiliary"):
             result = container.diff("valid_time")
         assert "expver" not in result.variable_names, result.variable_names
@@ -272,7 +272,7 @@ class TestCumprod:
     def test_the_mid_series_gap_holds_the_product(self):
         """The one case xarray was measured on, cell for cell."""
         cells = np.array([[[1.0, 2.0]], [[3.0, NDV]], [[5.0, 6.0]], [[7.0, 8.0]]])
-        container = NetCDF.from_array(
+        container = NetCDFBase.from_array(
             cells,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
             variable_name="v",
@@ -354,7 +354,7 @@ class TestCumsum:
 
     def test_length_stamps_and_auxiliaries_are_kept(self):
         """`valid_time` keeps its stamps, and ERA5's `expver` is carried, unwarned."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             result = container.cumsum("valid_time")
@@ -449,7 +449,7 @@ class TestShift:
 
     def test_an_auxiliary_spanning_the_dimension_is_carried(self):
         """ERA5's `expver` spans `valid_time`, whose length a shift keeps, so it is carried, unwarned."""
-        container = NetCDF.read_file(str(ERA5_T2M))
+        container = NetCDFBase.read_file(str(ERA5_T2M))
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             result = container.shift("valid_time", 1)

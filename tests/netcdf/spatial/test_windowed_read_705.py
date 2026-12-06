@@ -21,7 +21,7 @@ import pytest
 from osgeo import gdal, osr
 
 from pyramids.netcdf import GeoReference
-from pyramids.netcdf.netcdf import Container, NetCDF
+from pyramids.netcdf.netcdf import NetCDF, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -90,7 +90,7 @@ class TestWindowedRead705:
             is applied, so it is never reversed — `ReadAsArray(100, 100, 200, 200)` succeeds on the
             un-materialized view, and still succeeds (identically) after the eager materialize.
         """
-        var = NetCDF.read_file(GOES).get_variable("CMI")
+        var = NetCDFBase.read_file(GOES).get_variable("CMI")
         assert var._md_y_flipped is False, (
             "GOES scaled scan-angle Y descends; it must not be reversed"
         )
@@ -129,7 +129,7 @@ class TestWindowedRead705:
             reads the unreversed array and flips it) makes windowed reads work and stay consistent with
             the full read.
         """
-        var = NetCDF.read_file(NOAH).get_variable("Band1")
+        var = NetCDFBase.read_file(NOAH).get_variable("Band1")
         assert var._md_y_flipped is True, (
             "NOAH latitude ascends; its view must be reversed"
         )
@@ -156,7 +156,7 @@ class TestWindowedRead705:
             Reproduces the issue's snippet (`to_crs(4326)` then a bounded `read_array`) on the GOES16
             fixture; the windowed read must succeed and be strictly smaller than the full read.
         """
-        warped = NetCDF.read_file(GOES).get_variable("CMI").to_crs(4326)
+        warped = NetCDFBase.read_file(GOES).get_variable("CMI").to_crs(4326)
         full = warped.read_array()
         gt = warped.geotransform
         minx, maxy = gt[0], gt[3]
@@ -192,7 +192,7 @@ class TestMaterializeIntegrity:
 
     def test_materialize_preserves_pixels_and_is_idempotent(self):
         """Materializing leaves the array unchanged, and a second call is a no-op."""
-        var = NetCDF.read_file(GOES).get_variable("CMI")
+        var = NetCDFBase.read_file(GOES).get_variable("CMI")
         before = np.asarray(var.read_array())
         var._materialize_md_view()
         np.testing.assert_array_equal(np.asarray(var.read_array()), before)
@@ -202,7 +202,7 @@ class TestMaterializeIntegrity:
     @pytest.mark.parametrize("path, variable", PACKED, ids=["geos-CMI", "coards-z"])
     def test_unpack_survives_materialize(self, path, variable):
         """`read_array(unpack=True)` is unchanged by materializing a packed variable."""
-        var = NetCDF.read_file(path).get_variable(variable)
+        var = NetCDFBase.read_file(path).get_variable(variable)
         before = np.asarray(var.read_array(unpack=True))
         var._materialize_md_view()
         np.testing.assert_allclose(
@@ -214,7 +214,7 @@ class TestMaterializeIntegrity:
 
     def test_raw_view_rebuild_declines_when_spatial_dims_unknown(self):
         """Without the resolved spatial dims the raw-view rebuild declines; the fallback still works."""
-        var = NetCDF.read_file(GOES).get_variable("CMI")
+        var = NetCDFBase.read_file(GOES).get_variable("CMI")
         var._md_spatial_dims = None
         assert var._materialize_from_raw_view() is None, (
             "cannot rebuild the raw view without dims"
@@ -231,7 +231,7 @@ class TestMaterializeIntegrity:
             that raises, materializing must still produce a window-readable raster rather than
             propagate the error.
         """
-        var = NetCDF.read_file(GOES).get_variable("CMI")
+        var = NetCDFBase.read_file(GOES).get_variable("CMI")
         var._gdal_rg_ref = _raising_root_group()
         assert var._materialize_from_raw_view() is None, (
             "a failed reopen must decline, not raise"
@@ -250,8 +250,8 @@ class TestMaterializeIntegrity:
             flag. If it fails soft and says nothing, they read the still-reversed view and surface
             GDAL's `arrayStartIdx[...] >= <dim>` with no hint of the real cause.
         """
-        var = NetCDF.read_file(NOAH).get_variable("Band1")
-        monkeypatch.setattr(NetCDF, "_materialize_from_raw_view", lambda self: None)
+        var = NetCDFBase.read_file(NOAH).get_variable("Band1")
+        monkeypatch.setattr(NetCDFBase, "_materialize_from_raw_view", lambda self: None)
         monkeypatch.setattr(gdal.Driver, "CreateCopy", lambda *args, **kwargs: None)
         with pytest.warns(UserWarning, match="could not materialize the multidim view"):
             var._materialize_md_view()
@@ -260,7 +260,7 @@ class TestMaterializeIntegrity:
     def test_in_memory_variable_materializes_correctly(self):
         """An in-memory variable (no on-disk path) materializes to the same pixels."""
         arr = np.arange(20.0).reshape(4, 5)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 4.0, 0, -1.0)),
             variable_name="v",
@@ -277,7 +277,7 @@ class TestMaterializeIntegrity:
             wraps around it does not. Rebuilding the raster from the raw view took that view's no-data
             and silently dropped the wrapper's.
         """
-        var = Container(_irregular_lon_mdim()).get_variable("v")
+        var = NetCDF(_irregular_lon_mdim()).get_variable("v")
         assert var.raster.GetDriver().ShortName == "VRT", (
             "fixture should be VRT-wrapped"
         )
@@ -289,7 +289,7 @@ class TestMaterializeIntegrity:
 
     def test_materialize_does_not_erase_the_raw_views_no_data(self):
         """A wrapper with no no-data must not blank the value the raw view supplies."""
-        var = NetCDF.read_file(NOAH).get_variable("Band1")
+        var = NetCDFBase.read_file(NOAH).get_variable("Band1")
         before = var.raster.GetRasterBand(1).GetNoDataValue()
         assert before is not None, "fixture should carry a no-data value"
         var._materialize_md_view()
@@ -305,7 +305,7 @@ class TestMaterializeIntegrity:
             *raw* view adopts its SRS (none), so the cube silently lost its CRS on the first eager
             read and any later `to_crs` would warp from a missing source CRS.
         """
-        var = Container(_irregular_lon_mdim()).get_variable("v")
+        var = NetCDF(_irregular_lon_mdim()).get_variable("v")
         before = var.raster.GetSpatialRef()
         assert before is not None, "fixture should carry a CRS before materializing"
         assert before.GetAuthorityCode(None) == "4326"
@@ -329,7 +329,7 @@ class TestCoordinateDerivedGeotransform:
             describe a west-to-east grid over an array still stored east-to-west — a silent mirror.
             Pin the contract: the anchor follows the array's recorded flip.
         """
-        container = Container(_irregular_lon_mdim())
+        container = NetCDF(_irregular_lon_mdim())
         cube = container.get_variable("v")
         # lon = [1, 2, 4, 8, 16] ascending -> no X flip -> west edge derives from lon[0] = 1.
         # lat = [1, 2, 3, 4] ascending -> Y flipped   -> north edge derives from lat[-1] = 4.
@@ -363,7 +363,7 @@ class TestCoordinateDerivedGeotransform:
         gdal.Translate(
             path, src, format="netCDF", creationOptions=["WRITE_BOTTOMUP=NO"]
         )
-        var = NetCDF.read_file(path).get_variable("Band1")
+        var = NetCDFBase.read_file(path).get_variable("Band1")
         assert var._md_x_flipped is True
         assert var.bbox == pytest.approx([20.0, 6.0, 30.0, 10.0])
 
@@ -385,7 +385,7 @@ class TestClassicDriverNotUsedForPixels:
             A materialize that copied from `NETCDF:"file":rhum` silently replaced every pixel with the
             no-data value, so an eager crop/resample/to_crs returned an empty raster.
         """
-        var = NetCDF.read_file(RHUM).get_variable("rhum")
+        var = NetCDFBase.read_file(RHUM).get_variable("rhum")
         before = np.asarray(var.read_array())
         assert before.min() != before.max(), "fixture should hold varying data"
         var._materialize_md_view()
@@ -416,7 +416,7 @@ class TestGeostationaryGroundTruth:
             bbox looked plausible. Warping GDAL's classic read is the independent reference: same
             resampling, same grid, correct orientation.
         """
-        warped = NetCDF.read_file(GOES).get_variable("CMI").to_crs(4326)
+        warped = NetCDFBase.read_file(GOES).get_variable("CMI").to_crs(4326)
         reference = gdal.Warp(
             "", gdal.Open(f'NETCDF:"{GOES}":CMI'), format="MEM", dstSRS="EPSG:4326"
         )
@@ -435,7 +435,7 @@ class TestGeostationaryGroundTruth:
             but swaps which pixel a coordinate lands on, so the sampled values diverge — 0.42.0
             returned `[1494, 728]` where the truth was `[1543, 2114]` on the reporter's granule.
         """
-        warped = NetCDF.read_file(GOES).get_variable("CMI").to_crs(4326)
+        warped = NetCDFBase.read_file(GOES).get_variable("CMI").to_crs(4326)
         pyramids_array = np.asarray(warped.read_array(unpack=False))
         gt = warped.geotransform
         reference = gdal.Warp(
@@ -458,7 +458,7 @@ class TestGeostationaryGroundTruth:
 
     def test_read_array_matches_classic_driver_not_its_flipud(self):
         """#705: `read_array()` must equal the classic driver's array, not its `flipud`."""
-        var = NetCDF.read_file(GOES).get_variable("CMI")
+        var = NetCDFBase.read_file(GOES).get_variable("CMI")
         pyramids_array = np.asarray(var.read_array(unpack=False))
         classic = np.asarray(gdal.Open(f'NETCDF:"{GOES}":CMI').ReadAsArray())
         np.testing.assert_array_equal(

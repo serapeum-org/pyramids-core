@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -35,7 +35,7 @@ GROUPED = DATA / "none__35v__1d35__groups-nc4.nc"
 FLAT = DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"
 
 
-def _qualified_name(dataset: NetCDF) -> str:
+def _qualified_name(dataset: NetCDFBase) -> str:
     """Return the first group-qualified name the container enumerates."""
     return next(name for name in dataset.variable_names if "/" in name)
 
@@ -53,7 +53,7 @@ class TestAQualifiedNameIsRefusedRatherThanFailingInGdal:
             promises `ValueError`. The replacement names the sub-group and the
             call that does work.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         qualified = _qualified_name(dataset)
         group = qualified.rpartition("/")[0]
 
@@ -72,7 +72,7 @@ class TestAQualifiedNameIsRefusedRatherThanFailingInGdal:
         Test scenario:
             Same qualified name, same driver error, same documented contract.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         qualified = _qualified_name(dataset)
         group = qualified.rpartition("/")[0]
 
@@ -93,7 +93,7 @@ class TestAQualifiedNameIsRefusedRatherThanFailingInGdal:
             no advice. So the suggested spelling -- open the group, use the
             leaf name -- is run, and the rename is checked on the view.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         qualified = _qualified_name(dataset)
         group, _, leaf = qualified.rpartition("/")
 
@@ -118,7 +118,7 @@ class TestAQualifiedNameIsRefusedRatherThanFailingInGdal:
             rename that caused it. That is the exact trap `_free_target_name`
             closes for `add_variable`; this closes it for `rename_variable`.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
 
         with pytest.raises(ValueError) as excinfo:
             dataset.variables.rename("tos", "grp/renamed")
@@ -139,7 +139,7 @@ class TestAQualifiedNameIsRefusedRatherThanFailingInGdal:
             lost. The check now runs first; this pins that the observable
             store is identical either way.
         """
-        dataset = NetCDF.read_file(str(GROUPED))
+        dataset = NetCDFBase.read_file(str(GROUPED))
         before = list(dataset.variable_names)
         qualified = _qualified_name(dataset)
 
@@ -163,7 +163,7 @@ class TestRemoveVariableReportsAMissingNameAsValueError:
             group" reached the caller for a plain typo. `rename_variable`
             already documented and raised `ValueError` for the same mistake.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
 
         with pytest.raises(ValueError) as excinfo:
             dataset.variables.remove("zzz_not_here")
@@ -182,7 +182,7 @@ class TestRemoveVariableReportsAMissingNameAsValueError:
             working call into a `ValueError`, which is why the guard resolves
             the array instead of consulting an enumeration.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
         assert "lat" not in dataset._readable_variable_names(), (
             "the fixture no longer models a dimension coordinate"
         )
@@ -213,7 +213,7 @@ class TestTheTwoMutatorsAgreeAboutWhatTheStoreHolds:
             The rename still cannot go through (see the next test for why), but
             it may not say the array is absent.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
         assert "lat" not in dataset._readable_variable_names(), (
             "the fixture no longer models a dimension coordinate"
         )
@@ -239,7 +239,7 @@ class TestTheTwoMutatorsAgreeAboutWhatTheStoreHolds:
             So the array is left alone and the message says which fact stops
             the call.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
 
         with pytest.raises(ValueError) as excinfo:
             dataset.variables.rename("lat", "latitude")
@@ -265,7 +265,7 @@ class TestTheTwoMutatorsAgreeAboutWhatTheStoreHolds:
             cost the plain-typo message. The rejected name shares no substring
             with anything in the fixture.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
 
         with pytest.raises(ValueError) as excinfo:
             dataset.variables.rename("zzz_not_here", "whatever")
@@ -283,7 +283,7 @@ class TestTheTwoMutatorsAgreeAboutWhatTheStoreHolds:
             worked before and must keep working, or the fix would have traded
             one wrong refusal for another.
         """
-        dataset = NetCDF.read_file(str(FLAT))
+        dataset = NetCDFBase.read_file(str(FLAT))
 
         dataset.variables.rename("lat_bnds", "lat_bounds")
 

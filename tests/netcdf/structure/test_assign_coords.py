@@ -1,4 +1,4 @@
-"""Tests for NetCDF.assign_coords (scoped: restamp an existing band dimension).
+"""Tests for NetCDFBase.assign_coords (scoped: restamp an existing band dimension).
 
 Style: Google-style docstrings, <=120 char lines, no inline imports,
 single return statement, descriptive assertion messages.
@@ -9,7 +9,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import SEED
 
 pytestmark = pytest.mark.core
@@ -20,7 +20,7 @@ GEO = (0.0, 1.0, 0, 5.0, 0, -1.0)
 def _make_nc(var_name="temperature"):
     """A one-variable cube with a single band dimension `time` (length 3)."""
     arr = np.random.default_rng(SEED).random((3, 5, 8)).astype(np.float64)
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=GEO),
         variable_name=var_name,
@@ -32,7 +32,7 @@ def _make_multi_nc():
     """A container with two variables that both span the band dimension `time`."""
     nc = _make_nc("temp")
     arr2 = np.random.default_rng(99).random((3, 5, 8)).astype(np.float64)
-    second = NetCDF.from_array(
+    second = NetCDFBase.from_array(
         arr=arr2,
         geo_ref=GeoReference(geo=GEO),
         variable_name="pressure",
@@ -92,7 +92,7 @@ class TestAssignCoordsHappyPath:
         """On a container, a variable that does not span the restamped dim is unchanged."""
         cont = _make_nc("temp")
         arr = np.random.default_rng(5).random((2, 5, 8)).astype(np.float64)
-        level = NetCDF.from_array(
+        level = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=GEO),
             variable_name="geoid",
@@ -145,7 +145,9 @@ class TestAssignCoordsErrors:
         silently restamped nothing. It is now validated against the container's declared size
         before the per-variable rebuild.
         """
-        nc = NetCDF.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
+        nc = NetCDFBase.read_file(
+            "tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"
+        )
         with pytest.raises(ValueError, match="has length 2"):
             nc.assign_coords(bnds=[1, 2, 3, 4, 5])
 
@@ -159,5 +161,5 @@ class TestAssignCoordsDiskRoundTrip:
         out = cont.assign_coords(time=[21, 22, 23])
         path = tmp_path / "restamped.nc"
         out.to_file(str(path))
-        reloaded = NetCDF.read_file(str(path)).get_variable("temp")
+        reloaded = NetCDFBase.read_file(str(path)).get_variable("temp")
         assert_allclose(reloaded._band_dim_values_map["time"], [21, 22, 23])

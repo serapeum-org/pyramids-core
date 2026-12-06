@@ -1,13 +1,13 @@
 """Tests for :meth:`pyramids.dataset.DatasetCollection.to_netcdf` (PY-4).
 
 ``to_netcdf`` writes through pyramids' own GDAL multidimensional NetCDF writer
-and needs no third-party NetCDF engine, so the whole
+and needs no third-party NetCDFBase engine, so the whole
 module is ``core`` and runs in the extras-free suite. The companion
 ``test_to_netcdf_no_engine.py`` pins that contract by masking the engine
 and asserting the write still succeeds.
 
 Inspection round-trip is done with :func:`osgeo.gdal.OpenEx` in
-``OF_MULTIDIM_RASTER`` mode so the assertions never require a NetCDF engine.
+``OF_MULTIDIM_RASTER`` mode so the assertions never require a NetCDFBase engine.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from osgeo import gdal
 from pyramids.base._errors import AlignmentError
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset, DatasetCollection
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 from tests.dataset.collection._helpers import (
     make_int16_collection as _make_int16_collection,
 )
@@ -33,7 +33,7 @@ pytestmark = pytest.mark.core
 
 
 def _root_attrs(path: str) -> dict:
-    """Read the root-group attribute dict of a NetCDF via the multidim API.
+    """Read the root-group attribute dict of a NetCDFBase via the multidim API.
 
     Args:
         path: Path to the NetCDF file.
@@ -658,14 +658,14 @@ class TestToNetcdfNoData:
 
         Test scenario:
             Write an int16 collection with ``no_data_value=-9999`` and reopen it with
-            :meth:`NetCDF.read_file` — expected: every band of ``Band_1`` reports ``-9999``
+            :meth:`NetCDFBase.read_file` — expected: every band of ``Band_1`` reports ``-9999``
             (GDAL's classic view carries no band no-data, so the read falls back to the
             ``nodata`` attribute). Regression test for #935.
         """
         col, _ = _make_int16_collection(tmp_path, no_data_value=-9999)
         out = tmp_path / "nd_rt.nc"
         col.to_netcdf(str(out))
-        var = NetCDF.read_file(str(out)).get_variable("Band_1")
+        var = NetCDFBase.read_file(str(out)).get_variable("Band_1")
         assert all(v == -9999 for v in var.no_data_value), (
             f"nodata did not round-trip: {var.no_data_value!r}"
         )
@@ -689,7 +689,7 @@ class TestToNetcdfNoData:
         ).close()
         out = tmp_path / "no_nd_rt.nc"
         DatasetCollection.from_files([p]).to_netcdf(str(out))
-        var = NetCDF.read_file(str(out)).get_variable("Band_1")
+        var = NetCDFBase.read_file(str(out)).get_variable("Band_1")
         assert all(v is None for v in var.no_data_value), (
             f"expected all-None no_data_value, got {var.no_data_value!r}"
         )
@@ -708,7 +708,7 @@ class TestToNetcdfNoData:
         col, _ = _make_int16_collection(tmp_path, no_data_value=-9999)
         out = tmp_path / "nd_4d_rt.nc"
         col.to_netcdf(str(out), var_per_band=False)
-        var = NetCDF.read_file(str(out)).get_variable("data")
+        var = NetCDFBase.read_file(str(out)).get_variable("data")
         assert all(v == -9999 for v in var.no_data_value), (
             f"4-D nodata did not round-trip: {var.no_data_value!r}"
         )
@@ -1012,22 +1012,22 @@ class TestToNetcdfStreaming:
 
 
 class TestToNetcdfRoundTrip:
-    """End-to-end: re-open the written file via :class:`NetCDF` and compare."""
+    """End-to-end: re-open the written file via :class:`NetCDFBase` and compare."""
 
     def test_round_trip_via_netcdf_read_file(self, tmp_path):
-        """:meth:`NetCDF.read_file` reopens the file with the expected vars + epsg.
+        """:meth:`NetCDFBase.read_file` reopens the file with the expected vars + epsg.
 
         Args:
             tmp_path: pytest temp directory.
 
         Test scenario:
-            Write → ``NetCDF.read_file`` — expected: the variable list
+            Write → ``NetCDFBase.read_file`` — expected: the variable list
             contains ``Band_1`` and ``epsg == 4326``.
         """
         col, _ = _make_int16_collection(tmp_path)
         out = tmp_path / "rt.nc"
         col.to_netcdf(str(out))
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         assert "Band_1" in nc.variables, (
             f"Band_1 missing from variables: {list(nc.variables)}"
         )
@@ -1059,7 +1059,7 @@ class TestToNetcdfRoundTrip:
 
         Test scenario:
             Write with a :class:`pandas.DatetimeIndex` (encoded as CF ``nanoseconds since
-            1970-01-01``) and reopen — expected: :meth:`NetCDF.get_time_variable` and the
+            1970-01-01``) and reopen — expected: :meth:`NetCDFBase.get_time_variable` and the
             ``time_stamp`` property return the original dates rather than raising on the
             ``nanoseconds`` unit. Regression test for #936.
         """
@@ -1068,7 +1068,7 @@ class TestToNetcdfRoundTrip:
         col.to_netcdf(
             str(out), time_coords=pd.date_range("1979-01-01", periods=2, freq="D")
         )
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         assert nc.get_time_variable() == ["1979-01-01", "1979-01-02"], (
             f"time axis did not decode: {nc.get_time_variable()!r}"
         )
@@ -1077,7 +1077,7 @@ class TestToNetcdfRoundTrip:
         )
 
     def test_geotransform_round_trips_nonunit_cell_size(self, tmp_path):
-        """``NetCDF.geotransform`` round-trips a non-unit projected cell size on both axes.
+        """``NetCDFBase.geotransform`` round-trips a non-unit projected cell size on both axes.
 
         Args:
             tmp_path: pytest temp directory.
@@ -1104,7 +1104,7 @@ class TestToNetcdfRoundTrip:
             paths.append(path)
         out = tmp_path / "gt.nc"
         DatasetCollection.from_files(paths).to_netcdf(str(out))
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         expected = (ox, cell, 0.0, oy, 0.0, -cell)
         got = tuple(float(v) for v in nc.geotransform)
         assert got == pytest.approx(expected), (
@@ -1178,7 +1178,7 @@ class TestToNetcdfCfCoordinates:
         col, _ = _make_int16_collection(tmp_path)
         out = tmp_path / "rt.nc"
         col.to_netcdf(str(out))
-        nc = NetCDF.read_file(str(out))
+        nc = NetCDFBase.read_file(str(out))
         assert nc.variable_names == ["Band_1"], (
             f"grid_mapping var leaked into variable_names: {nc.variable_names}"
         )
@@ -1229,7 +1229,7 @@ class TestToNetcdfCfCoordinates:
         src = tmp_path / "src.nc"
         col.to_netcdf(str(src))
         out = tmp_path / "resampled.nc"
-        NetCDF.read_file(str(src)).resample(0.1, path=str(out))
+        NetCDFBase.read_file(str(src)).resample(0.1, path=str(out))
         md = self._classic_md(out)
         assert md.get("x#units") == "degrees_east", f"x#units={md.get('x#units')!r}"
         assert md.get("Band_1#grid_mapping"), "streamed op should write a grid_mapping"

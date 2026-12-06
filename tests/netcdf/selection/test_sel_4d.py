@@ -19,7 +19,7 @@ import pytest
 from numpy.testing import assert_array_equal
 
 from pyramids.netcdf import ExtraDimensions, GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -44,14 +44,14 @@ def _expect(t_idx: int, l_idx: int, y_idx: int = TOP_LEFT_Y, x_idx: int = 0) -> 
 @pytest.fixture(scope="module")
 def synth_var():
     """The temperature variable from the synthetic 4-D fixture."""
-    nc = NetCDF.read_file(SYNTH_PATH)
+    nc = NetCDFBase.read_file(SYNTH_PATH)
     return nc.get_variable("temperature")
 
 
 @pytest.fixture(scope="module")
 def era5_var():
     """The ``t`` variable from the real CDS-Beta ERA5 fixture."""
-    nc = NetCDF.read_file(ERA5_PATH)
+    nc = NetCDFBase.read_file(ERA5_PATH)
     return nc.get_variable("t")
 
 
@@ -311,7 +311,7 @@ class TestRootContainer4DSpatialOps:
     def test_from_array_with_extra_dims(self):
         """`extra_dims` API materialises every non-spatial dim on a 4-D array."""
         arr = np.arange(2 * 3 * 5 * 6).reshape(2, 3, 5, 6).astype(np.float64)
-        nc = NetCDF.from_array(
+        nc = NetCDFBase.from_array(
             arr=arr,
             geo_ref=GeoReference(geo=(0.0, 1.0, 0, 5.0, 0, -1.0)),
             dims=ExtraDimensions(
@@ -337,7 +337,9 @@ class TestRootContainer4DSpatialOps:
         geo_ref = GeoReference(geo=(0.0, 1.0, 0, 5.0, 0, -1.0))
         dims = ExtraDimensions(values=[1, 2, 3], dims=[("time", [1, 2, 3])])
         with pytest.raises(ValueError, match="mutually exclusive"):
-            NetCDF.from_array(arr=arr, geo_ref=geo_ref, dims=dims, variable_name="temp")
+            NetCDFBase.from_array(
+                arr=arr, geo_ref=geo_ref, dims=dims, variable_name="temp"
+            )
 
     def test_from_array_extra_dims_length_validated(self):
         """`extra_dims` length must equal `arr.ndim - 2`."""
@@ -345,7 +347,9 @@ class TestRootContainer4DSpatialOps:
         geo_ref = GeoReference(geo=(0.0, 1.0, 0, 5.0, 0, -1.0))
         dims = ExtraDimensions(dims=[("time", [1, 2])])  # only 1 entry, need 2
         with pytest.raises(ValueError, match="must have 2 entries"):
-            NetCDF.from_array(arr=arr, geo_ref=geo_ref, dims=dims, variable_name="temp")
+            NetCDFBase.from_array(
+                arr=arr, geo_ref=geo_ref, dims=dims, variable_name="temp"
+            )
 
     def test_from_array_extra_dims_values_length_validated(self):
         """Each per-dim values list must match `arr.shape[i]`."""
@@ -353,14 +357,16 @@ class TestRootContainer4DSpatialOps:
         geo_ref = GeoReference(geo=(0.0, 1.0, 0, 5.0, 0, -1.0))
         dims = ExtraDimensions(dims=[("time", [1, 2, 3]), ("level", [1, 2, 3])])
         with pytest.raises(ValueError, match="does not match arr.shape"):
-            NetCDF.from_array(arr=arr, geo_ref=geo_ref, dims=dims, variable_name="temp")
+            NetCDFBase.from_array(
+                arr=arr, geo_ref=geo_ref, dims=dims, variable_name="temp"
+            )
 
     def test_crop_root_container_preserves_both_band_dims(self):
         """`nc.crop(mask=...)` on the bundled CDS-Beta 4-D fixture keeps both dims."""
         import geopandas as gpd
         from shapely.geometry import box
 
-        nc = NetCDF.read_file(ERA5_PATH)
+        nc = NetCDFBase.read_file(ERA5_PATH)
         var = nc.get_variable("t")
         mask = gpd.GeoDataFrame(
             geometry=[box(-49.5, 63.5, -48.5, 64.5)], crs=f"EPSG:{var.epsg}"
@@ -393,7 +399,7 @@ class TestRootContainer4DSpatialOps:
         import geopandas as gpd
         from shapely.geometry import box
 
-        nc = NetCDF.read_file(SYNTH_PATH)
+        nc = NetCDFBase.read_file(SYNTH_PATH)
         var = nc.get_variable("temperature")
         # Mask spanning the whole extent — crop is essentially a copy
         # via the multi-variable rebuild path.
@@ -443,7 +449,7 @@ class TestPreserveNetcdfMetadataSelfHeal:
             re-null the legacy values: the primary-dim entry in the
             map still has the right length.
         """
-        nc = NetCDF.read_file(SYNTH_PATH)
+        nc = NetCDFBase.read_file(SYNTH_PATH)
         var = nc.get_variable("temperature")
         sub = var.sel(pressure_level=500)
         assert sub._band_dim_values == TIME_VALUES, (
@@ -471,7 +477,7 @@ class TestPreserveNetcdfMetadataSelfHeal:
             self-heal must NOT inject a stale list — it should leave
             the field as None so the bug surfaces loudly downstream.
         """
-        nc = NetCDF.read_file(SYNTH_PATH)
+        nc = NetCDFBase.read_file(SYNTH_PATH)
         var = nc.get_variable("temperature")
         # Start from the unmodified 4-D variable. Tamper with state so
         # preserve's guard fires AND the self-heal lookup misses.
@@ -489,7 +495,7 @@ class TestPreserveNetcdfMetadataSelfHeal:
 
 
 def _make_4d_writable_nc():
-    """Build an in-memory 4-D NetCDF for round-trip tests.
+    """Build an in-memory 4-D NetCDFBase for round-trip tests.
 
     Uses the `extra_dims` API added in PR #313 so the container is
     writable (MEM driver) and carries the same shape and dim names as
@@ -502,7 +508,7 @@ def _make_4d_writable_nc():
             for y in range(NY):
                 for x in range(NX):
                     arr[t, level, y, x] = t * 1000.0 + level * 100.0 + y * 10.0 + x
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         arr=arr,
         geo_ref=GeoReference(geo=(-10.0, 1.0, 0, 44.0, 0, -1.0), epsg=4326),
         variable_name="temperature",

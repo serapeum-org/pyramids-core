@@ -1,4 +1,4 @@
-"""Label and nearest-value matching primitives for :meth:`NetCDF.sel`.
+"""Label and nearest-value matching primitives for :meth:`NetCDFBase.sel`.
 
 Pure helpers — no pyramids imports — shared by the eager selection engine
 (:mod:`pyramids.netcdf.engines.selection`) and the plot engine's flat-band index
@@ -8,7 +8,7 @@ Two concerns live here:
 
 * **Date-label selection.** A CF time axis is *stored* as raw offsets
   (``[0.0, 6.0, 12.0, 18.0]`` for ``hours since 2024-01-01``), while every accessor
-  that decodes it — :meth:`NetCDF.get_time_variable` — hands back date strings. These
+  that decodes it — :meth:`NetCDFBase.get_time_variable` — hands back date strings. These
   helpers turn a date label, whole or partial (``"2024"`` through
   ``"2024-01-01 18:00:00"``), into the strftime format that decodes the axis at the
   *same* precision, so matching is a plain string comparison and a partial label

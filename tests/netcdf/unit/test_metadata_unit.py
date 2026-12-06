@@ -182,7 +182,7 @@ def _mock_dataset(
     ds = MagicMock()
     driver = MagicMock()
     driver.ShortName = driver_name
-    driver.GetMetadata_Dict.return_value = {"DMD_LONGNAME": "NetCDF"}
+    driver.GetMetadata_Dict.return_value = {"DMD_LONGNAME": "NetCDFBase"}
     ds.GetDriver.return_value = driver
     ds.GetRootGroup.return_value = root_group
     ds.GetMetadata.return_value = metadata or {}
@@ -225,7 +225,7 @@ def _make_metadata(**kwargs) -> NetCDFMetadata:
         "global_attributes": {"Conventions": "CF-1.6", "history": "created"},
         "structural": StructuralInfo(
             driver_name="netCDF",
-            driver_metadata={"DMD_LONGNAME": "NetCDF"},
+            driver_metadata={"DMD_LONGNAME": "NetCDFBase"},
         ),
         "created_with": {"library": "GDAL", "version": "3.9.0"},
     }
@@ -1011,7 +1011,7 @@ class TestMetadataBuilderRealFile:
     Complements the mock-based unit tests above: opens the bundled
     CDS-Beta repro fixture in MDIM mode and asserts the helper recovers
     ``valid_time#units`` from the classic GDAL driver. Independent of the
-    ``NetCDF`` wrapper layer (covered separately in test_netcdf_unit.py).
+    ``NetCDFBase`` wrapper layer (covered separately in test_netcdf_unit.py).
     """
 
     def test_topup_works_on_real_cds_beta_fixture(self):

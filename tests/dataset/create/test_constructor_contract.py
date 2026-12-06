@@ -1,6 +1,6 @@
 """The shared constructor contract introduced by #1075.
 
-`Dataset` and `NetCDF` declare `from_array` with the same core signature, and
+`Dataset` and `NetCDFBase` declare `from_array` with the same core signature, and
 `Dataset.create` / `Dataset.create_empty` take the same `geo_ref`. These pin the
 contract itself — that the hierarchy agrees, that a polymorphic caller works,
 and that the parameters removed in #1075 are genuinely gone — rather than any
@@ -16,12 +16,12 @@ import pytest
 
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
 GEO = (0.0, 1.0, 0.0, 3.0, 0.0, -1.0)
-CONSTRUCTORS = (Dataset, NetCDF)
+CONSTRUCTORS = (Dataset, NetCDFBase)
 
 
 @pytest.fixture
@@ -36,7 +36,7 @@ def array_2d() -> np.ndarray:
 
 @pytest.fixture
 def array_3d() -> np.ndarray:
-    """A single-band 3-D array, the shape NetCDF expects.
+    """A single-band 3-D array, the shape NetCDFBase expects.
 
     Returns:
         numpy.ndarray: 1x3x4 of consecutive values.
@@ -52,7 +52,7 @@ class TestTheHierarchyAgrees:
 
         Test scenario:
             A caller written against the declared base type calls `from_array`
-            with the same keywords for either class. On `main` the `NetCDF`
+            with the same keywords for either class. On `main` the `NetCDFBase`
             branch rejected `geo=`, because the two concrete classes had
             diverged onto different keyword sets.
         """
@@ -61,7 +61,7 @@ class TestTheHierarchyAgrees:
             return cls.from_array(arr, geo_ref=GeoReference(geo=GEO, epsg=4326))
 
         assert build(Dataset, array_2d) is not None, "Dataset branch must build"
-        assert build(NetCDF, array_3d) is not None, "NetCDF branch must build"
+        assert build(NetCDFBase, array_3d) is not None, "NetCDFBase branch must build"
 
     @pytest.mark.parametrize("cls", CONSTRUCTORS, ids=lambda c: c.__name__)
     def test_the_shared_core_parameters_are_present_on_both(self, cls):
@@ -108,7 +108,7 @@ class TestTheHierarchyAgrees:
             cls: The concrete class under test.
 
         Test scenario:
-            The `NetCDF` override was `(*args, **kwargs)`, which made an
+            The `NetCDFBase` override was `(*args, **kwargs)`, which made an
             incompatible signature look compatible to mypy — the mechanism that
             let the divergence ship. A regression here would restore that
             blindness, so it is worth asserting directly.
@@ -137,7 +137,7 @@ class TestRemovedParametersAreGone:
             cls: The concrete class under test.
             removed: The keyword removed in #1075.
             array_2d: 2-D fixture, for `Dataset`.
-            array_3d: 3-D fixture, for `NetCDF`.
+            array_3d: 3-D fixture, for `NetCDFBase`.
 
         Test scenario:
             There is no deprecation alias, so the break must be loud. A

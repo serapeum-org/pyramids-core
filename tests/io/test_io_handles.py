@@ -267,7 +267,7 @@ class TestLazyIoExports:
 
         Test scenario:
             Run in a clean subprocess (the test session already imports the readers)
-            and assert none of Dataset/FeatureCollection/NetCDF modules were loaded.
+            and assert none of Dataset/FeatureCollection/NetCDFBase modules were loaded.
         """
         import pyramids
 

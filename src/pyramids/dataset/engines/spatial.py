@@ -341,7 +341,7 @@ def _crop_seam_halves(
 ) -> Any:
     """Crop the overlapping antimeridian halves of ``bbox`` and stitch them.
 
-    Shared by the raster (`Spatial`) and NetCDF (`Selection`) crop engines: each
+    Shared by the raster (`Spatial`) and NetCDFBase (`Selection`) crop engines: each
     half that overlaps the dataset's longitude extent is cropped through the normal
     path via ``crop_half``; a single overlapping half is handed straight back, two
     are stitched with ``merge_halves``. Non-adopted parts are always closed.
@@ -388,7 +388,7 @@ def _stitch_lon_halves(
     `west_part` (pre-seam) sits to the left of `east_part` (wrapped past the seam);
     the merged raster keeps `west_part`'s north-up geotransform, so the longitude
     mapping continues past the seam (e.g. 170..180 then 180..190). Shared by both
-    crop engines; the NetCDF engine re-wraps the result to preserve variable
+    crop engines; the NetCDFBase engine re-wraps the result to preserve variable
     metadata.
 
     Args:
@@ -439,7 +439,7 @@ def _stitch_lon_halves(
             ```
     """
     # Local import breaks the engines <-> Dataset cycle; the merged result must be a
-    # plain raster Dataset (from_array on a variable view would build a NetCDF
+    # plain raster Dataset (from_array on a variable view would build a NetCDFBase
     # container).
     from pyramids.dataset.dataset import Dataset
 
@@ -455,7 +455,7 @@ def _stitch_lon_halves(
         ],
         axis=-1,
     )
-    # epsg is None only for a no-EPSG CRS reported as such (a NetCDF
+    # epsg is None only for a no-EPSG CRS reported as such (a NetCDFBase
     # geostationary grid); from_array raises CRSError on None, so fall back to
     # the WKT. No-op for a plain Dataset (reports 4326) (#706).
     out = Dataset.from_array(
@@ -651,12 +651,12 @@ class _Spatial(_Engine["Dataset"]):
             sr = sr_from_epsg(cast(int, epsg))
             self._ds.raster.SetProjection(sr.ExportToWkt())
             self._ds._epsg = epsg
-        # A NetCDF container derives its CRS from its variables and memoises the
+        # A NetCDFBase container derives its CRS from its variables and memoises the
         # result, so both caches are stale now. Without this, clearing a
         # container's CRS is a no-op: `_get_crs` falls straight back to the
         # cached borrowed value (ARC-26).
         # The inferred-CF cache exists on every Dataset; the container ones only
-        # on NetCDF. All three derive from the projection just replaced.
+        # on NetCDFBase. All three derive from the projection just replaced.
         self._ds.__dict__.pop("_cf_crs_cache", None)
         if hasattr(self._ds, "_container_crs_cache"):
             self._ds._container_crs_cache = None
@@ -1845,7 +1845,7 @@ class _Spatial(_Engine["Dataset"]):
 
         What this is *not* is a guard for the netCDF fan-out. The fan-out
         rebuilds a variable from whatever the crop declares
-        (`NetCDF._storable_no_data`), and it reads that from both paths alike
+        (`NetCDFBase._storable_no_data`), and it reads that from both paths alike
         -- so a raster-mask crop of a variable whose file declares no no-data
         already hands it a derived sentinel. Whether the two paths should be
         made to agree, in which direction, is a question about that contract
@@ -2479,9 +2479,9 @@ class _Spatial(_Engine["Dataset"]):
         dst_obj = self._crop_aligned(mask)
 
         # Hand the trim the *base* Dataset, not the subclass. `_crop_aligned` builds its result as
-        # `self._ds.__class__(...)`, so on a NetCDF receiver it is a NetCDF — and
+        # `self._ds.__class__(...)`, so on a NetCDFBase receiver it is a NetCDFBase — and
         # Historically (#1073) this died with `TypeError: got an unexpected keyword
-        # argument 'geo'`, because the NetCDF override took a different keyword set
+        # argument 'geo'`, because the NetCDFBase override took a different keyword set
         # from the base. #1075 converged the signatures, so that specific divergence
         # is gone -- but a subclass may still override a constructor, so intermediate
         # GDAL results are still built through the base class rather than `type(self)`.
@@ -2495,10 +2495,10 @@ class _Spatial(_Engine["Dataset"]):
         """The plain `Dataset` class sitting directly above `RasterBase` in `source`'s MRO.
 
         Intermediate GDAL results must not be built through a subclass: a subclass may override the
-        constructors shared raster code calls. `NetCDF.from_array` and the base now agree on a
+        constructors shared raster code calls. `NetCDFBase.from_array` and the base now agree on a
         keyword-only `geo_ref` core (#1075), so that particular mismatch no longer bites; the
-        guard remains because an override may still narrow behaviour — `NetCDF.from_array`
-        returns a `Container` and adds `variable_name` / `dims` / `encoding` / `attrs`.
+        guard remains because an override may still narrow behaviour — `NetCDFBase.from_array`
+        returns a `NetCDF` and adds `variable_name` / `dims` / `encoding` / `attrs`.
 
         Args:
             source: The class to walk, normally `type(some_dataset)`.
@@ -2808,7 +2808,7 @@ class _Spatial(_Engine["Dataset"]):
                 # terms through instead of writing zeros, so it stays correct
                 # by construction rather than by the gate above.
                 new_gt = window.transform(self._ds._raster.GetGeoTransform())
-                # Rebuild on the base Dataset class (never a subclass like NetCDF), whose
+                # Rebuild on the base Dataset class (never a subclass like NetCDFBase), whose
                 # from_array has the plain array->raster behaviour this path needs.
                 base_cls = _Spatial._base_dataset_class(self._ds.__class__)
                 dst = cast(
@@ -2868,7 +2868,7 @@ class _Spatial(_Engine["Dataset"]):
         # /vsimem/ through the internal OGR bridge. The path is unlinked
         # automatically when the with-block exits.
         # Intermediate GDAL warp results are built on the base Dataset class, never a subclass:
-        # `_correct_wrap_cutline_error` calls `from_array`, whose NetCDF override takes a
+        # `_correct_wrap_cutline_error` calls `from_array`, whose NetCDFBase override takes a
         # different signature. See `_base_dataset_class`.
         base_cls = _Spatial._base_dataset_class(self._ds.__class__)
 
@@ -3106,7 +3106,7 @@ class _Spatial(_Engine["Dataset"]):
         Raises:
             ValueError: The bbox does not overlap the dataset's longitude extent.
         """
-        # _crop_seam_halves is shared with the NetCDF Selection engine and returns
+        # _crop_seam_halves is shared with the NetCDFBase Selection engine and returns
         # Any accordingly; here crop_half/merge_halves are both Dataset-returning,
         # so the result is a Dataset.
         return cast(

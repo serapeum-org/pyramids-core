@@ -1,7 +1,7 @@
 """Tests for the :class:`pyramids.base.protocols.RasterLike` protocol.
 
 Both :class:`pyramids.dataset.Dataset` and its
-:class:`pyramids.netcdf.NetCDF` subclass implement the raster-specific
+:class:`pyramids.netcdf.NetCDFBase` subclass implement the raster-specific
 `RasterLike` structural type, so callers can write generic raster code
 that accepts either without importing the concrete classes.
 """
@@ -17,7 +17,7 @@ from pyramids.base.protocols import RasterLike, SpatialObject
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import GeoReference
-from pyramids.netcdf.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -42,9 +42,9 @@ def ds() -> Dataset:
 
 
 @pytest.fixture
-def nc() -> NetCDF:
-    """A small in-memory NetCDF container built from a 2-D array."""
-    return NetCDF.from_array(
+def nc() -> NetCDFBase:
+    """A small in-memory NetCDFBase container built from a 2-D array."""
+    return NetCDFBase.from_array(
         arr=np.ones((5, 8), dtype=np.float64),
         geo_ref=GeoReference(geo=GEO),
         variable_name="v",
@@ -52,13 +52,13 @@ def nc() -> NetCDF:
 
 
 class TestRasterLikeProtocol:
-    """Dataset and NetCDF satisfy RasterLike; it refines SpatialObject."""
+    """Dataset and NetCDFBase satisfy RasterLike; it refines SpatialObject."""
 
     def test_dataset_is_raster_like(self, ds: Dataset):
         """`isinstance(ds, RasterLike)` is True at runtime."""
         assert isinstance(ds, RasterLike)
 
-    def test_netcdf_is_raster_like(self, nc: NetCDF):
+    def test_netcdf_is_raster_like(self, nc: NetCDFBase):
         """`isinstance(nc, RasterLike)` is True at runtime."""
         assert isinstance(nc, RasterLike)
 
@@ -74,18 +74,18 @@ class TestRasterLikeProtocol:
         assert len(ds.geotransform) == 6
         assert ds.raster is not None
 
-    def test_generic_consumer_accepts_both(self, ds: Dataset, nc: NetCDF):
-        """A function typed against RasterLike accepts both Dataset and NetCDF.
+    def test_generic_consumer_accepts_both(self, ds: Dataset, nc: NetCDFBase):
+        """A function typed against RasterLike accepts both Dataset and NetCDFBase.
 
         This is the value of the protocol — raster-generic utilities without
-        importing the concrete Dataset / NetCDF classes.
+        importing the concrete Dataset / NetCDFBase classes.
         """
 
         def cell_count(raster: RasterLike) -> int:
             return raster.rows * raster.columns
 
         assert cell_count(ds) == 100
-        # The NetCDF container's rows/columns reflect its underlying multidim
+        # The NetCDFBase container's rows/columns reflect its underlying multidim
         # handle (not a variable's dims); assert only that the RasterLike-typed
         # function accepts and runs on it.
         assert isinstance(cell_count(nc), int)

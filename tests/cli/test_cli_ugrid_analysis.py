@@ -3,7 +3,7 @@
 The registrator is wired onto a throwaway ``mesh`` sub-command action and the parsed
 handler is dispatched directly, so the suite passes before the orchestrator wires the
 module into the real CLI. Each mesh fixture is a four-face strip written to a temporary
-NetCDF, giving every verb a face-located variable to act on.
+NetCDFBase, giving every verb a face-located variable to act on.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def _build(values, *, nodata=None):
 
 @pytest.fixture
 def mesh_file(tmp_path):
-    """A written four-face mesh NetCDF with values ``[5, 0, 0, 7]``."""
+    """A written four-face mesh NetCDFBase with values ``[5, 0, 0, 7]``."""
     path = tmp_path / "mesh.nc"
     _build([5.0, 0.0, 0.0, 7.0]).io.to_file(str(path))
     return str(path)
@@ -56,7 +56,7 @@ def mesh_file(tmp_path):
 
 @pytest.fixture
 def ramp_file(tmp_path):
-    """A written four-face mesh NetCDF with a monotonic ramp ``[1, 2, 3, 4]``."""
+    """A written four-face mesh NetCDFBase with a monotonic ramp ``[1, 2, 3, 4]``."""
     path = tmp_path / "ramp.nc"
     _build([1.0, 2.0, 3.0, 4.0]).io.to_file(str(path))
     return str(path)

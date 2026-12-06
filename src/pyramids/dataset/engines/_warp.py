@@ -118,7 +118,7 @@ def warp_to_dataset(
             default, `"read_only"`.
         dataset_class: Wrapper class for the result. Defaults to `source`'s own
             class, which is what every reprojection wants. The cutline crop
-            passes plain `Dataset` because its output is no longer a NetCDF (or
+            passes plain `Dataset` because its output is no longer a NetCDFBase (or
             any other subclass) view of anything.
         error_message: Raised when GDAL returns no dataset.
         pin: Whether the result should hold the source raster alive. Only a

@@ -143,13 +143,13 @@ def _reconstruct_dataset(
 
     Called by :meth:`RasterBase.__reduce__` on unpickle. Routes
     through the target class's `read_file` classmethod so subclass
-    behavior (NetCDF mode flags, COG mixins) is preserved — subclasses
+    behavior (NetCDFBase mode flags, COG mixins) is preserved — subclasses
     that need to carry extra state (for example
-    :class:`~pyramids.netcdf.NetCDF`) override `__reduce__` directly.
+    :class:`~pyramids.netcdf.NetCDFBase`) override `__reduce__` directly.
 
     Args:
         cls: The concrete :class:`RasterBase` subclass to
-            reconstruct (`Dataset`, `NetCDF`, etc.).
+            reconstruct (`Dataset`, `NetCDFBase`, etc.).
         path: The on-disk path or VSI URL to re-open.
         access: Access mode string carried by the pickle recipe. **Ignored** for the
             open mode — the dataset is always reopened read-only (see below). Kept in
@@ -178,7 +178,7 @@ def _reconstruct_dataset(
     with cloud_config_from_env(gdal_env, path=path):
         # warn_on_container=False: unpickling an already-opened container reopens a
         # handle the caller previously held, so re-emitting the container warning here
-        # would be spurious. Only the base Dataset reaches this reconstruct (NetCDF has
+        # would be spurious. Only the base Dataset reaches this reconstruct (NetCDFBase has
         # its own _reconstruct_netcdf), so read_file always accepts the keyword.
         dataset = cls.read_file(
             path,
@@ -364,7 +364,7 @@ class RasterBase(ABC):
         """Capture `gdal_env` on an already-open dataset.
 
         The supported way for a reader that cannot take `gdal_env=` at open time
-        — :func:`pyramids.grib.open_grib`, :meth:`pyramids.netcdf.NetCDF.read_file`
+        — :func:`pyramids.grib.open_grib`, :meth:`pyramids.netcdf.NetCDFBase.read_file`
         — to hand its caller's credentials to the object it just built, instead
         of the caller reaching in and setting the private attribute.
 
@@ -661,7 +661,7 @@ class RasterBase(ABC):
 
         Note:
             Reads :attr:`geotransform`, not the `_geotransform` cached at
-            construction. :class:`~pyramids.netcdf.NetCDF` overrides that
+            construction. :class:`~pyramids.netcdf.NetCDFBase` overrides that
             property to derive the affine from the file's CF coordinate
             variables, and the cached value is GDAL's identity fallback for
             every one of them. Reading the cache here made `transform` and
@@ -735,7 +735,7 @@ class RasterBase(ABC):
             stacklevel=2,
         )
         # `cell` is a Dataset accessor; this deprecated shim is only ever reached on a
-        # Dataset/NetCDF instance, so cast for the type checker.
+        # Dataset/NetCDFBase instance, so cast for the type checker.
         return cast("Dataset", self).cell.xy(rows, cols, center=center)
 
     def rowcol(
@@ -873,7 +873,7 @@ class RasterBase(ABC):
         """Dataset-level GDAL metadata from the default domain.
 
         The canonical spelling of this accessor; the old ``meta_data`` name is kept
-        on :class:`~pyramids.dataset.Dataset` / :class:`~pyramids.netcdf.NetCDF` as a
+        on :class:`~pyramids.dataset.Dataset` / :class:`~pyramids.netcdf.NetCDFBase` as a
         deprecated alias. Read a non-default domain with :meth:`get_metadata`, and
         list the domains that exist with :attr:`metadata_domains`.
 
@@ -959,7 +959,7 @@ class RasterBase(ABC):
 
         The domain-aware companion to :attr:`metadata`. On a base :class:`Dataset`,
         ``get_metadata("")`` returns the same mapping as :attr:`metadata`; on a
-        ``NetCDF`` the two differ — there :attr:`metadata` is a processed
+        ``NetCDFBase`` the two differ — there :attr:`metadata` is a processed
         ``NetCDFMetadata`` while this returns the raw default-domain dict. Other
         domains expose GDAL's named metadata, e.g. ``"IMAGE_STRUCTURE"``
         (``COMPRESSION`` / ``INTERLEAVE`` / ``NBITS``) or ``"RPC"``. Use
@@ -1407,8 +1407,8 @@ class RasterBase(ABC):
         These four parameters are the contract every concrete raster class
         honours, so a caller holding the declared base type can build either a
         :class:`~pyramids.dataset.Dataset` or a
-        :class:`~pyramids.netcdf.NetCDF` with the same call. A subclass may add
-        keyword-only parameters of its own (``NetCDF`` adds ``variable_name``,
+        :class:`~pyramids.netcdf.NetCDFBase` with the same call. A subclass may add
+        keyword-only parameters of its own (``NetCDFBase`` adds ``variable_name``,
         ``dims``, ``encoding`` and ``attrs``), but it must keep accepting these
         and must declare them — overriding with a bare ``*args, **kwargs`` hides
         an incompatible signature from static checkers, which is how the two
@@ -1434,7 +1434,7 @@ class RasterBase(ABC):
             RasterBase:
                 The newly created dataset. Concrete classes narrow this — see
                 :meth:`pyramids.dataset.Dataset.from_array` and
-                :meth:`pyramids.netcdf.NetCDF.from_array`.
+                :meth:`pyramids.netcdf.NetCDFBase.from_array`.
         """
         pass
 

@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.interop
 
@@ -24,7 +24,7 @@ UNEVEN = [0.0, 1.0, 5.0, 6.0]
 GAPPED = [1.0, np.nan, np.nan, 7.0]
 
 
-def _variable(values: list[float], stamps: list[float]) -> NetCDF:
+def _variable(values: list[float], stamps: list[float]) -> NetCDFBase:
     """A one-cell variable over `time`, its gaps left as NaN.
 
     Args:
@@ -32,9 +32,9 @@ def _variable(values: list[float], stamps: list[float]) -> NetCDF:
         stamps: The `time` coordinate values.
 
     Returns:
-        NetCDF: The variable.
+        NetCDFBase: The variable.
     """
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         np.array(values, dtype="float64").reshape(len(values), 1, 1),
         geo_ref=GEO,
         variable_name="t",
@@ -58,7 +58,7 @@ def _exported(values: list[float], stamps: list[float]) -> xr.DataArray:
     )
 
 
-def _read(result: NetCDF) -> list[float]:
+def _read(result: NetCDFBase) -> list[float]:
     """A one-cell result's values as a flat list, its gaps as NaN.
 
     Args:
@@ -162,7 +162,7 @@ class TestTheGrid:
     def test_a_declared_sentinel_marks_what_could_not_be_reached(self):
         """A band declaring a sentinel keeps it, and the unreachable edges hold it."""
         values = np.array([np.nan, 2.0, np.nan, 4.0], dtype="float64")
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             np.where(np.isnan(values), -9999.0, values).reshape(4, 1, 1),
             geo_ref=GEO,
             variable_name="t",
@@ -178,7 +178,7 @@ class TestTheGrid:
         values = np.array(
             [[[1.0, 10.0]], [[np.nan, np.nan]], [[3.0, 30.0]]], dtype="float64"
         )
-        variable = NetCDF.from_array(
+        variable = NetCDFBase.from_array(
             values,
             geo_ref=GEO,
             variable_name="t",
@@ -250,13 +250,13 @@ class TestTheReceivers:
     """Both receivers answer, and they agree."""
 
     @staticmethod
-    def _container() -> NetCDF:
+    def _container() -> NetCDFBase:
         """A container holding one gridded variable over `time`.
 
         Returns:
-            NetCDF: The container.
+            NetCDFBase: The container.
         """
-        return NetCDF.from_array(
+        return NetCDFBase.from_array(
             np.array(GAPPED, dtype="float64").reshape(4, 1, 1),
             geo_ref=GEO,
             variable_name="t",

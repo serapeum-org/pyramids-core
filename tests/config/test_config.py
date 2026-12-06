@@ -57,7 +57,7 @@ class TestConfigMock(unittest.TestCase):
         # `os.environ` freely without leaking a bogus path into later
         # tests — multiprocessing-spawn tests inherit os.environ, and a
         # stale `GDAL_DRIVER_PATH=/fake/...` breaks every downstream
-        # subprocess NetCDF read with "gdal_HDF5.so not available".
+        # subprocess NetCDFBase read with "gdal_HDF5.so not available".
         self._saved_gdal_driver_path = os.environ.get("GDAL_DRIVER_PATH")
         self.config = Config()
 

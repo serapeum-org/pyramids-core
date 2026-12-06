@@ -2,7 +2,7 @@
 
 import pytest
 
-from pyramids.netcdf import NetCDF
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -12,7 +12,7 @@ def test_from_bytes_reads_every_file(sample_name, sample, structural):
     _conv, nvars, _hist, _feats = structural(sample_name)
     with open(sample(sample_name), "rb") as handle:
         data = handle.read()
-    nc = NetCDF.from_bytes(data)
+    nc = NetCDFBase.from_bytes(data)
     try:
         assert len(nc.refresh_metadata().variables) == nvars
     finally:
@@ -20,9 +20,9 @@ def test_from_bytes_reads_every_file(sample_name, sample, structural):
 
 
 def test_copy_preserves_variable_count(sample_name, sample, structural):
-    """``copy`` returns an in-memory NetCDF with the same variables."""
+    """``copy`` returns an in-memory NetCDFBase with the same variables."""
     _conv, nvars, _hist, _feats = structural(sample_name)
-    nc = NetCDF.read_file(sample(sample_name))
+    nc = NetCDFBase.read_file(sample(sample_name))
     try:
         clone = nc.copy()
         try:
@@ -35,7 +35,7 @@ def test_copy_preserves_variable_count(sample_name, sample, structural):
 
 def test_to_bytes_single_variable(sample):
     """``to_bytes`` on an extracted 2-D variable returns non-empty bytes (GeoTIFF)."""
-    nc = NetCDF.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
+    nc = NetCDFBase.read_file(sample("cf__7v__1d3-2d3-3d1__y-asc.nc"))
     try:
         payload = nc.get_variable("tos").io.to_bytes()
         assert isinstance(payload, (bytes, bytearray)) and len(payload) > 0

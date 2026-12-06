@@ -229,7 +229,7 @@ class TestNetCDFFromArrayRefusesAForeignExtension:
 
     @pytest.mark.parametrize("filename", ["lies.tif", "lies.img"])
     def test_a_non_netcdf_extension_raises(self, tmp_path, filename):
-        """`NetCDF.from_array` refuses a path naming another driver.
+        """`NetCDFBase.from_array` refuses a path naming another driver.
 
         Args:
             tmp_path: Temporary directory fixture.
@@ -241,10 +241,10 @@ class TestNetCDFFromArrayRefusesAForeignExtension:
             extension decides is whether the caller asked for something else:
             `lies.tif` used to produce a netCDF under a GeoTIFF name silently.
         """
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
         with pytest.raises(FileFormatNotSupportedError, match="netCDF"):
-            NetCDF.from_array(
+            NetCDFBase.from_array(
                 np.ones((1, 4, 4), dtype="float32"),
                 geo_ref=GEO_REF,
                 path=str(tmp_path / filename),
@@ -258,10 +258,10 @@ class TestNetCDFFromArrayRefusesAForeignExtension:
             tmp_path: Temporary directory fixture.
             extension: The netCDF spelling under test.
         """
-        from pyramids.netcdf import NetCDF
+        from pyramids.netcdf import NetCDFBase
 
         out = tmp_path / f"ok.{extension}"
-        NetCDF.from_array(
+        NetCDFBase.from_array(
             np.ones((1, 4, 4), dtype="float32"), geo_ref=GEO_REF, path=str(out)
         )
         assert out.exists(), f"{out} was not written"

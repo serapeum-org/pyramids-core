@@ -340,7 +340,7 @@ _HELP_ARGVS = [
     ["nc", "plot", "render", "--help"],
     ["nc", "plot", "plot-histogram", "--help"],
     ["nc", "plot", "animate", "--help"],
-    # issue #1467: finish the nc group — remaining NetCDF-specific verbs
+    # issue #1467: finish the nc group — remaining NetCDFBase-specific verbs
     ["nc", "groups", "--help"],
     ["nc", "get-group", "--help"],
     ["nc", "vars", "add-var", "--help"],

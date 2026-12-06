@@ -3,7 +3,7 @@
 The gap-preserving time-ops share `_transform_time` with `rolling`, which was fixed in #1671 to stamp
 the variable's declared no-data sentinel into gap cells (datacube parity) instead of leaving a bare
 `NaN`. These siblings were left declaring `nodata=-9999.0` while storing `NaN`. Each must now match the
-raster/datacube `NetCDF` equivalent cell-for-cell: a surviving gap reads back as the sentinel, and
+raster/datacube `NetCDFBase` equivalent cell-for-cell: a surviving gap reads back as the sentinel, and
 `cumsum`/`cumprod` skip the gap and continue (the datacube's `skipna` default) rather than propagating
 `NaN`.
 """
@@ -15,7 +15,7 @@ import warnings
 import numpy as np
 import pytest
 
-from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 from pyramids.netcdf.ugrid import MeshDataset
 
 
@@ -34,9 +34,9 @@ def sentinel_mesh() -> MeshDataset:
 
 
 def _datacube_series(op: str) -> list[float]:
-    """The datacube `NetCDF` result for face 0's series ``[-9999, 3, 5]`` under ``op``."""
+    """The datacube `NetCDFBase` result for face 0's series ``[-9999, 3, 5]`` under ``op``."""
     arr = np.array([-9999.0, 3.0, 5.0]).reshape(3, 1, 1)
-    nc = NetCDF.from_array(
+    nc = NetCDFBase.from_array(
         arr,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326),
         variable_name="t",
@@ -75,7 +75,7 @@ class TestTimeopsSentinel:
         Test scenario:
             Face-0 series ``[-9999, 2, -9999, 4]`` -> cumsum ``[-9999, 2, 2, 6]``: the leading gap
             stays the sentinel, but the mid-series gap carries the total so far (2), exactly the
-            datacube ``NetCDF.cumsum`` result.
+            datacube ``NetCDFBase.cumsum`` result.
         """
         raw = np.array([[-9999.0, 9.0], [2.0, 9.0], [-9999.0, 9.0], [4.0, 9.0]])
         m = MeshDataset.from_arrays(

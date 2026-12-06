@@ -1,19 +1,19 @@
-"""NC2 — the area/weight quantile added to ``NetCDF.weighted``."""
+"""NC2 — the area/weight quantile added to ``NetCDFBase.weighted``."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from pyramids.netcdf import GeoReference, NetCDF
+from pyramids.netcdf import GeoReference, NetCDFBase
 
 GEO = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
 
 
-def _single_band(values: np.ndarray) -> NetCDF:
+def _single_band(values: np.ndarray) -> NetCDFBase:
     """A one-band raster of ``values`` (shape ``(rows, cols)``)."""
     rows, cols = values.shape
-    return NetCDF.from_array(
+    return NetCDFBase.from_array(
         values.reshape(1, rows, cols).astype("float64"),
         geo_ref=GEO,
         variable_name="v",

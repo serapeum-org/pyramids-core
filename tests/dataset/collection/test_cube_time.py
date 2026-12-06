@@ -2,7 +2,7 @@
 
 ``TimeAxis`` bundles a datacube's resolved time-coordinate values with their CF
 attributes and owns the resolution / validation / CF-encoding logic. These tests
-exercise it in isolation (pure numpy, no NetCDF I/O); the end-to-end round-trip
+exercise it in isolation (pure numpy, no NetCDFBase I/O); the end-to-end round-trip
 through ``to_netcdf`` is covered by ``tests/dataset/collection/test_to_netcdf.py``.
 """
 
