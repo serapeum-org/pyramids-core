@@ -567,6 +567,59 @@ class SamplingDataset:
         code = None if self._crs_wkt is None else _epsg_of(self._crs_wkt)
         return code
 
+    @classmethod
+    def read_file(
+        cls, path: str, driver: str | None = None, lazy: bool = True, **options: Any
+    ) -> SamplingDataset:
+        """Read a station/cross-section file through a registered sampling driver.
+
+        pyramids itself ships no sampling reader: the formats are model-specific, so they live in
+        plugins that register under the ``pyramids.sampling_drivers`` entry-point group. This is
+        the dispatch into them.
+
+        The import of the registry is **inside** this method, not at module scope, to break the
+        cycle between ``series`` and ``_sampling_drivers`` -- the driver module documents the
+        ``SamplingDataset`` it returns and this module dispatches into the driver module. It is
+        the documented carveout for exactly that case, and it is pushed to the smallest scope
+        that needs it.
+
+        Args:
+            path: The source to read.
+            driver: Name of the driver to use. Required while no driver declares a matching
+                suffix, because there is nothing to infer from.
+            lazy: Whether to defer reading the value tables.
+            **options: Format-specific settings, passed to the driver uninterpreted.
+
+        Returns:
+            SamplingDataset: Whatever the driver returned.
+
+        Raises:
+            DriverNotExistError: ``driver`` names no installed driver.
+            ValueError: ``driver`` is ``None``. Nothing can be inferred yet, so a clear refusal
+                beats guessing.
+            TypeError: The driver returned something other than a :class:`SamplingDataset`. A
+                misbehaving plugin should fail here, naming itself, rather than somewhere less
+                obvious downstream.
+        """
+        # Cycle-break: _sampling_drivers references SamplingDataset in its docs/protocol, and
+        # this module dispatches into it. Scoped to this method, per the repo's carveout.
+        from pyramids.feature._sampling_drivers import resolve_driver, sampling_drivers
+
+        if driver is None:
+            raise ValueError(
+                f"pass `driver=` to read {path!r}: pyramids ships no sampling reader, and "
+                f"suffix-based selection is not wired yet. Installed drivers: "
+                f"{sorted(sampling_drivers()) or 'none'}."
+            )
+        result = resolve_driver(driver)().read(path, lazy=lazy, **options)
+        if not isinstance(result, cls):
+            raise TypeError(
+                f"the {driver!r} sampling driver returned {type(result).__name__}, not a "
+                f"{cls.__name__}. A driver's `read` must return the dataset type, or every "
+                f"caller downstream of it fails somewhere less obvious."
+            )
+        return result
+
     def __getitem__(self, name: str) -> SamplingVariable:
         """A variable by name.
 
