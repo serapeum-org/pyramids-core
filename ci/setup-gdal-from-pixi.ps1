@@ -92,7 +92,7 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
             "PIXI_VERSION '$($env:PIXI_VERSION)' ships $Asset)")
     }
 
-    # Verify before unpacking, so a tampered archive never reaches Expand-Archive.
+    # Verify before unpacking, so a tampered archive never reaches ExtractToDirectory.
     #
     # Hash through the .NET class rather than Get-FileHash. bundle-pypi-wheels.yml runs its
     # steps in pwsh 7, and cibuildwheel's before-all spawns `powershell -File` -- Windows
@@ -100,7 +100,7 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
     # ahead of Windows PowerShell's there and both ship Microsoft.PowerShell.Utility, so the
     # 7 copy shadows the 5.1 one and Get-FileHash never autoloads: "The term 'Get-FileHash'
     # is not recognized". Cmdlets the engine loads at startup (Write-Host, Test-Path,
-    # Expand-Archive) are unaffected, which is why the script reached the digest check before
+    # Add-Type) are unaffected, which is why the script reached the digest check before
     # dying -- it reddened build-windows-wheels on every run from b297066d5 and blocked the
     # 0.86.0 release. SHA256 needs no module lookup and is identical on both engines.
     $ArchivePath = Join-Path $DlDir $Asset
@@ -143,7 +143,7 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
     }
     Move-Item -Path $Unpacked -Destination (Join-Path $BinDir "pixi.exe") -Force
     if (-not (Test-Path (Join-Path $BinDir "pixi.exe"))) {
-        throw "pixi.exe not found in $BinDir after extraction"
+        throw "pixi.exe not found in $BinDir after the move"
     }
     Remove-Item -Recurse -Force $DlDir
     $env:PATH = "$BinDir;$env:PATH"
