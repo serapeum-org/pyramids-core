@@ -44,6 +44,7 @@ from scipy import ndimage
 
 from pyramids.base._compute_backend import require_backend_method
 from pyramids.base._domain import is_no_data
+from pyramids.base._gpu_backend import require_gpu_method
 from pyramids.base._terrain import (
     aspect_from_gradient,
     slope_from_gradient,
@@ -97,6 +98,51 @@ def _normalise(windowed: np.ndarray, weight: np.ndarray) -> np.typing.NDArray:
     return np.where(weight > 0, out, np.nan)
 
 
+#: Smallest min-dimension at which offloading a focal kernel to a GPU beats NumPy end-to-end (the
+#: host<->device copy included), measured on an RTX 3060 Ti (``planning/cuda/feasibility.md`` §3.4).
+#: Below it the transfer tax dominates and the CPU wins, so core keeps the NumPy path. Only ``box_mean``
+#: is wired here; ``slope`` (crossover 512) needs its ``cell_size``/``units`` threaded to the GPU
+#: kernel, a richer kernel-parameter contract deferred to the GPU arm work (T3). Any other ``gpu_op``
+#: is a programming error, surfaced as a KeyError.
+_GPU_FOCAL_CROSSOVER = {"box_mean": 256}
+
+
+def _eager_kernel(
+    func: Callable, gpu_op: str | None, arr: np.ndarray, radius: int
+) -> Callable:
+    """Pick the kernel the eager focal path runs: a GPU offload when it pays, else ``func``.
+
+    The offload is taken only when the caller named a GPU-portable kernel (`gpu_op`), a GPU backend
+    provides ``focal_gpu``, the array dtype is float32/float64, and the raster clears the measured
+    crossover for `gpu_op`. On any miss — no `gpu_op`, no backend, wrong dtype, or below the crossover
+    — this returns the NumPy `func` unchanged, so a GPU-less machine (every CI runner) is bit-identical
+    to the pre-seam behaviour. The GPU kernel takes the no-data-blanked block the CPU kernel would, and
+    returns a host array; core keeps the no-data masking and sentinel restore (see :func:`_guarded`).
+
+    Args:
+        func: The NumPy kernel, ``func(block_2d) -> block_2d`` of the same shape.
+        gpu_op: The GPU kernel identity (a key of :data:`_GPU_FOCAL_CROSSOVER`), or ``None`` for a
+            kernel with no GPU arm (e.g. user-supplied ``focal_apply``).
+        arr: The already-read eager band, used for its dtype and shape to gate the offload.
+        radius: Half-window in pixels, forwarded to the GPU kernel.
+
+    Returns:
+        The kernel to run: a GPU offload wrapper, or `func` unchanged.
+    """
+    if gpu_op is None or arr.dtype not in (np.float32, np.float64):
+        return func
+    if min(arr.shape) < _GPU_FOCAL_CROSSOVER[gpu_op]:
+        return func
+    offload = require_gpu_method("focal_gpu", f"focal {gpu_op}")
+    if offload is None:
+        return func
+
+    def _gpu_kernel(block: np.ndarray) -> np.ndarray:
+        return np.asarray(offload(block, gpu_op, radius=radius))
+
+    return _gpu_kernel
+
+
 def _apply_eager_or_lazy(
     func: Callable,
     ds: Dataset,
@@ -105,6 +151,7 @@ def _apply_eager_or_lazy(
     band: int,
     dtype: Any,
     depth: int | None = None,
+    gpu_op: str | None = None,
 ) -> np.ndarray | da.Array:
     """Run `func` on the band eagerly or wrap with `dask.map_overlap`.
 
@@ -150,6 +197,10 @@ def _apply_eager_or_lazy(
         dtype: The dtype the block is cast to before the kernel and the output is
             built at.
         depth: The lazy halo, when the kernel's footprint is wider than `radius`.
+        gpu_op: The GPU kernel identity for the eager path (``"box_mean"``, ``"slope"``), or `None`
+            for a kernel with no GPU arm. When set and a GPU backend is installed, a large enough
+            float raster is offloaded via :func:`_eager_kernel`; otherwise the NumPy `func` runs. The
+            lazy path never offloads, so `gpu_op` affects only the eager arm.
 
     Returns:
         numpy.ndarray or dask.array.Array: The filtered band, eager when `chunks` is
@@ -164,6 +215,9 @@ def _apply_eager_or_lazy(
     # Looking for the stored `-9999` in a packed band's physical read found nothing, so
     # every gap was averaged into its neighbours as a measurement.
     gap_value = ds.analysis._physical_no_data(band)
+    # The kernel the guard runs. Defaults to the NumPy `func`; the eager arm may swap it for a GPU
+    # offload once the band is read and its size/dtype are known. The lazy arm leaves it as `func`.
+    active_kernel: Callable = func
 
     def _guarded(block: np.ndarray) -> np.ndarray:
         """Run `func` with no-data blanked to NaN, then restore the sentinel.
@@ -181,7 +235,7 @@ def _apply_eager_or_lazy(
         # matching, still NaN-safe.
         masked = is_no_data(block, gap_value, rtol=0.0)
         blanked = np.where(masked, np.nan, block) if masked.any() else block
-        out = np.asarray(func(blanked), dtype=dtype)
+        out = np.asarray(active_kernel(blanked), dtype=dtype)
         # A cell that had no value has no derivative either. `np.gradient` uses a
         # centred difference, so it computes a finite slope *at* the no-data cell
         # from its neighbours -- blanking the input alone would leave that
@@ -193,6 +247,7 @@ def _apply_eager_or_lazy(
 
     if chunks is None:
         arr = np.asarray(ds._read_array(band=band), dtype=dtype)
+        active_kernel = _eager_kernel(func, gpu_op, arr, radius)
         result = _guarded(arr)
     else:
         # The lazy arm (dask.array.map_overlap over `_guarded`, which runs per block inside the
@@ -277,7 +332,9 @@ def focal_mean(
         total = ndimage.uniform_filter(filled, size=size, mode="reflect")
         return _normalise(total, weight)
 
-    return _apply_eager_or_lazy(_kernel, ds, radius, chunks, band, np.float64)
+    return _apply_eager_or_lazy(
+        _kernel, ds, radius, chunks, band, np.float64, gpu_op="box_mean"
+    )
 
 
 def focal_std(

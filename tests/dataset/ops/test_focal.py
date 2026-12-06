@@ -6,8 +6,10 @@ import numpy as np
 import pytest
 from osgeo import gdal, osr
 
+from pyramids.base import _gpu_backend as gb
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
+from pyramids.dataset.ops._focal import _eager_kernel, focal_mean
 
 pytestmark = pytest.mark.core
 
@@ -437,3 +439,95 @@ class TestSentinelMatchingIsExact:
         assert out[4, 4] == -9999.0, (
             f"the exact sentinel must still be recognised, got {out[4, 4]}"
         )
+
+
+def _recording_backend():
+    """A GpuBackend whose focal_gpu records its call and returns a constant-42 block."""
+    calls = []
+
+    class _Backend:
+        api_version = gb.GPU_BACKEND_API_VERSION
+
+        def is_available(self):
+            return True
+
+        def focal_gpu(self, block, op, radius):
+            calls.append((op, radius, block.shape))
+            return np.full_like(block, 42.0)
+
+    return _Backend(), calls
+
+
+class TestEagerKernelSelection:
+    """`_eager_kernel` decides, per read band, whether to offload to the GPU or run NumPy."""
+
+    def _cpu_kernel(self):
+        return lambda block: block
+
+    def test_no_gpu_op_returns_the_cpu_kernel(self, monkeypatch):
+        monkeypatch.setattr(gb, "_CACHE", {})
+        monkeypatch.setattr(gb, "extra_missing", lambda name: True)
+        func = self._cpu_kernel()
+        arr = np.zeros((512, 512), dtype=np.float32)
+        assert _eager_kernel(func, None, arr, 1) is func
+
+    def test_no_backend_returns_the_cpu_kernel(self, monkeypatch):
+        monkeypatch.setattr(gb, "_CACHE", {})
+        monkeypatch.setattr(gb, "extra_missing", lambda name: True)
+        func = self._cpu_kernel()
+        arr = np.zeros((512, 512), dtype=np.float32)
+        assert _eager_kernel(func, "box_mean", arr, 1) is func
+
+    def test_below_crossover_returns_the_cpu_kernel_even_with_backend(
+        self, monkeypatch
+    ):
+        backend, _ = _recording_backend()
+        monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
+        func = self._cpu_kernel()
+        arr = np.zeros((255, 255), dtype=np.float32)  # below the 256 box_mean crossover
+        assert _eager_kernel(func, "box_mean", arr, 1) is func
+
+    def test_integer_dtype_returns_the_cpu_kernel(self, monkeypatch):
+        backend, _ = _recording_backend()
+        monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
+        func = self._cpu_kernel()
+        arr = np.zeros((512, 512), dtype=np.int32)
+        assert _eager_kernel(func, "box_mean", arr, 1) is func
+
+    def test_large_float_with_backend_offloads(self, monkeypatch):
+        backend, calls = _recording_backend()
+        monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
+        func = self._cpu_kernel()
+        arr = np.zeros((256, 256), dtype=np.float32)
+        selected = _eager_kernel(func, "box_mean", arr, 1)
+        assert selected is not func
+        out = selected(arr)
+        assert np.all(out == 42.0)
+        assert calls == [("box_mean", 1, (256, 256))]
+
+
+class TestFocalMeanGpuDispatch:
+    """focal_mean wires gpu_op='box_mean' through to the seam; absent a backend it is NumPy."""
+
+    def _raster(self):
+        arr = np.ones((256, 256), dtype=np.float32)
+        return Dataset.from_array(
+            arr,
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 256.0), cell_size=1.0, epsg=4326
+            ),
+        )
+
+    def test_offloads_to_the_backend_when_installed(self, monkeypatch):
+        backend, calls = _recording_backend()
+        monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
+        out = np.asarray(focal_mean(self._raster(), radius=1))
+        assert np.all(out == 42.0), "the offloaded result must flow through focal_mean"
+        assert calls and calls[0][0] == "box_mean"
+
+    def test_falls_back_to_numpy_when_absent(self, monkeypatch):
+        monkeypatch.setattr(gb, "_CACHE", {})
+        monkeypatch.setattr(gb, "extra_missing", lambda name: True)
+        out = np.asarray(focal_mean(self._raster(), radius=1))
+        # A constant-1 band smooths to 1.0 on the CPU path; the sentinel 42 proves it did NOT offload.
+        assert np.allclose(out, 1.0)
