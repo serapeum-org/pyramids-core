@@ -126,10 +126,13 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
     # Unzip through the .NET API rather than Expand-Archive, for the same PSModulePath
     # reason as the hash above but with a nastier failure mode: Expand-Archive DOES
     # resolve here, because PowerShell 7 ships it as a script function, and then fails
-    # inside itself -- that function calls the 3-argument ZipFile::ExtractToDirectory,
-    # which exists on .NET Core but not on the .NET Framework 4.x that Windows
-    # PowerShell 5.1 runs on: "Cannot find an overload for ExtractToDirectory and the
-    # argument count: 3". Extracting into a fresh directory keeps us on the 2-argument
+    # inside itself -- with -Force that function calls ZipFile::ExtractToDirectory with a
+    # third `bool overwriteFiles` argument, which .NET Framework 4.x does not have. Its
+    # only 3-argument form takes a System.Text.Encoding, so the bool never binds and the
+    # engine reports no 3-argument overload at all: "Cannot find an overload for
+    # ExtractToDirectory and the argument count: 3". Measured on 5.1.26100.10068, which
+    # offers exactly (string, string) and (string, string, Encoding), against 8 overloads
+    # on pwsh 7.6.10. Extracting into a fresh directory keeps us on the 2-argument
     # overload, which both runtimes have, so no overwrite semantics are needed; the single
     # pixi.exe is then moved into place. Add-Type is required on 5.1, where the assembly
     # is not loaded by default, and is a harmless no-op on 7.

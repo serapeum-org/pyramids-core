@@ -542,8 +542,13 @@ commands are not, and they fail differently:
   recognized"*.
 - `Expand-Archive` resolves — PowerShell 7 ships it as a **script function** —
   and then fails inside itself: *"Cannot find an overload for
-  ExtractToDirectory and the argument count: 3"*. That function calls the
-  3-argument `ZipFile::ExtractToDirectory`, which .NET Framework 4.x lacks.
+  ExtractToDirectory and the argument count: 3"*. With `-Force` that function
+  calls `ZipFile::ExtractToDirectory(source, destination, <bool overwrite>)`,
+  and .NET Framework 4.x has no overload taking a bool there — its only
+  3-argument form takes a `System.Text.Encoding`, so the bool never binds and
+  the engine reports no 3-argument overload at all. Measured: 5.1 offers exactly
+  `(string, string)` and `(string, string, Encoding)`; pwsh 7 offers 8 overloads,
+  including the `bool overwriteFiles` one.
 
 So `Get-Command` is not a sufficient check — it reports `Expand-Archive` as
 present. `CommandType` does not settle it either: both banned commands report

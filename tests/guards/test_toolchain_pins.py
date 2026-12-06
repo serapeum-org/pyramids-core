@@ -37,8 +37,11 @@ _MAMBA_SH = _REPO_ROOT / "ci" / "setup-gdal-micromamba.sh"
 _WHEEL_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "bundle-pypi-wheels.yml"
 _ICU_PIN_CHECK = _REPO_ROOT / ".github" / "workflows" / "icu-pin-check.yml"
 
-# Both of these are spawned as `powershell -File` by a cibuildwheel Windows before-all, so
-# they share one PowerShell 5.1 child and one inherited PSModulePath.
+# Each of these is spawned as `powershell -File` by a cibuildwheel Windows before-all --
+# the pixi one from `[tool.cibuildwheel.windows]`, the vcpkg one from the
+# `CIBW_BEFORE_ALL_WINDOWS` override in `build-winarm64-wheels`. They run in separate jobs
+# on separate runners, so they do not share a child; what they share is the hazard, a
+# PowerShell 5.1 child whose PSModulePath was inherited from pwsh 7.
 _WINDOWS_BEFORE_ALL_PS1 = (_PIXI_PS1, _VCPKG_PS1)
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -146,10 +149,13 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
             - `Get-FileHash` does not resolve at all -- "The term 'Get-FileHash' is not
               recognized" (run 47617237654, the 0.86.0 release).
             - `Expand-Archive` resolves, because PowerShell 7 ships it as a **script
-              function**, and then fails inside itself: that function calls the
-              3-argument `ZipFile::ExtractToDirectory`, which exists on .NET Core but not
-              on the .NET Framework 4.x that 5.1 runs on -- "Cannot find an overload for
-              ExtractToDirectory and the argument count: 3" (run 47658099772).
+              function**, and then fails inside itself: that function calls
+              `ZipFile::ExtractToDirectory(source, destination, <bool overwrite>)`, and
+              .NET Framework 4.x -- which 5.1 runs on -- has no overload taking a bool
+              there. Its only 3-argument form takes a `System.Text.Encoding`, so the bool
+              does not bind and the call is reported as having no 3-argument overload at
+              all: "Cannot find an overload for ExtractToDirectory and the argument
+              count: 3" (run 47658099772).
 
             The second one is why `Get-Command` is not a sufficient check: it reports
             `Expand-Archive` as present. `CommandType` does not settle it either -- both
@@ -214,11 +220,12 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
               removable line to anyone tidying the script on a 7 host -- deleting it
               restores a 5.1-only break of exactly the class that cost the 0.86.0 release
               two runs, and every other test here would still pass.
-            - The call must pass exactly two arguments. The 3-argument overload
-              (destination, plus an overwrite flag) exists on .NET Core but not on the
-              .NET Framework 4.x that 5.1 runs on -- adding one is how `Expand-Archive`
-              failed from inside itself, so writing the same call directly reintroduces
-              the same defect.
+            - The call must pass exactly two arguments. Only the 2-argument overload has
+              the same signature on both runtimes: .NET Core adds a third `bool
+              overwriteFiles` parameter that .NET Framework 4.x -- which 5.1 runs on --
+              does not have (its own 3-argument form takes a `System.Text.Encoding`
+              instead), and passing that flag is exactly how `Expand-Archive` failed from
+              inside itself, so writing the same call directly reintroduces the defect.
 
             Comma-counting the call text assumes the arguments stay comma-free, which the
             current `($ArchivePath, $UnpackDir)` is; a future argument containing a comma
@@ -241,9 +248,10 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
         argument_count = len(call.group(1).split(","))
         assert argument_count == 2, (
             f"ExtractToDirectory is called with {argument_count} arguments "
-            f"({call.group(1).strip()!r}); only the 2-argument overload exists on the "
-            ".NET Framework 4.x that the PowerShell 5.1 child runs on. Extract into a "
-            "fresh directory and move the result instead of passing an overwrite flag"
+            f"({call.group(1).strip()!r}); the 2-argument overload is the only one with "
+            "the same signature on the .NET Framework 4.x that the PowerShell 5.1 child "
+            "runs on, which has no overwrite-flag overload. Extract into a fresh "
+            "directory and move the result instead of passing an overwrite flag"
         )
 
     def test_micromamba_does_not_pipe_a_download_into_tar(self):
