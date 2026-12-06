@@ -736,9 +736,16 @@ class SamplingDataset:
                 # Ragged depth folds the location dimension INTO the layer dimension, exactly as
                 # CF's contiguous-ragged layout folds it into the obs dimension: the variable is
                 # `(..., total_layers)` with no separate location axis, so `shape[1]` is a layer
-                # total and the location-count check below would read it as a location count. The
-                # vertical total check above is what covers this case instead.
-                pass
+                # total and a location-count check would read it as a location count. That check
+                # is therefore skipped, and the vertical total above covers it instead.
+                #
+                # The AXIS check is independent of all that and must NOT be skipped with it. It
+                # was, which accepted a variable declaring 99 steps against a 4-step axis (M5).
+                if variable.shape[0] != n_axis:
+                    raise ValueError(
+                        f"variable {name!r} has {variable.shape[0]} steps but the {axis.name!r} "
+                        f"axis has {n_axis}; every slice of it would be misaligned."
+                    )
             elif axis.layout == RAGGED:
                 _check_ragged_variable(name, variable, axis, expected)
             else:

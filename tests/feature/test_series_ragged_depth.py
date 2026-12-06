@@ -318,3 +318,91 @@ class TestRaggedLayersWithTwoGroups:
                 axis=SeriesAxis(values=np.arange(float(N_TIME))),
                 ragged_layers=_ragged_layers(),
             )
+
+
+class TestRaggedDepthStillChecksTheAxis:
+    """Review round 1, M5: the ragged-depth branch skipped the axis-extent check too.
+
+    Ragged depth folds the LOCATION dimension into the layer dimension, so the location-count
+    check genuinely cannot apply. The axis check is independent of that and was being skipped
+    with it, which let a variable claim any number of steps.
+    """
+
+    @staticmethod
+    def _gauges() -> FeatureCollection:
+        """Three named gauges."""
+        collection = FeatureCollection.from_xyz(
+            [0.0, 1.0, 2.0], [50.0, 51.0, 52.0], crs=4326
+        )
+        collection["name"] = ["g0", "g1", "g2"]
+        return collection
+
+    @staticmethod
+    def _layers() -> RaggedLayers:
+        """Layer runs of 1 / 2 / 3, totalling 6."""
+        return RaggedLayers(values=-np.arange(1.0, 7.0), counts=np.array([1, 2, 3]))
+
+    def test_a_variable_claiming_the_wrong_step_count_is_refused(self):
+        """Measured before the fix: 99 steps against a 4-step axis was ACCEPTED.
+
+        Every slice of the axis would then be misaligned, which is precisely what the
+        rectangular branch's identical check exists to prevent.
+        """
+        variable = SamplingVariable(
+            name="sal", location="station", shape=(99, 6), _data=np.zeros((99, 6))
+        )
+        with pytest.raises(ValueError, match="99 steps"):
+            SamplingDataset(
+                stations=self._gauges(),
+                cross_sections=None,
+                variables={"sal": variable},
+                axis=SeriesAxis(values=np.arange(4.0)),
+                ragged_layers=self._layers(),
+            )
+
+    def test_the_layer_total_is_still_checked(self):
+        """The check that WAS there must survive the new one."""
+        variable = SamplingVariable(
+            name="sal", location="station", shape=(4, 5), _data=np.zeros((4, 5))
+        )
+        with pytest.raises(ValueError, match="totals 6"):
+            SamplingDataset(
+                stations=self._gauges(),
+                cross_sections=None,
+                variables={"sal": variable},
+                axis=SeriesAxis(values=np.arange(4.0)),
+                ragged_layers=self._layers(),
+            )
+
+    def test_a_correct_ragged_depth_dataset_is_still_accepted(self):
+        """The new check must not refuse the shape the type exists to hold."""
+        variable = SamplingVariable(
+            name="sal", location="station", shape=(4, 6), _data=np.zeros((4, 6))
+        )
+        dataset = SamplingDataset(
+            stations=self._gauges(),
+            cross_sections=None,
+            variables={"sal": variable},
+            axis=SeriesAxis(values=np.arange(4.0)),
+            ragged_layers=self._layers(),
+        )
+        np.testing.assert_array_equal(dataset.layer_counts, np.array([1, 2, 3]))
+
+    def test_the_location_count_is_still_NOT_read_off_the_layer_dimension(self):
+        """The skip that is correct stays: 6 layers must not be read as 6 stations.
+
+        Three stations with six total layers is the normal case, and a location-count check on
+        ``shape[1]`` would refuse it -- which is why that check is skipped here and the layer
+        total is checked instead.
+        """
+        variable = SamplingVariable(
+            name="sal", location="station", shape=(4, 6), _data=np.zeros((4, 6))
+        )
+        dataset = SamplingDataset(
+            stations=self._gauges(),
+            cross_sections=None,
+            variables={"sal": variable},
+            axis=SeriesAxis(values=np.arange(4.0)),
+            ragged_layers=self._layers(),
+        )
+        assert dataset.n_station == 3, dataset.n_station
