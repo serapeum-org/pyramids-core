@@ -483,7 +483,8 @@ class _IO(_Engine["Dataset"]):
     """Mixin providing array, file, streaming and overview IO for Dataset.
 
     Owns the reads (`read_array`, `read_windows`, `get_tile`,
-    `get_block_arrangement`), the writes (`write_array`, `to_file`, `to_bytes`,
+    `get_block_arrangement`), the writes (`write_array`, `write_target`,
+    `write_lock`, `to_file`, `to_bytes`,
     `to_xyz`, `to_terrain_rgb`; plus the deprecated `to_raster` alias of
     `to_file`), the block-wise passes
     (`stream_transform`, `stream_reduce`, `map_blocks`) and the overview family
