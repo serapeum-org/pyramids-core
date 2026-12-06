@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from pyramids.base._errors import OptionalPackageDoesNotExist, ReadOnlyError
+from pyramids.base._locks import DummyLock
 from pyramids.dataset import Dataset, GeoReference
 
 
@@ -162,4 +163,101 @@ class TestWriteArrayRejectsALazyArray:
         )
         assert "strides" not in str(exc.value), (
             f"must not leak GDAL's error: {exc.value}"
+        )
+
+
+class TestWriteTargetKeyHandling:
+    """How `WriteTarget.__setitem__` interprets and validates its key."""
+
+    def test_a_single_slice_key_spans_every_column(self, target_dataset: Dataset):
+        """`target[rows] = block` writes those rows across the full width."""
+        target = target_dataset.io.write_target()
+        target[0:2] = np.full((2, 8), 5.0, dtype="float32")
+
+        arr = np.asarray(target_dataset.io.read_array())
+        assert np.all(arr[0:2, :] == 5.0), arr[0:2, :]
+        assert np.all(arr[2:, :] == -9999.0), arr[2:, :]
+
+    def test_a_full_extent_key_writes_the_whole_band(self, target_dataset: Dataset):
+        """`target[:, :] = block` fills the band, exercising the `slice(None)` bounds."""
+        target = target_dataset.io.write_target()
+        target[:, :] = np.full((8, 8), 3.0, dtype="float32")
+
+        assert np.all(np.asarray(target_dataset.io.read_array()) == 3.0)
+
+    @pytest.mark.parametrize(
+        "key",
+        [0, (0, 0), (slice(0, 2), 0), (slice(0, 2), slice(0, 2), slice(0, 2)), "rows"],
+        ids=["bare-int", "int-tuple", "mixed-tuple", "three-slices", "string"],
+    )
+    def test_a_key_that_is_not_slices_is_refused(self, target_dataset: Dataset, key):
+        """A key that is not a slice or a 2-tuple of slices raises `TypeError`.
+
+        Args:
+            key: The unsupported key form under test.
+        """
+        target = target_dataset.io.write_target()
+        with pytest.raises(TypeError) as exc:
+            target[key] = np.ones((2, 2), dtype="float32")
+        assert "slice" in str(exc.value), (
+            f"message must name the key contract: {exc.value}"
+        )
+
+    @pytest.mark.parametrize(
+        "key",
+        [(slice(0, 4, 2), slice(0, 4)), (slice(0, 4), slice(0, 4, 2))],
+        ids=["strided-rows", "strided-cols"],
+    )
+    def test_a_strided_slice_is_refused(self, target_dataset: Dataset, key):
+        """A step other than 1 raises `TypeError`; GDAL writes contiguous windows only.
+
+        Args:
+            key: A key carrying a step on one axis.
+        """
+        target = target_dataset.io.write_target()
+        with pytest.raises(TypeError) as exc:
+            target[key] = np.ones((2, 4), dtype="float32")
+        assert "step" in str(exc.value), f"message must name the step: {exc.value}"
+
+    def test_a_block_whose_shape_misses_the_window_is_refused(
+        self, target_dataset: Dataset
+    ):
+        """A value whose shape differs from the window raises `ValueError`."""
+        target = target_dataset.io.write_target()
+        with pytest.raises(ValueError) as exc:
+            target[0:4, 0:4] = np.ones((2, 2), dtype="float32")
+        assert "does not match the window" in str(exc.value), str(exc.value)
+
+    def test_repr_names_the_band_and_shape(self, target_dataset: Dataset):
+        """`repr` identifies which band and extent the target writes into."""
+        text = repr(target_dataset.io.write_target())
+        assert "WriteTarget" in text and "band=0" in text and "(8, 8)" in text, text
+
+
+class TestWriteTargetLockAndBand:
+    """`write_target`'s `lock` and `band` arguments."""
+
+    def test_lock_false_opts_out_of_locking(self, target_dataset: Dataset):
+        """`lock=False` installs a `DummyLock`, for a caller that locks elsewhere."""
+        target = target_dataset.io.write_target(lock=False)
+        assert isinstance(target._lock, DummyLock), type(target._lock)
+
+    def test_lock_none_uses_the_shared_write_lock(self, target_dataset: Dataset):
+        """`lock=None` (default) installs the dataset's shared, serialising lock."""
+        target = target_dataset.io.write_target()
+        with target_dataset.io.write_lock():
+            assert target._lock.locked(), "default lock is not the shared write lock"
+
+    def test_an_explicit_lock_is_used_as_given(self, target_dataset: Dataset):
+        """A caller-supplied lock is installed unchanged."""
+        supplied = target_dataset.io.write_lock()
+        target = target_dataset.io.write_target(lock=supplied)
+        assert target._lock is supplied, "a supplied lock must be used as given"
+
+    def test_an_out_of_range_band_is_refused(self, target_dataset: Dataset):
+        """A band index past the raster's band count raises."""
+        with pytest.raises(Exception) as exc:
+            target_dataset.io.write_target(band=5)
+        assert "band" in str(exc.value).lower(), (
+            f"message must name the band: {exc.value}"
         )
