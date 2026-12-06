@@ -13,11 +13,21 @@ issue's definition of done.
 
 from __future__ import annotations
 
+import warnings
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from pyramids.netcdf.ugrid import Connectivity, Mesh1d, Mesh2d, MeshDataset
 from pyramids.netcdf.ugrid.models import LayerCoordinate, MeshVariable
+from pyramids.netcdf.ugrid.partitions import (
+    _combine_masks,
+    _combine_variables,
+    _owner_faces,
+    _scatter_edge_coord,
+)
+from pyramids.netcdf.ugrid.spatial import subset_mesh_by_faces
 
 pytestmark = pytest.mark.core
 
@@ -848,32 +858,82 @@ class TestTheVerticalCoordinateSurvives:
         np.testing.assert_allclose(on_combined["sal"].data, combined["waterlevel"].data)
 
 
-def _edged_partitions() -> list[MeshDataset]:
-    """The two partitions, each also carrying edge topology and an edge-located field.
+def _edge_pairs(faces: np.ndarray) -> np.ndarray:
+    """Every edge of a face table, as sorted node pairs, ascending and without duplicates.
+
+    Padding cells are dropped before the ring is walked, so a row that mixes a quad and a
+    triangle contributes three edges rather than a pair touching the fill value.
+
+    Args:
+        faces: Face-node connectivity rows, fill cells negative.
+
+    Returns:
+        np.ndarray: One ``(node, node)`` pair per edge.
+    """
+    pairs = set()
+    for row in faces:
+        nodes = [int(v) for v in row if v >= 0]
+        for position, node in enumerate(nodes):
+            pairs.add(tuple(sorted((node, nodes[(position + 1) % len(nodes)]))))
+    return np.array(sorted(pairs))
+
+
+def _with_edges(
+    parts: list[MeshDataset],
+    *,
+    edge_centres: bool = False,
+    face_centres: bool = False,
+    edge_mask: bool = False,
+) -> list[MeshDataset]:
+    """The same partitions, each also carrying edge topology and an edge-located field.
 
     A real FM map file carries both (``mesh2d_edge_type`` is edge-located in the repo's own
-    ``ugrid.nc``), so the combine has to handle them rather than discard or refuse them.
+    ``ugrid.nc``), so the combine has to handle them rather than discard or refuse them. Every
+    per-edge quantity is derived from the edge's own midpoint, so a seam edge gets the same
+    value in both partitions that carry it -- which is what the fuse has to preserve, and what
+    a per-partition counter such as ``arange`` could not express.
+
+    Args:
+        parts: The partitions to extend.
+        edge_centres: Also set ``edge_x`` / ``edge_y`` on each mesh.
+        face_centres: Also set ``face_x`` / ``face_y`` on each mesh.
+        edge_mask: Also give the edge field an active mask, ``edge_x < 2.2``. The threshold is
+            deliberately off the seam: it leaves every one of the first partition's edges
+            active and all but one of the second's inactive, so a mask written at the wrong
+            offset cannot coincide with the right answer.
+
+    Returns:
+        list[MeshDataset]: The extended partitions, in the order they were given.
     """
-    parts = []
-    for part in _two_partitions():
+    out = []
+    for part in parts:
+        node_x, node_y = part.mesh.node_x, part.mesh.node_y
         faces = part.mesh.face_node_connectivity.data
-        pairs = sorted(
-            {
-                tuple(sorted((int(r[i]), int(r[(i + 1) % len(r)]))))
-                for r in faces
-                for i in range(len(r))
-            }
-        )
+        pairs = _edge_pairs(faces)
+        edge_x = node_x[pairs].mean(axis=1)
+        edge_y = node_y[pairs].mean(axis=1)
         mesh = Mesh2d(
-            node_x=part.mesh.node_x,
-            node_y=part.mesh.node_y,
+            node_x=node_x,
+            node_y=node_y,
             face_node_connectivity=part.mesh.face_node_connectivity,
             edge_node_connectivity=Connectivity(
-                data=np.array(pairs),
+                data=pairs,
                 fill_value=-1,
                 cf_role="edge_node_connectivity",
                 original_start_index=0,
             ),
+            face_x=(
+                np.array([node_x[row[row >= 0]].mean() for row in faces])
+                if face_centres
+                else None
+            ),
+            face_y=(
+                np.array([node_y[row[row >= 0]].mean() for row in faces])
+                if face_centres
+                else None
+            ),
+            edge_x=edge_x if edge_centres else None,
+            edge_y=edge_y if edge_centres else None,
         )
         variables = {name: part[name] for name in part.keys()}
         variables["mesh2d_edge_type"] = MeshVariable(
@@ -882,9 +942,10 @@ def _edged_partitions() -> list[MeshDataset]:
             mesh_name="mesh2d",
             shape=(len(pairs),),
             attributes={},
-            _data=np.arange(len(pairs), dtype=float),
+            _data=100.0 * edge_x + edge_y,
+            active=(edge_x < 2.2) if edge_mask else None,
         )
-        parts.append(
+        out.append(
             MeshDataset(
                 mesh=mesh,
                 data_variables=variables,
@@ -892,7 +953,28 @@ def _edged_partitions() -> list[MeshDataset]:
                 crs_wkt=None,
             )
         )
-    return parts
+    return out
+
+
+def _edged_partitions() -> list[MeshDataset]:
+    """The two partitions of the 4-face strip, each carrying edge topology and an edge field."""
+    return _with_edges(_two_partitions())
+
+
+def _edge_midpoints(mesh: Mesh2d) -> tuple[np.ndarray, np.ndarray]:
+    """The combined mesh's own edge midpoints, recomputed from its nodes and edge table.
+
+    Recomputing rather than reading ``edge_x`` is the point: it is the independent expectation
+    every per-edge assertion here is checked against.
+
+    Args:
+        mesh: The combined mesh.
+
+    Returns:
+        tuple: ``(midpoint_x, midpoint_y)``, one value per combined edge.
+    """
+    rows = mesh.edge_node_connectivity.data
+    return mesh.node_x[rows].mean(axis=1), mesh.node_y[rows].mean(axis=1)
 
 
 class TestEdgeTopologyAndFields:
@@ -919,38 +1001,202 @@ class TestEdgeTopologyAndFields:
         assert edges.max() < combined.mesh.n_node
 
     def test_an_edge_located_field_is_carried_not_refused(self):
-        """A real FM file carries edge fields, so refusing them rejected the primary use case."""
+        """A real FM file carries edge fields, so refusing them rejected the primary use case.
+
+        The field is ``100 * edge_x + edge_y``, so each value names the edge it belongs to:
+        pinning the values (not just the length) is what distinguishes a field scattered
+        through the fused edge map from one left in concatenation order.
+        """
         combined = MeshDataset.combine_partitions(_edged_partitions())
         assert "mesh2d_edge_type" in combined.keys(), (
             "the edge-located field was dropped or the combine refused"
         )
         assert combined["mesh2d_edge_type"].data.shape == (combined.mesh.n_edge,)
+        midpoint_x, midpoint_y = _edge_midpoints(combined.mesh)
+        np.testing.assert_allclose(
+            combined["mesh2d_edge_type"].data, 100.0 * midpoint_x + midpoint_y
+        )
 
     def test_face_coordinates_are_carried_when_present(self):
         """``face_x``/``face_y`` are per-face, so they travel with the faces."""
-        parts = _edged_partitions()
-        with_centres = []
-        for part in parts:
-            faces = part.mesh.face_node_connectivity.data
-            mesh = Mesh2d(
-                node_x=part.mesh.node_x,
-                node_y=part.mesh.node_y,
-                face_node_connectivity=part.mesh.face_node_connectivity,
-                edge_node_connectivity=part.mesh.edge_node_connectivity,
-                face_x=np.array([part.mesh.node_x[r].mean() for r in faces]),
-                face_y=np.array([part.mesh.node_y[r].mean() for r in faces]),
-            )
-            with_centres.append(
-                MeshDataset(
-                    mesh=mesh,
-                    data_variables={n: part[n] for n in part.keys()},
-                    global_attributes={},
-                    crs_wkt=None,
-                )
-            )
-        combined = MeshDataset.combine_partitions(with_centres)
+        combined = MeshDataset.combine_partitions(
+            _with_edges(_two_partitions(), face_centres=True)
+        )
         assert combined.mesh.face_x is not None, "face_x was discarded by the stitch"
         np.testing.assert_allclose(sorted(combined.mesh.face_x), [0.5, 1.5, 2.5, 3.5])
+
+    def test_edge_centre_coordinates_are_scattered_onto_the_fused_edges(self):
+        """``edge_x``/``edge_y`` are per-edge, so they travel through the fused edge map.
+
+        Each partition's subset carries seven edge centres for the thirteen the combined mesh
+        has, so neither a concatenation (fourteen values) nor the first partition's array alone
+        would fit. Every centre is checked against the midpoint recomputed from the combined
+        mesh's own nodes: a scatter whose running offset stopped accumulating would write the
+        second partition's centres over the first's and leave its own uninitialised.
+        """
+        combined = MeshDataset.combine_partitions(
+            _with_edges(_two_partitions(), edge_centres=True)
+        )
+        assert combined.mesh.edge_x is not None, "edge_x was discarded by the stitch"
+        assert combined.mesh.edge_y is not None, "edge_y was discarded by the stitch"
+        midpoint_x, midpoint_y = _edge_midpoints(combined.mesh)
+        assert combined.mesh.edge_x.shape == (13,), (
+            f"expected one centre per fused edge, got {combined.mesh.edge_x.shape}"
+        )
+        np.testing.assert_allclose(combined.mesh.edge_x, midpoint_x)
+        np.testing.assert_allclose(combined.mesh.edge_y, midpoint_y)
+
+    def test_edges_only_some_partitions_carry_are_left_out_entirely(self):
+        """A global edge set built from some partitions would describe edges that do not exist.
+
+        Different from the case where *no* partition carries edge topology: here the fuse does
+        collect pairs, so the completeness flag is the only thing stopping it from publishing
+        an edge table covering the first domain alone -- and the edge field is dropped with a
+        warning rather than written onto edges the other domain has no say in.
+        """
+        edged = _with_edges(_two_partitions(), edge_centres=True)
+        plain = _two_partitions()[1]
+        with pytest.warns(UserWarning, match="mesh2d_edge_type"):
+            combined = MeshDataset.combine_partitions([edged[0], plain])
+        assert combined.mesh.edge_node_connectivity is None, (
+            "an edge table was published from only the partitions that had one"
+        )
+        assert combined.mesh.edge_x is None, "edge_x survived without an edge table"
+        assert "mesh2d_edge_type" not in combined.keys()
+        assert combined.mesh.n_face == 4, "the rest of the combine still works"
+
+    def test_three_partitions_fuse_the_edges_at_both_seams(self):
+        """The edge map's running offset also has to survive past the second partition.
+
+        Three subsets of seven edges stack to twenty-one; fusing the two seam edges leaves
+        nineteen, which is what the un-partitioned six-face strip has (twelve horizontal plus
+        seven vertical). Both the centres and the field are then checked per edge, so an offset
+        that stopped accumulating past the second partition cannot pass.
+        """
+        combined = MeshDataset.combine_partitions(
+            _with_edges(_three_partitions(), edge_centres=True)
+        )
+        rows = combined.mesh.edge_node_connectivity.data
+        assert combined.mesh.n_edge == 19, f"got {combined.mesh.n_edge} edges"
+        assert len({tuple(sorted(map(int, row))) for row in rows}) == 19, (
+            "a duplicate edge survived the fuse"
+        )
+        assert rows.max() < combined.mesh.n_node
+        midpoint_x, midpoint_y = _edge_midpoints(combined.mesh)
+        np.testing.assert_allclose(combined.mesh.edge_x, midpoint_x)
+        np.testing.assert_allclose(
+            combined["mesh2d_edge_type"].data, 100.0 * midpoint_x + midpoint_y
+        )
+
+    def test_a_ragged_mesh_with_edges_pads_the_faces_and_still_fuses_the_edges(self):
+        """Padded face rows and fused edges have to come out of the same combine.
+
+        The triangle partition writes a three-column face table and the quad partition a
+        four-column one, so the faces need padding while the edges -- always node pairs -- do
+        not. Two triangles and two quads sharing a seam have twelve distinct edges.
+        """
+        combined = MeshDataset.combine_partitions(
+            _with_edges(_ragged_partitions(), edge_centres=True), domains=[1, 0]
+        )
+        rows = combined.mesh.face_node_connectivity.data
+        assert rows.shape == (4, 4), f"expected a 4x4 face table, got {rows.shape}"
+        assert [int((row >= 0).sum()) for row in rows] == [4, 4, 3, 3]
+        assert combined.mesh.n_edge == 12, f"got {combined.mesh.n_edge} edges"
+        edges = combined.mesh.edge_node_connectivity.data
+        assert len({tuple(sorted(map(int, row))) for row in edges}) == 12, (
+            "a duplicate edge survived the fuse"
+        )
+        midpoint_x, midpoint_y = _edge_midpoints(combined.mesh)
+        np.testing.assert_allclose(combined.mesh.edge_x, midpoint_x)
+        np.testing.assert_allclose(
+            combined["mesh2d_edge_type"].data, 100.0 * midpoint_x + midpoint_y
+        )
+        assert _face_centroids_x(combined.mesh) == [0.5, 1.5, 2.333333, 3.333333]
+
+    def test_a_seam_edge_fuses_however_each_partition_stored_its_direction(self):
+        """An edge is an unordered node pair, so the fuse cannot depend on the stored order.
+
+        Nothing requires two partitions to write a shared edge the same way round, and the
+        combined node numbering does not preserve the direction either. The second partition's
+        edge table is reversed column-wise here -- the same thirteen edges, every pair stored
+        back to front. Matched as written, the seam edge would appear as both ``(a, b)`` and
+        ``(b, a)`` and the mesh would come back with fourteen edges.
+        """
+        parts = _with_edges(_two_partitions(), edge_centres=True)
+        tail = parts[1]
+        reversed_tail = MeshDataset(
+            mesh=Mesh2d(
+                node_x=tail.mesh.node_x,
+                node_y=tail.mesh.node_y,
+                face_node_connectivity=tail.mesh.face_node_connectivity,
+                edge_node_connectivity=Connectivity(
+                    data=tail.mesh.edge_node_connectivity.data[:, ::-1].copy(),
+                    fill_value=-1,
+                    cf_role="edge_node_connectivity",
+                    original_start_index=0,
+                ),
+                edge_x=tail.mesh.edge_x,
+                edge_y=tail.mesh.edge_y,
+            ),
+            data_variables={name: tail[name] for name in tail.keys()},
+            global_attributes={},
+            crs_wkt=None,
+        )
+        combined = MeshDataset.combine_partitions([parts[0], reversed_tail])
+        assert combined.mesh.n_edge == 13, (
+            f"got {combined.mesh.n_edge} edges, so the seam edge was counted twice"
+        )
+        midpoint_x, midpoint_y = _edge_midpoints(combined.mesh)
+        np.testing.assert_allclose(combined.mesh.edge_x, midpoint_x)
+        np.testing.assert_allclose(
+            combined["mesh2d_edge_type"].data, 100.0 * midpoint_x + midpoint_y
+        )
+
+    def test_an_edge_coordinate_only_one_partition_carries_is_dropped(self):
+        """Half an edge coordinate is dropped even though the edges themselves do fuse.
+
+        Distinct from the mixed-topology case: both partitions carry edge topology, so the
+        edges fuse and the edge field is carried -- only ``edge_x`` is missing from one of
+        them. Scattering what was found would leave the other domain's edges holding
+        uninitialised memory.
+        """
+        parts = [
+            _with_edges(_two_partitions(), edge_centres=True)[0],
+            _with_edges(_two_partitions())[1],
+        ]
+        combined = MeshDataset.combine_partitions(parts)
+        assert combined.mesh.n_edge == 13, "the edges themselves should still fuse"
+        assert combined.mesh.edge_x is None, "a partly filled edge_x was published"
+        assert combined.mesh.edge_y is None, "a partly filled edge_y was published"
+        assert "mesh2d_edge_type" in combined.keys(), (
+            "the edge field was dropped along with the coordinate"
+        )
+
+    def test_a_face_coordinate_only_one_partition_carries_is_dropped(self):
+        """Half a coordinate is not a coordinate, so it is dropped rather than part-filled.
+
+        Separate from the case where *no* partition carries ``face_x``: here the gather does
+        find an array, and concatenating what it found would either fail or leave the faces of
+        the other domain holding whatever the dtype's empty value is.
+        """
+        parts = _two_partitions()
+        head = parts[0]
+        centred = MeshDataset(
+            mesh=Mesh2d(
+                node_x=head.mesh.node_x,
+                node_y=head.mesh.node_y,
+                face_node_connectivity=head.mesh.face_node_connectivity,
+                face_x=np.array([0.5, 1.5, 2.5]),
+                face_y=np.array([0.5, 0.5, 0.5]),
+            ),
+            data_variables={name: head[name] for name in head.keys()},
+            global_attributes={},
+            crs_wkt=None,
+        )
+        combined = MeshDataset.combine_partitions([centred, parts[1]])
+        assert combined.mesh.face_x is None, "a half-length face_x was published"
+        assert combined.mesh.face_y is None, "a half-length face_y was published"
+        assert combined.mesh.n_face == 4
 
 
 class TestActiveMasks:
@@ -1030,3 +1276,274 @@ class TestActiveMasks:
             "the wet/dry mask was silently dropped, so a dry node reads as wet"
         )
         assert variable.active.shape == variable.data.shape
+
+    @staticmethod
+    def _face_masked(
+        parts: list[MeshDataset], inactive, *, time_axis: bool = False
+    ) -> list[MeshDataset]:
+        """``waterlevel`` given a face mask keyed on the **global** cell id.
+
+        Keying on the global id rather than a local position is what makes the mask move with
+        the faces: whichever partition owns a face marks it, so the expected combined mask is
+        known independently of the order the partitions are handed over in.
+
+        Args:
+            parts: The partitions to extend.
+            inactive: One list of inactive global cell ids per time step.
+            time_axis: Give ``waterlevel`` a leading time axis, so both its data and its mask
+                are ``(n_time, n_face)``.
+
+        Returns:
+            list[MeshDataset]: The extended partitions, in the order they were given.
+        """
+        out = []
+        for part in parts:
+            ids = np.asarray(part["mesh2d_flowelem_globalnr"].data)
+            rows = np.stack([~np.isin(ids, step) for step in inactive])
+            values = np.asarray(part["waterlevel"].data)
+            data = np.stack([values] * len(inactive)) if time_axis else values
+            variables = {name: part[name] for name in part.keys()}
+            variables["waterlevel"] = MeshVariable(
+                name="waterlevel",
+                location="face",
+                mesh_name="mesh2d",
+                shape=data.shape,
+                attributes={},
+                _data=data,
+                active=rows if time_axis else rows[0],
+            )
+            out.append(_rebuild(part, variables))
+        return out
+
+    def test_a_face_mask_is_permuted_into_global_face_order(self):
+        """A face mask is concatenated and reordered exactly as the face data is.
+
+        The partitions are handed over reversed, so the concatenated faces are global ids
+        ``[2, 3, 0, 1]`` and the ordering permutation is not the identity. Global cell 0 is the
+        inactive one, which sits at concatenated position 2: left unpermuted the mask would
+        mark the face holding 3.0 instead of the one holding 1.0, so a dry cell would read as
+        wet and a wet one as dry.
+        """
+        parts = _two_partitions()
+        combined = MeshDataset.combine_partitions(
+            self._face_masked([parts[1], parts[0]], [[0]]), domains=[1, 0]
+        )
+        variable = combined["waterlevel"]
+        assert variable.active is not None, "the face mask was dropped"
+        np.testing.assert_allclose(variable.data, [1.0, 2.0, 3.0, 4.0])
+        np.testing.assert_array_equal(variable.active, [False, True, True, True])
+
+    def test_a_face_mask_with_a_time_axis_permutes_only_the_element_axis(self):
+        """A per-step mask is ``(n_time, n_face)``, so only its last axis is permuted.
+
+        Two steps marking *different* cells inactive is the point: a permutation applied to the
+        leading axis instead of the element axis cannot produce this result, and a mask
+        concatenated along the wrong axis comes out ``(2 * n_time, n_face)``. Step 0 marks
+        global cell 0 and step 1 global cell 3 -- the two ends of the strip, which land in
+        different partitions and at different concatenated positions.
+        """
+        parts = _two_partitions()
+        combined = MeshDataset.combine_partitions(
+            self._face_masked([parts[1], parts[0]], [[0], [3]], time_axis=True),
+            domains=[1, 0],
+        )
+        variable = combined["waterlevel"]
+        assert variable.active is not None, "the per-step face mask was dropped"
+        assert variable.active.shape == variable.data.shape == (2, 4), (
+            f"expected a (2, 4) mask and data, got {variable.active.shape} and "
+            f"{variable.data.shape}"
+        )
+        np.testing.assert_array_equal(
+            variable.active,
+            [[False, True, True, True], [True, True, True, False]],
+        )
+
+    def test_a_mask_only_one_partition_carries_is_dropped(self):
+        """A mask covering some of the elements is not a mask, so it is dropped to ``None``.
+
+        Different from the case where no partition carries one: here the combine does find a
+        mask, and taking it anyway would describe the first domain's faces while claiming to
+        cover the whole global mesh.
+        """
+        parts = _two_partitions()
+        masked = self._face_masked([parts[0]], [[0]])[0]
+        combined = MeshDataset.combine_partitions([masked, parts[1]])
+        assert combined["waterlevel"].active is None, (
+            "a mask covering only one partition's faces was published as the global mask"
+        )
+        np.testing.assert_allclose(combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0])
+
+    def test_an_edge_mask_travels_through_the_fused_edge_map(self):
+        """An edge mask is scattered through the same fused edge map its data is.
+
+        The mask is ``edge_x < 2.2``, so every one of the first partition's seven edges is
+        active and six of the second's seven are not. That asymmetry is deliberate: a mask
+        written at the wrong running offset would stamp the second partition's pattern onto the
+        first partition's edges, which no accident of symmetry can make look right.
+        """
+        combined = MeshDataset.combine_partitions(
+            _with_edges(_two_partitions(), edge_mask=True)
+        )
+        variable = combined["mesh2d_edge_type"]
+        assert variable.active is not None, "the edge mask was dropped"
+        assert variable.active.shape == variable.data.shape == (13,), (
+            f"expected a (13,) mask and data, got {variable.active.shape} and "
+            f"{variable.data.shape}"
+        )
+        midpoint_x, _ = _edge_midpoints(combined.mesh)
+        expected = midpoint_x < 2.2
+        assert expected.sum() == 7 and (~expected).sum() == 6, (
+            "the fixture no longer splits the edges unevenly, so a misplaced mask could pass"
+        )
+        np.testing.assert_array_equal(variable.active, expected)
+
+
+class TestTheDroppedVariableWarning:
+    """A variable that cannot cover every global element is reported once, to the caller."""
+
+    @staticmethod
+    def _missing_from_the_last_partition() -> list[MeshDataset]:
+        """Three partitions where only the first two carry ``only_in_two``.
+
+        Two partitions carrying it and one not is the shape that exposed the duplicate
+        warning: the warn loop used to run per partition that *had* the variable.
+
+        Returns:
+            list[MeshDataset]: The three partitions, in domain order.
+        """
+        parts = _three_partitions()
+        for index in (0, 1):
+            variables = {name: parts[index][name] for name in parts[index].keys()}
+            variables["only_in_two"] = parts[index]["waterlevel"]
+            parts[index] = _rebuild(parts[index], variables)
+        return parts
+
+    def test_a_dropped_variable_warns_once_however_many_partitions_carry_it(self):
+        """Two of three partitions carrying the variable produced two identical messages."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            combined = MeshDataset.combine_partitions(
+                self._missing_from_the_last_partition()
+            )
+        about_it = [w for w in caught if "only_in_two" in str(w.message)]
+        assert len(about_it) == 1, (
+            f"expected one warning per dropped name, got {len(about_it)}: "
+            f"{[str(w.message) for w in about_it]}"
+        )
+        assert "only_in_two" not in combined.keys()
+
+    def test_the_warning_is_attributed_to_the_caller_not_to_pyramids(self):
+        """``stacklevel`` has to point past the facade, or no caller can filter the warning.
+
+        ``_combine_variables`` -> ``combine_partitions`` -> ``MeshDataset.combine_partitions``
+        -> here, so the fourth frame is this file. Pointing at the facade's own body instead
+        means a module-scoped filter in the caller's module can never silence it.
+        """
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            MeshDataset.combine_partitions(self._missing_from_the_last_partition())
+        about_it = [w for w in caught if "only_in_two" in str(w.message)]
+        assert about_it, "the dropped variable was not reported at all"
+        assert Path(about_it[0].filename) == Path(__file__), (
+            f"the warning was attributed to {about_it[0].filename}, not to the caller"
+        )
+
+
+class TestPartitionHelpersWithoutFusedEdges:
+    """The helpers' no-fused-edges guards, which the facade itself can no longer reach."""
+
+    @staticmethod
+    def _subsets() -> list[tuple[Mesh2d, dict[str, MeshVariable]]]:
+        """The two owner-face subsets the combine works on, each carrying an edge field.
+
+        Built by the same subsetter ``combine_partitions`` uses, so the helpers see exactly the
+        shape they see in production.
+
+        Returns:
+            list: One ``(mesh, variables)`` pair per partition.
+        """
+        return [
+            subset_mesh_by_faces(part, _owner_faces(part, OWNER, domain))
+            for domain, part in enumerate(
+                _with_edges(_two_partitions(), edge_centres=True, edge_mask=True)
+            )
+        ]
+
+    def test_an_edge_field_is_dropped_when_the_edges_were_not_fused(self):
+        """``_combine_variables`` drops an edge field it has no edge map for.
+
+        Unreachable through ``MeshDataset.combine_partitions`` as the code stands:
+        ``subset_mesh_by_faces`` already drops an edge-located variable from any partition
+        whose mesh has no edge topology, so such a variable never reaches here shared across
+        every subset -- it is dropped one step earlier, by the missing-from-a-partition path.
+        The guard is exercised directly so the behaviour is pinned rather than assumed.
+        """
+        subsets = self._subsets()
+        node_count = sum(mesh.n_node for mesh, _ in subsets)
+        with pytest.warns(
+            UserWarning, match="not every partition carries edge topology"
+        ):
+            combined = _combine_variables(
+                subsets,
+                np.arange(node_count),
+                node_count,
+                np.arange(sum(mesh.n_face for mesh, _ in subsets)),
+                edge_inverse=None,
+                global_edges=None,
+            )
+        assert "mesh2d_edge_type" not in combined, (
+            "an edge field was carried onto a mesh with no fused edges"
+        )
+        assert "waterlevel" in combined, "the face fields were dropped too"
+
+    @pytest.mark.parametrize("half", ["inverse", "edges", "both"])
+    def test_an_edge_coordinate_is_dropped_when_the_edges_were_not_fused(self, half):
+        """``_scatter_edge_coord`` has nowhere to scatter to without the fused edge map.
+
+        Also unreachable through the facade: a subset with no edge topology has no ``edge_x``
+        either, so the all-present check already fails there. Both halves of the edge map are
+        checked because ``_fuse_edges`` hands them over as a pair -- half a map is as useless
+        as none, and indexing it would read a missing array as if it were an array.
+
+        Args:
+            half: Which half of the edge map is supplied -- neither, the inverse alone, or the
+                edge table alone.
+        """
+        subsets = self._subsets()
+        assert all(mesh.edge_x is not None for mesh, _ in subsets), (
+            "the fixture must supply edge_x, or this asserts nothing"
+        )
+        edges = np.array([[0, 1], [1, 2]])
+        inverse = np.zeros(sum(mesh.n_edge for mesh, _ in subsets), dtype=np.intp)
+        supplied = {
+            "inverse": (inverse, None),
+            "edges": (None, edges),
+            "both": (None, None),
+        }[half]
+        assert _scatter_edge_coord(subsets, "edge_x", *supplied) is None, (
+            "an edge coordinate was published without a complete fused edge map"
+        )
+
+    def test_an_edge_mask_is_dropped_when_the_edges_were_not_fused(self):
+        """``_combine_masks`` returns ``None`` for an edge mask it cannot place.
+
+        Its caller drops the whole edge variable before this point, so the guard is the last
+        line of defence rather than a path the facade takes. Checked directly: the masks are
+        all present, so only the missing edge map can be what makes it decline.
+        """
+        subsets = self._subsets()
+        assert all(v["mesh2d_edge_type"].active is not None for _, v in subsets), (
+            "the fixture must supply an edge mask, or this asserts nothing"
+        )
+        node_count = sum(mesh.n_node for mesh, _ in subsets)
+        result = _combine_masks(
+            subsets,
+            "mesh2d_edge_type",
+            "edge",
+            np.arange(node_count),
+            np.arange(sum(mesh.n_face for mesh, _ in subsets)),
+            None,
+            node_count,
+            None,
+        )
+        assert result is None, "an edge mask was built without a fused edge map"
