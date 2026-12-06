@@ -951,3 +951,82 @@ class TestEdgeTopologyAndFields:
         combined = MeshDataset.combine_partitions(with_centres)
         assert combined.mesh.face_x is not None, "face_x was discarded by the stitch"
         np.testing.assert_allclose(sorted(combined.mesh.face_x), [0.5, 1.5, 2.5, 3.5])
+
+
+class TestActiveMasks:
+    """A wet/dry mask must travel with the values it masks, or be dropped (#1762, #1331)."""
+
+    @staticmethod
+    def _masked(n_partitions: int) -> list[MeshDataset]:
+        """Partitions carrying a node field and a node mask, nodes in non-sorted order.
+
+        The node order matters: the fused order is the coordinate-sorted ``np.unique`` key
+        order, so a mask carried unpermuted ends up describing different nodes than its values.
+        """
+        parts = []
+        for index in range(n_partitions):
+            node_x = np.array([0.0, 1.0, 2.0] * 2)
+            node_y = np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+            mesh = Mesh2d(
+                node_x=node_x,
+                node_y=node_y,
+                face_node_connectivity=Connectivity(
+                    data=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                    fill_value=-1,
+                    cf_role="face_node_connectivity",
+                    original_start_index=0,
+                ),
+            )
+            owner = MeshVariable(
+                name=OWNER,
+                location="face",
+                mesh_name="mesh2d",
+                shape=(2,),
+                attributes={},
+                _data=np.array([0.0, 1.0] if n_partitions > 1 else [index, index]),
+            )
+            bed = MeshVariable(
+                name="bedlevel",
+                location="node",
+                mesh_name="mesh2d",
+                shape=(6,),
+                attributes={},
+                _data=np.arange(6, dtype=float),
+                active=np.array([True, False, True, True, True, True]),
+            )
+            parts.append(
+                MeshDataset(
+                    mesh=mesh,
+                    data_variables={OWNER: owner, "bedlevel": bed},
+                    global_attributes={},
+                    crs_wkt=None,
+                )
+            )
+        return parts
+
+    def test_a_single_partition_mask_is_not_left_misaligned(self):
+        """Carried unpermuted, the mask described different nodes than its own values.
+
+        Either it is permuted with the data or it is dropped -- a mask that silently points at
+        the wrong elements is worse than no mask, because a dry element reads as wet.
+        """
+        combined = MeshDataset.combine_partitions(self._masked(1))
+        variable = combined["bedlevel"]
+        if variable.active is None:
+            pytest.skip(
+                "mask dropped explicitly, which is the other acceptable outcome"
+            )
+        node_x = combined.mesh.node_x
+        false_at = sorted(float(node_x[i]) for i in np.flatnonzero(~variable.active))
+        assert false_at == [1.0], (
+            f"the mask marks nodes at x={false_at}, but the inactive node is the one at x=1.0"
+        )
+
+    def test_a_multi_partition_mask_is_not_silently_lost(self):
+        """With N>1 every mask was dropped by a length check nobody could see."""
+        combined = MeshDataset.combine_partitions(self._masked(2))
+        variable = combined["bedlevel"]
+        assert variable.active is not None, (
+            "the wet/dry mask was silently dropped, so a dry node reads as wet"
+        )
+        assert variable.active.shape == variable.data.shape

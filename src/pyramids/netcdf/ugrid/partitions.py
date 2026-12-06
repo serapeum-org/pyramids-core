@@ -386,6 +386,67 @@ def _face_order(
     return result
 
 
+def _combine_masks(
+    subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
+    name: str,
+    location: str,
+    inverse: np.ndarray,
+    order: np.ndarray,
+    edge_inverse: np.ndarray | None,
+    n_global_node: int,
+    n_global_edge: int | None,
+) -> np.ndarray | None:
+    """Move a variable's active (wet/dry) mask exactly the way its data moves.
+
+    A mask is per-element, so it has to be permuted and scattered with the values it describes.
+    Carried untouched it either fails ``_consistent_active``'s length check and vanishes (N > 1)
+    or -- worse -- survives at full length while the data is permuted (N == 1), so a dry element
+    reads as wet and a wet one as dry. ``None`` is returned when any partition lacks the mask,
+    because a mask covering only some elements is not a mask.
+
+    Args:
+        subsets: The per-partition owner-face subsets.
+        name: Variable name.
+        location: ``"face"``, ``"node"`` or ``"edge"``.
+        inverse: Partition-local node index -> global node index.
+        order: Permutation taking concatenated faces to global face order.
+        edge_inverse: Partition-local edge index -> global edge index, or ``None``.
+        n_global_node: Node count of the combined mesh.
+        n_global_edge: Edge count of the combined mesh, or ``None``.
+
+    Returns:
+        np.ndarray | None: The combined mask, or ``None`` when it cannot be built.
+    """
+    masks = [variables[name].active for _, variables in subsets]
+    result: np.ndarray | None = None
+    if all(mask is not None for mask in masks):
+        if location == "face":
+            result = np.concatenate([np.asarray(m) for m in masks], axis=-1)[..., order]
+        elif location == "node":
+            head = np.asarray(masks[0])
+            target = np.empty(head.shape[:-1] + (n_global_node,), dtype=bool)
+            offset = 0
+            for (mesh, _), mask in zip(subsets, masks):
+                target[..., inverse[offset : offset + mesh.n_node]] = np.asarray(mask)
+                offset += mesh.n_node
+            result = target
+        elif (
+            location == "edge"
+            and edge_inverse is not None
+            and n_global_edge is not None
+        ):
+            head = np.asarray(masks[0])
+            target = np.empty(head.shape[:-1] + (n_global_edge,), dtype=bool)
+            offset = 0
+            for mask in masks:
+                values = np.asarray(mask)
+                count = values.shape[-1]
+                target[..., edge_inverse[offset : offset + count]] = values
+                offset += count
+            result = target
+    return result
+
+
 def _combine_variables(
     subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
     inverse: np.ndarray,
@@ -428,7 +489,17 @@ def _combine_variables(
         if template.location == "face":
             pieces = [np.asarray(v[name].data) for _, v in subsets]
             combined[name] = template.with_data(
-                np.concatenate(pieces, axis=-1)[..., order]
+                np.concatenate(pieces, axis=-1)[..., order],
+                active=_combine_masks(
+                    subsets,
+                    name,
+                    "face",
+                    inverse,
+                    order,
+                    edge_inverse,
+                    n_global_node,
+                    None if global_edges is None else len(global_edges),
+                ),
             )
         elif template.location == "edge":
             # An edge field travels through the fused edge map, the same way a node field
@@ -452,7 +523,19 @@ def _combine_variables(
                 count = values.shape[-1]
                 target[..., edge_inverse[offset : offset + count]] = values
                 offset += count
-            combined[name] = template.with_data(target)
+            combined[name] = template.with_data(
+                target,
+                active=_combine_masks(
+                    subsets,
+                    name,
+                    "edge",
+                    inverse,
+                    order,
+                    edge_inverse,
+                    n_global_node,
+                    len(global_edges),
+                ),
+            )
         elif template.location == "node":
             pieces = [np.asarray(v[name].data) for _, v in subsets]
             head = pieces[0]
@@ -462,7 +545,19 @@ def _combine_variables(
                 values = np.asarray(variables[name].data)
                 target[..., inverse[offset : offset + mesh.n_node]] = values
                 offset += mesh.n_node
-            combined[name] = template.with_data(target)
+            combined[name] = template.with_data(
+                target,
+                active=_combine_masks(
+                    subsets,
+                    name,
+                    "node",
+                    inverse,
+                    order,
+                    edge_inverse,
+                    n_global_node,
+                    None if global_edges is None else len(global_edges),
+                ),
+            )
         else:
             combined[name] = template
     return combined
