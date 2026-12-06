@@ -2007,7 +2007,13 @@ class _IO(_Engine["Dataset"]):
             array (np.ndarray):
                 The array to write. ``2D`` for a single band; ``3D``
                 (``bands x rows x cols``) to write several bands at once when
-                ``band`` is not given.
+                ``band`` is not given. A **dask-backed** array (anything
+                :func:`~pyramids.base.protocols.is_lazy` recognises) is not written
+                here: it is handed to the compute backend's
+                ``write_raster_array_lazy`` capability, which stores it block by block
+                through :meth:`write_target`. That path targets one band, so a lazy
+                array must be ``2D``; write each band separately, or materialise the
+                array first. See :meth:`write_target` to drive such a store yourself.
             top_left_corner (list[int] | None):
                 ``[row, col]`` / ``[y_offset, x_offset]`` of the top-left cell to
                 write to. Defaults to ``[0, 0]`` when neither this nor ``window``
@@ -2030,7 +2036,11 @@ class _IO(_Engine["Dataset"]):
             ReadOnlyError: The dataset is opened read-only.
             OutOfBoundsError: The target window falls outside the raster.
             ValueError: ``array`` shape does not match ``window``, ``band`` is
-                out of range, or a ``band`` write is given a non-2D array.
+                out of range, a ``band`` write is given a non-2D array, or a lazy
+                array is not 2D.
+            OptionalPackageDoesNotExist: ``array`` is dask-backed and no compute
+                backend is installed, or the installed one predates
+                ``write_raster_array_lazy``. Install or upgrade ``pyramids-lazy``.
 
         Hint:
             - The `Dataset` has to be opened in a write mode `read_only=False`.
