@@ -26,6 +26,7 @@ from pyramids.netcdf.ugrid.partitions import (
     _combine_variables,
     _owner_faces,
     _scatter_edge_coord,
+    combine_partitions,
 )
 from pyramids.netcdf.ugrid.spatial import subset_mesh_by_faces
 
@@ -1608,3 +1609,44 @@ class TestToleranceCannotCollapseAPartition:
         combined = MeshDataset.combine_partitions([p0, nudged], node_tol=1e-6)
         assert combined.mesh.n_node == 10
         assert combined.mesh.n_face == 4
+
+
+class TestTheDropWarningIsAttributableFromBothEntryPoints:
+    """Both public entry points must attribute the warning to their own caller (#1762)."""
+
+    @staticmethod
+    def _uneven() -> list[MeshDataset]:
+        """Two partitions where only the first carries an extra variable."""
+        parts = _two_partitions()
+        extra = {n: parts[0][n] for n in parts[0].keys()}
+        extra["only_in_one"] = parts[0]["waterlevel"]
+        parts[0] = MeshDataset(
+            mesh=parts[0].mesh,
+            data_variables=extra,
+            global_attributes={},
+            crs_wkt=None,
+        )
+        return parts
+
+    def test_the_facade_attributes_the_warning_to_its_caller(self):
+        """Through ``MeshDataset.combine_partitions`` the frame is the calling test."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            MeshDataset.combine_partitions(self._uneven())
+        assert len(caught) == 1, [str(w.message) for w in caught]
+        assert caught[0].filename == __file__, caught[0].filename
+
+    def test_the_module_function_attributes_the_warning_to_its_caller(self):
+        """Direct use of the public module function must be attributable too.
+
+        A fixed ``stacklevel`` tuned for the facade's three-frame chain overshoots here and
+        lands on ``<sys>:0``, which no module-scoped filter can target and which collapses
+        unrelated call sites into one entry in the once-per-location registry -- defeating the
+        purpose of attributing the warning at all. The module's own docstring demonstrates
+        importing this function directly, and CI runs that doctest.
+        """
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            combine_partitions(self._uneven())
+        assert len(caught) == 1, [str(w.message) for w in caught]
+        assert caught[0].filename == __file__, caught[0].filename
