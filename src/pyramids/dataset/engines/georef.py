@@ -110,8 +110,8 @@ class _Georef(_Engine["Dataset"]):
                 ...     np.ones((4, 4), "float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),
                 ... )
-                >>> ds.set_gcps([GroundControlPoint(row=0, col=0, x=10.0, y=50.0)], 4326)
-                >>> (ds.gcps[0].col, ds.gcps[0].x, ds.gcps[0].y)
+                >>> ds.georef.set_gcps([GroundControlPoint(row=0, col=0, x=10.0, y=50.0)], 4326)
+                >>> (ds.georef.gcps[0].col, ds.georef.gcps[0].x, ds.georef.gcps[0].y)
                 (0.0, 10.0, 50.0)
 
                 ```
@@ -167,7 +167,7 @@ class _Georef(_Engine["Dataset"]):
                 ...     np.ones((4, 4), "float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),
                 ... )
-                >>> ds.rpcs is None
+                >>> ds.georef.rpcs is None
                 True
 
                 ```
@@ -216,8 +216,8 @@ class _Georef(_Engine["Dataset"]):
                 ...     np.ones((4, 4), "float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),
                 ... )
-                >>> ds.set_rpcs(rpc)
-                >>> ds.rpcs["HEIGHT_OFF"]
+                >>> ds.georef.set_rpcs(rpc)
+                >>> ds.georef.rpcs["HEIGHT_OFF"]
                 '0'
 
                 ```
@@ -395,7 +395,7 @@ class _Georef(_Engine["Dataset"]):
                 ...     GroundControlPoint(row=8, col=0, x=10.0, y=49.0),
                 ...     GroundControlPoint(row=8, col=8, x=11.0, y=49.0),
                 ... ]
-                >>> ds.set_gcps(pts, 4326)
+                >>> ds.georef.set_gcps(pts, 4326)
                 >>> ds.raster.GetGCPCount()
                 4
 
@@ -463,13 +463,13 @@ class _Georef(_Engine["Dataset"]):
                 ...     np.ones((8, 8), "float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 8.0), cell_size=1.0),
                 ... )
-                >>> ds.set_gcps([
+                >>> ds.georef.set_gcps([
                 ...     GroundControlPoint(row=0, col=0, x=10.0, y=50.0),
                 ...     GroundControlPoint(row=0, col=8, x=11.0, y=50.0),
                 ...     GroundControlPoint(row=8, col=0, x=10.0, y=49.0),
                 ...     GroundControlPoint(row=8, col=8, x=11.0, y=49.0),
                 ... ], 4326)
-                >>> out = ds.georeference()
+                >>> out = ds.georef.georeference()
                 >>> out.epsg
                 4326
 
@@ -537,7 +537,7 @@ class _Georef(_Engine["Dataset"]):
                 ...     np.zeros((2, 2)),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.geolocation is None
+                >>> ds.georef.geolocation is None
                 True
 
                 ```
@@ -566,7 +566,7 @@ class _Georef(_Engine["Dataset"]):
                 ...     np.zeros((2, 2)),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.has_geolocation
+                >>> ds.georef.has_geolocation
                 False
 
                 ```
@@ -624,7 +624,7 @@ class _Georef(_Engine["Dataset"]):
                 ...     np.zeros((2, 2)),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.has_geolocation
+                >>> ds.georef.has_geolocation
                 False
 
                 ```

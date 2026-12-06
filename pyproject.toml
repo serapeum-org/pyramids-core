@@ -307,15 +307,13 @@ testpaths = ["tests"]
 # own deprecation opts out with `@pytest.mark.filterwarnings("default::DeprecationWarning")`,
 # which pytest applies after these config filters and so takes precedence.
 #
-# This governs the test suite. It deliberately does NOT govern the two `--doctest-modules src`
-# sweeps (the `static` CI job and the `doctest` pre-commit hook), which clear it with
-# `-o filterwarnings=`. Config filters DO reach doctest items -- `doctest` sets each example's
-# `__name__` to the module under test, so an example's warning is attributed to `pyramids.…` just
-# as library code is, and with the filter on those sweeps give 132 failed / 781 passed instead of
-# the baseline 3 / 910. 133 shipped `>>>` examples still demonstrate deprecated members, tracked
-# in #1757 -- a docs job of its own, and unlike a leak from library code a docstring's warning
-# never reaches a consumer's suite. Those sweeps ask "do the examples run", not "is the library
-# leak-free". Drop the two overrides once #1757 lands.
+# This governs the test suite, and it now also governs the two `--doctest-modules src` sweeps
+# (the `static` CI job and the `doctest` pre-commit hook). Config filters reach doctest items --
+# `doctest` sets each example's `__name__` to the module under test, so an example's warning is
+# attributed to `pyramids.…` just as library code is. #1757 migrated the 133 shipped `>>>`
+# examples that used to demonstrate deprecated members, so the `-o filterwarnings=` overrides that
+# once exempted those sweeps are gone and a docstring example reaching for a deprecated member now
+# fails the sweep.
 filterwarnings = ['error::DeprecationWarning:pyramids\..*']
 timeout = 300
 faulthandler_timeout = 120

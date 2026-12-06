@@ -4036,9 +4036,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> list(nc.data_vars)
+              >>> list(nc.variables)
               ['area', 'msk_rgn', 'pr', 'tas', 'ua']
-              >>> len(nc.data_vars)
+              >>> len(nc.variables)
               5
 
               ```
@@ -4047,7 +4047,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> nc.data_vars["ua"].band_count
+              >>> nc.variables["ua"].band_count
               17
 
               ```
@@ -4056,7 +4056,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> [name for name, var in nc.data_vars.items() if var.band_count > 1]
+              >>> [name for name, var in nc.variables.items() if var.band_count > 1]
               ['ua']
 
               ```
@@ -4120,7 +4120,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> nc.dims["time"], sorted(nc.dims) == sorted(nc.dimension_names)
+              >>> nc.dimension_sizes["time"], sorted(nc.dimension_sizes) == sorted(nc.dimension_names)
               (4, True)
 
               ```
@@ -4129,7 +4129,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> nc["temperature"].dims
+              >>> nc["temperature"].dimension_sizes
               {}
               >>> nc["temperature"].dimension_names[:2]
               ['time', 'pressure_level']
@@ -4167,7 +4167,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> nc.sizes["plev"], nc.sizes["lat"]
+              >>> nc.dimension_sizes["plev"], nc.dimension_sizes["lat"]
               (17, 128)
 
               ```
@@ -4176,7 +4176,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> nc.sizes["lat"] * nc.sizes["lon"]
+              >>> nc.dimension_sizes["lat"] * nc.dimension_sizes["lon"]
               30
 
               ```
@@ -4214,7 +4214,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> nc.attrs
+              >>> nc.global_attributes
               {'Conventions': 'CF-1.6'}
 
               ```
@@ -4223,9 +4223,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> nc.attrs["Conventions"]
+              >>> nc.global_attributes["Conventions"]
               'CF-1.0'
-              >>> len(nc.attrs) > 10
+              >>> len(nc.global_attributes) > 10
               True
 
               ```
@@ -4237,7 +4237,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ...     "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc",
               ...     open_as_multi_dimensional=False,
               ... )
-              >>> nc.attrs["NC_GLOBAL#Conventions"], nc.attrs["temperature#units"]
+              >>> nc.global_attributes["NC_GLOBAL#Conventions"], nc.global_attributes["temperature#units"]
               ('CF-1.6', 'K')
 
               ```
@@ -4321,7 +4321,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> "bnds" in nc.dims, "bnds" in nc.coords
+              >>> "bnds" in nc.dimension_sizes, "bnds" in nc.coords
               (True, False)
 
               ```
@@ -4991,7 +4991,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
               >>> list(nc)
               ['temperature']
-              >>> sorted(nc.dims)
+              >>> sorted(nc.dimension_sizes)
               ['lat', 'lon', 'pressure_level', 'time']
 
               ```
@@ -5028,7 +5028,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               ```python
               >>> from pyramids.netcdf import NetCDFBase
               >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> len(nc), len(nc.dims)
+              >>> len(nc), len(nc.dimension_sizes)
               (1, 4)
 
               ```
@@ -14959,8 +14959,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 ...     arr=np.zeros((10, 10), dtype="int16"), geo_ref=geo_ref, variable_name="t"
                 ... )
                 >>> packed = Dataset.from_array(np.full((10, 10), 100, dtype="int16"), geo_ref=geo_ref)
-                >>> packed.scale = [0.01]
-                >>> nc.set_variable("t", packed)
+                >>> packed.bands.scale = [0.01]
+                >>> nc.variables.set("t", packed)
                 >>> _ = nc.reproject_variable("t", 3857)
                 >>> t = nc.get_variable("t")
                 >>> t.epsg, t.read_array(unpack=False).dtype

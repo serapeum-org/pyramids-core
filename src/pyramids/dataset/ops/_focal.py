@@ -262,7 +262,7 @@ def focal_mean(
             ...     geo_ref=GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326),
             ...     no_data_value=-9999,
             ... )
-            >>> packed.scale = [0.01]
+            >>> packed.bands.scale = [0.01]
             >>> smoothed = focal_mean(packed, radius=1)
             >>> float(smoothed[1, 1]), float(smoothed[2, 2])
             (1.0, -9999.0)

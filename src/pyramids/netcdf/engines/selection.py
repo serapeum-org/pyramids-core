@@ -2204,8 +2204,8 @@ class _Selection(_Engine["NetCDFBase"]):
                 ...     aws_no_sign_request=True, aws_region="us-east-1"
                 ... ):
                 ...     nc = NetCDFBase.read_file(url)
-                ...     ds = nc.subset("ACCET", time=0, bbox=(-78, 38, -75, 40))
-                >>> ds.to_cog("accet.tif")  # doctest: +SKIP
+                ...     ds = nc.selection.subset("ACCET", time=0, bbox=(-78, 38, -75, 40))
+                >>> ds.cog.to_cog("accet.tif")  # doctest: +SKIP
         """
         # Local import breaks the netcdf.py <-> engines.selection import cycle
         # (netcdf.py imports this module at top level for wiring): Variable is the
@@ -3340,7 +3340,7 @@ class _Selection(_Engine["NetCDFBase"]):
               >>> flag = NetCDFBase.from_array(
               ...     np.full((2, 2), 5.0), geo_ref=geo, variable_name="expver"
               ... ).get_variable("expver")
-              >>> cube.set_variable("expver", flag)
+              >>> cube.variables.set("expver", flag)
               >>> sorted(cube.variable_names)
               ['expver', 't2m']
               >>> promoted = cube.set_coords("expver")
@@ -3364,7 +3364,7 @@ class _Selection(_Engine["NetCDFBase"]):
               ...     extra = NetCDFBase.from_array(
               ...         np.full((1, 1), 2.0), geo_ref=geo, variable_name=label
               ...     ).get_variable(label)
-              ...     cube.set_variable(label, extra)
+              ...     cube.variables.set(label, extra)
               >>> cube.set_coords(["expver", "angle"]).variable_names
               ['t2m']
 
@@ -3448,7 +3448,7 @@ class _Selection(_Engine["NetCDFBase"]):
               >>> flag = NetCDFBase.from_array(
               ...     np.full((2, 2), 5.0), geo_ref=geo, variable_name="expver"
               ... ).get_variable("expver")
-              >>> cube.set_variable("expver", flag)
+              >>> cube.variables.set("expver", flag)
               >>> promoted = cube.set_coords("expver")
               >>> promoted.variable_names
               ['t2m']
@@ -3470,7 +3470,7 @@ class _Selection(_Engine["NetCDFBase"]):
               ...     extra = NetCDFBase.from_array(
               ...         np.full((1, 1), 2.0), geo_ref=geo, variable_name=label
               ...     ).get_variable(label)
-              ...     cube.set_variable(label, extra)
+              ...     cube.variables.set(label, extra)
               >>> promoted = cube.set_coords(["expver", "angle"])
               >>> sorted(promoted.reset_coords("angle").variable_names)
               ['angle', 't2m']
@@ -3731,7 +3731,7 @@ class _Selection(_Engine["NetCDFBase"]):
               ...     variable_name="t",
               ...     dims=ExtraDimensions(name="time", values=[0.0, 6.0, 12.0]),
               ... ).get_variable("t")
-              >>> mask.equals(cube), mask.broadcast_equals(cube)
+              >>> mask.analysis.equals(cube), mask.broadcast_equals(cube)
               (False, True)
 
               ```

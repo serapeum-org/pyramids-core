@@ -956,7 +956,7 @@ class _Spatial(_Engine["Dataset"]):
                 ...     np.random.rand(8, 8).astype("float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=0.01, epsg=4326),
                 ... )
-                >>> view = src.spatial.warped_view(3857)
+                >>> view = src.spatial.to_crs(3857, multithread=True)
                 >>> view.epsg
                 3857
                 >>> eager = src.spatial.to_crs(3857)
@@ -972,7 +972,7 @@ class _Spatial(_Engine["Dataset"]):
                 ...     np.ones((4, 4), dtype="float32"),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=0.01, epsg=4326),
                 ... )
-                >>> view = src.spatial.warped_view(3857)
+                >>> view = src.spatial.to_crs(3857, multithread=True)
                 >>> del src
                 >>> view.io.read_array().shape == (view.rows, view.columns)
                 True

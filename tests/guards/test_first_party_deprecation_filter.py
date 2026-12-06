@@ -26,10 +26,10 @@ or marks stopped overriding them, those modules would fail immediately.
 
 What these checks do NOT cover, since they read configuration rather than run it:
 
-* `-o filterwarnings=` turns the rule off for a run with every assertion here still passing.
-  This branch adds exactly that flag at two sites on purpose — the `static` CI job and the
-  `doctest` pre-commit hook, both of which sweep `src` doctests — so the override is a
-  deliberate, reviewable part of the design rather than something to detect.
+* `-o filterwarnings=` would turn the rule off for a run with every assertion here still passing.
+  The two `src` doctest sweeps (the `static` CI job and the `doctest` pre-commit hook) carried
+  that override until #1757 migrated the shipped examples and removed it, so those sweeps now
+  inherit the rule and a docstring example reaching for a deprecated member fails them.
 * three modules carry a blanket `@pytest.mark.filterwarnings("ignore::DeprecationWarning")`
   predating this rule (`tests/dataset/io/test_create_empty.py`,
   `tests/dataset/spatial/test_warped_view.py`,

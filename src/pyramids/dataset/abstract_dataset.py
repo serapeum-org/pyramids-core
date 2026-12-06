@@ -702,9 +702,9 @@ class RasterBase(ABC):
                 ...     np.ones((4, 4)),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.xy(0, 0)
+                >>> ds.cell.xy(0, 0)
                 (0.5, 3.5)
-                >>> ds.xy(0, 0, center=False)
+                >>> ds.cell.xy(0, 0, center=False)
                 (0.0, 4.0)
 
                 ```
@@ -716,7 +716,7 @@ class RasterBase(ABC):
                 ...     np.ones((4, 4)),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
                 ... )
-                >>> xs, ys = ds.xy([0, 1], [0, 1])
+                >>> xs, ys = ds.cell.xy([0, 1], [0, 1])
                 >>> xs
                 [0.5, 1.5]
                 >>> ys
@@ -786,9 +786,9 @@ class RasterBase(ABC):
                 ...     np.ones((4, 4)),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.rowcol(0.5, 3.5)
+                >>> ds.cell.rowcol(0.5, 3.5)
                 (0, 0)
-                >>> ds.rowcol(2.5, 1.5)
+                >>> ds.cell.rowcol(2.5, 1.5)
                 (2, 2)
 
                 ```
@@ -800,7 +800,7 @@ class RasterBase(ABC):
                 ...     np.ones((4, 4)),
                 ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
                 ... )
-                >>> ds.rowcol(*ds.xy(3, 1))
+                >>> ds.cell.rowcol(*ds.cell.xy(3, 1))
                 (3, 1)
 
                 ```
@@ -1285,7 +1285,7 @@ class RasterBase(ABC):
               ```python
               >>> from pyramids.dataset import Dataset
               >>> dataset = Dataset.read_file("examples/data/acc4000.tif")
-              >>> arr = dataset.read_array(window=[0, 0, 5, 5])
+              >>> arr = dataset.io.read_array(window=[0, 0, 5, 5])
               >>> print(arr.shape)
               (5, 5)
 
@@ -1531,7 +1531,7 @@ class RasterBase(ABC):
               ```python
               >>> from pyramids.dataset import Dataset
               >>> dataset = Dataset.read_file("examples/data/acc4000.tif")
-              >>> reprojected_dataset = dataset.to_crs(3857)
+              >>> reprojected_dataset = dataset.spatial.to_crs(3857)
               >>> reprojected_dataset.epsg
               3857
 
@@ -1625,7 +1625,7 @@ class RasterBase(ABC):
               >>> from pyramids.dataset import Dataset
               >>> dataset = Dataset.read_file("examples/data/acc4000.tif")
               >>> out_path = os.path.join(tempfile.mkdtemp(), "saved.tif")
-              >>> dataset.to_file(out_path)
+              >>> dataset.io.to_file(out_path)
               >>> os.path.exists(out_path)
               True
 

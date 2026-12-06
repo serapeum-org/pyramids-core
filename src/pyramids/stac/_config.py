@@ -959,9 +959,9 @@ def materialise(
             ...     geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0),
             ... )
             >>> physical = materialise(packed, AssetOverrides(scales=(0.01,)))
-            >>> physical.read_array().tolist()
+            >>> physical.io.read_array().tolist()
             [[nan, 1.0], [2.0, 3.0]]
-            >>> physical.scale, physical.offset
+            >>> physical.bands.scale, physical.bands.offset
             ([1.0], [0])
 
             ```
