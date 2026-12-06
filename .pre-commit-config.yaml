@@ -1,4 +1,8 @@
 fail_fast: true
+# Install both stages so the commit-msg hook below is not silently inert: a plain
+# `pre-commit install` only writes the pre-commit stage, and this line is what makes
+# `pre-commit install` also wire up .git/hooks/commit-msg (issue #1633).
+default_install_hook_types: [pre-commit, commit-msg]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -91,21 +95,17 @@ repos:
         # here instead of via a separate .shellcheckrc file.
         args: ["--exclude=SC2218,SC2012,SC2001"]
 
-  - repo: https://github.com/rlindsgaard/pre-commit-commit-msg-hooks
-    rev: 0.1.0
+  # Validate the commit *message* against the Conventional Commits spec this repo
+  # mandates. Replaces six first-token checks from rlindsgaard/pre-commit-commit-msg-hooks
+  # that rejected every `fix(scope): ...` subject (and cz bump's own commit) because they
+  # demanded a capitalized, imperative first word under 54 chars (issue #1633). commitizen
+  # already drives `cz bump` here, so this adds no new tool; rev tracks the pyproject floor.
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.8.4
     hooks:
-      - id: check-description-max-length
-        name: "[bash -   format] check-description-max-length"
-      - id: check-second-line-empty
-        name: "[bash -   format] check-second-line-empty"
-      - id: check-summary-capitalized
-        name: "[bash -   format] check-summary-capitalized"
-      - id: check-summary-imperative
-        name: "[bash -   format] check-summary-imperative"
-      - id: check-summary-max-length
-        name: "[bash -   format] check-summary-max-length"
-      - id: check-summary-punctuation
-        name: "[bash -   format] check-summary-punctuation"
+      - id: commitizen
+        name: "[git  -   lint] commitizen"
+        stages: [commit-msg]
 
   - repo: https://github.com/PyCQA/bandit
     rev: 1.9.4
