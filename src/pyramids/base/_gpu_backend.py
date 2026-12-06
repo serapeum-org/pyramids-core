@@ -58,8 +58,9 @@ GPU_BACKEND_API_VERSION = 1
 #: The duck-typed GPU ops core reaches via :func:`require_gpu_method`, reached by ``getattr`` rather
 #: than declared on the :class:`GpuBackend` Protocol — the same additive-capability policy the lazy
 #: seam uses for ``focal_lazy`` and friends. A backend can pass the handshake and still lack one; the
-#: caller then falls back to NumPy. ``focal_gpu`` is the first; ``sens_slope_gpu`` /
-#: ``mann_kendall_gpu`` / ``harmonic_gpu`` join it as those kernels are benchmarked and built (T3).
+#: caller then falls back to NumPy. ``focal_gpu`` (box_mean / slope) is the first; ``cube_reduce_gpu``
+#: — the datacube reductions ``mann_kendall`` / ``sens_slope`` / ``harmonic``, dispatched by an ``op``
+#: tag like ``focal_gpu`` — joins it as those kernels are benchmarked and built.
 _REQUIRED_GPU_OPS = ("focal_gpu",)
 
 #: The import name of the first-party GPU backend, probed as the optional-import fallback (the
