@@ -337,3 +337,79 @@ class TestLazyWriteDispatch:
         with pytest.raises(ValueError) as exc:
             target[0:2, 0:2] = np.ones((1, 2, 2), dtype="float32")
         assert "does not match the window" in str(exc.value), str(exc.value)
+
+    def test_the_dispatch_hands_the_backend_absolute_region_and_a_real_lock(
+        self, target_dataset: Dataset, recording_backend
+    ):
+        """The backend receives the window as absolute cell slices, plus the real mutex.
+
+        Test scenario:
+            `region` is the single most likely thing for a plugin to get wrong, so pin it:
+            `top_left_corner=[2, 3]` with a 4x4 block must arrive as
+            `(slice(2, 6), slice(3, 7))` -- absolute, not block-relative. The target itself
+            carries a `DummyLock` because the real lock is passed separately; locking in
+            both places on one token would self-deadlock a non-reentrant mutex.
+        """
+        _backend, calls = recording_backend
+        lazy = LazyStandIn(np.ones((4, 4), dtype="float32"))
+
+        target_dataset.io.write_array(lazy, top_left_corner=[2, 3])
+
+        assert len(calls) == 1, f"expected one dispatch, got {len(calls)}"
+        call = calls[0]
+        assert call["region"] == (slice(2, 6), slice(3, 7)), (
+            f"region must be absolute cell slices, got {call['region']}"
+        )
+        assert isinstance(call["target"]._lock, DummyLock), (
+            f"the target must not lock; the backend holds the real one: {call['target']._lock}"
+        )
+        assert call["lock"] is not None and not isinstance(call["lock"], DummyLock), (
+            f"the backend must be handed a real mutex, got {call['lock']}"
+        )
+        assert np.all(np.asarray(target_dataset.io.read_array())[2:6, 3:7] == 1.0)
+
+    def test_band_none_dispatches_to_band_zero(
+        self, target_dataset: Dataset, recording_backend
+    ):
+        """`band=None` resolves to band 0 for the single-band target."""
+        _backend, calls = recording_backend
+        target_dataset.io.write_array(LazyStandIn(np.ones((2, 2), dtype="float32")))
+        assert calls[0]["target"]._band == 0, calls[0]["target"]._band
+
+
+class TestWriteTargetMultiBand:
+    """`write_target(band=N)` on a raster with several bands."""
+
+    @pytest.fixture
+    def three_band(self, tmp_path: Path) -> Dataset:
+        """A 4x4 float32 raster with three bands, opened for writing."""
+        return Dataset.create(
+            4,
+            4,
+            dtype="float32",
+            bands=3,
+            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999.0,
+            path=str(tmp_path / "three.tif"),
+        )
+
+    def test_band_one_is_the_band_that_changes(self, three_band: Dataset):
+        """A write through `band=1` lands in band 1 and leaves bands 0 and 2 untouched.
+
+        Test scenario:
+            `GetRasterBand(self._band + 1)` is the only place the GDAL one-based off-by-one
+            lives, so pin it: writing 7.0 through `band=1` must leave the other two bands
+            entirely at the no-data value.
+        """
+        three_band.io.write_target(band=1)[0:2, 0:2] = np.full(
+            (2, 2), 7.0, dtype="float32"
+        )
+
+        stack = np.asarray(three_band.io.read_array())
+        assert np.all(stack[1][0:2, 0:2] == 7.0), stack[1]
+        assert np.all(stack[0] == -9999.0), f"band 0 must be untouched: {stack[0]}"
+        assert np.all(stack[2] == -9999.0), f"band 2 must be untouched: {stack[2]}"
+
+    def test_dtype_is_read_from_the_targeted_band(self, three_band: Dataset):
+        """`dtype` indexes `numpy_dtype` by the target's own band."""
+        assert np.dtype(three_band.io.write_target(band=2).dtype) == np.dtype("float32")
