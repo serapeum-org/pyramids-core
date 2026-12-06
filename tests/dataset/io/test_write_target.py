@@ -1,0 +1,165 @@
+"""Tests for the window-addressable write target (`ds.io.write_target`, issue #1774)."""
+
+from __future__ import annotations
+
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from pyramids.base._errors import OptionalPackageDoesNotExist, ReadOnlyError
+from pyramids.dataset import Dataset, GeoReference
+
+
+@pytest.fixture
+def target_dataset(tmp_path: Path) -> Dataset:
+    """An 8x8 float32 raster on disk, opened for writing."""
+    return Dataset.create(
+        8,
+        8,
+        dtype="float32",
+        geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+        no_data_value=-9999.0,
+        path=str(tmp_path / "out.tif"),
+    )
+
+
+class TestWriteTarget:
+    """The `__setitem__`-addressable view returned by `ds.io.write_target`."""
+
+    def test_setitem_writes_the_block(self, target_dataset: Dataset):
+        """`target[rows, cols] = ndarray` lands the block at that window.
+
+        Test scenario:
+            Assigning a 4x4 block of ones at `[0:4, 0:4]` makes a read of that
+            window return ones -- the DoD oracle from issue #1774.
+        """
+        target = target_dataset.io.write_target()
+        target[0:4, 0:4] = np.ones((4, 4), dtype="float32")
+
+        got = np.asarray(target_dataset.io.read_array())[0:4, 0:4]
+        assert np.array_equal(got, np.ones((4, 4))), f"block not written: {got}"
+
+    def test_setitem_writes_an_offset_block(self, target_dataset: Dataset):
+        """A non-zero offset writes at that offset and leaves the rest alone.
+
+        Test scenario:
+            Writing twos at `[4:8, 4:8]` fills only that quadrant; the top-left
+            quadrant keeps the no-data value, proving the offset is honoured.
+        """
+        target = target_dataset.io.write_target()
+        target[4:8, 4:8] = np.full((4, 4), 2.0, dtype="float32")
+
+        arr = np.asarray(target_dataset.io.read_array())
+        assert np.array_equal(arr[4:8, 4:8], np.full((4, 4), 2.0)), arr[4:8, 4:8]
+        assert np.all(arr[0:4, 0:4] == -9999.0), arr[0:4, 0:4]
+
+    def test_shape_and_dtype_mirror_the_band(self, target_dataset: Dataset):
+        """The target reports the band's shape and dtype for source validation."""
+        target = target_dataset.io.write_target()
+        assert target.shape == (8, 8), target.shape
+        assert np.dtype(target.dtype) == np.dtype("float32"), target.dtype
+
+    def test_a_read_only_dataset_is_refused(self, tmp_path: Path):
+        """A read-only dataset cannot hand out a write target."""
+        path = tmp_path / "ro.tif"
+        Dataset.create(
+            4,
+            4,
+            dtype="float32",
+            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999.0,
+            path=str(path),
+        )
+        read_only = Dataset.read_file(str(path))
+        with pytest.raises(ReadOnlyError):
+            read_only.io.write_target()
+
+    def test_a_block_past_the_edge_is_refused(self, target_dataset: Dataset):
+        """A window reaching past the raster is rejected, not silently clipped."""
+        target = target_dataset.io.write_target()
+        with pytest.raises(Exception) as exc:
+            target[6:12, 6:12] = np.ones((6, 6), dtype="float32")
+        assert (
+            "outside" in str(exc.value).lower() or "bound" in str(exc.value).lower()
+        ), f"expected an out-of-bounds complaint, got: {exc.value}"
+
+    def test_concurrent_block_writes_do_not_tear(self, target_dataset: Dataset):
+        """Four threads writing disjoint blocks under the lock produce no torn pixels.
+
+        Test scenario:
+            Each 4x4 quadrant is written by its own thread through one shared
+            target and lock; afterwards every quadrant holds exactly its own
+            marker value. Exercises the GDAL-handle serialisation without dask.
+        """
+        target = target_dataset.io.write_target(lock=target_dataset.io.write_lock())
+        quadrants = {
+            (slice(0, 4), slice(0, 4)): 1.0,
+            (slice(0, 4), slice(4, 8)): 2.0,
+            (slice(4, 8), slice(0, 4)): 3.0,
+            (slice(4, 8), slice(4, 8)): 4.0,
+        }
+
+        def write(item):
+            key, value = item
+            target[key] = np.full((4, 4), value, dtype="float32")
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(write, quadrants.items()))
+
+        arr = np.asarray(target_dataset.io.read_array())
+        for key, value in quadrants.items():
+            assert np.all(arr[key] == value), f"quadrant {key} torn: {arr[key]}"
+
+
+class TestWriteLock:
+    """`ds.io.write_lock` -- the serialising lock for windowed writes."""
+
+    def test_the_same_dataset_yields_one_shared_mutex(self, target_dataset: Dataset):
+        """Two calls share the underlying mutex, despite a fresh `_IO` per access.
+
+        Test scenario:
+            `Dataset.io` builds a new `_IO` on every access, so a lock held on the
+            accessor would be a different lock each call. Holding one and probing
+            the other proves they share a mutex.
+        """
+        first = target_dataset.io.write_lock()
+        second = target_dataset.io.write_lock()
+        with first:
+            assert second.locked(), "write_lock() handed out two independent mutexes"
+
+
+class TestWriteArrayRejectsALazyArray:
+    """`write_array` routes a dask-backed array to the backend instead of GDAL."""
+
+    def test_a_lazy_array_raises_the_branded_backend_error(
+        self, target_dataset: Dataset
+    ):
+        """A lazy array gets the branded pyramids-lazy error, not `AttributeError`.
+
+        Test scenario:
+            A stand-in with dask's duck-type surface (`dask` + `compute`, which is
+            what `pyramids.base.protocols.is_lazy` checks) must raise
+            `OptionalPackageDoesNotExist` naming pyramids-lazy -- never GDAL's
+            `AttributeError: 'Array' object has no attribute 'strides'`.
+        """
+
+        class FakeLazy:
+            dask = {}
+            ndim = 2
+            shape = (4, 4)
+            dtype = np.dtype("float32")
+
+            def compute(self):
+                return np.ones((4, 4), dtype="float32")
+
+        with pytest.raises(OptionalPackageDoesNotExist) as exc:
+            target_dataset.io.write_array(FakeLazy(), top_left_corner=[0, 0])
+        assert "pyramids-lazy" in str(exc.value), (
+            f"message must brand the plugin: {exc.value}"
+        )
+        assert "strides" not in str(exc.value), (
+            f"must not leak GDAL's error: {exc.value}"
+        )

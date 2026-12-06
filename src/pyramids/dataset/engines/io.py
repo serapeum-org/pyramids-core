@@ -51,7 +51,7 @@ from pyramids.base._utils import (
     resolve_resampling,
 )
 from pyramids.base.crs import crs_from_user_input, crs_spec, reproject_coordinates
-from pyramids.base.protocols import ArrayLike
+from pyramids.base.protocols import ArrayLike, is_lazy
 from pyramids.base.remote import ambient_store_config, is_network_backed
 from pyramids.dataset.abstract_dataset import (
     OVERVIEW_LEVELS,
@@ -81,6 +81,7 @@ from pyramids.dataset.engines._validate import (
     validate_band_index,
     window_out_of_bounds,
 )
+from pyramids.dataset.engines._write_target import WriteTarget
 
 _VSIMEM_PREFIX = "/vsimem/"
 # How much of an offending VRT description the refusal quotes back. An inline-XML
@@ -2095,6 +2096,26 @@ class _IO(_Engine["Dataset"]):
             array, top_left_corner, window
         )
 
+        if is_lazy(array):
+            # A dask-backed array has no `.strides`, so handing it to GDAL raises a bare
+            # `AttributeError` from `gdal_array` (#1774). The lazy write belongs to the
+            # backend (pyramids-lazy #79), so resolve that capability instead: with no
+            # backend installed, or one predating the write seam, this raises the branded
+            # `OptionalPackageDoesNotExist` naming the plugin rather than leaking GDAL's
+            # error. The target addresses absolute cells, so the window travels as the
+            # `region` dask itself uses for a partial store.
+            store = require_backend_method(
+                "write_raster_array_lazy", "write_array(dask array)"
+            )
+            target = self.write_target(band=0 if band is None else band, lock=False)
+            store(
+                array,
+                target,
+                region=(slice(yoff, yoff + n_rows), slice(xoff, xoff + n_cols)),
+                lock=self.write_lock(),
+            )
+            return
+
         if (
             xoff < 0
             or yoff < 0
@@ -2120,6 +2141,95 @@ class _IO(_Engine["Dataset"]):
         else:
             self._ds._raster.WriteArray(array, xoff=xoff, yoff=yoff)
         self._ds._raster.FlushCache()
+
+    def write_lock(self) -> Any:
+        """Return the lock that serialises windowed writes to this raster.
+
+        A GDAL dataset handle is not thread-safe for concurrent writes, so every
+        writer of one raster must hold the same mutex. `Dataset.io` builds a fresh
+        `_IO` on each access and `_Engine` declares `__slots__`, so the lock cannot
+        be cached on the accessor; it is keyed instead on the dataset's identity --
+        its path on disk, or the object itself for an in-memory raster -- through
+        :func:`~pyramids.base._locks.default_lock`. Repeated calls therefore share
+        one underlying mutex, and the returned lock is pickle-safe (a
+        `dask.distributed.Lock` when a client is running).
+
+        Returns:
+            Any: A lock supporting `acquire`/`release` and context-manager use.
+
+        Examples:
+            - Two calls share one mutex:
+                ```python
+                >>> import tempfile, os
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> path = os.path.join(tempfile.mkdtemp(), "lock.tif")
+                >>> ds = Dataset.create(
+                ...     2, 2, dtype="float32",
+                ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+                ...     no_data_value=-9999.0, path=path,
+                ... )
+                >>> first, second = ds.io.write_lock(), ds.io.write_lock()
+                >>> with first:
+                ...     second.locked()
+                True
+
+                ```
+        """
+        token = self._ds.file_name or f"mem-{id(self._ds):x}"
+        return default_lock(token=f"pyramids-write:{token}")
+
+    def write_target(self, *, band: int = 0, lock: Any = None) -> WriteTarget:
+        """Return a `__setitem__`-addressable view of `band`, for `dask.array.store`.
+
+        `write_array` is a whole-call API that needs a materialised array, so it
+        cannot be the target of a deferred write. This returns an object that
+        accepts `target[row_slice, col_slice] = block` instead, which is the only
+        thing `dask.array.store` asks of a target -- letting dask's scheduler land
+        each computed block in the raster without materialising the whole result.
+
+        Args:
+            band: Zero-based band index to write into.
+            lock: The lock held around every block write. `None` (default) uses
+                :meth:`write_lock`, so concurrent writers serialise on one mutex;
+                `False` opts out of locking entirely, for a single-threaded caller
+                or when `dask.array.store` is already locking.
+
+        Returns:
+            WriteTarget: The window-addressable view.
+
+        Raises:
+            ReadOnlyError: The dataset is opened read-only.
+            ValueError: `band` is out of range.
+
+        Examples:
+            - A block assigned through the target lands at that window:
+                ```python
+                >>> import numpy as np, tempfile, os
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> path = os.path.join(tempfile.mkdtemp(), "wt.tif")
+                >>> ds = Dataset.create(
+                ...     4, 4, dtype="float32",
+                ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+                ...     no_data_value=-9999.0, path=path,
+                ... )
+                >>> ds.io.write_target()[0:2, 0:2] = np.full((2, 2), 7.0, dtype="float32")
+                >>> np.asarray(ds.io.read_array())[0:2, 0:2].tolist()
+                [[7.0, 7.0], [7.0, 7.0]]
+
+                ```
+        """
+        if self._ds.access == "read_only":
+            raise ReadOnlyError(
+                "The Dataset is opened read-only. Please read the dataset using "
+                "read_only=False to write into it."
+            )
+        validate_band_index(band, self._ds.band_count)
+        effective_lock = (
+            DummyLock()
+            if lock is False
+            else (self.write_lock() if lock is None else lock)
+        )
+        return WriteTarget(self._ds, band=band, lock=effective_lock)
 
     @staticmethod
     def _resolve_write_window(
