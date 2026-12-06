@@ -147,9 +147,11 @@ def combine_partitions(
 
     Raises:
         ValueError: If ``partitions`` is empty, a partition's mesh is not a 2-D mesh, a
-            partition lacks ``owner``, ``domains`` has a different length, or a variable is
+            partition lacks ``owner``, ``domains`` has a different length, a variable is
             edge-located (edge identity across partitions needs an edge global id, which the
-            formats this targets do not write).
+            formats this targets do not write), or a partition owns no faces -- see
+            :func:`_owner_faces`, which refuses that rather than letting an empty subset reach
+            the face ordering.
     """
     if len(partitions) == 0:
         raise ValueError(

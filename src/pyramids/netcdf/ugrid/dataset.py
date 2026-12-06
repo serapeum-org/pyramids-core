@@ -5531,17 +5531,58 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         Raises:
             ValueError: If ``partitions`` is empty, a partition's mesh is not 2-D, a partition
-                lacks ``owner``, ``domains`` is a different length, or any variable is
+                lacks ``owner``, ``domains`` is a different length, any variable is
                 edge-located (an edge cannot be matched across partitions without a global edge
-                id, which these formats do not write).
+                id, which these formats do not write), or a partition owns no faces at all --
+                which is almost always a ``domains`` mapping mistake, so the message lists the
+                owning-domain values actually present.
 
         Examples:
-            Two domains of a four-face strip, each carrying one ghost face:
+            Two domains over the same two quads, each owning one face and carrying the
+            other as a ghost:
 
             ```python
-            >>> glob = MeshDataset.combine_partitions([p0, p1])  # doctest: +SKIP
-            >>> glob.mesh.n_face  # doctest: +SKIP
-            4
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid import Connectivity, Mesh2d, MeshDataset
+            >>> from pyramids.netcdf.ugrid.models import MeshVariable
+            >>> def partition(owners):
+            ...     mesh = Mesh2d(
+            ...         node_x=np.array([0.0, 1.0, 2.0] * 2),
+            ...         node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+            ...         face_node_connectivity=Connectivity(
+            ...             data=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+            ...             fill_value=-1,
+            ...             cf_role="face_node_connectivity",
+            ...             original_start_index=0,
+            ...         ),
+            ...     )
+            ...     owner = MeshVariable(
+            ...         name="mesh2d_flowelem_domain",
+            ...         location="face",
+            ...         mesh_name="mesh2d",
+            ...         shape=(2,),
+            ...         attributes={},
+            ...         _data=np.array(owners, dtype=float),
+            ...     )
+            ...     return MeshDataset(
+            ...         mesh=mesh,
+            ...         data_variables={"mesh2d_flowelem_domain": owner},
+            ...         global_attributes={},
+            ...         crs_wkt=None,
+            ...     )
+            >>> p0, p1 = partition([0, 1]), partition([0, 1])
+            >>> glob = MeshDataset.combine_partitions([p0, p1])
+            >>> glob.mesh.n_face, glob.mesh.n_node
+            (2, 6)
+
+            ```
+
+            Against the naive concatenation, which double-counts the ghost faces and
+            duplicates the shared nodes:
+
+            ```python
+            >>> sum(p.mesh.n_face for p in (p0, p1)), sum(p.mesh.n_node for p in (p0, p1))
+            (4, 12)
 
             ```
         """
