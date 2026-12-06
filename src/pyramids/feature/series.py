@@ -174,6 +174,26 @@ class SeriesAxis:
 
         Returns:
             str: ``"orthogonal"``, ``"incomplete"`` or ``"ragged"``.
+
+        Examples:
+            - A 1-D axis with no counts is shared by every location:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.feature.series import SeriesAxis
+                >>> SeriesAxis(values=np.arange(5.0)).layout
+                'orthogonal'
+
+                ```
+            - Counts make it ragged; a 2-D ``values`` makes it incomplete:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.feature.series import SeriesAxis
+                >>> SeriesAxis(values=np.arange(10.0), counts=np.array([2, 5, 3])).layout
+                'ragged'
+                >>> SeriesAxis(values=np.zeros((3, 5))).layout
+                'incomplete'
+
+                ```
         """
         if self.counts is not None:
             mode = RAGGED
@@ -190,6 +210,27 @@ class SeriesAxis:
 
         Returns:
             numpy.ndarray | None: ``n_location + 1`` offsets, starting at 0, or ``None``.
+
+        Examples:
+            - Location 1's run is ``values[2:7]``:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.feature.series import SeriesAxis
+                >>> axis = SeriesAxis(values=np.arange(10.0), counts=np.array([2, 5, 3]))
+                >>> axis.offsets.tolist()
+                [0, 2, 7, 10]
+                >>> axis.values[axis.offsets[1]:axis.offsets[2]].tolist()
+                [2.0, 3.0, 4.0, 5.0, 6.0]
+
+                ```
+            - A rectangular axis has none, because its runs are all the same length:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.feature.series import SeriesAxis
+                >>> SeriesAxis(values=np.arange(5.0)).offsets is None
+                True
+
+                ```
         """
         if self.counts is None:
             bounds = None
@@ -766,6 +807,28 @@ class SamplingDataset:
 
         Returns:
             str: ``"orthogonal"``, ``"incomplete"`` or ``"ragged"``.
+
+        Examples:
+            - A shared axis reports the orthogonal layout:
+                ```python
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(4, 3), units="m",
+            ...     _data=np.array([[0.0, 10.0, 20.0], [1.0, 11.0, 21.0],
+            ...                     [2.0, 12.0, 22.0], [3.0, 13.0, 23.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(4.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+                >>> dataset.axis_layout
+                'orthogonal'
+
+                ```
         """
         return self._axis.layout
 
@@ -1102,6 +1165,28 @@ class SamplingDataset:
 
         Returns:
             tuple[float, float, float, float]: The extent.
+
+        Examples:
+            - The extent spans every location of every kind:
+                ```python
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(4, 3), units="m",
+            ...     _data=np.array([[0.0, 10.0, 20.0], [1.0, 11.0, 21.0],
+            ...                     [2.0, 12.0, 22.0], [3.0, 13.0, 23.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(4.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+                >>> dataset.bounds
+                (3.0, 51.0, 5.0, 53.0)
+
+                ```
         """
         extents = [
             group.total_bounds
@@ -1407,6 +1492,71 @@ class SamplingDataset:
         Raises:
             KeyError: A name or axis value is absent.
             ValueError: ``names`` is given, both groups are present, and ``kind`` is not.
+
+        Examples:
+            - Pick one gauge by name and read its column:
+                ```python
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(4, 3), units="m",
+            ...     _data=np.array([[0.0, 10.0, 20.0], [1.0, 11.0, 21.0],
+            ...                     [2.0, 12.0, 22.0], [3.0, 13.0, 23.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(4.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+                >>> picked = dataset.sel(names=["gauge_b"])
+                >>> picked.station_names
+                ['gauge_b']
+                >>> picked["waterlevel"].data[:, 0].tolist()
+                [10.0, 11.0, 12.0, 13.0]
+
+                ```
+            - Order is the order you ask for, not sorted:
+                ```python
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(4, 3), units="m",
+            ...     _data=np.array([[0.0, 10.0, 20.0], [1.0, 11.0, 21.0],
+            ...                     [2.0, 12.0, 22.0], [3.0, 13.0, 23.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(4.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+                >>> dataset.sel(names=["gauge_c", "gauge_a"]).station_names
+                ['gauge_c', 'gauge_a']
+
+                ```
+            - Select axis steps by value:
+                ```python
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(4, 3), units="m",
+            ...     _data=np.array([[0.0, 10.0, 20.0], [1.0, 11.0, 21.0],
+            ...                     [2.0, 12.0, 22.0], [3.0, 13.0, 23.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(4.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+                >>> dataset.sel(axis=[1.0, 2.0]).axis.tolist()
+                [1.0, 2.0]
+
+                ```
         """
         resolved_kind: str | None = None
         location_positions: np.ndarray | None = None
@@ -1443,6 +1593,53 @@ class SamplingDataset:
 
         Raises:
             ValueError: The axis has more than one step and no ``reducer`` was given.
+
+        Examples:
+            - Collapse to one value per gauge with an explicit reducer:
+                ```python
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(4, 3), units="m",
+            ...     _data=np.array([[0.0, 10.0, 20.0], [1.0, 11.0, 21.0],
+            ...                     [2.0, 12.0, 22.0], [3.0, 13.0, 23.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(4.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+                >>> collection = dataset.to_feature_collection("station", reducer=np.max)
+                >>> collection["waterlevel"].tolist()
+                [3.0, 13.0, 23.0]
+                >>> list(collection["name"])
+                ['gauge_a', 'gauge_b', 'gauge_c']
+
+                ```
+            - Without a reducer a multi-step axis is refused, because collapsing it is lossy:
+                ```python
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(4, 3), units="m",
+            ...     _data=np.array([[0.0, 10.0, 20.0], [1.0, 11.0, 21.0],
+            ...                     [2.0, 12.0, 22.0], [3.0, 13.0, 23.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(4.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+                >>> dataset.to_feature_collection("station")
+                Traceback (most recent call last):
+                    ...
+                ValueError: the 'time' axis has 4 steps, so each location has a series rather than...
+
+                ```
         """
         resolved = self._resolve_kind(kind)
         group = self._require_group(resolved)
@@ -1478,6 +1675,33 @@ class SamplingDataset:
 
         Returns:
             SamplingDataset: The reprojected dataset, with the same variables.
+
+        Examples:
+            - Geometry moves; the measured values do not:
+                ```python
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(4, 3), units="m",
+            ...     _data=np.array([[0.0, 10.0, 20.0], [1.0, 11.0, 21.0],
+            ...                     [2.0, 12.0, 22.0], [3.0, 13.0, 23.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(4.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+                >>> moved = dataset.to_crs(3857)
+                >>> moved.epsg
+                3857
+                >>> moved["waterlevel"].data[0].tolist()
+                [0.0, 10.0, 20.0]
+                >>> round(float(moved.stations.geometry.x.iloc[0]))
+                333958
+
+                ```
         """
         moved = {
             kind: (None if group is None else FeatureCollection(group.to_crs(crs)))
@@ -1511,6 +1735,28 @@ class SamplingDataset:
 
         Returns:
             FeatureCollection: One row per location, one column per variable.
+
+        Examples:
+            - The mean per gauge, as a vector layer:
+                ```python
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(4, 3), units="m",
+            ...     _data=np.array([[0.0, 10.0, 20.0], [1.0, 11.0, 21.0],
+            ...                     [2.0, 12.0, 22.0], [3.0, 13.0, 23.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(4.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+                >>> dataset.reduce()["waterlevel"].tolist()
+                [1.5, 11.5, 21.5]
+
+                ```
         """
         return self.to_feature_collection(kind=kind, reducer=how)
 

@@ -214,6 +214,18 @@ def resolve_driver(name: str) -> type[SamplingDriver]:
     Raises:
         DriverNotExistError: No driver of that name is installed. The message names what was
             asked for and what is available, because a typo is otherwise unfindable.
+
+    Examples:
+        - A bare install registers no sampling reader, so any name is refused by name:
+            ```python
+            >>> from pyramids.feature import _sampling_drivers
+            >>> _sampling_drivers.clear_driver_cache()
+            >>> _sampling_drivers.resolve_driver("delft3d-fm")
+            Traceback (most recent call last):
+                ...
+            pyramids.base._errors.DriverNotExistError: no sampling driver named 'delft3d-fm' is...
+
+            ```
     """
     registry = sampling_drivers()
     if name not in registry:
@@ -229,6 +241,17 @@ def clear_driver_cache() -> None:
     """Drop the cached registry so the next call rediscovers.
 
     For tests and for a session that installs a plugin after the first discovery.
+
+    Examples:
+        - Clearing is idempotent, and the next lookup rediscovers from scratch:
+            ```python
+            >>> from pyramids.feature import _sampling_drivers
+            >>> _sampling_drivers.clear_driver_cache()
+            >>> _sampling_drivers.clear_driver_cache()
+            >>> _sampling_drivers.sampling_drivers()
+            {}
+
+            ```
     """
     global _REGISTRY
     with _PUBLISH_LOCK:

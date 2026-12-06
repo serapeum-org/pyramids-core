@@ -128,6 +128,57 @@ def write_cf_timeseries(
             **points**; writing a cross-section's vertices as a station would claim a measurement
             at a point that was never measured, so this refuses rather than degrading the
             geometry. Also raised for an unknown ``ragged_form``.
+
+    Examples:
+        - Write a shared-axis dataset and read it straight back:
+            ```python
+            >>> import os, tempfile
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> from pyramids.netcdf.sampling_io import write_cf_timeseries, read_cf_timeseries
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0], [51.0, 52.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a", "gauge_b"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(3, 2), units="m",
+            ...     _data=np.array([[0.0, 100.0], [1.0, 101.0], [2.0, 102.0]]),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(3.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+            >>> path = os.path.join(tempfile.mkdtemp(), "gauges.nc")
+            >>> _ = write_cf_timeseries(dataset, path)
+            >>> back = read_cf_timeseries(path)
+            >>> back.station_names
+            ['gauge_a', 'gauge_b']
+            >>> back["waterlevel"].data[:, 1].tolist()
+            [100.0, 101.0, 102.0]
+
+            ```
+        - A ragged axis writes CF's contiguous form, and each run reads back at its own offsets:
+            ```python
+            >>> import os, tempfile
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> from pyramids.netcdf.sampling_io import write_cf_timeseries, read_cf_timeseries
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0], [51.0, 52.0], crs=4326)
+            >>> gauges["name"] = ["short", "long"]
+            >>> flat = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(5,), _data=np.arange(5.0)
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": flat},
+            ...     axis=SeriesAxis(values=np.arange(5.0), counts=np.array([2, 3])),
+            ...     crs_wkt=gauges.crs.to_wkt(),
+            ... )
+            >>> path = os.path.join(tempfile.mkdtemp(), "ragged.nc")
+            >>> _ = write_cf_timeseries(dataset, path)
+            >>> read_cf_timeseries(path).series_for("long", "waterlevel").tolist()
+            [2.0, 3.0, 4.0]
+
+            ```
     """
     if dataset.stations is None:
         raise ValueError(
@@ -351,6 +402,53 @@ def sniff_timeseries_layout(path: str) -> str:
         ValueError: The file cannot be opened as a multidimensional dataset, or it carries no
             ``featureType = "timeSeries"``. Reading a plain NetCDF as a DSG would invent structure
             that is not there.
+
+    Examples:
+        - A shared-axis file reports the orthogonal layout:
+            ```python
+            >>> import os, tempfile
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> from pyramids.netcdf.sampling_io import sniff_timeseries_layout, write_cf_timeseries
+            >>> gauges = FeatureCollection.from_xyz([3.0], [51.0], crs=4326)
+            >>> gauges["name"] = ["gauge_a"]
+            >>> level = SamplingVariable(
+            ...     name="level", location="station", shape=(3, 1), _data=np.zeros((3, 1))
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"level": level},
+            ...     axis=SeriesAxis(values=np.arange(3.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+            >>> path = os.path.join(tempfile.mkdtemp(), "orth.nc")
+            >>> _ = write_cf_timeseries(dataset, path)
+            >>> sniff_timeseries_layout(path)
+            'orthogonal'
+
+            ```
+        - The same data written in the indexed-ragged form reports that instead:
+            ```python
+            >>> import os, tempfile
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> from pyramids.netcdf.sampling_io import sniff_timeseries_layout, write_cf_timeseries
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0], [51.0, 52.0], crs=4326)
+            >>> gauges["name"] = ["a", "b"]
+            >>> flat = SamplingVariable(
+            ...     name="level", location="station", shape=(5,), _data=np.arange(5.0)
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"level": flat},
+            ...     axis=SeriesAxis(values=np.arange(5.0), counts=np.array([2, 3])),
+            ...     crs_wkt=gauges.crs.to_wkt(),
+            ... )
+            >>> path = os.path.join(tempfile.mkdtemp(), "ir.nc")
+            >>> _ = write_cf_timeseries(dataset, path, ragged_form="indexed")
+            >>> sniff_timeseries_layout(path)
+            'indexed_ragged'
+
+            ```
     """
     try:
         handle = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER)
@@ -425,6 +523,60 @@ def read_cf_timeseries(path: str) -> SamplingDataset:
 
     Raises:
         ValueError: The file is not a CF ``timeSeries`` file, or its axis variable is missing.
+
+    Examples:
+        - Metadata survives the round trip, not just the numbers:
+            ```python
+            >>> import os, tempfile
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> from pyramids.netcdf.sampling_io import read_cf_timeseries, write_cf_timeseries
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0], [51.0, 52.0], crs=4326)
+            >>> gauges["name"] = ["a", "b"]
+            >>> level = SamplingVariable(
+            ...     name="waterlevel", location="station", shape=(2, 2), units="m",
+            ...     standard_name="sea_surface_height", _data=np.zeros((2, 2)),
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"waterlevel": level},
+            ...     axis=SeriesAxis(values=np.arange(2.0)), crs_wkt=gauges.crs.to_wkt(),
+            ... )
+            >>> path = os.path.join(tempfile.mkdtemp(), "meta.nc")
+            >>> _ = write_cf_timeseries(dataset, path)
+            >>> back = read_cf_timeseries(path)
+            >>> back["waterlevel"].units, back["waterlevel"].standard_name
+            ('m', 'sea_surface_height')
+            >>> back.epsg
+            4326
+
+            ```
+        - Both ragged encodings land in one in-memory shape, so the counts match either way:
+            ```python
+            >>> import os, tempfile
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> from pyramids.netcdf.sampling_io import read_cf_timeseries, write_cf_timeseries
+            >>> gauges = FeatureCollection.from_xyz([3.0, 4.0], [51.0, 52.0], crs=4326)
+            >>> gauges["name"] = ["a", "b"]
+            >>> flat = SamplingVariable(
+            ...     name="level", location="station", shape=(5,), _data=np.arange(5.0)
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges, cross_sections=None, variables={"level": flat},
+            ...     axis=SeriesAxis(values=np.arange(5.0), counts=np.array([2, 3])),
+            ...     crs_wkt=gauges.crs.to_wkt(),
+            ... )
+            >>> folder = tempfile.mkdtemp()
+            >>> _ = write_cf_timeseries(dataset, os.path.join(folder, "c.nc"))
+            >>> _ = write_cf_timeseries(dataset, os.path.join(folder, "i.nc"), ragged_form="indexed")
+            >>> first = read_cf_timeseries(os.path.join(folder, "c.nc"))
+            >>> second = read_cf_timeseries(os.path.join(folder, "i.nc"))
+            >>> first.series_axis.counts.tolist() == second.series_axis.counts.tolist()
+            True
+
+            ```
     """
     layout = sniff_timeseries_layout(path)
     handle = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER)

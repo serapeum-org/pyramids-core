@@ -267,6 +267,24 @@ class RaggedLayers:
 
         Returns:
             numpy.ndarray: ``n_location + 1`` offsets, starting at 0.
+
+        Examples:
+            - Uneven layer counts give uneven offsets:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.base.vertical import RaggedLayers
+                >>> RaggedLayers(values=np.arange(9.0), counts=np.array([2, 4, 3])).offsets.tolist()
+                [0, 2, 6, 9]
+
+                ```
+            - A location with no layers repeats its offset, so the next run still starts right:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.base.vertical import RaggedLayers
+                >>> RaggedLayers(values=np.arange(5.0), counts=np.array([2, 0, 3])).offsets.tolist()
+                [0, 2, 2, 5]
+
+                ```
         """
         return np.concatenate(
             [[0], np.cumsum(np.asarray(self.counts, dtype="int64"))]
@@ -278,6 +296,16 @@ class RaggedLayers:
 
         Returns:
             int: The count.
+
+        Examples:
+            - One entry in ``counts`` per location, whatever the layer totals:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.base.vertical import RaggedLayers
+                >>> RaggedLayers(values=np.arange(9.0), counts=np.array([2, 4, 3])).n_location
+                3
+
+                ```
         """
         return int(np.asarray(self.counts).shape[0])
 
@@ -289,6 +317,26 @@ class RaggedLayers:
 
         Returns:
             numpy.ndarray: Its layer values, in order.
+
+        Examples:
+            - The middle location, where an off-by-one on either side would show:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.base.vertical import RaggedLayers
+                >>> layers = RaggedLayers(values=-np.arange(1.0, 10.0), counts=np.array([2, 4, 3]))
+                >>> layers.layers_for(1).tolist()
+                [-3.0, -4.0, -5.0, -6.0]
+
+                ```
+            - The last location reaches the end of the flat array:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.base.vertical import RaggedLayers
+                >>> layers = RaggedLayers(values=-np.arange(1.0, 10.0), counts=np.array([2, 4, 3]))
+                >>> layers.layers_for(2).tolist()
+                [-7.0, -8.0, -9.0]
+
+                ```
         """
         offsets = self.offsets
         return np.asarray(self.values)[offsets[position] : offsets[position + 1]]
