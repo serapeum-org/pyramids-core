@@ -150,8 +150,13 @@ def _node_keys(
     which fuses nodes that disagree in the last bits -- but two nodes straddling a grid line
     stay separate, so it is a cheap approximation rather than a true radius match.
 
-    It errs in the other, more dangerous direction too: a tolerance at or above the mesh's node
-    spacing fuses nodes that are genuinely distinct. :func:`combine_partitions` refuses that
+    It errs in the other, more dangerous direction too: a tolerance above the mesh's node
+    spacing fuses nodes that are genuinely distinct. *At* the spacing the outcome depends on
+    alignment rather than on the spacing alone, because grid-snapping stays injective only while
+    the coordinates line up with the grid: measured on a unit strip, ``node_tol=1.0`` is accepted
+    and gives the right mesh when the nodes sit on integers, and refused once the same mesh is
+    offset by half a cell. A caller need not reason about that -- :func:`combine_partitions`
+    refuses the collapsing case either way
     rather than returning a degenerate mesh, by checking that each partition's own nodes survive
     the fuse as distinct global nodes.
 
@@ -644,10 +649,9 @@ def _combine_variables(
         warnings.warn(
             f"dropping variable {name!r} from the combined mesh: it is missing from at "
             f"least one partition, so it cannot cover every global element.",
-            # _combine_variables -> combine_partitions -> MeshDataset.combine_partitions, so 4
-            # is the first frame outside pyramids. At 3 it pointed at the facade's own body,
-            # where no downstream caller can silence it with a module-scoped filter -- the
-            # problem tests/guards/test_no_flat_api_in_src.py already writes down.
+            # Computed, not a constant: this is reachable both through the facade and by a
+            # direct call to `combine_partitions`, which differ by one frame, and a fixed value
+            # measured for either lands outside the other's caller. See `_caller_stacklevel`.
             stacklevel=_caller_stacklevel(),
         )
 
