@@ -170,6 +170,23 @@ class ComputeBackend(Protocol):
       :class:`~pyramids.base._errors.OptionalPackageDoesNotExist` instead of a bare ``TypeError``
       from the argument binder; a ``**kwargs`` catch-all satisfies the check. The return value is
       the backend's own lazy mesh type; core does not constrain it.
+    * ``write_raster_array_lazy(array, target, *, region, lock)`` -- store a lazy array into a
+      raster window, backing ``Dataset.io.write_array`` when it is handed a dask-backed array
+      (issue #1774; the backend half is pyramids-lazy #79). ``array`` and ``target`` are passed
+      positionally, ``region`` and ``lock`` by keyword. ``target`` is a
+      :class:`~pyramids.dataset.engines._write_target.WriteTarget` addressing **one band**, so
+      ``array`` must be 2-D -- core refuses a 3-D array before dispatching, and the target itself
+      refuses a block whose shape does not match its window. ``region`` is a
+      ``(row_slice, col_slice)`` pair of **absolute** cell offsets into that band (note the
+      singular: ``dask.array.store``'s own parameter is the plural ``regions``, a list). Core has
+      already resolved the window from ``top_left_corner``/``window``, rejected one that falls
+      outside the raster, and refused a read-only dataset, so a backend need not repeat any of
+      that. ``lock`` **must** be held around every block write: core hands the target a
+      :class:`~pyramids.base._locks.DummyLock` and passes the real mutex here instead, because a
+      GDAL dataset handle is not safe for concurrent writes and
+      :class:`~pyramids.base._locks.SerializableLock` wraps a non-reentrant
+      :class:`threading.Lock`, so locking in both places on one token would self-deadlock. The
+      return value is not constrained; core discards it.
 
     Attributes:
         api_version: The contract version this backend implements; must be ``>=``
