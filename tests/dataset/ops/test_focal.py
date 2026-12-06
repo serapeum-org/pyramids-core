@@ -488,6 +488,9 @@ class TestEagerKernelSelection:
         assert _eager_kernel(func, "box_mean", arr, 1) is func
 
     def test_integer_dtype_returns_the_cpu_kernel(self, monkeypatch):
+        # Exercises _eager_kernel's dtype guard in ISOLATION. This is NOT a focal_mean guarantee:
+        # focal_mean upcasts the band to float64 before dispatch, so an integer *source* raster is
+        # still offloaded (see TestFocalMeanGpuDispatch::test_integer_source_raster_is_offloaded).
         backend, _ = _recording_backend()
         monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
         func = self._cpu_kernel()
@@ -547,4 +550,21 @@ class TestFocalMeanGpuDispatch:
             out = np.asarray(focal_mean(self._raster(), radius=1))
         assert np.allclose(out, 1.0), (
             "a GPU op that raises must yield the identical CPU result"
+        )
+
+    def test_integer_source_raster_is_offloaded_as_float64(self, monkeypatch):
+        # focal_mean upcasts every band to float64 before dispatch, so an integer SOURCE raster DOES
+        # reach the GPU (as a float64 block) — the real public behaviour the _eager_kernel-level dtype
+        # guard does not change here (review L2).
+        backend, calls = _recording_backend()
+        monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
+        ds = Dataset.from_array(
+            np.ones((256, 256), dtype=np.int32),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 256.0), cell_size=1.0, epsg=4326
+            ),
+        )
+        np.asarray(focal_mean(ds, radius=1))
+        assert calls and calls[0][2] == (256, 256), (
+            "an integer source raster must still offload"
         )

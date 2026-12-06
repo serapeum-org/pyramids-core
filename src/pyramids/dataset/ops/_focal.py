@@ -130,6 +130,10 @@ def _eager_kernel(
     Returns:
         The kernel to run: a GPU offload wrapper, or `func` unchanged.
     """
+    # The dtype check is a defensive backstop, not a focal_mean guarantee: every focal entry point
+    # casts the band to float64 before calling this (``_apply_eager_or_lazy`` reads with ``dtype=``),
+    # so ``arr.dtype`` is float64 here and an integer *source* raster is still offloaded as float64.
+    # The guard only bites a future caller that passes this an array of some other dtype unchanged.
     if gpu_op is None or arr.dtype not in (np.float32, np.float64):
         return func
     if min(arr.shape) < _GPU_FOCAL_CROSSOVER[gpu_op]:
