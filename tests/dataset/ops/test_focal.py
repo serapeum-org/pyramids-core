@@ -9,7 +9,7 @@ from osgeo import gdal, osr
 from pyramids.base import _gpu_backend as gb
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
-from pyramids.dataset.ops._focal import _eager_kernel, focal_mean
+from pyramids.dataset.ops._focal import _eager_kernel, focal_mean, slope
 
 pytestmark = pytest.mark.core
 
@@ -451,8 +451,8 @@ def _recording_backend():
         def is_available(self):
             return True
 
-        def focal_gpu(self, block, op, radius):
-            calls.append((op, radius, block.shape))
+        def focal_gpu(self, block, op, **kwargs):
+            calls.append((op, kwargs, block.shape))
             return np.full_like(block, 42.0)
 
     return _Backend(), calls
@@ -469,14 +469,14 @@ class TestEagerKernelSelection:
         monkeypatch.setattr(gb, "extra_missing", lambda name: True)
         func = self._cpu_kernel()
         arr = np.zeros((512, 512), dtype=np.float32)
-        assert _eager_kernel(func, None, arr, 1) is func
+        assert _eager_kernel(func, None, arr, None) is func
 
     def test_no_backend_returns_the_cpu_kernel(self, monkeypatch):
         monkeypatch.setattr(gb, "_CACHE", {})
         monkeypatch.setattr(gb, "extra_missing", lambda name: True)
         func = self._cpu_kernel()
         arr = np.zeros((512, 512), dtype=np.float32)
-        assert _eager_kernel(func, "box_mean", arr, 1) is func
+        assert _eager_kernel(func, "box_mean", arr, {"radius": 1}) is func
 
     def test_below_crossover_returns_the_cpu_kernel_even_with_backend(
         self, monkeypatch
@@ -485,7 +485,7 @@ class TestEagerKernelSelection:
         monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
         func = self._cpu_kernel()
         arr = np.zeros((255, 255), dtype=np.float32)  # below the 256 box_mean crossover
-        assert _eager_kernel(func, "box_mean", arr, 1) is func
+        assert _eager_kernel(func, "box_mean", arr, {"radius": 1}) is func
 
     def test_integer_dtype_returns_the_cpu_kernel(self, monkeypatch):
         # Exercises _eager_kernel's dtype guard in ISOLATION. This is NOT a focal_mean guarantee:
@@ -495,18 +495,18 @@ class TestEagerKernelSelection:
         monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
         func = self._cpu_kernel()
         arr = np.zeros((512, 512), dtype=np.int32)
-        assert _eager_kernel(func, "box_mean", arr, 1) is func
+        assert _eager_kernel(func, "box_mean", arr, {"radius": 1}) is func
 
     def test_large_float_with_backend_offloads(self, monkeypatch):
         backend, calls = _recording_backend()
         monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
         func = self._cpu_kernel()
         arr = np.zeros((256, 256), dtype=np.float32)
-        selected = _eager_kernel(func, "box_mean", arr, 1)
+        selected = _eager_kernel(func, "box_mean", arr, {"radius": 1})
         assert selected is not func
         out = selected(arr)
         assert np.all(out == 42.0)
-        assert calls == [("box_mean", 1, (256, 256))]
+        assert calls == [("box_mean", {"radius": 1}, (256, 256))]
 
 
 class TestFocalMeanGpuDispatch:
@@ -543,7 +543,7 @@ class TestFocalMeanGpuDispatch:
             def is_available(self):
                 return True
 
-            def focal_gpu(self, block, op, radius):
+            def focal_gpu(self, block, op, **kwargs):
                 raise RuntimeError("device OOM")
 
         monkeypatch.setattr(gb, "_CACHE", {"cuda": _Boom()})
@@ -568,3 +568,53 @@ class TestFocalMeanGpuDispatch:
         np.asarray(focal_mean(ds, radius=1))
         assert calls, "an integer source raster must still offload"
         assert calls[0][2] == (256, 256)
+
+
+class TestSlopeGpuDispatch:
+    """slope wires gpu_op='slope' with cell_size/units through the seam; absent a backend it is NumPy."""
+
+    def _dem(self, size=512, cell_size=2.0):
+        rng = np.random.default_rng(0)
+        arr = rng.standard_normal((size, size)).astype(np.float32)
+        return Dataset.from_array(
+            arr,
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, float(size) * cell_size),
+                cell_size=cell_size,
+                epsg=32636,
+            ),
+        )
+
+    def test_offloads_slope_with_cell_size_and_units(self, monkeypatch):
+        backend, calls = _recording_backend()
+        monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
+        out = np.asarray(slope(self._dem(cell_size=2.0), units="radians"))
+        assert np.all(out == 42.0), (
+            "the offloaded slope result must flow through slope()"
+        )
+        assert calls, "focal_gpu must be invoked for slope when a backend is installed"
+        op, kwargs, _ = calls[0]
+        assert op == "slope", f"expected op 'slope', got {op!r}"
+        assert kwargs == {"cell_size": 2.0, "units": "radians"}, (
+            f"slope must forward cell_size and units, got {kwargs!r}"
+        )
+
+    def test_falls_back_to_numpy_when_absent(self, monkeypatch):
+        monkeypatch.setattr(gb, "_CACHE", {})
+        monkeypatch.setattr(gb, "extra_missing", lambda name: True)
+        flat = Dataset.from_array(
+            np.full((512, 512), 100.0, dtype=np.float32),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 512.0), cell_size=1.0, epsg=32636
+            ),
+        )
+        out = np.asarray(slope(flat))
+        assert np.allclose(out, 0.0), (
+            "a flat DEM has zero slope on the CPU path (no offload)"
+        )
+
+    def test_below_slope_crossover_does_not_offload(self, monkeypatch):
+        backend, calls = _recording_backend()
+        monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
+        np.asarray(slope(self._dem(size=511)))  # below the 512 slope crossover
+        assert not calls, "a sub-512² raster must not offload even with a backend"
