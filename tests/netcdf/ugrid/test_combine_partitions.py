@@ -460,8 +460,9 @@ class TestCombinePartitionsRefusals:
 
     def test_a_mismatched_domains_length_is_refused(self):
         """One domain id per partition, or none at all."""
+        partitions = _two_partitions()
         with pytest.raises(ValueError, match="one domain id per partition"):
-            MeshDataset.combine_partitions(_two_partitions(), domains=[0])
+            MeshDataset.combine_partitions(partitions, domains=[0])
 
     def test_an_edge_field_without_edge_topology_is_dropped_before_the_combine(self):
         """A partition with an edge field but no edge topology loses it in the face subset.
@@ -773,20 +774,21 @@ class TestAPartitionThatOwnsNothing:
         faces, and the previous behaviour was a bare ``KeyError`` on the global-id variable
         from deep inside the face ordering.
         """
+        partitions = self._mismatched()
         with pytest.raises(ValueError, match="owns no faces"):
-            MeshDataset.combine_partitions(self._mismatched(), domains=[0, 2])
+            MeshDataset.combine_partitions(partitions, domains=[0, 2])
 
     def test_the_refusal_names_the_owner_values_that_are_present(self):
         """The message has to show what the ids *are*, or the user cannot fix their mapping."""
+        partitions = self._mismatched()
         with pytest.raises(ValueError, match=r"\[0, 1\]"):
-            MeshDataset.combine_partitions(self._mismatched(), domains=[0, 2])
+            MeshDataset.combine_partitions(partitions, domains=[0, 2])
 
     def test_it_is_refused_with_global_id_none_too(self):
         """Without the global id the old code silently dropped every variable instead."""
+        partitions = self._mismatched()
         with pytest.raises(ValueError, match="owns no faces"):
-            MeshDataset.combine_partitions(
-                self._mismatched(), domains=[0, 2], global_id=None
-            )
+            MeshDataset.combine_partitions(partitions, domains=[0, 2], global_id=None)
 
 
 class TestDuplicateDomainIds:
@@ -799,13 +801,15 @@ class TestDuplicateDomainIds:
         duplicated and cells 2-3 absent -- no exception, no warning, and a caller would go on
         to write or plot it.
         """
+        partitions = _two_partitions()
         with pytest.raises(ValueError, match="duplicate"):
-            MeshDataset.combine_partitions(_two_partitions(), domains=[0, 0])
+            MeshDataset.combine_partitions(partitions, domains=[0, 0])
 
     def test_the_refusal_names_the_repeated_id(self):
         """The message has to say which id repeats, or the mapping cannot be fixed."""
+        partitions = _two_partitions()
         with pytest.raises(ValueError) as excinfo:
-            MeshDataset.combine_partitions(_two_partitions(), domains=[0, 0])
+            MeshDataset.combine_partitions(partitions, domains=[0, 0])
         assert "[0]" in str(excinfo.value), str(excinfo.value)
 
 
@@ -1441,8 +1445,13 @@ class TestActiveMasks:
         )
         midpoint_x, _ = _edge_midpoints(combined.mesh)
         expected = midpoint_x < 2.2
-        assert expected.sum() == 7 and (~expected).sum() == 6, (
-            "the fixture no longer splits the edges unevenly, so a misplaced mask could pass"
+        assert expected.sum() == 7, (
+            f"the fixture no longer splits the edges unevenly ({expected.sum()} active), "
+            "so a misplaced mask could pass"
+        )
+        assert (~expected).sum() == 6, (
+            "the fixture no longer splits the edges unevenly "
+            f"({(~expected).sum()} inactive), so a misplaced mask could pass"
         )
         np.testing.assert_array_equal(variable.active, expected)
 
@@ -1529,14 +1538,16 @@ class TestPartitionHelpersWithoutFusedEdges:
         """
         subsets = self._subsets()
         node_count = sum(mesh.n_node for mesh, _ in subsets)
+        node_map = np.arange(node_count)
+        face_order = np.arange(sum(mesh.n_face for mesh, _ in subsets))
         with pytest.warns(
             UserWarning, match="not every partition carries edge topology"
         ):
             combined = _combine_variables(
                 subsets,
-                np.arange(node_count),
+                node_map,
                 node_count,
-                np.arange(sum(mesh.n_face for mesh, _ in subsets)),
+                face_order,
                 edge_inverse=None,
                 global_edges=None,
             )
@@ -1609,13 +1620,15 @@ class TestToleranceCannotCollapseAPartition:
         y extent collapsed and no warning. ``Mesh2d`` accepts that, so every downstream
         consumer (area, centroid, plotting, ``to_file``) then reads a mesh that is not a mesh.
         """
+        partitions = _two_partitions()
         with pytest.raises(ValueError, match="node_tol"):
-            MeshDataset.combine_partitions(_two_partitions(), node_tol=2.0)
+            MeshDataset.combine_partitions(partitions, node_tol=2.0)
 
     def test_the_refusal_names_the_partition_and_the_tolerance(self):
         """The caller cannot know the smallest edge length up front, so the message must say."""
+        partitions = _two_partitions()
         with pytest.raises(ValueError) as excinfo:
-            MeshDataset.combine_partitions(_two_partitions(), node_tol=2.0)
+            MeshDataset.combine_partitions(partitions, node_tol=2.0)
         message = str(excinfo.value)
         assert "2.0" in message, message
         assert "partition" in message, message
@@ -1658,8 +1671,9 @@ class TestToleranceCannotCollapseAPartition:
         5) and fuses all four of the 1-unit quad's into one, so the only correct index is 1.
         Measured: ``its 4 owned nodes collapsed to 1``.
         """
+        partitions = self._coarse_and_fine()
         with pytest.raises(ValueError) as excinfo:
-            MeshDataset.combine_partitions(self._coarse_and_fine(), node_tol=2.0)
+            MeshDataset.combine_partitions(partitions, node_tol=2.0)
         message = str(excinfo.value)
         assert "partition 1 itself" in message, message
         assert "partition 0" not in message, message
@@ -1690,8 +1704,9 @@ class TestToleranceCannotCollapseAPartition:
         assert combined.mesh.n_node == 10, combined.mesh.n_node
         assert combined.mesh.n_face == 4, combined.mesh.n_face
         np.testing.assert_allclose(combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0])
+        coarser = _two_partitions()
         with pytest.raises(ValueError, match="6 owned nodes collapsed to 4"):
-            MeshDataset.combine_partitions(_two_partitions(), node_tol=1.5)
+            MeshDataset.combine_partitions(coarser, node_tol=1.5)
 
     def test_partitions_carrying_edge_topology_are_refused_the_same_way(self):
         """Edge topology must not change which error a collapsing tolerance produces.
@@ -1707,10 +1722,11 @@ class TestToleranceCannotCollapseAPartition:
         arrives first at the caller. The ordering is therefore unobservable from the public API
         and is not asserted here.
         """
+        partitions = _edged_partitions()
         with pytest.raises(
             ValueError, match=r"node_tol=2\.0 fused nodes within partition 0"
         ):
-            MeshDataset.combine_partitions(_edged_partitions(), node_tol=2.0)
+            MeshDataset.combine_partitions(partitions, node_tol=2.0)
 
     def test_a_tolerance_below_the_smallest_spacing_still_fuses_the_seam(self):
         """The guard must not block the legitimate use: a seam off by the last bits."""
