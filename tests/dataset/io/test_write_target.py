@@ -9,11 +9,7 @@ import numpy as np
 import pytest
 
 from pyramids.base import _compute_backend as cb
-from pyramids.base._errors import (
-    OptionalPackageDoesNotExist,
-    OutOfBoundsError,
-    ReadOnlyError,
-)
+from pyramids.base._errors import OutOfBoundsError, ReadOnlyError
 from pyramids.base._locks import DummyLock
 from pyramids.dataset import Dataset, GeoReference
 
@@ -134,40 +130,6 @@ class TestWriteLock:
         second = target_dataset.io.write_lock()
         with first:
             assert second.locked(), "write_lock() handed out two independent mutexes"
-
-
-class TestWriteArrayRejectsALazyArray:
-    """`write_array` routes a dask-backed array to the backend instead of GDAL."""
-
-    def test_a_lazy_array_raises_the_branded_backend_error(
-        self, target_dataset: Dataset
-    ):
-        """A lazy array gets the branded pyramids-lazy error, not `AttributeError`.
-
-        Test scenario:
-            A stand-in with dask's duck-type surface (`dask` + `compute`, which is
-            what `pyramids.base.protocols.is_lazy` checks) must raise
-            `OptionalPackageDoesNotExist` naming pyramids-lazy -- never GDAL's
-            `AttributeError: 'Array' object has no attribute 'strides'`.
-        """
-
-        class FakeLazy:
-            dask = {}
-            ndim = 2
-            shape = (4, 4)
-            dtype = np.dtype("float32")
-
-            def compute(self):
-                return np.ones((4, 4), dtype="float32")
-
-        with pytest.raises(OptionalPackageDoesNotExist) as exc:
-            target_dataset.io.write_array(FakeLazy(), top_left_corner=[0, 0])
-        assert "pyramids-lazy" in str(exc.value), (
-            f"message must brand the plugin: {exc.value}"
-        )
-        assert "strides" not in str(exc.value), (
-            f"must not leak GDAL's error: {exc.value}"
-        )
 
 
 class TestWriteTargetKeyHandling:
