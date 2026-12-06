@@ -581,3 +581,454 @@ class SamplingDataset:
             bool: ``True`` when present.
         """
         return name in self._variables
+
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+        """Extent covering every location of every kind, as ``(minx, miny, maxx, maxy)``.
+
+        The union of both groups rather than either alone: a bbox covering only the stations would
+        clip the cross-sections out of any later spatial query built from it.
+
+        Returns:
+            tuple[float, float, float, float]: The extent.
+        """
+        extents = [
+            group.total_bounds
+            for group in (self._stations, self._cross_sections)
+            if group is not None
+        ]
+        stacked = np.vstack(extents)
+        extent = (
+            float(stacked[:, 0].min()),
+            float(stacked[:, 1].min()),
+            float(stacked[:, 2].max()),
+            float(stacked[:, 3].max()),
+        )
+        return extent
+
+    def _resolve_kind(self, kind: str | None) -> str:
+        """Settle which location group a name-based selection means.
+
+        Args:
+            kind: The caller's choice, or ``None`` to infer it.
+
+        Returns:
+            str: The resolved kind.
+
+        Raises:
+            ValueError: ``kind`` is ``None`` while both groups are present -- a station and a
+                cross-section may legitimately share a name, so guessing would silently pick one
+                of two different locations; or ``kind`` names a group this dataset does not have.
+        """
+        available = [name for name in LOCATIONS if self._group_of(name) is not None]
+        if kind is None:
+            if len(available) != 1:
+                raise ValueError(
+                    f"pass `kind=` to say which group the names belong to: this dataset carries "
+                    f"{available}, and a station and a cross-section may share a name."
+                )
+            resolved = available[0]
+        else:
+            if kind not in LOCATIONS:
+                raise ValueError(
+                    f"kind must be one of {list(LOCATIONS)}, got {kind!r}."
+                )
+            if self._group_of(kind) is None:
+                raise ValueError(
+                    f"this dataset has no {kind!r} group; it carries {available}."
+                )
+            resolved = kind
+        return resolved
+
+    def _require_group(self, kind: str) -> FeatureCollection:
+        """The location group for a kind, which the caller has already established is present.
+
+        ``_resolve_kind`` refuses a kind whose group is absent, so every call here is after that
+        check -- but that guarantee lives in control flow, which a type checker cannot follow. This
+        makes it a real runtime guarantee as well, so the invariant cannot rot into a
+        ``NoneType`` attribute error if a future caller skips ``_resolve_kind``.
+
+        Args:
+            kind: ``"station"`` or ``"cross_section"``.
+
+        Returns:
+            FeatureCollection: The group.
+
+        Raises:
+            ValueError: The group is absent.
+        """
+        group = self._group_of(kind)
+        if group is None:
+            raise ValueError(f"this dataset has no {kind!r} group.")
+        return group
+
+    def _group_of(self, kind: str) -> FeatureCollection | None:
+        """The location group for a kind.
+
+        Args:
+            kind: ``"station"`` or ``"cross_section"``.
+
+        Returns:
+            FeatureCollection | None: The group, or ``None`` when absent.
+        """
+        return self._stations if kind == STATION else self._cross_sections
+
+    def _axis_positions(self, axis: Any, by_value: bool) -> np.ndarray:
+        """Positions along the series axis that a selection refers to.
+
+        Args:
+            axis: A slice, an index/value sequence, or a single index/value.
+            by_value: ``True`` to match axis *values*, ``False`` to take positions.
+
+        Returns:
+            numpy.ndarray: The positions, in the order asked for.
+
+        Raises:
+            KeyError: ``by_value`` and a requested value is not on the axis. Dropping it silently
+                would return a shorter series than the caller asked for.
+        """
+        values = np.asarray(self._axis.values)
+        if isinstance(axis, slice):
+            positions = np.arange(len(values))[axis]
+        elif not by_value:
+            positions = np.atleast_1d(np.asarray(axis, dtype="int64"))
+        else:
+            wanted = np.atleast_1d(np.asarray(axis))
+            found = []
+            for value in wanted:
+                matches = np.flatnonzero(values == value)
+                if matches.size == 0:
+                    raise KeyError(
+                        f"{value!r} is not on the {self._axis.name!r} axis; it runs "
+                        f"{values[0]!r}..{values[-1]!r} with {len(values)} steps."
+                    )
+                found.append(int(matches[0]))
+            positions = np.asarray(found, dtype="int64")
+        return positions
+
+    def _name_positions(self, kind: str, names: Any) -> np.ndarray:
+        """Row positions of the named locations, in the order asked for.
+
+        Order is preserved rather than sorted: a caller asking for ``c, a`` and receiving ``a, c``
+        would have every downstream label misaligned against the values.
+
+        Args:
+            kind: Which group to look in.
+            names: The location names.
+
+        Returns:
+            numpy.ndarray: The row positions.
+
+        Raises:
+            KeyError: A name is not in that group, with the available names in the message.
+        """
+        available = _group_names(self._group_of(kind))
+        index = {name: position for position, name in enumerate(available)}
+        positions = []
+        for name in np.atleast_1d(np.asarray(names, dtype=object)):
+            key = str(name)
+            if key not in index:
+                raise KeyError(
+                    f"no {kind} named {key!r}; this dataset carries {available}."
+                )
+            positions.append(index[key])
+        return np.asarray(positions, dtype="int64")
+
+    def _subset(
+        self,
+        kind: str | None,
+        location_positions: np.ndarray | None,
+        axis_positions: np.ndarray | None,
+    ) -> SamplingDataset:
+        """Build the dataset a selection describes.
+
+        Args:
+            kind: The group a location selection applies to, or ``None`` for an axis-only
+                selection that keeps both groups.
+            location_positions: Row positions to keep in ``kind``'s group, or ``None`` to keep all.
+            axis_positions: Axis positions to keep, or ``None`` to keep all.
+
+        Returns:
+            SamplingDataset: The selected dataset. When ``kind`` is given, the other group and its
+            variables are dropped -- keeping a station variable on a section-only result would
+            violate the absent-group invariant.
+        """
+        axis = self._axis
+        if axis_positions is not None:
+            axis = SeriesAxis(
+                values=np.asarray(axis.values)[axis_positions], name=axis.name
+            )
+        groups: dict[str, FeatureCollection | None] = {
+            STATION: self._stations,
+            CROSS_SECTION: self._cross_sections,
+        }
+        if kind is not None:
+            for other in LOCATIONS:
+                if other != kind:
+                    groups[other] = None
+            if location_positions is not None:
+                group = self._require_group(kind)
+                groups[kind] = FeatureCollection(
+                    group.iloc[location_positions].reset_index(drop=True)
+                )
+        variables = {
+            name: _select_variable(variable, axis_positions, location_positions, kind)
+            for name, variable in self._variables.items()
+            if kind is None or variable.location == kind
+        }
+        return SamplingDataset(
+            stations=groups[STATION],
+            cross_sections=groups[CROSS_SECTION],
+            variables=variables,
+            axis=axis,
+            global_attributes=self._global_attributes,
+            crs_wkt=self._crs_wkt,
+            file_name=self._file_name,
+        )
+
+    def isel(
+        self, axis: Any = None, kind: str | None = None, locations: Any = None
+    ) -> SamplingDataset:
+        """Select by position along the axis and/or within a location group.
+
+        Args:
+            axis: A slice, index sequence, or single index into the series axis. ``None`` keeps
+                every step.
+            kind: Which location group ``locations`` applies to. Required when both groups are
+                present and ``locations`` is given.
+            locations: Row positions to keep. ``None`` keeps every location.
+
+        Returns:
+            SamplingDataset: The selection.
+
+        Example:
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([0.0], [0.0], crs=4326)
+            >>> gauges["name"] = ["a"]
+            >>> variable = SamplingVariable(
+            ...     name="level", location="station", shape=(3, 1), _data=np.arange(3.0).reshape(3, 1)
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges,
+            ...     cross_sections=None,
+            ...     variables={"level": variable},
+            ...     axis=SeriesAxis(values=np.arange(3.0)),
+            ... )
+            >>> dataset.isel(axis=slice(0, 2))["level"].shape
+            (2, 1)
+        """
+        resolved_kind = None if locations is None else self._resolve_kind(kind)
+        location_positions = (
+            None
+            if locations is None
+            else np.atleast_1d(np.asarray(locations, dtype="int64"))
+        )
+        axis_positions = (
+            None if axis is None else self._axis_positions(axis, by_value=False)
+        )
+        return self._subset(resolved_kind, location_positions, axis_positions)
+
+    def sel(
+        self, axis: Any = None, kind: str | None = None, names: Any = None
+    ) -> SamplingDataset:
+        """Select by axis value and/or by location name.
+
+        Args:
+            axis: Axis values to keep. ``None`` keeps every step.
+            kind: Which location group ``names`` belongs to. Required when both groups are
+                present, because a station and a cross-section may share a name.
+            names: Location names to keep, in the order they should come back.
+
+        Returns:
+            SamplingDataset: The selection.
+
+        Raises:
+            KeyError: A name or axis value is absent.
+            ValueError: ``names`` is given, both groups are present, and ``kind`` is not.
+        """
+        resolved_kind: str | None = None
+        location_positions: np.ndarray | None = None
+        if names is not None:
+            resolved_kind = self._resolve_kind(kind)
+            location_positions = self._name_positions(resolved_kind, names)
+        axis_positions = (
+            None if axis is None else self._axis_positions(axis, by_value=True)
+        )
+        return self._subset(resolved_kind, location_positions, axis_positions)
+
+    def to_feature_collection(
+        self, kind: str | None = None, reducer: Callable[..., Any] | None = None
+    ) -> FeatureCollection:
+        """One location group as a vector layer, with each variable as a column.
+
+        A :class:`~pyramids.feature.FeatureCollection` is a ``GeoDataFrame``, so it holds **one
+        scalar per row**. A multi-step series therefore has to be collapsed, and that is lossy --
+        so the caller names the reduction. Choosing a default (first? mean? last?) would quietly
+        answer a different question than the one asked.
+
+        Args:
+            kind: Which group to export. Optional when only one group is present.
+            reducer: Callable applied along the axis, e.g. :func:`numpy.mean` or
+                :func:`numpy.max`. Required when the axis has more than one step; ignored when it
+                has exactly one, where there is nothing to collapse.
+
+        Returns:
+            FeatureCollection: The group's geometry and names, plus one column per variable
+            located on it. Cross-section geometry stays a polyline.
+
+        Raises:
+            ValueError: The axis has more than one step and no ``reducer`` was given.
+        """
+        resolved = self._resolve_kind(kind)
+        group = self._require_group(resolved)
+        n_axis = len(self._axis)
+        collapse: Callable[[np.ndarray], Any]
+        if n_axis == 1:
+            collapse = _first_step
+        elif reducer is None:
+            raise ValueError(
+                f"the {self._axis.name!r} axis has {n_axis} steps, so each location has a series "
+                f"rather than one value; pass `reducer=` (e.g. numpy.mean) to say how it should "
+                f"be collapsed into a single column."
+            )
+        else:
+            collapse = _along_axis(reducer)
+        frame = group.copy()
+        for name, variable in self._variables.items():
+            if variable.location != resolved:
+                continue
+            frame[name] = collapse(np.asarray(variable.data))
+        return FeatureCollection(frame)
+
+    def to_crs(self, crs: Any) -> SamplingDataset:
+        """Reproject every location group to another CRS.
+
+        Position moves; the measured values do not. A water level in metres is not a spatial
+        quantity, so reprojecting must leave it byte-identical -- and both groups move together,
+        or they would end up in different spaces.
+
+        Args:
+            crs: Target CRS -- an EPSG code, WKT, or anything
+                :meth:`geopandas.GeoDataFrame.to_crs` accepts.
+
+        Returns:
+            SamplingDataset: The reprojected dataset, with the same variables.
+        """
+        moved = {
+            kind: (None if group is None else FeatureCollection(group.to_crs(crs)))
+            for kind, group in (
+                (STATION, self._stations),
+                (CROSS_SECTION, self._cross_sections),
+            )
+        }
+        present = next(group for group in moved.values() if group is not None)
+        return SamplingDataset(
+            stations=moved[STATION],
+            cross_sections=moved[CROSS_SECTION],
+            variables=self._variables,
+            axis=self._axis,
+            global_attributes=self._global_attributes,
+            crs_wkt=_as_wkt(present.crs),
+            file_name=self._file_name,
+        )
+
+    def reduce(
+        self, how: Callable[..., Any] = np.mean, kind: str | None = None
+    ) -> FeatureCollection:
+        """Collapse the axis to one value per location.
+
+        A thin alias for :meth:`to_feature_collection` with the reducer first, for the common
+        "give me the mean per gauge" call.
+
+        Args:
+            how: The reduction, applied along the axis. Defaults to :func:`numpy.mean`.
+            kind: Which group to reduce. Optional when only one is present.
+
+        Returns:
+            FeatureCollection: One row per location, one column per variable.
+        """
+        return self.to_feature_collection(kind=kind, reducer=how)
+
+
+def _first_step(data: np.ndarray) -> Any:
+    """The only step of a one-step series.
+
+    Args:
+        data: A ``(1, n_location)`` array.
+
+    Returns:
+        Any: The single row, one value per location.
+    """
+    return data[0]
+
+
+def _along_axis(reducer: Callable[..., Any]) -> Callable[[np.ndarray], Any]:
+    """Bind a reducer to the series axis.
+
+    Returning a single-argument callable lets the caller pick the collapse **once**, outside the
+    per-variable loop, as a value that is never ``None`` -- so the "reducer required" refusal is
+    expressed in the types rather than re-tested on every iteration.
+
+    Args:
+        reducer: A callable taking ``(data, axis=...)``, e.g. :func:`numpy.mean`.
+
+    Returns:
+        Callable[[numpy.ndarray], Any]: The bound reduction.
+    """
+    return lambda data: reducer(data, axis=0)
+
+
+def _select_variable(
+    variable: SamplingVariable,
+    axis_positions: np.ndarray | None,
+    location_positions: np.ndarray | None,
+    kind: str | None,
+) -> SamplingVariable:
+    """A variable restricted to the selected axis steps and locations.
+
+    ``shape`` is recomputed rather than carried over, because it is part of the contract the
+    dataset's invariants check -- a stale shape would make the next construction refuse a dataset
+    that is actually consistent, or accept one that is not.
+
+    Args:
+        variable: The variable to subset.
+        axis_positions: Axis positions to keep, or ``None`` for all.
+        location_positions: Location positions to keep, or ``None`` for all.
+        kind: The kind ``location_positions`` applies to, or ``None``.
+
+    Returns:
+        SamplingVariable: The subset variable, with ``shape`` and ``active`` updated to match.
+    """
+    data = variable.data
+    active = variable.active
+    if data is not None:
+        if axis_positions is not None:
+            data = np.asarray(data)[axis_positions]
+        if location_positions is not None and variable.location == kind:
+            data = np.asarray(data)[:, location_positions]
+    if active is not None:
+        if axis_positions is not None:
+            active = np.asarray(active)[axis_positions]
+        if location_positions is not None and variable.location == kind:
+            active = np.asarray(active)[:, location_positions]
+    shape = (
+        variable.shape
+        if data is None
+        else tuple(int(size) for size in np.asarray(data).shape)
+    )
+    return SamplingVariable(
+        name=variable.name,
+        location=variable.location,
+        shape=shape,
+        attributes=dict(variable.attributes),
+        units=variable.units,
+        standard_name=variable.standard_name,
+        nodata=variable.nodata,
+        dimensions=variable.dimensions,
+        active=active,
+        _data=data,
+        _dtype=variable._dtype,
+        _source_path=variable._source_path,
+    )

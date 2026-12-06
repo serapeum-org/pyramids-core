@@ -318,3 +318,206 @@ class TestAxisAndCrsSurface:
         """One authority, so there is no question which of three sources wins."""
         dataset = _dataset()
         assert dataset.epsg == 4326, dataset.epsg
+
+
+class TestSelectingByName:
+    """Selecting a location by name is the capability a nodes-only mesh cannot offer (#1758)."""
+
+    def test_a_single_station_is_selected_by_name(self):
+        """The returned values must be that station's column, not a neighbour's.
+
+        The fixture puts ``100 * j + step`` in column ``j``, so picking ``gauge_b`` (j=1) must
+        yield ``[100, 101, 102, 103, 104]``. An off-by-one selection yields the 0 or 200 series
+        and is immediately visible.
+        """
+        dataset = _dataset()
+        picked = dataset.sel(kind="station", names=["gauge_b"])
+        assert picked.station_names == ["gauge_b"], picked.station_names
+        np.testing.assert_array_equal(
+            picked["waterlevel"].data,
+            np.array([[100.0], [101.0], [102.0], [103.0], [104.0]]),
+        )
+
+    def test_selecting_several_names_preserves_the_order_asked_for(self):
+        """Reordering matters: a caller asking c,a must not get a,c back.
+
+        A selection that silently sorted would misalign every downstream label.
+        """
+        dataset = _dataset()
+        picked = dataset.sel(kind="station", names=["gauge_c", "gauge_a"])
+        assert picked.station_names == ["gauge_c", "gauge_a"], picked.station_names
+        np.testing.assert_array_equal(
+            picked["waterlevel"].data[0], np.array([200.0, 0.0])
+        )
+
+    def test_selecting_a_cross_section_keeps_it_a_polyline(self):
+        """A section must not degrade to a point on the way through selection."""
+        dataset = _dataset()
+        picked = dataset.sel(kind="cross_section", names=["outlet"])
+        assert picked.section_names == ["outlet"], picked.section_names
+        assert sorted(set(picked.cross_sections.geometry.geom_type)) == ["LineString"]
+
+    def test_selecting_one_kind_drops_the_other_kinds_variables(self):
+        """Keeping a station variable on a section-only result would break invariant 2."""
+        dataset = _dataset()
+        picked = dataset.sel(kind="station", names=["gauge_a"])
+        assert picked.variable_names == ["waterlevel"], picked.variable_names
+        assert picked.n_section == 0, picked.n_section
+
+    def test_an_unknown_name_is_refused_and_listed(self):
+        """A typo has to be findable, so the message names what was asked and what exists."""
+        dataset = _dataset()
+        with pytest.raises(KeyError, match="gauge_z"):
+            dataset.sel(kind="station", names=["gauge_z"])
+
+    def test_the_kind_is_required_when_both_groups_are_present(self):
+        """A station and a cross-section may legitimately share a name.
+
+        Guessing would silently pick one of two different locations, so the caller must say which
+        group they mean whenever both exist.
+        """
+        dataset = _dataset()
+        with pytest.raises(ValueError, match="(?i)kind"):
+            dataset.sel(names=["gauge_a"])
+
+    def test_the_kind_is_optional_when_only_one_group_exists(self):
+        """With one group there is nothing to disambiguate, so requiring it would be noise."""
+        dataset = _dataset(cross_sections=None, variables={"waterlevel": _waterlevel()})
+        picked = dataset.sel(names=["gauge_a"])
+        assert picked.station_names == ["gauge_a"], picked.station_names
+
+
+class TestSelectingAlongTheAxis:
+    """Axis selection is positional (``isel``) or by value (``sel``)."""
+
+    def test_isel_takes_a_positional_slice_of_the_axis(self):
+        """Values and the axis must stay in step -- slicing one without the other misaligns."""
+        dataset = _dataset()
+        picked = dataset.isel(axis=slice(1, 3))
+        np.testing.assert_array_equal(picked.axis, np.array([1.0, 2.0]))
+        np.testing.assert_array_equal(
+            picked["waterlevel"].data[:, 0], np.array([1.0, 2.0])
+        )
+
+    def test_isel_accepts_an_index_list(self):
+        """Non-contiguous steps are a normal ask (every tenth step, say)."""
+        dataset = _dataset()
+        picked = dataset.isel(axis=[0, 4])
+        np.testing.assert_array_equal(picked.axis, np.array([0.0, 4.0]))
+        assert picked["waterlevel"].shape == (2, N_STATION), picked["waterlevel"].shape
+
+    def test_sel_selects_axis_steps_by_value(self):
+        """A caller holding timestamps should not have to convert them to positions first."""
+        dataset = _dataset()
+        picked = dataset.sel(axis=[2.0, 3.0])
+        np.testing.assert_array_equal(picked.axis, np.array([2.0, 3.0]))
+
+    def test_an_axis_value_that_is_absent_is_refused(self):
+        """Silently dropping an unmatched value would return a shorter series than asked for."""
+        dataset = _dataset()
+        with pytest.raises(KeyError, match="99"):
+            dataset.sel(axis=[99.0])
+
+    def test_the_variable_shape_is_updated_to_match_the_selection(self):
+        """``shape`` is part of the contract the invariants check, so it must track the data."""
+        dataset = _dataset()
+        picked = dataset.isel(axis=slice(0, 2))
+        assert picked["waterlevel"].shape == (2, N_STATION), picked["waterlevel"].shape
+        assert picked["discharge"].shape == (2, N_SECTION), picked["discharge"].shape
+
+
+class TestReducingToVector:
+    """Collapsing the axis is lossy, so the caller names how -- never a silent default."""
+
+    def test_to_feature_collection_requires_a_reducer_for_a_multi_step_axis(self):
+        """A GeoDataFrame holds one scalar per row, so a five-step series cannot fit as-is.
+
+        Picking a default (first? mean? last?) would quietly answer a different question than the
+        caller asked, so the refusal is the feature.
+        """
+        dataset = _dataset()
+        with pytest.raises(ValueError, match="(?i)reducer"):
+            dataset.to_feature_collection("station")
+
+    def test_to_feature_collection_applies_the_named_reducer(self):
+        """``np.max`` over column j of ``100*j + step`` is ``100*j + 4``."""
+        dataset = _dataset()
+        collection = dataset.to_feature_collection("station", reducer=np.max)
+        np.testing.assert_array_equal(
+            np.asarray(collection["waterlevel"]), np.array([4.0, 104.0, 204.0])
+        )
+
+    def test_a_single_step_axis_needs_no_reducer(self):
+        """With one step there is nothing to collapse, so demanding a reducer would be noise."""
+        variable = SamplingVariable(
+            name="waterlevel",
+            location="station",
+            shape=(1, N_STATION),
+            _data=np.zeros((1, N_STATION)),
+        )
+        dataset = _dataset(
+            axis=SeriesAxis(values=np.zeros(1)), variables={"waterlevel": variable}
+        )
+        collection = dataset.to_feature_collection("station")
+        assert len(collection) == N_STATION, len(collection)
+
+    def test_the_result_keeps_the_geometry_and_the_names(self):
+        """A reduction is still a vector layer -- dropping geometry would make it a bare table."""
+        dataset = _dataset()
+        collection = dataset.to_feature_collection("station", reducer=np.mean)
+        assert list(collection["name"]) == ["gauge_a", "gauge_b", "gauge_c"]
+        assert sorted(set(collection.geometry.geom_type)) == ["Point"]
+
+    def test_reducing_a_cross_section_group_keeps_the_lines(self):
+        """The section's geometry is the line the flux crosses; a centroid would lose that."""
+        dataset = _dataset()
+        collection = dataset.to_feature_collection("cross_section", reducer=np.max)
+        assert sorted(set(collection.geometry.geom_type)) == ["LineString"]
+
+
+class TestReprojection:
+    """``to_crs`` moves position only -- the measured values are not spatial."""
+
+    def test_to_crs_moves_both_groups(self):
+        """Reprojecting one group and not the other would put them in different spaces."""
+        dataset = _dataset()
+        moved = dataset.to_crs(3857)
+        assert moved.epsg == 3857, moved.epsg
+        assert moved.stations.crs.to_epsg() == 3857
+        assert moved.cross_sections.crs.to_epsg() == 3857
+
+    def test_to_crs_leaves_the_values_untouched(self):
+        """A water level in metres does not change because the coordinates moved."""
+        dataset = _dataset()
+        moved = dataset.to_crs(3857)
+        np.testing.assert_array_equal(
+            moved["waterlevel"].data, dataset["waterlevel"].data
+        )
+
+    def test_to_crs_actually_changes_the_coordinates(self):
+        """Without this the test above would pass for a to_crs that did nothing at all."""
+        dataset = _dataset()
+        moved = dataset.to_crs(3857)
+        before = np.asarray(dataset.stations.geometry.x)
+        after = np.asarray(moved.stations.geometry.x)
+        assert not np.allclose(before, after), "to_crs did not move the geometry"
+
+
+class TestBounds:
+    """One extent covering every location of every kind."""
+
+    def test_bounds_span_both_groups(self):
+        """A bbox covering only the stations would clip the sections out of any later query.
+
+        Stations run x 0..2; the sections sit at x 0 and x 5, so the union must reach 5.
+        """
+        dataset = _dataset()
+        minx, miny, maxx, maxy = dataset.bounds
+        assert (minx, maxx) == (0.0, 5.0), (minx, maxx)
+        assert miny == 0.0 and maxy == 12.0, (miny, maxy)
+
+    def test_bounds_of_a_single_group_dataset(self):
+        """With one group the extent is just that group's."""
+        dataset = _dataset(cross_sections=None, variables={"waterlevel": _waterlevel()})
+        minx, _, maxx, _ = dataset.bounds
+        assert (minx, maxx) == (0.0, 2.0), (minx, maxx)
