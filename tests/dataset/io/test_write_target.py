@@ -132,6 +132,43 @@ class TestWriteLock:
             assert second.locked(), "write_lock() handed out two independent mutexes"
 
 
+class TestWriteLockInMemory:
+    """`write_lock` on a raster with no path on disk."""
+
+    def test_an_in_memory_raster_still_gets_one_shared_mutex(self):
+        """A MEM dataset (empty `file_name`) keys its lock on object identity.
+
+        Test scenario:
+            `write_lock` tokens on the dataset's path, but an in-memory raster has
+            `file_name == ""`, so it falls back to `mem-<id>`. Two calls on one dataset
+            must still share a mutex, and two separate datasets must not -- otherwise
+            every MEM raster would serialise against every other.
+        """
+        first_ds = Dataset.create(
+            4,
+            4,
+            dtype="float32",
+            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999.0,
+        )
+        second_ds = Dataset.create(
+            4,
+            4,
+            dtype="float32",
+            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+            no_data_value=-9999.0,
+        )
+        assert first_ds.file_name == "", (
+            f"expected a MEM raster: {first_ds.file_name!r}"
+        )
+
+        with first_ds.io.write_lock():
+            assert first_ds.io.write_lock().locked(), "one dataset must share one mutex"
+            assert not second_ds.io.write_lock().locked(), (
+                "two in-memory datasets must not share a mutex"
+            )
+
+
 class TestWriteTargetKeyHandling:
     """How `WriteTarget.__setitem__` interprets and validates its key."""
 
@@ -193,6 +230,13 @@ class TestWriteTargetKeyHandling:
         with pytest.raises(ValueError) as exc:
             target[0:4, 0:4] = np.ones((2, 2), dtype="float32")
         assert "does not match the window" in str(exc.value), str(exc.value)
+
+    def test_a_negative_slice_start_is_refused(self, target_dataset: Dataset):
+        """A negative offset is refused rather than wrapping like a numpy index."""
+        target = target_dataset.io.write_target()
+        with pytest.raises(OutOfBoundsError) as exc:
+            target[-2:2, 0:2] = np.ones((4, 2), dtype="float32")
+        assert "outside" in str(exc.value), str(exc.value)
 
     def test_repr_names_the_band_and_shape(self, target_dataset: Dataset):
         """`repr` identifies which band and extent the target writes into."""
