@@ -756,7 +756,7 @@ class TestAPartitionThatOwnsNothing:
 
     @staticmethod
     def _mismatched() -> list[MeshDataset]:
-        """Two partitions whose owner values are 0/1, handed domain ids 1 and 2.
+        """Two partitions whose owner values are 0/1, so domain 2 owns nothing.
 
         The realistic way to produce this is files numbered ``_0001_``/``_0002_`` read with
         ``domains`` taken from the filename while the owner variable counts from zero -- the

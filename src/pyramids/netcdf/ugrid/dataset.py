@@ -5538,7 +5538,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 variable is missing, not face-located, not one value per face, or marks every
                 one of that partition's faces as a ghost -- the last is almost always a
                 ``domains`` mapping mistake, so the message lists the owning-domain values
-                actually present.
+                actually present. Also if ``node_tol`` fuses nodes within one partition,
+                which would leave degenerate faces, or if a partition carries a
+                **volume**-located variable -- the face subsetter refuses that, with a message
+                naming ``crop`` / ``clip`` / ``isel`` rather than this call, because a ragged
+                3-D mesh is a ``Mesh2d`` carrying a volume topology and so passes the 2-D check.
+                Collapse it with ``collapse_layer(k)`` first.
 
         Examples:
             Two domains over the same two quads, each owning one face and carrying the

@@ -216,7 +216,12 @@ def combine_partitions(
             :class:`~pyramids.netcdf.ugrid.Mesh2d`; or if a partition's ``owner`` variable is
             missing, not face-located, not one value per face, or marks every one of that
             partition's faces as a ghost -- see :func:`_owner_faces`, which refuses the last
-            rather than letting an empty subset reach the face ordering.
+            rather than letting an empty subset reach the face ordering. Also if ``node_tol``
+            fuses nodes within a single partition, which would leave degenerate faces, or if a
+            partition carries a **volume**-located variable: the face subsetter refuses that,
+            with a message naming ``crop`` / ``clip`` / ``isel`` rather than this call, because
+            a ragged 3-D mesh is a ``Mesh2d`` carrying a volume topology and so passes the
+            2-D check above. Collapse it first with ``collapse_layer(k)``.
 
     Examples:
         Two domains over the same two quads, each owning one face and carrying the other as a
@@ -622,7 +627,8 @@ def _combine_variables(
         global_edges: The fused edge table, or ``None`` when the edges were not fused.
 
     Returns:
-        dict: The combined data variables.
+        dict: The combined data variables. A variable with no element location is carried
+        through from the first partition verbatim, since there is nothing to recombine.
     """
     shared = set(subsets[0][1])
     present: set[str] = set()
