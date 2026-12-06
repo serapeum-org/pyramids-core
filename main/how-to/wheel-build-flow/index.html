@@ -9027,9 +9027,55 @@ Docker (for Linux) or the host OS (for macOS / Windows):</p>
 <code>2.6.1</code>) are pinned in the <code>env:</code> block of
 <code>.github/workflows/bundle-pypi-wheels.yml</code>. The
 <code>ci/setup-gdal-from-pixi.{sh,ps1}</code> and <code>ci/setup-gdal-micromamba.sh</code> scripts
-read them and pass the version through to <code>pixi.sh/install.{sh,ps1}</code> /
-<code>micro.mamba.pm</code>, so the installer always pulls the same binary — making
-wheel builds reproducible across CI runs.</p>
+read them and fetch that exact release with an authenticated
+<code>gh release download</code>. Neither upstream installer is used, for two different
+reasons: <code>pixi.sh/install.{sh,ps1}</code> downloads the release anonymously and drew
+HTTP 429 from the shared Actions-runner IP pool (#1552, PR #1551), while
+<code>micro.mamba.pm</code> was dropped because its bytes could not be verified at all —
+it served a tarball straight into <code>tar</code>, and that redirector plus its S3
+backing store is a second thing to trust (#1553).</p>
+<p><strong>A version alone does not pin what gets executed.</strong> A release asset is
+mutable: it can be deleted and re-uploaded under the same <code>v&lt;version&gt;</code> tag
+with different bytes. So each script also carries a per-version SHA256 table
+and verifies the download before running it (#1553):</p>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>Table</th>
+<th>Asset fetched</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ci/setup-gdal-from-pixi.sh</code></td>
+<td><code>_pixi_sha256()</code></td>
+<td><code>pixi-{aarch64,x86_64}-apple-darwin.tar.gz</code></td>
+</tr>
+<tr>
+<td><code>ci/setup-gdal-from-pixi.ps1</code></td>
+<td><code>$PixiSha256</code></td>
+<td><code>pixi-x86_64-pc-windows-msvc.zip</code></td>
+</tr>
+<tr>
+<td><code>ci/setup-gdal-micromamba.sh</code></td>
+<td><code>_micromamba_sha256()</code> + <code>_micromamba_release_tag()</code></td>
+<td><code>micromamba-&lt;platform&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p>pixi is fetched as the <strong>archive</strong>, not the bare binary, because prefix-dev
+publishes a <code>sha256</code> for <code>pixi-&lt;target&gt;.tar.gz</code>/<code>.zip</code> and none for the bare
+<code>pixi-&lt;target&gt;</code> asset — the archive is the only form with an upstream digest to
+check against. micromamba needs no such swap: its release publishes a
+<code>.sha256</code> for the bare binary itself. Its release tag is pinned per version
+too, because the build suffix does not track the version (<code>2.6.1</code> → <code>2.6.1-0</code>,
+<code>2.6.2</code> → <code>2.6.2-1</code>).</p>
+<p><code>tests/guards/test_toolchain_pins.py</code> asserts the pinned version has a digest
+for each of pixi's three assets and for every <code>HOST_PLATFORM</code> the micromamba
+script can resolve — the micromamba list is read out of the script, pixi's
+three are named in the test — so a half-finished bump fails in the unit suite
+rather than 30 minutes into a macOS leg.</p>
 <p>Only macOS and Windows consume these pins now: their cibuildwheel runs
 <code>before-all</code> on the host and inherits the env directly. The Linux builds
 compile from source inside the container and don't use pixi at all — their
@@ -9038,11 +9084,20 @@ compile from source inside the container and don't use pixi at all — their
 <p>For local development, install the same pixi version with:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">PIXI_VERSION</span><span class="o">=</span><span class="s2">"0.68.1"</span><span class="w"> </span>curl<span class="w"> </span>-fsSL<span class="w"> </span>https://pixi.sh/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>bash
 </code></pre></div>
-<p>To bump pixi: edit <code>PIXI_VERSION</code> in <code>bundle-pypi-wheels.yml</code>, push, let CI
-re-build wheels with the new version. <code>pixi lock</code> produces different
-lock-file headers across versions (0.63 emits <code>pypi-prerelease-mode: ...</code>,
-0.68 prefers the v7 lock format), so coordinating the bump in one place
-avoids "why does my lock diff have 35 k of churn?" surprises.</p>
+<p>To bump pixi: edit <code>PIXI_VERSION</code> in <code>bundle-pypi-wheels.yml</code> <strong>and</strong>
+<code>icu-pin-check.yml</code> (which mirrors both pins to reproduce the real build),
+then add the new digests to <code>_pixi_sha256()</code> and <code>$PixiSha256</code>, taking them
+from the <code>sha256.sum</code> asset of the matching
+<a href="https://github.com/prefix-dev/pixi/releases">pixi release</a>. The scripts
+refuse an unpinned version before fetching anything and print the exact line
+to add, so a forgotten digest fails loudly instead of running unverified
+bytes. Bumping micromamba is the same, plus its release tag: digests come from
+the <code>micromamba-&lt;platform&gt;.sha256</code> assets of the matching
+<a href="https://github.com/mamba-org/micromamba-releases/releases">micromamba release</a>.</p>
+<p><code>pixi lock</code> produces different lock-file headers across versions (0.63 emits
+<code>pypi-prerelease-mode: ...</code>, 0.68 prefers the v7 lock format), so coordinating
+the bump in one place avoids "why does my lock diff have 35 k of churn?"
+surprises.</p>
 <h2 id="pitfalls-worth-remembering"><a class="toclink" href="#pitfalls-worth-remembering">Pitfalls worth remembering</a><a class="headerlink" href="#pitfalls-worth-remembering" title="Permanent link">#</a></h2>
 <p>These are surprises we hit while stabilizing the pipeline (preserved
 so the next person doesn't have to rediscover them):</p>
