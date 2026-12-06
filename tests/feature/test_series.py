@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from shapely.geometry import LineString
 
+from pyramids.base.vertical import LayerCoordinate
 from pyramids.feature import FeatureCollection
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
 
@@ -521,3 +522,115 @@ class TestBounds:
         dataset = _dataset(cross_sections=None, variables={"waterlevel": _waterlevel()})
         minx, _, maxx, _ = dataset.bounds
         assert (minx, maxx) == (0.0, 2.0), (minx, maxx)
+
+
+class TestTheVerticalCoordinate:
+    """A 3-D record at a gauge sits on ``n`` layers, and the layers need describing (#1758).
+
+    ``LayerCoordinate`` is reused rather than reinvented. It had to move to
+    :mod:`pyramids.base.vertical` to be reachable: ``feature`` sits *below* ``netcdf`` at runtime,
+    so importing it from ``netcdf.ugrid`` would close an import cycle.
+    """
+
+    N_LAYER = 4
+
+    def _layered(self) -> SamplingDataset:
+        """Three gauges, five steps, four layers, with a CF vertical coordinate."""
+        data = np.array(
+            [
+                [
+                    [
+                        100.0 * station + 10.0 * layer + step
+                        for layer in range(self.N_LAYER)
+                    ]
+                    for station in range(N_STATION)
+                ]
+                for step in range(N_TIME)
+            ]
+        )
+        variable = SamplingVariable(
+            name="salinity",
+            location="station",
+            shape=(N_TIME, N_STATION, self.N_LAYER),
+            units="1e-3",
+            _data=data,
+        )
+        return _dataset(
+            variables={"salinity": variable},
+            layer_coordinate=LayerCoordinate(
+                values=[-9.0, -6.0, -3.0, -1.0], standard_name="depth", units="m"
+            ),
+        )
+
+    def test_a_layered_variable_is_accepted(self):
+        """A ``(n_axis, n_location, n_layer)`` variable is valid, not a shape error.
+
+        The location-count invariant checks ``shape[1]``, so it must look at the location axis and
+        not simply reject anything that is not 2-D.
+        """
+        dataset = self._layered()
+        assert dataset["salinity"].shape == (N_TIME, N_STATION, 4), dataset[
+            "salinity"
+        ].shape
+
+    def test_the_layer_coordinate_is_carried(self):
+        """Without it a reader knows a variable has four layers but not what depths they are."""
+        dataset = self._layered()
+        assert dataset.layer_coordinate is not None
+        np.testing.assert_allclose(
+            dataset.layer_coordinate.values, [-9.0, -6.0, -3.0, -1.0]
+        )
+        assert dataset.layer_coordinate.standard_name == "depth"
+
+    def test_n_layer_reports_the_layer_count(self):
+        """A caller slicing by depth needs the extent without reaching into a variable."""
+        dataset = self._layered()
+        assert dataset.n_layer == 4, dataset.n_layer
+
+    def test_n_layer_is_none_without_a_vertical_coordinate(self):
+        """A 2-D dataset has no layers at all, which is different from having zero."""
+        dataset = _dataset()
+        assert dataset.n_layer is None, dataset.n_layer
+
+    def test_a_layer_count_that_disagrees_with_the_coordinate_is_refused(self):
+        """Four layer values describing a three-layer variable mislabels every depth.
+
+        This is the vertical twin of the location-count invariant: the numbers read back as
+        plausible and every one is attributed to the wrong depth.
+        """
+        variable = SamplingVariable(
+            name="salinity",
+            location="station",
+            shape=(N_TIME, N_STATION, 3),
+            _data=np.zeros((N_TIME, N_STATION, 3)),
+        )
+        with pytest.raises(ValueError, match="(?i)layer"):
+            _dataset(
+                variables={"salinity": variable},
+                layer_coordinate=LayerCoordinate(values=[-9.0, -6.0, -3.0, -1.0]),
+            )
+
+    def test_selection_keeps_the_layer_coordinate(self):
+        """Selecting a gauge must not silently drop the depths its values sit on."""
+        dataset = self._layered()
+        picked = dataset.sel(kind="station", names=["gauge_b"])
+        assert picked.n_layer == 4, picked.n_layer
+        assert picked["salinity"].shape == (N_TIME, 1, 4), picked["salinity"].shape
+
+    def test_layer_selection_takes_one_depth(self):
+        """``isel(layer=...)`` reduces the vertical extent and the coordinate together."""
+        dataset = self._layered()
+        picked = dataset.isel(layer=[0, 1])
+        assert picked.n_layer == 2, picked.n_layer
+        np.testing.assert_allclose(picked.layer_coordinate.values, [-9.0, -6.0])
+        assert picked["salinity"].shape == (N_TIME, N_STATION, 2), picked[
+            "salinity"
+        ].shape
+
+    def test_the_canonical_and_legacy_import_paths_are_the_same_class(self):
+        """The move kept ``pyramids.netcdf.ugrid.LayerCoordinate`` working, as a re-export."""
+        from pyramids.base.vertical import LayerCoordinate as FromBase
+        from pyramids.netcdf.ugrid import LayerCoordinate as FromUgrid
+        from pyramids.netcdf.ugrid.models import LayerCoordinate as FromModels
+
+        assert FromBase is FromUgrid is FromModels

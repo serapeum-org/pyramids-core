@@ -62,6 +62,7 @@ from typing import Any
 import numpy as np
 from pyproj import CRS
 
+from pyramids.base.vertical import LayerCoordinate
 from pyramids.feature.collection import FeatureCollection
 
 #: The column every location group must carry. Selection by name is the capability this type exists
@@ -294,6 +295,7 @@ class SamplingDataset:
         axis: SeriesAxis,
         global_attributes: dict[str, Any] | None = None,
         crs_wkt: str | None = None,
+        layer_coordinate: LayerCoordinate | None = None,
         file_name: str | None = None,
     ):
         """Assemble a dataset from already-built location groups and their variables.
@@ -312,6 +314,8 @@ class SamplingDataset:
             global_attributes: Verbatim file-level attributes.
             crs_wkt: The dataset CRS as WKT. **Authoritative**: a file has one CRS, so both groups
                 must agree with it. ``None`` takes the CRS from whichever group is present.
+            layer_coordinate: The CF vertical coordinate of a 3-D record's layers. ``None`` for a
+                2-D dataset. Reused from :mod:`pyramids.base.vertical` rather than reinvented.
             file_name: Source path, for provenance.
 
         Raises:
@@ -334,13 +338,14 @@ class SamplingDataset:
             STATION: stations is not None,
             CROSS_SECTION: cross_sections is not None,
         }
-        self._check_variables(variables, axis, sizes, present)
+        self._check_variables(variables, axis, sizes, present, layer_coordinate)
         self._stations = stations
         self._cross_sections = cross_sections
         self._variables = dict(variables)
         self._axis = axis
         self._global_attributes = dict(global_attributes or {})
         self._crs_wkt = resolved_crs
+        self._layer_coordinate = layer_coordinate
         self._file_name = file_name
 
     @staticmethod
@@ -428,6 +433,7 @@ class SamplingDataset:
         axis: SeriesAxis,
         sizes: dict[str, int],
         present: dict[str, bool],
+        layer_coordinate: LayerCoordinate | None,
     ) -> None:
         """Refuse variables that cannot describe the locations they claim.
 
@@ -436,6 +442,7 @@ class SamplingDataset:
             axis: The shared series axis.
             sizes: Row count per location kind.
             present: Whether each location kind has a group.
+            layer_coordinate: The vertical coordinate, or ``None`` for a 2-D dataset.
 
         Raises:
             ValueError: A variable's ``location`` is unknown or absent, its leading extent
@@ -467,6 +474,14 @@ class SamplingDataset:
                     f"{variable.location}s but the dataset has {expected}; the values would be "
                     f"attributed to the wrong location."
                 )
+            if layer_coordinate is not None and len(variable.shape) > 2:
+                n_layer = len(np.asarray(layer_coordinate.values))
+                if variable.shape[2] != n_layer:
+                    raise ValueError(
+                        f"variable {name!r} has {variable.shape[2]} layers but "
+                        f"`layer_coordinate` describes {n_layer}; every value would be "
+                        f"attributed to the wrong depth."
+                    )
             if variable.active is not None and tuple(variable.active.shape) != tuple(
                 variable.shape
             ):
@@ -581,6 +596,23 @@ class SamplingDataset:
             bool: ``True`` when present.
         """
         return name in self._variables
+
+    @property
+    def layer_coordinate(self) -> LayerCoordinate | None:
+        """The CF vertical coordinate of a 3-D record's layers, or ``None`` when 2-D."""
+        return self._layer_coordinate
+
+    @property
+    def n_layer(self) -> int | None:
+        """Number of vertical layers, or ``None`` when there is no vertical axis.
+
+        ``None`` rather than ``0``: a 2-D dataset has no vertical axis at all, which is a
+        different statement from having one of length zero.
+        """
+        coordinate = self._layer_coordinate
+        return (
+            None if coordinate is None else int(np.asarray(coordinate.values).shape[0])
+        )
 
     @property
     def bounds(self) -> tuple[float, float, float, float]:
@@ -706,6 +738,33 @@ class SamplingDataset:
             positions = np.asarray(found, dtype="int64")
         return positions
 
+    def _layer_positions(self, layer: Any) -> np.ndarray:
+        """Vertical positions a layer selection refers to.
+
+        Positional rather than by value: a depth is a float, and selecting one by equality is a
+        trap -- ``-3.0`` read from a file is not reliably the ``-3.0`` a caller types.
+
+        Args:
+            layer: A slice, index sequence, or single index.
+
+        Returns:
+            numpy.ndarray: The positions.
+
+        Raises:
+            ValueError: The dataset has no vertical axis to select from.
+        """
+        if self._layer_coordinate is None:
+            raise ValueError(
+                "this dataset has no vertical axis, so there are no layers to select; "
+                "`layer_coordinate` is None."
+            )
+        count = len(np.asarray(self._layer_coordinate.values))
+        if isinstance(layer, slice):
+            positions = np.arange(count)[layer]
+        else:
+            positions = np.atleast_1d(np.asarray(layer, dtype="int64"))
+        return positions
+
     def _name_positions(self, kind: str, names: Any) -> np.ndarray:
         """Row positions of the named locations, in the order asked for.
 
@@ -739,6 +798,7 @@ class SamplingDataset:
         kind: str | None,
         location_positions: np.ndarray | None,
         axis_positions: np.ndarray | None,
+        layer_positions: np.ndarray | None = None,
     ) -> SamplingDataset:
         """Build the dataset a selection describes.
 
@@ -747,6 +807,7 @@ class SamplingDataset:
                 selection that keeps both groups.
             location_positions: Row positions to keep in ``kind``'s group, or ``None`` to keep all.
             axis_positions: Axis positions to keep, or ``None`` to keep all.
+            layer_positions: Vertical positions to keep, or ``None`` to keep all.
 
         Returns:
             SamplingDataset: The selected dataset. When ``kind`` is given, the other group and its
@@ -772,10 +833,13 @@ class SamplingDataset:
                     group.iloc[location_positions].reset_index(drop=True)
                 )
         variables = {
-            name: _select_variable(variable, axis_positions, location_positions, kind)
+            name: _select_variable(
+                variable, axis_positions, location_positions, kind, layer_positions
+            )
             for name, variable in self._variables.items()
             if kind is None or variable.location == kind
         }
+        layer_coordinate = _select_layers(self._layer_coordinate, layer_positions)
         return SamplingDataset(
             stations=groups[STATION],
             cross_sections=groups[CROSS_SECTION],
@@ -783,11 +847,16 @@ class SamplingDataset:
             axis=axis,
             global_attributes=self._global_attributes,
             crs_wkt=self._crs_wkt,
+            layer_coordinate=layer_coordinate,
             file_name=self._file_name,
         )
 
     def isel(
-        self, axis: Any = None, kind: str | None = None, locations: Any = None
+        self,
+        axis: Any = None,
+        kind: str | None = None,
+        locations: Any = None,
+        layer: Any = None,
     ) -> SamplingDataset:
         """Select by position along the axis and/or within a location group.
 
@@ -797,6 +866,9 @@ class SamplingDataset:
             kind: Which location group ``locations`` applies to. Required when both groups are
                 present and ``locations`` is given.
             locations: Row positions to keep. ``None`` keeps every location.
+            layer: Vertical positions to keep -- a slice, index sequence, or single index.
+                ``None`` keeps every layer. Reduces the ``layer_coordinate`` alongside the values,
+                so the depths never drift out of step with what they describe.
 
         Returns:
             SamplingDataset: The selection.
@@ -828,10 +900,17 @@ class SamplingDataset:
         axis_positions = (
             None if axis is None else self._axis_positions(axis, by_value=False)
         )
-        return self._subset(resolved_kind, location_positions, axis_positions)
+        layer_positions = None if layer is None else self._layer_positions(layer)
+        return self._subset(
+            resolved_kind, location_positions, axis_positions, layer_positions
+        )
 
     def sel(
-        self, axis: Any = None, kind: str | None = None, names: Any = None
+        self,
+        axis: Any = None,
+        kind: str | None = None,
+        names: Any = None,
+        layer: Any = None,
     ) -> SamplingDataset:
         """Select by axis value and/or by location name.
 
@@ -840,6 +919,8 @@ class SamplingDataset:
             kind: Which location group ``names`` belongs to. Required when both groups are
                 present, because a station and a cross-section may share a name.
             names: Location names to keep, in the order they should come back.
+            layer: Vertical positions to keep. Positional even here, because a depth is a float
+                and matching one by equality is a trap.
 
         Returns:
             SamplingDataset: The selection.
@@ -856,7 +937,10 @@ class SamplingDataset:
         axis_positions = (
             None if axis is None else self._axis_positions(axis, by_value=True)
         )
-        return self._subset(resolved_kind, location_positions, axis_positions)
+        layer_positions = None if layer is None else self._layer_positions(layer)
+        return self._subset(
+            resolved_kind, location_positions, axis_positions, layer_positions
+        )
 
     def to_feature_collection(
         self, kind: str | None = None, reducer: Callable[..., Any] | None = None
@@ -980,11 +1064,41 @@ def _along_axis(reducer: Callable[..., Any]) -> Callable[[np.ndarray], Any]:
     return lambda data: reducer(data, axis=0)
 
 
+def _select_layers(
+    coordinate: LayerCoordinate | None, layer_positions: np.ndarray | None
+) -> LayerCoordinate | None:
+    """The vertical coordinate restricted to the selected layers.
+
+    Rebuilt rather than mutated: :class:`~pyramids.base.vertical.LayerCoordinate` is frozen, and
+    its other fields (``standard_name``, ``units``, ``positive``, ``name``) must survive the slice
+    or the remaining depths lose their meaning.
+
+    Args:
+        coordinate: The coordinate, or ``None`` for a 2-D dataset.
+        layer_positions: Positions to keep, or ``None`` to keep all.
+
+    Returns:
+        LayerCoordinate | None: The restricted coordinate, unchanged when nothing was selected.
+    """
+    if coordinate is None or layer_positions is None:
+        selected = coordinate
+    else:
+        selected = LayerCoordinate(
+            values=np.asarray(coordinate.values)[layer_positions],
+            standard_name=coordinate.standard_name,
+            units=coordinate.units,
+            positive=coordinate.positive,
+            name=coordinate.name,
+        )
+    return selected
+
+
 def _select_variable(
     variable: SamplingVariable,
     axis_positions: np.ndarray | None,
     location_positions: np.ndarray | None,
     kind: str | None,
+    layer_positions: np.ndarray | None = None,
 ) -> SamplingVariable:
     """A variable restricted to the selected axis steps and locations.
 
@@ -997,6 +1111,7 @@ def _select_variable(
         axis_positions: Axis positions to keep, or ``None`` for all.
         location_positions: Location positions to keep, or ``None`` for all.
         kind: The kind ``location_positions`` applies to, or ``None``.
+        layer_positions: Vertical positions to keep, or ``None`` for all.
 
     Returns:
         SamplingVariable: The subset variable, with ``shape`` and ``active`` updated to match.
@@ -1008,11 +1123,15 @@ def _select_variable(
             data = np.asarray(data)[axis_positions]
         if location_positions is not None and variable.location == kind:
             data = np.asarray(data)[:, location_positions]
+        if layer_positions is not None and np.asarray(data).ndim > 2:
+            data = np.asarray(data)[:, :, layer_positions]
     if active is not None:
         if axis_positions is not None:
             active = np.asarray(active)[axis_positions]
         if location_positions is not None and variable.location == kind:
             active = np.asarray(active)[:, location_positions]
+        if layer_positions is not None and np.asarray(active).ndim > 2:
+            active = np.asarray(active)[:, :, layer_positions]
     shape = (
         variable.shape
         if data is None
