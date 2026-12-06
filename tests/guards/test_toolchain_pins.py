@@ -200,6 +200,52 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
             "build spawns"
         )
 
+    def test_the_pixi_script_keeps_what_the_dotnet_unzip_itself_depends_on(self):
+        """The .NET unzip needs two things 5.1 cannot supply by default; pin both.
+
+        Test scenario:
+            `[System.IO.Compression.ZipFile]` being named is not sufficient on its own --
+            the replacement only works on the 5.1 child because of two further details,
+            and neither is implied by the class name the test above pins:
+
+            - `Add-Type -AssemblyName System.IO.Compression.FileSystem` is required on
+              5.1, where that assembly is not loaded by default. It is a no-op on
+              PowerShell 7 and carries `-ErrorAction SilentlyContinue`, so it reads as a
+              removable line to anyone tidying the script on a 7 host -- deleting it
+              restores a 5.1-only break of exactly the class that cost the 0.86.0 release
+              two runs, and every other test here would still pass.
+            - The call must pass exactly two arguments. The 3-argument overload
+              (destination, plus an overwrite flag) exists on .NET Core but not on the
+              .NET Framework 4.x that 5.1 runs on -- adding one is how `Expand-Archive`
+              failed from inside itself, so writing the same call directly reintroduces
+              the same defect.
+
+            Comma-counting the call text assumes the arguments stay comma-free, which the
+            current `($ArchivePath, $UnpackDir)` is; a future argument containing a comma
+            would need this widened rather than deleted.
+        """
+        code = _executable_code(_PIXI_PS1)
+
+        assert "Add-Type -AssemblyName System.IO.Compression.FileSystem" in code, (
+            "ci/setup-gdal-from-pixi.ps1 must Add-Type "
+            "System.IO.Compression.FileSystem before using [ZipFile]: the assembly is "
+            "not loaded by default on the PowerShell 5.1 child the wheel build spawns, "
+            "and the line is a harmless no-op on 7 rather than dead code"
+        )
+
+        call = re.search(r"ZipFile\]::ExtractToDirectory\(([^)]*)\)", code)
+        assert call is not None, (
+            "ci/setup-gdal-from-pixi.ps1 no longer calls "
+            "[System.IO.Compression.ZipFile]::ExtractToDirectory(...) in executable code"
+        )
+        argument_count = len(call.group(1).split(","))
+        assert argument_count == 2, (
+            f"ExtractToDirectory is called with {argument_count} arguments "
+            f"({call.group(1).strip()!r}); only the 2-argument overload exists on the "
+            ".NET Framework 4.x that the PowerShell 5.1 child runs on. Extract into a "
+            "fresh directory and move the result instead of passing an overwrite flag"
+        )
+
     def test_micromamba_does_not_pipe_a_download_into_tar(self):
         """`curl ... | tar` cannot be verified -- the bytes never land on disk.
 
