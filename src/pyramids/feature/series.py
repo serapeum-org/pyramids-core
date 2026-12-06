@@ -1674,6 +1674,8 @@ class SamplingDataset:
         """
         resolved = self._resolve_kind(kind)
         group = self._require_group(resolved)
+        if self._axis.layout == RAGGED:
+            return self._reduce_ragged(resolved, group, reducer)
         n_axis = len(self._axis)
         collapse: Callable[[np.ndarray], Any]
         if n_axis == 1:
@@ -1691,6 +1693,51 @@ class SamplingDataset:
             if variable.location != resolved:
                 continue
             frame[name] = collapse(np.asarray(variable.data))
+        return FeatureCollection(frame)
+
+    def _reduce_ragged(
+        self, kind: str, group: FeatureCollection, reducer: Callable[..., Any] | None
+    ) -> FeatureCollection:
+        """Collapse a ragged variable **per run**, one value per location.
+
+        A ragged variable is a flat array over every location's observations, so reducing it as a
+        whole produces a single global scalar -- which pandas then broadcasts across every row.
+        That is the H2 defect: the wrong answer arrives as a column of plausible numbers rather
+        than as an error. Each location's own run has to be reduced between its CSR offsets.
+
+        Args:
+            kind: The location group being exported.
+            group: That group's features.
+            reducer: Callable applied to one run at a time. Required -- a ragged axis always has
+                more than one observation in total, so there is always something to collapse.
+
+        Returns:
+            FeatureCollection: The group plus one column per variable located on it. A location
+            with no observations gets ``NaN``, because it has no value -- ``0.0`` would be a
+            reading nobody took.
+
+        Raises:
+            ValueError: ``reducer`` is ``None``.
+        """
+        if reducer is None:
+            raise ValueError(
+                f"the {self._axis.name!r} axis is ragged, so each location has its own run of "
+                f"observations; pass `reducer=` (e.g. numpy.mean) to say how each run should be "
+                f"collapsed into a single column."
+            )
+        offsets = self._axis.require_offsets()
+        frame = group.copy()
+        for name, variable in self._variables.items():
+            if variable.location != kind:
+                continue
+            values = np.asarray(variable.data)
+            column = [
+                float("nan")
+                if offsets[position + 1] == offsets[position]
+                else reducer(values[offsets[position] : offsets[position + 1]])
+                for position in range(len(group))
+            ]
+            frame[name] = column
         return FeatureCollection(frame)
 
     def to_crs(self, crs: Any) -> SamplingDataset:
