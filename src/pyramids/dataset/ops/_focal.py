@@ -101,15 +101,17 @@ def _normalise(windowed: np.ndarray, weight: np.ndarray) -> np.typing.NDArray:
 
 #: Smallest min-dimension at which offloading a focal kernel to a GPU beats NumPy end-to-end (the
 #: host<->device copy included), measured on an RTX 3060 Ti (``planning/cuda/feasibility.md`` §3.4).
-#: Below it the transfer tax dominates and the CPU wins, so core keeps the NumPy path. Only ``box_mean``
-#: is wired here; ``slope`` (crossover 512) needs its ``cell_size``/``units`` threaded to the GPU
-#: kernel, a richer kernel-parameter contract deferred to the GPU arm work (T3). Any other ``gpu_op``
-#: is a programming error, surfaced as a KeyError.
-_GPU_FOCAL_CROSSOVER = {"box_mean": 256}
+#: Below it the transfer tax dominates and the CPU wins, so core keeps the NumPy path. Each op forwards
+#: its own kernel parameters via ``gpu_kwargs`` (``box_mean`` passes ``radius``; ``slope`` passes
+#: ``cell_size``/``units``). Any other ``gpu_op`` is a programming error, surfaced as a KeyError.
+_GPU_FOCAL_CROSSOVER = {"box_mean": 256, "slope": 512}
 
 
 def _eager_kernel(
-    func: Callable, gpu_op: str | None, arr: np.ndarray, radius: int
+    func: Callable,
+    gpu_op: str | None,
+    arr: np.ndarray,
+    gpu_kwargs: dict[str, Any] | None,
 ) -> Callable:
     """Pick the kernel the eager focal path runs: a GPU offload when it pays, else ``func``.
 
@@ -125,7 +127,9 @@ def _eager_kernel(
         gpu_op: The GPU kernel identity (a key of :data:`_GPU_FOCAL_CROSSOVER`), or ``None`` for a
             kernel with no GPU arm (e.g. user-supplied ``focal_apply``).
         arr: The already-read eager band, used for its dtype and shape to gate the offload.
-        radius: Half-window in pixels, forwarded to the GPU kernel.
+        gpu_kwargs: The per-op keyword parameters forwarded to ``focal_gpu`` as
+            ``focal_gpu(block, gpu_op, **gpu_kwargs)`` — ``{"radius": r}`` for ``box_mean``,
+            ``{"cell_size": c, "units": u}`` for ``slope``. ``None`` is treated as ``{}``.
 
     Returns:
         The kernel to run: a GPU offload wrapper, or `func` unchanged.
@@ -141,12 +145,13 @@ def _eager_kernel(
     offload = require_gpu_method("focal_gpu", f"focal {gpu_op}")
     if offload is None:
         return func
+    kwargs = gpu_kwargs or {}
 
     def _gpu_kernel(block: np.ndarray) -> np.ndarray:
         # CPU is the floor: a GPU op that raises at execution time (device OOM, lost context, driver
         # mismatch) must fall back to the NumPy kernel, not escape an ordinary focal_mean() call.
         try:
-            result = np.asarray(offload(block, gpu_op, radius=radius))
+            result = np.asarray(offload(block, gpu_op, **kwargs))
         except Exception as error:  # noqa: BLE001 - any device/runtime failure degrades to CPU
             warnings.warn(
                 f"GPU focal {gpu_op} failed and fell back to the CPU ({error!r}).",
@@ -168,6 +173,7 @@ def _apply_eager_or_lazy(
     dtype: Any,
     depth: int | None = None,
     gpu_op: str | None = None,
+    gpu_kwargs: dict[str, Any] | None = None,
 ) -> np.ndarray | da.Array:
     """Run `func` on the band eagerly or wrap with `dask.map_overlap`.
 
@@ -213,11 +219,14 @@ def _apply_eager_or_lazy(
         dtype: The dtype the block is cast to before the kernel and the output is
             built at.
         depth: The lazy halo, when the kernel's footprint is wider than `radius`.
-        gpu_op: The GPU kernel identity for the eager path — currently only ``"box_mean"`` (a key of
-            :data:`_GPU_FOCAL_CROSSOVER`); ``"slope"`` is deferred to T3 and not yet valid — or `None`
-            for a kernel with no GPU arm. When set and a GPU backend is installed, a large enough
-            float raster is offloaded via :func:`_eager_kernel`; otherwise the NumPy `func` runs. The
-            lazy path never offloads, so `gpu_op` affects only the eager arm.
+        gpu_op: The GPU kernel identity for the eager path — a key of :data:`_GPU_FOCAL_CROSSOVER`
+            (``"box_mean"`` or ``"slope"``) — or `None` for a kernel with no GPU arm. When set and a
+            GPU backend is installed, a large enough float raster is offloaded via
+            :func:`_eager_kernel`; otherwise the NumPy `func` runs. The lazy path never offloads, so
+            `gpu_op` affects only the eager arm.
+        gpu_kwargs: The per-op keyword parameters forwarded to the GPU kernel (see
+            :func:`_eager_kernel`): ``{"radius": r}`` for ``box_mean``, ``{"cell_size": c,
+            "units": u}`` for ``slope``. Ignored when `gpu_op` is `None`.
 
     Returns:
         numpy.ndarray or dask.array.Array: The filtered band, eager when `chunks` is
@@ -264,7 +273,7 @@ def _apply_eager_or_lazy(
 
     if chunks is None:
         arr = np.asarray(ds._read_array(band=band), dtype=dtype)
-        active_kernel = _eager_kernel(func, gpu_op, arr, radius)
+        active_kernel = _eager_kernel(func, gpu_op, arr, gpu_kwargs)
         result = _guarded(arr)
     else:
         # The lazy arm (dask.array.map_overlap over `_guarded`, which runs per block inside the
@@ -350,7 +359,14 @@ def focal_mean(
         return _normalise(total, weight)
 
     return _apply_eager_or_lazy(
-        _kernel, ds, radius, chunks, band, np.float64, gpu_op="box_mean"
+        _kernel,
+        ds,
+        radius,
+        chunks,
+        band,
+        np.float64,
+        gpu_op="box_mean",
+        gpu_kwargs={"radius": radius},
     )
 
 
@@ -581,7 +597,16 @@ def slope(
         dz_dx, dz_dy = _gradient(arr, cell_size)
         return slope_from_gradient(dz_dx, dz_dy, units=units)
 
-    return _apply_eager_or_lazy(_kernel, ds, 1, chunks, band, np.float64)
+    return _apply_eager_or_lazy(
+        _kernel,
+        ds,
+        1,
+        chunks,
+        band,
+        np.float64,
+        gpu_op="slope",
+        gpu_kwargs={"cell_size": cell_size, "units": units},
+    )
 
 
 def aspect(
