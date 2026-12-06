@@ -2110,6 +2110,16 @@ class _IO(_Engine["Dataset"]):
             )
 
         if is_lazy(array):
+            if array.ndim != 2:
+                # A write target addresses one band, so the lazy path cannot serve the
+                # documented 3D multi-band form. Refuse it here with the eager path's
+                # wording; otherwise a `(bands, rows, cols)` block reaches GDAL and comes
+                # back as a bare `ValueError: expected array of dim 2`, mid-store.
+                raise ValueError(
+                    f"a lazy write targets a single band and requires a 2D array, got "
+                    f"{array.ndim}D. Write each band separately, or materialise the "
+                    f"array first."
+                )
             # A dask-backed array has no `.strides`, so handing it to GDAL raises a bare
             # `AttributeError` from `gdal_array` (#1774). The lazy write belongs to the
             # backend (pyramids-lazy #79), so resolve that capability instead: with no

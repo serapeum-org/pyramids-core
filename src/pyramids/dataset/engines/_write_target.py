@@ -97,7 +97,10 @@ class WriteTarget:
         col_off, n_cols = self._bounds(col_slice, self._ds.columns, "column")
 
         block = np.asarray(value)
-        if block.shape[-2:] != (n_rows, n_cols):
+        # Compare the whole shape, not just the trailing two axes: a `(1, rows, cols)`
+        # or `(bands, rows, cols)` block satisfies a trailing-axes check and then dies
+        # inside GDAL with a bare "expected array of dim 2".
+        if block.shape != (n_rows, n_cols):
             raise ValueError(
                 f"block shape {block.shape} does not match the window "
                 f"({n_rows}, {n_cols}) named by {key!r}."

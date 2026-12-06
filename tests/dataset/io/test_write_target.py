@@ -342,3 +342,36 @@ class TestLazyWriteDispatch:
         assert np.all(arr == -9999.0), (
             f"an out-of-bounds lazy write must not mutate the raster, got {arr}"
         )
+
+    def test_a_3d_lazy_array_is_refused_by_pyramids_not_gdal(
+        self, target_dataset: Dataset, recording_backend
+    ):
+        """A 3D lazy array is refused with a branded message before any byte is written.
+
+        Test scenario:
+            A write target addresses one band, so the lazy path cannot serve
+            `write_array`'s documented 3D multi-band form. It must say so itself -- the
+            eager path's wording -- rather than letting a `(bands, rows, cols)` block
+            reach GDAL, which answers with a bare `ValueError: expected array of dim 2`
+            after earlier blocks have already been committed.
+        """
+        _backend, _calls = recording_backend
+        lazy = LazyStandIn(np.ones((3, 4, 4), dtype="float32"))
+
+        with pytest.raises(ValueError) as exc:
+            target_dataset.io.write_array(lazy)
+
+        assert "2D" in str(exc.value), (
+            f"message must name the 2D requirement: {exc.value}"
+        )
+        arr = np.asarray(target_dataset.io.read_array())
+        assert np.all(arr == -9999.0), f"a refused lazy write must not mutate: {arr}"
+
+    def test_a_block_of_the_wrong_ndim_is_refused_by_the_target(
+        self, target_dataset: Dataset
+    ):
+        """A block whose ndim differs from the window is refused by pyramids, not GDAL."""
+        target = target_dataset.io.write_target()
+        with pytest.raises(ValueError) as exc:
+            target[0:2, 0:2] = np.ones((1, 2, 2), dtype="float32")
+        assert "does not match the window" in str(exc.value), str(exc.value)
