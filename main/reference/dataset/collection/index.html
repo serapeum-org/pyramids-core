@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -16916,7 +16916,7 @@ to construct one.")``.
 <a id="__codelineno-0-1796" name="__codelineno-0-1796"></a><span class="sd">                &gt;&gt;&gt; len(windows)  # one January window  # doctest: +SKIP</span>
 <a id="__codelineno-0-1797" name="__codelineno-0-1797"></a><span class="sd">                1</span>
 <a id="__codelineno-0-1798" name="__codelineno-0-1798"></a><span class="sd">                &gt;&gt;&gt; label, ds = windows[0]  # doctest: +SKIP</span>
-<a id="__codelineno-0-1799" name="__codelineno-0-1799"></a><span class="sd">                &gt;&gt;&gt; ds.read_array().tolist()  # median of day0 and day1, per pixel  # doctest: +SKIP</span>
+<a id="__codelineno-0-1799" name="__codelineno-0-1799"></a><span class="sd">                &gt;&gt;&gt; ds.io.read_array().tolist()  # median of day0 and day1, per pixel  # doctest: +SKIP</span>
 <a id="__codelineno-0-1800" name="__codelineno-0-1800"></a><span class="sd">                [[2.0, 3.0], [4.0, 5.0]]</span>
 <a id="__codelineno-0-1801" name="__codelineno-0-1801"></a>
 <a id="__codelineno-0-1802" name="__codelineno-0-1802"></a><span class="sd">                ```</span>
@@ -18461,7 +18461,7 @@ to construct one.")``.
 <a id="__codelineno-0-3341" name="__codelineno-0-3341"></a><span class="sd">                ...         ),</span>
 <a id="__codelineno-0-3342" name="__codelineno-0-3342"></a><span class="sd">                ...         path=p,</span>
 <a id="__codelineno-0-3343" name="__codelineno-0-3343"></a><span class="sd">                ...     )</span>
-<a id="__codelineno-0-3344" name="__codelineno-0-3344"></a><span class="sd">                ...     step.scale = [0.01]</span>
+<a id="__codelineno-0-3344" name="__codelineno-0-3344"></a><span class="sd">                ...     step.bands.scale = [0.01]</span>
 <a id="__codelineno-0-3345" name="__codelineno-0-3345"></a><span class="sd">                ...     step.close()</span>
 <a id="__codelineno-0-3346" name="__codelineno-0-3346"></a><span class="sd">                ...     paths.append(p)</span>
 <a id="__codelineno-0-3347" name="__codelineno-0-3347"></a><span class="sd">                &gt;&gt;&gt; col = DatasetCollection.from_files(paths)</span>
@@ -18845,13 +18845,13 @@ to construct one.")``.
 <a id="__codelineno-0-3725" name="__codelineno-0-3725"></a><span class="sd">                ...         no_data_value=-9999,</span>
 <a id="__codelineno-0-3726" name="__codelineno-0-3726"></a><span class="sd">                ...         path=p,</span>
 <a id="__codelineno-0-3727" name="__codelineno-0-3727"></a><span class="sd">                ...     )</span>
-<a id="__codelineno-0-3728" name="__codelineno-0-3728"></a><span class="sd">                ...     step.scale = [scale]</span>
+<a id="__codelineno-0-3728" name="__codelineno-0-3728"></a><span class="sd">                ...     step.bands.scale = [scale]</span>
 <a id="__codelineno-0-3729" name="__codelineno-0-3729"></a><span class="sd">                ...     step.close()</span>
 <a id="__codelineno-0-3730" name="__codelineno-0-3730"></a><span class="sd">                ...     paths.append(p)</span>
 <a id="__codelineno-0-3731" name="__codelineno-0-3731"></a><span class="sd">                &gt;&gt;&gt; out = os.path.join(d, "cube.nc")</span>
 <a id="__codelineno-0-3732" name="__codelineno-0-3732"></a><span class="sd">                &gt;&gt;&gt; DatasetCollection.from_files(paths).to_netcdf(out)</span>
 <a id="__codelineno-0-3733" name="__codelineno-0-3733"></a><span class="sd">                &gt;&gt;&gt; band = NetCDFBase.read_file(out).get_variable("Band_1")</span>
-<a id="__codelineno-0-3734" name="__codelineno-0-3734"></a><span class="sd">                &gt;&gt;&gt; band.dtype[0], band.read_array()[:, 0].tolist()</span>
+<a id="__codelineno-0-3734" name="__codelineno-0-3734"></a><span class="sd">                &gt;&gt;&gt; band.dtype[0], band.io.read_array()[:, 0].tolist()</span>
 <a id="__codelineno-0-3735" name="__codelineno-0-3735"></a><span class="sd">                ('float64', [[50.0, nan], [25.0, nan]])</span>
 <a id="__codelineno-0-3736" name="__codelineno-0-3736"></a>
 <a id="__codelineno-0-3737" name="__codelineno-0-3737"></a><span class="sd">                ```</span>
@@ -19025,7 +19025,7 @@ to construct one.")``.
 <a id="__codelineno-0-3905" name="__codelineno-0-3905"></a><span class="sd">                ...     Dataset.from_array(</span>
 <a id="__codelineno-0-3906" name="__codelineno-0-3906"></a><span class="sd">                ...         np.full((2, 2), float(index + 1), dtype="float32"),</span>
 <a id="__codelineno-0-3907" name="__codelineno-0-3907"></a><span class="sd">                ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-3908" name="__codelineno-0-3908"></a><span class="sd">                ...     ).to_file(path)</span>
+<a id="__codelineno-0-3908" name="__codelineno-0-3908"></a><span class="sd">                ...     ).io.to_file(path)</span>
 <a id="__codelineno-0-3909" name="__codelineno-0-3909"></a><span class="sd">                ...     items.append(</span>
 <a id="__codelineno-0-3910" name="__codelineno-0-3910"></a><span class="sd">                ...         {</span>
 <a id="__codelineno-0-3911" name="__codelineno-0-3911"></a><span class="sd">                ...             "id": f"t{index}",</span>
@@ -19060,7 +19060,7 @@ to construct one.")``.
 <a id="__codelineno-0-3940" name="__codelineno-0-3940"></a><span class="sd">                ...     Dataset.from_array(</span>
 <a id="__codelineno-0-3941" name="__codelineno-0-3941"></a><span class="sd">                ...         np.full((2, 2), float(index + 1), dtype="float32"),</span>
 <a id="__codelineno-0-3942" name="__codelineno-0-3942"></a><span class="sd">                ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-3943" name="__codelineno-0-3943"></a><span class="sd">                ...     ).to_file(path)</span>
+<a id="__codelineno-0-3943" name="__codelineno-0-3943"></a><span class="sd">                ...     ).io.to_file(path)</span>
 <a id="__codelineno-0-3944" name="__codelineno-0-3944"></a><span class="sd">                ...     items.append(</span>
 <a id="__codelineno-0-3945" name="__codelineno-0-3945"></a><span class="sd">                ...         {</span>
 <a id="__codelineno-0-3946" name="__codelineno-0-3946"></a><span class="sd">                ...             "id": f"t{index}",</span>
@@ -19094,7 +19094,7 @@ to construct one.")``.
 <a id="__codelineno-0-3974" name="__codelineno-0-3974"></a><span class="sd">                ...     Dataset.from_array(</span>
 <a id="__codelineno-0-3975" name="__codelineno-0-3975"></a><span class="sd">                ...         np.full((2, 2), value, dtype="float32"),</span>
 <a id="__codelineno-0-3976" name="__codelineno-0-3976"></a><span class="sd">                ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-3977" name="__codelineno-0-3977"></a><span class="sd">                ...     ).to_file(path)</span>
+<a id="__codelineno-0-3977" name="__codelineno-0-3977"></a><span class="sd">                ...     ).io.to_file(path)</span>
 <a id="__codelineno-0-3978" name="__codelineno-0-3978"></a><span class="sd">                ...     assets[key] = {"href": path}</span>
 <a id="__codelineno-0-3979" name="__codelineno-0-3979"></a><span class="sd">                &gt;&gt;&gt; item = {</span>
 <a id="__codelineno-0-3980" name="__codelineno-0-3980"></a><span class="sd">                ...     "id": "m0",</span>
@@ -19105,7 +19105,7 @@ to construct one.")``.
 <a id="__codelineno-0-3985" name="__codelineno-0-3985"></a><span class="sd">                &gt;&gt;&gt; cube = DatasetCollection.from_stac([item], ["red", "nir"])</span>
 <a id="__codelineno-0-3986" name="__codelineno-0-3986"></a><span class="sd">                &gt;&gt;&gt; cube.iloc(0).band_names</span>
 <a id="__codelineno-0-3987" name="__codelineno-0-3987"></a><span class="sd">                ['red', 'nir']</span>
-<a id="__codelineno-0-3988" name="__codelineno-0-3988"></a><span class="sd">                &gt;&gt;&gt; cube.iloc(0).read_array()[:, 0, 0].tolist()</span>
+<a id="__codelineno-0-3988" name="__codelineno-0-3988"></a><span class="sd">                &gt;&gt;&gt; cube.iloc(0).io.read_array()[:, 0, 0].tolist()</span>
 <a id="__codelineno-0-3989" name="__codelineno-0-3989"></a><span class="sd">                [10.0, 20.0]</span>
 <a id="__codelineno-0-3990" name="__codelineno-0-3990"></a>
 <a id="__codelineno-0-3991" name="__codelineno-0-3991"></a><span class="sd">                ```</span>
@@ -20645,7 +20645,7 @@ to construct one.")``.
 <a id="__codelineno-0-5525" name="__codelineno-0-5525"></a><span class="sd">              &gt;&gt;&gt; out_dir = tempfile.mkdtemp()</span>
 <a id="__codelineno-0-5526" name="__codelineno-0-5526"></a><span class="sd">              &gt;&gt;&gt; paths = [os.path.join(out_dir, f"slice_{i}.tif") for i in range(2)]</span>
 <a id="__codelineno-0-5527" name="__codelineno-0-5527"></a><span class="sd">              &gt;&gt;&gt; written = collection.to_file(paths)</span>
-<a id="__codelineno-0-5528" name="__codelineno-0-5528"></a><span class="sd">              &gt;&gt;&gt; arr = Dataset.read_file(paths[0]).read_array()</span>
+<a id="__codelineno-0-5528" name="__codelineno-0-5528"></a><span class="sd">              &gt;&gt;&gt; arr = Dataset.read_file(paths[0]).io.read_array()</span>
 <a id="__codelineno-0-5529" name="__codelineno-0-5529"></a><span class="sd">              &gt;&gt;&gt; float(arr.max())</span>
 <a id="__codelineno-0-5530" name="__codelineno-0-5530"></a><span class="sd">              7.0</span>
 <a id="__codelineno-0-5531" name="__codelineno-0-5531"></a>
@@ -22147,7 +22147,7 @@ in-memory collection).</p>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">...</span>         <span class="p">),</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="o">...</span>         <span class="n">path</span><span class="o">=</span><span class="n">p</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">...</span>     <span class="p">)</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="o">...</span>     <span class="n">step</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">]</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="o">...</span>     <span class="n">step</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">]</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="o">...</span>     <span class="n">step</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="o">...</span>     <span class="n">paths</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">col</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span>
@@ -23772,7 +23772,7 @@ negative.</p>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">windows</span><span class="p">)</span>  <span class="c1"># one January window  # doctest: +SKIP</span>
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="mi">1</span>
 <a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">label</span><span class="p">,</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">windows</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>  <span class="c1"># median of day0 and day1, per pixel  # doctest: +SKIP</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>  <span class="c1"># median of day0 and day1, per pixel  # doctest: +SKIP</span>
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="p">[[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">4.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">]]</span>
 </code></pre></div></li>
 <li>A yearly 90th percentile and a per-pixel linear trend:
@@ -24134,7 +24134,7 @@ negative.</p>
 <a id="__codelineno-0-1796" name="__codelineno-0-1796"></a><span class="sd">            &gt;&gt;&gt; len(windows)  # one January window  # doctest: +SKIP</span>
 <a id="__codelineno-0-1797" name="__codelineno-0-1797"></a><span class="sd">            1</span>
 <a id="__codelineno-0-1798" name="__codelineno-0-1798"></a><span class="sd">            &gt;&gt;&gt; label, ds = windows[0]  # doctest: +SKIP</span>
-<a id="__codelineno-0-1799" name="__codelineno-0-1799"></a><span class="sd">            &gt;&gt;&gt; ds.read_array().tolist()  # median of day0 and day1, per pixel  # doctest: +SKIP</span>
+<a id="__codelineno-0-1799" name="__codelineno-0-1799"></a><span class="sd">            &gt;&gt;&gt; ds.io.read_array().tolist()  # median of day0 and day1, per pixel  # doctest: +SKIP</span>
 <a id="__codelineno-0-1800" name="__codelineno-0-1800"></a><span class="sd">            [[2.0, 3.0], [4.0, 5.0]]</span>
 <a id="__codelineno-0-1801" name="__codelineno-0-1801"></a>
 <a id="__codelineno-0-1802" name="__codelineno-0-1802"></a><span class="sd">            ```</span>
@@ -31411,13 +31411,13 @@ file.</p>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="o">...</span>         <span class="n">no_data_value</span><span class="o">=-</span><span class="mi">9999</span><span class="p">,</span>
 <a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="o">...</span>         <span class="n">path</span><span class="o">=</span><span class="n">p</span><span class="p">,</span>
 <a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="o">...</span>     <span class="p">)</span>
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="o">...</span>     <span class="n">step</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="n">scale</span><span class="p">]</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="o">...</span>     <span class="n">step</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="n">scale</span><span class="p">]</span>
 <a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="o">...</span>     <span class="n">step</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
 <a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="o">...</span>     <span class="n">paths</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
 <a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="s2">"cube.nc"</span><span class="p">)</span>
 <a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span><span class="o">.</span><span class="n">to_netcdf</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
 <a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">band</span> <span class="o">=</span> <span class="n">NetCDFBase</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s2">"Band_1"</span><span class="p">)</span>
-<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">band</span><span class="o">.</span><span class="n">dtype</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">band</span><span class="o">.</span><span class="n">read_array</span><span class="p">()[:,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">band</span><span class="o">.</span><span class="n">dtype</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">band</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()[:,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
 <a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="p">(</span><span class="s1">'float64'</span><span class="p">,</span> <span class="p">[[</span><span class="mf">50.0</span><span class="p">,</span> <span class="n">nan</span><span class="p">],</span> <span class="p">[</span><span class="mf">25.0</span><span class="p">,</span> <span class="n">nan</span><span class="p">]])</span>
 </code></pre></div></li>
 </ul>
@@ -31711,13 +31711,13 @@ file.</p>
 <a id="__codelineno-0-3725" name="__codelineno-0-3725"></a><span class="sd">            ...         no_data_value=-9999,</span>
 <a id="__codelineno-0-3726" name="__codelineno-0-3726"></a><span class="sd">            ...         path=p,</span>
 <a id="__codelineno-0-3727" name="__codelineno-0-3727"></a><span class="sd">            ...     )</span>
-<a id="__codelineno-0-3728" name="__codelineno-0-3728"></a><span class="sd">            ...     step.scale = [scale]</span>
+<a id="__codelineno-0-3728" name="__codelineno-0-3728"></a><span class="sd">            ...     step.bands.scale = [scale]</span>
 <a id="__codelineno-0-3729" name="__codelineno-0-3729"></a><span class="sd">            ...     step.close()</span>
 <a id="__codelineno-0-3730" name="__codelineno-0-3730"></a><span class="sd">            ...     paths.append(p)</span>
 <a id="__codelineno-0-3731" name="__codelineno-0-3731"></a><span class="sd">            &gt;&gt;&gt; out = os.path.join(d, "cube.nc")</span>
 <a id="__codelineno-0-3732" name="__codelineno-0-3732"></a><span class="sd">            &gt;&gt;&gt; DatasetCollection.from_files(paths).to_netcdf(out)</span>
 <a id="__codelineno-0-3733" name="__codelineno-0-3733"></a><span class="sd">            &gt;&gt;&gt; band = NetCDFBase.read_file(out).get_variable("Band_1")</span>
-<a id="__codelineno-0-3734" name="__codelineno-0-3734"></a><span class="sd">            &gt;&gt;&gt; band.dtype[0], band.read_array()[:, 0].tolist()</span>
+<a id="__codelineno-0-3734" name="__codelineno-0-3734"></a><span class="sd">            &gt;&gt;&gt; band.dtype[0], band.io.read_array()[:, 0].tolist()</span>
 <a id="__codelineno-0-3735" name="__codelineno-0-3735"></a><span class="sd">            ('float64', [[50.0, nan], [25.0, nan]])</span>
 <a id="__codelineno-0-3736" name="__codelineno-0-3736"></a>
 <a id="__codelineno-0-3737" name="__codelineno-0-3737"></a><span class="sd">            ```</span>
@@ -32135,7 +32135,7 @@ names.</p>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">...</span>     <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">...</span>         <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">index</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">...</span>         <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">...</span>     <span class="p">)</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">...</span>     <span class="p">)</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">...</span>     <span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="o">...</span>         <span class="p">{</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">...</span>             <span class="s2">"id"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"t</span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
@@ -32168,7 +32168,7 @@ names.</p>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">...</span>     <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="o">...</span>         <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">index</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="o">...</span>         <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="o">...</span>     <span class="p">)</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="o">...</span>     <span class="p">)</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="o">...</span>     <span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="o">...</span>         <span class="p">{</span>
 <a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="o">...</span>             <span class="s2">"id"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"t</span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
@@ -32200,7 +32200,7 @@ names.</p>
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="o">...</span>     <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span>
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">...</span>         <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="n">value</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="o">...</span>         <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="o">...</span>     <span class="p">)</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="o">...</span>     <span class="p">)</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="o">...</span>     <span class="n">assets</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"href"</span><span class="p">:</span> <span class="n">path</span><span class="p">}</span>
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">item</span> <span class="o">=</span> <span class="p">{</span>
 <a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="o">...</span>     <span class="s2">"id"</span><span class="p">:</span> <span class="s2">"m0"</span><span class="p">,</span>
@@ -32211,7 +32211,7 @@ names.</p>
 <a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_stac</span><span class="p">([</span><span class="n">item</span><span class="p">],</span> <span class="p">[</span><span class="s2">"red"</span><span class="p">,</span> <span class="s2">"nir"</span><span class="p">])</span>
 <a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span><span class="o">.</span><span class="n">iloc</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">band_names</span>
 <a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a><span class="p">[</span><span class="s1">'red'</span><span class="p">,</span> <span class="s1">'nir'</span><span class="p">]</span>
-<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span><span class="o">.</span><span class="n">iloc</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">read_array</span><span class="p">()[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">cube</span><span class="o">.</span><span class="n">iloc</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
 <a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a><span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">20.0</span><span class="p">]</span>
 </code></pre></div></li>
 <li>A fusion rule with no <code>groupby</code> is refused rather than silently ignored:
@@ -32655,7 +32655,7 @@ names.</p>
 <a id="__codelineno-0-3905" name="__codelineno-0-3905"></a><span class="sd">            ...     Dataset.from_array(</span>
 <a id="__codelineno-0-3906" name="__codelineno-0-3906"></a><span class="sd">            ...         np.full((2, 2), float(index + 1), dtype="float32"),</span>
 <a id="__codelineno-0-3907" name="__codelineno-0-3907"></a><span class="sd">            ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-3908" name="__codelineno-0-3908"></a><span class="sd">            ...     ).to_file(path)</span>
+<a id="__codelineno-0-3908" name="__codelineno-0-3908"></a><span class="sd">            ...     ).io.to_file(path)</span>
 <a id="__codelineno-0-3909" name="__codelineno-0-3909"></a><span class="sd">            ...     items.append(</span>
 <a id="__codelineno-0-3910" name="__codelineno-0-3910"></a><span class="sd">            ...         {</span>
 <a id="__codelineno-0-3911" name="__codelineno-0-3911"></a><span class="sd">            ...             "id": f"t{index}",</span>
@@ -32690,7 +32690,7 @@ names.</p>
 <a id="__codelineno-0-3940" name="__codelineno-0-3940"></a><span class="sd">            ...     Dataset.from_array(</span>
 <a id="__codelineno-0-3941" name="__codelineno-0-3941"></a><span class="sd">            ...         np.full((2, 2), float(index + 1), dtype="float32"),</span>
 <a id="__codelineno-0-3942" name="__codelineno-0-3942"></a><span class="sd">            ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-3943" name="__codelineno-0-3943"></a><span class="sd">            ...     ).to_file(path)</span>
+<a id="__codelineno-0-3943" name="__codelineno-0-3943"></a><span class="sd">            ...     ).io.to_file(path)</span>
 <a id="__codelineno-0-3944" name="__codelineno-0-3944"></a><span class="sd">            ...     items.append(</span>
 <a id="__codelineno-0-3945" name="__codelineno-0-3945"></a><span class="sd">            ...         {</span>
 <a id="__codelineno-0-3946" name="__codelineno-0-3946"></a><span class="sd">            ...             "id": f"t{index}",</span>
@@ -32724,7 +32724,7 @@ names.</p>
 <a id="__codelineno-0-3974" name="__codelineno-0-3974"></a><span class="sd">            ...     Dataset.from_array(</span>
 <a id="__codelineno-0-3975" name="__codelineno-0-3975"></a><span class="sd">            ...         np.full((2, 2), value, dtype="float32"),</span>
 <a id="__codelineno-0-3976" name="__codelineno-0-3976"></a><span class="sd">            ...         geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),</span>
-<a id="__codelineno-0-3977" name="__codelineno-0-3977"></a><span class="sd">            ...     ).to_file(path)</span>
+<a id="__codelineno-0-3977" name="__codelineno-0-3977"></a><span class="sd">            ...     ).io.to_file(path)</span>
 <a id="__codelineno-0-3978" name="__codelineno-0-3978"></a><span class="sd">            ...     assets[key] = {"href": path}</span>
 <a id="__codelineno-0-3979" name="__codelineno-0-3979"></a><span class="sd">            &gt;&gt;&gt; item = {</span>
 <a id="__codelineno-0-3980" name="__codelineno-0-3980"></a><span class="sd">            ...     "id": "m0",</span>
@@ -32735,7 +32735,7 @@ names.</p>
 <a id="__codelineno-0-3985" name="__codelineno-0-3985"></a><span class="sd">            &gt;&gt;&gt; cube = DatasetCollection.from_stac([item], ["red", "nir"])</span>
 <a id="__codelineno-0-3986" name="__codelineno-0-3986"></a><span class="sd">            &gt;&gt;&gt; cube.iloc(0).band_names</span>
 <a id="__codelineno-0-3987" name="__codelineno-0-3987"></a><span class="sd">            ['red', 'nir']</span>
-<a id="__codelineno-0-3988" name="__codelineno-0-3988"></a><span class="sd">            &gt;&gt;&gt; cube.iloc(0).read_array()[:, 0, 0].tolist()</span>
+<a id="__codelineno-0-3988" name="__codelineno-0-3988"></a><span class="sd">            &gt;&gt;&gt; cube.iloc(0).io.read_array()[:, 0, 0].tolist()</span>
 <a id="__codelineno-0-3989" name="__codelineno-0-3989"></a><span class="sd">            [10.0, 20.0]</span>
 <a id="__codelineno-0-3990" name="__codelineno-0-3990"></a>
 <a id="__codelineno-0-3991" name="__codelineno-0-3991"></a><span class="sd">            ```</span>
@@ -37426,7 +37426,7 @@ extension for, leaving nothing to build file names from.</p>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out_dir</span> <span class="o">=</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">()</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">paths</span> <span class="o">=</span> <span class="p">[</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">out_dir</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"slice_</span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">.tif"</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">)]</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">written</span> <span class="o">=</span> <span class="n">collection</span><span class="o">.</span><span class="n">to_file</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">paths</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">paths</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span>
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">float</span><span class="p">(</span><span class="n">arr</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="mf">7.0</span>
 </code></pre></div>
@@ -37793,7 +37793,7 @@ extension for, leaving nothing to build file names from.</p>
 <a id="__codelineno-0-5525" name="__codelineno-0-5525"></a><span class="sd">          &gt;&gt;&gt; out_dir = tempfile.mkdtemp()</span>
 <a id="__codelineno-0-5526" name="__codelineno-0-5526"></a><span class="sd">          &gt;&gt;&gt; paths = [os.path.join(out_dir, f"slice_{i}.tif") for i in range(2)]</span>
 <a id="__codelineno-0-5527" name="__codelineno-0-5527"></a><span class="sd">          &gt;&gt;&gt; written = collection.to_file(paths)</span>
-<a id="__codelineno-0-5528" name="__codelineno-0-5528"></a><span class="sd">          &gt;&gt;&gt; arr = Dataset.read_file(paths[0]).read_array()</span>
+<a id="__codelineno-0-5528" name="__codelineno-0-5528"></a><span class="sd">          &gt;&gt;&gt; arr = Dataset.read_file(paths[0]).io.read_array()</span>
 <a id="__codelineno-0-5529" name="__codelineno-0-5529"></a><span class="sd">          &gt;&gt;&gt; float(arr.max())</span>
 <a id="__codelineno-0-5530" name="__codelineno-0-5530"></a><span class="sd">          7.0</span>
 <a id="__codelineno-0-5531" name="__codelineno-0-5531"></a>

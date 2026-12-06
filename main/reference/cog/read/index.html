@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10976,7 +10976,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-285" name="__codelineno-0-285"></a><span class="sd">            - Write a compressed COG from an in-memory Dataset:</span>
 <a id="__codelineno-0-286" name="__codelineno-0-286"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-287" name="__codelineno-0-287"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
-<a id="__codelineno-0-288" name="__codelineno-0-288"></a><span class="sd">                &gt;&gt;&gt; out = ds.to_cog("out.tif", compression="zstd")  # doctest: +SKIP</span>
+<a id="__codelineno-0-288" name="__codelineno-0-288"></a><span class="sd">                &gt;&gt;&gt; out = ds.cog.to_cog("out.tif", compression="zstd")  # doctest: +SKIP</span>
 <a id="__codelineno-0-289" name="__codelineno-0-289"></a><span class="sd">                &gt;&gt;&gt; out.name  # doctest: +SKIP</span>
 <a id="__codelineno-0-290" name="__codelineno-0-290"></a><span class="sd">                'out.tif'</span>
 <a id="__codelineno-0-291" name="__codelineno-0-291"></a>
@@ -10984,7 +10984,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-293" name="__codelineno-0-293"></a><span class="sd">            - Produce a web-optimized COG for a tile server:</span>
 <a id="__codelineno-0-294" name="__codelineno-0-294"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-295" name="__codelineno-0-295"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import cog  # doctest: +SKIP</span>
-<a id="__codelineno-0-296" name="__codelineno-0-296"></a><span class="sd">                &gt;&gt;&gt; web = ds.to_cog(  # doctest: +SKIP</span>
+<a id="__codelineno-0-296" name="__codelineno-0-296"></a><span class="sd">                &gt;&gt;&gt; web = ds.cog.to_cog(  # doctest: +SKIP</span>
 <a id="__codelineno-0-297" name="__codelineno-0-297"></a><span class="sd">                ...     "web.tif", tiling=cog.Tiling(scheme="GoogleMapsCompatible"),</span>
 <a id="__codelineno-0-298" name="__codelineno-0-298"></a><span class="sd">                ... )</span>
 <a id="__codelineno-0-299" name="__codelineno-0-299"></a>
@@ -10992,7 +10992,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-301" name="__codelineno-0-301"></a><span class="sd">            - Select bands and forward additional GDAL options through `extra`:</span>
 <a id="__codelineno-0-302" name="__codelineno-0-302"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-303" name="__codelineno-0-303"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import cog  # doctest: +SKIP</span>
-<a id="__codelineno-0-304" name="__codelineno-0-304"></a><span class="sd">                &gt;&gt;&gt; _ = ds.to_cog(  # doctest: +SKIP</span>
+<a id="__codelineno-0-304" name="__codelineno-0-304"></a><span class="sd">                &gt;&gt;&gt; _ = ds.cog.to_cog(  # doctest: +SKIP</span>
 <a id="__codelineno-0-305" name="__codelineno-0-305"></a><span class="sd">                ...     "precise.tif",</span>
 <a id="__codelineno-0-306" name="__codelineno-0-306"></a><span class="sd">                ...     compression="lerc",</span>
 <a id="__codelineno-0-307" name="__codelineno-0-307"></a><span class="sd">                ...     bands=cog.BandSelection(indexes=[2, 1, 0]),</span>
@@ -11135,7 +11135,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-444" name="__codelineno-0-444"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-445" name="__codelineno-0-445"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-446" name="__codelineno-0-446"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-447" name="__codelineno-0-447"></a><span class="sd">                &gt;&gt;&gt; blob = ds.to_cog_bytes(compression="zstd")  # doctest: +SKIP</span>
+<a id="__codelineno-0-447" name="__codelineno-0-447"></a><span class="sd">                &gt;&gt;&gt; blob = ds.cog.to_cog_bytes(compression="zstd")  # doctest: +SKIP</span>
 <a id="__codelineno-0-448" name="__codelineno-0-448"></a><span class="sd">                &gt;&gt;&gt; len(blob) &gt; 0  # doctest: +SKIP</span>
 <a id="__codelineno-0-449" name="__codelineno-0-449"></a><span class="sd">                True</span>
 <a id="__codelineno-0-450" name="__codelineno-0-450"></a><span class="sd">                &gt;&gt;&gt; blob[:2] in (b"II", b"MM")  # TIFF byte-order marker  # doctest: +SKIP</span>
@@ -11230,21 +11230,21 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-539" name="__codelineno-0-539"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-540" name="__codelineno-0-540"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-541" name="__codelineno-0-541"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-542" name="__codelineno-0-542"></a><span class="sd">                &gt;&gt;&gt; ds.is_cog  # doctest: +SKIP</span>
+<a id="__codelineno-0-542" name="__codelineno-0-542"></a><span class="sd">                &gt;&gt;&gt; ds.cog.is_cog  # doctest: +SKIP</span>
 <a id="__codelineno-0-543" name="__codelineno-0-543"></a><span class="sd">                True</span>
 <a id="__codelineno-0-544" name="__codelineno-0-544"></a>
 <a id="__codelineno-0-545" name="__codelineno-0-545"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-546" name="__codelineno-0-546"></a><span class="sd">            - Plain GeoTIFFs and MEM datasets return False:</span>
 <a id="__codelineno-0-547" name="__codelineno-0-547"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-548" name="__codelineno-0-548"></a><span class="sd">                &gt;&gt;&gt; plain = Dataset.read_file("plain.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-549" name="__codelineno-0-549"></a><span class="sd">                &gt;&gt;&gt; plain.is_cog  # doctest: +SKIP</span>
+<a id="__codelineno-0-549" name="__codelineno-0-549"></a><span class="sd">                &gt;&gt;&gt; plain.cog.is_cog  # doctest: +SKIP</span>
 <a id="__codelineno-0-550" name="__codelineno-0-550"></a><span class="sd">                False</span>
 <a id="__codelineno-0-551" name="__codelineno-0-551"></a>
 <a id="__codelineno-0-552" name="__codelineno-0-552"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-553" name="__codelineno-0-553"></a><span class="sd">            - Use in a conditional pipeline:</span>
 <a id="__codelineno-0-554" name="__codelineno-0-554"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-555" name="__codelineno-0-555"></a><span class="sd">                &gt;&gt;&gt; if not ds.is_cog:  # doctest: +SKIP</span>
-<a id="__codelineno-0-556" name="__codelineno-0-556"></a><span class="sd">                ...     ds.to_cog("fixed.tif")</span>
+<a id="__codelineno-0-555" name="__codelineno-0-555"></a><span class="sd">                &gt;&gt;&gt; if not ds.cog.is_cog:  # doctest: +SKIP</span>
+<a id="__codelineno-0-556" name="__codelineno-0-556"></a><span class="sd">                ...     ds.cog.to_cog("fixed.tif")</span>
 <a id="__codelineno-0-557" name="__codelineno-0-557"></a>
 <a id="__codelineno-0-558" name="__codelineno-0-558"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-559" name="__codelineno-0-559"></a><span class="sd">        """</span>
@@ -11325,14 +11325,14 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-634" name="__codelineno-0-634"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-635" name="__codelineno-0-635"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-636" name="__codelineno-0-636"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-637" name="__codelineno-0-637"></a><span class="sd">                &gt;&gt;&gt; report = ds.validate_cog()  # doctest: +SKIP</span>
+<a id="__codelineno-0-637" name="__codelineno-0-637"></a><span class="sd">                &gt;&gt;&gt; report = ds.cog.validate_cog()  # doctest: +SKIP</span>
 <a id="__codelineno-0-638" name="__codelineno-0-638"></a><span class="sd">                &gt;&gt;&gt; bool(report)  # doctest: +SKIP</span>
 <a id="__codelineno-0-639" name="__codelineno-0-639"></a><span class="sd">                True</span>
 <a id="__codelineno-0-640" name="__codelineno-0-640"></a>
 <a id="__codelineno-0-641" name="__codelineno-0-641"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-642" name="__codelineno-0-642"></a><span class="sd">            - Strict mode promotes warnings to errors:</span>
 <a id="__codelineno-0-643" name="__codelineno-0-643"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-644" name="__codelineno-0-644"></a><span class="sd">                &gt;&gt;&gt; strict = ds.validate_cog(strict=True)  # doctest: +SKIP</span>
+<a id="__codelineno-0-644" name="__codelineno-0-644"></a><span class="sd">                &gt;&gt;&gt; strict = ds.cog.validate_cog(strict=True)  # doctest: +SKIP</span>
 <a id="__codelineno-0-645" name="__codelineno-0-645"></a><span class="sd">                &gt;&gt;&gt; if not strict:  # doctest: +SKIP</span>
 <a id="__codelineno-0-646" name="__codelineno-0-646"></a><span class="sd">                ...     for err in strict.errors: print(err)</span>
 <a id="__codelineno-0-647" name="__codelineno-0-647"></a>
@@ -11377,7 +11377,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-686" name="__codelineno-0-686"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-687" name="__codelineno-0-687"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-688" name="__codelineno-0-688"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-689" name="__codelineno-0-689"></a><span class="sd">                &gt;&gt;&gt; info = ds.cog_info()  # doctest: +SKIP</span>
+<a id="__codelineno-0-689" name="__codelineno-0-689"></a><span class="sd">                &gt;&gt;&gt; info = ds.cog.info()  # doctest: +SKIP</span>
 <a id="__codelineno-0-690" name="__codelineno-0-690"></a><span class="sd">                &gt;&gt;&gt; info.compression  # doctest: +SKIP</span>
 <a id="__codelineno-0-691" name="__codelineno-0-691"></a><span class="sd">                'DEFLATE'</span>
 <a id="__codelineno-0-692" name="__codelineno-0-692"></a><span class="sd">                &gt;&gt;&gt; [o.decimation for o in info.overviews]  # doctest: +SKIP</span>
@@ -11616,7 +11616,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-925" name="__codelineno-0-925"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-926" name="__codelineno-0-926"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-927" name="__codelineno-0-927"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-928" name="__codelineno-0-928"></a><span class="sd">                &gt;&gt;&gt; arr = ds.read_part(  # doctest: +SKIP</span>
+<a id="__codelineno-0-928" name="__codelineno-0-928"></a><span class="sd">                &gt;&gt;&gt; arr = ds.cog.read_part(  # doctest: +SKIP</span>
 <a id="__codelineno-0-929" name="__codelineno-0-929"></a><span class="sd">                ...     (12.4, 41.8, 12.6, 42.0), dst_width=256, dst_height=256,</span>
 <a id="__codelineno-0-930" name="__codelineno-0-930"></a><span class="sd">                ... )</span>
 <a id="__codelineno-0-931" name="__codelineno-0-931"></a><span class="sd">                &gt;&gt;&gt; arr.shape[-2:]  # doctest: +SKIP</span>
@@ -11631,8 +11631,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-940" name="__codelineno-0-940"></a><span class="sd">                ...     np.full((4, 4), 100, dtype="int16"),</span>
 <a id="__codelineno-0-941" name="__codelineno-0-941"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-942" name="__codelineno-0-942"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-943" name="__codelineno-0-943"></a><span class="sd">                &gt;&gt;&gt; packed.scale = [0.01]</span>
-<a id="__codelineno-0-944" name="__codelineno-0-944"></a><span class="sd">                &gt;&gt;&gt; part = packed.read_part((0, -2, 2, 0), band=0)</span>
+<a id="__codelineno-0-943" name="__codelineno-0-943"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-944" name="__codelineno-0-944"></a><span class="sd">                &gt;&gt;&gt; part = packed.cog.read_part((0, -2, 2, 0), band=0)</span>
 <a id="__codelineno-0-945" name="__codelineno-0-945"></a><span class="sd">                &gt;&gt;&gt; part.shape, part.dtype, float(part.max())</span>
 <a id="__codelineno-0-946" name="__codelineno-0-946"></a><span class="sd">                ((2, 2), dtype('float64'), 1.0)</span>
 <a id="__codelineno-0-947" name="__codelineno-0-947"></a>
@@ -11647,8 +11647,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-956" name="__codelineno-0-956"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="sd">                ...     no_data_value=-9999,</span>
 <a id="__codelineno-0-958" name="__codelineno-0-958"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-959" name="__codelineno-0-959"></a><span class="sd">                &gt;&gt;&gt; packed.scale = [0.5]</span>
-<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">                &gt;&gt;&gt; edge = packed.read_part((-1, -2, 1, 0), band=0)</span>
+<a id="__codelineno-0-959" name="__codelineno-0-959"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.5]</span>
+<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">                &gt;&gt;&gt; edge = packed.cog.read_part((-1, -2, 1, 0), band=0)</span>
 <a id="__codelineno-0-961" name="__codelineno-0-961"></a><span class="sd">                &gt;&gt;&gt; edge.dtype, edge.tolist()</span>
 <a id="__codelineno-0-962" name="__codelineno-0-962"></a><span class="sd">                (dtype('float64'), [[-4999.5, 50.0], [-4999.5, 50.0]])</span>
 <a id="__codelineno-0-963" name="__codelineno-0-963"></a>
@@ -11663,7 +11663,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-972" name="__codelineno-0-972"></a><span class="sd">                ...     np.tile(np.arange(8, dtype="float64"), (8, 1)),</span>
 <a id="__codelineno-0-973" name="__codelineno-0-973"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=3857),</span>
 <a id="__codelineno-0-974" name="__codelineno-0-974"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="sd">                &gt;&gt;&gt; arr, gt = grid.read_part(</span>
+<a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="sd">                &gt;&gt;&gt; arr, gt = grid.cog.read_part(</span>
 <a id="__codelineno-0-976" name="__codelineno-0-976"></a><span class="sd">                ...     (1.5, 1.5, 4.5, 4.5), dst_width=3, dst_height=3, return_transform=True,</span>
 <a id="__codelineno-0-977" name="__codelineno-0-977"></a><span class="sd">                ... )</span>
 <a id="__codelineno-0-978" name="__codelineno-0-978"></a><span class="sd">                &gt;&gt;&gt; arr.shape</span>
@@ -11681,7 +11681,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-990" name="__codelineno-0-990"></a><span class="sd">                ...     np.arange(64, dtype="float64").reshape(8, 8),</span>
 <a id="__codelineno-0-991" name="__codelineno-0-991"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=3857),</span>
 <a id="__codelineno-0-992" name="__codelineno-0-992"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-993" name="__codelineno-0-993"></a><span class="sd">                &gt;&gt;&gt; grid.read_part((0, 0, 8, 8), gsd=2.0).shape  # 8 units / 2.0 -&gt; 4 px</span>
+<a id="__codelineno-0-993" name="__codelineno-0-993"></a><span class="sd">                &gt;&gt;&gt; grid.cog.read_part((0, 0, 8, 8), gsd=2.0).shape  # 8 units / 2.0 -&gt; 4 px</span>
 <a id="__codelineno-0-994" name="__codelineno-0-994"></a><span class="sd">                (4, 4)</span>
 <a id="__codelineno-0-995" name="__codelineno-0-995"></a>
 <a id="__codelineno-0-996" name="__codelineno-0-996"></a><span class="sd">                ```</span>
@@ -11963,7 +11963,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1272" name="__codelineno-0-1272"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-1273" name="__codelineno-0-1273"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-1274" name="__codelineno-0-1274"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a><span class="sd">                &gt;&gt;&gt; thumb = ds.preview(max_size=128, band=0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a><span class="sd">                &gt;&gt;&gt; thumb = ds.cog.preview(max_size=128, band=0)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1276" name="__codelineno-0-1276"></a><span class="sd">                &gt;&gt;&gt; max(thumb.shape)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1277" name="__codelineno-0-1277"></a><span class="sd">                128</span>
 <a id="__codelineno-0-1278" name="__codelineno-0-1278"></a>
@@ -11976,8 +11976,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1285" name="__codelineno-0-1285"></a><span class="sd">                ...     np.full((4, 4), 100, dtype="int16"),</span>
 <a id="__codelineno-0-1286" name="__codelineno-0-1286"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-1287" name="__codelineno-0-1287"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1288" name="__codelineno-0-1288"></a><span class="sd">                &gt;&gt;&gt; packed.scale = [0.01]</span>
-<a id="__codelineno-0-1289" name="__codelineno-0-1289"></a><span class="sd">                &gt;&gt;&gt; thumb = packed.preview(max_size=2, band=0)</span>
+<a id="__codelineno-0-1288" name="__codelineno-0-1288"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1289" name="__codelineno-0-1289"></a><span class="sd">                &gt;&gt;&gt; thumb = packed.cog.preview(max_size=2, band=0)</span>
 <a id="__codelineno-0-1290" name="__codelineno-0-1290"></a><span class="sd">                &gt;&gt;&gt; thumb.shape, float(thumb[0, 0])</span>
 <a id="__codelineno-0-1291" name="__codelineno-0-1291"></a><span class="sd">                ((2, 2), 1.0)</span>
 <a id="__codelineno-0-1292" name="__codelineno-0-1292"></a>
@@ -12045,7 +12045,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1354" name="__codelineno-0-1354"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-1355" name="__codelineno-0-1355"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-1356" name="__codelineno-0-1356"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a><span class="sd">                &gt;&gt;&gt; ds.point(12.5, 41.9)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a><span class="sd">                &gt;&gt;&gt; ds.cog.point(12.5, 41.9)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1358" name="__codelineno-0-1358"></a><span class="sd">                array([1234.], dtype=float32)</span>
 <a id="__codelineno-0-1359" name="__codelineno-0-1359"></a>
 <a id="__codelineno-0-1360" name="__codelineno-0-1360"></a><span class="sd">                ```</span>
@@ -12057,8 +12057,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1366" name="__codelineno-0-1366"></a><span class="sd">                ...     np.array([[100, 200], [300, 400]], dtype="int16"),</span>
 <a id="__codelineno-0-1367" name="__codelineno-0-1367"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-1368" name="__codelineno-0-1368"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a><span class="sd">                &gt;&gt;&gt; packed.scale = [0.01]</span>
-<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a><span class="sd">                &gt;&gt;&gt; float(packed.point(1.5, -0.5, band=0)), float(packed.read_array()[0, 1])</span>
+<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a><span class="sd">                &gt;&gt;&gt; float(packed.cog.point(1.5, -0.5, band=0)), float(packed.io.read_array()[0, 1])</span>
 <a id="__codelineno-0-1371" name="__codelineno-0-1371"></a><span class="sd">                (2.0, 2.0)</span>
 <a id="__codelineno-0-1372" name="__codelineno-0-1372"></a>
 <a id="__codelineno-0-1373" name="__codelineno-0-1373"></a><span class="sd">                ```</span>
@@ -12130,7 +12130,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1439" name="__codelineno-0-1439"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-1440" name="__codelineno-0-1440"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-1441" name="__codelineno-0-1441"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("global_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a><span class="sd">                &gt;&gt;&gt; tile = ds.read_tile(0, 0, 0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a><span class="sd">                &gt;&gt;&gt; tile = ds.cog.read_tile(0, 0, 0)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1443" name="__codelineno-0-1443"></a><span class="sd">                &gt;&gt;&gt; tile.shape[-2:]  # doctest: +SKIP</span>
 <a id="__codelineno-0-1444" name="__codelineno-0-1444"></a><span class="sd">                (256, 256)</span>
 <a id="__codelineno-0-1445" name="__codelineno-0-1445"></a>
@@ -12283,17 +12283,17 @@ datasets (empty :attr:<code>file_name</code>).</p>
 <li>Check the backing file of a newly-opened COG:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"scene.tif"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">is_cog</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">is_cog</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="kc">True</span>
 </code></pre></div></li>
 <li>Plain GeoTIFFs and MEM datasets return False:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">plain</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"plain.tif"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">plain</span><span class="o">.</span><span class="n">is_cog</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">plain</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">is_cog</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kc">False</span>
 </code></pre></div></li>
 <li>Use in a conditional pipeline:
-    <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">ds</span><span class="o">.</span><span class="n">is_cog</span><span class="p">:</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="o">...</span>     <span class="n">ds</span><span class="o">.</span><span class="n">to_cog</span><span class="p">(</span><span class="s2">"fixed.tif"</span><span class="p">)</span>
+    <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">is_cog</span><span class="p">:</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="o">...</span>     <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">to_cog</span><span class="p">(</span><span class="s2">"fixed.tif"</span><span class="p">)</span>
 </code></pre></div></li>
 </ul>
 
@@ -12597,12 +12597,12 @@ read tuning for <code>/vsicurl</code> paths (see
 <li>Validate and branch on the result:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"scene.tif"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">report</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">validate_cog</span><span class="p">()</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">report</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">validate_cog</span><span class="p">()</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">bool</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="kc">True</span>
 </code></pre></div></li>
 <li>Strict mode promotes warnings to errors:
-    <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">strict</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">validate_cog</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
+    <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">strict</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">validate_cog</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">strict</span><span class="p">:</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="o">...</span>     <span class="k">for</span> <span class="n">err</span> <span class="ow">in</span> <span class="n">strict</span><span class="o">.</span><span class="n">errors</span><span class="p">:</span> <span class="nb">print</span><span class="p">(</span><span class="n">err</span><span class="p">)</span>
 </code></pre></div></li>
@@ -12688,14 +12688,14 @@ read tuning for <code>/vsicurl</code> paths (see
 <a id="__codelineno-0-634" name="__codelineno-0-634"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-635" name="__codelineno-0-635"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-636" name="__codelineno-0-636"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-637" name="__codelineno-0-637"></a><span class="sd">            &gt;&gt;&gt; report = ds.validate_cog()  # doctest: +SKIP</span>
+<a id="__codelineno-0-637" name="__codelineno-0-637"></a><span class="sd">            &gt;&gt;&gt; report = ds.cog.validate_cog()  # doctest: +SKIP</span>
 <a id="__codelineno-0-638" name="__codelineno-0-638"></a><span class="sd">            &gt;&gt;&gt; bool(report)  # doctest: +SKIP</span>
 <a id="__codelineno-0-639" name="__codelineno-0-639"></a><span class="sd">            True</span>
 <a id="__codelineno-0-640" name="__codelineno-0-640"></a>
 <a id="__codelineno-0-641" name="__codelineno-0-641"></a><span class="sd">            ```</span>
 <a id="__codelineno-0-642" name="__codelineno-0-642"></a><span class="sd">        - Strict mode promotes warnings to errors:</span>
 <a id="__codelineno-0-643" name="__codelineno-0-643"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-644" name="__codelineno-0-644"></a><span class="sd">            &gt;&gt;&gt; strict = ds.validate_cog(strict=True)  # doctest: +SKIP</span>
+<a id="__codelineno-0-644" name="__codelineno-0-644"></a><span class="sd">            &gt;&gt;&gt; strict = ds.cog.validate_cog(strict=True)  # doctest: +SKIP</span>
 <a id="__codelineno-0-645" name="__codelineno-0-645"></a><span class="sd">            &gt;&gt;&gt; if not strict:  # doctest: +SKIP</span>
 <a id="__codelineno-0-646" name="__codelineno-0-646"></a><span class="sd">            ...     for err in strict.errors: print(err)</span>
 <a id="__codelineno-0-647" name="__codelineno-0-647"></a>
@@ -12827,7 +12827,7 @@ read tuning for <code>/vsicurl</code> paths.</p>
 <li>Inspect a COG's compression and overview pyramid:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"scene_cog.tif"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">info</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog_info</span><span class="p">()</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">info</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">info</span><span class="p">()</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">info</span><span class="o">.</span><span class="n">compression</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="s1">'DEFLATE'</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">[</span><span class="n">o</span><span class="o">.</span><span class="n">decimation</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">info</span><span class="o">.</span><span class="n">overviews</span><span class="p">]</span>  <span class="c1"># doctest: +SKIP</span>
@@ -12916,7 +12916,7 @@ read tuning for <code>/vsicurl</code> paths.</p>
 <a id="__codelineno-0-686" name="__codelineno-0-686"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-687" name="__codelineno-0-687"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-688" name="__codelineno-0-688"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-689" name="__codelineno-0-689"></a><span class="sd">            &gt;&gt;&gt; info = ds.cog_info()  # doctest: +SKIP</span>
+<a id="__codelineno-0-689" name="__codelineno-0-689"></a><span class="sd">            &gt;&gt;&gt; info = ds.cog.info()  # doctest: +SKIP</span>
 <a id="__codelineno-0-690" name="__codelineno-0-690"></a><span class="sd">            &gt;&gt;&gt; info.compression  # doctest: +SKIP</span>
 <a id="__codelineno-0-691" name="__codelineno-0-691"></a><span class="sd">            'DEFLATE'</span>
 <a id="__codelineno-0-692" name="__codelineno-0-692"></a><span class="sd">            &gt;&gt;&gt; [o.decimation for o in info.overviews]  # doctest: +SKIP</span>
@@ -13321,7 +13321,7 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <li>Read a 256x256 decimated thumbnail of a bbox:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"scene_cog.tif"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">read_part</span><span class="p">(</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">read_part</span><span class="p">(</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">...</span>     <span class="p">(</span><span class="mf">12.4</span><span class="p">,</span> <span class="mf">41.8</span><span class="p">,</span> <span class="mf">12.6</span><span class="p">,</span> <span class="mf">42.0</span><span class="p">),</span> <span class="n">dst_width</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span> <span class="n">dst_height</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span> <span class="p">)</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">:]</span>  <span class="c1"># doctest: +SKIP</span>
@@ -13334,8 +13334,8 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="mi">100</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"int16"</span><span class="p">),</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">packed</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">]</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">part</span> <span class="o">=</span> <span class="n">packed</span><span class="o">.</span><span class="n">read_part</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">packed</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">]</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">part</span> <span class="o">=</span> <span class="n">packed</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">read_part</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">part</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">part</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="n">dtype</span><span class="p">(</span><span class="s1">'float64'</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span>
 </code></pre></div></li>
@@ -13348,8 +13348,8 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="o">...</span>     <span class="n">no_data_value</span><span class="o">=-</span><span class="mi">9999</span><span class="p">,</span>
 <a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">packed</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.5</span><span class="p">]</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">edge</span> <span class="o">=</span> <span class="n">packed</span><span class="o">.</span><span class="n">read_part</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">packed</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.5</span><span class="p">]</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">edge</span> <span class="o">=</span> <span class="n">packed</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">read_part</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">edge</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">edge</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
 <a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="p">(</span><span class="n">dtype</span><span class="p">(</span><span class="s1">'float64'</span><span class="p">),</span> <span class="p">[[</span><span class="o">-</span><span class="mf">4999.5</span><span class="p">,</span> <span class="mf">50.0</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mf">4999.5</span><span class="p">,</span> <span class="mf">50.0</span><span class="p">]])</span>
 </code></pre></div></li>
@@ -13362,7 +13362,7 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">tile</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"float64"</span><span class="p">),</span> <span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">3857</span><span class="p">),</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span><span class="p">,</span> <span class="n">gt</span> <span class="o">=</span> <span class="n">grid</span><span class="o">.</span><span class="n">read_part</span><span class="p">(</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span><span class="p">,</span> <span class="n">gt</span> <span class="o">=</span> <span class="n">grid</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">read_part</span><span class="p">(</span>
 <a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="o">...</span>     <span class="p">(</span><span class="mf">1.5</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mf">4.5</span><span class="p">,</span> <span class="mf">4.5</span><span class="p">),</span> <span class="n">dst_width</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">dst_height</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">return_transform</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="o">...</span> <span class="p">)</span>
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span><span class="o">.</span><span class="n">shape</span>
@@ -13378,7 +13378,7 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"float64"</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">3857</span><span class="p">),</span>
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">grid</span><span class="o">.</span><span class="n">read_part</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span> <span class="n">gsd</span><span class="o">=</span><span class="mf">2.0</span><span class="p">)</span><span class="o">.</span><span class="n">shape</span>  <span class="c1"># 8 units / 2.0 -&gt; 4 px</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">grid</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">read_part</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span> <span class="n">gsd</span><span class="o">=</span><span class="mf">2.0</span><span class="p">)</span><span class="o">.</span><span class="n">shape</span>  <span class="c1"># 8 units / 2.0 -&gt; 4 px</span>
 <a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span>
 </code></pre></div></li>
 </ul>
@@ -13799,7 +13799,7 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <a id="__codelineno-0-925" name="__codelineno-0-925"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-926" name="__codelineno-0-926"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-927" name="__codelineno-0-927"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-928" name="__codelineno-0-928"></a><span class="sd">            &gt;&gt;&gt; arr = ds.read_part(  # doctest: +SKIP</span>
+<a id="__codelineno-0-928" name="__codelineno-0-928"></a><span class="sd">            &gt;&gt;&gt; arr = ds.cog.read_part(  # doctest: +SKIP</span>
 <a id="__codelineno-0-929" name="__codelineno-0-929"></a><span class="sd">            ...     (12.4, 41.8, 12.6, 42.0), dst_width=256, dst_height=256,</span>
 <a id="__codelineno-0-930" name="__codelineno-0-930"></a><span class="sd">            ... )</span>
 <a id="__codelineno-0-931" name="__codelineno-0-931"></a><span class="sd">            &gt;&gt;&gt; arr.shape[-2:]  # doctest: +SKIP</span>
@@ -13814,8 +13814,8 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <a id="__codelineno-0-940" name="__codelineno-0-940"></a><span class="sd">            ...     np.full((4, 4), 100, dtype="int16"),</span>
 <a id="__codelineno-0-941" name="__codelineno-0-941"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-942" name="__codelineno-0-942"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-943" name="__codelineno-0-943"></a><span class="sd">            &gt;&gt;&gt; packed.scale = [0.01]</span>
-<a id="__codelineno-0-944" name="__codelineno-0-944"></a><span class="sd">            &gt;&gt;&gt; part = packed.read_part((0, -2, 2, 0), band=0)</span>
+<a id="__codelineno-0-943" name="__codelineno-0-943"></a><span class="sd">            &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-944" name="__codelineno-0-944"></a><span class="sd">            &gt;&gt;&gt; part = packed.cog.read_part((0, -2, 2, 0), band=0)</span>
 <a id="__codelineno-0-945" name="__codelineno-0-945"></a><span class="sd">            &gt;&gt;&gt; part.shape, part.dtype, float(part.max())</span>
 <a id="__codelineno-0-946" name="__codelineno-0-946"></a><span class="sd">            ((2, 2), dtype('float64'), 1.0)</span>
 <a id="__codelineno-0-947" name="__codelineno-0-947"></a>
@@ -13830,8 +13830,8 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <a id="__codelineno-0-956" name="__codelineno-0-956"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="sd">            ...     no_data_value=-9999,</span>
 <a id="__codelineno-0-958" name="__codelineno-0-958"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-959" name="__codelineno-0-959"></a><span class="sd">            &gt;&gt;&gt; packed.scale = [0.5]</span>
-<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">            &gt;&gt;&gt; edge = packed.read_part((-1, -2, 1, 0), band=0)</span>
+<a id="__codelineno-0-959" name="__codelineno-0-959"></a><span class="sd">            &gt;&gt;&gt; packed.bands.scale = [0.5]</span>
+<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">            &gt;&gt;&gt; edge = packed.cog.read_part((-1, -2, 1, 0), band=0)</span>
 <a id="__codelineno-0-961" name="__codelineno-0-961"></a><span class="sd">            &gt;&gt;&gt; edge.dtype, edge.tolist()</span>
 <a id="__codelineno-0-962" name="__codelineno-0-962"></a><span class="sd">            (dtype('float64'), [[-4999.5, 50.0], [-4999.5, 50.0]])</span>
 <a id="__codelineno-0-963" name="__codelineno-0-963"></a>
@@ -13846,7 +13846,7 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <a id="__codelineno-0-972" name="__codelineno-0-972"></a><span class="sd">            ...     np.tile(np.arange(8, dtype="float64"), (8, 1)),</span>
 <a id="__codelineno-0-973" name="__codelineno-0-973"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=3857),</span>
 <a id="__codelineno-0-974" name="__codelineno-0-974"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="sd">            &gt;&gt;&gt; arr, gt = grid.read_part(</span>
+<a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="sd">            &gt;&gt;&gt; arr, gt = grid.cog.read_part(</span>
 <a id="__codelineno-0-976" name="__codelineno-0-976"></a><span class="sd">            ...     (1.5, 1.5, 4.5, 4.5), dst_width=3, dst_height=3, return_transform=True,</span>
 <a id="__codelineno-0-977" name="__codelineno-0-977"></a><span class="sd">            ... )</span>
 <a id="__codelineno-0-978" name="__codelineno-0-978"></a><span class="sd">            &gt;&gt;&gt; arr.shape</span>
@@ -13864,7 +13864,7 @@ at <code>scale=0.5</code> as <code>-4999.5</code>).</p>
 <a id="__codelineno-0-990" name="__codelineno-0-990"></a><span class="sd">            ...     np.arange(64, dtype="float64").reshape(8, 8),</span>
 <a id="__codelineno-0-991" name="__codelineno-0-991"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=3857),</span>
 <a id="__codelineno-0-992" name="__codelineno-0-992"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-993" name="__codelineno-0-993"></a><span class="sd">            &gt;&gt;&gt; grid.read_part((0, 0, 8, 8), gsd=2.0).shape  # 8 units / 2.0 -&gt; 4 px</span>
+<a id="__codelineno-0-993" name="__codelineno-0-993"></a><span class="sd">            &gt;&gt;&gt; grid.cog.read_part((0, 0, 8, 8), gsd=2.0).shape  # 8 units / 2.0 -&gt; 4 px</span>
 <a id="__codelineno-0-994" name="__codelineno-0-994"></a><span class="sd">            (4, 4)</span>
 <a id="__codelineno-0-995" name="__codelineno-0-995"></a>
 <a id="__codelineno-0-996" name="__codelineno-0-996"></a><span class="sd">            ```</span>
@@ -14147,7 +14147,7 @@ answers in the same units as <code>read_array</code>: a CF-packed band
 <li>Build a 128px thumbnail of a single band:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"scene_cog.tif"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">thumb</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">preview</span><span class="p">(</span><span class="n">max_size</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">thumb</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">preview</span><span class="p">(</span><span class="n">max_size</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">max</span><span class="p">(</span><span class="n">thumb</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="mi">128</span>
 </code></pre></div></li>
@@ -14158,8 +14158,8 @@ answers in the same units as <code>read_array</code>: a CF-packed band
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="mi">100</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"int16"</span><span class="p">),</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">packed</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">]</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">thumb</span> <span class="o">=</span> <span class="n">packed</span><span class="o">.</span><span class="n">preview</span><span class="p">(</span><span class="n">max_size</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">packed</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">]</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">thumb</span> <span class="o">=</span> <span class="n">packed</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">preview</span><span class="p">(</span><span class="n">max_size</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">thumb</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">thumb</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span>
 </code></pre></div></li>
@@ -14271,7 +14271,7 @@ answers in the same units as <code>read_array</code>: a CF-packed band
 <a id="__codelineno-0-1272" name="__codelineno-0-1272"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-1273" name="__codelineno-0-1273"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-1274" name="__codelineno-0-1274"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a><span class="sd">            &gt;&gt;&gt; thumb = ds.preview(max_size=128, band=0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a><span class="sd">            &gt;&gt;&gt; thumb = ds.cog.preview(max_size=128, band=0)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1276" name="__codelineno-0-1276"></a><span class="sd">            &gt;&gt;&gt; max(thumb.shape)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1277" name="__codelineno-0-1277"></a><span class="sd">            128</span>
 <a id="__codelineno-0-1278" name="__codelineno-0-1278"></a>
@@ -14284,8 +14284,8 @@ answers in the same units as <code>read_array</code>: a CF-packed band
 <a id="__codelineno-0-1285" name="__codelineno-0-1285"></a><span class="sd">            ...     np.full((4, 4), 100, dtype="int16"),</span>
 <a id="__codelineno-0-1286" name="__codelineno-0-1286"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-1287" name="__codelineno-0-1287"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1288" name="__codelineno-0-1288"></a><span class="sd">            &gt;&gt;&gt; packed.scale = [0.01]</span>
-<a id="__codelineno-0-1289" name="__codelineno-0-1289"></a><span class="sd">            &gt;&gt;&gt; thumb = packed.preview(max_size=2, band=0)</span>
+<a id="__codelineno-0-1288" name="__codelineno-0-1288"></a><span class="sd">            &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1289" name="__codelineno-0-1289"></a><span class="sd">            &gt;&gt;&gt; thumb = packed.cog.preview(max_size=2, band=0)</span>
 <a id="__codelineno-0-1290" name="__codelineno-0-1290"></a><span class="sd">            &gt;&gt;&gt; thumb.shape, float(thumb[0, 0])</span>
 <a id="__codelineno-0-1291" name="__codelineno-0-1291"></a><span class="sd">            ((2, 2), 1.0)</span>
 <a id="__codelineno-0-1292" name="__codelineno-0-1292"></a>
@@ -14517,7 +14517,7 @@ coordinates (ARC-26).</p>
 <li>Sample all bands at a lon/lat coordinate:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"scene_cog.tif"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">point</span><span class="p">(</span><span class="mf">12.5</span><span class="p">,</span> <span class="mf">41.9</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">point</span><span class="p">(</span><span class="mf">12.5</span><span class="p">,</span> <span class="mf">41.9</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">array</span><span class="p">([</span><span class="mf">1234.</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">float32</span><span class="p">)</span>
 </code></pre></div></li>
 <li>On a CF-packed raster the sample matches the default <code>read_array</code>:
@@ -14527,8 +14527,8 @@ coordinates (ARC-26).</p>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">100</span><span class="p">,</span> <span class="mi">200</span><span class="p">],</span> <span class="p">[</span><span class="mi">300</span><span class="p">,</span> <span class="mi">400</span><span class="p">]],</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"int16"</span><span class="p">),</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">packed</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">]</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">float</span><span class="p">(</span><span class="n">packed</span><span class="o">.</span><span class="n">point</span><span class="p">(</span><span class="mf">1.5</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)),</span> <span class="nb">float</span><span class="p">(</span><span class="n">packed</span><span class="o">.</span><span class="n">read_array</span><span class="p">()[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">packed</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">scale</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.01</span><span class="p">]</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">float</span><span class="p">(</span><span class="n">packed</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">point</span><span class="p">(</span><span class="mf">1.5</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)),</span> <span class="nb">float</span><span class="p">(</span><span class="n">packed</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="p">(</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">)</span>
 </code></pre></div></li>
 </ul>
@@ -14672,7 +14672,7 @@ coordinates (ARC-26).</p>
 <a id="__codelineno-0-1354" name="__codelineno-0-1354"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-1355" name="__codelineno-0-1355"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-1356" name="__codelineno-0-1356"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a><span class="sd">            &gt;&gt;&gt; ds.point(12.5, 41.9)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a><span class="sd">            &gt;&gt;&gt; ds.cog.point(12.5, 41.9)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1358" name="__codelineno-0-1358"></a><span class="sd">            array([1234.], dtype=float32)</span>
 <a id="__codelineno-0-1359" name="__codelineno-0-1359"></a>
 <a id="__codelineno-0-1360" name="__codelineno-0-1360"></a><span class="sd">            ```</span>
@@ -14684,8 +14684,8 @@ coordinates (ARC-26).</p>
 <a id="__codelineno-0-1366" name="__codelineno-0-1366"></a><span class="sd">            ...     np.array([[100, 200], [300, 400]], dtype="int16"),</span>
 <a id="__codelineno-0-1367" name="__codelineno-0-1367"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-1368" name="__codelineno-0-1368"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a><span class="sd">            &gt;&gt;&gt; packed.scale = [0.01]</span>
-<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a><span class="sd">            &gt;&gt;&gt; float(packed.point(1.5, -0.5, band=0)), float(packed.read_array()[0, 1])</span>
+<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a><span class="sd">            &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a><span class="sd">            &gt;&gt;&gt; float(packed.cog.point(1.5, -0.5, band=0)), float(packed.io.read_array()[0, 1])</span>
 <a id="__codelineno-0-1371" name="__codelineno-0-1371"></a><span class="sd">            (2.0, 2.0)</span>
 <a id="__codelineno-0-1372" name="__codelineno-0-1372"></a>
 <a id="__codelineno-0-1373" name="__codelineno-0-1373"></a><span class="sd">            ```</span>
@@ -14950,7 +14950,7 @@ resolution — no extra tiling dependency needed.</p>
 <li>Read the zoom-0 world tile of a global COG:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"global_cog.tif"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">tile</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">read_tile</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">tile</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">read_tile</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">tile</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">:]</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="p">(</span><span class="mi">256</span><span class="p">,</span> <span class="mi">256</span><span class="p">)</span>
 </code></pre></div></li>
@@ -15055,7 +15055,7 @@ resolution — no extra tiling dependency needed.</p>
 <a id="__codelineno-0-1439" name="__codelineno-0-1439"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-1440" name="__codelineno-0-1440"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-1441" name="__codelineno-0-1441"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("global_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a><span class="sd">            &gt;&gt;&gt; tile = ds.read_tile(0, 0, 0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a><span class="sd">            &gt;&gt;&gt; tile = ds.cog.read_tile(0, 0, 0)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1443" name="__codelineno-0-1443"></a><span class="sd">            &gt;&gt;&gt; tile.shape[-2:]  # doctest: +SKIP</span>
 <a id="__codelineno-0-1444" name="__codelineno-0-1444"></a><span class="sd">            (256, 256)</span>
 <a id="__codelineno-0-1445" name="__codelineno-0-1445"></a>

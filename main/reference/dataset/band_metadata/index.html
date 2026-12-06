@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10602,10 +10602,10 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-232" name="__codelineno-0-232"></a><span class="sd">              ...     no_data_value=-9999,</span>
 <a id="__codelineno-0-233" name="__codelineno-0-233"></a><span class="sd">              ...     geo_ref=GeoReference(cell_size=0.05, top_left_corner=(0, 0), epsg=4326),</span>
 <a id="__codelineno-0-234" name="__codelineno-0-234"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-235" name="__codelineno-0-235"></a><span class="sd">              &gt;&gt;&gt; dataset.set_attribute_table(</span>
+<a id="__codelineno-0-235" name="__codelineno-0-235"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.set_attribute_table(</span>
 <a id="__codelineno-0-236" name="__codelineno-0-236"></a><span class="sd">              ...     pd.DataFrame({"Category": ["Low", "High"], "Description": ["dry", "wet"]})</span>
 <a id="__codelineno-0-237" name="__codelineno-0-237"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-238" name="__codelineno-0-238"></a><span class="sd">              &gt;&gt;&gt; df = dataset.get_attribute_table()</span>
+<a id="__codelineno-0-238" name="__codelineno-0-238"></a><span class="sd">              &gt;&gt;&gt; df = dataset.bands.get_attribute_table()</span>
 <a id="__codelineno-0-239" name="__codelineno-0-239"></a><span class="sd">              &gt;&gt;&gt; df["Category"].tolist()</span>
 <a id="__codelineno-0-240" name="__codelineno-0-240"></a><span class="sd">              ['Low', 'High']</span>
 <a id="__codelineno-0-241" name="__codelineno-0-241"></a>
@@ -10674,7 +10674,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-304" name="__codelineno-0-304"></a><span class="sd">            - Set the attribute table to the dataset:</span>
 <a id="__codelineno-0-305" name="__codelineno-0-305"></a>
 <a id="__codelineno-0-306" name="__codelineno-0-306"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-307" name="__codelineno-0-307"></a><span class="sd">              &gt;&gt;&gt; dataset.set_attribute_table(df, band=0)</span>
+<a id="__codelineno-0-307" name="__codelineno-0-307"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.set_attribute_table(df, band=0)</span>
 <a id="__codelineno-0-308" name="__codelineno-0-308"></a>
 <a id="__codelineno-0-309" name="__codelineno-0-309"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-310" name="__codelineno-0-310"></a>
@@ -11202,7 +11202,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-832" name="__codelineno-0-832"></a><span class="sd">              interpretation as the value:</span>
 <a id="__codelineno-0-833" name="__codelineno-0-833"></a>
 <a id="__codelineno-0-834" name="__codelineno-0-834"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-835" name="__codelineno-0-835"></a><span class="sd">              &gt;&gt;&gt; dataset.band_color = {0: 'gray_index'}</span>
+<a id="__codelineno-0-835" name="__codelineno-0-835"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.band_color = {0: 'gray_index'}</span>
 <a id="__codelineno-0-836" name="__codelineno-0-836"></a>
 <a id="__codelineno-0-837" name="__codelineno-0-837"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-838" name="__codelineno-0-838"></a>
@@ -11216,7 +11216,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-846" name="__codelineno-0-846"></a><span class="sd">              ...     arr,</span>
 <a id="__codelineno-0-847" name="__codelineno-0-847"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
 <a id="__codelineno-0-848" name="__codelineno-0-848"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-849" name="__codelineno-0-849"></a><span class="sd">              &gt;&gt;&gt; dataset.band_color = {0: 'red', 1: 'green', 2: 'blue'}</span>
+<a id="__codelineno-0-849" name="__codelineno-0-849"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.band_color = {0: 'red', 1: 'green', 2: 'blue'}</span>
 <a id="__codelineno-0-850" name="__codelineno-0-850"></a>
 <a id="__codelineno-0-851" name="__codelineno-0-851"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-852" name="__codelineno-0-852"></a><span class="sd">        """</span>
@@ -11257,7 +11257,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-887" name="__codelineno-0-887"></a><span class="sd">              ...     arr,</span>
 <a id="__codelineno-0-888" name="__codelineno-0-888"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),</span>
 <a id="__codelineno-0-889" name="__codelineno-0-889"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-890" name="__codelineno-0-890"></a><span class="sd">              &gt;&gt;&gt; dataset.band_metadata = [{"WAVELENGTH": "443"}, {"WAVELENGTH": "490"}]</span>
+<a id="__codelineno-0-890" name="__codelineno-0-890"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.metadata = [{"WAVELENGTH": "443"}, {"WAVELENGTH": "490"}]</span>
 <a id="__codelineno-0-891" name="__codelineno-0-891"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.metadata[0]["WAVELENGTH"]</span>
 <a id="__codelineno-0-892" name="__codelineno-0-892"></a><span class="sd">              '443'</span>
 <a id="__codelineno-0-893" name="__codelineno-0-893"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.metadata[1]["WAVELENGTH"]</span>
@@ -11521,9 +11521,9 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1151" name="__codelineno-0-1151"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
 <a id="__codelineno-0-1152" name="__codelineno-0-1152"></a><span class="sd">                &gt;&gt;&gt; ref = GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326)</span>
 <a id="__codelineno-0-1153" name="__codelineno-0-1153"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.from_array(np.ones((2, 3, 4), np.float32), geo_ref=ref)</span>
-<a id="__codelineno-0-1154" name="__codelineno-0-1154"></a><span class="sd">                &gt;&gt;&gt; len(ds.checksum())</span>
+<a id="__codelineno-0-1154" name="__codelineno-0-1154"></a><span class="sd">                &gt;&gt;&gt; len(ds.bands.checksum())</span>
 <a id="__codelineno-0-1155" name="__codelineno-0-1155"></a><span class="sd">                2</span>
-<a id="__codelineno-0-1156" name="__codelineno-0-1156"></a><span class="sd">                &gt;&gt;&gt; ds.checksum() == [ds.checksum(band=0), ds.checksum(band=1)]</span>
+<a id="__codelineno-0-1156" name="__codelineno-0-1156"></a><span class="sd">                &gt;&gt;&gt; ds.bands.checksum() == [ds.bands.checksum(band=0), ds.bands.checksum(band=1)]</span>
 <a id="__codelineno-0-1157" name="__codelineno-0-1157"></a><span class="sd">                True</span>
 <a id="__codelineno-0-1158" name="__codelineno-0-1158"></a>
 <a id="__codelineno-0-1159" name="__codelineno-0-1159"></a><span class="sd">                ```</span>
@@ -11562,14 +11562,14 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1192" name="__codelineno-0-1192"></a><span class="sd">              ...     arr,</span>
 <a id="__codelineno-0-1193" name="__codelineno-0-1193"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
 <a id="__codelineno-0-1194" name="__codelineno-0-1194"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-1195" name="__codelineno-0-1195"></a><span class="sd">              &gt;&gt;&gt; dataset.band_color = {0: 'red', 1: 'green', 2: 'blue'}</span>
+<a id="__codelineno-0-1195" name="__codelineno-0-1195"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.band_color = {0: 'red', 1: 'green', 2: 'blue'}</span>
 <a id="__codelineno-0-1196" name="__codelineno-0-1196"></a>
 <a id="__codelineno-0-1197" name="__codelineno-0-1197"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-1198" name="__codelineno-0-1198"></a>
 <a id="__codelineno-0-1199" name="__codelineno-0-1199"></a><span class="sd">            - Now use `get_band_by_color` to know which band is the red band, for example:</span>
 <a id="__codelineno-0-1200" name="__codelineno-0-1200"></a>
 <a id="__codelineno-0-1201" name="__codelineno-0-1201"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-1202" name="__codelineno-0-1202"></a><span class="sd">              &gt;&gt;&gt; band = dataset.get_band_by_color('red')</span>
+<a id="__codelineno-0-1202" name="__codelineno-0-1202"></a><span class="sd">              &gt;&gt;&gt; band = dataset.bands.get_band_by_color('red')</span>
 <a id="__codelineno-0-1203" name="__codelineno-0-1203"></a><span class="sd">              &gt;&gt;&gt; print(band)</span>
 <a id="__codelineno-0-1204" name="__codelineno-0-1204"></a><span class="sd">              0</span>
 <a id="__codelineno-0-1205" name="__codelineno-0-1205"></a>
@@ -11617,8 +11617,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1247" name="__codelineno-0-1247"></a><span class="sd">              ...     "color": ["#709959", "#F2EEA2", "#F2CE85", "#C28C7C", "#D6C19C",</span>
 <a id="__codelineno-0-1248" name="__codelineno-0-1248"></a><span class="sd">              ...         "#D6C19C"]</span>
 <a id="__codelineno-0-1249" name="__codelineno-0-1249"></a><span class="sd">              ... })</span>
-<a id="__codelineno-0-1250" name="__codelineno-0-1250"></a><span class="sd">              &gt;&gt;&gt; dataset.color_table = color_table</span>
-<a id="__codelineno-0-1251" name="__codelineno-0-1251"></a><span class="sd">              &gt;&gt;&gt; print(dataset.color_table)</span>
+<a id="__codelineno-0-1250" name="__codelineno-0-1250"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.color_table = color_table</span>
+<a id="__codelineno-0-1251" name="__codelineno-0-1251"></a><span class="sd">              &gt;&gt;&gt; print(dataset.bands.color_table)</span>
 <a id="__codelineno-0-1252" name="__codelineno-0-1252"></a><span class="sd">                band values  red green blue alpha</span>
 <a id="__codelineno-0-1253" name="__codelineno-0-1253"></a><span class="sd">              0    1      0    0     0    0     0</span>
 <a id="__codelineno-0-1254" name="__codelineno-0-1254"></a><span class="sd">              1    1      1  112   153   89   255</span>
@@ -11642,8 +11642,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1272" name="__codelineno-0-1272"></a><span class="sd">              ...         "#D6C19C"],</span>
 <a id="__codelineno-0-1273" name="__codelineno-0-1273"></a><span class="sd">              ...     "alpha": [255, 128, 0, 255, 128, 0]</span>
 <a id="__codelineno-0-1274" name="__codelineno-0-1274"></a><span class="sd">              ... })</span>
-<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a><span class="sd">              &gt;&gt;&gt; dataset.color_table = color_table</span>
-<a id="__codelineno-0-1276" name="__codelineno-0-1276"></a><span class="sd">              &gt;&gt;&gt; print(dataset.color_table)</span>
+<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.color_table = color_table</span>
+<a id="__codelineno-0-1276" name="__codelineno-0-1276"></a><span class="sd">              &gt;&gt;&gt; print(dataset.bands.color_table)</span>
 <a id="__codelineno-0-1277" name="__codelineno-0-1277"></a><span class="sd">                band values  red green blue alpha</span>
 <a id="__codelineno-0-1278" name="__codelineno-0-1278"></a><span class="sd">              0    1      0    0     0    0     0</span>
 <a id="__codelineno-0-1279" name="__codelineno-0-1279"></a><span class="sd">              1    1      1  112   153   89   255</span>
@@ -11703,8 +11703,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1333" name="__codelineno-0-1333"></a><span class="sd">              ...     "color": ["#709959", "#F2EEA2", "#F2CE85", "#C28C7C", "#D6C19C",</span>
 <a id="__codelineno-0-1334" name="__codelineno-0-1334"></a><span class="sd">              ...         "#D6C19C"]</span>
 <a id="__codelineno-0-1335" name="__codelineno-0-1335"></a><span class="sd">              ... })</span>
-<a id="__codelineno-0-1336" name="__codelineno-0-1336"></a><span class="sd">              &gt;&gt;&gt; dataset.color_table = color_table</span>
-<a id="__codelineno-0-1337" name="__codelineno-0-1337"></a><span class="sd">              &gt;&gt;&gt; print(dataset.color_table)</span>
+<a id="__codelineno-0-1336" name="__codelineno-0-1336"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.color_table = color_table</span>
+<a id="__codelineno-0-1337" name="__codelineno-0-1337"></a><span class="sd">              &gt;&gt;&gt; print(dataset.bands.color_table)</span>
 <a id="__codelineno-0-1338" name="__codelineno-0-1338"></a><span class="sd">                band values  red green blue alpha</span>
 <a id="__codelineno-0-1339" name="__codelineno-0-1339"></a><span class="sd">              0    1      0    0     0    0     0</span>
 <a id="__codelineno-0-1340" name="__codelineno-0-1340"></a><span class="sd">              1    1      1  112   153   89   255</span>
@@ -11730,8 +11730,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1360" name="__codelineno-0-1360"></a><span class="sd">              ...         "#D6C19C"],</span>
 <a id="__codelineno-0-1361" name="__codelineno-0-1361"></a><span class="sd">              ...     "alpha": [255, 128, 0, 255, 128, 0]</span>
 <a id="__codelineno-0-1362" name="__codelineno-0-1362"></a><span class="sd">              ... })</span>
-<a id="__codelineno-0-1363" name="__codelineno-0-1363"></a><span class="sd">              &gt;&gt;&gt; dataset.color_table = color_table</span>
-<a id="__codelineno-0-1364" name="__codelineno-0-1364"></a><span class="sd">              &gt;&gt;&gt; print(dataset.color_table)</span>
+<a id="__codelineno-0-1363" name="__codelineno-0-1363"></a><span class="sd">              &gt;&gt;&gt; dataset.bands.color_table = color_table</span>
+<a id="__codelineno-0-1364" name="__codelineno-0-1364"></a><span class="sd">              &gt;&gt;&gt; print(dataset.bands.color_table)</span>
 <a id="__codelineno-0-1365" name="__codelineno-0-1365"></a><span class="sd">                band values  red green blue alpha</span>
 <a id="__codelineno-0-1366" name="__codelineno-0-1366"></a><span class="sd">              0    1      0    0     0    0     0</span>
 <a id="__codelineno-0-1367" name="__codelineno-0-1367"></a><span class="sd">              1    1      1  112   153   89   255</span>
@@ -11824,11 +11824,11 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1454" name="__codelineno-0-1454"></a><span class="sd">              ...     arr,</span>
 <a id="__codelineno-0-1455" name="__codelineno-0-1455"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),</span>
 <a id="__codelineno-0-1456" name="__codelineno-0-1456"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a><span class="sd">              &gt;&gt;&gt; ds.set_color_ramp(</span>
+<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a><span class="sd">              &gt;&gt;&gt; ds.glyph.set_color_ramp(</span>
 <a id="__codelineno-0-1458" name="__codelineno-0-1458"></a><span class="sd">              ...     band=1, start_value=1, end_value=5,</span>
 <a id="__codelineno-0-1459" name="__codelineno-0-1459"></a><span class="sd">              ...     start_color="#709959", end_color="#F2CE85",</span>
 <a id="__codelineno-0-1460" name="__codelineno-0-1460"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-1461" name="__codelineno-0-1461"></a><span class="sd">              &gt;&gt;&gt; print(ds.color_table)</span>
+<a id="__codelineno-0-1461" name="__codelineno-0-1461"></a><span class="sd">              &gt;&gt;&gt; print(ds.bands.color_table)</span>
 <a id="__codelineno-0-1462" name="__codelineno-0-1462"></a><span class="sd">                band values  red green blue alpha</span>
 <a id="__codelineno-0-1463" name="__codelineno-0-1463"></a><span class="sd">              0    1      0    0     0    0     0</span>
 <a id="__codelineno-0-1464" name="__codelineno-0-1464"></a><span class="sd">              1    1      1  112   153   89   255</span>
@@ -11850,8 +11850,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-1480" name="__codelineno-0-1480"></a><span class="sd">              ...     arr,</span>
 <a id="__codelineno-0-1481" name="__codelineno-0-1481"></a><span class="sd">              ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),</span>
 <a id="__codelineno-0-1482" name="__codelineno-0-1482"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="sd">              &gt;&gt;&gt; ds.set_color_ramp(band=1, start_value=1, end_value=5, colormap="viridis")</span>
-<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a><span class="sd">              &gt;&gt;&gt; row = ds.color_table.set_index("values").loc[1, ["red", "green", "blue"]]</span>
+<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="sd">              &gt;&gt;&gt; ds.glyph.set_color_ramp(band=1, start_value=1, end_value=5, colormap="viridis")</span>
+<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a><span class="sd">              &gt;&gt;&gt; row = ds.bands.color_table.set_index("values").loc[1, ["red", "green", "blue"]]</span>
 <a id="__codelineno-0-1485" name="__codelineno-0-1485"></a><span class="sd">              &gt;&gt;&gt; [int(component) for component in row]</span>
 <a id="__codelineno-0-1486" name="__codelineno-0-1486"></a><span class="sd">              [68, 1, 84]</span>
 <a id="__codelineno-0-1487" name="__codelineno-0-1487"></a>
@@ -12441,7 +12441,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-2071" name="__codelineno-0-2071"></a><span class="sd">              ...     no_data_value=-9,</span>
 <a id="__codelineno-0-2072" name="__codelineno-0-2072"></a><span class="sd">              ...     geo_ref=GeoReference(cell_size=0.05, top_left_corner=(0, 0), epsg=4326),</span>
 <a id="__codelineno-0-2073" name="__codelineno-0-2073"></a><span class="sd">              ... )</span>
-<a id="__codelineno-0-2074" name="__codelineno-0-2074"></a><span class="sd">              &gt;&gt;&gt; arr = dataset.read_array()</span>
+<a id="__codelineno-0-2074" name="__codelineno-0-2074"></a><span class="sd">              &gt;&gt;&gt; arr = dataset.io.read_array()</span>
 <a id="__codelineno-0-2075" name="__codelineno-0-2075"></a><span class="sd">              &gt;&gt;&gt; print(arr)</span>
 <a id="__codelineno-0-2076" name="__codelineno-0-2076"></a><span class="sd">              [[-9. -9. -9.]</span>
 <a id="__codelineno-0-2077" name="__codelineno-0-2077"></a><span class="sd">               [-9. -9. -9.]</span>
@@ -12452,8 +12452,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-2082" name="__codelineno-0-2082"></a><span class="sd">              ```</span>
 <a id="__codelineno-0-2083" name="__codelineno-0-2083"></a><span class="sd">            - The dataset is full of the no_data_value. Now change it using `change_no_data_value`:</span>
 <a id="__codelineno-0-2084" name="__codelineno-0-2084"></a><span class="sd">              ```python</span>
-<a id="__codelineno-0-2085" name="__codelineno-0-2085"></a><span class="sd">              &gt;&gt;&gt; new_dataset = dataset.change_no_data_value(-10, -9)</span>
-<a id="__codelineno-0-2086" name="__codelineno-0-2086"></a><span class="sd">              &gt;&gt;&gt; arr = new_dataset.read_array()</span>
+<a id="__codelineno-0-2085" name="__codelineno-0-2085"></a><span class="sd">              &gt;&gt;&gt; new_dataset = dataset.bands.change_no_data_value(-10, -9)</span>
+<a id="__codelineno-0-2086" name="__codelineno-0-2086"></a><span class="sd">              &gt;&gt;&gt; arr = new_dataset.io.read_array()</span>
 <a id="__codelineno-0-2087" name="__codelineno-0-2087"></a><span class="sd">              &gt;&gt;&gt; print(arr)</span>
 <a id="__codelineno-0-2088" name="__codelineno-0-2088"></a><span class="sd">              [[-10. -10. -10.]</span>
 <a id="__codelineno-0-2089" name="__codelineno-0-2089"></a><span class="sd">               [-10. -10. -10.]</span>
@@ -12681,7 +12681,7 @@ out of scope until domain support lands).</p>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">arr</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">band_metadata</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">"WAVELENGTH"</span><span class="p">:</span> <span class="s2">"443"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"WAVELENGTH"</span><span class="p">:</span> <span class="s2">"490"</span><span class="p">}]</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">metadata</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">"WAVELENGTH"</span><span class="p">:</span> <span class="s2">"443"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"WAVELENGTH"</span><span class="p">:</span> <span class="s2">"490"</span><span class="p">}]</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="s2">"WAVELENGTH"</span><span class="p">]</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="s1">'443'</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="s2">"WAVELENGTH"</span><span class="p">]</span>
@@ -12888,8 +12888,8 @@ out of scope until domain support lands).</p>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">...</span>     <span class="s2">"color"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"#709959"</span><span class="p">,</span> <span class="s2">"#F2EEA2"</span><span class="p">,</span> <span class="s2">"#F2CE85"</span><span class="p">,</span> <span class="s2">"#C28C7C"</span><span class="p">,</span> <span class="s2">"#D6C19C"</span><span class="p">,</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">...</span>         <span class="s2">"#D6C19C"</span><span class="p">]</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span> <span class="p">})</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">color_table</span> <span class="o">=</span> <span class="n">color_table</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">dataset</span><span class="o">.</span><span class="n">color_table</span><span class="p">)</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">color_table</span> <span class="o">=</span> <span class="n">color_table</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">color_table</span><span class="p">)</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>  <span class="n">band</span> <span class="n">values</span>  <span class="n">red</span> <span class="n">green</span> <span class="n">blue</span> <span class="n">alpha</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="mi">0</span>    <span class="mi">1</span>      <span class="mi">0</span>    <span class="mi">0</span>     <span class="mi">0</span>    <span class="mi">0</span>     <span class="mi">0</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="mi">1</span>    <span class="mi">1</span>      <span class="mi">1</span>  <span class="mi">112</span>   <span class="mi">153</span>   <span class="mi">89</span>   <span class="mi">255</span>
@@ -12911,8 +12911,8 @@ out of scope until domain support lands).</p>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="o">...</span>         <span class="s2">"#D6C19C"</span><span class="p">],</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="o">...</span>     <span class="s2">"alpha"</span><span class="p">:</span> <span class="p">[</span><span class="mi">255</span><span class="p">,</span> <span class="mi">128</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">255</span><span class="p">,</span> <span class="mi">128</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
 <a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="o">...</span> <span class="p">})</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">color_table</span> <span class="o">=</span> <span class="n">color_table</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">dataset</span><span class="o">.</span><span class="n">color_table</span><span class="p">)</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">color_table</span> <span class="o">=</span> <span class="n">color_table</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">color_table</span><span class="p">)</span>
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>  <span class="n">band</span> <span class="n">values</span>  <span class="n">red</span> <span class="n">green</span> <span class="n">blue</span> <span class="n">alpha</span>
 <a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="mi">0</span>    <span class="mi">1</span>      <span class="mi">0</span>    <span class="mi">0</span>     <span class="mi">0</span>    <span class="mi">0</span>     <span class="mi">0</span>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="mi">1</span>    <span class="mi">1</span>      <span class="mi">1</span>  <span class="mi">112</span>   <span class="mi">153</span>   <span class="mi">89</span>   <span class="mi">255</span>
@@ -13313,10 +13313,10 @@ place: silently applying a mismatched list renames the wrong bands.</p>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">...</span>     <span class="n">no_data_value</span><span class="o">=-</span><span class="mi">9999</span><span class="p">,</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">cell_size</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">set_attribute_table</span><span class="p">(</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">set_attribute_table</span><span class="p">(</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">...</span>     <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"Category"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Low"</span><span class="p">,</span> <span class="s2">"High"</span><span class="p">],</span> <span class="s2">"Description"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"dry"</span><span class="p">,</span> <span class="s2">"wet"</span><span class="p">]})</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">df</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">get_attribute_table</span><span class="p">()</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">df</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">get_attribute_table</span><span class="p">()</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">df</span><span class="p">[</span><span class="s2">"Category"</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">[</span><span class="s1">'Low'</span><span class="p">,</span> <span class="s1">'High'</span><span class="p">]</span>
 </code></pre></div>
@@ -13394,10 +13394,10 @@ place: silently applying a mismatched list renames the wrong bands.</p>
 <a id="__codelineno-0-232" name="__codelineno-0-232"></a><span class="sd">          ...     no_data_value=-9999,</span>
 <a id="__codelineno-0-233" name="__codelineno-0-233"></a><span class="sd">          ...     geo_ref=GeoReference(cell_size=0.05, top_left_corner=(0, 0), epsg=4326),</span>
 <a id="__codelineno-0-234" name="__codelineno-0-234"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-235" name="__codelineno-0-235"></a><span class="sd">          &gt;&gt;&gt; dataset.set_attribute_table(</span>
+<a id="__codelineno-0-235" name="__codelineno-0-235"></a><span class="sd">          &gt;&gt;&gt; dataset.bands.set_attribute_table(</span>
 <a id="__codelineno-0-236" name="__codelineno-0-236"></a><span class="sd">          ...     pd.DataFrame({"Category": ["Low", "High"], "Description": ["dry", "wet"]})</span>
 <a id="__codelineno-0-237" name="__codelineno-0-237"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-238" name="__codelineno-0-238"></a><span class="sd">          &gt;&gt;&gt; df = dataset.get_attribute_table()</span>
+<a id="__codelineno-0-238" name="__codelineno-0-238"></a><span class="sd">          &gt;&gt;&gt; df = dataset.bands.get_attribute_table()</span>
 <a id="__codelineno-0-239" name="__codelineno-0-239"></a><span class="sd">          &gt;&gt;&gt; df["Category"].tolist()</span>
 <a id="__codelineno-0-240" name="__codelineno-0-240"></a><span class="sd">          ['Low', 'High']</span>
 <a id="__codelineno-0-241" name="__codelineno-0-241"></a>
@@ -13522,7 +13522,7 @@ name, color description).</p>
 <ul>
 <li>Set the attribute table to the dataset:</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">set_attribute_table</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">set_attribute_table</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 </code></pre></div>
 <ul>
 <li>Then the attribute table can be retrieved using the <code>get_attribute_table</code> method.</li>
@@ -13752,7 +13752,7 @@ name, color description).</p>
 <a id="__codelineno-0-304" name="__codelineno-0-304"></a><span class="sd">        - Set the attribute table to the dataset:</span>
 <a id="__codelineno-0-305" name="__codelineno-0-305"></a>
 <a id="__codelineno-0-306" name="__codelineno-0-306"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-307" name="__codelineno-0-307"></a><span class="sd">          &gt;&gt;&gt; dataset.set_attribute_table(df, band=0)</span>
+<a id="__codelineno-0-307" name="__codelineno-0-307"></a><span class="sd">          &gt;&gt;&gt; dataset.bands.set_attribute_table(df, band=0)</span>
 <a id="__codelineno-0-308" name="__codelineno-0-308"></a>
 <a id="__codelineno-0-309" name="__codelineno-0-309"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-310" name="__codelineno-0-310"></a>
@@ -15381,9 +15381,9 @@ strong evidence of equal data but not a guarantee -- use
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span><span class="p">,</span> <span class="n">GeoReference</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ref</span> <span class="o">=</span> <span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_array</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">),</span> <span class="n">geo_ref</span><span class="o">=</span><span class="n">ref</span><span class="p">)</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">ds</span><span class="o">.</span><span class="n">checksum</span><span class="p">())</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">ds</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">checksum</span><span class="p">())</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="mi">2</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">checksum</span><span class="p">()</span> <span class="o">==</span> <span class="p">[</span><span class="n">ds</span><span class="o">.</span><span class="n">checksum</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="n">ds</span><span class="o">.</span><span class="n">checksum</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">1</span><span class="p">)]</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">checksum</span><span class="p">()</span> <span class="o">==</span> <span class="p">[</span><span class="n">ds</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">checksum</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="n">ds</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">checksum</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">1</span><span class="p">)]</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="kc">True</span>
 </code></pre></div></li>
 </ul>
@@ -15456,9 +15456,9 @@ strong evidence of equal data but not a guarantee -- use
 <a id="__codelineno-0-1151" name="__codelineno-0-1151"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset, GeoReference</span>
 <a id="__codelineno-0-1152" name="__codelineno-0-1152"></a><span class="sd">            &gt;&gt;&gt; ref = GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326)</span>
 <a id="__codelineno-0-1153" name="__codelineno-0-1153"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.from_array(np.ones((2, 3, 4), np.float32), geo_ref=ref)</span>
-<a id="__codelineno-0-1154" name="__codelineno-0-1154"></a><span class="sd">            &gt;&gt;&gt; len(ds.checksum())</span>
+<a id="__codelineno-0-1154" name="__codelineno-0-1154"></a><span class="sd">            &gt;&gt;&gt; len(ds.bands.checksum())</span>
 <a id="__codelineno-0-1155" name="__codelineno-0-1155"></a><span class="sd">            2</span>
-<a id="__codelineno-0-1156" name="__codelineno-0-1156"></a><span class="sd">            &gt;&gt;&gt; ds.checksum() == [ds.checksum(band=0), ds.checksum(band=1)]</span>
+<a id="__codelineno-0-1156" name="__codelineno-0-1156"></a><span class="sd">            &gt;&gt;&gt; ds.bands.checksum() == [ds.bands.checksum(band=0), ds.bands.checksum(band=1)]</span>
 <a id="__codelineno-0-1157" name="__codelineno-0-1157"></a><span class="sd">            True</span>
 <a id="__codelineno-0-1158" name="__codelineno-0-1158"></a>
 <a id="__codelineno-0-1159" name="__codelineno-0-1159"></a><span class="sd">            ```</span>
@@ -15559,12 +15559,12 @@ strong evidence of equal data but not a guarantee -- use
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span>     <span class="n">arr</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="n">top_left_corner</span><span class="p">,</span> <span class="n">cell_size</span><span class="o">=</span><span class="n">cell_size</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">band_color</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="s1">'red'</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span> <span class="s1">'green'</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="s1">'blue'</span><span class="p">}</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">band_color</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="s1">'red'</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span> <span class="s1">'green'</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="s1">'blue'</span><span class="p">}</span>
 </code></pre></div>
 <ul>
 <li>Now use <code>get_band_by_color</code> to know which band is the red band, for example:</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">band</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">get_band_by_color</span><span class="p">(</span><span class="s1">'red'</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">band</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">get_band_by_color</span><span class="p">(</span><span class="s1">'red'</span><span class="p">)</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">band</span><span class="p">)</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="mi">0</span>
 </code></pre></div>
@@ -15642,14 +15642,14 @@ strong evidence of equal data but not a guarantee -- use
 <a id="__codelineno-0-1192" name="__codelineno-0-1192"></a><span class="sd">          ...     arr,</span>
 <a id="__codelineno-0-1193" name="__codelineno-0-1193"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=top_left_corner, cell_size=cell_size, epsg=4326),</span>
 <a id="__codelineno-0-1194" name="__codelineno-0-1194"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-1195" name="__codelineno-0-1195"></a><span class="sd">          &gt;&gt;&gt; dataset.band_color = {0: 'red', 1: 'green', 2: 'blue'}</span>
+<a id="__codelineno-0-1195" name="__codelineno-0-1195"></a><span class="sd">          &gt;&gt;&gt; dataset.bands.band_color = {0: 'red', 1: 'green', 2: 'blue'}</span>
 <a id="__codelineno-0-1196" name="__codelineno-0-1196"></a>
 <a id="__codelineno-0-1197" name="__codelineno-0-1197"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-1198" name="__codelineno-0-1198"></a>
 <a id="__codelineno-0-1199" name="__codelineno-0-1199"></a><span class="sd">        - Now use `get_band_by_color` to know which band is the red band, for example:</span>
 <a id="__codelineno-0-1200" name="__codelineno-0-1200"></a>
 <a id="__codelineno-0-1201" name="__codelineno-0-1201"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-1202" name="__codelineno-0-1202"></a><span class="sd">          &gt;&gt;&gt; band = dataset.get_band_by_color('red')</span>
+<a id="__codelineno-0-1202" name="__codelineno-0-1202"></a><span class="sd">          &gt;&gt;&gt; band = dataset.bands.get_band_by_color('red')</span>
 <a id="__codelineno-0-1203" name="__codelineno-0-1203"></a><span class="sd">          &gt;&gt;&gt; print(band)</span>
 <a id="__codelineno-0-1204" name="__codelineno-0-1204"></a><span class="sd">          0</span>
 <a id="__codelineno-0-1205" name="__codelineno-0-1205"></a>
@@ -15862,11 +15862,11 @@ nor a colormap, or both); or <code>colormap</code> is not a known matplotlib nam
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">arr</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">set_color_ramp</span><span class="p">(</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">glyph</span><span class="o">.</span><span class="n">set_color_ramp</span><span class="p">(</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">...</span>     <span class="n">band</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">start_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">end_value</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">...</span>     <span class="n">start_color</span><span class="o">=</span><span class="s2">"#709959"</span><span class="p">,</span> <span class="n">end_color</span><span class="o">=</span><span class="s2">"#F2CE85"</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">ds</span><span class="o">.</span><span class="n">color_table</span><span class="p">)</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">ds</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">color_table</span><span class="p">)</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>  <span class="n">band</span> <span class="n">values</span>  <span class="n">red</span> <span class="n">green</span> <span class="n">blue</span> <span class="n">alpha</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="mi">0</span>    <span class="mi">1</span>      <span class="mi">0</span>    <span class="mi">0</span>     <span class="mi">0</span>    <span class="mi">0</span>     <span class="mi">0</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="mi">1</span>    <span class="mi">1</span>      <span class="mi">1</span>  <span class="mi">112</span>   <span class="mi">153</span>   <span class="mi">89</span>   <span class="mi">255</span>
@@ -15886,8 +15886,8 @@ nor a colormap, or both); or <code>colormap</code> is not a known matplotlib nam
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="o">...</span>     <span class="n">arr</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">set_color_ramp</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">start_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">end_value</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">colormap</span><span class="o">=</span><span class="s2">"viridis"</span><span class="p">)</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">row</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">color_table</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">"values"</span><span class="p">)</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="s2">"red"</span><span class="p">,</span> <span class="s2">"green"</span><span class="p">,</span> <span class="s2">"blue"</span><span class="p">]]</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">glyph</span><span class="o">.</span><span class="n">set_color_ramp</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">start_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">end_value</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">colormap</span><span class="o">=</span><span class="s2">"viridis"</span><span class="p">)</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">row</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">color_table</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">"values"</span><span class="p">)</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="s2">"red"</span><span class="p">,</span> <span class="s2">"green"</span><span class="p">,</span> <span class="s2">"blue"</span><span class="p">]]</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">component</span><span class="p">)</span> <span class="k">for</span> <span class="n">component</span> <span class="ow">in</span> <span class="n">row</span><span class="p">]</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="p">[</span><span class="mi">68</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">84</span><span class="p">]</span>
 </code></pre></div>
@@ -16115,11 +16115,11 @@ nor a colormap, or both); or <code>colormap</code> is not a known matplotlib nam
 <a id="__codelineno-0-1454" name="__codelineno-0-1454"></a><span class="sd">          ...     arr,</span>
 <a id="__codelineno-0-1455" name="__codelineno-0-1455"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),</span>
 <a id="__codelineno-0-1456" name="__codelineno-0-1456"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a><span class="sd">          &gt;&gt;&gt; ds.set_color_ramp(</span>
+<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a><span class="sd">          &gt;&gt;&gt; ds.glyph.set_color_ramp(</span>
 <a id="__codelineno-0-1458" name="__codelineno-0-1458"></a><span class="sd">          ...     band=1, start_value=1, end_value=5,</span>
 <a id="__codelineno-0-1459" name="__codelineno-0-1459"></a><span class="sd">          ...     start_color="#709959", end_color="#F2CE85",</span>
 <a id="__codelineno-0-1460" name="__codelineno-0-1460"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-1461" name="__codelineno-0-1461"></a><span class="sd">          &gt;&gt;&gt; print(ds.color_table)</span>
+<a id="__codelineno-0-1461" name="__codelineno-0-1461"></a><span class="sd">          &gt;&gt;&gt; print(ds.bands.color_table)</span>
 <a id="__codelineno-0-1462" name="__codelineno-0-1462"></a><span class="sd">            band values  red green blue alpha</span>
 <a id="__codelineno-0-1463" name="__codelineno-0-1463"></a><span class="sd">          0    1      0    0     0    0     0</span>
 <a id="__codelineno-0-1464" name="__codelineno-0-1464"></a><span class="sd">          1    1      1  112   153   89   255</span>
@@ -16141,8 +16141,8 @@ nor a colormap, or both); or <code>colormap</code> is not a known matplotlib nam
 <a id="__codelineno-0-1480" name="__codelineno-0-1480"></a><span class="sd">          ...     arr,</span>
 <a id="__codelineno-0-1481" name="__codelineno-0-1481"></a><span class="sd">          ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=0.05, epsg=4326),</span>
 <a id="__codelineno-0-1482" name="__codelineno-0-1482"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="sd">          &gt;&gt;&gt; ds.set_color_ramp(band=1, start_value=1, end_value=5, colormap="viridis")</span>
-<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a><span class="sd">          &gt;&gt;&gt; row = ds.color_table.set_index("values").loc[1, ["red", "green", "blue"]]</span>
+<a id="__codelineno-0-1483" name="__codelineno-0-1483"></a><span class="sd">          &gt;&gt;&gt; ds.glyph.set_color_ramp(band=1, start_value=1, end_value=5, colormap="viridis")</span>
+<a id="__codelineno-0-1484" name="__codelineno-0-1484"></a><span class="sd">          &gt;&gt;&gt; row = ds.bands.color_table.set_index("values").loc[1, ["red", "green", "blue"]]</span>
 <a id="__codelineno-0-1485" name="__codelineno-0-1485"></a><span class="sd">          &gt;&gt;&gt; [int(component) for component in row]</span>
 <a id="__codelineno-0-1486" name="__codelineno-0-1486"></a><span class="sd">          [68, 1, 84]</span>
 <a id="__codelineno-0-1487" name="__codelineno-0-1487"></a>
@@ -16328,7 +16328,7 @@ swapped values could not be written back into the clone.</p>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span>     <span class="n">no_data_value</span><span class="o">=-</span><span class="mi">9</span><span class="p">,</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">cell_size</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">arr</span><span class="p">)</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">[[</span><span class="o">-</span><span class="mf">9.</span> <span class="o">-</span><span class="mf">9.</span> <span class="o">-</span><span class="mf">9.</span><span class="p">]</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a> <span class="p">[</span><span class="o">-</span><span class="mf">9.</span> <span class="o">-</span><span class="mf">9.</span> <span class="o">-</span><span class="mf">9.</span><span class="p">]</span>
@@ -16337,8 +16337,8 @@ swapped values could not be written back into the clone.</p>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">[</span><span class="o">-</span><span class="mf">9.0</span><span class="p">]</span>
 </code></pre></div>
     - The dataset is full of the no_data_value. Now change it using <code>change_no_data_value</code>:
-      <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">new_dataset</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">change_no_data_value</span><span class="p">(</span><span class="o">-</span><span class="mi">10</span><span class="p">,</span> <span class="o">-</span><span class="mi">9</span><span class="p">)</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span> <span class="o">=</span> <span class="n">new_dataset</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span>
+      <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">new_dataset</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">bands</span><span class="o">.</span><span class="n">change_no_data_value</span><span class="p">(</span><span class="o">-</span><span class="mi">10</span><span class="p">,</span> <span class="o">-</span><span class="mi">9</span><span class="p">)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">arr</span> <span class="o">=</span> <span class="n">new_dataset</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">read_array</span><span class="p">()</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">print</span><span class="p">(</span><span class="n">arr</span><span class="p">)</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="p">[[</span><span class="o">-</span><span class="mf">10.</span> <span class="o">-</span><span class="mf">10.</span> <span class="o">-</span><span class="mf">10.</span><span class="p">]</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a> <span class="p">[</span><span class="o">-</span><span class="mf">10.</span> <span class="o">-</span><span class="mf">10.</span> <span class="o">-</span><span class="mf">10.</span><span class="p">]</span>
@@ -16561,7 +16561,7 @@ swapped values could not be written back into the clone.</p>
 <a id="__codelineno-0-2071" name="__codelineno-0-2071"></a><span class="sd">          ...     no_data_value=-9,</span>
 <a id="__codelineno-0-2072" name="__codelineno-0-2072"></a><span class="sd">          ...     geo_ref=GeoReference(cell_size=0.05, top_left_corner=(0, 0), epsg=4326),</span>
 <a id="__codelineno-0-2073" name="__codelineno-0-2073"></a><span class="sd">          ... )</span>
-<a id="__codelineno-0-2074" name="__codelineno-0-2074"></a><span class="sd">          &gt;&gt;&gt; arr = dataset.read_array()</span>
+<a id="__codelineno-0-2074" name="__codelineno-0-2074"></a><span class="sd">          &gt;&gt;&gt; arr = dataset.io.read_array()</span>
 <a id="__codelineno-0-2075" name="__codelineno-0-2075"></a><span class="sd">          &gt;&gt;&gt; print(arr)</span>
 <a id="__codelineno-0-2076" name="__codelineno-0-2076"></a><span class="sd">          [[-9. -9. -9.]</span>
 <a id="__codelineno-0-2077" name="__codelineno-0-2077"></a><span class="sd">           [-9. -9. -9.]</span>
@@ -16572,8 +16572,8 @@ swapped values could not be written back into the clone.</p>
 <a id="__codelineno-0-2082" name="__codelineno-0-2082"></a><span class="sd">          ```</span>
 <a id="__codelineno-0-2083" name="__codelineno-0-2083"></a><span class="sd">        - The dataset is full of the no_data_value. Now change it using `change_no_data_value`:</span>
 <a id="__codelineno-0-2084" name="__codelineno-0-2084"></a><span class="sd">          ```python</span>
-<a id="__codelineno-0-2085" name="__codelineno-0-2085"></a><span class="sd">          &gt;&gt;&gt; new_dataset = dataset.change_no_data_value(-10, -9)</span>
-<a id="__codelineno-0-2086" name="__codelineno-0-2086"></a><span class="sd">          &gt;&gt;&gt; arr = new_dataset.read_array()</span>
+<a id="__codelineno-0-2085" name="__codelineno-0-2085"></a><span class="sd">          &gt;&gt;&gt; new_dataset = dataset.bands.change_no_data_value(-10, -9)</span>
+<a id="__codelineno-0-2086" name="__codelineno-0-2086"></a><span class="sd">          &gt;&gt;&gt; arr = new_dataset.io.read_array()</span>
 <a id="__codelineno-0-2087" name="__codelineno-0-2087"></a><span class="sd">          &gt;&gt;&gt; print(arr)</span>
 <a id="__codelineno-0-2088" name="__codelineno-0-2088"></a><span class="sd">          [[-10. -10. -10.]</span>
 <a id="__codelineno-0-2089" name="__codelineno-0-2089"></a><span class="sd">           [-10. -10. -10.]</span>

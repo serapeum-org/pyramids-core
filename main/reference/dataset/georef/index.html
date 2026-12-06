@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8902,8 +8902,8 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-110" name="__codelineno-0-110"></a><span class="sd">                ...     np.ones((4, 4), "float32"),</span>
 <a id="__codelineno-0-111" name="__codelineno-0-111"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),</span>
 <a id="__codelineno-0-112" name="__codelineno-0-112"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-113" name="__codelineno-0-113"></a><span class="sd">                &gt;&gt;&gt; ds.set_gcps([GroundControlPoint(row=0, col=0, x=10.0, y=50.0)], 4326)</span>
-<a id="__codelineno-0-114" name="__codelineno-0-114"></a><span class="sd">                &gt;&gt;&gt; (ds.gcps[0].col, ds.gcps[0].x, ds.gcps[0].y)</span>
+<a id="__codelineno-0-113" name="__codelineno-0-113"></a><span class="sd">                &gt;&gt;&gt; ds.georef.set_gcps([GroundControlPoint(row=0, col=0, x=10.0, y=50.0)], 4326)</span>
+<a id="__codelineno-0-114" name="__codelineno-0-114"></a><span class="sd">                &gt;&gt;&gt; (ds.georef.gcps[0].col, ds.georef.gcps[0].x, ds.georef.gcps[0].y)</span>
 <a id="__codelineno-0-115" name="__codelineno-0-115"></a><span class="sd">                (0.0, 10.0, 50.0)</span>
 <a id="__codelineno-0-116" name="__codelineno-0-116"></a>
 <a id="__codelineno-0-117" name="__codelineno-0-117"></a><span class="sd">                ```</span>
@@ -8959,7 +8959,7 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-167" name="__codelineno-0-167"></a><span class="sd">                ...     np.ones((4, 4), "float32"),</span>
 <a id="__codelineno-0-168" name="__codelineno-0-168"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),</span>
 <a id="__codelineno-0-169" name="__codelineno-0-169"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-170" name="__codelineno-0-170"></a><span class="sd">                &gt;&gt;&gt; ds.rpcs is None</span>
+<a id="__codelineno-0-170" name="__codelineno-0-170"></a><span class="sd">                &gt;&gt;&gt; ds.georef.rpcs is None</span>
 <a id="__codelineno-0-171" name="__codelineno-0-171"></a><span class="sd">                True</span>
 <a id="__codelineno-0-172" name="__codelineno-0-172"></a>
 <a id="__codelineno-0-173" name="__codelineno-0-173"></a><span class="sd">                ```</span>
@@ -9008,8 +9008,8 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-216" name="__codelineno-0-216"></a><span class="sd">                ...     np.ones((4, 4), "float32"),</span>
 <a id="__codelineno-0-217" name="__codelineno-0-217"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),</span>
 <a id="__codelineno-0-218" name="__codelineno-0-218"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-219" name="__codelineno-0-219"></a><span class="sd">                &gt;&gt;&gt; ds.set_rpcs(rpc)</span>
-<a id="__codelineno-0-220" name="__codelineno-0-220"></a><span class="sd">                &gt;&gt;&gt; ds.rpcs["HEIGHT_OFF"]</span>
+<a id="__codelineno-0-219" name="__codelineno-0-219"></a><span class="sd">                &gt;&gt;&gt; ds.georef.set_rpcs(rpc)</span>
+<a id="__codelineno-0-220" name="__codelineno-0-220"></a><span class="sd">                &gt;&gt;&gt; ds.georef.rpcs["HEIGHT_OFF"]</span>
 <a id="__codelineno-0-221" name="__codelineno-0-221"></a><span class="sd">                '0'</span>
 <a id="__codelineno-0-222" name="__codelineno-0-222"></a>
 <a id="__codelineno-0-223" name="__codelineno-0-223"></a><span class="sd">                ```</span>
@@ -9187,7 +9187,7 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-395" name="__codelineno-0-395"></a><span class="sd">                ...     GroundControlPoint(row=8, col=0, x=10.0, y=49.0),</span>
 <a id="__codelineno-0-396" name="__codelineno-0-396"></a><span class="sd">                ...     GroundControlPoint(row=8, col=8, x=11.0, y=49.0),</span>
 <a id="__codelineno-0-397" name="__codelineno-0-397"></a><span class="sd">                ... ]</span>
-<a id="__codelineno-0-398" name="__codelineno-0-398"></a><span class="sd">                &gt;&gt;&gt; ds.set_gcps(pts, 4326)</span>
+<a id="__codelineno-0-398" name="__codelineno-0-398"></a><span class="sd">                &gt;&gt;&gt; ds.georef.set_gcps(pts, 4326)</span>
 <a id="__codelineno-0-399" name="__codelineno-0-399"></a><span class="sd">                &gt;&gt;&gt; ds.raster.GetGCPCount()</span>
 <a id="__codelineno-0-400" name="__codelineno-0-400"></a><span class="sd">                4</span>
 <a id="__codelineno-0-401" name="__codelineno-0-401"></a>
@@ -9255,13 +9255,13 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-463" name="__codelineno-0-463"></a><span class="sd">                ...     np.ones((8, 8), "float32"),</span>
 <a id="__codelineno-0-464" name="__codelineno-0-464"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0.0, 8.0), cell_size=1.0),</span>
 <a id="__codelineno-0-465" name="__codelineno-0-465"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-466" name="__codelineno-0-466"></a><span class="sd">                &gt;&gt;&gt; ds.set_gcps([</span>
+<a id="__codelineno-0-466" name="__codelineno-0-466"></a><span class="sd">                &gt;&gt;&gt; ds.georef.set_gcps([</span>
 <a id="__codelineno-0-467" name="__codelineno-0-467"></a><span class="sd">                ...     GroundControlPoint(row=0, col=0, x=10.0, y=50.0),</span>
 <a id="__codelineno-0-468" name="__codelineno-0-468"></a><span class="sd">                ...     GroundControlPoint(row=0, col=8, x=11.0, y=50.0),</span>
 <a id="__codelineno-0-469" name="__codelineno-0-469"></a><span class="sd">                ...     GroundControlPoint(row=8, col=0, x=10.0, y=49.0),</span>
 <a id="__codelineno-0-470" name="__codelineno-0-470"></a><span class="sd">                ...     GroundControlPoint(row=8, col=8, x=11.0, y=49.0),</span>
 <a id="__codelineno-0-471" name="__codelineno-0-471"></a><span class="sd">                ... ], 4326)</span>
-<a id="__codelineno-0-472" name="__codelineno-0-472"></a><span class="sd">                &gt;&gt;&gt; out = ds.georeference()</span>
+<a id="__codelineno-0-472" name="__codelineno-0-472"></a><span class="sd">                &gt;&gt;&gt; out = ds.georef.georeference()</span>
 <a id="__codelineno-0-473" name="__codelineno-0-473"></a><span class="sd">                &gt;&gt;&gt; out.epsg</span>
 <a id="__codelineno-0-474" name="__codelineno-0-474"></a><span class="sd">                4326</span>
 <a id="__codelineno-0-475" name="__codelineno-0-475"></a>
@@ -9329,7 +9329,7 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-537" name="__codelineno-0-537"></a><span class="sd">                ...     np.zeros((2, 2)),</span>
 <a id="__codelineno-0-538" name="__codelineno-0-538"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-539" name="__codelineno-0-539"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-540" name="__codelineno-0-540"></a><span class="sd">                &gt;&gt;&gt; ds.geolocation is None</span>
+<a id="__codelineno-0-540" name="__codelineno-0-540"></a><span class="sd">                &gt;&gt;&gt; ds.georef.geolocation is None</span>
 <a id="__codelineno-0-541" name="__codelineno-0-541"></a><span class="sd">                True</span>
 <a id="__codelineno-0-542" name="__codelineno-0-542"></a>
 <a id="__codelineno-0-543" name="__codelineno-0-543"></a><span class="sd">                ```</span>
@@ -9358,7 +9358,7 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-566" name="__codelineno-0-566"></a><span class="sd">                ...     np.zeros((2, 2)),</span>
 <a id="__codelineno-0-567" name="__codelineno-0-567"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-568" name="__codelineno-0-568"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-569" name="__codelineno-0-569"></a><span class="sd">                &gt;&gt;&gt; ds.has_geolocation</span>
+<a id="__codelineno-0-569" name="__codelineno-0-569"></a><span class="sd">                &gt;&gt;&gt; ds.georef.has_geolocation</span>
 <a id="__codelineno-0-570" name="__codelineno-0-570"></a><span class="sd">                False</span>
 <a id="__codelineno-0-571" name="__codelineno-0-571"></a>
 <a id="__codelineno-0-572" name="__codelineno-0-572"></a><span class="sd">                ```</span>
@@ -9416,7 +9416,7 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-624" name="__codelineno-0-624"></a><span class="sd">                ...     np.zeros((2, 2)),</span>
 <a id="__codelineno-0-625" name="__codelineno-0-625"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-626" name="__codelineno-0-626"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-627" name="__codelineno-0-627"></a><span class="sd">                &gt;&gt;&gt; ds.has_geolocation</span>
+<a id="__codelineno-0-627" name="__codelineno-0-627"></a><span class="sd">                &gt;&gt;&gt; ds.georef.has_geolocation</span>
 <a id="__codelineno-0-628" name="__codelineno-0-628"></a><span class="sd">                False</span>
 <a id="__codelineno-0-629" name="__codelineno-0-629"></a>
 <a id="__codelineno-0-630" name="__codelineno-0-630"></a><span class="sd">                ```</span>
@@ -9610,8 +9610,8 @@ attaches both, and warps from them into an affine-geotransform raster.</p>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">),</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">set_gcps</span><span class="p">([</span><span class="n">GroundControlPoint</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">col</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">50.0</span><span class="p">)],</span> <span class="mi">4326</span><span class="p">)</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">(</span><span class="n">ds</span><span class="o">.</span><span class="n">gcps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">col</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">gcps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">gcps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">y</span><span class="p">)</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">set_gcps</span><span class="p">([</span><span class="n">GroundControlPoint</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">col</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">50.0</span><span class="p">)],</span> <span class="mi">4326</span><span class="p">)</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">&gt;&gt;&gt;</span> <span class="p">(</span><span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">gcps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">col</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">gcps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">gcps</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">y</span><span class="p">)</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">,</span> <span class="mf">50.0</span><span class="p">)</span>
 </code></pre></div></li>
 </ul>
@@ -9682,7 +9682,7 @@ NetCDFBase too (#1053).</p>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">)),</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">geolocation</span> <span class="ow">is</span> <span class="kc">None</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">geolocation</span> <span class="ow">is</span> <span class="kc">None</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="kc">True</span>
 </code></pre></div></li>
 </ul>
@@ -9790,7 +9790,7 @@ will succeed: a degenerate domain missing the required <code>X_DATASET</code> /
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">)),</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">has_geolocation</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">has_geolocation</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="kc">False</span>
 </code></pre></div></li>
 </ul>
@@ -9908,7 +9908,7 @@ with raw high-resolution satellite imagery.</p>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">rpcs</span> <span class="ow">is</span> <span class="kc">None</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">rpcs</span> <span class="ow">is</span> <span class="kc">None</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="kc">True</span>
 </code></pre></div></li>
 </ul>
@@ -10113,7 +10113,7 @@ domain is missing the required <code>X_DATASET</code> / <code>Y_DATASET</code> a
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">)),</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="mi">4326</span><span class="p">),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">has_geolocation</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">has_geolocation</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="kc">False</span>
 </code></pre></div></li>
 </ul>
@@ -10256,7 +10256,7 @@ domain is missing the required <code>X_DATASET</code> / <code>Y_DATASET</code> a
 <a id="__codelineno-0-624" name="__codelineno-0-624"></a><span class="sd">            ...     np.zeros((2, 2)),</span>
 <a id="__codelineno-0-625" name="__codelineno-0-625"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-626" name="__codelineno-0-626"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-627" name="__codelineno-0-627"></a><span class="sd">            &gt;&gt;&gt; ds.has_geolocation</span>
+<a id="__codelineno-0-627" name="__codelineno-0-627"></a><span class="sd">            &gt;&gt;&gt; ds.georef.has_geolocation</span>
 <a id="__codelineno-0-628" name="__codelineno-0-628"></a><span class="sd">            False</span>
 <a id="__codelineno-0-629" name="__codelineno-0-629"></a>
 <a id="__codelineno-0-630" name="__codelineno-0-630"></a><span class="sd">            ```</span>
@@ -10500,13 +10500,13 @@ invalid.</p>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span> <span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">8.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">),</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">set_gcps</span><span class="p">([</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">set_gcps</span><span class="p">([</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="o">...</span>     <span class="n">GroundControlPoint</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">col</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">50.0</span><span class="p">),</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">...</span>     <span class="n">GroundControlPoint</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">col</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">11.0</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">50.0</span><span class="p">),</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">...</span>     <span class="n">GroundControlPoint</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">col</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">49.0</span><span class="p">),</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">...</span>     <span class="n">GroundControlPoint</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">col</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">11.0</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">49.0</span><span class="p">),</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="o">...</span> <span class="p">],</span> <span class="mi">4326</span><span class="p">)</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">georeference</span><span class="p">()</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">georeference</span><span class="p">()</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out</span><span class="o">.</span><span class="n">epsg</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="mi">4326</span>
 </code></pre></div></li>
@@ -10661,13 +10661,13 @@ invalid.</p>
 <a id="__codelineno-0-463" name="__codelineno-0-463"></a><span class="sd">            ...     np.ones((8, 8), "float32"),</span>
 <a id="__codelineno-0-464" name="__codelineno-0-464"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0.0, 8.0), cell_size=1.0),</span>
 <a id="__codelineno-0-465" name="__codelineno-0-465"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-466" name="__codelineno-0-466"></a><span class="sd">            &gt;&gt;&gt; ds.set_gcps([</span>
+<a id="__codelineno-0-466" name="__codelineno-0-466"></a><span class="sd">            &gt;&gt;&gt; ds.georef.set_gcps([</span>
 <a id="__codelineno-0-467" name="__codelineno-0-467"></a><span class="sd">            ...     GroundControlPoint(row=0, col=0, x=10.0, y=50.0),</span>
 <a id="__codelineno-0-468" name="__codelineno-0-468"></a><span class="sd">            ...     GroundControlPoint(row=0, col=8, x=11.0, y=50.0),</span>
 <a id="__codelineno-0-469" name="__codelineno-0-469"></a><span class="sd">            ...     GroundControlPoint(row=8, col=0, x=10.0, y=49.0),</span>
 <a id="__codelineno-0-470" name="__codelineno-0-470"></a><span class="sd">            ...     GroundControlPoint(row=8, col=8, x=11.0, y=49.0),</span>
 <a id="__codelineno-0-471" name="__codelineno-0-471"></a><span class="sd">            ... ], 4326)</span>
-<a id="__codelineno-0-472" name="__codelineno-0-472"></a><span class="sd">            &gt;&gt;&gt; out = ds.georeference()</span>
+<a id="__codelineno-0-472" name="__codelineno-0-472"></a><span class="sd">            &gt;&gt;&gt; out = ds.georef.georeference()</span>
 <a id="__codelineno-0-473" name="__codelineno-0-473"></a><span class="sd">            &gt;&gt;&gt; out.epsg</span>
 <a id="__codelineno-0-474" name="__codelineno-0-474"></a><span class="sd">            4326</span>
 <a id="__codelineno-0-475" name="__codelineno-0-475"></a>
@@ -11225,7 +11225,7 @@ materialises the result.</p>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">...</span>     <span class="n">GroundControlPoint</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">col</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">49.0</span><span class="p">),</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">...</span>     <span class="n">GroundControlPoint</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">col</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">x</span><span class="o">=</span><span class="mf">11.0</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">49.0</span><span class="p">),</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="o">...</span> <span class="p">]</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">set_gcps</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="mi">4326</span><span class="p">)</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">set_gcps</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="mi">4326</span><span class="p">)</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">GetGCPCount</span><span class="p">()</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="mi">4</span>
 </code></pre></div></li>
@@ -11323,7 +11323,7 @@ materialises the result.</p>
 <a id="__codelineno-0-395" name="__codelineno-0-395"></a><span class="sd">            ...     GroundControlPoint(row=8, col=0, x=10.0, y=49.0),</span>
 <a id="__codelineno-0-396" name="__codelineno-0-396"></a><span class="sd">            ...     GroundControlPoint(row=8, col=8, x=11.0, y=49.0),</span>
 <a id="__codelineno-0-397" name="__codelineno-0-397"></a><span class="sd">            ... ]</span>
-<a id="__codelineno-0-398" name="__codelineno-0-398"></a><span class="sd">            &gt;&gt;&gt; ds.set_gcps(pts, 4326)</span>
+<a id="__codelineno-0-398" name="__codelineno-0-398"></a><span class="sd">            &gt;&gt;&gt; ds.georef.set_gcps(pts, 4326)</span>
 <a id="__codelineno-0-399" name="__codelineno-0-399"></a><span class="sd">            &gt;&gt;&gt; ds.raster.GetGCPCount()</span>
 <a id="__codelineno-0-400" name="__codelineno-0-400"></a><span class="sd">            4</span>
 <a id="__codelineno-0-401" name="__codelineno-0-401"></a>
@@ -11444,8 +11444,8 @@ lists them).</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="o">...</span>     <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">"float32"</span><span class="p">),</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="o">...</span>     <span class="n">geo_ref</span><span class="o">=</span><span class="n">GeoReference</span><span class="p">(</span><span class="n">top_left_corner</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">),</span> <span class="n">cell_size</span><span class="o">=</span><span class="mf">1.0</span><span class="p">),</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="o">...</span> <span class="p">)</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">set_rpcs</span><span class="p">(</span><span class="n">rpc</span><span class="p">)</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">rpcs</span><span class="p">[</span><span class="s2">"HEIGHT_OFF"</span><span class="p">]</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">set_rpcs</span><span class="p">(</span><span class="n">rpc</span><span class="p">)</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span><span class="o">.</span><span class="n">georef</span><span class="o">.</span><span class="n">rpcs</span><span class="p">[</span><span class="s2">"HEIGHT_OFF"</span><span class="p">]</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="s1">'0'</span>
 </code></pre></div></li>
 </ul>
@@ -11534,8 +11534,8 @@ lists them).</p>
 <a id="__codelineno-0-216" name="__codelineno-0-216"></a><span class="sd">            ...     np.ones((4, 4), "float32"),</span>
 <a id="__codelineno-0-217" name="__codelineno-0-217"></a><span class="sd">            ...     geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0),</span>
 <a id="__codelineno-0-218" name="__codelineno-0-218"></a><span class="sd">            ... )</span>
-<a id="__codelineno-0-219" name="__codelineno-0-219"></a><span class="sd">            &gt;&gt;&gt; ds.set_rpcs(rpc)</span>
-<a id="__codelineno-0-220" name="__codelineno-0-220"></a><span class="sd">            &gt;&gt;&gt; ds.rpcs["HEIGHT_OFF"]</span>
+<a id="__codelineno-0-219" name="__codelineno-0-219"></a><span class="sd">            &gt;&gt;&gt; ds.georef.set_rpcs(rpc)</span>
+<a id="__codelineno-0-220" name="__codelineno-0-220"></a><span class="sd">            &gt;&gt;&gt; ds.georef.rpcs["HEIGHT_OFF"]</span>
 <a id="__codelineno-0-221" name="__codelineno-0-221"></a><span class="sd">            '0'</span>
 <a id="__codelineno-0-222" name="__codelineno-0-222"></a>
 <a id="__codelineno-0-223" name="__codelineno-0-223"></a><span class="sd">            ```</span>

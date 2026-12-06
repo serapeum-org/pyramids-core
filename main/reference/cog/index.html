@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9978,7 +9978,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-285" name="__codelineno-0-285"></a><span class="sd">            - Write a compressed COG from an in-memory Dataset:</span>
 <a id="__codelineno-0-286" name="__codelineno-0-286"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-287" name="__codelineno-0-287"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
-<a id="__codelineno-0-288" name="__codelineno-0-288"></a><span class="sd">                &gt;&gt;&gt; out = ds.to_cog("out.tif", compression="zstd")  # doctest: +SKIP</span>
+<a id="__codelineno-0-288" name="__codelineno-0-288"></a><span class="sd">                &gt;&gt;&gt; out = ds.cog.to_cog("out.tif", compression="zstd")  # doctest: +SKIP</span>
 <a id="__codelineno-0-289" name="__codelineno-0-289"></a><span class="sd">                &gt;&gt;&gt; out.name  # doctest: +SKIP</span>
 <a id="__codelineno-0-290" name="__codelineno-0-290"></a><span class="sd">                'out.tif'</span>
 <a id="__codelineno-0-291" name="__codelineno-0-291"></a>
@@ -9986,7 +9986,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-293" name="__codelineno-0-293"></a><span class="sd">            - Produce a web-optimized COG for a tile server:</span>
 <a id="__codelineno-0-294" name="__codelineno-0-294"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-295" name="__codelineno-0-295"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import cog  # doctest: +SKIP</span>
-<a id="__codelineno-0-296" name="__codelineno-0-296"></a><span class="sd">                &gt;&gt;&gt; web = ds.to_cog(  # doctest: +SKIP</span>
+<a id="__codelineno-0-296" name="__codelineno-0-296"></a><span class="sd">                &gt;&gt;&gt; web = ds.cog.to_cog(  # doctest: +SKIP</span>
 <a id="__codelineno-0-297" name="__codelineno-0-297"></a><span class="sd">                ...     "web.tif", tiling=cog.Tiling(scheme="GoogleMapsCompatible"),</span>
 <a id="__codelineno-0-298" name="__codelineno-0-298"></a><span class="sd">                ... )</span>
 <a id="__codelineno-0-299" name="__codelineno-0-299"></a>
@@ -9994,7 +9994,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-301" name="__codelineno-0-301"></a><span class="sd">            - Select bands and forward additional GDAL options through `extra`:</span>
 <a id="__codelineno-0-302" name="__codelineno-0-302"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-303" name="__codelineno-0-303"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import cog  # doctest: +SKIP</span>
-<a id="__codelineno-0-304" name="__codelineno-0-304"></a><span class="sd">                &gt;&gt;&gt; _ = ds.to_cog(  # doctest: +SKIP</span>
+<a id="__codelineno-0-304" name="__codelineno-0-304"></a><span class="sd">                &gt;&gt;&gt; _ = ds.cog.to_cog(  # doctest: +SKIP</span>
 <a id="__codelineno-0-305" name="__codelineno-0-305"></a><span class="sd">                ...     "precise.tif",</span>
 <a id="__codelineno-0-306" name="__codelineno-0-306"></a><span class="sd">                ...     compression="lerc",</span>
 <a id="__codelineno-0-307" name="__codelineno-0-307"></a><span class="sd">                ...     bands=cog.BandSelection(indexes=[2, 1, 0]),</span>
@@ -10137,7 +10137,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-444" name="__codelineno-0-444"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-445" name="__codelineno-0-445"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-446" name="__codelineno-0-446"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-447" name="__codelineno-0-447"></a><span class="sd">                &gt;&gt;&gt; blob = ds.to_cog_bytes(compression="zstd")  # doctest: +SKIP</span>
+<a id="__codelineno-0-447" name="__codelineno-0-447"></a><span class="sd">                &gt;&gt;&gt; blob = ds.cog.to_cog_bytes(compression="zstd")  # doctest: +SKIP</span>
 <a id="__codelineno-0-448" name="__codelineno-0-448"></a><span class="sd">                &gt;&gt;&gt; len(blob) &gt; 0  # doctest: +SKIP</span>
 <a id="__codelineno-0-449" name="__codelineno-0-449"></a><span class="sd">                True</span>
 <a id="__codelineno-0-450" name="__codelineno-0-450"></a><span class="sd">                &gt;&gt;&gt; blob[:2] in (b"II", b"MM")  # TIFF byte-order marker  # doctest: +SKIP</span>
@@ -10232,21 +10232,21 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-539" name="__codelineno-0-539"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-540" name="__codelineno-0-540"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-541" name="__codelineno-0-541"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-542" name="__codelineno-0-542"></a><span class="sd">                &gt;&gt;&gt; ds.is_cog  # doctest: +SKIP</span>
+<a id="__codelineno-0-542" name="__codelineno-0-542"></a><span class="sd">                &gt;&gt;&gt; ds.cog.is_cog  # doctest: +SKIP</span>
 <a id="__codelineno-0-543" name="__codelineno-0-543"></a><span class="sd">                True</span>
 <a id="__codelineno-0-544" name="__codelineno-0-544"></a>
 <a id="__codelineno-0-545" name="__codelineno-0-545"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-546" name="__codelineno-0-546"></a><span class="sd">            - Plain GeoTIFFs and MEM datasets return False:</span>
 <a id="__codelineno-0-547" name="__codelineno-0-547"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-548" name="__codelineno-0-548"></a><span class="sd">                &gt;&gt;&gt; plain = Dataset.read_file("plain.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-549" name="__codelineno-0-549"></a><span class="sd">                &gt;&gt;&gt; plain.is_cog  # doctest: +SKIP</span>
+<a id="__codelineno-0-549" name="__codelineno-0-549"></a><span class="sd">                &gt;&gt;&gt; plain.cog.is_cog  # doctest: +SKIP</span>
 <a id="__codelineno-0-550" name="__codelineno-0-550"></a><span class="sd">                False</span>
 <a id="__codelineno-0-551" name="__codelineno-0-551"></a>
 <a id="__codelineno-0-552" name="__codelineno-0-552"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-553" name="__codelineno-0-553"></a><span class="sd">            - Use in a conditional pipeline:</span>
 <a id="__codelineno-0-554" name="__codelineno-0-554"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-555" name="__codelineno-0-555"></a><span class="sd">                &gt;&gt;&gt; if not ds.is_cog:  # doctest: +SKIP</span>
-<a id="__codelineno-0-556" name="__codelineno-0-556"></a><span class="sd">                ...     ds.to_cog("fixed.tif")</span>
+<a id="__codelineno-0-555" name="__codelineno-0-555"></a><span class="sd">                &gt;&gt;&gt; if not ds.cog.is_cog:  # doctest: +SKIP</span>
+<a id="__codelineno-0-556" name="__codelineno-0-556"></a><span class="sd">                ...     ds.cog.to_cog("fixed.tif")</span>
 <a id="__codelineno-0-557" name="__codelineno-0-557"></a>
 <a id="__codelineno-0-558" name="__codelineno-0-558"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-559" name="__codelineno-0-559"></a><span class="sd">        """</span>
@@ -10327,14 +10327,14 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-634" name="__codelineno-0-634"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-635" name="__codelineno-0-635"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-636" name="__codelineno-0-636"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-637" name="__codelineno-0-637"></a><span class="sd">                &gt;&gt;&gt; report = ds.validate_cog()  # doctest: +SKIP</span>
+<a id="__codelineno-0-637" name="__codelineno-0-637"></a><span class="sd">                &gt;&gt;&gt; report = ds.cog.validate_cog()  # doctest: +SKIP</span>
 <a id="__codelineno-0-638" name="__codelineno-0-638"></a><span class="sd">                &gt;&gt;&gt; bool(report)  # doctest: +SKIP</span>
 <a id="__codelineno-0-639" name="__codelineno-0-639"></a><span class="sd">                True</span>
 <a id="__codelineno-0-640" name="__codelineno-0-640"></a>
 <a id="__codelineno-0-641" name="__codelineno-0-641"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-642" name="__codelineno-0-642"></a><span class="sd">            - Strict mode promotes warnings to errors:</span>
 <a id="__codelineno-0-643" name="__codelineno-0-643"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-644" name="__codelineno-0-644"></a><span class="sd">                &gt;&gt;&gt; strict = ds.validate_cog(strict=True)  # doctest: +SKIP</span>
+<a id="__codelineno-0-644" name="__codelineno-0-644"></a><span class="sd">                &gt;&gt;&gt; strict = ds.cog.validate_cog(strict=True)  # doctest: +SKIP</span>
 <a id="__codelineno-0-645" name="__codelineno-0-645"></a><span class="sd">                &gt;&gt;&gt; if not strict:  # doctest: +SKIP</span>
 <a id="__codelineno-0-646" name="__codelineno-0-646"></a><span class="sd">                ...     for err in strict.errors: print(err)</span>
 <a id="__codelineno-0-647" name="__codelineno-0-647"></a>
@@ -10379,7 +10379,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-686" name="__codelineno-0-686"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-687" name="__codelineno-0-687"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-688" name="__codelineno-0-688"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-689" name="__codelineno-0-689"></a><span class="sd">                &gt;&gt;&gt; info = ds.cog_info()  # doctest: +SKIP</span>
+<a id="__codelineno-0-689" name="__codelineno-0-689"></a><span class="sd">                &gt;&gt;&gt; info = ds.cog.info()  # doctest: +SKIP</span>
 <a id="__codelineno-0-690" name="__codelineno-0-690"></a><span class="sd">                &gt;&gt;&gt; info.compression  # doctest: +SKIP</span>
 <a id="__codelineno-0-691" name="__codelineno-0-691"></a><span class="sd">                'DEFLATE'</span>
 <a id="__codelineno-0-692" name="__codelineno-0-692"></a><span class="sd">                &gt;&gt;&gt; [o.decimation for o in info.overviews]  # doctest: +SKIP</span>
@@ -10618,7 +10618,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-925" name="__codelineno-0-925"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-926" name="__codelineno-0-926"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-927" name="__codelineno-0-927"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-928" name="__codelineno-0-928"></a><span class="sd">                &gt;&gt;&gt; arr = ds.read_part(  # doctest: +SKIP</span>
+<a id="__codelineno-0-928" name="__codelineno-0-928"></a><span class="sd">                &gt;&gt;&gt; arr = ds.cog.read_part(  # doctest: +SKIP</span>
 <a id="__codelineno-0-929" name="__codelineno-0-929"></a><span class="sd">                ...     (12.4, 41.8, 12.6, 42.0), dst_width=256, dst_height=256,</span>
 <a id="__codelineno-0-930" name="__codelineno-0-930"></a><span class="sd">                ... )</span>
 <a id="__codelineno-0-931" name="__codelineno-0-931"></a><span class="sd">                &gt;&gt;&gt; arr.shape[-2:]  # doctest: +SKIP</span>
@@ -10633,8 +10633,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-940" name="__codelineno-0-940"></a><span class="sd">                ...     np.full((4, 4), 100, dtype="int16"),</span>
 <a id="__codelineno-0-941" name="__codelineno-0-941"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-942" name="__codelineno-0-942"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-943" name="__codelineno-0-943"></a><span class="sd">                &gt;&gt;&gt; packed.scale = [0.01]</span>
-<a id="__codelineno-0-944" name="__codelineno-0-944"></a><span class="sd">                &gt;&gt;&gt; part = packed.read_part((0, -2, 2, 0), band=0)</span>
+<a id="__codelineno-0-943" name="__codelineno-0-943"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-944" name="__codelineno-0-944"></a><span class="sd">                &gt;&gt;&gt; part = packed.cog.read_part((0, -2, 2, 0), band=0)</span>
 <a id="__codelineno-0-945" name="__codelineno-0-945"></a><span class="sd">                &gt;&gt;&gt; part.shape, part.dtype, float(part.max())</span>
 <a id="__codelineno-0-946" name="__codelineno-0-946"></a><span class="sd">                ((2, 2), dtype('float64'), 1.0)</span>
 <a id="__codelineno-0-947" name="__codelineno-0-947"></a>
@@ -10649,8 +10649,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-956" name="__codelineno-0-956"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-957" name="__codelineno-0-957"></a><span class="sd">                ...     no_data_value=-9999,</span>
 <a id="__codelineno-0-958" name="__codelineno-0-958"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-959" name="__codelineno-0-959"></a><span class="sd">                &gt;&gt;&gt; packed.scale = [0.5]</span>
-<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">                &gt;&gt;&gt; edge = packed.read_part((-1, -2, 1, 0), band=0)</span>
+<a id="__codelineno-0-959" name="__codelineno-0-959"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.5]</span>
+<a id="__codelineno-0-960" name="__codelineno-0-960"></a><span class="sd">                &gt;&gt;&gt; edge = packed.cog.read_part((-1, -2, 1, 0), band=0)</span>
 <a id="__codelineno-0-961" name="__codelineno-0-961"></a><span class="sd">                &gt;&gt;&gt; edge.dtype, edge.tolist()</span>
 <a id="__codelineno-0-962" name="__codelineno-0-962"></a><span class="sd">                (dtype('float64'), [[-4999.5, 50.0], [-4999.5, 50.0]])</span>
 <a id="__codelineno-0-963" name="__codelineno-0-963"></a>
@@ -10665,7 +10665,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-972" name="__codelineno-0-972"></a><span class="sd">                ...     np.tile(np.arange(8, dtype="float64"), (8, 1)),</span>
 <a id="__codelineno-0-973" name="__codelineno-0-973"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=3857),</span>
 <a id="__codelineno-0-974" name="__codelineno-0-974"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="sd">                &gt;&gt;&gt; arr, gt = grid.read_part(</span>
+<a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="sd">                &gt;&gt;&gt; arr, gt = grid.cog.read_part(</span>
 <a id="__codelineno-0-976" name="__codelineno-0-976"></a><span class="sd">                ...     (1.5, 1.5, 4.5, 4.5), dst_width=3, dst_height=3, return_transform=True,</span>
 <a id="__codelineno-0-977" name="__codelineno-0-977"></a><span class="sd">                ... )</span>
 <a id="__codelineno-0-978" name="__codelineno-0-978"></a><span class="sd">                &gt;&gt;&gt; arr.shape</span>
@@ -10683,7 +10683,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-990" name="__codelineno-0-990"></a><span class="sd">                ...     np.arange(64, dtype="float64").reshape(8, 8),</span>
 <a id="__codelineno-0-991" name="__codelineno-0-991"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=3857),</span>
 <a id="__codelineno-0-992" name="__codelineno-0-992"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-993" name="__codelineno-0-993"></a><span class="sd">                &gt;&gt;&gt; grid.read_part((0, 0, 8, 8), gsd=2.0).shape  # 8 units / 2.0 -&gt; 4 px</span>
+<a id="__codelineno-0-993" name="__codelineno-0-993"></a><span class="sd">                &gt;&gt;&gt; grid.cog.read_part((0, 0, 8, 8), gsd=2.0).shape  # 8 units / 2.0 -&gt; 4 px</span>
 <a id="__codelineno-0-994" name="__codelineno-0-994"></a><span class="sd">                (4, 4)</span>
 <a id="__codelineno-0-995" name="__codelineno-0-995"></a>
 <a id="__codelineno-0-996" name="__codelineno-0-996"></a><span class="sd">                ```</span>
@@ -10965,7 +10965,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1272" name="__codelineno-0-1272"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-1273" name="__codelineno-0-1273"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-1274" name="__codelineno-0-1274"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a><span class="sd">                &gt;&gt;&gt; thumb = ds.preview(max_size=128, band=0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1275" name="__codelineno-0-1275"></a><span class="sd">                &gt;&gt;&gt; thumb = ds.cog.preview(max_size=128, band=0)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1276" name="__codelineno-0-1276"></a><span class="sd">                &gt;&gt;&gt; max(thumb.shape)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1277" name="__codelineno-0-1277"></a><span class="sd">                128</span>
 <a id="__codelineno-0-1278" name="__codelineno-0-1278"></a>
@@ -10978,8 +10978,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1285" name="__codelineno-0-1285"></a><span class="sd">                ...     np.full((4, 4), 100, dtype="int16"),</span>
 <a id="__codelineno-0-1286" name="__codelineno-0-1286"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-1287" name="__codelineno-0-1287"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1288" name="__codelineno-0-1288"></a><span class="sd">                &gt;&gt;&gt; packed.scale = [0.01]</span>
-<a id="__codelineno-0-1289" name="__codelineno-0-1289"></a><span class="sd">                &gt;&gt;&gt; thumb = packed.preview(max_size=2, band=0)</span>
+<a id="__codelineno-0-1288" name="__codelineno-0-1288"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1289" name="__codelineno-0-1289"></a><span class="sd">                &gt;&gt;&gt; thumb = packed.cog.preview(max_size=2, band=0)</span>
 <a id="__codelineno-0-1290" name="__codelineno-0-1290"></a><span class="sd">                &gt;&gt;&gt; thumb.shape, float(thumb[0, 0])</span>
 <a id="__codelineno-0-1291" name="__codelineno-0-1291"></a><span class="sd">                ((2, 2), 1.0)</span>
 <a id="__codelineno-0-1292" name="__codelineno-0-1292"></a>
@@ -11047,7 +11047,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1354" name="__codelineno-0-1354"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-1355" name="__codelineno-0-1355"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-1356" name="__codelineno-0-1356"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("scene_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a><span class="sd">                &gt;&gt;&gt; ds.point(12.5, 41.9)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1357" name="__codelineno-0-1357"></a><span class="sd">                &gt;&gt;&gt; ds.cog.point(12.5, 41.9)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1358" name="__codelineno-0-1358"></a><span class="sd">                array([1234.], dtype=float32)</span>
 <a id="__codelineno-0-1359" name="__codelineno-0-1359"></a>
 <a id="__codelineno-0-1360" name="__codelineno-0-1360"></a><span class="sd">                ```</span>
@@ -11059,8 +11059,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1366" name="__codelineno-0-1366"></a><span class="sd">                ...     np.array([[100, 200], [300, 400]], dtype="int16"),</span>
 <a id="__codelineno-0-1367" name="__codelineno-0-1367"></a><span class="sd">                ...     geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),</span>
 <a id="__codelineno-0-1368" name="__codelineno-0-1368"></a><span class="sd">                ... )</span>
-<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a><span class="sd">                &gt;&gt;&gt; packed.scale = [0.01]</span>
-<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a><span class="sd">                &gt;&gt;&gt; float(packed.point(1.5, -0.5, band=0)), float(packed.read_array()[0, 1])</span>
+<a id="__codelineno-0-1369" name="__codelineno-0-1369"></a><span class="sd">                &gt;&gt;&gt; packed.bands.scale = [0.01]</span>
+<a id="__codelineno-0-1370" name="__codelineno-0-1370"></a><span class="sd">                &gt;&gt;&gt; float(packed.cog.point(1.5, -0.5, band=0)), float(packed.io.read_array()[0, 1])</span>
 <a id="__codelineno-0-1371" name="__codelineno-0-1371"></a><span class="sd">                (2.0, 2.0)</span>
 <a id="__codelineno-0-1372" name="__codelineno-0-1372"></a>
 <a id="__codelineno-0-1373" name="__codelineno-0-1373"></a><span class="sd">                ```</span>
@@ -11132,7 +11132,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1439" name="__codelineno-0-1439"></a><span class="sd">                ```python</span>
 <a id="__codelineno-0-1440" name="__codelineno-0-1440"></a><span class="sd">                &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-1441" name="__codelineno-0-1441"></a><span class="sd">                &gt;&gt;&gt; ds = Dataset.read_file("global_cog.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a><span class="sd">                &gt;&gt;&gt; tile = ds.read_tile(0, 0, 0)  # doctest: +SKIP</span>
+<a id="__codelineno-0-1442" name="__codelineno-0-1442"></a><span class="sd">                &gt;&gt;&gt; tile = ds.cog.read_tile(0, 0, 0)  # doctest: +SKIP</span>
 <a id="__codelineno-0-1443" name="__codelineno-0-1443"></a><span class="sd">                &gt;&gt;&gt; tile.shape[-2:]  # doctest: +SKIP</span>
 <a id="__codelineno-0-1444" name="__codelineno-0-1444"></a><span class="sd">                (256, 256)</span>
 <a id="__codelineno-0-1445" name="__codelineno-0-1445"></a>
@@ -11591,19 +11591,19 @@ parallelism. For parallel cloud writes use a Zarr-backed output.</p>
     <ul>
 <li>Write a compressed COG from an in-memory Dataset:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">to_cog</span><span class="p">(</span><span class="s2">"out.tif"</span><span class="p">,</span> <span class="n">compression</span><span class="o">=</span><span class="s2">"zstd"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">to_cog</span><span class="p">(</span><span class="s2">"out.tif"</span><span class="p">,</span> <span class="n">compression</span><span class="o">=</span><span class="s2">"zstd"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">out</span><span class="o">.</span><span class="n">name</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="s1">'out.tif'</span>
 </code></pre></div></li>
 <li>Produce a web-optimized COG for a tile server:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">cog</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">web</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">to_cog</span><span class="p">(</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">web</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">to_cog</span><span class="p">(</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="o">...</span>     <span class="s2">"web.tif"</span><span class="p">,</span> <span class="n">tiling</span><span class="o">=</span><span class="n">cog</span><span class="o">.</span><span class="n">Tiling</span><span class="p">(</span><span class="n">scheme</span><span class="o">=</span><span class="s2">"GoogleMapsCompatible"</span><span class="p">),</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="o">...</span> <span class="p">)</span>
 </code></pre></div></li>
 <li>Select bands and forward additional GDAL options through <code>extra</code>:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">cog</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">_</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">to_cog</span><span class="p">(</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">_</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">to_cog</span><span class="p">(</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="o">...</span>     <span class="s2">"precise.tif"</span><span class="p">,</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="o">...</span>     <span class="n">compression</span><span class="o">=</span><span class="s2">"lerc"</span><span class="p">,</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="o">...</span>     <span class="n">bands</span><span class="o">=</span><span class="n">cog</span><span class="o">.</span><span class="n">BandSelection</span><span class="p">(</span><span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]),</span>
@@ -11889,7 +11889,7 @@ parallelism. For parallel cloud writes use a Zarr-backed output.</p>
 <a id="__codelineno-0-285" name="__codelineno-0-285"></a><span class="sd">        - Write a compressed COG from an in-memory Dataset:</span>
 <a id="__codelineno-0-286" name="__codelineno-0-286"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-287" name="__codelineno-0-287"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
-<a id="__codelineno-0-288" name="__codelineno-0-288"></a><span class="sd">            &gt;&gt;&gt; out = ds.to_cog("out.tif", compression="zstd")  # doctest: +SKIP</span>
+<a id="__codelineno-0-288" name="__codelineno-0-288"></a><span class="sd">            &gt;&gt;&gt; out = ds.cog.to_cog("out.tif", compression="zstd")  # doctest: +SKIP</span>
 <a id="__codelineno-0-289" name="__codelineno-0-289"></a><span class="sd">            &gt;&gt;&gt; out.name  # doctest: +SKIP</span>
 <a id="__codelineno-0-290" name="__codelineno-0-290"></a><span class="sd">            'out.tif'</span>
 <a id="__codelineno-0-291" name="__codelineno-0-291"></a>
@@ -11897,7 +11897,7 @@ parallelism. For parallel cloud writes use a Zarr-backed output.</p>
 <a id="__codelineno-0-293" name="__codelineno-0-293"></a><span class="sd">        - Produce a web-optimized COG for a tile server:</span>
 <a id="__codelineno-0-294" name="__codelineno-0-294"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-295" name="__codelineno-0-295"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import cog  # doctest: +SKIP</span>
-<a id="__codelineno-0-296" name="__codelineno-0-296"></a><span class="sd">            &gt;&gt;&gt; web = ds.to_cog(  # doctest: +SKIP</span>
+<a id="__codelineno-0-296" name="__codelineno-0-296"></a><span class="sd">            &gt;&gt;&gt; web = ds.cog.to_cog(  # doctest: +SKIP</span>
 <a id="__codelineno-0-297" name="__codelineno-0-297"></a><span class="sd">            ...     "web.tif", tiling=cog.Tiling(scheme="GoogleMapsCompatible"),</span>
 <a id="__codelineno-0-298" name="__codelineno-0-298"></a><span class="sd">            ... )</span>
 <a id="__codelineno-0-299" name="__codelineno-0-299"></a>
@@ -11905,7 +11905,7 @@ parallelism. For parallel cloud writes use a Zarr-backed output.</p>
 <a id="__codelineno-0-301" name="__codelineno-0-301"></a><span class="sd">        - Select bands and forward additional GDAL options through `extra`:</span>
 <a id="__codelineno-0-302" name="__codelineno-0-302"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-303" name="__codelineno-0-303"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import cog  # doctest: +SKIP</span>
-<a id="__codelineno-0-304" name="__codelineno-0-304"></a><span class="sd">            &gt;&gt;&gt; _ = ds.to_cog(  # doctest: +SKIP</span>
+<a id="__codelineno-0-304" name="__codelineno-0-304"></a><span class="sd">            &gt;&gt;&gt; _ = ds.cog.to_cog(  # doctest: +SKIP</span>
 <a id="__codelineno-0-305" name="__codelineno-0-305"></a><span class="sd">            ...     "precise.tif",</span>
 <a id="__codelineno-0-306" name="__codelineno-0-306"></a><span class="sd">            ...     compression="lerc",</span>
 <a id="__codelineno-0-307" name="__codelineno-0-307"></a><span class="sd">            ...     bands=cog.BandSelection(indexes=[2, 1, 0]),</span>
@@ -12084,7 +12084,7 @@ house defaults and dtype-aware resolution apply.</p>
 <li>Encode an in-memory Dataset to COG bytes and upload them:
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"scene.tif"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">blob</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">to_cog_bytes</span><span class="p">(</span><span class="n">compression</span><span class="o">=</span><span class="s2">"zstd"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">blob</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cog</span><span class="o">.</span><span class="n">to_cog_bytes</span><span class="p">(</span><span class="n">compression</span><span class="o">=</span><span class="s2">"zstd"</span><span class="p">)</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">blob</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span>  <span class="c1"># doctest: +SKIP</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="kc">True</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="o">&gt;&gt;&gt;</span> <span class="n">blob</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="sa">b</span><span class="s2">"II"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"MM"</span><span class="p">)</span>  <span class="c1"># TIFF byte-order marker  # doctest: +SKIP</span>
@@ -12171,7 +12171,7 @@ house defaults and dtype-aware resolution apply.</p>
 <a id="__codelineno-0-444" name="__codelineno-0-444"></a><span class="sd">            ```python</span>
 <a id="__codelineno-0-445" name="__codelineno-0-445"></a><span class="sd">            &gt;&gt;&gt; from pyramids.dataset import Dataset  # doctest: +SKIP</span>
 <a id="__codelineno-0-446" name="__codelineno-0-446"></a><span class="sd">            &gt;&gt;&gt; ds = Dataset.read_file("scene.tif")  # doctest: +SKIP</span>
-<a id="__codelineno-0-447" name="__codelineno-0-447"></a><span class="sd">            &gt;&gt;&gt; blob = ds.to_cog_bytes(compression="zstd")  # doctest: +SKIP</span>
+<a id="__codelineno-0-447" name="__codelineno-0-447"></a><span class="sd">            &gt;&gt;&gt; blob = ds.cog.to_cog_bytes(compression="zstd")  # doctest: +SKIP</span>
 <a id="__codelineno-0-448" name="__codelineno-0-448"></a><span class="sd">            &gt;&gt;&gt; len(blob) &gt; 0  # doctest: +SKIP</span>
 <a id="__codelineno-0-449" name="__codelineno-0-449"></a><span class="sd">            True</span>
 <a id="__codelineno-0-450" name="__codelineno-0-450"></a><span class="sd">            &gt;&gt;&gt; blob[:2] in (b"II", b"MM")  # TIFF byte-order marker  # doctest: +SKIP</span>
