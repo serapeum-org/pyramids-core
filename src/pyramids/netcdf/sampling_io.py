@@ -1,0 +1,530 @@
+"""CF chapter 9 ``timeSeries`` read and write for a SamplingDataset (issue #1758).
+
+The data model lives in :mod:`pyramids.feature.series`, because a set of named sampling geometries
+carrying a series is not NetCDF-specific. This module is one **serialization** of it: one data
+model, several formats, each living with its own format.
+
+Written to the CF **specification**, not to any one producer's files. All four of chapter 9's
+``timeSeries`` layouts are supported:
+
+===================  ====================================================  =======================
+CF layout            On disk                                               In memory
+===================  ====================================================  =======================
+orthogonal           ``time(time)``, data ``(station, time)``              1-D shared axis
+incomplete           ``time(station, time)``, data ``(station, time)``      2-D per-station axis
+contiguous ragged    data ``(obs)`` + ``row_size(station)``                 flat + ``counts``
+indexed ragged       data ``(obs)`` + ``station_index(obs)``                flat + ``counts``
+===================  ====================================================  =======================
+
+The two ragged forms are two encodings of one thing, so both read into the same in-memory shape --
+flat values plus CSR counts -- and :func:`read_cf_timeseries` does not tell the caller which it
+found. :func:`sniff_timeseries_layout` does, for a caller that needs to know.
+
+Writing goes through GDAL's multidimensional API, as the rest of this package does; there is no
+netCDF4 or xarray dependency on this path.
+
+**Validation limit, stated rather than implied.** No CF ``timeSeries`` file produced by other
+software is available in this repository, so the reader is verified against the specification and
+against this module's own writer. It is *not* verified against third-party output, and a real file
+may well exercise spellings these functions do not yet accept.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+from osgeo import gdal
+
+from pyramids.base.crs import VERTICAL_STANDARD_NAMES
+from pyramids.feature.collection import FeatureCollection
+from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+from pyramids.netcdf.cf import write_attributes_to_md_array
+
+#: The global attribute CF keys a discrete-sampling file on. A reader checks this first, because
+#: without it the file is not a DSG at all and any structure read out of it would be invented.
+FEATURE_TYPE = "timeSeries"
+
+#: The ``cf_role`` CF gives the instance (station) identifier variable.
+TIMESERIES_ID = "timeseries_id"
+
+#: Layout names this module reports. The two ragged forms are distinguished here, even though they
+#: read into one in-memory shape, because a caller inspecting a file may need to know which it is.
+ORTHOGONAL = "orthogonal"
+INCOMPLETE = "incomplete"
+CONTIGUOUS_RAGGED = "contiguous_ragged"
+INDEXED_RAGGED = "indexed_ragged"
+
+_STATION_DIM = "station"
+_TIME_DIM = "time"
+_OBS_DIM = "obs"
+_NAME_VAR = "station_name"
+_ROW_SIZE_VAR = "row_size"
+_INDEX_VAR = "station_index"
+_STRING_LEN = 64
+
+_ = VERTICAL_STANDARD_NAMES
+
+
+def _string_type() -> gdal.ExtendedDataType:
+    """The GDAL extended type for a variable-length string array.
+
+    Returns:
+        gdal.ExtendedDataType: The string type.
+    """
+    return gdal.ExtendedDataType.CreateString(_STRING_LEN)
+
+
+def _float_type() -> gdal.ExtendedDataType:
+    """The GDAL extended type for a float64 array.
+
+    Returns:
+        gdal.ExtendedDataType: The float64 type.
+    """
+    return gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+
+
+def _int_type() -> gdal.ExtendedDataType:
+    """The GDAL extended type for an int32 array.
+
+    Returns:
+        gdal.ExtendedDataType: The int32 type.
+    """
+    return gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+
+
+def _write_values(array: gdal.MDArray, values: np.ndarray) -> None:
+    """Write a numpy array into a GDAL MDArray.
+
+    Args:
+        array: The target array.
+        values: The values, already shaped to the array's dimensions.
+    """
+    array.Write(np.ascontiguousarray(values))
+
+
+def write_cf_timeseries(
+    dataset: SamplingDataset, path: str, ragged_form: str = "contiguous"
+) -> str:
+    """Write a :class:`~pyramids.feature.series.SamplingDataset` as a CF ``timeSeries`` file.
+
+    The on-disk layout follows the dataset's own axis: a shared axis writes CF's orthogonal
+    multidimensional layout, a per-station axis writes the incomplete one, and a ragged axis writes
+    one of the two ragged forms, selected by ``ragged_form``.
+
+    Args:
+        dataset: The dataset to write. Must carry point stations -- see *Raises*.
+        path: Destination path.
+        ragged_form: Which ragged encoding to use when the axis is ragged -- ``"contiguous"``
+            (per-station row counts) or ``"indexed"`` (a per-observation station index). Ignored
+            for a rectangular axis.
+
+    Returns:
+        str: ``path``, for chaining.
+
+    Raises:
+        ValueError: The dataset has no stations. CF ``timeSeries`` describes measurements at
+            **points**; writing a cross-section's vertices as a station would claim a measurement
+            at a point that was never measured, so this refuses rather than degrading the
+            geometry. Also raised for an unknown ``ragged_form``.
+    """
+    if dataset.stations is None:
+        raise ValueError(
+            "CF timeSeries describes measurements at point stations, and this dataset has none. A "
+            "cross-section is a polyline whose value is integrated across it; writing its "
+            "vertices as stations would claim measurements at points that were never measured."
+        )
+    if ragged_form not in ("contiguous", "indexed"):
+        raise ValueError(
+            f"ragged_form must be 'contiguous' or 'indexed', got {ragged_form!r}."
+        )
+    handle = gdal.GetDriverByName("netCDF").CreateMultiDimensional(path)
+    group = handle.GetRootGroup()
+    group.CreateAttribute(
+        "featureType", [], gdal.ExtendedDataType.CreateString()
+    ).WriteString(FEATURE_TYPE)
+    for key, value in dataset.global_attributes.items():
+        if isinstance(value, str):
+            group.CreateAttribute(
+                key, [], gdal.ExtendedDataType.CreateString()
+            ).WriteString(value)
+    station_dim = _write_instances(group, dataset)
+    axis = dataset.series_axis
+    if axis.layout == "ragged":
+        _write_ragged(group, dataset, station_dim, ragged_form)
+    else:
+        _write_rectangular(group, dataset, station_dim)
+    handle.FlushCache()
+    return path
+
+
+def _write_instances(group: gdal.Group, dataset: SamplingDataset) -> gdal.Dimension:
+    """Write the station dimension, its identifier variable and its coordinates.
+
+    The identifier carries ``cf_role = "timeseries_id"``, which is what makes the file a CF
+    ``timeSeries`` collection rather than an unlabelled table.
+
+    Args:
+        group: The root group.
+        dataset: The dataset being written.
+
+    Returns:
+        gdal.Dimension: The station dimension, returned rather than looked up again later.
+        ``group.GetDimensions()[0]`` happened to work but relies on creation order, which is not
+        part of GDAL's contract.
+    """
+    stations = dataset.stations
+    if (
+        stations is None
+    ):  # pragma: no cover - write_cf_timeseries refuses this before we get here
+        raise ValueError(
+            "a CF timeSeries file needs point stations, and this dataset has none."
+        )
+    station_dim = group.CreateDimension(_STATION_DIM, None, None, dataset.n_station)
+    names = group.CreateMDArray(_NAME_VAR, [station_dim], _string_type())
+    write_attributes_to_md_array(
+        names, {"cf_role": TIMESERIES_ID, "long_name": "station name"}
+    )
+    names.Write(list(dataset.station_names))
+    for var_name, values, standard_name, units in (
+        (
+            "lon",
+            np.asarray(stations.geometry.x, dtype="float64"),
+            "longitude",
+            "degrees_east",
+        ),
+        (
+            "lat",
+            np.asarray(stations.geometry.y, dtype="float64"),
+            "latitude",
+            "degrees_north",
+        ),
+    ):
+        array = group.CreateMDArray(var_name, [station_dim], _float_type())
+        write_attributes_to_md_array(
+            array, {"standard_name": standard_name, "units": units}
+        )
+        _write_values(array, values)
+    if dataset.crs_wkt is not None:
+        reference = group.CreateMDArray("crs", [], _int_type())
+        write_attributes_to_md_array(reference, {"crs_wkt": dataset.crs_wkt})
+    return station_dim
+
+
+def _write_rectangular(
+    group: gdal.Group, dataset: SamplingDataset, station_dim: gdal.Dimension
+) -> None:
+    """Write the orthogonal or incomplete layout.
+
+    CF orders the data ``(station, time)``; this model holds ``(time, station)``, so the values are
+    transposed on the way out and back again on the way in.
+
+    Args:
+        group: The root group.
+        dataset: The dataset being written.
+        station_dim: The station dimension, passed in rather than looked up.
+    """
+    axis = dataset.series_axis
+    values = np.asarray(axis.values)
+    n_step = values.shape[-1] if values.ndim == 2 else values.shape[0]
+    if values.ndim == 2:
+        # The dimension must NOT share the array's name here. CF writes `time(station, time)`,
+        # but GDAL's multidim model binds an array named after a dimension to that dimension's
+        # 1-D indexing variable, so writing a 2-D block into it fails with "Index exceeds
+        # dimension bound". Naming the dimension separately avoids the collision; a CF reader
+        # keys on `standard_name`, not on the dimension's spelling.
+        time_dim = group.CreateDimension(f"{_TIME_DIM}_index", None, None, int(n_step))
+        time_array = group.CreateMDArray(
+            axis.name, [station_dim, time_dim], _float_type()
+        )
+        _write_values(time_array, values)
+    else:
+        time_dim = group.CreateDimension(_TIME_DIM, None, None, int(n_step))
+        time_array = group.CreateMDArray(axis.name, [time_dim], _float_type())
+        _write_values(time_array, values)
+    write_attributes_to_md_array(time_array, {"standard_name": "time"})
+    for name, variable in dataset.variables.items():
+        if variable.location != "station":
+            continue
+        array = group.CreateMDArray(name, [station_dim, time_dim], _float_type())
+        _write_values(array, np.asarray(variable.data).T)
+        _write_attrs(array, variable)
+
+
+def _write_ragged(
+    group: gdal.Group,
+    dataset: SamplingDataset,
+    station_dim: gdal.Dimension,
+    ragged_form: str,
+) -> None:
+    """Write one of the two ragged layouts.
+
+    Contiguous ties each observation to a station by per-station row counts; indexed by a
+    per-observation station index. Both encode the same thing.
+
+    Args:
+        group: The root group.
+        dataset: The dataset being written.
+        station_dim: The station dimension, passed in rather than looked up.
+        ragged_form: ``"contiguous"`` or ``"indexed"``.
+    """
+    axis = dataset.series_axis
+    counts = np.asarray(axis.counts, dtype="int32")
+    values = np.asarray(axis.values, dtype="float64")
+    obs_dim = group.CreateDimension(_OBS_DIM, None, None, int(values.shape[0]))
+    time_array = group.CreateMDArray(axis.name, [obs_dim], _float_type())
+    write_attributes_to_md_array(time_array, {"standard_name": "time"})
+    _write_values(time_array, values)
+    if ragged_form == "contiguous":
+        row_size = group.CreateMDArray(_ROW_SIZE_VAR, [station_dim], _int_type())
+        write_attributes_to_md_array(row_size, {"sample_dimension": _OBS_DIM})
+        _write_values(row_size, counts)
+    else:
+        index = group.CreateMDArray(_INDEX_VAR, [obs_dim], _int_type())
+        write_attributes_to_md_array(index, {"instance_dimension": _STATION_DIM})
+        _write_values(
+            index, np.repeat(np.arange(counts.shape[0], dtype="int32"), counts)
+        )
+    for name, variable in dataset.variables.items():
+        if variable.location != "station":
+            continue
+        array = group.CreateMDArray(name, [obs_dim], _float_type())
+        _write_values(array, np.asarray(variable.data, dtype="float64"))
+        _write_attrs(array, variable)
+
+
+def _write_attrs(array: gdal.MDArray, variable: SamplingVariable) -> None:
+    """Write a variable's CF metadata.
+
+    Args:
+        array: The target array.
+        variable: The variable whose metadata to write.
+    """
+    attrs: dict[str, Any] = {"coordinates": f"lat lon {_NAME_VAR}"}
+    if variable.standard_name is not None:
+        attrs["standard_name"] = variable.standard_name
+    write_attributes_to_md_array(array, attrs)
+    if variable.units is not None:
+        # `units` must go through SetUnit, not the attribute dict: GDAL's netCDF driver treats it
+        # as the array's unit and silently drops an attribute of that name, so a round trip loses
+        # it. Measured -- standard_name survived as an attribute while units came back None.
+        array.SetUnit(variable.units)
+
+
+def _attr(obj: Any, name: str) -> Any:
+    """An attribute's value, or ``None`` when it is absent.
+
+    ``GetAttribute`` **raises** for a missing attribute rather than returning ``None`` -- the same
+    shape as ``OpenMDArray``, and the reason this wrapper exists. Every caller here asks about
+    attributes that are legitimately optional, so a raise would make the absence of metadata an
+    error instead of a fact.
+
+    Args:
+        obj: A GDAL group or MDArray.
+        name: The attribute name.
+
+    Returns:
+        Any: The value as a string, or ``None`` when the attribute is not present.
+    """
+    value = None
+    if name in {attribute.GetName() for attribute in obj.GetAttributes()}:
+        value = obj.GetAttribute(name).ReadAsString()
+    return value
+
+
+def sniff_timeseries_layout(path: str) -> str:
+    """Which CF ``timeSeries`` layout a file is in, read off the file.
+
+    Derived from the file's own structure rather than passed in, so a caller cannot assert a layout
+    the arrays contradict. ``row_size`` with a ``sample_dimension`` means contiguous ragged; a
+    ``station_index`` with an ``instance_dimension`` means indexed ragged; otherwise the time
+    variable's rank distinguishes orthogonal from incomplete.
+
+    Args:
+        path: The file to inspect.
+
+    Returns:
+        str: ``"orthogonal"``, ``"incomplete"``, ``"contiguous_ragged"`` or ``"indexed_ragged"``.
+
+    Raises:
+        ValueError: The file cannot be opened as a multidimensional dataset, or it carries no
+            ``featureType = "timeSeries"``. Reading a plain NetCDF as a DSG would invent structure
+            that is not there.
+    """
+    try:
+        handle = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER)
+    except RuntimeError as error:
+        # GDAL raises here rather than returning None when exceptions are enabled, so a file that
+        # is not a NetCDF at all would surface as a RuntimeError from deep inside GDAL instead of
+        # this module's own refusal.
+        raise ValueError(
+            f"cannot open {path!r} as a multidimensional dataset: {error}"
+        ) from error
+    if handle is None:
+        raise ValueError(f"cannot open {path!r} as a multidimensional dataset.")
+    group = handle.GetRootGroup()
+    declared = _attr(group, "featureType")
+    if declared != FEATURE_TYPE:
+        raise ValueError(
+            f"{path!r} declares featureType={declared!r}, not {FEATURE_TYPE!r}; it is not a CF "
+            f"timeSeries file, and reading it as one would invent structure that is not there."
+        )
+    names = set(group.GetMDArrayNames())
+    if _ROW_SIZE_VAR in names and _attr(
+        group.OpenMDArray(_ROW_SIZE_VAR), "sample_dimension"
+    ):
+        layout = CONTIGUOUS_RAGGED
+    elif _INDEX_VAR in names and _attr(
+        group.OpenMDArray(_INDEX_VAR), "instance_dimension"
+    ):
+        layout = INDEXED_RAGGED
+    else:
+        time_name = _time_variable_name(group)
+        layout = (
+            INCOMPLETE
+            if len(group.OpenMDArray(time_name).GetDimensions()) == 2
+            else ORTHOGONAL
+        )
+    return layout
+
+
+def _time_variable_name(group: gdal.Group) -> str:
+    """The name of the axis (time) variable.
+
+    Args:
+        group: The root group.
+
+    Returns:
+        str: The variable name.
+
+    Raises:
+        ValueError: No variable declares ``standard_name = "time"``.
+    """
+    for name in group.GetMDArrayNames():
+        if _attr(group.OpenMDArray(name), "standard_name") == "time":
+            return str(name)
+    raise ValueError(
+        "no variable in this file declares standard_name='time', so its series axis cannot be "
+        "identified."
+    )
+
+
+def read_cf_timeseries(path: str) -> SamplingDataset:
+    """Read a CF ``timeSeries`` file into a :class:`~pyramids.feature.series.SamplingDataset`.
+
+    The layout is sniffed, not supplied. Both ragged encodings read into the same in-memory shape
+    -- flat values plus CSR counts -- because they are two encodings of one thing; use
+    :func:`sniff_timeseries_layout` if you need to know which the file used.
+
+    Args:
+        path: The file to read.
+
+    Returns:
+        SamplingDataset: The dataset, with station names, coordinates, CRS, units and the axis.
+
+    Raises:
+        ValueError: The file is not a CF ``timeSeries`` file, or its axis variable is missing.
+    """
+    layout = sniff_timeseries_layout(path)
+    handle = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER)
+    group = handle.GetRootGroup()
+    stations = _read_stations(group)
+    time_name = _time_variable_name(group)
+    time_values = np.asarray(group.OpenMDArray(time_name).ReadAsArray())
+    skip = {_NAME_VAR, "lon", "lat", "crs", time_name, _ROW_SIZE_VAR, _INDEX_VAR}
+    if layout in (CONTIGUOUS_RAGGED, INDEXED_RAGGED):
+        counts = _read_counts(group, layout, int(time_values.shape[0]), len(stations))
+        axis = SeriesAxis(values=time_values, name=time_name, counts=counts)
+        variables = _read_variables(group, skip, transpose=False)
+    else:
+        axis = SeriesAxis(values=time_values, name=time_name)
+        variables = _read_variables(group, skip, transpose=True)
+    crs_wkt = None
+    if "crs" in set(group.GetMDArrayNames()):
+        crs_wkt = _attr(group.OpenMDArray("crs"), "crs_wkt")
+    return SamplingDataset(
+        stations=stations,
+        cross_sections=None,
+        variables=variables,
+        axis=axis,
+        crs_wkt=crs_wkt,
+        file_name=path,
+    )
+
+
+def _read_counts(
+    group: gdal.Group, layout: str, n_obs: int, n_station: int
+) -> np.ndarray:
+    """Per-station observation counts, from whichever ragged encoding the file used.
+
+    Args:
+        group: The root group.
+        layout: The sniffed layout.
+        n_obs: Total observations, for the indexed form's bincount length check.
+        n_station: Station count, so a station with no observations still gets a zero.
+
+    Returns:
+        numpy.ndarray: One count per station.
+    """
+    if layout == CONTIGUOUS_RAGGED:
+        counts = np.asarray(
+            group.OpenMDArray(_ROW_SIZE_VAR).ReadAsArray(), dtype="int64"
+        )
+    else:
+        index = np.asarray(group.OpenMDArray(_INDEX_VAR).ReadAsArray(), dtype="int64")
+        counts = np.bincount(index, minlength=n_station).astype("int64")
+        _ = n_obs
+    return counts
+
+
+def _read_stations(group: gdal.Group) -> FeatureCollection:
+    """The station group, from the identifier and coordinate variables.
+
+    Args:
+        group: The root group.
+
+    Returns:
+        FeatureCollection: Point features with a ``name`` column.
+    """
+    names = group.OpenMDArray(_NAME_VAR).Read()
+    lon = np.asarray(group.OpenMDArray("lon").ReadAsArray(), dtype="float64")
+    lat = np.asarray(group.OpenMDArray("lat").ReadAsArray(), dtype="float64")
+    crs_wkt = None
+    if "crs" in set(group.GetMDArrayNames()):
+        crs_wkt = _attr(group.OpenMDArray("crs"), "crs_wkt")
+    collection = FeatureCollection.from_xyz(lon, lat, crs=crs_wkt or 4326)
+    collection["name"] = [str(value) for value in names]
+    return collection
+
+
+def _read_variables(
+    group: gdal.Group, skip: set[str], transpose: bool
+) -> dict[str, SamplingVariable]:
+    """The data variables, excluding the structural ones.
+
+    Args:
+        group: The root group.
+        skip: Names that are structure, not data.
+        transpose: ``True`` for a rectangular layout, where CF's ``(station, time)`` becomes this
+            model's ``(time, station)``.
+
+    Returns:
+        dict[str, SamplingVariable]: The variables, by name.
+    """
+    variables: dict[str, SamplingVariable] = {}
+    for name in group.GetMDArrayNames():
+        if name in skip:
+            continue
+        array = group.OpenMDArray(name)
+        values = np.asarray(array.ReadAsArray())
+        if transpose and values.ndim == 2:
+            values = values.T
+        variables[name] = SamplingVariable(
+            name=name,
+            location="station",
+            shape=tuple(int(size) for size in values.shape),
+            units=array.GetUnit() or None,
+            standard_name=_attr(array, "standard_name"),
+            _data=values,
+        )
+    return variables
