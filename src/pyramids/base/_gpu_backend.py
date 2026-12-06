@@ -74,7 +74,8 @@ class GpuBackend(Protocol):
     """A GPU compute backend core may opportunistically offload array kernels to.
 
     Deliberately thin: it declares only :attr:`api_version` and :meth:`is_available`. The actual GPU
-    operations (``focal_gpu``, later ``sens_slope_gpu`` / ``mann_kendall_gpu`` / ``harmonic_gpu``)
+    operations (``focal_gpu`` for box_mean / slope, and ``cube_reduce_gpu`` for the datacube
+    reductions mann_kendall / sens_slope / harmonic — each dispatched by an ``op`` tag)
     are **duck-typed additive capabilities** reached by ``getattr`` (see :func:`require_gpu_method`),
     never Protocol members — exactly the policy the lazy seam uses for its raster/compute ops. Keeping
     them out of the structural check means an already-released backend that predates a new op still
