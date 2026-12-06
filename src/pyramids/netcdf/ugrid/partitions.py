@@ -150,15 +150,17 @@ def _node_keys(
     which fuses nodes that disagree in the last bits -- but two nodes straddling a grid line
     stay separate, so it is a cheap approximation rather than a true radius match.
 
-    It errs in the other, more dangerous direction too: a tolerance above the mesh's node
-    spacing fuses nodes that are genuinely distinct. *At* the spacing the outcome depends on
-    alignment rather than on the spacing alone, because grid-snapping stays injective only while
-    the coordinates line up with the grid: measured on a unit strip, ``node_tol=1.0`` is accepted
-    and gives the right mesh when the nodes sit on integers, and refused once the same mesh is
-    offset by half a cell. A caller need not reason about that -- :func:`combine_partitions`
-    refuses the collapsing case either way
-    rather than returning a degenerate mesh, by checking that each partition's own nodes survive
-    the fuse as distinct global nodes.
+    It errs in the other, more dangerous direction too: a tolerance of the order of the mesh's
+    node spacing can fuse nodes that are genuinely distinct. Which tolerances do is not settled
+    by the ratio to that spacing, because grid-snapping stays injective only while the
+    coordinates line up with the snapped grid -- so the boundary is alignment, not spacing.
+    Measured on the unit-spaced strip: ``node_tol=1.0`` is accepted and gives the right mesh
+    while the nodes sit on integers, and refused -- 6 owned nodes collapsing to 4 -- once the
+    same mesh is offset by half a cell; and ``1.1``, which is *above* the spacing, is still
+    accepted, while ``1.25`` is already refused. A caller need not reason about any of that --
+    :func:`combine_partitions` refuses the collapsing case either way rather than returning a
+    degenerate mesh, by checking that each partition's own nodes survive the fuse as distinct
+    global nodes.
 
     Args:
         node_x: Node x-coordinates.
