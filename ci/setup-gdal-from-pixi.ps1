@@ -92,9 +92,29 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
             "PIXI_VERSION '$($env:PIXI_VERSION)' ships $Asset)")
     }
 
-    # Verify before unpacking, so a tampered archive never reaches Expand-Archive.
+    # Verify before unpacking, so a tampered archive never reaches ExtractToDirectory.
+    #
+    # Hash through the .NET class rather than Get-FileHash. bundle-pypi-wheels.yml runs its
+    # steps in pwsh 7, and cibuildwheel's before-all spawns `powershell -File` -- Windows
+    # PowerShell 5.1 -- which inherits pwsh's PSModulePath. PowerShell 7's module root sits
+    # ahead of Windows PowerShell's there and both ship Microsoft.PowerShell.Utility, so the
+    # 7 copy shadows the 5.1 one and Get-FileHash never autoloads: "The term 'Get-FileHash'
+    # is not recognized". Cmdlets the engine loads at startup (Write-Host, Test-Path,
+    # Add-Type) are unaffected, which is why the script reached the digest check before
+    # dying -- it reddened build-windows-wheels on every run from b297066d5 and blocked the
+    # 0.86.0 release. SHA256 needs no module lookup and is identical on both engines.
     $ArchivePath = Join-Path $DlDir $Asset
-    $ActualSha = (Get-FileHash -Algorithm SHA256 -Path $ArchivePath).Hash.ToLower()
+    $Sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $Stream = [System.IO.File]::OpenRead($ArchivePath)
+        try {
+            $ActualSha = ([BitConverter]::ToString($Sha256.ComputeHash($Stream)) -replace '-', '').ToLower()
+        } finally {
+            $Stream.Dispose()
+        }
+    } finally {
+        $Sha256.Dispose()
+    }
     if ($ActualSha -ne $ExpectedSha) {
         throw ("pixi $Asset SHA256 mismatch -- refusing to execute it.`n" +
             "  expected $ExpectedSha`n  actual   $ActualSha")
@@ -102,9 +122,31 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
     Write-Host "pixi $Asset SHA256 verified"
 
     # The archive contains a single pixi.exe at its root.
-    Expand-Archive -Path $ArchivePath -DestinationPath $BinDir -Force
-    if (-not (Test-Path (Join-Path $BinDir "pixi.exe"))) {
+    #
+    # Unzip through the .NET API rather than Expand-Archive, for the same PSModulePath
+    # reason as the hash above but with a nastier failure mode: Expand-Archive DOES
+    # resolve here, because PowerShell 7 ships it as a script function, and then fails
+    # inside itself -- with -Force that function calls ZipFile::ExtractToDirectory with a
+    # third `bool overwriteFiles` argument, which .NET Framework 4.x does not have. Its
+    # only 3-argument form takes a System.Text.Encoding, so the bool never binds and the
+    # engine reports no 3-argument overload at all: "Cannot find an overload for
+    # ExtractToDirectory and the argument count: 3". Measured on 5.1.26100.10068, which
+    # offers exactly (string, string) and (string, string, Encoding), against 8 overloads
+    # on pwsh 7.6.10. Extracting into a fresh directory keeps us on the 2-argument
+    # overload, which both runtimes have, so no overwrite semantics are needed; the single
+    # pixi.exe is then moved into place. Add-Type is required on 5.1, where the assembly
+    # is not loaded by default, and is a harmless no-op on 7.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $UnpackDir = Join-Path $DlDir "unpacked"
+    if (Test-Path $UnpackDir) { Remove-Item -Recurse -Force $UnpackDir }
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($ArchivePath, $UnpackDir)
+    $Unpacked = Join-Path $UnpackDir "pixi.exe"
+    if (-not (Test-Path $Unpacked)) {
         throw "pixi.exe not found in $Asset after extraction"
+    }
+    Move-Item -Path $Unpacked -Destination (Join-Path $BinDir "pixi.exe") -Force
+    if (-not (Test-Path (Join-Path $BinDir "pixi.exe"))) {
+        throw "pixi.exe not found in $BinDir after the move"
     }
     Remove-Item -Recurse -Force $DlDir
     $env:PATH = "$BinDir;$env:PATH"

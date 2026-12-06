@@ -32,11 +32,32 @@ pytestmark = pytest.mark.core
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PIXI_SH = _REPO_ROOT / "ci" / "setup-gdal-from-pixi.sh"
 _PIXI_PS1 = _REPO_ROOT / "ci" / "setup-gdal-from-pixi.ps1"
+_VCPKG_PS1 = _REPO_ROOT / "ci" / "setup-gdal-from-vcpkg.ps1"
 _MAMBA_SH = _REPO_ROOT / "ci" / "setup-gdal-micromamba.sh"
 _WHEEL_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "bundle-pypi-wheels.yml"
 _ICU_PIN_CHECK = _REPO_ROOT / ".github" / "workflows" / "icu-pin-check.yml"
 
+# Each of these is spawned as `powershell -File` by a cibuildwheel Windows before-all --
+# the pixi one from `[tool.cibuildwheel.windows]`, the vcpkg one from the
+# `CIBW_BEFORE_ALL_WINDOWS` override in `build-winarm64-wheels`. They run in separate jobs
+# on separate runners, so they do not share a child; what they share is the hazard, a
+# PowerShell 5.1 child whose PSModulePath was inherited from pwsh 7.
+_WINDOWS_BEFORE_ALL_PS1 = (_PIXI_PS1, _VCPKG_PS1)
+
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _executable_code(path: Path) -> str:
+    """Return a script's code with comment lines dropped, as one space-joined string.
+
+    The shadowing guard has to read executable code only: the scripts *name* both banned
+    commands in the comments explaining why they must not call them.
+    """
+    return " ".join(
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("#")
+    )
 
 
 def _workflow_env(path: Path) -> dict:
@@ -101,8 +122,136 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
             f"{path.name} no longer compares a pinned digest ({needle} is gone): it downloads a "
             f"third-party binary and executes it, which is exactly the gap #1553 closed"
         )
-        assert re.search(r"sha256sum|shasum -a 256|Get-FileHash", text), (
+        assert re.search(
+            r"sha256sum|shasum -a 256|Security\.Cryptography\.SHA256", text
+        ), (
             f"{path.name} has no SHA256 primitive, so nothing can be verifying the download"
+        )
+
+    @pytest.mark.parametrize("path", _WINDOWS_BEFORE_ALL_PS1, ids=lambda p: p.stem)
+    @pytest.mark.parametrize(
+        "banned", ["Get-FileHash", "Expand-Archive"], ids=["hash", "unzip"]
+    )
+    def test_no_windows_before_all_uses_a_module_the_51_child_cannot(
+        self, path: Path, banned: str
+    ):
+        """Two commands are unusable in the PowerShell 5.1 child the wheel build spawns.
+
+        Test scenario:
+            bundle-pypi-wheels.yml runs its steps in pwsh 7, and cibuildwheel's before-all
+            invokes `powershell -File ci/setup-gdal-from-*.ps1` -- Windows PowerShell 5.1
+            -- which inherits pwsh's `PSModulePath`, where PowerShell 7's module root
+            precedes Windows PowerShell's. Most commands survive that: `Write-Host`,
+            `Test-Path` and `Add-Type` resolve as compiled `Cmdlet`s out of the 5.1
+            engine's own path, so the shadowing manifest is irrelevant to them. Two do
+            not survive, each in its own way:
+
+            - `Get-FileHash` does not resolve at all -- "The term 'Get-FileHash' is not
+              recognized" (run 47617237654, the 0.86.0 release).
+            - `Expand-Archive` resolves, because PowerShell 7 ships it as a **script
+              function**, and then fails inside itself: that function calls
+              `ZipFile::ExtractToDirectory(source, destination, <bool overwrite>)`, and
+              .NET Framework 4.x -- which 5.1 runs on -- has no overload taking a bool
+              there. Its only 3-argument form takes a `System.Text.Encoding`, so the bool
+              does not bind and the call is reported as having no 3-argument overload at
+              all: "Cannot find an overload for ExtractToDirectory and the argument
+              count: 3" (run 47658099772).
+
+            The second one is why `Get-Command` is not a sufficient check: it reports
+            `Expand-Archive` as present. `CommandType` does not settle it either -- both
+            banned commands report `Function` even on a healthy 5.1, so `Function` does
+            not imply broken. The discriminator is where the command resolves from,
+            `(Get-Command x).Module.ModuleBase`: resolved under PowerShell 7's module
+            root it is the 7 implementation running on a 5.1 engine and is suspect;
+            resolved under Windows PowerShell 5.1's own module root it is safe.
+
+            The hazard belongs to the 5.1 child, not to one script, so this runs over
+            every `.ps1` cibuildwheel spawns as a Windows before-all. Only the pixi
+            script has ever called either command; `setup-gdal-from-vcpkg.ps1` is covered
+            so that it cannot start. Neither job runs on `pull_request`, which is why
+            this guard is the only PR-time check on both.
+        """
+        assert banned not in _executable_code(path), (
+            f"ci/{path.name} calls {banned}, which the PowerShell 5.1 child that "
+            "cibuildwheel's before-all spawns from pwsh 7 cannot use -- the inherited "
+            "PSModulePath puts PowerShell 7's modules first. Use the .NET equivalent "
+            "instead, which needs no module lookup: "
+            "[System.Security.Cryptography.SHA256] to hash, "
+            "[System.IO.Compression.ZipFile]::ExtractToDirectory to unzip."
+        )
+
+    @pytest.mark.parametrize(
+        ("operation", "replacement"),
+        [
+            ("hash", "Security.Cryptography.SHA256"),
+            ("unzip", "Compression.ZipFile"),
+        ],
+    )
+    def test_the_pixi_script_keeps_the_dotnet_replacements(
+        self, operation: str, replacement: str
+    ):
+        """The pixi script hashes and unzips through .NET, the only forms 5.1 can use.
+
+        Test scenario:
+            Scoped to the pixi script because it is the only Windows before-all that
+            hashes and unzips at all -- setup-gdal-from-vcpkg.ps1 stages a vcpkg tree and
+            does neither, so requiring these calls of it would assert a contract it has
+            no reason to meet. The ban above covers both scripts; this pins what the pixi
+            one must use in place of the banned commands, so a revert cannot pass by
+            simply deleting the verification.
+        """
+        assert replacement in _executable_code(_PIXI_PS1), (
+            f"ci/setup-gdal-from-pixi.ps1 must {operation} via {replacement}, the only "
+            "form of that operation available to the PowerShell 5.1 child the wheel "
+            "build spawns"
+        )
+
+    def test_the_pixi_script_keeps_what_the_dotnet_unzip_itself_depends_on(self):
+        """The .NET unzip needs two things 5.1 cannot supply by default; pin both.
+
+        Test scenario:
+            `[System.IO.Compression.ZipFile]` being named is not sufficient on its own --
+            the replacement only works on the 5.1 child because of two further details,
+            and neither is implied by the class name the test above pins:
+
+            - `Add-Type -AssemblyName System.IO.Compression.FileSystem` is required on
+              5.1, where that assembly is not loaded by default. It is a no-op on
+              PowerShell 7 and carries `-ErrorAction SilentlyContinue`, so it reads as a
+              removable line to anyone tidying the script on a 7 host -- deleting it
+              restores a 5.1-only break of exactly the class that cost the 0.86.0 release
+              two runs, and every other test here would still pass.
+            - The call must pass exactly two arguments. Only the 2-argument overload has
+              the same signature on both runtimes: .NET Core adds a third `bool
+              overwriteFiles` parameter that .NET Framework 4.x -- which 5.1 runs on --
+              does not have (its own 3-argument form takes a `System.Text.Encoding`
+              instead), and passing that flag is exactly how `Expand-Archive` failed from
+              inside itself, so writing the same call directly reintroduces the defect.
+
+            Comma-counting the call text assumes the arguments stay comma-free, which the
+            current `($ArchivePath, $UnpackDir)` is; a future argument containing a comma
+            would need this widened rather than deleted.
+        """
+        code = _executable_code(_PIXI_PS1)
+
+        assert "Add-Type -AssemblyName System.IO.Compression.FileSystem" in code, (
+            "ci/setup-gdal-from-pixi.ps1 must Add-Type "
+            "System.IO.Compression.FileSystem before using [ZipFile]: the assembly is "
+            "not loaded by default on the PowerShell 5.1 child the wheel build spawns, "
+            "and the line is a harmless no-op on 7 rather than dead code"
+        )
+
+        call = re.search(r"ZipFile\]::ExtractToDirectory\(([^)]*)\)", code)
+        assert call is not None, (
+            "ci/setup-gdal-from-pixi.ps1 no longer calls "
+            "[System.IO.Compression.ZipFile]::ExtractToDirectory(...) in executable code"
+        )
+        argument_count = len(call.group(1).split(","))
+        assert argument_count == 2, (
+            f"ExtractToDirectory is called with {argument_count} arguments "
+            f"({call.group(1).strip()!r}); the 2-argument overload is the only one with "
+            "the same signature on the .NET Framework 4.x that the PowerShell 5.1 child "
+            "runs on, which has no overwrite-flag overload. Extract into a fresh "
+            "directory and move the result instead of passing an overwrite flag"
         )
 
     def test_micromamba_does_not_pipe_a_download_into_tar(self):
