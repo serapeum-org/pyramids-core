@@ -241,7 +241,9 @@ class TestWriteTargetKeyHandling:
     def test_repr_names_the_band_and_shape(self, target_dataset: Dataset):
         """`repr` identifies which band and extent the target writes into."""
         text = repr(target_dataset.io.write_target())
-        assert "WriteTarget" in text and "band=0" in text and "(8, 8)" in text, text
+        assert "WriteTarget" in text, f"repr must name the class: {text}"
+        assert "band=0" in text, f"repr must name the band: {text}"
+        assert "(8, 8)" in text, f"repr must name the extent: {text}"
 
 
 class TestWriteTargetLockAndBand:
@@ -407,8 +409,9 @@ class TestLazyWriteDispatch:
         assert isinstance(call["target"]._lock, DummyLock), (
             f"the target must not lock; the backend holds the real one: {call['target']._lock}"
         )
-        assert call["lock"] is not None and not isinstance(call["lock"], DummyLock), (
-            f"the backend must be handed a real mutex, got {call['lock']}"
+        assert call["lock"] is not None, "the backend must be handed a lock"
+        assert not isinstance(call["lock"], DummyLock), (
+            f"the backend's lock must be a real mutex, got {call['lock']}"
         )
         assert np.all(np.asarray(target_dataset.io.read_array())[2:6, 3:7] == 1.0)
 
@@ -468,10 +471,10 @@ class TestWriteTargetMultiBand:
         """
         _backend, calls = recording_backend
 
+        lazy = LazyStandIn(np.full((4, 4), 9.0, dtype="float32"))
+
         with pytest.raises(ValueError) as exc:
-            three_band.io.write_array(
-                LazyStandIn(np.full((4, 4), 9.0, dtype="float32"))
-            )
+            three_band.io.write_array(lazy)
 
         assert "band" in str(exc.value), f"message must name band=: {exc.value}"
         assert not calls, "nothing should have been dispatched to the backend"

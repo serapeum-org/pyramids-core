@@ -213,7 +213,8 @@ def test_dataset_write_array_lazy_branded(no_backend, tmp_path):
         no_data_value=-9999.0,
         path=str(tmp_path / "lazy_write.tif"),
     )
+    lazy = _Lazy()
     with pytest.raises(OptionalPackageDoesNotExist) as exc:
-        dataset.io.write_array(_Lazy(), top_left_corner=[0, 0])
+        dataset.io.write_array(lazy, top_left_corner=[0, 0])
     assert "pyramids-lazy" in str(exc.value), f"must brand the plugin: {exc.value}"
     assert "strides" not in str(exc.value), f"must not leak GDAL's error: {exc.value}"

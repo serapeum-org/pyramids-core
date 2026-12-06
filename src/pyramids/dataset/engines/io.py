@@ -2267,11 +2267,12 @@ class _IO(_Engine["Dataset"]):
                 "read_only=False to write into it."
             )
         validate_band_index(band, self._ds.band_count)
-        effective_lock = (
-            DummyLock()
-            if lock is False
-            else (self.write_lock() if lock is None else lock)
-        )
+        if lock is False:
+            effective_lock: Any = DummyLock()
+        elif lock is None:
+            effective_lock = self.write_lock()
+        else:
+            effective_lock = lock
         return WriteTarget(self._ds, band=band, lock=effective_lock)
 
     @staticmethod
