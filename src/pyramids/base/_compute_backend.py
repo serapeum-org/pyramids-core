@@ -79,6 +79,7 @@ COMPUTE_BACKEND_API_VERSION = 2
 #: the duck-typed op list in the :class:`ComputeBackend` docstring; they ship as one set (lazy #42).
 _REQUIRED_RASTER_COMPUTE_OPS = (
     "read_raster_array_lazy",
+    "write_raster_array_lazy",
     "map_blocks_lazy",
     "stack_lazy",
     "from_array_lazy",
