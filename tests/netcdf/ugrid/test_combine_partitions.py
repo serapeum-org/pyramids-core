@@ -460,15 +460,18 @@ class TestCombinePartitionsRefusals:
         with pytest.raises(ValueError, match="one domain id per partition"):
             MeshDataset.combine_partitions(_two_partitions(), domains=[0])
 
-    def test_an_edge_field_without_edge_topology_is_dropped_with_a_warning(self):
-        """Without edge topology an edge field cannot be matched, so it is dropped, not refused.
+    def test_an_edge_field_without_edge_topology_is_dropped_before_the_combine(self):
+        """A partition with an edge field but no edge topology loses it in the face subset.
 
-        This replaces a refusal of the whole call. That refusal claimed an edge "cannot be
-        matched across partitions without a global edge id" -- untrue once the nodes are fused,
-        since an edge is then its pair of global node indices. It also rejected the repo's own
-        FM-shaped ``ugrid.nc``, which carries an edge-located ``mesh2d_edge_type``. Where the
-        partitions *do* carry edge topology the field is now carried; see
-        :class:`TestEdgeTopologyAndFields`.
+        The warning this catches comes from ``spatial.py``'s subsetter -- *"dropping
+        edge-located variable ... from the subset: the mesh has no edge_node_connectivity"* --
+        not from the combine, which therefore never sees the variable. Verified by reading the
+        recorded warning's origin; naming it here so the test is not mistaken for evidence of
+        the combine's own edge handling, which :class:`TestEdgeTopologyAndFields` covers.
+
+        This replaces a refusal of the whole call, whose stated reason ("an edge cannot be
+        matched across partitions without a global edge id") was untrue once the nodes are
+        fused, and which rejected the repo's own FM-shaped ``ugrid.nc`` outright.
         """
         parts = _two_partitions()
         first = parts[0]

@@ -426,6 +426,8 @@ def _combine_masks(
                 target[..., inverse[offset : offset + mesh.n_node]] = np.asarray(mask)
                 offset += mesh.n_node
             result = target
+        # The false arm here is unreachable via the facade for the same reason the edge arm of
+        # `_combine_variables` is -- see the comment there.
         elif (
             location == "edge"
             and edge_inverse is not None
@@ -514,6 +516,12 @@ def _combine_variables(
             # untrue once the nodes are fused, since an edge is then its global node pair, and
             # the refusal rejected the repo's own FM-shaped `ugrid.nc` outright.
             if edge_inverse is None or global_edges is None:
+                # Unreachable through `MeshDataset.combine_partitions` today: the face
+                # subsetter already drops an edge-located variable from any partition whose
+                # mesh lacks `edge_node_connectivity` (its own warning fires instead, from
+                # `spatial.py`), so such a variable never arrives here shared across every
+                # subset. Kept as insurance against that upstream behaviour changing, and
+                # exercised by a direct call rather than through the facade.
                 warnings.warn(
                     f"dropping edge-located variable {name!r} from the combined mesh: not "
                     f"every partition carries edge topology, so its edges cannot be matched "
