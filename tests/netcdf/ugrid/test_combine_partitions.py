@@ -126,3 +126,145 @@ class TestCombinePartitionsRoundTrip:
             round(float(combined.mesh.node_x[row].mean()), 6) for row in faces
         )
         assert centroids == [0.5, 1.5, 2.5, 3.5], centroids
+
+
+class TestCombinePartitionsConfiguration:
+    """The owner / global-id names and the domain mapping are parameters (#1762)."""
+
+    def test_a_non_fm_owner_variable_name_is_honoured(self):
+        """Other codes name the owning-domain variable differently, so it is a parameter."""
+        renamed = []
+        for part in _two_partitions():
+            variables = {
+                ("subdomain" if name == OWNER else name): var
+                for name, var in ((n, part[n]) for n in part.keys())
+            }
+            renamed.append(
+                MeshDataset(
+                    mesh=part.mesh,
+                    data_variables=variables,
+                    global_attributes={},
+                    crs_wkt=None,
+                )
+            )
+        combined = MeshDataset.combine_partitions(renamed, owner="subdomain")
+        assert combined.mesh.n_face == 4
+
+    def test_explicit_domain_ids_override_list_position(self):
+        """``domains=`` names each partition's own domain when position does not.
+
+        The partitions are handed over in reverse, so position alone would mark the wrong
+        faces as ghosts. Asserting the field in **global** order (not sorted) is deliberate:
+        sorting would hide whether the global-id ordering ran at all.
+        """
+        p1, p0 = _two_partitions()[1], _two_partitions()[0]
+        combined = MeshDataset.combine_partitions([p1, p0], domains=[1, 0])
+        assert combined.mesh.n_face == 4
+        np.testing.assert_allclose(combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0])
+
+    def test_the_global_id_orders_faces_against_partition_order(self):
+        """Faces come back in global-id order even when concatenation order differs.
+
+        Reversed partitions concatenate to global ids [2, 3, 0, 1]; ordering by the global id
+        is what turns that back into the single-domain numbering. Without it the field would
+        read [3.0, 4.0, 1.0, 2.0].
+        """
+        p0, p1 = _two_partitions()
+        combined = MeshDataset.combine_partitions([p1, p0], domains=[1, 0])
+        np.testing.assert_allclose(
+            combined["mesh2d_flowelem_globalnr"].data, [0.0, 1.0, 2.0, 3.0]
+        )
+        np.testing.assert_allclose(combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0])
+
+    def test_without_a_global_id_partition_order_is_kept(self):
+        """``global_id=None`` falls back to partition order rather than failing."""
+        combined = MeshDataset.combine_partitions(_two_partitions(), global_id=None)
+        assert combined.mesh.n_face == 4
+        np.testing.assert_allclose(combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0])
+
+    def test_a_tolerance_fuses_nodes_that_differ_in_the_last_bits(self):
+        """``node_tol`` fuses a seam whose coordinates are not bit-identical."""
+        p0, p1 = _two_partitions()
+        shifted = Mesh2d(
+            node_x=p1.mesh.node_x + 1e-12,
+            node_y=p1.mesh.node_y,
+            face_node_connectivity=p1.mesh.face_node_connectivity,
+        )
+        nudged = MeshDataset(
+            mesh=shifted,
+            data_variables={n: p1[n] for n in p1.keys()},
+            global_attributes={},
+            crs_wkt=None,
+        )
+        assert MeshDataset.combine_partitions([p0, nudged]).mesh.n_node == 12, (
+            "exact fusing should not merge the nudged seam"
+        )
+        assert (
+            MeshDataset.combine_partitions([p0, nudged], node_tol=1e-6).mesh.n_node
+            == 10
+        )
+
+
+class TestCombinePartitionsRefusals:
+    """What cannot be combined is refused with a message naming the cause (#1762)."""
+
+    def test_an_empty_list_is_refused(self):
+        """There is nothing to combine, so say so rather than return an empty mesh."""
+        with pytest.raises(ValueError, match="empty list"):
+            MeshDataset.combine_partitions([])
+
+    def test_a_missing_owner_variable_names_itself_and_the_alternatives(self):
+        """Without the owning-domain variable, ghosts cannot be identified at all."""
+        bare = [
+            MeshDataset(
+                mesh=part.mesh,
+                data_variables={"waterlevel": part["waterlevel"]},
+                global_attributes={},
+                crs_wkt=None,
+            )
+            for part in _two_partitions()
+        ]
+        with pytest.raises(ValueError, match=OWNER):
+            MeshDataset.combine_partitions(bare)
+
+    def test_a_mismatched_domains_length_is_refused(self):
+        """One domain id per partition, or none at all."""
+        with pytest.raises(ValueError, match="one domain id per partition"):
+            MeshDataset.combine_partitions(_two_partitions(), domains=[0])
+
+    def test_an_edge_located_variable_is_refused_not_mis_assigned(self):
+        """An edge cannot be matched across partitions without a global edge id."""
+        parts = _two_partitions()
+        first = parts[0]
+        variables = {n: first[n] for n in first.keys()}
+        variables["edge_flux"] = MeshVariable(
+            name="edge_flux",
+            location="edge",
+            mesh_name="mesh2d",
+            shape=(1,),
+            attributes={},
+            _data=np.array([0.0]),
+        )
+        parts[0] = MeshDataset(
+            mesh=first.mesh,
+            data_variables=variables,
+            global_attributes={},
+            crs_wkt=None,
+        )
+        with pytest.raises(ValueError, match="edge_flux"):
+            MeshDataset.combine_partitions(parts)
+
+    def test_a_variable_missing_from_one_partition_is_dropped_with_a_warning(self):
+        """A half-length field would leave the combined dataset internally inconsistent."""
+        parts = _two_partitions()
+        extra = {n: parts[0][n] for n in parts[0].keys()}
+        extra["only_here"] = parts[0]["waterlevel"]
+        parts[0] = MeshDataset(
+            mesh=parts[0].mesh,
+            data_variables=extra,
+            global_attributes={},
+            crs_wkt=None,
+        )
+        with pytest.warns(UserWarning, match="only_here"):
+            combined = MeshDataset.combine_partitions(parts)
+        assert "only_here" not in combined.keys()
