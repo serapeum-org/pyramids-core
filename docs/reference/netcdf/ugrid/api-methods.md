@@ -335,3 +335,4 @@ both paths.
 |--------|--------|-------------|
 | `concat(others)` | **(D)** | Concatenate along time axis |
 | `merge(others, compat)` | **(D)** | Merge variables from same-topology ds |
+| `combine_partitions(partitions, ...)` | **(D)** | Stitch MPI-partitioned meshes into one global mesh |

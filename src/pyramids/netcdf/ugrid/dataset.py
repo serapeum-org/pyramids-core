@@ -137,6 +137,11 @@ from pyramids.netcdf.ugrid.models import (
     _consistent_active,
     read_mesh_variable,
 )
+from pyramids.netcdf.ugrid.partitions import (
+    DEFAULT_GLOBAL_ID_VARIABLE,
+    DEFAULT_OWNER_VARIABLE,
+    combine_partitions,
+)
 from pyramids.netcdf.ugrid.spatial import (
     MeshSpatialIndex,
     subset_mesh_by_faces,
@@ -5483,6 +5488,135 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             else:
                 new_vars[name] = _concat_temporal_variable(name, var, parts)
         return self._rebuild(new_vars)
+
+    @classmethod
+    def combine_partitions(
+        cls,
+        partitions: Sequence[MeshDataset],
+        *,
+        owner: str = DEFAULT_OWNER_VARIABLE,
+        global_id: str | None = DEFAULT_GLOBAL_ID_VARIABLE,
+        domains: Sequence[int] | None = None,
+        node_tol: float | None = None,
+    ) -> MeshDataset:
+        """Combine MPI-partitioned datasets into one global mesh (issue #1762).
+
+        An unstructured solver running on N MPI domains writes one file per domain, each holding
+        that domain's own faces **plus** duplicated *ghost* copies of its neighbours'. This
+        stitches them: ghost faces are dropped using the owning-domain variable, the seam nodes
+        and seam edges the partitions share are fused rather than duplicated, connectivity is
+        re-indexed onto the combined mesh, and each field's data is carried onto the global
+        elements.
+
+        This is the only join here that spans **different** meshes. :meth:`merge` is a variable
+        union and :meth:`concat` a time join, and both require every dataset to sit on the same
+        mesh, so neither can stitch partitions.
+
+        Args:
+            partitions: One dataset per MPI domain, in domain order unless ``domains`` says
+                otherwise.
+            owner: Name of the per-face owning-domain variable. Defaults to the D-Flow FM name
+                ``"mesh2d_flowelem_domain"``; other codes differ.
+            global_id: Name of the per-face global cell id, used only to order the combined
+                faces so the result is deterministic. ``None``, or a name absent from any
+                partition, keeps partition order.
+            domains: Each partition's own domain id, positionally. ``None`` means the list
+                position is the domain id -- the FM convention, where ``_0000_`` is domain 0.
+            node_tol: Grid size for fusing seam nodes whose coordinates disagree in the last
+                bits. ``None`` (the default) fuses on exact coordinates, which is correct for
+                files a solver wrote from one global mesh.
+
+        Returns:
+            MeshDataset: The combined global mesh, carrying the first partition's global
+            attributes, topology info, CRS and layer coordinate. ``volume_topology`` is not
+            carried: it maps faces to volumes, and the stitch moves those indices.
+
+        Raises:
+            ValueError: If ``partitions`` is empty; if ``domains`` is a different length from
+                ``partitions`` or repeats an id, which would write one domain's faces twice and
+                drop another's; if a partition's mesh is not 2-D; or if a partition's ``owner``
+                variable is missing, not face-located, not one value per face, or marks every
+                one of that partition's faces as a ghost -- the last is almost always a
+                ``domains`` mapping mistake, so the message lists the owning-domain values
+                actually present. Also if ``node_tol`` fuses nodes within one partition,
+                which would leave degenerate faces, or if a partition carries a
+                **volume**-located variable -- the face subsetter refuses that, with a message
+                naming ``crop`` / ``clip`` / ``isel`` rather than this call, because a ragged
+                3-D mesh is a ``Mesh2d`` carrying a volume topology and so passes the 2-D check.
+                Collapse it with ``collapse_layer(k)`` first.
+
+        Examples:
+            Two domains over the same two quads, each owning one face and carrying the
+            other as a ghost:
+
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid import Connectivity, Mesh2d, MeshDataset
+            >>> from pyramids.netcdf.ugrid.models import MeshVariable
+            >>> def partition(owners):
+            ...     mesh = Mesh2d(
+            ...         node_x=np.array([0.0, 1.0, 2.0] * 2),
+            ...         node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+            ...         face_node_connectivity=Connectivity(
+            ...             data=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+            ...             fill_value=-1,
+            ...             cf_role="face_node_connectivity",
+            ...             original_start_index=0,
+            ...         ),
+            ...     )
+            ...     owner = MeshVariable(
+            ...         name="mesh2d_flowelem_domain",
+            ...         location="face",
+            ...         mesh_name="mesh2d",
+            ...         shape=(2,),
+            ...         attributes={},
+            ...         _data=np.array(owners, dtype=float),
+            ...     )
+            ...     return MeshDataset(
+            ...         mesh=mesh,
+            ...         data_variables={"mesh2d_flowelem_domain": owner},
+            ...         global_attributes={},
+            ...         crs_wkt=None,
+            ...     )
+            >>> p0, p1 = partition([0, 1]), partition([0, 1])
+            >>> glob = MeshDataset.combine_partitions([p0, p1])
+            >>> glob.mesh.n_face, glob.mesh.n_node
+            (2, 6)
+
+            ```
+
+            Against the naive concatenation, which double-counts the ghost faces and
+            duplicates the shared nodes:
+
+            ```python
+            >>> sum(p.mesh.n_face for p in (p0, p1)), sum(p.mesh.n_node for p in (p0, p1))
+            (4, 12)
+
+            ```
+        """
+        mesh, data_variables = combine_partitions(
+            partitions,
+            owner=owner,
+            global_id=global_id,
+            domains=domains,
+            node_tol=node_tol,
+        )
+        head = partitions[0]
+        return cls(
+            mesh=mesh,
+            data_variables=data_variables,
+            global_attributes=head._global_attributes,
+            topology_info=head._topology_info,
+            crs_wkt=head._crs_wkt,
+            # Carried for the same reason `_wrap_subset` carries it on the face-subset path
+            # this reuses: stitching renumbers elements but leaves the vertical axis untouched,
+            # so the layer coordinate still describes the result (issue #1743). Partitions of
+            # one model share that axis, so the first one's is taken -- as `_wrap_subset` takes
+            # its own, and `LayerCoordinate` is `eq=False` so comparing them is not cheap.
+            # `volume_topology` is deliberately NOT carried: it maps faces to volumes, and
+            # those indices move.
+            layer_coordinate=head._layer_coordinate,
+        )
 
     @_joins_meshes
     def merge(
