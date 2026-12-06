@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9071,6 +9071,46 @@ check against. micromamba needs no such swap: its release publishes a
 <code>.sha256</code> for the bare binary itself. Its release tag is pinned per version
 too, because the build suffix does not track the version (<code>2.6.1</code> → <code>2.6.1-0</code>,
 <code>2.6.2</code> → <code>2.6.2-1</code>).</p>
+<p><strong>The Windows <code>before-all</code> scripts must use .NET calls, not <code>Get-FileHash</code> or
+<code>Expand-Archive</code>.</strong> <code>bundle-pypi-wheels.yml</code> runs its steps in pwsh 7, and
+cibuildwheel's <code>before-all</code> spawns <code>powershell -File ci/setup-gdal-from-pixi.ps1</code>
+(AMD64) or <code>ci/setup-gdal-from-vcpkg.ps1</code> (win_arm64) — Windows PowerShell 5.1 —
+which inherits pwsh's <code>PSModulePath</code>, where PowerShell 7's module root precedes
+Windows PowerShell's. The hazard therefore belongs to the 5.1 child, not to one
+script, and applies to both. Most of each script is unaffected: all 16 commands
+the pixi script uses — <code>Write-Host</code>, <code>Test-Path</code>, <code>Copy-Item</code>, <code>Add-Type</code> and the
+rest — resolve as compiled <code>Cmdlet</code>s out of the 5.1 engine's own path. Two
+commands are not, and they fail differently:</p>
+<ul>
+<li><code>Get-FileHash</code> does not resolve at all: <em>"The term 'Get-FileHash' is not
+  recognized"</em>.</li>
+<li><code>Expand-Archive</code> resolves — PowerShell 7 ships it as a <strong>script function</strong> —
+  and then fails inside itself: <em>"Cannot find an overload for
+  ExtractToDirectory and the argument count: 3"</em>. With <code>-Force</code> that function
+  calls <code>ZipFile::ExtractToDirectory(source, destination, &lt;bool overwrite&gt;)</code>,
+  and .NET Framework 4.x has no overload taking a bool there — its only
+  3-argument form takes a <code>System.Text.Encoding</code>, so the bool never binds and
+  the engine reports no 3-argument overload at all. Measured: 5.1 offers exactly
+  <code>(string, string)</code> and <code>(string, string, Encoding)</code>; pwsh 7 offers 8 overloads,
+  including the <code>bool overwriteFiles</code> one.</li>
+</ul>
+<p>So <code>Get-Command</code> is not a sufficient check — it reports <code>Expand-Archive</code> as
+present. <code>CommandType</code> does not settle it either: both banned commands report
+<code>Function</code> even on a healthy 5.1, so <code>Function</code> does not imply broken. The
+discriminator is where the command resolves from,
+<code>(Get-Command x).Module.ModuleBase</code> — under
+<code>c:\program files\powershell\7\Modules</code> it is PowerShell 7's implementation on a
+5.1 engine and is suspect; under <code>C:\Windows\System32\WindowsPowerShell\v1.0</code> it
+is 5.1's own and is safe. The pixi script therefore hashes via
+<code>[System.Security.Cryptography.SHA256]</code> and unzips via
+<code>[System.IO.Compression.ZipFile]::ExtractToDirectory</code> with the 2-argument
+overload into a fresh directory, and a guard pins both choices.</p>
+<p>Both defects cost the 0.86.0 release, one after the other, because
+<code>build-windows-wheels</code> is excluded from the <code>pull_request</code> arm — the only things
+that exercise this script are a push and a release run. <code>build-winarm64-wheels</code>
+carries the same exclusion, so <code>ci/setup-gdal-from-vcpkg.ps1</code> is equally
+invisible to PR CI. It calls neither command today; the guard in
+<code>tests/guards/test_toolchain_pins.py</code> reads both scripts so that it cannot start.</p>
 <p><code>tests/guards/test_toolchain_pins.py</code> asserts the pinned version has a digest
 for each of pixi's three assets and for every <code>HOST_PLATFORM</code> the micromamba
 script can resolve — the micromamba list is read out of the script, pixi's
