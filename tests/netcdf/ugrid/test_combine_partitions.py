@@ -1550,3 +1550,44 @@ class TestPartitionHelpersWithoutFusedEdges:
             None,
         )
         assert result is None, "an edge mask was built without a fused edge map"
+
+
+class TestToleranceCannotCollapseAPartition:
+    """``node_tol`` must not fuse a partition's *own* nodes (#1762)."""
+
+    def test_a_tolerance_that_collapses_own_nodes_is_refused(self):
+        """A partition's own nodes are distinct by construction, so fusing two is always wrong.
+
+        Left unchecked, ``node_tol=2.0`` on the strip returned a 3-node/4-face mesh whose every
+        face row was degenerate -- face 0 being one node repeated four times -- with the whole
+        y extent collapsed and no warning. ``Mesh2d`` accepts that, so every downstream
+        consumer (area, centroid, plotting, ``to_file``) then reads a mesh that is not a mesh.
+        """
+        with pytest.raises(ValueError, match="node_tol"):
+            MeshDataset.combine_partitions(_two_partitions(), node_tol=2.0)
+
+    def test_the_refusal_names_the_partition_and_the_tolerance(self):
+        """The caller cannot know the smallest edge length up front, so the message must say."""
+        with pytest.raises(ValueError) as excinfo:
+            MeshDataset.combine_partitions(_two_partitions(), node_tol=2.0)
+        message = str(excinfo.value)
+        assert "2.0" in message, message
+        assert "partition" in message, message
+
+    def test_a_tolerance_below_the_smallest_spacing_still_fuses_the_seam(self):
+        """The guard must not block the legitimate use: a seam off by the last bits."""
+        p0, p1 = _two_partitions()
+        shifted = Mesh2d(
+            node_x=p1.mesh.node_x + 1e-12,
+            node_y=p1.mesh.node_y,
+            face_node_connectivity=p1.mesh.face_node_connectivity,
+        )
+        nudged = MeshDataset(
+            mesh=shifted,
+            data_variables={n: p1[n] for n in p1.keys()},
+            global_attributes={},
+            crs_wkt=None,
+        )
+        combined = MeshDataset.combine_partitions([p0, nudged], node_tol=1e-6)
+        assert combined.mesh.n_node == 10
+        assert combined.mesh.n_face == 4

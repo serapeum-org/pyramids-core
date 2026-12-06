@@ -113,13 +113,19 @@ def _node_keys(
     which fuses nodes that disagree in the last bits -- but two nodes straddling a grid line
     stay separate, so it is a cheap approximation rather than a true radius match.
 
+    It errs in the other, more dangerous direction too: a tolerance at or above the mesh's node
+    spacing fuses nodes that are genuinely distinct. :func:`combine_partitions` refuses that
+    rather than returning a degenerate mesh, by checking that each partition's own nodes survive
+    the fuse as distinct global nodes.
+
     Args:
         node_x: Node x-coordinates.
         node_y: Node y-coordinates.
         node_tol: Grid size to snap onto, or ``None`` for exact coordinates.
 
     Returns:
-        np.ndarray: One key per node, as a structured pair.
+        np.ndarray: One row of ``(x, y)`` per node -- a plain two-column array, which is what
+        ``np.unique(..., axis=0)`` fuses on; not a structured dtype.
     """
     if node_tol is None:
         keys = np.stack([node_x, node_y], axis=1)
@@ -293,6 +299,23 @@ def combine_partitions(
         stacked, axis=0, return_index=True, return_inverse=True
     )
     inverse = np.asarray(inverse).reshape(-1)
+    # A partition's own nodes are distinct by construction, so fusing any two of them is always
+    # an error -- an exact invariant, which a coordinate tolerance never is. Without this,
+    # `node_tol=2.0` on a unit-spaced strip returned a 3-node/4-face mesh whose every face row
+    # was degenerate (face 0 was one node four times) with the y extent collapsed, and `Mesh2d`
+    # accepts that happily. The caller cannot know the mesh's smallest node spacing up front,
+    # which is why this needs a guard rather than a docstring warning.
+    offset = 0
+    for index, (mesh, _) in enumerate(subsets):
+        collapsed = np.unique(inverse[offset : offset + mesh.n_node]).size
+        if collapsed != mesh.n_node:
+            raise ValueError(
+                f"node_tol={node_tol!r} fused nodes within partition {index} itself, which "
+                f"would leave degenerate faces: its {mesh.n_node} owned nodes collapsed to "
+                f"{collapsed}. Use a tolerance below the mesh's smallest node spacing, or omit "
+                f"it to fuse on exact coordinates."
+            )
+        offset += mesh.n_node
     global_node_x = np.concatenate([mesh.node_x for mesh, _ in subsets])[first_index]
     global_node_y = np.concatenate([mesh.node_y for mesh, _ in subsets])[first_index]
 
