@@ -11,7 +11,7 @@ import pytest
 from pyramids.base import _compute_backend as cb
 from pyramids.base._errors import OutOfBoundsError, ReadOnlyError
 from pyramids.base._locks import DummyLock
-from pyramids.dataset import Dataset, GeoReference
+from pyramids.dataset import Dataset, GeoReference, Window
 
 
 @pytest.fixture
@@ -541,3 +541,30 @@ class TestWritesReachTheFile:
         assert np.all(reopened[0:4, 0:4] == 6.0), (
             f"flush() must reach the file, second reader saw {reopened[0, 0]}"
         )
+
+
+class TestLazyRegionFromAWindow:
+    """The `window=` form's x-first order vs the row-first `region` handed to the backend."""
+
+    def test_the_window_form_maps_x_first_to_row_first_region_slices(
+        self, target_dataset: Dataset, recording_backend
+    ):
+        """A `Window` is x-first, but `region` is row-first; the transposition is pinned.
+
+        Test scenario:
+            `Window(col_off=2, row_off=1, cols=3, rows=2)` must arrive as
+            `(slice(1, 3), slice(2, 5))` -- rows first, columns second, in absolute cells.
+            Inverting the two is the easiest mistake in this seam, and the
+            `top_left_corner` test cannot catch it because that form is already row-first.
+        """
+        _backend, calls = recording_backend
+        lazy = LazyStandIn(np.ones((2, 3), dtype="float32"))
+
+        target_dataset.io.write_array(
+            lazy, window=Window(col_off=2, row_off=1, cols=3, rows=2)
+        )
+
+        assert calls[0]["region"] == (slice(1, 3), slice(2, 5)), (
+            f"region must be row-first absolute slices, got {calls[0]['region']}"
+        )
+        assert np.all(np.asarray(target_dataset.io.read_array())[1:3, 2:5] == 1.0)
