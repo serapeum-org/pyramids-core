@@ -531,3 +531,20 @@ class TestFocalMeanGpuDispatch:
         out = np.asarray(focal_mean(self._raster(), radius=1))
         # A constant-1 band smooths to 1.0 on the CPU path; the sentinel 42 proves it did NOT offload.
         assert np.allclose(out, 1.0)
+
+    def test_raising_focal_gpu_falls_back_to_cpu(self, monkeypatch):
+        class _Boom:
+            api_version = gb.GPU_BACKEND_API_VERSION
+
+            def is_available(self):
+                return True
+
+            def focal_gpu(self, block, op, radius):
+                raise RuntimeError("device OOM")
+
+        monkeypatch.setattr(gb, "_CACHE", {"cuda": _Boom()})
+        with pytest.warns(RuntimeWarning, match="fell back to the CPU"):
+            out = np.asarray(focal_mean(self._raster(), radius=1))
+        assert np.allclose(out, 1.0), (
+            "a GPU op that raises must yield the identical CPU result"
+        )

@@ -36,6 +36,7 @@ declared `no_data_value`.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
@@ -138,7 +139,18 @@ def _eager_kernel(
         return func
 
     def _gpu_kernel(block: np.ndarray) -> np.ndarray:
-        return np.asarray(offload(block, gpu_op, radius=radius))
+        # CPU is the floor: a GPU op that raises at execution time (device OOM, lost context, driver
+        # mismatch) must fall back to the NumPy kernel, not escape an ordinary focal_mean() call.
+        try:
+            result = np.asarray(offload(block, gpu_op, radius=radius))
+        except Exception as error:  # noqa: BLE001 - any device/runtime failure degrades to CPU
+            warnings.warn(
+                f"GPU focal {gpu_op} failed and fell back to the CPU ({error!r}).",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            result = func(block)
+        return result
 
     return _gpu_kernel
 

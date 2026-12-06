@@ -214,6 +214,27 @@ class TestRequireGpuBackend:
         with pytest.warns(RuntimeWarning, match="does not implement the GpuBackend"):
             assert gb.require_gpu_backend() is None
 
+    def test_fallback_raising_import_is_none_not_an_error(self, monkeypatch):
+        def _boom(name):
+            raise RuntimeError("cuda init failed: no device")
+
+        monkeypatch.setattr(gb, "entry_points", lambda group=None: [])
+        monkeypatch.setattr(gb, "extra_missing", lambda name: False)
+        monkeypatch.setattr(gb, "import_module", _boom)
+        with pytest.warns(RuntimeWarning, match="could not be loaded"):
+            assert gb.require_gpu_backend() is None
+
+    def test_fallback_raising_factory_is_none_not_an_error(self, monkeypatch):
+        def _raises():
+            raise RuntimeError("cuda init failed: no device")
+
+        module = type("mod", (), {"get_gpu_backend": staticmethod(_raises)})
+        monkeypatch.setattr(gb, "entry_points", lambda group=None: [])
+        monkeypatch.setattr(gb, "extra_missing", lambda name: False)
+        monkeypatch.setattr(gb, "import_module", lambda name: module)
+        with pytest.warns(RuntimeWarning, match="could not be loaded"):
+            assert gb.require_gpu_backend() is None
+
 
 class TestRequireGpuMethod:
     def test_present_method_is_returned(self, monkeypatch):

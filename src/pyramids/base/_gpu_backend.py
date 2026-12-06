@@ -243,29 +243,39 @@ def _fallback_backend() -> GpuBackend | None:
 
     Presence is probed with :func:`extra_missing` (``find_spec``, no import), so a bare pyramids
     install never imports ``pyramids_cuda`` — pyramids declares no dependency on it. Unlike the lazy
-    seam's fallback, a backend that is installed but too old (no ``get_gpu_backend``) or malformed
-    (does not implement :class:`GpuBackend`) produces a ``RuntimeWarning`` and ``None``, never an
-    exception: GPU offload is optional, so an unusable backend degrades to the NumPy path rather than
-    breaking the call.
+    seam's fallback, every unusable state degrades to a ``RuntimeWarning`` + ``None`` rather than an
+    exception: GPU offload is optional, so an unusable backend takes the NumPy path instead of breaking
+    the call. That covers a backend too old to expose ``get_gpu_backend``, a malformed one that does not
+    implement :class:`GpuBackend`, **and** one that raises while being imported or constructed — the
+    ordinary failure of a GPU library initialising on a machine with no usable device.
 
     Returns:
         The backend from ``pyramids_cuda.get_gpu_backend()``, or ``None`` when it is absent, too old,
-        or does not conform.
+        malformed, or fails at import/construction.
     """
     if extra_missing(_FALLBACK_DISTRIBUTION):
         return None
-    module = import_module(_FALLBACK_DISTRIBUTION)
-    factory = getattr(module, "get_gpu_backend", None)
-    if factory is None:
+    try:
+        module = import_module(_FALLBACK_DISTRIBUTION)
+        factory = getattr(module, "get_gpu_backend", None)
+        if factory is None:
+            warnings.warn(
+                "The installed pyramids-cuda is too old to serve as a GPU backend (no "
+                "`get_gpu_backend`); ignoring it and running on the CPU. Upgrade with "
+                "`pip install -U pyramids-cuda`.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return None
+        backend = factory()
+    except Exception as error:  # noqa: BLE001 - a GPU plugin may fail any way at import/init
         warnings.warn(
-            "The installed pyramids-cuda is too old to serve as a GPU backend (no "
-            "`get_gpu_backend`); ignoring it and running on the CPU. Upgrade with "
-            "`pip install -U pyramids-cuda`.",
+            f"The installed pyramids-cuda could not be loaded and was ignored; running on the CPU "
+            f"({error!r}). Reinstall or upgrade with `pip install -U pyramids-cuda`.",
             RuntimeWarning,
             stacklevel=2,
         )
         return None
-    backend = factory()
     if not isinstance(backend, GpuBackend):
         warnings.warn(
             "The installed pyramids-cuda returned a backend that does not implement the GpuBackend "
