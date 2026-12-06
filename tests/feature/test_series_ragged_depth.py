@@ -279,3 +279,42 @@ class TestBothDimensionsRaggedAtOnceIsRefused:
         )
         assert dataset.axis_layout == "orthogonal", dataset.axis_layout
         np.testing.assert_array_equal(dataset.layer_counts, np.array(LAYER_COUNTS))
+
+
+class TestLayerCoordinateValidation:
+    """``LayerCoordinate``'s own refusal, reached directly rather than through a dataset."""
+
+    def test_two_dimensional_values_are_refused(self):
+        """Layer centres are a 1-D list of depths; 2-D would be the ragged case in disguise."""
+        with pytest.raises(ValueError, match="(?i)1-d array of layer centres"):
+            LayerCoordinate(values=np.zeros((2, 3)))
+
+    def test_n_layer_reports_the_value_count(self):
+        """The count a uniform 3-D variable's last dimension must match."""
+        assert LayerCoordinate(values=[-1.0, -2.0, -3.0]).n_layer == 3
+
+
+class TestRaggedLayersWithTwoGroups:
+    """One per-location layering cannot serve two independent location groups either."""
+
+    def test_ragged_layers_with_both_groups_is_refused(self):
+        """Station and cross-section layer counts are unrelated, so one array cannot describe both.
+
+        The same reasoning as the per-location *axis* refusal, applied to the vertical dimension.
+        """
+        import geopandas as gpd
+        from shapely.geometry import LineString
+
+        sections = FeatureCollection(
+            gpd.GeoDataFrame(
+                {"name": ["weir"]}, geometry=[LineString([(0, 0), (0, 1)])], crs=4326
+            )
+        )
+        with pytest.raises(ValueError, match="(?i)two independent groups"):
+            SamplingDataset(
+                stations=_stations(),
+                cross_sections=sections,
+                variables={"salinity": _layered_ragged_variable()},
+                axis=SeriesAxis(values=np.arange(float(N_TIME))),
+                ragged_layers=_ragged_layers(),
+            )

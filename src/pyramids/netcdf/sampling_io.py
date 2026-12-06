@@ -39,6 +39,7 @@ from osgeo import gdal
 from pyramids.base.crs import VERTICAL_STANDARD_NAMES
 from pyramids.feature.collection import FeatureCollection
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+from pyramids.netcdf._mdim import open_mdarray
 from pyramids.netcdf.cf import write_attributes_to_md_array
 
 #: The global attribute CF keys a discrete-sampling file on. A reader checks this first, because
@@ -439,9 +440,7 @@ def read_cf_timeseries(path: str) -> SamplingDataset:
     else:
         axis = SeriesAxis(values=time_values, name=time_name)
         variables = _read_variables(group, skip, transpose=True)
-    crs_wkt = None
-    if "crs" in set(group.GetMDArrayNames()):
-        crs_wkt = _attr(group.OpenMDArray("crs"), "crs_wkt")
+    crs_wkt = _read_crs(group)
     return SamplingDataset(
         stations=stations,
         cross_sections=None,
@@ -477,6 +476,28 @@ def _read_counts(
     return counts
 
 
+def _read_crs(group: gdal.Group) -> str | None:
+    """The dataset CRS as WKT, from the scalar ``crs`` variable.
+
+    It must be **opened by name**, not looked for in ``GetMDArrayNames()``. A scalar MDArray has no
+    dimensions and GDAL does not list it there, so the membership test this used to do was always
+    false and the CRS was silently dropped -- a dataset written in EPSG:3857 read back as 4326,
+    because :func:`_read_stations` falls back to 4326 when nothing is found. The round-trip test
+    did not catch it because its fixture *was* 4326.
+
+    :func:`pyramids.netcdf._mdim.open_mdarray` is used rather than ``OpenMDArray``, which raises
+    for a missing array instead of returning ``None``.
+
+    Args:
+        group: The root group.
+
+    Returns:
+        str | None: The WKT, or ``None`` when the file declares no CRS.
+    """
+    array = open_mdarray(group, "crs")
+    return None if array is None else _attr(array, "crs_wkt")
+
+
 def _read_stations(group: gdal.Group) -> FeatureCollection:
     """The station group, from the identifier and coordinate variables.
 
@@ -489,9 +510,7 @@ def _read_stations(group: gdal.Group) -> FeatureCollection:
     names = group.OpenMDArray(_NAME_VAR).Read()
     lon = np.asarray(group.OpenMDArray("lon").ReadAsArray(), dtype="float64")
     lat = np.asarray(group.OpenMDArray("lat").ReadAsArray(), dtype="float64")
-    crs_wkt = None
-    if "crs" in set(group.GetMDArrayNames()):
-        crs_wkt = _attr(group.OpenMDArray("crs"), "crs_wkt")
+    crs_wkt = _read_crs(group)
     collection = FeatureCollection.from_xyz(lon, lat, crs=crs_wkt or 4326)
     collection["name"] = [str(value) for value in names]
     return collection

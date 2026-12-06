@@ -634,3 +634,200 @@ class TestTheVerticalCoordinate:
         from pyramids.netcdf.ugrid.models import LayerCoordinate as FromModels
 
         assert FromBase is FromUgrid is FromModels
+
+
+class TestTheRemainingAccessorsAndRefusals:
+    """Paths the behaviour-driven tests above left uncovered, each a real contract."""
+
+    def test_has_data_source_reports_a_loader(self):
+        """Callers decide whether to read a variable's values without forcing the read."""
+        eager = SamplingVariable(
+            name="v", location="station", shape=(1, 1), _data=np.zeros((1, 1))
+        )
+        lazy = SamplingVariable(
+            name="v", location="station", shape=(1, 1), _loader=lambda: np.zeros((1, 1))
+        )
+        empty = SamplingVariable(name="v", location="station", shape=(1, 1))
+        assert eager.has_data_source is True
+        assert lazy.has_data_source is True
+        assert empty.has_data_source is False, (
+            "a metadata-only variable claims a source"
+        )
+
+    def test_file_name_is_carried_for_provenance(self):
+        """A dataset read from disk must be able to say where it came from."""
+        dataset = _dataset(file_name="gauges.nc")
+        assert dataset.file_name == "gauges.nc", dataset.file_name
+
+    def test_reduce_is_an_alias_for_to_feature_collection(self):
+        """Same result, reducer-first, for the common "mean per gauge" call."""
+        dataset = _dataset()
+        np.testing.assert_allclose(
+            np.asarray(dataset.reduce(how=np.max, kind="station")["waterlevel"]),
+            np.asarray(
+                dataset.to_feature_collection("station", reducer=np.max)["waterlevel"]
+            ),
+        )
+
+    def test_an_unknown_kind_is_refused(self):
+        """``kind`` is a closed set, so a typo must not be read as a missing group."""
+        dataset = _dataset()
+        with pytest.raises(ValueError, match="(?i)kind must be one of"):
+            dataset.sel(kind="structure", names=["gauge_a"])
+
+    def test_selecting_a_kind_the_dataset_lacks_is_refused(self):
+        """Distinct from an unknown kind: the name is valid, the group is absent."""
+        dataset = _dataset(cross_sections=None, variables={"waterlevel": _waterlevel()})
+        with pytest.raises(ValueError, match="(?i)no 'cross_section' group"):
+            dataset.sel(kind="cross_section", names=["weir"])
+
+    def test_to_feature_collection_on_an_absent_kind_is_refused(self):
+        """The same guard reached through the export path rather than selection."""
+        dataset = _dataset(cross_sections=None, variables={"waterlevel": _waterlevel()})
+        with pytest.raises(ValueError, match="(?i)no 'cross_section' group"):
+            dataset.to_feature_collection("cross_section", reducer=np.max)
+
+    def test_layer_selection_without_a_vertical_axis_is_refused(self):
+        """Slicing layers on a 2-D dataset would silently return it unchanged."""
+        dataset = _dataset()
+        with pytest.raises(ValueError, match="(?i)no vertical axis"):
+            dataset.isel(layer=[0])
+
+    def test_layers_for_without_a_vertical_axis_is_refused(self):
+        """There are no depths to report, and inventing some would be worse than refusing."""
+        dataset = _dataset()
+        with pytest.raises(ValueError, match="(?i)no vertical axis"):
+            dataset.layers_for("gauge_a")
+
+    def test_profile_for_without_ragged_layers_is_refused(self):
+        """A uniform dataset has no per-location layer run to slice."""
+        dataset = _dataset()
+        with pytest.raises(ValueError, match="(?i)ragged_layers"):
+            dataset.profile_for("gauge_a", "waterlevel")
+
+    def test_layer_counts_repeats_the_count_for_a_uniform_dataset(self):
+        """Every location has the same depth count, so the honest answer repeats it."""
+        variable = SamplingVariable(
+            name="salinity",
+            location="station",
+            shape=(N_TIME, N_STATION, 2),
+            _data=np.zeros((N_TIME, N_STATION, 2)),
+        )
+        dataset = _dataset(
+            cross_sections=None,
+            variables={"salinity": variable},
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+        )
+        np.testing.assert_array_equal(dataset.layer_counts, np.array([2, 2, 2]))
+
+    def test_a_layer_slice_takes_a_python_slice_too(self):
+        """``isel(layer=slice(...))`` is the natural spelling for a contiguous range."""
+        variable = SamplingVariable(
+            name="salinity",
+            location="station",
+            shape=(N_TIME, N_STATION, 3),
+            _data=np.zeros((N_TIME, N_STATION, 3)),
+        )
+        dataset = _dataset(
+            cross_sections=None,
+            variables={"salinity": variable},
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0, -3.0]),
+        )
+        assert dataset.isel(layer=slice(0, 2)).n_layer == 2
+
+    def test_axis_for_reads_the_shared_axis_on_an_orthogonal_dataset(self):
+        """Every location sees the same axis, so no offsets are involved."""
+        dataset = _dataset()
+        np.testing.assert_array_equal(dataset.axis_for("gauge_c"), dataset.axis)
+
+    def test_axis_for_reads_one_row_on_an_incomplete_dataset(self):
+        """Per-location times, so gauge j gets row j -- not the whole 2-D block."""
+        axis = SeriesAxis(
+            values=np.array(
+                [
+                    [0.0, 1.0, 2.0, 3.0, 4.0],
+                    [10.0, 11.0, 12.0, 13.0, 14.0],
+                    [20.0, 21.0, 22.0, 23.0, 24.0],
+                ]
+            ),
+            name="time",
+        )
+        dataset = _dataset(
+            cross_sections=None, variables={"waterlevel": _waterlevel()}, axis=axis
+        )
+        np.testing.assert_array_equal(
+            dataset.axis_for("gauge_b"), np.array([10.0, 11.0, 12.0, 13.0, 14.0])
+        )
+
+    def test_a_metadata_only_variable_tracks_the_selection(self):
+        """A variable with no values still has its SHAPE follow the subset.
+
+        There is no array to measure, so the shape has to be computed. Carrying the declared shape
+        through unchanged made the subset violate its own axis invariant: slicing to two steps left
+        the variable claiming five, and the constructor refused a dataset that was consistent --
+        "has 5 steps but the 'time' axis has 2".
+        """
+        variable = SamplingVariable(
+            name="waterlevel", location="station", shape=(N_TIME, N_STATION)
+        )
+        dataset = _dataset(cross_sections=None, variables={"waterlevel": variable})
+        picked = dataset.isel(axis=slice(0, 2))
+        assert picked["waterlevel"].shape == (2, N_STATION), picked["waterlevel"].shape
+        assert picked["waterlevel"].data is None, (
+            "a metadata-only variable gained values"
+        )
+
+    def test_a_metadata_only_variable_tracks_a_location_selection(self):
+        """The same for the location extent, which is the other half of the shape."""
+        variable = SamplingVariable(
+            name="waterlevel", location="station", shape=(N_TIME, N_STATION)
+        )
+        dataset = _dataset(cross_sections=None, variables={"waterlevel": variable})
+        picked = dataset.sel(names=["gauge_a"])
+        assert picked["waterlevel"].shape == (N_TIME, 1), picked["waterlevel"].shape
+
+
+class TestTheActiveMaskFollowsSelection:
+    """A validity mask must move exactly as its data moves, or it blanks the wrong elements."""
+
+    @staticmethod
+    def _masked() -> SamplingDataset:
+        """A variable whose mask is False only at step 0 of gauge 0 -- asymmetric on purpose."""
+        data = np.array(
+            [
+                [100.0 * station + step for station in range(N_STATION)]
+                for step in range(N_TIME)
+            ]
+        )
+        active = np.ones((N_TIME, N_STATION), dtype=bool)
+        active[0, 0] = False
+        variable = SamplingVariable(
+            name="waterlevel",
+            location="station",
+            shape=(N_TIME, N_STATION),
+            _data=data,
+            active=active,
+        )
+        return _dataset(cross_sections=None, variables={"waterlevel": variable})
+
+    def test_an_axis_selection_slices_the_mask(self):
+        """Slicing the values without the mask would leave them different lengths."""
+        picked = self._masked().isel(axis=slice(0, 2))
+        mask = picked["waterlevel"].active
+        assert mask.shape == (2, N_STATION), mask.shape
+        assert mask[0, 0] is np.False_ or not mask[0, 0], "the masked element moved"
+
+    def test_a_location_selection_slices_the_mask(self):
+        """Picking gauge 0 must carry its False, not gauge 1's True."""
+        picked = self._masked().sel(names=["gauge_a"])
+        mask = picked["waterlevel"].active
+        assert mask.shape == (N_TIME, 1), mask.shape
+        assert not mask[0, 0], "the mask did not follow the selected gauge"
+
+    def test_the_mask_and_the_data_stay_the_same_shape(self):
+        """This is the invariant the constructor checks, so a selection must preserve it."""
+        picked = self._masked().isel(axis=[0, 2]).sel(names=["gauge_a", "gauge_b"])
+        variable = picked["waterlevel"]
+        assert variable.active.shape == np.asarray(variable.data).shape, (
+            f"mask {variable.active.shape} vs data {np.asarray(variable.data).shape}"
+        )

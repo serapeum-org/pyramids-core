@@ -216,3 +216,32 @@ class TestDispatch:
         )
         with pytest.raises(TypeError, match="stub"):
             SamplingDataset.read_file("gauges.stub", driver="stub")
+
+
+class TestReentrantDiscovery:
+    """A plugin that calls ``sampling_drivers()`` during its own import must not deadlock."""
+
+    def test_a_reentrant_call_sees_the_partial_registry(self, monkeypatch):
+        """Discovery holds no lock while importing third-party code, and marks itself thread-local.
+
+        A plugin whose module body calls back into ``sampling_drivers()`` gets the mapping built so
+        far rather than blocking on the publish lock or re-entering discovery.
+        """
+        import pyramids.feature._sampling_drivers as module
+
+        clear_driver_cache()
+        partial = {"half_built": _GoodDriver}
+        monkeypatch.setattr(module._IN_PROGRESS, "resolved", partial, raising=False)
+        assert module.sampling_drivers() == partial
+
+    def test_the_reentrant_view_is_a_copy(self, monkeypatch):
+        """Mutating what a re-entrant caller sees must not corrupt the registry being built."""
+        import pyramids.feature._sampling_drivers as module
+
+        clear_driver_cache()
+        partial = {"half_built": _GoodDriver}
+        monkeypatch.setattr(module._IN_PROGRESS, "resolved", partial, raising=False)
+        module.sampling_drivers()["injected"] = _GoodDriver
+        assert "injected" not in partial, (
+            "the caller mutated the registry under construction"
+        )

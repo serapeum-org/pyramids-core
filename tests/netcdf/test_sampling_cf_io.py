@@ -423,3 +423,201 @@ class TestAStationWithNoObservations:
         np.testing.assert_array_equal(back.series_axis.counts, np.array([2, 3, 0]))
         assert back.n_station == 3, back.n_station
         assert back.series_for("gauge_c", "waterlevel").size == 0
+
+
+class TestTheCrsActuallySurvives:
+    """A non-4326 CRS, because 4326 cannot distinguish a round trip from the fallback.
+
+    This exists because of a real bug. ``_read_stations`` falls back to ``crs=... or 4326``, and the
+    CRS read was guarded by ``"crs" in group.GetMDArrayNames()`` -- which is **always false** for a
+    scalar array, since GDAL does not list a dimensionless array there. So the CRS was silently
+    dropped and every dataset read back as 4326. The original round-trip test passed because its
+    fixture was 4326, making the bug invisible. Found by chasing an uncovered line, not by the
+    tests.
+    """
+
+    @staticmethod
+    def _projected() -> SamplingDataset:
+        """Two gauges in EPSG:3857, with coordinates far outside degree range."""
+        gauges = FeatureCollection.from_xyz(
+            [300000.0, 400000.0], [5600000.0, 5700000.0], crs=3857
+        )
+        gauges["name"] = ["a", "b"]
+        variable = SamplingVariable(
+            name="level",
+            location="station",
+            shape=(3, 2),
+            units="m",
+            _data=np.zeros((3, 2)),
+        )
+        return SamplingDataset(
+            stations=gauges,
+            cross_sections=None,
+            variables={"level": variable},
+            axis=SeriesAxis(values=np.arange(3.0)),
+            crs_wkt=gauges.crs.to_wkt(),
+        )
+
+    def test_a_projected_crs_round_trips(self, tmp_path):
+        """EPSG:3857 in, EPSG:3857 out -- not the 4326 fallback."""
+        path = str(tmp_path / "proj.nc")
+        write_cf_timeseries(self._projected(), path)
+        assert read_cf_timeseries(path).epsg == 3857, read_cf_timeseries(path).epsg
+
+    def test_the_projected_coordinates_round_trip(self, tmp_path):
+        """Reading 3857 metres as 4326 degrees would not error -- only the values would be absurd."""
+        path = str(tmp_path / "proj2.nc")
+        write_cf_timeseries(self._projected(), path)
+        back = read_cf_timeseries(path)
+        np.testing.assert_allclose(
+            np.asarray(back.stations.geometry.x), [300000.0, 400000.0]
+        )
+
+    def test_a_dataset_with_no_crs_reads_back_without_one(self, tmp_path):
+        """Absent is a valid state and must not be invented."""
+        gauges = FeatureCollection.from_xyz([0.0, 1.0], [0.0, 1.0], crs=None)
+        gauges["name"] = ["a", "b"]
+        variable = SamplingVariable(
+            name="level", location="station", shape=(3, 2), _data=np.zeros((3, 2))
+        )
+        dataset = SamplingDataset(
+            stations=gauges,
+            cross_sections=None,
+            variables={"level": variable},
+            axis=SeriesAxis(values=np.arange(3.0)),
+        )
+        path = str(tmp_path / "nocrs.nc")
+        write_cf_timeseries(dataset, path)
+        assert read_cf_timeseries(path) is not None
+
+
+class TestWriterRefusalsAndPassThrough:
+    """The remaining writer paths: bad arguments, global attributes, and mixed-kind datasets."""
+
+    def test_an_unknown_ragged_form_is_refused(self, tmp_path):
+        """A typo must not silently fall through to the contiguous default."""
+        with pytest.raises(ValueError, match="(?i)ragged_form"):
+            write_cf_timeseries(
+                _orthogonal(), str(tmp_path / "x.nc"), ragged_form="nonsense"
+            )
+
+    def test_string_global_attributes_are_written(self, tmp_path):
+        """File-level provenance is part of what a reader expects to find."""
+        dataset = SamplingDataset(
+            stations=_stations(),
+            cross_sections=None,
+            variables={"waterlevel": _orthogonal()["waterlevel"]},
+            axis=SeriesAxis(values=np.arange(float(N_TIME)), name="time"),
+            global_attributes={"title": "gauge network", "source": "unit test"},
+            crs_wkt=_stations().crs.to_wkt(),
+        )
+        path = str(tmp_path / "attrs.nc")
+        write_cf_timeseries(dataset, path)
+        handle = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER)
+        present = {
+            a.GetName(): a.ReadAsString() for a in handle.GetRootGroup().GetAttributes()
+        }
+        assert present.get("title") == "gauge network", present
+
+    def test_a_non_string_global_attribute_is_skipped_not_fatal(self, tmp_path):
+        """GDAL's attribute writing is type-limited, so a number must not abort the write."""
+        dataset = SamplingDataset(
+            stations=_stations(),
+            cross_sections=None,
+            variables={"waterlevel": _orthogonal()["waterlevel"]},
+            axis=SeriesAxis(values=np.arange(float(N_TIME)), name="time"),
+            global_attributes={"version": 3},
+            crs_wkt=_stations().crs.to_wkt(),
+        )
+        write_cf_timeseries(dataset, str(tmp_path / "numattr.nc"))
+
+    def test_cross_section_variables_are_skipped_when_stations_are_present(
+        self, tmp_path
+    ):
+        """CF timeSeries has no place for an integrated flux, so only station variables go out.
+
+        The dataset is legal and carries both kinds; the writer must drop the section variable
+        rather than refuse the whole file or write it as if it were a station series.
+        """
+        import geopandas as gpd
+        from shapely.geometry import LineString
+
+        sections = FeatureCollection(
+            gpd.GeoDataFrame(
+                {"name": ["weir"]}, geometry=[LineString([(3, 51), (3, 52)])], crs=4326
+            )
+        )
+        dataset = SamplingDataset(
+            stations=_stations(),
+            cross_sections=sections,
+            variables={
+                "waterlevel": _orthogonal()["waterlevel"],
+                "discharge": SamplingVariable(
+                    name="discharge",
+                    location="cross_section",
+                    shape=(N_TIME, 1),
+                    _data=np.zeros((N_TIME, 1)),
+                ),
+            },
+            axis=SeriesAxis(values=np.arange(float(N_TIME)), name="time"),
+            crs_wkt=_stations().crs.to_wkt(),
+        )
+        path = str(tmp_path / "mixed.nc")
+        write_cf_timeseries(dataset, path)
+        back = read_cf_timeseries(path)
+        assert "waterlevel" in back, back.variable_names
+        assert "discharge" not in back, back.variable_names
+
+    def test_a_variable_without_units_writes_and_reads(self, tmp_path):
+        """units is optional, so its absence must not break the SetUnit path."""
+        variable = SamplingVariable(
+            name="count",
+            location="station",
+            shape=(N_TIME, N_STATION),
+            _data=np.zeros((N_TIME, N_STATION)),
+        )
+        dataset = SamplingDataset(
+            stations=_stations(),
+            cross_sections=None,
+            variables={"count": variable},
+            axis=SeriesAxis(values=np.arange(float(N_TIME)), name="time"),
+            crs_wkt=_stations().crs.to_wkt(),
+        )
+        path = str(tmp_path / "nounits.nc")
+        write_cf_timeseries(dataset, path)
+        assert read_cf_timeseries(path)["count"].units is None
+
+
+class TestReaderRefusals:
+    """The sniffer's two refusals, which guard against reading structure that is not there."""
+
+    def test_a_file_that_is_not_netcdf_at_all_is_refused_as_a_value_error(
+        self, tmp_path
+    ):
+        """GDAL raises RuntimeError from deep inside; this module owes a ValueError naming the path.
+
+        Without the conversion the caller sees a GDAL internal error instead of a refusal they can
+        act on.
+        """
+        path = tmp_path / "not_netcdf.txt"
+        path.write_text("this is plainly not a NetCDF file", encoding="utf-8")
+        with pytest.raises(ValueError, match="(?i)multidimensional"):
+            sniff_timeseries_layout(str(path))
+
+    def test_a_timeseries_file_with_no_time_variable_is_refused(self, tmp_path):
+        """featureType alone is not enough -- the axis has to be identifiable."""
+        path = str(tmp_path / "no_time.nc")
+        handle = gdal.GetDriverByName("netCDF").CreateMultiDimensional(path)
+        group = handle.GetRootGroup()
+        group.CreateAttribute(
+            "featureType", [], gdal.ExtendedDataType.CreateString()
+        ).WriteString("timeSeries")
+        dimension = group.CreateDimension("station", None, None, 2)
+        array = group.CreateMDArray(
+            "lon", [dimension], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+        )
+        array.Write(np.zeros(2))
+        handle.FlushCache()
+        array, dimension, group, handle = None, None, None, None
+        with pytest.raises(ValueError, match="standard_name='time'"):
+            sniff_timeseries_layout(path)

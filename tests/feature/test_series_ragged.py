@@ -334,3 +334,23 @@ class TestAPerLocationAxisCannotServeTwoGroups:
         )
         assert dataset.axis_layout == "orthogonal", dataset.axis_layout
         assert (dataset.n_station, dataset.n_section) == (3, 2)
+
+
+class TestRequireOffsets:
+    """``require_offsets`` is the typed form of "I already checked the layout"."""
+
+    def test_it_returns_the_offsets_for_a_ragged_axis(self):
+        """The ordinary path, which every ragged read goes through."""
+        np.testing.assert_array_equal(
+            _ragged_axis().require_offsets(), np.array([0, 2, 7, 10])
+        )
+
+    def test_it_refuses_a_rectangular_axis(self):
+        """A rectangular axis has no offsets, and returning ``None`` here would defer the failure.
+
+        The callers inside this module all check ``layout`` first, so this raise is defensive --
+        but it is the runtime half of a guarantee that otherwise lives only in control flow, and a
+        future caller that skips the check gets a message instead of a ``NoneType`` subscript.
+        """
+        with pytest.raises(ValueError, match="(?i)not ragged"):
+            SeriesAxis(values=np.arange(5.0)).require_offsets()

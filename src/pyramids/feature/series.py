@@ -1572,6 +1572,35 @@ def _select_layers(
     return selected
 
 
+def _selected_shape(
+    shape: tuple[int, ...],
+    axis_positions: np.ndarray | None,
+    location_positions: np.ndarray | None,
+    layer_positions: np.ndarray | None,
+    location_applies: bool,
+) -> tuple[int, ...]:
+    """The shape a selection leaves, for a variable that carries no values to measure.
+
+    Args:
+        shape: The variable's declared shape.
+        axis_positions: Axis positions kept, or ``None`` for all.
+        location_positions: Location positions kept, or ``None`` for all.
+        layer_positions: Vertical positions kept, or ``None`` for all.
+        location_applies: Whether the location selection applies to this variable's kind.
+
+    Returns:
+        tuple[int, ...]: The selected shape, with each selected extent substituted.
+    """
+    sizes = list(shape)
+    if axis_positions is not None and sizes:
+        sizes[0] = int(np.asarray(axis_positions).size)
+    if location_positions is not None and location_applies and len(sizes) > 1:
+        sizes[1] = int(np.asarray(location_positions).size)
+    if layer_positions is not None and len(sizes) > 2:
+        sizes[2] = int(np.asarray(layer_positions).size)
+    return tuple(sizes)
+
+
 def _select_variable(
     variable: SamplingVariable,
     axis_positions: np.ndarray | None,
@@ -1611,11 +1640,20 @@ def _select_variable(
             active = np.asarray(active)[:, location_positions]
         if layer_positions is not None and np.asarray(active).ndim > 2:
             active = np.asarray(active)[:, :, layer_positions]
-    shape = (
-        variable.shape
-        if data is None
-        else tuple(int(size) for size in np.asarray(data).shape)
-    )
+    if data is None:
+        # A metadata-only variable (no data, no loader) still has to have its SHAPE follow the
+        # selection, or the subset violates its own axis invariant and the constructor refuses a
+        # dataset that is actually consistent. Measured: slicing the axis to 2 steps left the
+        # variable claiming 5 and `_subset` raised "has 5 steps but the 'time' axis has 2".
+        shape = _selected_shape(
+            variable.shape,
+            axis_positions,
+            location_positions,
+            layer_positions,
+            variable.location == kind,
+        )
+    else:
+        shape = tuple(int(size) for size in np.asarray(data).shape)
     return SamplingVariable(
         name=variable.name,
         location=variable.location,
