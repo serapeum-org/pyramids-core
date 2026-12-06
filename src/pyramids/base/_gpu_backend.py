@@ -294,7 +294,10 @@ def require_gpu_backend() -> GpuBackend | None:
     Precedence: the first backend registered in the ``pyramids.gpu_backend`` entry-point group; else
     the first-party ``pyramids_cuda`` (optional import — no declared dependency); else ``None``. A
     resolved backend whose ``api_version`` is absent, not an ``int``, or older than
-    :data:`GPU_BACKEND_API_VERSION` is rejected and ``None`` is returned.
+    :data:`GPU_BACKEND_API_VERSION` is rejected and ``None`` is returned. A backend that clears the
+    handshake but reports :meth:`GpuBackend.is_available` is ``False`` — the plugin is installed but no
+    usable GPU/runtime is present right now, e.g. a GPU-less CI runner — is also resolved to ``None`` so
+    the caller runs on the CPU; a backend whose ``is_available`` itself raises degrades the same way.
 
     Unlike :func:`~pyramids.base._compute_backend.require_compute_backend`, this **never raises**. GPU
     offload is an opportunistic accelerator the caller falls back from, so "no usable backend" is the
@@ -357,6 +360,20 @@ def require_gpu_backend() -> GpuBackend | None:
             RuntimeWarning,
             stacklevel=2,
         )
+        return None
+    try:
+        available = backend.is_available()
+    except Exception as error:  # noqa: BLE001 - the probe may itself fail on a broken GPU runtime
+        warnings.warn(
+            f"The installed GPU backend's is_available() raised ({error!r}); ignoring it and running "
+            f"on the CPU.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return None
+    if not available:
+        # Installed but no usable GPU/runtime right now (e.g. a GPU-less CI runner with the plugin
+        # present). An ordinary opportunistic miss, not an error, so fall back to the CPU silently.
         return None
     return backend
 

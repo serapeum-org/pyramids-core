@@ -235,6 +235,26 @@ class TestRequireGpuBackend:
         with pytest.warns(RuntimeWarning, match="could not be loaded"):
             assert gb.require_gpu_backend() is None
 
+    def test_unavailable_backend_resolves_to_none(self, monkeypatch):
+        backend = _make_backend()
+        backend.is_available = lambda: False
+        monkeypatch.setattr(
+            gb, "entry_points", lambda group=None: [_FakeEP("cuda", "m:b", backend)]
+        )
+        assert gb.require_gpu_backend() is None
+
+    def test_raising_is_available_resolves_to_none_with_warning(self, monkeypatch):
+        def _raise():
+            raise RuntimeError("driver query failed")
+
+        backend = _make_backend()
+        backend.is_available = _raise
+        monkeypatch.setattr(
+            gb, "entry_points", lambda group=None: [_FakeEP("cuda", "m:b", backend)]
+        )
+        with pytest.warns(RuntimeWarning, match="is_available"):
+            assert gb.require_gpu_backend() is None
+
 
 class TestRequireGpuMethod:
     def test_present_method_is_returned(self, monkeypatch):
