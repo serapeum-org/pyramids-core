@@ -526,7 +526,8 @@ class TestFocalMeanGpuDispatch:
         monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
         out = np.asarray(focal_mean(self._raster(), radius=1))
         assert np.all(out == 42.0), "the offloaded result must flow through focal_mean"
-        assert calls and calls[0][0] == "box_mean"
+        assert calls, "focal_gpu must be invoked when a backend is installed"
+        assert calls[0][0] == "box_mean"
 
     def test_falls_back_to_numpy_when_absent(self, monkeypatch):
         monkeypatch.setattr(gb, "_CACHE", {})
@@ -565,6 +566,5 @@ class TestFocalMeanGpuDispatch:
             ),
         )
         np.asarray(focal_mean(ds, radius=1))
-        assert calls and calls[0][2] == (256, 256), (
-            "an integer source raster must still offload"
-        )
+        assert calls, "an integer source raster must still offload"
+        assert calls[0][2] == (256, 256)
