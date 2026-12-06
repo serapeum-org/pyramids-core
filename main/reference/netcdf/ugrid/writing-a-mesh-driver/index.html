@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -6407,6 +6407,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reading-a-1d-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a 1D model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#failure-handling" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8146,6 +8157,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reading-a-1d-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a 1D model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#failure-handling" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8349,7 +8371,7 @@ which pyramids instantiates with no arguments:</p>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">capabilities</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"read_mesh"</span><span class="p">,</span> <span class="s2">"read_data"</span><span class="p">,</span> <span class="s2">"lazy_data"</span><span class="p">})</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">can_open</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span> <span class="o">...</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mesh_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lazy</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span> <span class="o">...</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mesh_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lazy</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">):</span> <span class="o">...</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read_data</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">dataset</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lazy</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span> <span class="o">...</span>   <span class="c1"># only for "needs_mesh";</span>
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>                                                           <span class="c1"># -&gt; dict[str, MeshVariable]</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">mesh_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span> <span class="o">...</span>
@@ -8543,9 +8565,61 @@ returned, and on Windows a captured handle also keeps the file locked.</p>
 </ol>
 <p><code>to_file</code> never infers a driver from the suffix: <code>to_file("mesh.slf")</code> writes NetCDF unless you
 pass <code>driver="selafin"</code>. <code>**options</code> reaches your <code>write</code> uninterpreted.</p>
+<p><code>**options</code> reaches your <code>read</code> the same way, from <code>read_file</code>, <code>read_all</code>, <code>open_mfdataset</code> and
+the <code>Mesh1d</code> / <code>Network</code> / <code>Mesh1d2d</code> / <code>Mesh3d</code> readers. Opt into the names you document and
+ignore the rest. It exists for a setting the format cannot supply itself — a <code>.FED</code> that stores
+projected metric coordinates but declares no authority, say, where the caller knows the
+projection and nothing in the file does:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">mesh</span> <span class="o">=</span> <span class="n">MeshDataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"run.fed"</span><span class="p">,</span> <span class="n">driver</span><span class="o">=</span><span class="s2">"riverflow2d"</span><span class="p">,</span> <span class="n">crs</span><span class="o">=</span><span class="mi">28992</span><span class="p">)</span>
+</code></pre></div>
+<p>pyramids widens the call only when the caller passed options, so a <code>read</code> written before this
+existed is still <em>called</em> correctly. If you annotate your class as a <code>MeshDriver</code>, though, add
+<code>**options</code> to <code>read</code> or a type checker reports it as an incompatible member — that is the one
+plugin-visible break in this change.</p>
+<p>Options are rejected rather than ignored when no driver handles the read: the built-in UGRID
+reader interprets none, so passing <code>crs=</code> to a file it reads itself raises <code>TypeError</code>. A file
+that opens as NetCDF but declares no UGRID topology falls back to a driver, and that driver does
+receive the options.</p>
 <p><code>lazy</code> is forwarded to <code>read</code> and <code>read_data</code> from every entry point that takes it —
 <code>read_file</code>, <code>read_all</code>, <code>attach_data</code> and <code>Mesh1d.read_file</code>. The built-in UGRID reader is
 always lazy and raises <code>TypeError</code> on <code>lazy=False</code> rather than ignoring it.</p>
+<h2 id="reading-a-1d-model"><a class="toclink" href="#reading-a-1d-model">Reading a 1D model</a><a class="headerlink" href="#reading-a-1d-model" title="Permanent link">#</a></h2>
+<p>A 1D model is two topologies: the <code>mesh1d</code> discretisation and the <code>network1d</code> branch layer it is
+measured along. Build both rather than hand-rolling the branch layer's UGRID variables —
+serialization belongs to pyramids-core, and a driver that writes its own <code>network1d</code> will drift
+from the writer (ADR-0005):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid</span><span class="w"> </span><span class="kn">import</span> <span class="n">MeshDataset</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_network1d</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">MeshTopologyInfo</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mesh_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lazy</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">):</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">rg</span> <span class="o">=</span> <span class="o">...</span>                                   <span class="c1"># your root group</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="n">network</span> <span class="o">=</span> <span class="n">parse_network1d</span><span class="p">(</span><span class="n">rg</span><span class="p">)</span>              <span class="c1"># -&gt; Network | None</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="n">name</span> <span class="o">=</span> <span class="n">mesh_name</span> <span class="ow">or</span> <span class="s2">"mesh1d"</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="n">info</span> <span class="o">=</span> <span class="n">MeshTopologyInfo</span><span class="p">(</span>                   <span class="c1"># name the discretisation explicitly</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>        <span class="n">mesh_name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>        <span class="n">topology_dimension</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>        <span class="n">node_x_var</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">_node_x"</span><span class="p">,</span>
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>        <span class="n">node_y_var</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">_node_y"</span><span class="p">,</span>
+<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>        <span class="n">edge_node_var</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">_edge_nodes"</span><span class="p">,</span>
+<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a>        <span class="n">data_variables</span><span class="o">=</span><span class="p">{},</span>
+<a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a>        <span class="n">crs_wkt</span><span class="o">=</span><span class="n">wkt</span><span class="p">,</span>
+<a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a>    <span class="p">)</span>
+<a id="__codelineno-7-18" name="__codelineno-7-18" href="#__codelineno-7-18"></a>    <span class="k">return</span> <span class="n">MeshDataset</span><span class="p">(</span><span class="n">mesh</span><span class="o">=</span><span class="n">mesh1d</span><span class="p">,</span> <span class="n">data_variables</span><span class="o">=</span><span class="p">{},</span> <span class="n">global_attributes</span><span class="o">=</span><span class="p">{},</span>
+<a id="__codelineno-7-19" name="__codelineno-7-19" href="#__codelineno-7-19"></a>                       <span class="n">topology_info</span><span class="o">=</span><span class="n">info</span><span class="p">,</span> <span class="n">crs_wkt</span><span class="o">=</span><span class="n">wkt</span><span class="p">,</span> <span class="n">network</span><span class="o">=</span><span class="n">network</span><span class="p">)</span>
+</code></pre></div>
+<p><strong>Pass <code>topology_info</code>.</strong> Without it the dataset falls back to the default topology name, so a 1D
+discretisation is written to a variable called <code>mesh2d</code> (carrying <code>topology_dimension: 1</code>) beside a
+correctly named <code>network1d</code> — measured. A D-Flow FM or HYDROLIB consumer looking the <code>mesh1d</code>
+topology up by name will not find it. <code>Mesh1d.to_file()</code> builds this same <code>MeshTopologyInfo</code> for
+you, which is why that entry point is unaffected; a driver constructing <code>MeshDataset</code> directly has
+to supply it.</p>
+<p><code>parse_network1d</code> is the read counterpart of the branch-layer writer: it returns <code>None</code> when the
+group declares no network, numbers branches positionally when the layer carries no <code>branch_id</code>,
+and leaves <code>edge_length</code> as <code>None</code> when none is declared.</p>
+<p>A dataset that carries a <code>network</code> writes it back without the caller re-supplying it — both
+<code>io.to_file()</code> and <code>io.to_bytes()</code> resolve it, and it survives the dataset's derivations. To pass
+one explicitly instead, use <code>Mesh1d.to_file(path, network=...)</code>.</p>
 <h2 id="failure-handling"><a class="toclink" href="#failure-handling">Failure handling</a><a class="headerlink" href="#failure-handling" title="Permanent link">#</a></h2>
 <p>Every registration problem is a <strong>warning, not an exception</strong>: a driver that raises on import,
 declares a different <code>api_version</code>, collides on a name, or names an unknown capability token is
@@ -8557,13 +8631,13 @@ is the <em>failure</em>, not the import.</p>
 <p>That is also why a driver whose optional dependency is missing should import it at <strong>driver-module
 scope</strong>, so the failure is contained to that one driver while every other keeps working. A plain
 <code>try</code>/<code>except ImportError</code> is enough — your package needs nothing from pyramids' internals:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="c1"># your_package/drivers/dhi.py</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="k">try</span><span class="p">:</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    <span class="kn">import</span><span class="w"> </span><span class="nn">mikeio</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="k">except</span> <span class="ne">ImportError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>                       <span class="c1"># pragma: no cover</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="k">raise</span> <span class="ne">ImportError</span><span class="p">(</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>        <span class="s2">"The DFSU driver needs mikeio: pip install 'your-package[dhi]'"</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># your_package/drivers/dhi.py</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    <span class="kn">import</span><span class="w"> </span><span class="nn">mikeio</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="k">except</span> <span class="ne">ImportError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>                       <span class="c1"># pragma: no cover</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="k">raise</span> <span class="ne">ImportError</span><span class="p">(</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>        <span class="s2">"The DFSU driver needs mikeio: pip install 'your-package[dhi]'"</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>    <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span>
 </code></pre></div>
 <p>Import it at this module's top level rather than inside <code>read</code>: the registry loads a driver module
 only when its suffix is wanted, so the cost is already deferred, and failing at import is what lets
@@ -8575,19 +8649,19 @@ old plugin never breaks a pyramids upgrade — it stops being discovered until i
 <h2 id="checking-what-is-installed"><a class="toclink" href="#checking-what-is-installed">Checking what is installed</a><a class="headerlink" href="#checking-what-is-installed" title="Permanent link">#</a></h2>
 <p>Everything in the contract is re-exported from the package, so a driver never imports a private
 module:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>    <span class="n">CAPABILITIES</span><span class="p">,</span>               <span class="c1"># the capability vocabulary</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="n">ENTRY_POINT_GROUP</span><span class="p">,</span>          <span class="c1"># "pyramids.mesh_drivers"</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">MESH_DRIVER_API_VERSION</span><span class="p">,</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">NETCDF_SUFFIXES</span><span class="p">,</span>            <span class="c1"># what the built-in reader claims</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">RESERVED_NAMES</span><span class="p">,</span>             <span class="c1"># names a plugin may not take</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="n">MeshDriver</span><span class="p">,</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="n">UnsupportedMeshFormatError</span><span class="p">,</span>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="n">mesh_drivers</span><span class="p">,</span>
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="p">)</span>
-<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>
-<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="n">mesh_drivers</span><span class="p">()</span>                  <span class="c1"># {name: driver}, discovered once and cached</span>
-<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="n">dataset</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="n">drivers</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>      <span class="c1"># the same list, in the dataset summary</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    <span class="n">CAPABILITIES</span><span class="p">,</span>               <span class="c1"># the capability vocabulary</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    <span class="n">ENTRY_POINT_GROUP</span><span class="p">,</span>          <span class="c1"># "pyramids.mesh_drivers"</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="n">MESH_DRIVER_API_VERSION</span><span class="p">,</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="n">NETCDF_SUFFIXES</span><span class="p">,</span>            <span class="c1"># what the built-in reader claims</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="n">RESERVED_NAMES</span><span class="p">,</span>             <span class="c1"># names a plugin may not take</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>    <span class="n">MeshDriver</span><span class="p">,</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>    <span class="n">UnsupportedMeshFormatError</span><span class="p">,</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>    <span class="n">mesh_drivers</span><span class="p">,</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="p">)</span>
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>
+<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="n">mesh_drivers</span><span class="p">()</span>                  <span class="c1"># {name: driver}, discovered once and cached</span>
+<a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="n">dataset</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="n">drivers</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>      <span class="c1"># the same list, in the dataset summary</span>
 </code></pre></div>
 
 
@@ -8847,7 +8921,24 @@ mesh the caller already has.</p>
 <span class="normal"><a href="#__codelineno-0-234">234</a></span>
 <span class="normal"><a href="#__codelineno-0-235">235</a></span>
 <span class="normal"><a href="#__codelineno-0-236">236</a></span>
-<span class="normal"><a href="#__codelineno-0-237">237</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-130" name="__codelineno-0-130"></a><span class="k">class</span><span class="w"> </span><span class="nc">MeshDriver</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+<span class="normal"><a href="#__codelineno-0-237">237</a></span>
+<span class="normal"><a href="#__codelineno-0-238">238</a></span>
+<span class="normal"><a href="#__codelineno-0-239">239</a></span>
+<span class="normal"><a href="#__codelineno-0-240">240</a></span>
+<span class="normal"><a href="#__codelineno-0-241">241</a></span>
+<span class="normal"><a href="#__codelineno-0-242">242</a></span>
+<span class="normal"><a href="#__codelineno-0-243">243</a></span>
+<span class="normal"><a href="#__codelineno-0-244">244</a></span>
+<span class="normal"><a href="#__codelineno-0-245">245</a></span>
+<span class="normal"><a href="#__codelineno-0-246">246</a></span>
+<span class="normal"><a href="#__codelineno-0-247">247</a></span>
+<span class="normal"><a href="#__codelineno-0-248">248</a></span>
+<span class="normal"><a href="#__codelineno-0-249">249</a></span>
+<span class="normal"><a href="#__codelineno-0-250">250</a></span>
+<span class="normal"><a href="#__codelineno-0-251">251</a></span>
+<span class="normal"><a href="#__codelineno-0-252">252</a></span>
+<span class="normal"><a href="#__codelineno-0-253">253</a></span>
+<span class="normal"><a href="#__codelineno-0-254">254</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-130" name="__codelineno-0-130"></a><span class="k">class</span><span class="w"> </span><span class="nc">MeshDriver</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
 <a id="__codelineno-0-131" name="__codelineno-0-131"></a><span class="w">    </span><span class="sd">"""A third-party reader/writer for one mesh file format.</span>
 <a id="__codelineno-0-132" name="__codelineno-0-132"></a>
 <a id="__codelineno-0-133" name="__codelineno-0-133"></a><span class="sd">    A driver is a class, not a function, because :meth:`can_open` matters: several of these</span>
@@ -8889,72 +8980,89 @@ mesh the caller already has.</p>
 <a id="__codelineno-0-169" name="__codelineno-0-169"></a>        <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
 <a id="__codelineno-0-170" name="__codelineno-0-170"></a>
 <a id="__codelineno-0-171" name="__codelineno-0-171"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span>
-<a id="__codelineno-0-172" name="__codelineno-0-172"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">lazy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
-<a id="__codelineno-0-173" name="__codelineno-0-173"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshDataset</span> <span class="o">|</span> <span class="n">Mesh1d</span><span class="p">:</span>
-<a id="__codelineno-0-174" name="__codelineno-0-174"></a><span class="w">        </span><span class="sd">"""Read a file that carries its own topology.</span>
-<a id="__codelineno-0-175" name="__codelineno-0-175"></a>
-<a id="__codelineno-0-176" name="__codelineno-0-176"></a><span class="sd">        Raises for a ``needs_mesh`` format, which has no topology to build a mesh from and is</span>
-<a id="__codelineno-0-177" name="__codelineno-0-177"></a><span class="sd">        reached through :meth:`read_data` instead.</span>
-<a id="__codelineno-0-178" name="__codelineno-0-178"></a>
-<a id="__codelineno-0-179" name="__codelineno-0-179"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-180" name="__codelineno-0-180"></a><span class="sd">            path: The file to read.</span>
-<a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="sd">            mesh_name: Which topology to read, for a multi-mesh file. ``None`` takes the first.</span>
-<a id="__codelineno-0-182" name="__codelineno-0-182"></a><span class="sd">            lazy: Defer reading variable values until first access.</span>
+<a id="__codelineno-0-172" name="__codelineno-0-172"></a>        <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-173" name="__codelineno-0-173"></a>        <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<a id="__codelineno-0-174" name="__codelineno-0-174"></a>        <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-175" name="__codelineno-0-175"></a>        <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-176" name="__codelineno-0-176"></a>        <span class="n">lazy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-177" name="__codelineno-0-177"></a>        <span class="o">**</span><span class="n">options</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+<a id="__codelineno-0-178" name="__codelineno-0-178"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshDataset</span> <span class="o">|</span> <span class="n">Mesh1d</span><span class="p">:</span>
+<a id="__codelineno-0-179" name="__codelineno-0-179"></a><span class="w">        </span><span class="sd">"""Read a file that carries its own topology.</span>
+<a id="__codelineno-0-180" name="__codelineno-0-180"></a>
+<a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="sd">        Raises for a ``needs_mesh`` format, which has no topology to build a mesh from and is</span>
+<a id="__codelineno-0-182" name="__codelineno-0-182"></a><span class="sd">        reached through :meth:`read_data` instead.</span>
 <a id="__codelineno-0-183" name="__codelineno-0-183"></a>
-<a id="__codelineno-0-184" name="__codelineno-0-184"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-185" name="__codelineno-0-185"></a><span class="sd">            A dataset, or a :class:`Mesh1d` for a file whose topology dimension is 1.</span>
-<a id="__codelineno-0-186" name="__codelineno-0-186"></a><span class="sd">        """</span>
-<a id="__codelineno-0-187" name="__codelineno-0-187"></a>        <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
-<a id="__codelineno-0-188" name="__codelineno-0-188"></a>
-<a id="__codelineno-0-189" name="__codelineno-0-189"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read_data</span><span class="p">(</span>
-<a id="__codelineno-0-190" name="__codelineno-0-190"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="n">MeshDataset</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lazy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
-<a id="__codelineno-0-191" name="__codelineno-0-191"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">MeshVariable</span><span class="p">]:</span>
-<a id="__codelineno-0-192" name="__codelineno-0-192"></a><span class="w">        </span><span class="sd">"""Read a results-only file's variables, for a mesh supplied by the caller.</span>
-<a id="__codelineno-0-193" name="__codelineno-0-193"></a>
-<a id="__codelineno-0-194" name="__codelineno-0-194"></a><span class="sd">        Required only when ``needs_mesh`` is in :attr:`capabilities`.</span>
-<a id="__codelineno-0-195" name="__codelineno-0-195"></a>
-<a id="__codelineno-0-196" name="__codelineno-0-196"></a><span class="sd">        Return **only the variables read from the file**; :meth:`MeshDataset.attach_data`</span>
-<a id="__codelineno-0-197" name="__codelineno-0-197"></a><span class="sd">        merges them onto the mesh. That division is what makes a name the dataset already</span>
-<a id="__codelineno-0-198" name="__codelineno-0-198"></a><span class="sd">        defines an unambiguous collision, and it means a driver cannot drop the dataset's own</span>
-<a id="__codelineno-0-199" name="__codelineno-0-199"></a><span class="sd">        variables by rebuilding the mapping.</span>
+<a id="__codelineno-0-184" name="__codelineno-0-184"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-185" name="__codelineno-0-185"></a><span class="sd">            path: The file to read.</span>
+<a id="__codelineno-0-186" name="__codelineno-0-186"></a><span class="sd">            mesh_name: Which topology to read, for a multi-mesh file. ``None`` takes the first.</span>
+<a id="__codelineno-0-187" name="__codelineno-0-187"></a><span class="sd">            lazy: Defer reading variable values until first access.</span>
+<a id="__codelineno-0-188" name="__codelineno-0-188"></a><span class="sd">            **options: Format-specific read settings, passed through by pyramids</span>
+<a id="__codelineno-0-189" name="__codelineno-0-189"></a><span class="sd">                uninterpreted -- the read counterpart of :meth:`write`'s ``**options``</span>
+<a id="__codelineno-0-190" name="__codelineno-0-190"></a><span class="sd">                (issue #1749). A driver opts into the names it documents and ignores the</span>
+<a id="__codelineno-0-191" name="__codelineno-0-191"></a><span class="sd">                rest.</span>
+<a id="__codelineno-0-192" name="__codelineno-0-192"></a>
+<a id="__codelineno-0-193" name="__codelineno-0-193"></a><span class="sd">                A driver written before this parameter existed keeps working **at runtime**:</span>
+<a id="__codelineno-0-194" name="__codelineno-0-194"></a><span class="sd">                when the caller supplies no options pyramids splats an empty mapping, which</span>
+<a id="__codelineno-0-195" name="__codelineno-0-195"></a><span class="sd">                passes no keyword at all, so such a ``read`` is called exactly as before. It does **not** still</span>
+<a id="__codelineno-0-196" name="__codelineno-0-196"></a><span class="sd">                satisfy this protocol **statically** -- a driver annotated</span>
+<a id="__codelineno-0-197" name="__codelineno-0-197"></a><span class="sd">                ``MeshDriver`` and checked with mypy reports ``read`` as an incompatible member</span>
+<a id="__codelineno-0-198" name="__codelineno-0-198"></a><span class="sd">                until it accepts ``**options`` (measured; ``read`` is the only member that</span>
+<a id="__codelineno-0-199" name="__codelineno-0-199"></a><span class="sd">                conflicts). Adding ``**options: Any`` to ``read`` resolves it.</span>
 <a id="__codelineno-0-200" name="__codelineno-0-200"></a>
-<a id="__codelineno-0-201" name="__codelineno-0-201"></a><span class="sd">        ``dataset`` is passed in so the driver can check the file's declared element count</span>
-<a id="__codelineno-0-202" name="__codelineno-0-202"></a><span class="sd">        against it. That check is the only safeguard there is: nothing in a bare results file</span>
-<a id="__codelineno-0-203" name="__codelineno-0-203"></a><span class="sd">        ties it to the right mesh, so an unchecked attach yields a plausible, wrong result. A</span>
-<a id="__codelineno-0-204" name="__codelineno-0-204"></a><span class="sd">        mismatch is reported by raising :class:`ValueError`.</span>
+<a id="__codelineno-0-201" name="__codelineno-0-201"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-202" name="__codelineno-0-202"></a><span class="sd">            A dataset, or a :class:`Mesh1d` for a file whose topology dimension is 1.</span>
+<a id="__codelineno-0-203" name="__codelineno-0-203"></a><span class="sd">        """</span>
+<a id="__codelineno-0-204" name="__codelineno-0-204"></a>        <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
 <a id="__codelineno-0-205" name="__codelineno-0-205"></a>
-<a id="__codelineno-0-206" name="__codelineno-0-206"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-207" name="__codelineno-0-207"></a><span class="sd">            path: The results file to read.</span>
-<a id="__codelineno-0-208" name="__codelineno-0-208"></a><span class="sd">            dataset: The mesh the values will attach to, for the element-count check.</span>
-<a id="__codelineno-0-209" name="__codelineno-0-209"></a><span class="sd">            lazy: Defer reading variable values until first access.</span>
+<a id="__codelineno-0-206" name="__codelineno-0-206"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">read_data</span><span class="p">(</span>
+<a id="__codelineno-0-207" name="__codelineno-0-207"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="n">MeshDataset</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lazy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+<a id="__codelineno-0-208" name="__codelineno-0-208"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">MeshVariable</span><span class="p">]:</span>
+<a id="__codelineno-0-209" name="__codelineno-0-209"></a><span class="w">        </span><span class="sd">"""Read a results-only file's variables, for a mesh supplied by the caller.</span>
 <a id="__codelineno-0-210" name="__codelineno-0-210"></a>
-<a id="__codelineno-0-211" name="__codelineno-0-211"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-212" name="__codelineno-0-212"></a><span class="sd">            The variables read from the file, keyed by name.</span>
-<a id="__codelineno-0-213" name="__codelineno-0-213"></a><span class="sd">        """</span>
-<a id="__codelineno-0-214" name="__codelineno-0-214"></a>        <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
-<a id="__codelineno-0-215" name="__codelineno-0-215"></a>
-<a id="__codelineno-0-216" name="__codelineno-0-216"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">mesh_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<a id="__codelineno-0-217" name="__codelineno-0-217"></a><span class="w">        </span><span class="sd">"""List the topology names in a file.</span>
-<a id="__codelineno-0-218" name="__codelineno-0-218"></a>
-<a id="__codelineno-0-219" name="__codelineno-0-219"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-220" name="__codelineno-0-220"></a><span class="sd">            path: The file to inspect.</span>
-<a id="__codelineno-0-221" name="__codelineno-0-221"></a>
-<a id="__codelineno-0-222" name="__codelineno-0-222"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-223" name="__codelineno-0-223"></a><span class="sd">            One name per topology; a single-mesh format returns a one-item list.</span>
-<a id="__codelineno-0-224" name="__codelineno-0-224"></a><span class="sd">        """</span>
-<a id="__codelineno-0-225" name="__codelineno-0-225"></a>        <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
-<a id="__codelineno-0-226" name="__codelineno-0-226"></a>
-<a id="__codelineno-0-227" name="__codelineno-0-227"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="n">MeshDataset</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-228" name="__codelineno-0-228"></a><span class="w">        </span><span class="sd">"""Write a dataset in this driver's format.</span>
-<a id="__codelineno-0-229" name="__codelineno-0-229"></a>
-<a id="__codelineno-0-230" name="__codelineno-0-230"></a><span class="sd">        Required only when ``write_mesh`` is in :attr:`capabilities`.</span>
-<a id="__codelineno-0-231" name="__codelineno-0-231"></a>
-<a id="__codelineno-0-232" name="__codelineno-0-232"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-233" name="__codelineno-0-233"></a><span class="sd">            dataset: The dataset to write.</span>
-<a id="__codelineno-0-234" name="__codelineno-0-234"></a><span class="sd">            path: The destination file.</span>
-<a id="__codelineno-0-235" name="__codelineno-0-235"></a><span class="sd">            **options: Format-specific settings, passed through by pyramids uninterpreted.</span>
-<a id="__codelineno-0-236" name="__codelineno-0-236"></a><span class="sd">        """</span>
-<a id="__codelineno-0-237" name="__codelineno-0-237"></a>        <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
+<a id="__codelineno-0-211" name="__codelineno-0-211"></a><span class="sd">        Required only when ``needs_mesh`` is in :attr:`capabilities`.</span>
+<a id="__codelineno-0-212" name="__codelineno-0-212"></a>
+<a id="__codelineno-0-213" name="__codelineno-0-213"></a><span class="sd">        Return **only the variables read from the file**; :meth:`MeshDataset.attach_data`</span>
+<a id="__codelineno-0-214" name="__codelineno-0-214"></a><span class="sd">        merges them onto the mesh. That division is what makes a name the dataset already</span>
+<a id="__codelineno-0-215" name="__codelineno-0-215"></a><span class="sd">        defines an unambiguous collision, and it means a driver cannot drop the dataset's own</span>
+<a id="__codelineno-0-216" name="__codelineno-0-216"></a><span class="sd">        variables by rebuilding the mapping.</span>
+<a id="__codelineno-0-217" name="__codelineno-0-217"></a>
+<a id="__codelineno-0-218" name="__codelineno-0-218"></a><span class="sd">        ``dataset`` is passed in so the driver can check the file's declared element count</span>
+<a id="__codelineno-0-219" name="__codelineno-0-219"></a><span class="sd">        against it. That check is the only safeguard there is: nothing in a bare results file</span>
+<a id="__codelineno-0-220" name="__codelineno-0-220"></a><span class="sd">        ties it to the right mesh, so an unchecked attach yields a plausible, wrong result. A</span>
+<a id="__codelineno-0-221" name="__codelineno-0-221"></a><span class="sd">        mismatch is reported by raising :class:`ValueError`.</span>
+<a id="__codelineno-0-222" name="__codelineno-0-222"></a>
+<a id="__codelineno-0-223" name="__codelineno-0-223"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-224" name="__codelineno-0-224"></a><span class="sd">            path: The results file to read.</span>
+<a id="__codelineno-0-225" name="__codelineno-0-225"></a><span class="sd">            dataset: The mesh the values will attach to, for the element-count check.</span>
+<a id="__codelineno-0-226" name="__codelineno-0-226"></a><span class="sd">            lazy: Defer reading variable values until first access.</span>
+<a id="__codelineno-0-227" name="__codelineno-0-227"></a>
+<a id="__codelineno-0-228" name="__codelineno-0-228"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-229" name="__codelineno-0-229"></a><span class="sd">            The variables read from the file, keyed by name.</span>
+<a id="__codelineno-0-230" name="__codelineno-0-230"></a><span class="sd">        """</span>
+<a id="__codelineno-0-231" name="__codelineno-0-231"></a>        <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
+<a id="__codelineno-0-232" name="__codelineno-0-232"></a>
+<a id="__codelineno-0-233" name="__codelineno-0-233"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">mesh_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<a id="__codelineno-0-234" name="__codelineno-0-234"></a><span class="w">        </span><span class="sd">"""List the topology names in a file.</span>
+<a id="__codelineno-0-235" name="__codelineno-0-235"></a>
+<a id="__codelineno-0-236" name="__codelineno-0-236"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-237" name="__codelineno-0-237"></a><span class="sd">            path: The file to inspect.</span>
+<a id="__codelineno-0-238" name="__codelineno-0-238"></a>
+<a id="__codelineno-0-239" name="__codelineno-0-239"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-240" name="__codelineno-0-240"></a><span class="sd">            One name per topology; a single-mesh format returns a one-item list.</span>
+<a id="__codelineno-0-241" name="__codelineno-0-241"></a><span class="sd">        """</span>
+<a id="__codelineno-0-242" name="__codelineno-0-242"></a>        <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
+<a id="__codelineno-0-243" name="__codelineno-0-243"></a>
+<a id="__codelineno-0-244" name="__codelineno-0-244"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="n">MeshDataset</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-245" name="__codelineno-0-245"></a><span class="w">        </span><span class="sd">"""Write a dataset in this driver's format.</span>
+<a id="__codelineno-0-246" name="__codelineno-0-246"></a>
+<a id="__codelineno-0-247" name="__codelineno-0-247"></a><span class="sd">        Required only when ``write_mesh`` is in :attr:`capabilities`.</span>
+<a id="__codelineno-0-248" name="__codelineno-0-248"></a>
+<a id="__codelineno-0-249" name="__codelineno-0-249"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-250" name="__codelineno-0-250"></a><span class="sd">            dataset: The dataset to write.</span>
+<a id="__codelineno-0-251" name="__codelineno-0-251"></a><span class="sd">            path: The destination file.</span>
+<a id="__codelineno-0-252" name="__codelineno-0-252"></a><span class="sd">            **options: Format-specific settings, passed through by pyramids uninterpreted.</span>
+<a id="__codelineno-0-253" name="__codelineno-0-253"></a><span class="sd">        """</span>
+<a id="__codelineno-0-254" name="__codelineno-0-254"></a>        <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -9147,25 +9255,25 @@ the whole file.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/_drivers.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-216">216</a></span>
-<span class="normal"><a href="#__codelineno-0-217">217</a></span>
-<span class="normal"><a href="#__codelineno-0-218">218</a></span>
-<span class="normal"><a href="#__codelineno-0-219">219</a></span>
-<span class="normal"><a href="#__codelineno-0-220">220</a></span>
-<span class="normal"><a href="#__codelineno-0-221">221</a></span>
-<span class="normal"><a href="#__codelineno-0-222">222</a></span>
-<span class="normal"><a href="#__codelineno-0-223">223</a></span>
-<span class="normal"><a href="#__codelineno-0-224">224</a></span>
-<span class="normal"><a href="#__codelineno-0-225">225</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-216" name="__codelineno-0-216"></a><span class="k">def</span><span class="w"> </span><span class="nf">mesh_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<a id="__codelineno-0-217" name="__codelineno-0-217"></a><span class="w">    </span><span class="sd">"""List the topology names in a file.</span>
-<a id="__codelineno-0-218" name="__codelineno-0-218"></a>
-<a id="__codelineno-0-219" name="__codelineno-0-219"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-220" name="__codelineno-0-220"></a><span class="sd">        path: The file to inspect.</span>
-<a id="__codelineno-0-221" name="__codelineno-0-221"></a>
-<a id="__codelineno-0-222" name="__codelineno-0-222"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-223" name="__codelineno-0-223"></a><span class="sd">        One name per topology; a single-mesh format returns a one-item list.</span>
-<a id="__codelineno-0-224" name="__codelineno-0-224"></a><span class="sd">    """</span>
-<a id="__codelineno-0-225" name="__codelineno-0-225"></a>    <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-233">233</a></span>
+<span class="normal"><a href="#__codelineno-0-234">234</a></span>
+<span class="normal"><a href="#__codelineno-0-235">235</a></span>
+<span class="normal"><a href="#__codelineno-0-236">236</a></span>
+<span class="normal"><a href="#__codelineno-0-237">237</a></span>
+<span class="normal"><a href="#__codelineno-0-238">238</a></span>
+<span class="normal"><a href="#__codelineno-0-239">239</a></span>
+<span class="normal"><a href="#__codelineno-0-240">240</a></span>
+<span class="normal"><a href="#__codelineno-0-241">241</a></span>
+<span class="normal"><a href="#__codelineno-0-242">242</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-233" name="__codelineno-0-233"></a><span class="k">def</span><span class="w"> </span><span class="nf">mesh_names</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<a id="__codelineno-0-234" name="__codelineno-0-234"></a><span class="w">    </span><span class="sd">"""List the topology names in a file.</span>
+<a id="__codelineno-0-235" name="__codelineno-0-235"></a>
+<a id="__codelineno-0-236" name="__codelineno-0-236"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-237" name="__codelineno-0-237"></a><span class="sd">        path: The file to inspect.</span>
+<a id="__codelineno-0-238" name="__codelineno-0-238"></a>
+<a id="__codelineno-0-239" name="__codelineno-0-239"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-240" name="__codelineno-0-240"></a><span class="sd">        One name per topology; a single-mesh format returns a one-item list.</span>
+<a id="__codelineno-0-241" name="__codelineno-0-241"></a><span class="sd">    """</span>
+<a id="__codelineno-0-242" name="__codelineno-0-242"></a>    <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -9176,7 +9284,7 @@ the whole file.</p>
 
 
 <h4 id="pyramids.netcdf.ugrid.MeshDriver.read" class="doc doc-heading"><a href="#pyramids.netcdf.ugrid.MeshDriver.read" class="toclink">
-            <code class="highlight language-python"><span class="n">read</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mesh_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lazy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">read</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mesh_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lazy</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">)</span></code>
 
 </a><a href="#pyramids.netcdf.ugrid.MeshDriver.read" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -9247,6 +9355,32 @@ reached through :meth:<code>read_data</code> instead.</p>
                   <code>True</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>**options</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Format-specific read settings, passed through by pyramids
+uninterpreted -- the read counterpart of :meth:<code>write</code>'s <code>**options</code>
+(issue #1749). A driver opts into the names it documents and ignores the
+rest.</p>
+<p>A driver written before this parameter existed keeps working <strong>at runtime</strong>:
+when the caller supplies no options pyramids splats an empty mapping, which
+passes no keyword at all, so such a <code>read</code> is called exactly as before. It does <strong>not</strong> still
+satisfy this protocol <strong>statically</strong> -- a driver annotated
+<code>MeshDriver</code> and checked with mypy reports <code>read</code> as an incompatible member
+until it accepts <code>**options</code> (measured; <code>read</code> is the only member that
+conflicts). Adding <code>**options: Any</code> to <code>read</code> resolves it.</p>
+              </div>
+            </td>
+            <td>
+                  <code>{}</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -9292,23 +9426,57 @@ reached through :meth:<code>read_data</code> instead.</p>
 <span class="normal"><a href="#__codelineno-0-184">184</a></span>
 <span class="normal"><a href="#__codelineno-0-185">185</a></span>
 <span class="normal"><a href="#__codelineno-0-186">186</a></span>
-<span class="normal"><a href="#__codelineno-0-187">187</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-171" name="__codelineno-0-171"></a><span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span>
-<a id="__codelineno-0-172" name="__codelineno-0-172"></a>    <span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">lazy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
-<a id="__codelineno-0-173" name="__codelineno-0-173"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshDataset</span> <span class="o">|</span> <span class="n">Mesh1d</span><span class="p">:</span>
-<a id="__codelineno-0-174" name="__codelineno-0-174"></a><span class="w">    </span><span class="sd">"""Read a file that carries its own topology.</span>
-<a id="__codelineno-0-175" name="__codelineno-0-175"></a>
-<a id="__codelineno-0-176" name="__codelineno-0-176"></a><span class="sd">    Raises for a ``needs_mesh`` format, which has no topology to build a mesh from and is</span>
-<a id="__codelineno-0-177" name="__codelineno-0-177"></a><span class="sd">    reached through :meth:`read_data` instead.</span>
-<a id="__codelineno-0-178" name="__codelineno-0-178"></a>
-<a id="__codelineno-0-179" name="__codelineno-0-179"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-180" name="__codelineno-0-180"></a><span class="sd">        path: The file to read.</span>
-<a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="sd">        mesh_name: Which topology to read, for a multi-mesh file. ``None`` takes the first.</span>
-<a id="__codelineno-0-182" name="__codelineno-0-182"></a><span class="sd">        lazy: Defer reading variable values until first access.</span>
+<span class="normal"><a href="#__codelineno-0-187">187</a></span>
+<span class="normal"><a href="#__codelineno-0-188">188</a></span>
+<span class="normal"><a href="#__codelineno-0-189">189</a></span>
+<span class="normal"><a href="#__codelineno-0-190">190</a></span>
+<span class="normal"><a href="#__codelineno-0-191">191</a></span>
+<span class="normal"><a href="#__codelineno-0-192">192</a></span>
+<span class="normal"><a href="#__codelineno-0-193">193</a></span>
+<span class="normal"><a href="#__codelineno-0-194">194</a></span>
+<span class="normal"><a href="#__codelineno-0-195">195</a></span>
+<span class="normal"><a href="#__codelineno-0-196">196</a></span>
+<span class="normal"><a href="#__codelineno-0-197">197</a></span>
+<span class="normal"><a href="#__codelineno-0-198">198</a></span>
+<span class="normal"><a href="#__codelineno-0-199">199</a></span>
+<span class="normal"><a href="#__codelineno-0-200">200</a></span>
+<span class="normal"><a href="#__codelineno-0-201">201</a></span>
+<span class="normal"><a href="#__codelineno-0-202">202</a></span>
+<span class="normal"><a href="#__codelineno-0-203">203</a></span>
+<span class="normal"><a href="#__codelineno-0-204">204</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-171" name="__codelineno-0-171"></a><span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span>
+<a id="__codelineno-0-172" name="__codelineno-0-172"></a>    <span class="bp">self</span><span class="p">,</span>
+<a id="__codelineno-0-173" name="__codelineno-0-173"></a>    <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<a id="__codelineno-0-174" name="__codelineno-0-174"></a>    <span class="o">*</span><span class="p">,</span>
+<a id="__codelineno-0-175" name="__codelineno-0-175"></a>    <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-176" name="__codelineno-0-176"></a>    <span class="n">lazy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-177" name="__codelineno-0-177"></a>    <span class="o">**</span><span class="n">options</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
+<a id="__codelineno-0-178" name="__codelineno-0-178"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MeshDataset</span> <span class="o">|</span> <span class="n">Mesh1d</span><span class="p">:</span>
+<a id="__codelineno-0-179" name="__codelineno-0-179"></a><span class="w">    </span><span class="sd">"""Read a file that carries its own topology.</span>
+<a id="__codelineno-0-180" name="__codelineno-0-180"></a>
+<a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="sd">    Raises for a ``needs_mesh`` format, which has no topology to build a mesh from and is</span>
+<a id="__codelineno-0-182" name="__codelineno-0-182"></a><span class="sd">    reached through :meth:`read_data` instead.</span>
 <a id="__codelineno-0-183" name="__codelineno-0-183"></a>
-<a id="__codelineno-0-184" name="__codelineno-0-184"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-185" name="__codelineno-0-185"></a><span class="sd">        A dataset, or a :class:`Mesh1d` for a file whose topology dimension is 1.</span>
-<a id="__codelineno-0-186" name="__codelineno-0-186"></a><span class="sd">    """</span>
-<a id="__codelineno-0-187" name="__codelineno-0-187"></a>    <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
+<a id="__codelineno-0-184" name="__codelineno-0-184"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-185" name="__codelineno-0-185"></a><span class="sd">        path: The file to read.</span>
+<a id="__codelineno-0-186" name="__codelineno-0-186"></a><span class="sd">        mesh_name: Which topology to read, for a multi-mesh file. ``None`` takes the first.</span>
+<a id="__codelineno-0-187" name="__codelineno-0-187"></a><span class="sd">        lazy: Defer reading variable values until first access.</span>
+<a id="__codelineno-0-188" name="__codelineno-0-188"></a><span class="sd">        **options: Format-specific read settings, passed through by pyramids</span>
+<a id="__codelineno-0-189" name="__codelineno-0-189"></a><span class="sd">            uninterpreted -- the read counterpart of :meth:`write`'s ``**options``</span>
+<a id="__codelineno-0-190" name="__codelineno-0-190"></a><span class="sd">            (issue #1749). A driver opts into the names it documents and ignores the</span>
+<a id="__codelineno-0-191" name="__codelineno-0-191"></a><span class="sd">            rest.</span>
+<a id="__codelineno-0-192" name="__codelineno-0-192"></a>
+<a id="__codelineno-0-193" name="__codelineno-0-193"></a><span class="sd">            A driver written before this parameter existed keeps working **at runtime**:</span>
+<a id="__codelineno-0-194" name="__codelineno-0-194"></a><span class="sd">            when the caller supplies no options pyramids splats an empty mapping, which</span>
+<a id="__codelineno-0-195" name="__codelineno-0-195"></a><span class="sd">            passes no keyword at all, so such a ``read`` is called exactly as before. It does **not** still</span>
+<a id="__codelineno-0-196" name="__codelineno-0-196"></a><span class="sd">            satisfy this protocol **statically** -- a driver annotated</span>
+<a id="__codelineno-0-197" name="__codelineno-0-197"></a><span class="sd">            ``MeshDriver`` and checked with mypy reports ``read`` as an incompatible member</span>
+<a id="__codelineno-0-198" name="__codelineno-0-198"></a><span class="sd">            until it accepts ``**options`` (measured; ``read`` is the only member that</span>
+<a id="__codelineno-0-199" name="__codelineno-0-199"></a><span class="sd">            conflicts). Adding ``**options: Any`` to ``read`` resolves it.</span>
+<a id="__codelineno-0-200" name="__codelineno-0-200"></a>
+<a id="__codelineno-0-201" name="__codelineno-0-201"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-202" name="__codelineno-0-202"></a><span class="sd">        A dataset, or a :class:`Mesh1d` for a file whose topology dimension is 1.</span>
+<a id="__codelineno-0-203" name="__codelineno-0-203"></a><span class="sd">    """</span>
+<a id="__codelineno-0-204" name="__codelineno-0-204"></a>    <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -9431,24 +9599,7 @@ mismatch is reported by raising :class:<code>ValueError</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/_drivers.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-189">189</a></span>
-<span class="normal"><a href="#__codelineno-0-190">190</a></span>
-<span class="normal"><a href="#__codelineno-0-191">191</a></span>
-<span class="normal"><a href="#__codelineno-0-192">192</a></span>
-<span class="normal"><a href="#__codelineno-0-193">193</a></span>
-<span class="normal"><a href="#__codelineno-0-194">194</a></span>
-<span class="normal"><a href="#__codelineno-0-195">195</a></span>
-<span class="normal"><a href="#__codelineno-0-196">196</a></span>
-<span class="normal"><a href="#__codelineno-0-197">197</a></span>
-<span class="normal"><a href="#__codelineno-0-198">198</a></span>
-<span class="normal"><a href="#__codelineno-0-199">199</a></span>
-<span class="normal"><a href="#__codelineno-0-200">200</a></span>
-<span class="normal"><a href="#__codelineno-0-201">201</a></span>
-<span class="normal"><a href="#__codelineno-0-202">202</a></span>
-<span class="normal"><a href="#__codelineno-0-203">203</a></span>
-<span class="normal"><a href="#__codelineno-0-204">204</a></span>
-<span class="normal"><a href="#__codelineno-0-205">205</a></span>
-<span class="normal"><a href="#__codelineno-0-206">206</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-206">206</a></span>
 <span class="normal"><a href="#__codelineno-0-207">207</a></span>
 <span class="normal"><a href="#__codelineno-0-208">208</a></span>
 <span class="normal"><a href="#__codelineno-0-209">209</a></span>
@@ -9456,32 +9607,49 @@ mismatch is reported by raising :class:<code>ValueError</code>.</p>
 <span class="normal"><a href="#__codelineno-0-211">211</a></span>
 <span class="normal"><a href="#__codelineno-0-212">212</a></span>
 <span class="normal"><a href="#__codelineno-0-213">213</a></span>
-<span class="normal"><a href="#__codelineno-0-214">214</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-189" name="__codelineno-0-189"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_data</span><span class="p">(</span>
-<a id="__codelineno-0-190" name="__codelineno-0-190"></a>    <span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="n">MeshDataset</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lazy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
-<a id="__codelineno-0-191" name="__codelineno-0-191"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">MeshVariable</span><span class="p">]:</span>
-<a id="__codelineno-0-192" name="__codelineno-0-192"></a><span class="w">    </span><span class="sd">"""Read a results-only file's variables, for a mesh supplied by the caller.</span>
-<a id="__codelineno-0-193" name="__codelineno-0-193"></a>
-<a id="__codelineno-0-194" name="__codelineno-0-194"></a><span class="sd">    Required only when ``needs_mesh`` is in :attr:`capabilities`.</span>
-<a id="__codelineno-0-195" name="__codelineno-0-195"></a>
-<a id="__codelineno-0-196" name="__codelineno-0-196"></a><span class="sd">    Return **only the variables read from the file**; :meth:`MeshDataset.attach_data`</span>
-<a id="__codelineno-0-197" name="__codelineno-0-197"></a><span class="sd">    merges them onto the mesh. That division is what makes a name the dataset already</span>
-<a id="__codelineno-0-198" name="__codelineno-0-198"></a><span class="sd">    defines an unambiguous collision, and it means a driver cannot drop the dataset's own</span>
-<a id="__codelineno-0-199" name="__codelineno-0-199"></a><span class="sd">    variables by rebuilding the mapping.</span>
-<a id="__codelineno-0-200" name="__codelineno-0-200"></a>
-<a id="__codelineno-0-201" name="__codelineno-0-201"></a><span class="sd">    ``dataset`` is passed in so the driver can check the file's declared element count</span>
-<a id="__codelineno-0-202" name="__codelineno-0-202"></a><span class="sd">    against it. That check is the only safeguard there is: nothing in a bare results file</span>
-<a id="__codelineno-0-203" name="__codelineno-0-203"></a><span class="sd">    ties it to the right mesh, so an unchecked attach yields a plausible, wrong result. A</span>
-<a id="__codelineno-0-204" name="__codelineno-0-204"></a><span class="sd">    mismatch is reported by raising :class:`ValueError`.</span>
-<a id="__codelineno-0-205" name="__codelineno-0-205"></a>
-<a id="__codelineno-0-206" name="__codelineno-0-206"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-207" name="__codelineno-0-207"></a><span class="sd">        path: The results file to read.</span>
-<a id="__codelineno-0-208" name="__codelineno-0-208"></a><span class="sd">        dataset: The mesh the values will attach to, for the element-count check.</span>
-<a id="__codelineno-0-209" name="__codelineno-0-209"></a><span class="sd">        lazy: Defer reading variable values until first access.</span>
+<span class="normal"><a href="#__codelineno-0-214">214</a></span>
+<span class="normal"><a href="#__codelineno-0-215">215</a></span>
+<span class="normal"><a href="#__codelineno-0-216">216</a></span>
+<span class="normal"><a href="#__codelineno-0-217">217</a></span>
+<span class="normal"><a href="#__codelineno-0-218">218</a></span>
+<span class="normal"><a href="#__codelineno-0-219">219</a></span>
+<span class="normal"><a href="#__codelineno-0-220">220</a></span>
+<span class="normal"><a href="#__codelineno-0-221">221</a></span>
+<span class="normal"><a href="#__codelineno-0-222">222</a></span>
+<span class="normal"><a href="#__codelineno-0-223">223</a></span>
+<span class="normal"><a href="#__codelineno-0-224">224</a></span>
+<span class="normal"><a href="#__codelineno-0-225">225</a></span>
+<span class="normal"><a href="#__codelineno-0-226">226</a></span>
+<span class="normal"><a href="#__codelineno-0-227">227</a></span>
+<span class="normal"><a href="#__codelineno-0-228">228</a></span>
+<span class="normal"><a href="#__codelineno-0-229">229</a></span>
+<span class="normal"><a href="#__codelineno-0-230">230</a></span>
+<span class="normal"><a href="#__codelineno-0-231">231</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-206" name="__codelineno-0-206"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_data</span><span class="p">(</span>
+<a id="__codelineno-0-207" name="__codelineno-0-207"></a>    <span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="n">MeshDataset</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">lazy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+<a id="__codelineno-0-208" name="__codelineno-0-208"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">MeshVariable</span><span class="p">]:</span>
+<a id="__codelineno-0-209" name="__codelineno-0-209"></a><span class="w">    </span><span class="sd">"""Read a results-only file's variables, for a mesh supplied by the caller.</span>
 <a id="__codelineno-0-210" name="__codelineno-0-210"></a>
-<a id="__codelineno-0-211" name="__codelineno-0-211"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-212" name="__codelineno-0-212"></a><span class="sd">        The variables read from the file, keyed by name.</span>
-<a id="__codelineno-0-213" name="__codelineno-0-213"></a><span class="sd">    """</span>
-<a id="__codelineno-0-214" name="__codelineno-0-214"></a>    <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
+<a id="__codelineno-0-211" name="__codelineno-0-211"></a><span class="sd">    Required only when ``needs_mesh`` is in :attr:`capabilities`.</span>
+<a id="__codelineno-0-212" name="__codelineno-0-212"></a>
+<a id="__codelineno-0-213" name="__codelineno-0-213"></a><span class="sd">    Return **only the variables read from the file**; :meth:`MeshDataset.attach_data`</span>
+<a id="__codelineno-0-214" name="__codelineno-0-214"></a><span class="sd">    merges them onto the mesh. That division is what makes a name the dataset already</span>
+<a id="__codelineno-0-215" name="__codelineno-0-215"></a><span class="sd">    defines an unambiguous collision, and it means a driver cannot drop the dataset's own</span>
+<a id="__codelineno-0-216" name="__codelineno-0-216"></a><span class="sd">    variables by rebuilding the mapping.</span>
+<a id="__codelineno-0-217" name="__codelineno-0-217"></a>
+<a id="__codelineno-0-218" name="__codelineno-0-218"></a><span class="sd">    ``dataset`` is passed in so the driver can check the file's declared element count</span>
+<a id="__codelineno-0-219" name="__codelineno-0-219"></a><span class="sd">    against it. That check is the only safeguard there is: nothing in a bare results file</span>
+<a id="__codelineno-0-220" name="__codelineno-0-220"></a><span class="sd">    ties it to the right mesh, so an unchecked attach yields a plausible, wrong result. A</span>
+<a id="__codelineno-0-221" name="__codelineno-0-221"></a><span class="sd">    mismatch is reported by raising :class:`ValueError`.</span>
+<a id="__codelineno-0-222" name="__codelineno-0-222"></a>
+<a id="__codelineno-0-223" name="__codelineno-0-223"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-224" name="__codelineno-0-224"></a><span class="sd">        path: The results file to read.</span>
+<a id="__codelineno-0-225" name="__codelineno-0-225"></a><span class="sd">        dataset: The mesh the values will attach to, for the element-count check.</span>
+<a id="__codelineno-0-226" name="__codelineno-0-226"></a><span class="sd">        lazy: Defer reading variable values until first access.</span>
+<a id="__codelineno-0-227" name="__codelineno-0-227"></a>
+<a id="__codelineno-0-228" name="__codelineno-0-228"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-229" name="__codelineno-0-229"></a><span class="sd">        The variables read from the file, keyed by name.</span>
+<a id="__codelineno-0-230" name="__codelineno-0-230"></a><span class="sd">    """</span>
+<a id="__codelineno-0-231" name="__codelineno-0-231"></a>    <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -9568,27 +9736,27 @@ mismatch is reported by raising :class:<code>ValueError</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/_drivers.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-227">227</a></span>
-<span class="normal"><a href="#__codelineno-0-228">228</a></span>
-<span class="normal"><a href="#__codelineno-0-229">229</a></span>
-<span class="normal"><a href="#__codelineno-0-230">230</a></span>
-<span class="normal"><a href="#__codelineno-0-231">231</a></span>
-<span class="normal"><a href="#__codelineno-0-232">232</a></span>
-<span class="normal"><a href="#__codelineno-0-233">233</a></span>
-<span class="normal"><a href="#__codelineno-0-234">234</a></span>
-<span class="normal"><a href="#__codelineno-0-235">235</a></span>
-<span class="normal"><a href="#__codelineno-0-236">236</a></span>
-<span class="normal"><a href="#__codelineno-0-237">237</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-227" name="__codelineno-0-227"></a><span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="n">MeshDataset</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-228" name="__codelineno-0-228"></a><span class="w">    </span><span class="sd">"""Write a dataset in this driver's format.</span>
-<a id="__codelineno-0-229" name="__codelineno-0-229"></a>
-<a id="__codelineno-0-230" name="__codelineno-0-230"></a><span class="sd">    Required only when ``write_mesh`` is in :attr:`capabilities`.</span>
-<a id="__codelineno-0-231" name="__codelineno-0-231"></a>
-<a id="__codelineno-0-232" name="__codelineno-0-232"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-233" name="__codelineno-0-233"></a><span class="sd">        dataset: The dataset to write.</span>
-<a id="__codelineno-0-234" name="__codelineno-0-234"></a><span class="sd">        path: The destination file.</span>
-<a id="__codelineno-0-235" name="__codelineno-0-235"></a><span class="sd">        **options: Format-specific settings, passed through by pyramids uninterpreted.</span>
-<a id="__codelineno-0-236" name="__codelineno-0-236"></a><span class="sd">    """</span>
-<a id="__codelineno-0-237" name="__codelineno-0-237"></a>    <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-244">244</a></span>
+<span class="normal"><a href="#__codelineno-0-245">245</a></span>
+<span class="normal"><a href="#__codelineno-0-246">246</a></span>
+<span class="normal"><a href="#__codelineno-0-247">247</a></span>
+<span class="normal"><a href="#__codelineno-0-248">248</a></span>
+<span class="normal"><a href="#__codelineno-0-249">249</a></span>
+<span class="normal"><a href="#__codelineno-0-250">250</a></span>
+<span class="normal"><a href="#__codelineno-0-251">251</a></span>
+<span class="normal"><a href="#__codelineno-0-252">252</a></span>
+<span class="normal"><a href="#__codelineno-0-253">253</a></span>
+<span class="normal"><a href="#__codelineno-0-254">254</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-244" name="__codelineno-0-244"></a><span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dataset</span><span class="p">:</span> <span class="n">MeshDataset</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-245" name="__codelineno-0-245"></a><span class="w">    </span><span class="sd">"""Write a dataset in this driver's format.</span>
+<a id="__codelineno-0-246" name="__codelineno-0-246"></a>
+<a id="__codelineno-0-247" name="__codelineno-0-247"></a><span class="sd">    Required only when ``write_mesh`` is in :attr:`capabilities`.</span>
+<a id="__codelineno-0-248" name="__codelineno-0-248"></a>
+<a id="__codelineno-0-249" name="__codelineno-0-249"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-250" name="__codelineno-0-250"></a><span class="sd">        dataset: The dataset to write.</span>
+<a id="__codelineno-0-251" name="__codelineno-0-251"></a><span class="sd">        path: The destination file.</span>
+<a id="__codelineno-0-252" name="__codelineno-0-252"></a><span class="sd">        **options: Format-specific settings, passed through by pyramids uninterpreted.</span>
+<a id="__codelineno-0-253" name="__codelineno-0-253"></a><span class="sd">    """</span>
+<a id="__codelineno-0-254" name="__codelineno-0-254"></a>    <span class="o">...</span>  <span class="c1"># pragma: no cover - protocol</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -9763,24 +9931,7 @@ suffix or <code>info(drivers=True)</code> does reach it.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/_drivers.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-297">297</a></span>
-<span class="normal"><a href="#__codelineno-0-298">298</a></span>
-<span class="normal"><a href="#__codelineno-0-299">299</a></span>
-<span class="normal"><a href="#__codelineno-0-300">300</a></span>
-<span class="normal"><a href="#__codelineno-0-301">301</a></span>
-<span class="normal"><a href="#__codelineno-0-302">302</a></span>
-<span class="normal"><a href="#__codelineno-0-303">303</a></span>
-<span class="normal"><a href="#__codelineno-0-304">304</a></span>
-<span class="normal"><a href="#__codelineno-0-305">305</a></span>
-<span class="normal"><a href="#__codelineno-0-306">306</a></span>
-<span class="normal"><a href="#__codelineno-0-307">307</a></span>
-<span class="normal"><a href="#__codelineno-0-308">308</a></span>
-<span class="normal"><a href="#__codelineno-0-309">309</a></span>
-<span class="normal"><a href="#__codelineno-0-310">310</a></span>
-<span class="normal"><a href="#__codelineno-0-311">311</a></span>
-<span class="normal"><a href="#__codelineno-0-312">312</a></span>
-<span class="normal"><a href="#__codelineno-0-313">313</a></span>
-<span class="normal"><a href="#__codelineno-0-314">314</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-314">314</a></span>
 <span class="normal"><a href="#__codelineno-0-315">315</a></span>
 <span class="normal"><a href="#__codelineno-0-316">316</a></span>
 <span class="normal"><a href="#__codelineno-0-317">317</a></span>
@@ -9825,69 +9976,86 @@ suffix or <code>info(drivers=True)</code> does reach it.</p>
 <span class="normal"><a href="#__codelineno-0-356">356</a></span>
 <span class="normal"><a href="#__codelineno-0-357">357</a></span>
 <span class="normal"><a href="#__codelineno-0-358">358</a></span>
-<span class="normal"><a href="#__codelineno-0-359">359</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-297" name="__codelineno-0-297"></a><span class="k">def</span><span class="w"> </span><span class="nf">mesh_drivers</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">MeshDriver</span><span class="p">]:</span>
-<a id="__codelineno-0-298" name="__codelineno-0-298"></a><span class="w">    </span><span class="sd">"""Return the installed mesh drivers, discovered once and cached.</span>
-<a id="__codelineno-0-299" name="__codelineno-0-299"></a>
-<a id="__codelineno-0-300" name="__codelineno-0-300"></a><span class="sd">    Discovery walks every installed distribution, so it runs on the first call only. Nothing on</span>
-<a id="__codelineno-0-301" name="__codelineno-0-301"></a><span class="sd">    the UGRID read path calls it: a ``.nc`` read, a ``/vsi`` path and a plain</span>
-<a id="__codelineno-0-302" name="__codelineno-0-302"></a><span class="sd">    :meth:`MeshDataset.info` all short-circuit first. An explicit ``driver=``, a non-NetCDFBase</span>
-<a id="__codelineno-0-303" name="__codelineno-0-303"></a><span class="sd">    suffix or ``info(drivers=True)`` does reach it.</span>
-<a id="__codelineno-0-304" name="__codelineno-0-304"></a>
-<a id="__codelineno-0-305" name="__codelineno-0-305"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-306" name="__codelineno-0-306"></a><span class="sd">        A copy of the registry: driver instances keyed by :attr:`MeshDriver.name`, in</span>
-<a id="__codelineno-0-307" name="__codelineno-0-307"></a><span class="sd">        discovery order. Mutating it does not affect the registry, though the driver</span>
-<a id="__codelineno-0-308" name="__codelineno-0-308"></a><span class="sd">        instances themselves are shared.</span>
-<a id="__codelineno-0-309" name="__codelineno-0-309"></a>
-<a id="__codelineno-0-310" name="__codelineno-0-310"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-311" name="__codelineno-0-311"></a><span class="sd">        - Each key is the driver's own declared name:</span>
-<a id="__codelineno-0-312" name="__codelineno-0-312"></a>
-<a id="__codelineno-0-313" name="__codelineno-0-313"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-314" name="__codelineno-0-314"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid import _drivers</span>
-<a id="__codelineno-0-315" name="__codelineno-0-315"></a><span class="sd">            &gt;&gt;&gt; class Stub:</span>
-<a id="__codelineno-0-316" name="__codelineno-0-316"></a><span class="sd">            ...     name, long_name, suffixes = "selafin", "Selafin", (".slf",)</span>
-<a id="__codelineno-0-317" name="__codelineno-0-317"></a><span class="sd">            ...     api_version, capabilities = 1, frozenset({"read_mesh"})</span>
-<a id="__codelineno-0-318" name="__codelineno-0-318"></a><span class="sd">            &gt;&gt;&gt; _drivers._CACHE = {"selafin": Stub()}</span>
-<a id="__codelineno-0-319" name="__codelineno-0-319"></a><span class="sd">            &gt;&gt;&gt; sorted(_drivers.mesh_drivers())</span>
-<a id="__codelineno-0-320" name="__codelineno-0-320"></a><span class="sd">            ['selafin']</span>
+<span class="normal"><a href="#__codelineno-0-359">359</a></span>
+<span class="normal"><a href="#__codelineno-0-360">360</a></span>
+<span class="normal"><a href="#__codelineno-0-361">361</a></span>
+<span class="normal"><a href="#__codelineno-0-362">362</a></span>
+<span class="normal"><a href="#__codelineno-0-363">363</a></span>
+<span class="normal"><a href="#__codelineno-0-364">364</a></span>
+<span class="normal"><a href="#__codelineno-0-365">365</a></span>
+<span class="normal"><a href="#__codelineno-0-366">366</a></span>
+<span class="normal"><a href="#__codelineno-0-367">367</a></span>
+<span class="normal"><a href="#__codelineno-0-368">368</a></span>
+<span class="normal"><a href="#__codelineno-0-369">369</a></span>
+<span class="normal"><a href="#__codelineno-0-370">370</a></span>
+<span class="normal"><a href="#__codelineno-0-371">371</a></span>
+<span class="normal"><a href="#__codelineno-0-372">372</a></span>
+<span class="normal"><a href="#__codelineno-0-373">373</a></span>
+<span class="normal"><a href="#__codelineno-0-374">374</a></span>
+<span class="normal"><a href="#__codelineno-0-375">375</a></span>
+<span class="normal"><a href="#__codelineno-0-376">376</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-314" name="__codelineno-0-314"></a><span class="k">def</span><span class="w"> </span><span class="nf">mesh_drivers</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">MeshDriver</span><span class="p">]:</span>
+<a id="__codelineno-0-315" name="__codelineno-0-315"></a><span class="w">    </span><span class="sd">"""Return the installed mesh drivers, discovered once and cached.</span>
+<a id="__codelineno-0-316" name="__codelineno-0-316"></a>
+<a id="__codelineno-0-317" name="__codelineno-0-317"></a><span class="sd">    Discovery walks every installed distribution, so it runs on the first call only. Nothing on</span>
+<a id="__codelineno-0-318" name="__codelineno-0-318"></a><span class="sd">    the UGRID read path calls it: a ``.nc`` read, a ``/vsi`` path and a plain</span>
+<a id="__codelineno-0-319" name="__codelineno-0-319"></a><span class="sd">    :meth:`MeshDataset.info` all short-circuit first. An explicit ``driver=``, a non-NetCDFBase</span>
+<a id="__codelineno-0-320" name="__codelineno-0-320"></a><span class="sd">    suffix or ``info(drivers=True)`` does reach it.</span>
 <a id="__codelineno-0-321" name="__codelineno-0-321"></a>
-<a id="__codelineno-0-322" name="__codelineno-0-322"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-323" name="__codelineno-0-323"></a><span class="sd">        - Mutating the result does not reach the registry, so one caller cannot unregister a</span>
-<a id="__codelineno-0-324" name="__codelineno-0-324"></a><span class="sd">          driver for every other:</span>
-<a id="__codelineno-0-325" name="__codelineno-0-325"></a>
-<a id="__codelineno-0-326" name="__codelineno-0-326"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-327" name="__codelineno-0-327"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid import _drivers</span>
-<a id="__codelineno-0-328" name="__codelineno-0-328"></a><span class="sd">            &gt;&gt;&gt; class Stub:</span>
-<a id="__codelineno-0-329" name="__codelineno-0-329"></a><span class="sd">            ...     name, long_name, suffixes = "selafin", "Selafin", (".slf",)</span>
-<a id="__codelineno-0-330" name="__codelineno-0-330"></a><span class="sd">            ...     api_version, capabilities = 1, frozenset({"read_mesh"})</span>
-<a id="__codelineno-0-331" name="__codelineno-0-331"></a><span class="sd">            &gt;&gt;&gt; _drivers._CACHE = {"selafin": Stub()}</span>
-<a id="__codelineno-0-332" name="__codelineno-0-332"></a><span class="sd">            &gt;&gt;&gt; _drivers.mesh_drivers().clear()</span>
-<a id="__codelineno-0-333" name="__codelineno-0-333"></a><span class="sd">            &gt;&gt;&gt; sorted(_drivers.mesh_drivers())</span>
-<a id="__codelineno-0-334" name="__codelineno-0-334"></a><span class="sd">            ['selafin']</span>
-<a id="__codelineno-0-335" name="__codelineno-0-335"></a><span class="sd">            &gt;&gt;&gt; _drivers.clear_driver_cache()</span>
-<a id="__codelineno-0-336" name="__codelineno-0-336"></a>
-<a id="__codelineno-0-337" name="__codelineno-0-337"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-338" name="__codelineno-0-338"></a><span class="sd">    """</span>
-<a id="__codelineno-0-339" name="__codelineno-0-339"></a>    <span class="k">global</span> <span class="n">_CACHE</span>  <span class="c1"># noqa: PLW0603 - a module-level cache is the point</span>
-<a id="__codelineno-0-340" name="__codelineno-0-340"></a>    <span class="n">partial</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">_IN_PROGRESS</span><span class="p">,</span> <span class="s2">"resolved"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-<a id="__codelineno-0-341" name="__codelineno-0-341"></a>    <span class="k">if</span> <span class="n">partial</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-342" name="__codelineno-0-342"></a>        <span class="c1"># Re-entered from a plugin's own constructor. Answer with the drivers resolved so far</span>
-<a id="__codelineno-0-343" name="__codelineno-0-343"></a>        <span class="c1"># rather than recursing: this thread is part-way through building the very mapping</span>
-<a id="__codelineno-0-344" name="__codelineno-0-344"></a>        <span class="c1"># being asked for.</span>
-<a id="__codelineno-0-345" name="__codelineno-0-345"></a>        <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">partial</span><span class="p">)</span>
-<a id="__codelineno-0-346" name="__codelineno-0-346"></a>
-<a id="__codelineno-0-347" name="__codelineno-0-347"></a>    <span class="n">cached</span> <span class="o">=</span> <span class="n">_CACHE</span>
-<a id="__codelineno-0-348" name="__codelineno-0-348"></a>    <span class="k">if</span> <span class="n">cached</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-349" name="__codelineno-0-349"></a>        <span class="c1"># Discovery runs with NO lock held, because it imports and constructs third-party</span>
-<a id="__codelineno-0-350" name="__codelineno-0-350"></a>        <span class="c1"># code. A plugin is free to call back into `mesh_drivers()` from its own constructor;</span>
-<a id="__codelineno-0-351" name="__codelineno-0-351"></a>        <span class="c1"># holding a lock across that call deadlocked the process (see `_PUBLISH_LOCK`).</span>
-<a id="__codelineno-0-352" name="__codelineno-0-352"></a>        <span class="n">resolved</span> <span class="o">=</span> <span class="n">_discover</span><span class="p">()</span>
-<a id="__codelineno-0-353" name="__codelineno-0-353"></a>        <span class="k">with</span> <span class="n">_PUBLISH_LOCK</span><span class="p">:</span>
-<a id="__codelineno-0-354" name="__codelineno-0-354"></a>            <span class="k">if</span> <span class="n">_CACHE</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-355" name="__codelineno-0-355"></a>                <span class="n">_CACHE</span> <span class="o">=</span> <span class="n">resolved</span>
-<a id="__codelineno-0-356" name="__codelineno-0-356"></a>            <span class="n">cached</span> <span class="o">=</span> <span class="n">_CACHE</span>
-<a id="__codelineno-0-357" name="__codelineno-0-357"></a>    <span class="c1"># A copy, not the live cache: this function is public and documented, so handing out the</span>
-<a id="__codelineno-0-358" name="__codelineno-0-358"></a>    <span class="c1"># registry itself let any caller inject into or clear every other caller's view.</span>
-<a id="__codelineno-0-359" name="__codelineno-0-359"></a>    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">cached</span><span class="p">)</span>
+<a id="__codelineno-0-322" name="__codelineno-0-322"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-323" name="__codelineno-0-323"></a><span class="sd">        A copy of the registry: driver instances keyed by :attr:`MeshDriver.name`, in</span>
+<a id="__codelineno-0-324" name="__codelineno-0-324"></a><span class="sd">        discovery order. Mutating it does not affect the registry, though the driver</span>
+<a id="__codelineno-0-325" name="__codelineno-0-325"></a><span class="sd">        instances themselves are shared.</span>
+<a id="__codelineno-0-326" name="__codelineno-0-326"></a>
+<a id="__codelineno-0-327" name="__codelineno-0-327"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-328" name="__codelineno-0-328"></a><span class="sd">        - Each key is the driver's own declared name:</span>
+<a id="__codelineno-0-329" name="__codelineno-0-329"></a>
+<a id="__codelineno-0-330" name="__codelineno-0-330"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-331" name="__codelineno-0-331"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid import _drivers</span>
+<a id="__codelineno-0-332" name="__codelineno-0-332"></a><span class="sd">            &gt;&gt;&gt; class Stub:</span>
+<a id="__codelineno-0-333" name="__codelineno-0-333"></a><span class="sd">            ...     name, long_name, suffixes = "selafin", "Selafin", (".slf",)</span>
+<a id="__codelineno-0-334" name="__codelineno-0-334"></a><span class="sd">            ...     api_version, capabilities = 1, frozenset({"read_mesh"})</span>
+<a id="__codelineno-0-335" name="__codelineno-0-335"></a><span class="sd">            &gt;&gt;&gt; _drivers._CACHE = {"selafin": Stub()}</span>
+<a id="__codelineno-0-336" name="__codelineno-0-336"></a><span class="sd">            &gt;&gt;&gt; sorted(_drivers.mesh_drivers())</span>
+<a id="__codelineno-0-337" name="__codelineno-0-337"></a><span class="sd">            ['selafin']</span>
+<a id="__codelineno-0-338" name="__codelineno-0-338"></a>
+<a id="__codelineno-0-339" name="__codelineno-0-339"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-340" name="__codelineno-0-340"></a><span class="sd">        - Mutating the result does not reach the registry, so one caller cannot unregister a</span>
+<a id="__codelineno-0-341" name="__codelineno-0-341"></a><span class="sd">          driver for every other:</span>
+<a id="__codelineno-0-342" name="__codelineno-0-342"></a>
+<a id="__codelineno-0-343" name="__codelineno-0-343"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-344" name="__codelineno-0-344"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf.ugrid import _drivers</span>
+<a id="__codelineno-0-345" name="__codelineno-0-345"></a><span class="sd">            &gt;&gt;&gt; class Stub:</span>
+<a id="__codelineno-0-346" name="__codelineno-0-346"></a><span class="sd">            ...     name, long_name, suffixes = "selafin", "Selafin", (".slf",)</span>
+<a id="__codelineno-0-347" name="__codelineno-0-347"></a><span class="sd">            ...     api_version, capabilities = 1, frozenset({"read_mesh"})</span>
+<a id="__codelineno-0-348" name="__codelineno-0-348"></a><span class="sd">            &gt;&gt;&gt; _drivers._CACHE = {"selafin": Stub()}</span>
+<a id="__codelineno-0-349" name="__codelineno-0-349"></a><span class="sd">            &gt;&gt;&gt; _drivers.mesh_drivers().clear()</span>
+<a id="__codelineno-0-350" name="__codelineno-0-350"></a><span class="sd">            &gt;&gt;&gt; sorted(_drivers.mesh_drivers())</span>
+<a id="__codelineno-0-351" name="__codelineno-0-351"></a><span class="sd">            ['selafin']</span>
+<a id="__codelineno-0-352" name="__codelineno-0-352"></a><span class="sd">            &gt;&gt;&gt; _drivers.clear_driver_cache()</span>
+<a id="__codelineno-0-353" name="__codelineno-0-353"></a>
+<a id="__codelineno-0-354" name="__codelineno-0-354"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-355" name="__codelineno-0-355"></a><span class="sd">    """</span>
+<a id="__codelineno-0-356" name="__codelineno-0-356"></a>    <span class="k">global</span> <span class="n">_CACHE</span>  <span class="c1"># noqa: PLW0603 - a module-level cache is the point</span>
+<a id="__codelineno-0-357" name="__codelineno-0-357"></a>    <span class="n">partial</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">_IN_PROGRESS</span><span class="p">,</span> <span class="s2">"resolved"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+<a id="__codelineno-0-358" name="__codelineno-0-358"></a>    <span class="k">if</span> <span class="n">partial</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-359" name="__codelineno-0-359"></a>        <span class="c1"># Re-entered from a plugin's own constructor. Answer with the drivers resolved so far</span>
+<a id="__codelineno-0-360" name="__codelineno-0-360"></a>        <span class="c1"># rather than recursing: this thread is part-way through building the very mapping</span>
+<a id="__codelineno-0-361" name="__codelineno-0-361"></a>        <span class="c1"># being asked for.</span>
+<a id="__codelineno-0-362" name="__codelineno-0-362"></a>        <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">partial</span><span class="p">)</span>
+<a id="__codelineno-0-363" name="__codelineno-0-363"></a>
+<a id="__codelineno-0-364" name="__codelineno-0-364"></a>    <span class="n">cached</span> <span class="o">=</span> <span class="n">_CACHE</span>
+<a id="__codelineno-0-365" name="__codelineno-0-365"></a>    <span class="k">if</span> <span class="n">cached</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-366" name="__codelineno-0-366"></a>        <span class="c1"># Discovery runs with NO lock held, because it imports and constructs third-party</span>
+<a id="__codelineno-0-367" name="__codelineno-0-367"></a>        <span class="c1"># code. A plugin is free to call back into `mesh_drivers()` from its own constructor;</span>
+<a id="__codelineno-0-368" name="__codelineno-0-368"></a>        <span class="c1"># holding a lock across that call deadlocked the process (see `_PUBLISH_LOCK`).</span>
+<a id="__codelineno-0-369" name="__codelineno-0-369"></a>        <span class="n">resolved</span> <span class="o">=</span> <span class="n">_discover</span><span class="p">()</span>
+<a id="__codelineno-0-370" name="__codelineno-0-370"></a>        <span class="k">with</span> <span class="n">_PUBLISH_LOCK</span><span class="p">:</span>
+<a id="__codelineno-0-371" name="__codelineno-0-371"></a>            <span class="k">if</span> <span class="n">_CACHE</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-372" name="__codelineno-0-372"></a>                <span class="n">_CACHE</span> <span class="o">=</span> <span class="n">resolved</span>
+<a id="__codelineno-0-373" name="__codelineno-0-373"></a>            <span class="n">cached</span> <span class="o">=</span> <span class="n">_CACHE</span>
+<a id="__codelineno-0-374" name="__codelineno-0-374"></a>    <span class="c1"># A copy, not the live cache: this function is public and documented, so handing out the</span>
+<a id="__codelineno-0-375" name="__codelineno-0-375"></a>    <span class="c1"># registry itself let any caller inject into or clear every other caller's view.</span>
+<a id="__codelineno-0-376" name="__codelineno-0-376"></a>    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">cached</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
