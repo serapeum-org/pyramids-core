@@ -22,6 +22,7 @@ from scipy.optimize import curve_fit
 from scipy.stats import norm, rankdata
 
 from pyramids.base._array_ops import nodata_mask
+from pyramids.base._gpu_backend import require_gpu_method
 from pyramids.base._reductions import gaps_as_nan
 
 __all__ = [
@@ -128,6 +129,53 @@ def numeric_coordinate(values: Any, *, unit: str = "seconds") -> np.typing.NDArr
                     "fitting and calculus need one or the other."
                 ) from error
     return np.asarray(array, dtype="float64")
+
+
+#: Smallest finite-pixel count at which offloading a datacube reduction to a GPU beats NumPy
+#: end-to-end (the host<->device copy included), measured on an RTX 3060 Ti across T=60..365
+#: (``pyramids-cuda/benchmarks/results-cube-*``). Below it the transfer tax dominates and the CPU
+#: wins, so core keeps the NumPy path. Gates the all-finite subset only; gappy columns always run
+#: on the CPU.
+_GPU_CUBE_CROSSOVER = 128 * 128
+
+
+def _cube_reduce_gpu(
+    op: str, block: np.ndarray, **kwargs: Any
+) -> np.typing.NDArray | None:
+    """Offload an all-finite cube-reduction block to a GPU backend, or return ``None`` for NumPy.
+
+    The opportunistic GPU arm of :func:`mann_kendall_axis`, :func:`theil_sen_axis` and
+    :func:`harmonic_axis`. It returns ``None`` — so the caller runs its existing NumPy path — when
+    the block is not float32/float64, the finite-pixel count is below :data:`_GPU_CUBE_CROSSOVER`,
+    no installed backend serves ``cube_reduce_gpu``, or the backend raises (a device error degrades
+    to the CPU, which is the floor, never an escaping exception). The result is a host array, since
+    the caller places it into a NumPy output.
+
+    Args:
+        op: The reduction identity — ``"mann_kendall"``, ``"sens_slope"`` or ``"harmonic"``.
+        block: The all-finite ``(k, m)`` block — ``k`` time steps by ``m`` finite pixels.
+        **kwargs: The op's kernel parameters forwarded verbatim (``alpha`` for mann_kendall;
+            ``coord`` for sens_slope; ``coord``/``n_harmonics``/``period`` for harmonic).
+
+    Returns:
+        The backend's result as a host ``numpy.ndarray``, or ``None`` to fall back to NumPy.
+    """
+    if block.dtype not in (np.float32, np.float64):
+        return None
+    if block.shape[1] < _GPU_CUBE_CROSSOVER:
+        return None
+    offload = require_gpu_method("cube_reduce_gpu", f"cube {op}")
+    if offload is None:
+        return None
+    try:
+        return np.asarray(offload(block, op, **kwargs))
+    except Exception as error:  # noqa: BLE001 - any device/runtime failure degrades to the CPU
+        warnings.warn(
+            f"GPU cube {op} failed and fell back to the CPU ({error!r}).",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+        return None
 
 
 def polyfit_axis(
@@ -264,9 +312,14 @@ def mann_kendall_axis(
     usable = np.isfinite(flat)
     whole = usable.all(axis=0)
     if n >= 4 and whole.any():
-        stats = _mann_kendall_stats(flat[:, whole], alpha)
-        for row, value in enumerate(stats):
-            bands[row, whole] = value
+        block = flat[:, whole]
+        gpu = _cube_reduce_gpu("mann_kendall", block, alpha=alpha)
+        if gpu is not None:
+            bands[:, whole] = gpu
+        else:
+            stats = _mann_kendall_stats(block, alpha)
+            for row, value in enumerate(stats):
+                bands[row, whole] = value
     for column in np.flatnonzero(~whole):
         series = flat[usable[:, column], column]
         if series.size < 4:
@@ -485,10 +538,17 @@ def harmonic_axis(
     out = np.full((n_bands, flat.shape[1]), np.nan, dtype="float64")
     whole = usable.all(axis=0)
     if n >= n_params and whole.any():
-        coef, *_ = np.linalg.lstsq(design, flat[:, whole], rcond=None)
-        resid = flat[:, whole] - design @ coef
-        sigma = np.sqrt(np.mean(resid**2, axis=0))
-        out[:, whole] = _harmonic_bands(coef, sigma, n_harmonics)
+        block = flat[:, whole]
+        gpu = _cube_reduce_gpu(
+            "harmonic", block, coord=x, n_harmonics=n_harmonics, period=period
+        )
+        if gpu is not None:
+            out[:, whole] = gpu
+        else:
+            coef, *_ = np.linalg.lstsq(design, block, rcond=None)
+            resid = block - design @ coef
+            sigma = np.sqrt(np.mean(resid**2, axis=0))
+            out[:, whole] = _harmonic_bands(coef, sigma, n_harmonics)
     for column in np.flatnonzero(~whole):
         rows = usable[:, column]
         if rows.sum() < n_params:
@@ -500,6 +560,29 @@ def harmonic_axis(
         sigma = np.sqrt(np.mean(resid**2))
         out[:, column] = _harmonic_bands(coef, np.asarray(sigma), n_harmonics)
     return np.moveaxis(out.reshape((n_bands, *array.shape[1:])), 0, axis)
+
+
+def _sens_slope_pairs(block: np.ndarray, x: np.ndarray) -> np.typing.NDArray:
+    """Median of the ``(y_j − y_i)/(x_j − x_i)`` pairwise slopes per column (Theil-Sen, CPU).
+
+    Pairs over every ``i < j``; a pair with equal coordinates is dropped, and a column with fewer
+    than two finite steps yields ``NaN`` (an all-NaN median). NaN-safe, so it serves both the
+    finite and the gappy column subsets.
+
+    Args:
+        block: A ``(k, m)`` block — ``k`` time steps by ``m`` columns.
+        x: The length-``k`` numeric coordinate along the time axis.
+
+    Returns:
+        np.ndarray: The length-``m`` slope per column, in value-units per unit of ``x``.
+    """
+    lower, upper = np.triu_indices(block.shape[0], k=1)
+    dx = (x[upper] - x[lower])[:, None]
+    dy = block[upper] - block[lower]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        pair_slopes = np.where(dx != 0, dy / dx, np.nan)
+        return np.asarray(np.nanmedian(pair_slopes, axis=0), dtype="float64")
 
 
 def theil_sen_axis(
@@ -529,13 +612,18 @@ def theil_sen_axis(
     x = numeric_coordinate(coord, unit="days")
     flat = array.reshape(array.shape[0], -1).copy()
     flat[nodata_mask(flat, nodata)] = np.nan
-    lower, upper = np.triu_indices(array.shape[0], k=1)
-    dx = (x[upper] - x[lower])[:, None]
-    dy = flat[upper] - flat[lower]
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        pair_slopes = np.where(dx != 0, dy / dx, np.nan)
-        slope = np.nanmedian(pair_slopes, axis=0)
+    # Split finite from gappy columns so the all-finite subset can offload to a GPU; gappy columns
+    # stay on the CPU (``_sens_slope_pairs`` drops their NaN pairs), exactly as the pre-seam
+    # single-pass ``nanmedian`` did for every column.
+    whole = np.isfinite(flat).all(axis=0)
+    slope = np.full(flat.shape[1], np.nan, dtype="float64")
+    if whole.any():
+        block = flat[:, whole]
+        gpu = _cube_reduce_gpu("sens_slope", block, coord=x)
+        slope[whole] = gpu if gpu is not None else _sens_slope_pairs(block, x)
+    gappy = ~whole
+    if gappy.any():
+        slope[gappy] = _sens_slope_pairs(flat[:, gappy], x)
     return np.asarray(slope.reshape(array.shape[1:]), dtype="float64")
 
 
