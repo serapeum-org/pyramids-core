@@ -186,3 +186,109 @@ class LayerCoordinate:
         """
         # `__post_init__` guarantees a 1-D float64 ndarray, so no re-coercion is needed.
         return int(self.values.size)
+
+
+@dataclass(frozen=True, eq=False)
+class RaggedLayers:
+    """Per-location vertical layering, where locations carry different layer counts.
+
+    :class:`LayerCoordinate` is the **uniform** case: every location sits on the same layers, so a
+    single 1-D array of centres describes all of them. A real 3-D record does not have to be
+    uniform -- a deep gauge may log ten layers and a shallow one two -- and padding the shallow
+    ones to the deepest wastes space and invents values that were never measured.
+
+    This is the ragged counterpart: flat layer values plus per-location counts, addressed through
+    CSR offsets. ``values[offsets[j]:offsets[j + 1]]`` is location ``j``'s layers.
+
+    It deliberately mirrors :class:`pyramids.feature.series.SeriesAxis`'s ragged mode, so the two
+    independent ragged dimensions of a 3-D record are addressed the same way rather than each
+    inventing its own convention.
+
+    It does **not** reuse :class:`pyramids.netcdf.ugrid.VolumeTopology`, which is the same CSR
+    pattern for a mesh. That type is face-and-volume flavoured, is used by the mesh code, and
+    lives above ``pyramids.feature`` in the import order, so it is not reachable here. Duplicating
+    four fields is cheaper and clearer than relocating and generalising a mesh type.
+
+    Attributes:
+        values: Flat layer coordinates, ``sum(counts)`` long.
+        counts: Per-location layer counts.
+        standard_name: CF vertical ``standard_name``, when the source declares one.
+        units: Units of ``values``, e.g. ``"m"``.
+        positive: CF ``positive`` attribute -- ``"up"`` or ``"down"``.
+        name: The source variable's name.
+
+    Example:
+        >>> import numpy as np
+        >>> from pyramids.base.vertical import RaggedLayers
+        >>> layers = RaggedLayers(values=np.arange(5.0), counts=np.array([2, 3]))
+        >>> layers.offsets.tolist()
+        [0, 2, 5]
+        >>> layers.values[layers.offsets[1]:layers.offsets[2]].tolist()
+        [2.0, 3.0, 4.0]
+    """
+
+    values: np.ndarray
+    counts: np.ndarray
+    standard_name: str | None = None
+    units: str | None = None
+    positive: str | None = None
+    name: str | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse counts that cannot address the values.
+
+        Raises:
+            ValueError: ``values`` is not 1-D; or a count is negative, which makes the offsets
+                non-monotonic so every later location reads the wrong layers; or the counts do not
+                sum to the number of values, leaving layers orphaned or reading past the end.
+        """
+        values = np.asarray(self.values)
+        counts = np.asarray(self.counts)
+        if values.ndim != 1:
+            raise ValueError(
+                f"RaggedLayers: values must be a flat 1-D array of layer centres, got "
+                f"{values.ndim}-D with shape {values.shape}."
+            )
+        if (counts < 0).any():
+            raise ValueError(
+                f"RaggedLayers: negative layer count in {counts.tolist()}; the offsets would stop "
+                f"being monotonic and every later location would read the wrong layers."
+            )
+        if int(counts.sum()) != int(values.shape[0]):
+            raise ValueError(
+                f"RaggedLayers: counts sum to {int(counts.sum())} but there are "
+                f"{int(values.shape[0])} values; some layers would belong to no location, or a "
+                f"location would read past the end."
+            )
+
+    @property
+    def offsets(self) -> np.ndarray:
+        """CSR offsets into :attr:`values`.
+
+        Returns:
+            numpy.ndarray: ``n_location + 1`` offsets, starting at 0.
+        """
+        return np.concatenate(
+            [[0], np.cumsum(np.asarray(self.counts, dtype="int64"))]
+        ).astype("int64")
+
+    @property
+    def n_location(self) -> int:
+        """How many locations this layering describes.
+
+        Returns:
+            int: The count.
+        """
+        return int(np.asarray(self.counts).shape[0])
+
+    def layers_for(self, position: int) -> np.ndarray:
+        """One location's layer coordinates.
+
+        Args:
+            position: The location's row position.
+
+        Returns:
+            numpy.ndarray: Its layer values, in order.
+        """
+        offsets = self.offsets
+        return np.asarray(self.values)[offsets[position] : offsets[position + 1]]

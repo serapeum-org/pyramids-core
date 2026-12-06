@@ -62,7 +62,7 @@ from typing import Any
 import numpy as np
 from pyproj import CRS
 
-from pyramids.base.vertical import LayerCoordinate
+from pyramids.base.vertical import LayerCoordinate, RaggedLayers
 from pyramids.feature.collection import FeatureCollection
 
 #: The column every location group must carry. Selection by name is the capability this type exists
@@ -464,6 +464,7 @@ class SamplingDataset:
         global_attributes: dict[str, Any] | None = None,
         crs_wkt: str | None = None,
         layer_coordinate: LayerCoordinate | None = None,
+        ragged_layers: RaggedLayers | None = None,
         file_name: str | None = None,
     ):
         """Assemble a dataset from already-built location groups and their variables.
@@ -482,8 +483,11 @@ class SamplingDataset:
             global_attributes: Verbatim file-level attributes.
             crs_wkt: The dataset CRS as WKT. **Authoritative**: a file has one CRS, so both groups
                 must agree with it. ``None`` takes the CRS from whichever group is present.
-            layer_coordinate: The CF vertical coordinate of a 3-D record's layers. ``None`` for a
-                2-D dataset. Reused from :mod:`pyramids.base.vertical` rather than reinvented.
+            layer_coordinate: The **uniform** CF vertical coordinate -- every location on the
+                same layers. ``None`` for a 2-D dataset or a ragged one.
+            ragged_layers: The **ragged** vertical layering, where locations carry different layer
+                counts. Mutually exclusive with ``layer_coordinate``: together they would describe
+                the vertical axis twice with nothing saying which wins.
             file_name: Source path, for provenance.
 
         Raises:
@@ -506,7 +510,37 @@ class SamplingDataset:
             STATION: stations is not None,
             CROSS_SECTION: cross_sections is not None,
         }
-        self._check_variables(variables, axis, sizes, present, layer_coordinate)
+        if layer_coordinate is not None and ragged_layers is not None:
+            raise ValueError(
+                "pass `layer_coordinate` or `ragged_layers`, not both: they describe the vertical "
+                "axis twice -- one uniform, one per-location -- and nothing says which wins."
+            )
+        if ragged_layers is not None and axis.layout == RAGGED:
+            raise ValueError(
+                "a ragged series axis and `ragged_layers` cannot both be used: a ragged axis "
+                "folds the location dimension into a flat observation dimension, and ragged "
+                "layers fold it into a flat layer dimension, so the layer extent would vary per "
+                "observation. Two independent CSR vectors cannot express that -- it needs a "
+                "nested ragged structure, which is not implemented. Use a shared or incomplete "
+                "axis with ragged layers, or a ragged axis with uniform layers."
+            )
+        if ragged_layers is not None:
+            vertical_kinds = [kind for kind in LOCATIONS if present[kind]]
+            if len(vertical_kinds) != 1:
+                raise ValueError(
+                    f"`ragged_layers` describes {ragged_layers.n_location} specific locations, "
+                    f"but this dataset carries {vertical_kinds}; one per-location layering cannot "
+                    f"serve two independent groups."
+                )
+            if ragged_layers.n_location != sizes[vertical_kinds[0]]:
+                raise ValueError(
+                    f"`ragged_layers` describes {ragged_layers.n_location} locations but the "
+                    f"dataset has {sizes[vertical_kinds[0]]} {vertical_kinds[0]}s; a location "
+                    f"would be left with no depths, or depths with no location."
+                )
+        self._check_variables(
+            variables, axis, sizes, present, layer_coordinate, ragged_layers
+        )
         self._stations = stations
         self._cross_sections = cross_sections
         self._variables = dict(variables)
@@ -514,6 +548,7 @@ class SamplingDataset:
         self._global_attributes = dict(global_attributes or {})
         self._crs_wkt = resolved_crs
         self._layer_coordinate = layer_coordinate
+        self._ragged_layers = ragged_layers
         self._file_name = file_name
 
     @staticmethod
@@ -602,6 +637,7 @@ class SamplingDataset:
         sizes: dict[str, int],
         present: dict[str, bool],
         layer_coordinate: LayerCoordinate | None,
+        ragged_layers: RaggedLayers | None = None,
     ) -> None:
         """Refuse variables that cannot describe the locations they claim.
 
@@ -610,7 +646,8 @@ class SamplingDataset:
             axis: The shared series axis.
             sizes: Row count per location kind.
             present: Whether each location kind has a group.
-            layer_coordinate: The vertical coordinate, or ``None`` for a 2-D dataset.
+            layer_coordinate: The uniform vertical coordinate, or ``None``.
+            ragged_layers: The ragged vertical layering, or ``None``.
 
         Raises:
             ValueError: A variable's ``location`` is unknown or absent, its leading extent
@@ -647,7 +684,21 @@ class SamplingDataset:
                     f"no {variable.location!r} group, so it describes nothing."
                 )
             expected = sizes[variable.location]
-            if axis.layout == RAGGED:
+            if ragged_layers is not None:
+                total_layers = int(ragged_layers.offsets[-1])
+                if variable.shape[-1] != total_layers:
+                    raise ValueError(
+                        f"variable {name!r} is {variable.shape[-1]} wide in its layer dimension "
+                        f"but `ragged_layers` totals {total_layers}; a location would read past "
+                        f"its own layers into the next one's."
+                    )
+                # Ragged depth folds the location dimension INTO the layer dimension, exactly as
+                # CF's contiguous-ragged layout folds it into the obs dimension: the variable is
+                # `(..., total_layers)` with no separate location axis, so `shape[1]` is a layer
+                # total and the location-count check below would read it as a location count. The
+                # vertical total check above is what covers this case instead.
+                pass
+            elif axis.layout == RAGGED:
                 _check_ragged_variable(name, variable, axis, expected)
             else:
                 if variable.shape[0] != n_axis:
@@ -947,11 +998,95 @@ class SamplingDataset:
         return self._layer_coordinate
 
     @property
+    def ragged_layers(self) -> RaggedLayers | None:
+        """The per-location vertical layering, or ``None`` when depth is uniform or absent."""
+        return self._ragged_layers
+
+    @property
+    def layer_counts(self) -> np.ndarray | None:
+        """Per-location layer counts, or ``None`` when the dataset has no vertical axis.
+
+        This distinguishes the two reasons :attr:`n_layer` can be ``None``: a ragged dataset has
+        layers but no single count, while a 2-D one has no layers at all. For a uniform dataset
+        every location has the same count, repeated.
+
+        Returns:
+            numpy.ndarray | None: One count per location, or ``None`` when there is no vertical
+            axis at all.
+        """
+        if self._ragged_layers is not None:
+            counts = np.asarray(self._ragged_layers.counts)
+        elif self._layer_coordinate is not None:
+            kinds = [kind for kind in LOCATIONS if self._group_of(kind) is not None]
+            total = sum(_group_size(self._group_of(kind)) for kind in kinds)
+            counts = np.full(
+                total, len(np.asarray(self._layer_coordinate.values)), dtype="int64"
+            )
+        else:
+            counts = None
+        return counts
+
+    def profile_for(self, name: str, variable: str) -> np.ndarray:
+        """One location's depth profile for one variable, on a ragged-depth dataset.
+
+        The vertical counterpart of :meth:`series_for`: the columns between that location's
+        vertical CSR offsets.
+
+        Args:
+            name: The location name.
+            variable: The variable name.
+
+        Returns:
+            numpy.ndarray: That location's values, ``(..., n_layer_for_it)``.
+
+        Raises:
+            KeyError: The location or the variable is absent.
+            ValueError: The dataset has no ragged vertical layering.
+        """
+        if self._ragged_layers is None:
+            raise ValueError(
+                "this dataset has no `ragged_layers`, so there is no per-location layer run to "
+                "slice; read the variable directly, or use `layers_for` for its uniform depths."
+            )
+        _, position = self._location_index(name)
+        offsets = self._ragged_layers.offsets
+        data = np.asarray(self[variable].data)
+        return data[..., offsets[position] : offsets[position + 1]]
+
+    def layers_for(self, name: str) -> np.ndarray:
+        """One location's layer coordinates, whatever the depth mode.
+
+        One accessor across both, or every caller writes the uniform-versus-ragged branch itself.
+
+        Args:
+            name: The location name.
+
+        Returns:
+            numpy.ndarray: Its layer values.
+
+        Raises:
+            KeyError: No location of that name.
+            ValueError: The dataset has no vertical axis at all.
+        """
+        _, position = self._location_index(name)
+        if self._ragged_layers is not None:
+            values = self._ragged_layers.layers_for(position)
+        elif self._layer_coordinate is not None:
+            values = np.asarray(self._layer_coordinate.values)
+        else:
+            raise ValueError(
+                "this dataset has no vertical axis, so no location has layer coordinates; both "
+                "`layer_coordinate` and `ragged_layers` are None."
+            )
+        return values
+
+    @property
     def n_layer(self) -> int | None:
         """Number of vertical layers, or ``None`` when there is no vertical axis.
 
-        ``None`` rather than ``0``: a 2-D dataset has no vertical axis at all, which is a
-        different statement from having one of length zero.
+        ``None`` for two different reasons, which :attr:`layer_counts` distinguishes: a 2-D
+        dataset has no vertical axis at all, and a ragged one has layers but no single count, so
+        reporting one number would be a lie.
         """
         coordinate = self._layer_coordinate
         return (
