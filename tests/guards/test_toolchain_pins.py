@@ -138,8 +138,12 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
               ExtractToDirectory and the argument count: 3" (run 47658099772).
 
             The second one is why `Get-Command` is not a sufficient check: it reports
-            `Expand-Archive` as present. The discriminator is `CommandType` -- a `Function`
-            comes from PowerShell 7's `.psm1` and is suspect; a `Cmdlet` is fine. Both
+            `Expand-Archive` as present. `CommandType` is no help either -- both commands
+            report `Function` even on a healthy 5.1, so it carries no signal. The
+            discriminator is where the command resolves from,
+            `(Get-Command x).Module.ModuleBase`: resolved under PowerShell 7's module
+            root it is the 7 implementation running on a 5.1 engine and is suspect;
+            resolved under Windows PowerShell 5.1's own module root it is safe. Both
             replacements are .NET calls that need no module lookup and behave identically
             on either engine.
         """

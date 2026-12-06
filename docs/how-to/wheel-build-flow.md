@@ -543,8 +543,12 @@ Two commands are not, and they fail differently:
   3-argument `ZipFile::ExtractToDirectory`, which .NET Framework 4.x lacks.
 
 So `Get-Command` is not a sufficient check — it reports `Expand-Archive` as
-present. The discriminator is `CommandType`: a `Function` comes from PowerShell
-7's `.psm1` and is suspect, a `Cmdlet` is fine. The script therefore hashes via
+present. `CommandType` is no help either: both commands report `Function` even
+on a healthy 5.1, so it carries no signal. The discriminator is where the
+command resolves from, `(Get-Command x).Module.ModuleBase` — under
+`c:\program files\powershell\7\Modules` it is PowerShell 7's implementation on a
+5.1 engine and is suspect; under `C:\Windows\System32\WindowsPowerShell\v1.0` it
+is 5.1's own and is safe. The script therefore hashes via
 `[System.Security.Cryptography.SHA256]` and unzips via
 `[System.IO.Compression.ZipFile]::ExtractToDirectory` with the 2-argument
 overload into a fresh directory, and a guard pins both choices.
