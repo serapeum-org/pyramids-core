@@ -27,27 +27,54 @@ Write-Host "BUILD_PREFIX=$BuildPrefix"
 # `$env:PIXI_VERSION = "X.Y.Z"; .\ci\setup-gdal-from-pixi.ps1` -- gh must be
 # authenticated first, via GH_TOKEN or `gh auth login`.
 #
-# Download the pinned bare pixi binary directly from its GitHub release with an
-# AUTHENTICATED `gh release download`, instead of piping prefix-dev's install.ps1:
-# that install script downloads the release archive anonymously, and GitHub
-# throttles anonymous downloads from the shared Actions-runner IP pool (HTTP 429),
-# which was turning the wheel legs red. The `v<version>` tag pins which release we
-# pull; integrity-verifying the fetched bytes is tracked in #1553.
+# Download the pinned pixi ARCHIVE from its GitHub release with an AUTHENTICATED
+# `gh release download`, instead of piping prefix-dev's install.ps1: that install
+# script downloads anonymously, and GitHub throttles anonymous downloads from the
+# shared Actions-runner IP pool (HTTP 429), which was turning the wheel legs red.
+#
+# The .zip rather than the bare .exe, because upstream publishes a sha256 for
+# pixi-x86_64-pc-windows-msvc.zip but none for the bare .exe: the archive is the only
+# form whose bytes can be checked against an upstream digest (#1553). A release asset
+# is mutable -- it can be deleted and re-uploaded under the same `v<version>` tag with
+# different bytes -- so the tag pins which release we pull, and only the digest pins
+# what we execute.
+
+# Pinned SHA256 of the pixi release archives, taken from the `sha256.sum` asset of the
+# matching prefix-dev/pixi release, keyed by "<version>/<asset>". A PIXI_VERSION bump
+# with no entry here fails loudly below instead of silently executing an unverified
+# binary. Mirrors _pixi_sha256() in ci/setup-gdal-from-pixi.sh.
+$PixiSha256 = @{
+    "0.68.1/pixi-x86_64-pc-windows-msvc.zip" = "71de85bd7cbf645f43a7381f1396e35a6764d508668785a46dd88d67323745b3"
+}
+
 if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
     if (-not $env:PIXI_VERSION) {
         throw "PIXI_VERSION not set"
     }
-    # Download the pixi binary with an AUTHENTICATED `gh` request. prefix-dev's
-    # install.ps1 fetches the release archive anonymously (System.Net.WebClient),
-    # which GitHub rate-limits (HTTP 429) on the shared Actions-runner IP pool —
-    # that reddened the Windows/macOS wheel builds on 2026-11-13 (confirmed 429 on the
-    # same-class vcpkg download). Authenticated downloads use the token's far higher
-    # limit. The release ships a bare .exe, so no install script or unzip is needed;
-    # 3x retry only covers a genuine transient blip now, not a rate-limit wall.
+    # Download with an AUTHENTICATED `gh` request. prefix-dev's install.ps1 fetches
+    # anonymously (System.Net.WebClient), which GitHub rate-limits (HTTP 429) on the
+    # shared Actions-runner IP pool — that reddened the Windows/macOS wheel builds on
+    # 2026-11-13 (confirmed 429 on the same-class vcpkg download). Authenticated
+    # downloads use the token's far higher limit; the 3x retry now only covers a
+    # genuine transient blip, not a rate-limit wall.
     $BinDir = Join-Path $BuildPrefix "bin"
     New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
     # windows-2022 host is x86_64 (win_arm64 is built via vcpkg, not this script).
-    $Asset = "pixi-x86_64-pc-windows-msvc.exe"
+    $Asset = "pixi-x86_64-pc-windows-msvc.zip"
+
+    # Refuse an unpinned version BEFORE fetching anything: without a digest there is
+    # nothing to check the bytes against, and executing them is the whole defect.
+    $ExpectedSha = $PixiSha256["$($env:PIXI_VERSION)/$Asset"]
+    if (-not $ExpectedSha) {
+        throw ("no pinned SHA256 for $Asset at pixi $($env:PIXI_VERSION). Add it to " +
+            "`$PixiSha256 in ci/setup-gdal-from-pixi.ps1, taking the digest from the " +
+            "sha256.sum asset of " +
+            "https://github.com/prefix-dev/pixi/releases/tag/v$($env:PIXI_VERSION)")
+    }
+
+    $DlDir = Join-Path $BinDir ".pixi-download"
+    if (Test-Path $DlDir) { Remove-Item -Recurse -Force $DlDir }
+    New-Item -ItemType Directory -Force -Path $DlDir | Out-Null
     $installed = $false
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         Write-Host "--- Downloading pixi $($env:PIXI_VERSION) ($Asset, attempt $attempt) ---"
@@ -55,8 +82,8 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
         # cannot surface as a terminating NativeCommandError under ErrorActionPreference
         # 'Stop' and bypass the retry; success is read from $LASTEXITCODE + Test-Path only.
         & gh release download "v$($env:PIXI_VERSION)" --repo prefix-dev/pixi `
-            --pattern $Asset --dir $BinDir --clobber 2>&1 | Write-Host
-        if (($LASTEXITCODE -eq 0) -and (Test-Path (Join-Path $BinDir $Asset))) { $installed = $true; break }
+            --pattern $Asset --dir $DlDir --clobber 2>&1 | Write-Host
+        if (($LASTEXITCODE -eq 0) -and (Test-Path (Join-Path $DlDir $Asset))) { $installed = $true; break }
         if ($attempt -lt 3) { Start-Sleep -Seconds ($attempt * 10) }
     }
     if (-not $installed) {
@@ -64,7 +91,22 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
             "ensure gh is authenticated via GH_TOKEN or 'gh auth login', and that " +
             "PIXI_VERSION '$($env:PIXI_VERSION)' ships $Asset)")
     }
-    Move-Item -Path (Join-Path $BinDir $Asset) -Destination (Join-Path $BinDir "pixi.exe") -Force
+
+    # Verify before unpacking, so a tampered archive never reaches Expand-Archive.
+    $ArchivePath = Join-Path $DlDir $Asset
+    $ActualSha = (Get-FileHash -Algorithm SHA256 -Path $ArchivePath).Hash.ToLower()
+    if ($ActualSha -ne $ExpectedSha) {
+        throw ("pixi $Asset SHA256 mismatch -- refusing to execute it.`n" +
+            "  expected $ExpectedSha`n  actual   $ActualSha")
+    }
+    Write-Host "pixi $Asset SHA256 verified"
+
+    # The archive contains a single pixi.exe at its root.
+    Expand-Archive -Path $ArchivePath -DestinationPath $BinDir -Force
+    if (-not (Test-Path (Join-Path $BinDir "pixi.exe"))) {
+        throw "pixi.exe not found in $Asset after extraction"
+    }
+    Remove-Item -Recurse -Force $DlDir
     $env:PATH = "$BinDir;$env:PATH"
 }
 pixi --version

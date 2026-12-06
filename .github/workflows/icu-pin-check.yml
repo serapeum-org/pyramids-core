@@ -19,8 +19,11 @@ permissions:
 
 env:
   # Mirror bundle-pypi-wheels.yml's toolchain pins so this check reproduces the real wheel
-  # build: the bare pixi binary setup-gdal-from-pixi.sh downloads, and the micromamba the
-  # x86_64 cross path (setup-gdal-micromamba.sh) uses to re-resolve the stack.
+  # build: the pixi archive setup-gdal-from-pixi.sh downloads, and the micromamba the
+  # x86_64 cross path (setup-gdal-micromamba.sh) uses to re-resolve the stack. Both are
+  # SHA256-verified against a digest pinned in the script itself, so bumping a version
+  # here also means adding its digests there -- see the "Toolchain version pinning"
+  # section of docs/how-to/wheel-build-flow.md (#1553).
   PIXI_VERSION: "0.68.1"
   MICROMAMBA_VERSION: "2.6.1"
 
