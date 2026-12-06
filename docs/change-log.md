@@ -1,5 +1,34 @@
 ﻿# Change log
 
+## 0.86.0 (2026-12-06)
+
+### BREAKING CHANGE
+
+- `NetCDF` now names the concrete whole-file container, not the
+abstract base, which is now `NetCDFBase`. `isinstance(variable, NetCDF)` is now
+`False`; use `isinstance(x, NetCDFBase)` for the "any netcdf object" check.
+`Container` is kept as a deprecated alias of `NetCDF`.
+- the inherited NetCDF creation constructors (create, create_empty,
+empty_like, dataset_like, from_features, from_points) now return a Container instead
+of a bare NetCDF. isinstance(result, NetCDF) still holds; code asserting
+type(result) is NetCDF must change.
+
+### Feat
+
+- **ugrid**: forward driver read options and carry the 1D branch layer (#1760)
+- **ugrid**: read and write the vertical layer coordinate of a 3-D mesh (#1750)
+
+### Fix
+
+- **ci**: verify the pixi and micromamba binaries before executing them (#1764)
+- **deprecations**: fail the suite on a deprecation pyramids raises at itself (#1747)
+- **processing**: accept canonical crs in the to_crs tool, keep to_epsg as a deprecated alias (#1756)
+- **netcdf**: inherited creation constructors return Container, not a bare NetCDF (#1755)
+
+### Refactor
+
+- **netcdf**: rename the base to NetCDFBase and the container to NetCDF (#1761)
+
 ## 0.85.0 (2026-12-05)
 
 ### BREAKING CHANGE
