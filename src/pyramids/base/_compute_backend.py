@@ -143,9 +143,15 @@ class ComputeBackend(Protocol):
     **Probed optional capabilities.** A backend may implement these in addition to the members
     above. They are not part of the Protocol, so omitting one costs nothing but that feature:
 
-    - ``open_mesh_mfdataset(paths, *, chunks, driver, mesh_name, sort)`` — the lazy multi-file
-      mesh read behind :meth:`pyramids.netcdf.ugrid.MeshDataset.open_mfdataset`'s ``chunks=``
-      (issue #1458). All five arguments are passed by
+    - ``open_mesh_mfdataset(paths, *, chunks, driver, mesh_name, sort, options)`` — the lazy
+      multi-file mesh read behind
+      :meth:`pyramids.netcdf.ugrid.MeshDataset.open_mfdataset`'s ``chunks=`` (issue #1458).
+      ``options`` carries the caller's format-specific read settings as one mapping and is passed
+      **only when non-empty**, so a backend predating it keeps working unchanged. Core raises a
+      branded error if options are supplied and the method cannot accept them (issue #1749) —
+      with the same caveat as ``sort`` below: a ``**kwargs`` catch-all satisfies the check, so a
+      backend forwarding that way is handed ``options`` whether or not it understands them. The
+      other arguments are passed by
       :meth:`pyramids.netcdf.ugrid.MeshDataset._open_mfdataset_lazy`, ``paths`` positionally and
       the rest by keyword. ``paths`` is a list of concrete paths: core has already expanded any
       glob, rejected an empty set, checked that each file exists, and validated ``driver`` against

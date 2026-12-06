@@ -227,6 +227,14 @@ class _MeshSpatial(_MeshEngine):
         its :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.volume_topology` with it, since
         renumbering nothing leaves the face-to-volume map valid.
 
+        A carried :attr:`~pyramids.netcdf.ugrid.dataset.MeshDataset.network` is the one piece
+        that is neither left behind nor carried untouched: its vertex geometry *is* horizontal
+        coordinates, so it is reprojected with the nodes and the result records the new CRS on
+        the network as well as on the dataset (issue #1752). Its ``branch_ids``,
+        ``vertices_per_branch`` and ``edge_length`` are topology and a declared length rather
+        than coordinates, so those three travel unchanged. The source dataset's network is left
+        as it was -- a new one is built.
+
         Args:
             to_epsg: The target CRS, in any form `pyproj.CRS.from_user_input` accepts — an
                 EPSG reference number (`3857`), an authority string (`"EPSG:3857"`,
@@ -377,7 +385,52 @@ class _MeshSpatial(_MeshEngine):
             # the result (issue #1743). `volume_topology` is carried for the same reason: a
             # reprojection renumbers nothing, so its face->volume map stays valid.
             layer_coordinate=self._ds._layer_coordinate,
+            network=self._reproject_network(
+                self._ds._network, transformer, new_crs_wkt
+            ),
         )
+        return result
+
+    @staticmethod
+    def _reproject_network(
+        network: Any,
+        transformer: Transformer,
+        new_crs_wkt: str | None,
+    ) -> Any:
+        """Reproject a carried branch network's vertex geometry, or pass ``None`` through.
+
+        Carrying the network untouched would be worse than dropping it: ``Network._crs``
+        describes its vertex coordinates, so an unreprojected branch layer would sit in the old
+        CRS inside a dataset that claims the new one. ``branch_ids`` and ``vertices_per_branch``
+        are topology and ``edge_length`` is a *declared* per-branch length rather than a
+        coordinate, so all three travel unchanged (issue #1752).
+
+        Args:
+            network: The carried :class:`Network`, or ``None`` when the dataset carries none.
+            transformer: The same ``pyproj`` transformer used for the mesh nodes.
+            new_crs_wkt: WKT of the target CRS, recorded on the rebuilt network.
+
+        Returns:
+            Network | None: The reprojected network, or ``None`` if there was none.
+        """
+        # Local import: `branches` reaches `ugrid.dataset`, so a module-scope import here would
+        # close the dataset -> spatial engine -> branches -> dataset cycle, as `_reproject_mesh`
+        # does for `mesh1d`.
+        from pyramids.netcdf.ugrid.branches import Network
+
+        result = None
+        if network is not None:
+            new_geom_x, new_geom_y = transformer.transform(
+                network.geom_x, network.geom_y
+            )
+            result = Network(
+                branch_ids=network.branch_ids,
+                geom_x=np.asarray(new_geom_x),
+                geom_y=np.asarray(new_geom_y),
+                vertices_per_branch=network.vertices_per_branch,
+                edge_length=network.edge_length,
+                crs=new_crs_wkt,
+            )
         return result
 
     @staticmethod

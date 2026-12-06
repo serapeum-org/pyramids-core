@@ -278,6 +278,7 @@ class Mesh1d2d:
         mesh_name: str | None = None,
         driver: str | None = None,
         lazy: bool = True,
+        **options: Any,
     ) -> Mesh1d2d:
         """Read a coupled 1D2D model from a file, through a registered mesh driver (#1701).
 
@@ -295,6 +296,8 @@ class Mesh1d2d:
                 (the default) detects from the suffix. A reserved name (the built-in reader)
                 is refused -- it cannot build a coupled model.
             lazy: Forwarded to the driver verbatim.
+            **options: Format-specific read settings, passed to the driver uninterpreted --
+                the read counterpart of the write path's ``**options`` (issue #1749).
 
         Returns:
             Mesh1d2d: The coupled model the driver read.
@@ -322,6 +325,7 @@ class Mesh1d2d:
             lazy,
             cls=cls,
             type_label="a coupled 1D2D model (two meshes and their link1d2d contacts)",
+            **options,
         )
 
     def to_file(

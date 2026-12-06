@@ -353,6 +353,7 @@ class Network:
         mesh_name: str | None = None,
         driver: str | None = None,
         lazy: bool = True,
+        **options: Any,
     ) -> Network:
         """Read a standalone branch network from a file, through a mesh driver (#1702).
 
@@ -370,6 +371,8 @@ class Network:
                 (the default) detects from the suffix. A reserved name (the built-in reader)
                 is refused -- it cannot build a network.
             lazy: Forwarded to the driver verbatim.
+            **options: Format-specific read settings, passed to the driver uninterpreted --
+                the read counterpart of the write path's ``**options`` (issue #1749).
 
         Returns:
             Network: The branch network the driver read.
@@ -397,6 +400,7 @@ class Network:
             lazy,
             cls=cls,
             type_label="a standalone Network (a network1d branch layer)",
+            **options,
         )
 
     def to_file(self, path: str | Path, mesh_name: str = DEFAULT_NETWORK_NAME) -> None:

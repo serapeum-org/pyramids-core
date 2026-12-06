@@ -275,6 +275,7 @@ class MeshDataset(_MeshFacades):
         file_name: str | None = None,
         volume_topology: VolumeTopology | None = None,
         layer_coordinate: LayerCoordinate | None = None,
+        network: Network | None = None,
         boundary_node_strings: Sequence[BoundaryNodeString] | None = None,
         groups: Sequence[MeshGroup] | Mapping[str, MeshGroup] | None = None,
     ):
@@ -309,6 +310,10 @@ class MeshDataset(_MeshFacades):
                 declares (issue #1743). ``None`` (the default) for a 2-D mesh, or a 3-D one that
                 declares no vertical coordinate. The ragged counterpart is
                 :attr:`VolumeTopology.layer_z`; the two never apply at once.
+            network: The ``network1d`` branch layer this 1D discretisation references, when
+                the source carries one (issue #1752). Held so a write does not need it supplied
+                again, which is what made a read -> write drop the branch layer. ``None`` (the
+                default) for a 2D mesh, or a 1D one read without its network.
             boundary_node_strings: Declared, ordered, typed boundary node-strings the source
                 file carries (ADCIRC ``NOPE`` / ``NBOU``, SCHISM segments, ...), complementary
                 to the derived boundary topology (``exterior_edges`` etc.). ``None`` (the
@@ -326,6 +331,7 @@ class MeshDataset(_MeshFacades):
         self._file_name = file_name
         self._volume_topology = volume_topology
         self._layer_coordinate = layer_coordinate
+        self._network = network
         self._boundary_node_strings: tuple[BoundaryNodeString, ...] = tuple(
             boundary_node_strings or ()
         )
@@ -351,6 +357,7 @@ class MeshDataset(_MeshFacades):
         mesh_name: str | None = None,
         driver: str | None = None,
         lazy: bool = True,
+        **options: Any,
     ) -> MeshDataset:
         """Open a mesh file.
 
@@ -385,6 +392,17 @@ class MeshDataset(_MeshFacades):
             lazy: Defer reading variable values until first access. Forwarded to the driver,
                 which honours it when it declares ``lazy_data``. The built-in UGRID reader is
                 always lazy, so it rejects ``lazy=False`` rather than ignoring it.
+            **options: Format-specific read settings, passed to whichever driver does the
+                reading uninterpreted -- the read counterpart of the write path's ``**options``
+                (issue #1749). A driver opts into the names it documents and ignores the rest;
+                the motivating case is a format that stores projected coordinates but declares
+                no authority, where only the caller knows the CRS. Options are accepted on
+                either driver route -- a named ``driver``, *and* the step-2 fallback, where a
+                driver reads a NetCDF file the built-in reader found no topology in. They are
+                refused only once the built-in UGRID reader has actually handled the file,
+                because it interprets no format options and accepting them would silently drop
+                them. That check therefore runs after the read, not before: until then a driver
+                may still take them.
 
         Returns:
             MeshDataset instance.
@@ -396,7 +414,10 @@ class MeshDataset(_MeshFacades):
                 built-in UGRID reader cannot either.
             IsADirectoryError: The path is a directory that no driver claims.
             TypeError: ``lazy=False`` was asked of the built-in UGRID reader, which is always
-                lazy and so cannot honour it.
+                lazy and so cannot honour it; or ``**options`` were given for a file the
+                built-in UGRID reader went on to read successfully, naming the rejected
+                keywords. A driver-read file -- named or reached by fallback -- takes options
+                without complaint.
             RuntimeError: GDAL cannot open a file that reached the built-in reader by its
                 own suffix. A file whose suffix no driver claimed is reported as
                 :class:`UnsupportedMeshFormatError` instead, so this is now the native
@@ -406,7 +427,9 @@ class MeshDataset(_MeshFacades):
         """
         selected, native = _resolve_read_driver(path, driver)
         if selected is not None:
-            result = _read_through_driver(selected, path, mesh_name, cls, lazy)
+            result = _read_through_driver(
+                selected, path, mesh_name, cls, lazy, **options
+            )
         else:
             try:
                 result = cls._read_ugrid_netcdf(
@@ -422,7 +445,23 @@ class MeshDataset(_MeshFacades):
                 fallback = _netcdf_fallback_driver(path, driver)
                 if fallback is None:
                     raise
-                result = _read_through_driver(fallback, path, mesh_name, cls, lazy)
+                # A driver really does the reading here even though none was named, so it gets
+                # the options too (issue #1749). Rejecting them earlier, before this fallback
+                # was known, refused a read that a driver was about to perform -- and said
+                # "options apply to a `driver=` read only", which was untrue in this branch.
+                result = _read_through_driver(
+                    fallback, path, mesh_name, cls, lazy, **options
+                )
+            else:
+                if options:
+                    # The built-in UGRID reader interprets no format options, so accepting
+                    # them silently would drop a caller's `crs=` on the floor. Checked only
+                    # now: until the built-in read succeeds, a driver may still take them.
+                    raise TypeError(
+                        f"read_file() got unexpected keyword argument(s) "
+                        f"{sorted(options)}; format options need a driver, and the built-in "
+                        f"UGRID reader handled this file."
+                    )
         return result
 
     @classmethod
@@ -1404,6 +1443,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             crs_wkt=self._crs_wkt,
             volume_topology=self._volume_topology,
             layer_coordinate=self._layer_coordinate,
+            network=self._network,
             file_name=self._file_name,
         )
 
@@ -1429,30 +1469,27 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     ) -> None:
         """Implementation of :meth:`_MeshIO.to_file`; see that method for the contract."""
         if driver is not None:
-            if network is not None:
+            # A reserved name *is* the built-in UGRID writer, so `network=` is no contradiction
+            # there -- the old refusal said "valid only without `driver`" while naming the very
+            # writer `driver="ugrid"` selects. Only a third-party driver, which owns its own
+            # serialisation, cannot be handed one (issue #1752).
+            if network is not None and driver.strip().lower() not in RESERVED_NAMES:
                 raise TypeError(
-                    "to_file() `network=` writes the combined 1D model through the built-in "
-                    "UGRID writer and is valid only without `driver`; drop one of them."
+                    f"to_file() `network=` writes the combined 1D model through the built-in "
+                    f"UGRID writer, so it cannot be combined with `driver={driver!r}`; drop "
+                    f"one of them, or name the built-in writer "
+                    f"({' / '.join(sorted(RESERVED_NAMES))})."
                 )
-            self._write_through_driver(path, driver, options)
+            self._write_through_driver(path, driver, options, network=network)
             return
         if options:
             raise TypeError(
                 f"to_file() got unexpected keyword argument(s) "
                 f"{sorted(options)}; format options apply to a `driver=` write only."
             )
-        # Local import: `mesh1d` imports from this module, so a module-level import is a cycle.
-        from pyramids.netcdf.ugrid.mesh1d import Mesh1d
-
-        # Validate the mesh type here, before the writer creates the output file: a rejected
-        # write must not create a stray file or truncate whatever sits at `path`.
-        if network is not None and not isinstance(self._mesh, Mesh1d):
-            raise TypeError(
-                "writing with an associated `network` is only valid for a 1D dataset "
-                f"(mesh is {type(self._mesh).__name__}); drop `network` for a 2D mesh."
-            )
         # `network` (combined 1D write, #1739) defaults to None, which is the plain
         # single-topology write.
+        network = self._resolve_write_network(network)
         self._write_ugrid_netcdf(Path(path), network=network)
 
     def to_bytes(self) -> bytes:
@@ -1470,7 +1507,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         with tempfile.NamedTemporaryFile(suffix=".nc", delete=False) as tmp:
             tmp_path = Path(tmp.name)
         try:
-            self._write_ugrid_netcdf(tmp_path)
+            # Through the same resolution as `to_file`: the two serialisers of one dataset
+            # must not disagree about the branch layer (`to_bytes` is documented as the
+            # in-memory counterpart of `to_file`).
+            self._write_ugrid_netcdf(
+                tmp_path, network=self._resolve_write_network(None)
+            )
             data = tmp_path.read_bytes()
         finally:
             try:
@@ -1478,6 +1520,40 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             except PermissionError:
                 pass
         return data
+
+    def _resolve_write_network(self, network: Network | None) -> Network | None:
+        """Resolve and validate the branch network a write should emit.
+
+        An explicit ``network=`` wins; otherwise the one the dataset carries is used, so a
+        read -> write keeps the branch layer without the caller re-supplying it (issue #1752).
+        Shared by ``to_file`` and ``to_bytes`` so the two serialisers of one dataset cannot
+        disagree about what they emit.
+
+        Args:
+            network: The caller's explicit network, or ``None`` to fall back to the carried one.
+
+        Returns:
+            Network | None: The network to write, or ``None`` for a plain single-topology write.
+
+        Raises:
+            TypeError: If a network (explicit or carried) is paired with a non-1D mesh. Checked
+                before the writer opens the output, so a rejected write neither creates a stray
+                file nor truncates whatever sits at the destination. Resolving first means a
+                carried network is validated exactly like an explicit one -- otherwise it
+                skipped the check and reached the 1D writer, which fails deeper and far less
+                legibly.
+        """
+        # Local import: `mesh1d` imports from this module, so a module-level import is a cycle
+        # (the module-scope one above is TYPE_CHECKING-only, so unavailable at runtime).
+        from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+
+        resolved = network if network is not None else self._network
+        if resolved is not None and not isinstance(self._mesh, Mesh1d):
+            raise TypeError(
+                "writing with an associated `network` is only valid for a 1D dataset "
+                f"(mesh is {type(self._mesh).__name__}); drop `network` for a 2D mesh."
+            )
+        return resolved
 
     def _write_ugrid_netcdf(self, path: Path, network: Network | None = None) -> None:
         """Write UGRID-compliant NetCDFBase through GDAL's multidimensional API.
@@ -1574,21 +1650,50 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         ds = None
 
     def _write_through_driver(
-        self, path: str | Path, driver: str, options: dict[str, Any]
+        self,
+        path: str | Path,
+        driver: str,
+        options: dict[str, Any],
+        network: Network | None = None,
     ) -> None:
         """Write through a registered third-party driver.
 
         Args:
             path: Output file path.
             driver: Name of the driver to write with.
-            options: Format-specific settings, passed to the driver uninterpreted.
+            options: Format-specific settings, passed to the driver uninterpreted. A reserved
+                name routes back to the built-in writer, which interprets none, so a non-empty
+                mapping is refused there rather than silently dropped (issue #1749).
+            network: Branch network for a reserved driver name, which routes back to the
+                built-in UGRID writer. Resolved there against the one the dataset carries,
+                exactly as the bare write does (issue #1752). A third-party driver owns its own
+                serialisation and is never handed one -- the caller refuses that pairing before
+                reaching here, and the driver receives the whole dataset, so it reads
+                ``dataset.network`` itself.
 
         Raises:
             DriverNotExistError: If the driver is not installed.
             UnsupportedMeshFormatError: If the driver cannot write a mesh, or raised.
+            TypeError: A reserved driver name routes to the built-in writer, which resolves the
+                network: a network -- passed here or carried on the dataset -- paired with a
+                mesh that is not 1D is refused there, before the output is opened (issue #1752).
         """
         if driver.strip().lower() in RESERVED_NAMES:
-            self._write_ugrid_netcdf(Path(path))
+            if options:
+                # The bare write refuses format options because the built-in writer interprets
+                # none; naming that same writer must refuse them too, or they are swallowed and
+                # the file is written as if the caller had never asked (issue #1749). Raised
+                # before the writer opens the output, so nothing is left behind.
+                raise TypeError(
+                    f"to_file() got unexpected keyword argument(s) {sorted(options)}; "
+                    f"`driver={driver!r}` names the built-in UGRID writer, which interprets "
+                    f"no format options. Drop them, or name a driver that declares them."
+                )
+            # Through the same resolution the bare write uses: naming the built-in writer must
+            # not lose a carried branch layer that `to_file()` would have written (issue #1752).
+            self._write_ugrid_netcdf(
+                Path(path), network=self._resolve_write_network(network)
+            )
             return
         installed = mesh_drivers()
         if driver not in installed:
@@ -2214,6 +2319,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         driver: str | None,
         mesh_name: str | None,
         sort: bool,
+        **options: Any,
     ) -> Any:
         """Hand already-resolved paths to the backend's lazy mesh reader.
 
@@ -2232,6 +2338,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             sort: Forwarded for the backend to apply. Core cannot pre-sort without opening
                 every file, which would defeat the lazy read, but the backend opens them all
                 regardless -- so it is the layer that can order them for free.
+            **options: Format-specific read settings, handed to the backend as a single
+                ``options=`` mapping -- not splatted, so a format option named ``chunks`` or
+                ``sort`` cannot collide with the backend's own arguments. Passed only when
+                non-empty, so a backend predating it is called exactly as before. This is the
+                lazy counterpart of the channel the eager arm gives the driver through
+                ``read_file`` (issue #1749).
 
         Returns:
             The backend's lazily-backed mesh object.
@@ -2239,6 +2351,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Raises:
             OptionalPackageDoesNotExist: No backend is installed, the installed one does not
                 provide ``open_mesh_mfdataset``, or it provides one that cannot accept ``sort``.
+                Also raised when read options are supplied and that method cannot accept
+                ``options=`` -- the same signature check ``sort`` gets, so an older backend
+                reports an actionable error rather than failing in Python's argument binder
+                (issue #1749).
                 The signature is checked as well as the name, so a backend predating the
                 ``sort`` argument is refused with this branded error rather than a bare
                 ``TypeError`` from the argument binder. The message names the backend that was
@@ -2260,8 +2376,29 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 "to order the files (for the first-party one: `pip install -U pyramids-lazy`). "
                 "Omit chunks= to read eagerly."
             )
+        # `options` is added only when the caller supplied some, so a backend predating it --
+        # and the published `open_mesh_mfdataset(paths, *, chunks, driver, mesh_name, sort)`
+        # contract -- is called with exactly the arguments it already knows (issue #1749).
+        # Passed as one mapping rather than splatted, so a format option named `chunks` or
+        # `sort` cannot collide with the backend's own arguments. Built as a mapping so the
+        # call is spelled once and the two shapes cannot drift apart.
+        extra: dict[str, Any] = {}
+        if options:
+            if not accepts_keyword(forwarder, "options"):
+                raise OptionalPackageDoesNotExist(
+                    "the installed compute backend provides `open_mesh_mfdataset` but not its "
+                    "`options=` argument, so core cannot pass read options to a lazy multi-file "
+                    "read (for the first-party one: upgrade `pyramids-lazy`). Drop the options, "
+                    "or read eagerly without `chunks=`."
+                )
+            extra["options"] = options
         return forwarder(
-            resolved, chunks=chunks, driver=driver, mesh_name=mesh_name, sort=sort
+            resolved,
+            chunks=chunks,
+            driver=driver,
+            mesh_name=mesh_name,
+            sort=sort,
+            **extra,
         )
 
     @classmethod
@@ -2364,6 +2501,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         driver: str | None = None,
         mesh_name: str | None = None,
         sort: bool = True,
+        **options: Any,
     ) -> MeshDataset: ...
 
     @overload
@@ -2376,6 +2514,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         driver: str | None = None,
         mesh_name: str | None = None,
         sort: bool = True,
+        **options: Any,
     ) -> Any: ...
 
     @classmethod
@@ -2387,6 +2526,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         driver: str | None = None,
         mesh_name: str | None = None,
         sort: bool = True,
+        **options: Any,
     ) -> Any:
         """Open many mesh files sharing one topology and stack them along time (#1378).
 
@@ -2435,6 +2575,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 Forwarded unchanged with ``chunks=``, so the same three clauses apply on the
                 lazy path -- the backend opens every file to build its graph either way, and
                 applies this ordering to those already-open handles.
+            **options: Format-specific read settings, forwarded to the driver uninterpreted,
+                exactly as :meth:`read_file` forwards them (issue #1749).
 
         Returns:
             With ``chunks=None`` a ``MeshDataset`` -- one dataset on the shared topology, its
@@ -2443,6 +2585,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 than core.
 
         Raises:
+            TypeError: Read options were given for a stack the built-in UGRID reader handles
+                itself, which interprets none -- the same refusal :meth:`read_file` makes, raised
+                per file by the eager arm (issue #1749).
             ValueError: ``paths`` is empty, or a glob pattern matches nothing. Raised before the
                 eager/lazy split, so it reports the same problem the same way on either path.
             FileNotFoundError: A resolved path does not exist. Also raised before the split.
@@ -2454,7 +2599,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             AlignmentError: A file sits on a different topology than the first (eager path).
             OptionalPackageDoesNotExist: ``chunks`` was given but no compute backend is
                 installed, the installed one does not provide ``open_mesh_mfdataset``, or it
-                provides one whose signature cannot accept ``sort``. Both the name and the
+                provides one whose signature cannot accept ``sort`` or, when read options are
+                given, ``options``. Both the name and the
                 signature are checked before the call, so an older backend is refused with this
                 branded error rather than a bare ``TypeError`` from the argument binder.
 
@@ -2491,10 +2637,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         resolved = cls._resolved_mfdataset_inputs(paths, driver=driver, chunks=chunks)
         if chunks is not None:
             return cls._open_mfdataset_lazy(
-                resolved, chunks=chunks, driver=driver, mesh_name=mesh_name, sort=sort
+                resolved,
+                chunks=chunks,
+                driver=driver,
+                mesh_name=mesh_name,
+                sort=sort,
+                **options,
             )
         datasets = [
-            cls.read_file(path, driver=driver, mesh_name=mesh_name) for path in resolved
+            cls.read_file(path, driver=driver, mesh_name=mesh_name, **options)
+            for path in resolved
         ]
         if sort:
             # A run's filenames need not sort chronologically (`run_t10` sorts before
@@ -2534,7 +2686,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     @classmethod
     def read_all(
-        cls, path: str | Path, driver: str | None = None, lazy: bool = True
+        cls,
+        path: str | Path,
+        driver: str | None = None,
+        lazy: bool = True,
+        **options: Any,
     ) -> dict[str, MeshDataset]:
         """Read **every** topology in a file, one dataset each.
 
@@ -2551,6 +2707,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 ``lazy=False`` on a native read raises :class:`TypeError`, exactly as
                 :meth:`read_file` does. Without it a multi-topology third-party format could
                 only ever be read lazily.
+            **options: Format-specific read settings, forwarded to the driver uninterpreted,
+                exactly as :meth:`read_file` forwards them (issue #1749). Every topology in the
+                file is read with the same set. A driver channel only -- see the ``TypeError``
+                below for the built-in reader.
 
         Returns:
             dict[str, MeshDataset]: Each topology name mapped to its dataset.
@@ -2566,7 +2726,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 suffix. GDAL exceptions are enabled package-wide, so the open failure
                 surfaces as GDAL's own error.
             TypeError: ``lazy=False`` on a native (built-in UGRID) read, which has no eager
-                mode -- the same rejection :meth:`read_file` makes.
+                mode -- the same rejection :meth:`read_file` makes. Also raised when ``options``
+                were given but the **built-in** reader is what handled the file: it interprets
+                none, so accepting them would drop a caller's ``crs=`` on the floor -- the same
+                refusal :meth:`read_file` makes on its built-in path. A driver reached by
+                fallback is a driver read, so that route forwards the options instead of
+                raising.
             ValueError: The file declares no UGRID topology.
         """
         # Resolve once, for real. Passing a driver *name* through only short-circuited the
@@ -2591,6 +2756,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 if selected is None:
                     raise
         if selected is None:
+            if options:
+                # The built-in reader interprets no format options, so accepting them here
+                # would drop a caller's `crs=` on the floor -- the same refusal `read_file`
+                # makes on its built-in path (issue #1749).
+                raise TypeError(
+                    f"read_all() got unexpected keyword argument(s) {sorted(options)}; "
+                    f"format options need a driver, and the built-in UGRID reader handled "
+                    f"this file."
+                )
             result = {
                 name: cls._read_ugrid_netcdf(
                     path, name, wrap_unreadable=not native, lazy=lazy
@@ -2600,7 +2774,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         else:
             names = _mesh_names_through_driver(selected, path)
             result = {
-                name: _read_through_driver(selected, path, name, cls, lazy)
+                name: _read_through_driver(selected, path, name, cls, lazy, **options)
                 for name in names
             }
         return result
@@ -2697,6 +2871,92 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             LayerCoordinate | None: The parsed vertical coordinate, or ``None``.
         """
         return self._layer_coordinate
+
+    @property
+    def network(self) -> Network | None:
+        """The ``network1d`` branch layer this discretisation references, or ``None`` (#1752).
+
+        A 1D model is two topologies: the ``mesh1d`` discretisation and the ``network1d``
+        branch layer its nodes are placed along. Holding the branch layer here is what lets
+        :meth:`_MeshIO.to_file` write both without the caller supplying it again -- before,
+        a dataset read from a 1D model could not write its own ``network1d`` back.
+
+        ``None`` for a 2D mesh, and for a 1D one whose source carried no branch layer. The
+        built-in UGRID reader never populates it, because it builds a
+        :class:`~pyramids.netcdf.ugrid.mesh.Mesh2d` whatever dimension a file declares; a 1D
+        model is read through a driver, which can pass one here (and get it from
+        :func:`~pyramids.netcdf.ugrid.io.parse_network1d` rather than hand-rolling it).
+
+        Once set it travels with the dataset rather than only with a verbatim copy. Measured to
+        survive :meth:`copy`, :meth:`set_global_attribute` / :meth:`delete_global_attribute`,
+        every variable and selection derivation that funnels through ``_rebuild``
+        (``variables.with_variable``, ``variables.drop_variables``, ``selection.isel``),
+        :meth:`concat`, and :meth:`_MeshSpatial.to_crs` -- the last of which **reprojects** its
+        vertices rather than carrying them untouched, so the branch layer never sits in the old
+        CRS inside a dataset claiming the new one. Without the ``_rebuild`` leg a 1D model lost
+        its ``network1d`` the moment a variable was added or a time window selected, which is
+        the defect issue #1752 was filed for.
+
+        Returns:
+            Network | None: The carried branch layer.
+
+        Examples:
+            - A 1D dataset given a branch layer hands it back, geometry and all:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> from pyramids.netcdf.ugrid.branches import Network
+                >>> from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+                >>> topology = Mesh1d.from_arrays(
+                ...     np.array([0.0, 1.0, 2.0]),
+                ...     np.array([0.0, 0.0, 0.0]),
+                ...     np.array([[0, 1], [1, 2]]),
+                ... )
+                >>> branches = Network(
+                ...     branch_ids=["A", "B"],
+                ...     geom_x=np.array([0.0, 1.0, 2.0, 0.0, 0.0]),
+                ...     geom_y=np.array([0.0, 0.0, 0.0, 1.0, 3.0]),
+                ...     vertices_per_branch=np.array([3, 2]),
+                ... )
+                >>> ds = MeshDataset(
+                ...     mesh=topology,
+                ...     data_variables={},
+                ...     global_attributes={},
+                ...     network=branches,
+                ... )
+                >>> ds.network.branch_ids.tolist()
+                ['A', 'B']
+                >>> ds.network.n_branch, ds.network.n_vertex
+                (2, 5)
+                >>> list(ds.network.branch_geometry(1).coords)
+                [(0.0, 1.0), (0.0, 3.0)]
+
+                ```
+            - A dataset built without one -- and any 2-D dataset -- carries nothing:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> from pyramids.netcdf.ugrid.mesh1d import Mesh1d
+                >>> topology = Mesh1d.from_arrays(
+                ...     np.array([0.0, 1.0, 2.0]),
+                ...     np.array([0.0, 0.0, 0.0]),
+                ...     np.array([[0, 1], [1, 2]]),
+                ... )
+                >>> ds = MeshDataset(
+                ...     mesh=topology, data_variables={}, global_attributes={}
+                ... )
+                >>> ds.network is None
+                True
+
+                ```
+
+        See Also:
+            pyramids.netcdf.ugrid.io.parse_network1d: Rebuilds a ``Network`` from a file's
+                branch layer, for a driver to pass here.
+            pyramids.netcdf.ugrid.mesh1d.Mesh1d.to_file: Takes a ``network=`` directly, for a
+                network that was never read from a file.
+        """
+        return self._network
 
     @property
     def n_layer(self) -> int | None:
@@ -3313,6 +3573,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             file_name=self._file_name,
             volume_topology=self._volume_topology,
             layer_coordinate=self._layer_coordinate,
+            network=self._network,
         )
 
     @classmethod
@@ -3415,6 +3676,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             file_name=self._file_name,
             volume_topology=self._volume_topology,
             layer_coordinate=self._layer_coordinate,
+            network=self._network,
         )
 
     def delete_global_attribute(self, name: str) -> MeshDataset:
@@ -3439,6 +3701,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             file_name=self._file_name,
             volume_topology=self._volume_topology,
             layer_coordinate=self._layer_coordinate,
+            network=self._network,
         )
 
     def active_mask(self, variable_name: str) -> np.typing.NDArray | None:
@@ -3701,6 +3964,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             file_name=self._file_name,
             volume_topology=self._volume_topology,
             layer_coordinate=coordinate,
+            # `_rebuild` is the funnel behind every variable/selection derivation, so the branch
+            # layer has to travel here or a 1D model loses `network1d` the moment a variable is
+            # added or a time window selected -- the defect #1752 was filed for.
+            network=self._network,
         )
 
     def _require_temporal(self, operation: str) -> list[str]:
@@ -7015,6 +7282,7 @@ def _read_through_driver(
     mesh_name: str | None,
     expected: type[_MeshObject],
     lazy: bool = True,
+    **options: Any,
 ) -> _MeshObject:
     """Read a file through a third-party driver, attributing any failure to it.
 
@@ -7025,6 +7293,8 @@ def _read_through_driver(
         expected: The class the caller requires, so a driver returning the other mesh type is
             reported rather than handed back.
         lazy: Forwarded to the driver, which honours it when it declares ``lazy_data``.
+        **options: Format-specific read settings, passed to the driver uninterpreted -- the
+            read counterpart of the write path's ``**options`` (issue #1749).
 
     Returns:
         Whatever the driver built, once its type has been checked.
@@ -7033,7 +7303,11 @@ def _read_through_driver(
         UnsupportedMeshFormatError: If the driver raised, or returned the wrong mesh type.
     """
     try:
-        result = driver.read(str(path), mesh_name=mesh_name, lazy=lazy)
+        # A driver written before read options existed keeps working without a guard here:
+        # splatting an empty mapping passes no keyword at all, so `read(**{})` is the same call
+        # as `read()`. An earlier `if options:` branch claimed the opposite -- that an empty
+        # mapping would be a TypeError for such a driver -- and was therefore dead (#1749).
+        result = driver.read(str(path), mesh_name=mesh_name, lazy=lazy, **options)
     except (UnsupportedMeshFormatError, DriverNotExistError, OSError):
         # An OSError from a driver is a real I/O failure, not a format one. A multi-file
         # format -- FLO-2D, ADCIRC -- opens siblings of its own, and a missing sibling must
@@ -7111,6 +7385,7 @@ def _read_object_through_driver(
     *,
     cls: type[_MeshObject],
     type_label: str,
+    **options: Any,
 ) -> _MeshObject:
     """Resolve a mesh driver and read ``path`` as a ``cls``, for the driver-only read entries.
 
@@ -7129,6 +7404,8 @@ def _read_object_through_driver(
             type.
         mesh_name: Which topology to read, for a file declaring more than one.
         lazy: Forwarded to the driver verbatim.
+        **options: Format-specific read settings, forwarded to the driver uninterpreted
+            (issue #1749).
         cls: The class the entry point returns, carried through as ``expected`` so a driver
             returning a different mesh type is reported rather than handed back.
         type_label: A human-readable name for the thing being read, for the error messages
@@ -7161,7 +7438,7 @@ def _read_object_through_driver(
             f"No installed mesh driver reads {path} as {type_label}. Install a plugin "
             f"(for example pyramids-mesh) that declares a driver for this format."
         )
-    return _read_through_driver(selected, path, mesh_name, cls, lazy)
+    return _read_through_driver(selected, path, mesh_name, cls, lazy, **options)
 
 
 def _mesh_names_through_driver(driver: MeshDriver, path: str | Path) -> list[str]:

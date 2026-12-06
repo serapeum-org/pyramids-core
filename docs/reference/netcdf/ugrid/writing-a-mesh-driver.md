@@ -35,7 +35,7 @@ class SelafinDriver:
     capabilities = frozenset({"read_mesh", "read_data", "lazy_data"})
 
     def can_open(self, path: str) -> bool: ...
-    def read(self, path, *, mesh_name=None, lazy=True): ...
+    def read(self, path, *, mesh_name=None, lazy=True, **options): ...
     def read_data(self, path, dataset, *, lazy=True): ...   # only for "needs_mesh";
                                                            # -> dict[str, MeshVariable]
     def mesh_names(self, path: str) -> list[str]: ...
@@ -191,9 +191,73 @@ returned, and on Windows a captured handle also keeps the file locked.
 `to_file` never infers a driver from the suffix: `to_file("mesh.slf")` writes NetCDF unless you
 pass `driver="selafin"`. `**options` reaches your `write` uninterpreted.
 
+`**options` reaches your `read` the same way, from `read_file`, `read_all`, `open_mfdataset` and
+the `Mesh1d` / `Network` / `Mesh1d2d` / `Mesh3d` readers. Opt into the names you document and
+ignore the rest. It exists for a setting the format cannot supply itself — a `.FED` that stores
+projected metric coordinates but declares no authority, say, where the caller knows the
+projection and nothing in the file does:
+
+```python
+mesh = MeshDataset.read_file("run.fed", driver="riverflow2d", crs=28992)
+```
+
+pyramids widens the call only when the caller passed options, so a `read` written before this
+existed is still *called* correctly. If you annotate your class as a `MeshDriver`, though, add
+`**options` to `read` or a type checker reports it as an incompatible member — that is the one
+plugin-visible break in this change.
+
+Options are rejected rather than ignored when no driver handles the read: the built-in UGRID
+reader interprets none, so passing `crs=` to a file it reads itself raises `TypeError`. A file
+that opens as NetCDF but declares no UGRID topology falls back to a driver, and that driver does
+receive the options.
+
 `lazy` is forwarded to `read` and `read_data` from every entry point that takes it —
 `read_file`, `read_all`, `attach_data` and `Mesh1d.read_file`. The built-in UGRID reader is
 always lazy and raises `TypeError` on `lazy=False` rather than ignoring it.
+
+## Reading a 1D model
+
+A 1D model is two topologies: the `mesh1d` discretisation and the `network1d` branch layer it is
+measured along. Build both rather than hand-rolling the branch layer's UGRID variables —
+serialization belongs to pyramids-core, and a driver that writes its own `network1d` will drift
+from the writer (ADR-0005):
+
+```python
+from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid.io import parse_network1d
+from pyramids.netcdf.ugrid.models import MeshTopologyInfo
+
+def read(self, path, *, mesh_name=None, lazy=True, **options):
+    rg = ...                                   # your root group
+    network = parse_network1d(rg)              # -> Network | None
+    name = mesh_name or "mesh1d"
+    info = MeshTopologyInfo(                   # name the discretisation explicitly
+        mesh_name=name,
+        topology_dimension=1,
+        node_x_var=f"{name}_node_x",
+        node_y_var=f"{name}_node_y",
+        edge_node_var=f"{name}_edge_nodes",
+        data_variables={},
+        crs_wkt=wkt,
+    )
+    return MeshDataset(mesh=mesh1d, data_variables={}, global_attributes={},
+                       topology_info=info, crs_wkt=wkt, network=network)
+```
+
+**Pass `topology_info`.** Without it the dataset falls back to the default topology name, so a 1D
+discretisation is written to a variable called `mesh2d` (carrying `topology_dimension: 1`) beside a
+correctly named `network1d` — measured. A D-Flow FM or HYDROLIB consumer looking the `mesh1d`
+topology up by name will not find it. `Mesh1d.to_file()` builds this same `MeshTopologyInfo` for
+you, which is why that entry point is unaffected; a driver constructing `MeshDataset` directly has
+to supply it.
+
+`parse_network1d` is the read counterpart of the branch-layer writer: it returns `None` when the
+group declares no network, numbers branches positionally when the layer carries no `branch_id`,
+and leaves `edge_length` as `None` when none is declared.
+
+A dataset that carries a `network` writes it back without the caller re-supplying it — both
+`io.to_file()` and `io.to_bytes()` resolve it, and it survives the dataset's derivations. To pass
+one explicitly instead, use `Mesh1d.to_file(path, network=...)`.
 
 ## Failure handling
 

@@ -169,7 +169,12 @@ class MeshDriver(Protocol):
         ...  # pragma: no cover - protocol
 
     def read(
-        self, path: str, *, mesh_name: str | None = None, lazy: bool = True
+        self,
+        path: str,
+        *,
+        mesh_name: str | None = None,
+        lazy: bool = True,
+        **options: Any,
     ) -> MeshDataset | Mesh1d:
         """Read a file that carries its own topology.
 
@@ -180,6 +185,18 @@ class MeshDriver(Protocol):
             path: The file to read.
             mesh_name: Which topology to read, for a multi-mesh file. ``None`` takes the first.
             lazy: Defer reading variable values until first access.
+            **options: Format-specific read settings, passed through by pyramids
+                uninterpreted -- the read counterpart of :meth:`write`'s ``**options``
+                (issue #1749). A driver opts into the names it documents and ignores the
+                rest.
+
+                A driver written before this parameter existed keeps working **at runtime**:
+                when the caller supplies no options pyramids splats an empty mapping, which
+                passes no keyword at all, so such a ``read`` is called exactly as before. It does **not** still
+                satisfy this protocol **statically** -- a driver annotated
+                ``MeshDriver`` and checked with mypy reports ``read`` as an incompatible member
+                until it accepts ``**options`` (measured; ``read`` is the only member that
+                conflicts). Adding ``**options: Any`` to ``read`` resolves it.
 
         Returns:
             A dataset, or a :class:`Mesh1d` for a file whose topology dimension is 1.
