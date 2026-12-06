@@ -95,7 +95,8 @@ class TestHarmonicGpuDispatch:
         assert set(kwargs) == {"coord", "n_harmonics", "period"}, (
             f"kwargs: {set(kwargs)}"
         )
-        assert kwargs["n_harmonics"] == 2 and kwargs["period"] == 365.25
+        assert kwargs["n_harmonics"] == 2, f"must forward n_harmonics, got {kwargs!r}"
+        assert kwargs["period"] == 365.25, f"must forward period, got {kwargs!r}"
         assert shape == (8, _SIDE * _SIDE), (
             f"must pass the finite (k, m) block, got {shape}"
         )
@@ -134,8 +135,9 @@ class TestCubeDispatchGatingAndFallback:
         """A large all-finite block with no backend installed resolves None and runs the NumPy path."""
         cube = np.random.default_rng(7).standard_normal((6, _SIDE, _SIDE))
         out = theil_sen_axis(cube, np.arange(6, dtype=float), axis=0)
-        assert out.shape == (_SIDE, _SIDE) and np.isfinite(out).all(), (
-            "with no backend the reduction must fall back to a finite CPU result"
+        assert out.shape == (_SIDE, _SIDE), f"wrong shape with no backend: {out.shape}"
+        assert np.isfinite(out).all(), (
+            "with no backend the reduction must give a finite CPU result"
         )
 
     def test_below_crossover_does_not_offload(self, monkeypatch):
@@ -145,7 +147,8 @@ class TestCubeDispatchGatingAndFallback:
         cube = np.random.default_rng(3).standard_normal((5, 64, 64))  # 4096 < 16384
         out = mann_kendall_axis(cube, axis=0)
         assert not calls, "a sub-crossover block must not offload"
-        assert out.shape == (4, 64, 64) and np.isfinite(out).all()
+        assert out.shape == (4, 64, 64), f"wrong shape: {out.shape}"
+        assert np.isfinite(out).all(), "the CPU path must give a finite result"
 
     def test_gappy_columns_stay_cpu_while_finite_offload(self, monkeypatch):
         """Finite columns offload; a gappy column is computed on the CPU, not the GPU sentinel."""
@@ -182,7 +185,8 @@ class TestCubeDispatchGatingAndFallback:
         cube = np.random.default_rng(6).standard_normal((5, _SIDE, _SIDE))
         with pytest.warns(RuntimeWarning, match="fell back to the CPU"):
             out = mann_kendall_axis(cube, axis=0)
-        assert out.shape == (4, _SIDE, _SIDE) and np.isfinite(out).all()
+        assert out.shape == (4, _SIDE, _SIDE), f"wrong shape: {out.shape}"
+        assert np.isfinite(out).all(), "the CPU fallback must give a finite result"
 
     def test_non_float_block_is_not_offloaded(self, monkeypatch):
         """The defensive dtype guard returns None for a non-float block (backend untouched)."""
