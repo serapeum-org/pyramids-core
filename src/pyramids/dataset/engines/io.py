@@ -2036,8 +2036,11 @@ class _IO(_Engine["Dataset"]):
             ReadOnlyError: The dataset is opened read-only.
             OutOfBoundsError: The target window falls outside the raster.
             ValueError: ``array`` shape does not match ``window``, ``band`` is
-                out of range, a ``band`` write is given a non-2D array, or a lazy
-                array is not 2D.
+                out of range, a ``band`` write is given a non-2D array, a lazy array
+                has **more** than two dimensions, or a lazy write omits ``band`` on a
+                multi-band raster. A lazy array with *fewer* than two dimensions
+                raises ``IndexError`` from the window resolution first, before this
+                guard is reached.
             OptionalPackageDoesNotExist: ``array`` is dask-backed and no compute
                 backend is installed, or the installed one predates
                 ``write_raster_array_lazy``. Install or upgrade ``pyramids-lazy``.
