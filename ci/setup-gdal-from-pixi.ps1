@@ -122,9 +122,28 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
     Write-Host "pixi $Asset SHA256 verified"
 
     # The archive contains a single pixi.exe at its root.
-    Expand-Archive -Path $ArchivePath -DestinationPath $BinDir -Force
-    if (-not (Test-Path (Join-Path $BinDir "pixi.exe"))) {
+    #
+    # Unzip through the .NET API rather than Expand-Archive, for the same PSModulePath
+    # reason as the hash above but with a nastier failure mode: Expand-Archive DOES
+    # resolve here, because PowerShell 7 ships it as a script function, and then fails
+    # inside itself -- that function calls the 3-argument ZipFile::ExtractToDirectory,
+    # which exists on .NET Core but not on the .NET Framework 4.x that Windows
+    # PowerShell 5.1 runs on: "Cannot find an overload for ExtractToDirectory and the
+    # argument count: 3". Extracting into a fresh directory keeps us on the 2-argument
+    # overload, which both runtimes have, so no overwrite semantics are needed; the single
+    # pixi.exe is then moved into place. Add-Type is required on 5.1, where the assembly
+    # is not loaded by default, and is a harmless no-op on 7.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $UnpackDir = Join-Path $DlDir "unpacked"
+    if (Test-Path $UnpackDir) { Remove-Item -Recurse -Force $UnpackDir }
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($ArchivePath, $UnpackDir)
+    $Unpacked = Join-Path $UnpackDir "pixi.exe"
+    if (-not (Test-Path $Unpacked)) {
         throw "pixi.exe not found in $Asset after extraction"
+    }
+    Move-Item -Path $Unpacked -Destination (Join-Path $BinDir "pixi.exe") -Force
+    if (-not (Test-Path (Join-Path $BinDir "pixi.exe"))) {
+        throw "pixi.exe not found in $BinDir after extraction"
     }
     Remove-Item -Recurse -Force $DlDir
     $env:PATH = "$BinDir;$env:PATH"
