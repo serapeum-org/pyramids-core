@@ -278,8 +278,12 @@ class TestWriteOptionsNeedARealDriver:
             reserved: A reserved driver name, including padded and differently-cased spellings.
         """
         out = tmp_path / "opts.nc"
+        # Built outside the block so only the write can raise: with `_surface()` inside it, a
+        # failure to construct the dataset would satisfy `pytest.raises` and the test would
+        # pass without ever reaching the refusal it exists to check (SonarCloud python:S5778).
+        surface = _surface()
         with pytest.raises(TypeError, match="built-in"):
-            _surface().io.to_file(out, driver=reserved, precision="single")
+            surface.io.to_file(out, driver=reserved, precision="single")
         assert not out.exists(), "a refused write must not leave a file behind"
 
     def test_the_built_in_writer_named_still_writes_without_options(self, tmp_path):
