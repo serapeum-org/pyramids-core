@@ -137,6 +137,11 @@ from pyramids.netcdf.ugrid.models import (
     _consistent_active,
     read_mesh_variable,
 )
+from pyramids.netcdf.ugrid.partitions import (
+    DEFAULT_GLOBAL_ID_VARIABLE,
+    DEFAULT_OWNER_VARIABLE,
+    combine_partitions,
+)
 from pyramids.netcdf.ugrid.spatial import (
     MeshSpatialIndex,
     subset_mesh_by_faces,
@@ -5483,6 +5488,78 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             else:
                 new_vars[name] = _concat_temporal_variable(name, var, parts)
         return self._rebuild(new_vars)
+
+    @classmethod
+    def combine_partitions(
+        cls,
+        partitions: Sequence[MeshDataset],
+        *,
+        owner: str = DEFAULT_OWNER_VARIABLE,
+        global_id: str | None = DEFAULT_GLOBAL_ID_VARIABLE,
+        domains: Sequence[int] | None = None,
+        node_tol: float | None = None,
+    ) -> MeshDataset:
+        """Combine MPI-partitioned datasets into one global mesh (issue #1762).
+
+        An unstructured solver running on N MPI domains writes one file per domain, each holding
+        that domain's own faces **plus** duplicated *ghost* copies of its neighbours'. This
+        stitches them: ghost faces are dropped using the owning-domain variable, the seam nodes
+        the partitions share are fused rather than duplicated, connectivity is re-indexed onto
+        the combined mesh, and each field's data is carried onto the global elements.
+
+        This is the only join here that spans **different** meshes. :meth:`merge` is a variable
+        union and :meth:`concat` a time join, and both require every dataset to sit on the same
+        mesh, so neither can stitch partitions.
+
+        Args:
+            partitions: One dataset per MPI domain, in domain order unless ``domains`` says
+                otherwise.
+            owner: Name of the per-face owning-domain variable. Defaults to the D-Flow FM name
+                ``"mesh2d_flowelem_domain"``; other codes differ.
+            global_id: Name of the per-face global cell id, used only to order the combined
+                faces so the result is deterministic. ``None``, or a name absent from any
+                partition, keeps partition order.
+            domains: Each partition's own domain id, positionally. ``None`` means the list
+                position is the domain id -- the FM convention, where ``_0000_`` is domain 0.
+            node_tol: Grid size for fusing seam nodes whose coordinates disagree in the last
+                bits. ``None`` (the default) fuses on exact coordinates, which is correct for
+                files a solver wrote from one global mesh.
+
+        Returns:
+            MeshDataset: The combined global mesh, carrying the first partition's global
+            attributes, topology info and CRS.
+
+        Raises:
+            ValueError: If ``partitions`` is empty, a partition's mesh is not 2-D, a partition
+                lacks ``owner``, ``domains`` is a different length, or any variable is
+                edge-located (an edge cannot be matched across partitions without a global edge
+                id, which these formats do not write).
+
+        Examples:
+            Two domains of a four-face strip, each carrying one ghost face:
+
+            ```python
+            >>> glob = MeshDataset.combine_partitions([p0, p1])  # doctest: +SKIP
+            >>> glob.mesh.n_face  # doctest: +SKIP
+            4
+
+            ```
+        """
+        mesh, data_variables = combine_partitions(
+            partitions,
+            owner=owner,
+            global_id=global_id,
+            domains=domains,
+            node_tol=node_tol,
+        )
+        head = partitions[0]
+        return cls(
+            mesh=mesh,
+            data_variables=data_variables,
+            global_attributes=head._global_attributes,
+            topology_info=head._topology_info,
+            crs_wkt=head._crs_wkt,
+        )
 
     @_joins_meshes
     def merge(
