@@ -5504,8 +5504,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         An unstructured solver running on N MPI domains writes one file per domain, each holding
         that domain's own faces **plus** duplicated *ghost* copies of its neighbours'. This
         stitches them: ghost faces are dropped using the owning-domain variable, the seam nodes
-        the partitions share are fused rather than duplicated, connectivity is re-indexed onto
-        the combined mesh, and each field's data is carried onto the global elements.
+        and seam edges the partitions share are fused rather than duplicated, connectivity is
+        re-indexed onto the combined mesh, and each field's data is carried onto the global
+        elements.
 
         This is the only join here that spans **different** meshes. :meth:`merge` is a variable
         union and :meth:`concat` a time join, and both require every dataset to sit on the same
@@ -5527,15 +5528,17 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         Returns:
             MeshDataset: The combined global mesh, carrying the first partition's global
-            attributes, topology info and CRS.
+            attributes, topology info, CRS and layer coordinate. ``volume_topology`` is not
+            carried: it maps faces to volumes, and the stitch moves those indices.
 
         Raises:
-            ValueError: If ``partitions`` is empty, a partition's mesh is not 2-D, a partition
-                lacks ``owner``, ``domains`` is a different length, any variable is
-                edge-located (an edge cannot be matched across partitions without a global edge
-                id, which these formats do not write), or a partition owns no faces at all --
-                which is almost always a ``domains`` mapping mistake, so the message lists the
-                owning-domain values actually present.
+            ValueError: If ``partitions`` is empty; if ``domains`` is a different length from
+                ``partitions`` or repeats an id, which would write one domain's faces twice and
+                drop another's; if a partition's mesh is not 2-D; or if a partition's ``owner``
+                variable is missing, not face-located, not one value per face, or marks every
+                one of that partition's faces as a ghost -- the last is almost always a
+                ``domains`` mapping mistake, so the message lists the owning-domain values
+                actually present.
 
         Examples:
             Two domains over the same two quads, each owning one face and carrying the

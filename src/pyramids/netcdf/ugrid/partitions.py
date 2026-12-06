@@ -3,9 +3,9 @@
 Unstructured solvers run on N MPI domains and write one output file per domain -- D-Flow FM
 ``<name>_0000_map.nc``, ``<name>_0001_map.nc``, ...; SCHISM, SELAFIN and ADCIRC have the same
 shape. Each file holds that domain's own faces *plus* duplicated **ghost** copies of its
-neighbours', so post-processing has to stitch them: drop the ghosts, fuse the seam nodes the
-partitions share, re-index connectivity onto the combined mesh, and carry each field's data
-onto the global elements.
+neighbours', so post-processing has to stitch them: drop the ghosts, fuse the seam nodes and
+seam edges the partitions share, re-index connectivity onto the combined mesh, and carry each
+field's data onto the global elements.
 
 This module owns that algorithm and returns the rebuilt ``(mesh, data_variables)`` rather than a
 ``MeshDataset``, so it stays independent of :mod:`pyramids.netcdf.ugrid.dataset` -- the same
@@ -13,13 +13,16 @@ split :mod:`pyramids.netcdf.ugrid.spatial` uses (STR-3, it breaks the import cyc
 caller, :meth:`~pyramids.netcdf.ugrid.MeshDataset.combine_partitions`, wraps the parts back into
 a dataset.
 
-What the combined mesh carries is exactly what that face subsetter carries: node coordinates,
-face and edge connectivity, and the face/edge centre coordinates. ``face_edge``, ``face_face``
-and ``edge_face`` connectivity are already gone before this module sees a subset. One
-consequence is worth knowing: a node referenced by an edge but by **no face** does not survive a
-face subset, so its edge does not either -- measured on ``tests/data/netcdf/ugrid/ugrid.nc``,
-which has exactly one such node, giving 8916 -> 8915 nodes and 17270 -> 17269 edges. That is the
-subsetter's established behaviour for every crop/clip/isel, not something the stitch introduces.
+What the combined mesh carries is exactly what the per-partition face subsets it is built from
+carry: node coordinates, face and edge connectivity, and the face/edge centre coordinates.
+``face_edge``, ``face_face`` and ``edge_face`` connectivity are already gone before this module
+sees a subset.
+
+One consequence is worth knowing: a node referenced by an edge but by **no face** does not
+survive a face subset, so its edge does not either -- measured on
+``tests/data/netcdf/ugrid/ugrid.nc``, which has exactly one such node (node 3446), giving
+8916 -> 8915 nodes and 17270 -> 17269 edges. That is the subsetter's established behaviour for
+every crop/clip/isel, not something the stitch introduces.
 
 Per-partition ghost removal is **not** re-implemented here: a partition's owner faces are a face
 subset, so :func:`pyramids.netcdf.ugrid.spatial.subset_mesh_by_faces` already does the node
@@ -135,7 +138,12 @@ def combine_partitions(
     domains: Sequence[int] | None = None,
     node_tol: float | None = None,
 ) -> tuple[Mesh2d, dict[str, MeshVariable]]:
-    """Stitch partition datasets into one global mesh, dropping ghosts and fusing seam nodes.
+    """Stitch partition datasets into one global mesh, dropping ghosts and fusing the seams.
+
+    Seam nodes are fused on their coordinates and seam edges on their fused node pair, so an
+    element two partitions both carry appears once rather than twice. The combined faces are
+    ordered by ``global_id`` when every partition supplies one value per owned face, and kept
+    in partition order otherwise.
 
     Args:
         partitions: One dataset per MPI domain. Their meshes are *not* the same mesh, which is
@@ -151,15 +159,91 @@ def combine_partitions(
             ``None`` (the default) fuses on exact coordinates.
 
     Returns:
-        tuple: ``(mesh, data_variables)`` of the combined global mesh.
+        tuple: ``(mesh, data_variables)`` of the combined global mesh. The mesh carries node
+        coordinates, face and edge connectivity and the face/edge centre coordinates -- each of
+        those every partition's subset supplies, the rest ``None``. Every variable shared by all
+        the partitions is carried onto the global elements through the map for its own location,
+        with its active mask moved the same way; one missing from any partition is dropped with
+        a warning.
 
     Raises:
-        ValueError: If ``partitions`` is empty, a partition's mesh is not a 2-D mesh, a
-            partition lacks ``owner``, ``domains`` has a different length, a variable is
-            edge-located (edge identity across partitions needs an edge global id, which the
-            formats this targets do not write), or a partition owns no faces -- see
-            :func:`_owner_faces`, which refuses that rather than letting an empty subset reach
-            the face ordering.
+        ValueError: If ``partitions`` is empty; if ``domains`` has a different length from
+            ``partitions`` or repeats an id (two partitions mapped to one domain would write
+            that domain's faces twice and drop another's); if a partition's mesh is not a
+            :class:`~pyramids.netcdf.ugrid.Mesh2d`; or if a partition's ``owner`` variable is
+            missing, not face-located, not one value per face, or marks every one of that
+            partition's faces as a ghost -- see :func:`_owner_faces`, which refuses the last
+            rather than letting an empty subset reach the face ordering.
+
+    Examples:
+        Two domains over the same two quads, each owning one face and carrying the other as a
+        ghost. The two seam nodes *and* the seam edge they share are fused, so a two-quad strip
+        comes back out -- 6 nodes and 7 edges, not the 8 and 8 a concatenation of the two owner
+        subsets would give:
+
+        ```python
+        >>> import numpy as np
+        >>> from pyramids.netcdf.ugrid import Connectivity, Mesh2d, MeshDataset
+        >>> from pyramids.netcdf.ugrid.models import MeshVariable
+        >>> def partition():
+        ...     mesh = Mesh2d(
+        ...         node_x=np.array([0.0, 1.0, 2.0] * 2),
+        ...         node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+        ...         face_node_connectivity=Connectivity(
+        ...             data=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+        ...             fill_value=-1,
+        ...             cf_role="face_node_connectivity",
+        ...             original_start_index=0,
+        ...         ),
+        ...         edge_node_connectivity=Connectivity(
+        ...             data=np.array(
+        ...                 [[0, 1], [0, 3], [1, 2], [1, 4], [2, 5], [3, 4], [4, 5]]
+        ...             ),
+        ...             fill_value=-1,
+        ...             cf_role="edge_node_connectivity",
+        ...             original_start_index=0,
+        ...         ),
+        ...     )
+        ...     owner = MeshVariable(
+        ...         name="mesh2d_flowelem_domain",
+        ...         location="face",
+        ...         mesh_name="mesh2d",
+        ...         shape=(2,),
+        ...         attributes={},
+        ...         _data=np.array([0.0, 1.0]),
+        ...     )
+        ...     return MeshDataset(
+        ...         mesh=mesh,
+        ...         data_variables={"mesh2d_flowelem_domain": owner},
+        ...         global_attributes={},
+        ...         crs_wkt=None,
+        ...     )
+        >>> mesh, variables = combine_partitions([partition(), partition()], global_id=None)
+        >>> mesh.n_face, mesh.n_node, mesh.n_edge
+        (2, 6, 7)
+        >>> sorted(variables)
+        ['mesh2d_flowelem_domain']
+
+        ```
+
+        There is nothing to stitch without partitions, so an empty sequence is refused rather
+        than returning an empty mesh:
+
+        ```python
+        >>> from pyramids.netcdf.ugrid.partitions import combine_partitions
+        >>> combine_partitions([])
+        Traceback (most recent call last):
+            ...
+        ValueError: combine_partitions() got an empty list of partitions; there is nothing to combine.
+
+        ```
+
+    See Also:
+        pyramids.netcdf.ugrid.MeshDataset.combine_partitions: The facade that wraps the result
+            back into a dataset, carrying the first partition's attributes, CRS and layer
+            coordinate.
+        pyramids.netcdf.ugrid.spatial.subset_mesh_by_faces: The per-partition owner-face
+            subset this builds on.
     """
     if len(partitions) == 0:
         raise ValueError(
@@ -361,6 +445,10 @@ def _face_order(
 ) -> np.ndarray:
     """Order for the combined faces -- by global cell id when every partition supplies one.
 
+    The concatenation order is kept unless ``global_id`` names a variable present in every
+    subset *and* supplying exactly one value per owned face; anything shorter or longer is not
+    a per-face id. The sort is stable, so faces sharing an id keep partition order.
+
     Args:
         subsets: The per-partition owner-face subsets.
         global_id: Name of the global cell id variable, or ``None``.
@@ -457,15 +545,21 @@ def _combine_variables(
 
     A face-located field is the concatenation of the per-partition owner slices, reordered to
     global face order. A node-located field is scattered through the same node map the mesh
-    used, so a seam node carried by two partitions is written once per partition with the same
-    value. A field missing from any partition is dropped with a warning rather than left
-    half-length, which would leave the dataset internally inconsistent.
+    used, and an edge-located one through the fused edge map, so a seam element carried by two
+    partitions is written once per partition with the same value. A field at any other location
+    is carried through unchanged. Each field's active mask travels the same route as its own
+    data -- see :func:`_combine_masks`. A field missing from any partition is dropped with a
+    warning rather than left half-length, which would leave the dataset internally
+    inconsistent.
 
     Args:
         subsets: The per-partition owner-face subsets.
         inverse: Partition-local node index -> global node index, concatenated.
         n_global_node: Node count of the combined mesh.
         order: Permutation taking concatenated faces to global face order.
+        edge_inverse: Partition-local edge index -> global edge index, or ``None`` when the
+            edges were not fused -- an edge-located field is then dropped with a warning.
+        global_edges: The fused edge table, or ``None`` when the edges were not fused.
 
     Returns:
         dict: The combined data variables.
