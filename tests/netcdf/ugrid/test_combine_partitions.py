@@ -1279,10 +1279,15 @@ class TestActiveMasks:
         """
         combined = MeshDataset.combine_partitions(self._masked(1))
         variable = combined["bedlevel"]
-        if variable.active is None:
-            pytest.skip(
-                "mask dropped explicitly, which is the other acceptable outcome"
-            )
+        # No `pytest.skip` escape hatch: dropping the mask outright is the other acceptable
+        # outcome, but using it to skip would let a future change that returns None for the
+        # single-partition case turn this regression test into a silent skip with CI green.
+        # Measured: with `_combine_masks` stubbed to drop every mask, this test skipped while
+        # its siblings failed.
+        assert variable.active is not None, (
+            "the single-partition mask was dropped; if that becomes the intended behaviour, "
+            "assert it here rather than leaving this test able to skip itself"
+        )
         node_x = combined.mesh.node_x
         false_at = sorted(float(node_x[i]) for i in np.flatnonzero(~variable.active))
         assert false_at == [1.0], (
