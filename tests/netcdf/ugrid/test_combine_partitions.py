@@ -725,3 +725,39 @@ class TestCombinePartitionsRaggedFaces:
             3.333333,
         ]
         np.testing.assert_allclose(combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0])
+
+
+class TestAPartitionThatOwnsNothing:
+    """A domain id matching no owner value is a mapping mistake, not an empty mesh (#1762)."""
+
+    @staticmethod
+    def _mismatched() -> list[MeshDataset]:
+        """Two partitions whose owner values are 0/1, handed domain ids 1 and 2.
+
+        The realistic way to produce this is files numbered ``_0001_``/``_0002_`` read with
+        ``domains`` taken from the filename while the owner variable counts from zero -- the
+        second partition then owns nothing.
+        """
+        return _two_partitions()
+
+    def test_an_owner_set_that_is_empty_is_refused_with_an_actionable_message(self):
+        """Refuse, naming the partition, its domain id and the owner values actually present.
+
+        Dropping the partition silently would return a global mesh missing a whole domain's
+        faces, and the previous behaviour was a bare ``KeyError`` on the global-id variable
+        from deep inside the face ordering.
+        """
+        with pytest.raises(ValueError, match="owns no faces"):
+            MeshDataset.combine_partitions(self._mismatched(), domains=[0, 2])
+
+    def test_the_refusal_names_the_owner_values_that_are_present(self):
+        """The message has to show what the ids *are*, or the user cannot fix their mapping."""
+        with pytest.raises(ValueError, match=r"\[0, 1\]"):
+            MeshDataset.combine_partitions(self._mismatched(), domains=[0, 2])
+
+    def test_it_is_refused_with_global_id_none_too(self):
+        """Without the global id the old code silently dropped every variable instead."""
+        with pytest.raises(ValueError, match="owns no faces"):
+            MeshDataset.combine_partitions(
+                self._mismatched(), domains=[0, 2], global_id=None
+            )

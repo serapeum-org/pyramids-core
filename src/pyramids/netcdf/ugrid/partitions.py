@@ -73,7 +73,22 @@ def _owner_faces(partition: Any, owner: str, domain: int) -> list[int]:
             f"the owning-domain variable {owner!r} must be one value per face, but its shape "
             f"is {values.shape}; a time-varying owner is not a partition map."
         )
-    return [int(i) for i in np.flatnonzero(values.astype(np.int64) == domain)]
+    owned = [int(i) for i in np.flatnonzero(values.astype(np.int64) == domain)]
+    if not owned:
+        # Almost always a `domains=` mapping mistake -- files numbered `_0001_` onwards read
+        # with ids taken from the filename, against an owner variable counting from zero. Left
+        # to run, the empty subset reached the face ordering as a bare `KeyError` on the
+        # global-id variable, or (with `global_id=None`) silently emptied `shared` so *every*
+        # variable was dropped with a misleading "missing from at least one partition" warning.
+        # Skipping the partition instead would return a global mesh quietly missing a whole
+        # domain's faces, so this refuses and shows the ids that are actually present.
+        present = sorted({int(v) for v in values.astype(np.int64)})
+        raise ValueError(
+            f"the partition mapped to domain {domain} owns no faces: every one of its "
+            f"{values.size} faces is a ghost. The owning-domain values present are {present}; "
+            f"pass `domains=` matching them (list position is assumed otherwise)."
+        )
+    return owned
 
 
 def _node_keys(
@@ -169,11 +184,7 @@ def combine_partitions(
         for partition, domain in zip(partitions, ids)
     ]
 
-    node_offset = 0
-    all_keys: list[np.ndarray] = []
-    for mesh, _ in subsets:
-        all_keys.append(_node_keys(mesh.node_x, mesh.node_y, node_tol))
-        node_offset += mesh.n_node
+    all_keys = [_node_keys(mesh.node_x, mesh.node_y, node_tol) for mesh, _ in subsets]
     stacked = np.concatenate(all_keys, axis=0) if all_keys else np.empty((0, 2))
     # `unique` over the stacked keys fuses a seam node the partitions both carry: `inverse`
     # maps every partition-local node onto its global index in one pass, which is the
