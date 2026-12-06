@@ -164,6 +164,18 @@ def combine_partitions(
             f"pass one domain id per partition, or omit it to use list position."
         )
     ids = list(range(len(partitions))) if domains is None else [int(d) for d in domains]
+    if len(set(ids)) != len(ids):
+        # Two partitions mapped to one domain both claim that domain's faces as owned, so the
+        # overlap is written twice and the domains nobody claims vanish -- it returned a
+        # plausible three-face mesh for a four-face strip, with one global id duplicated and
+        # two absent. The length check above catches the other half of the same mistake, and
+        # `_owner_faces`' refusal does not fire here because neither partition is empty.
+        repeated = sorted({i for i in ids if ids.count(i) > 1})
+        raise ValueError(
+            f"domains has duplicate id(s) {repeated}: each partition must map to a distinct "
+            f"domain, or the faces one of them owns are written twice and another domain's are "
+            f"dropped. Given: {ids}."
+        )
 
     for index, partition in enumerate(partitions):
         if not isinstance(partition.mesh, Mesh2d):

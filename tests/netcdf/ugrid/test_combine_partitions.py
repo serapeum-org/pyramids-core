@@ -761,3 +761,23 @@ class TestAPartitionThatOwnsNothing:
             MeshDataset.combine_partitions(
                 self._mismatched(), domains=[0, 2], global_id=None
             )
+
+
+class TestDuplicateDomainIds:
+    """A repeated id in ``domains`` double-counts one domain and loses another (#1762)."""
+
+    def test_a_duplicate_domain_id_is_refused(self):
+        """Two partitions mapped to the same domain cannot both be the owner of their faces.
+
+        Left to run it returned a plausible-looking three-face mesh with global cell 1
+        duplicated and cells 2-3 absent -- no exception, no warning, and a caller would go on
+        to write or plot it.
+        """
+        with pytest.raises(ValueError, match="duplicate"):
+            MeshDataset.combine_partitions(_two_partitions(), domains=[0, 0])
+
+    def test_the_refusal_names_the_repeated_id(self):
+        """The message has to say which id repeats, or the mapping cannot be fixed."""
+        with pytest.raises(ValueError) as excinfo:
+            MeshDataset.combine_partitions(_two_partitions(), domains=[0, 0])
+        assert "[0]" in str(excinfo.value), str(excinfo.value)
