@@ -605,6 +605,64 @@ def _combine_masks(
     return result
 
 
+def _scatter_variable(
+    subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
+    name: str,
+    index_map: np.ndarray,
+    counts: list[int],
+    n_global: int,
+) -> np.ndarray:
+    """Scatter a per-element field onto the global elements through ``index_map``.
+
+    The node and edge paths through :func:`_combine_variables` differ only in which map and
+    which per-partition counts they use, so they share this. A seam element two partitions both
+    carry is written once per partition with the same value, which is why a plain overwrite is
+    safe -- the reasoning the node coordinates already rely on.
+
+    Args:
+        subsets: The per-partition owner-face subsets.
+        name: Variable name, present in every subset.
+        index_map: Partition-local element index -> global element index, concatenated.
+        counts: Element count of each partition, in order.
+        n_global: Element count of the combined mesh.
+
+    Returns:
+        np.ndarray: The combined values, shaped on the global element axis.
+    """
+    head = np.asarray(subsets[0][1][name].data)
+    target = np.empty(head.shape[:-1] + (n_global,), dtype=head.dtype)
+    offset = 0
+    for (_, variables), count in zip(subsets, counts):
+        target[..., index_map[offset : offset + count]] = np.asarray(
+            variables[name].data
+        )
+        offset += count
+    return target
+
+
+def _dropped_names(
+    subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
+) -> tuple[set[str], list[str]]:
+    """Split the subsets' variable names into those every one carries and those some lack.
+
+    Args:
+        subsets: The per-partition owner-face subsets.
+
+    Returns:
+        tuple: ``(shared, dropped)``. ``dropped`` is sorted and lists each name once however
+        many partitions carry it -- iterating the subsets instead warned once per partition
+        that *had* the variable.
+    """
+    names = [set(variables) for _, variables in subsets]
+    shared = set(names[0])
+    for other in names[1:]:
+        shared &= other
+    present: set[str] = set()
+    for other in names:
+        present |= other
+    return shared, sorted(present - shared)
+
+
 def _combine_variables(
     subsets: list[tuple[Mesh2d, dict[str, MeshVariable]]],
     inverse: np.ndarray,
@@ -637,107 +695,65 @@ def _combine_variables(
         dict: The combined data variables. A variable with no element location is carried
         through from the first partition verbatim, since there is nothing to recombine.
     """
-    shared = set(subsets[0][1])
-    present: set[str] = set()
-    for _, variables in subsets:
-        present |= set(variables)
-    for _, variables in subsets[1:]:
-        shared &= set(variables)
-    # Warn once per dropped name, over the union: iterating the subsets warned once per
-    # partition that *had* the variable, so three of four partitions produced three identical
-    # messages. The default "once per location" filter hides that in a plain session but not
-    # under `simplefilter("always")`, which is how a caller inspects them.
-    for name in sorted(present - shared):
+    shared, dropped = _dropped_names(subsets)
+    for name in dropped:
         warnings.warn(
             f"dropping variable {name!r} from the combined mesh: it is missing from at "
             f"least one partition, so it cannot cover every global element.",
-            # Computed, not a constant: this is reachable both through the facade and by a
-            # direct call to `combine_partitions`, which differ by one frame, and a fixed value
-            # measured for either lands outside the other's caller. See `_caller_stacklevel`.
+            # Computed, not a constant: reachable both through the facade and by a direct call
+            # to `combine_partitions`, which differ by one frame, and a fixed value measured
+            # for either lands outside the other's caller. See `_caller_stacklevel`.
             stacklevel=_caller_stacklevel(),
         )
 
+    node_counts = [mesh.n_node for mesh, _ in subsets]
+    n_global_edge = None if global_edges is None else len(global_edges)
     combined: dict[str, MeshVariable] = {}
     for name in sorted(shared):
         template = subsets[0][1][name]
-        if template.location == "face":
+        location = template.location
+        unfused_edge = location == "edge" and (
+            edge_inverse is None or global_edges is None
+        )
+        if unfused_edge:
+            # Unreachable through `MeshDataset.combine_partitions` today: the face subsetter
+            # already drops an edge-located variable from any partition whose mesh lacks
+            # `edge_node_connectivity` (its own warning fires instead, from `spatial.py`), so
+            # such a variable never arrives here shared across every subset. Kept as insurance
+            # against that upstream behaviour changing, and exercised by a direct call.
+            warnings.warn(
+                f"dropping edge-located variable {name!r} from the combined mesh: not every "
+                f"partition carries edge topology, so its edges cannot be matched across them.",
+                stacklevel=_caller_stacklevel(),
+            )
+            continue
+        if location == "face":
             pieces = [np.asarray(v[name].data) for _, v in subsets]
-            combined[name] = template.with_data(
-                np.concatenate(pieces, axis=-1)[..., order],
-                active=_combine_masks(
-                    subsets,
-                    name,
-                    "face",
-                    inverse,
-                    order,
-                    edge_inverse,
-                    n_global_node,
-                    None if global_edges is None else len(global_edges),
-                ),
-            )
-        elif template.location == "edge":
-            # An edge field travels through the fused edge map, the same way a node field
-            # travels through the node map. Earlier this whole call was refused on the grounds
-            # that "an edge cannot be matched across partitions without a global edge id" --
-            # untrue once the nodes are fused, since an edge is then its global node pair, and
-            # the refusal rejected the repo's own FM-shaped `ugrid.nc` outright.
-            if edge_inverse is None or global_edges is None:
-                # Unreachable through `MeshDataset.combine_partitions` today: the face
-                # subsetter already drops an edge-located variable from any partition whose
-                # mesh lacks `edge_node_connectivity` (its own warning fires instead, from
-                # `spatial.py`), so such a variable never arrives here shared across every
-                # subset. Kept as insurance against that upstream behaviour changing, and
-                # exercised by a direct call rather than through the facade.
-                warnings.warn(
-                    f"dropping edge-located variable {name!r} from the combined mesh: not "
-                    f"every partition carries edge topology, so its edges cannot be matched "
-                    f"across them.",
-                    stacklevel=_caller_stacklevel(),
-                )
-                continue
-            head = np.asarray(subsets[0][1][name].data)
-            target = np.empty(head.shape[:-1] + (len(global_edges),), dtype=head.dtype)
-            offset = 0
-            for _, variables in subsets:
-                values = np.asarray(variables[name].data)
-                count = values.shape[-1]
-                target[..., edge_inverse[offset : offset + count]] = values
-                offset += count
-            combined[name] = template.with_data(
-                target,
-                active=_combine_masks(
-                    subsets,
-                    name,
-                    "edge",
-                    inverse,
-                    order,
-                    edge_inverse,
-                    n_global_node,
-                    len(global_edges),
-                ),
-            )
-        elif template.location == "node":
-            pieces = [np.asarray(v[name].data) for _, v in subsets]
-            head = pieces[0]
-            target = np.empty(head.shape[:-1] + (n_global_node,), dtype=head.dtype)
-            offset = 0
-            for mesh, variables in subsets:
-                values = np.asarray(variables[name].data)
-                target[..., inverse[offset : offset + mesh.n_node]] = values
-                offset += mesh.n_node
-            combined[name] = template.with_data(
-                target,
-                active=_combine_masks(
-                    subsets,
-                    name,
-                    "node",
-                    inverse,
-                    order,
-                    edge_inverse,
-                    n_global_node,
-                    None if global_edges is None else len(global_edges),
-                ),
-            )
+            data = np.concatenate(pieces, axis=-1)[..., order]
+        elif location == "edge":
+            # Narrowed for mypy, which cannot carry the guard above through a flag computed
+            # outside the branch.
+            assert edge_inverse is not None and n_global_edge is not None
+            counts = [np.asarray(v[name].data).shape[-1] for _, v in subsets]
+            data = _scatter_variable(subsets, name, edge_inverse, counts, n_global_edge)
+        elif location == "node":
+            data = _scatter_variable(subsets, name, inverse, node_counts, n_global_node)
         else:
+            # No element axis to recombine -- a scalar or time-only field. Carried from the
+            # first partition verbatim.
             combined[name] = template
+            continue
+        combined[name] = template.with_data(
+            data,
+            active=_combine_masks(
+                subsets,
+                name,
+                location,
+                inverse,
+                order,
+                edge_inverse,
+                n_global_node,
+                n_global_edge,
+            ),
+        )
     return combined
