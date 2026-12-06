@@ -503,46 +503,79 @@ class TestWriteTargetMultiBand:
         assert np.dtype(three_band.io.write_target(band=2).dtype) == np.dtype("float32")
 
 
-class TestWritesReachTheFile:
-    """A write must become visible to a reader that is not the writing handle.
+class TestTheDatasetIsFlushed:
+    """The dataset's cache -- not just the band's -- is flushed after a write.
 
-    Every other test in this file reads back through the same `Dataset`, where GDAL's
-    block cache answers and an unflushed write looks fine. These reopen the file.
+    `GDALRasterBand::FlushCache` does not flush a GTiff's directory, so the eager path
+    flushes the dataset too. These pin that the new paths do the same. They assert the
+    flush *happens* rather than that a second handle can see the bytes: whether a separate
+    `gdal.Open` observes an unclosed dataset's blocks is driver- and platform-dependent
+    (it does on Windows, it does not on the Linux CI runner), so asserting visibility
+    would be asserting something GDAL does not promise.
     """
 
-    def test_a_lazy_write_array_is_visible_to_a_second_reader(
-        self, target_dataset: Dataset, recording_backend
+    @staticmethod
+    def _count_dataset_flushes(dataset: Dataset, monkeypatch) -> list[int]:
+        """Count calls to the dataset-level `FlushCache`, leaving the real one in place."""
+        calls: list[int] = []
+        original = dataset._raster.FlushCache
+
+        def counted(*args, **kwargs):
+            calls.append(1)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(dataset._raster, "FlushCache", counted)
+        return calls
+
+    def test_a_lazy_write_array_flushes_the_dataset(
+        self, target_dataset: Dataset, recording_backend, monkeypatch
     ):
-        """`write_array` with a lazy array flushes, like its eager sibling does."""
+        """The lazy branch flushes the dataset, as its eager sibling does.
+
+        Test scenario:
+            The branch used to `return` early, jumping over the method's trailing
+            `self._ds._raster.FlushCache()`. It is now the first arm of an if/elif/else,
+            so that flush runs for a lazy write too.
+        """
         _backend, _calls = recording_backend
-        path = target_dataset.file_name
+        flushes = self._count_dataset_flushes(target_dataset, monkeypatch)
 
         target_dataset.io.write_array(
             LazyStandIn(np.full((4, 4), 5.0, dtype="float32")), top_left_corner=[0, 0]
         )
 
-        reopened = np.asarray(Dataset.read_file(path).io.read_array())
-        assert np.all(reopened[0:4, 0:4] == 5.0), (
-            f"a lazy write must reach the file, second reader saw {reopened[0, 0]}"
-        )
+        assert flushes, "the lazy path must flush the dataset, not only the band"
 
-    def test_flush_makes_a_direct_target_write_visible(self, target_dataset: Dataset):
-        """`WriteTarget.flush()` pushes the dataset's cache out to the file.
+    def test_an_eager_write_array_flushes_the_dataset(
+        self, target_dataset: Dataset, monkeypatch
+    ):
+        """The eager path flushes the dataset -- the parity the lazy path is held to."""
+        flushes = self._count_dataset_flushes(target_dataset, monkeypatch)
+
+        target_dataset.io.write_array(np.full((4, 4), 5.0, dtype="float32"), band=0)
+
+        assert flushes, "the eager path is expected to flush the dataset"
+
+    def test_target_flush_flushes_the_dataset(
+        self, target_dataset: Dataset, monkeypatch
+    ):
+        """`WriteTarget.flush()` reaches the dataset, which `__setitem__` alone does not.
 
         Test scenario:
-            A caller driving `dask.array.store` against the target directly has no
-            end-of-store hook in core, so the target exposes `flush()`. After it, a
-            second handle opened on the path sees the blocks.
+            `__setitem__` flushes only the band it wrote, so a caller driving
+            `dask.array.store` directly needs `flush()` to flush the dataset once the
+            store finishes. Counting before and after separates the two.
         """
-        path = target_dataset.file_name
         target = target_dataset.io.write_target()
-        target[0:4, 0:4] = np.full((4, 4), 6.0, dtype="float32")
+        flushes = self._count_dataset_flushes(target_dataset, monkeypatch)
 
+        target[0:4, 0:4] = np.full((4, 4), 6.0, dtype="float32")
+        after_setitem = len(flushes)
         target.flush()
 
-        reopened = np.asarray(Dataset.read_file(path).io.read_array())
-        assert np.all(reopened[0:4, 0:4] == 6.0), (
-            f"flush() must reach the file, second reader saw {reopened[0, 0]}"
+        assert after_setitem == 0, "__setitem__ must not flush the dataset per block"
+        assert len(flushes) == 1, (
+            f"flush() must flush the dataset once, got {len(flushes)}"
         )
 
 

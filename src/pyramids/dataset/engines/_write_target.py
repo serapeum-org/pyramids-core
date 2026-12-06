@@ -80,12 +80,13 @@ class WriteTarget:
     def flush(self) -> None:
         """Push the dataset's block cache out to the file.
 
-        `__setitem__` flushes only the band it wrote, which for a GTiff does not flush the
-        file's directory, so blocks stay invisible to any handle other than the writing
-        one until the dataset closes. Flushing per block would cost throughput, so a
+        `__setitem__` flushes only the band it wrote, and for a GTiff that does not flush
+        the file's directory. Flushing the dataset per block would cost throughput, so a
         caller driving `dask.array.store` against this target directly calls this once the
-        store finishes. :meth:`~pyramids.dataset.engines.io._IO.write_array` does it for
-        you on the lazy path.
+        store finishes; :meth:`~pyramids.dataset.engines.io._IO.write_array` does it for
+        you on the lazy path. Note this is GDAL's `FlushCache`, not a close: whether
+        another handle then sees the blocks of a still-open dataset is driver- and
+        platform-dependent.
         """
         self._ds._raster.FlushCache()
 

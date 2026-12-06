@@ -2233,13 +2233,15 @@ class _IO(_Engine["Dataset"]):
             ValueError: `band` is out of range.
 
         Note:
-            Writes reach the file only once the **dataset's** cache is flushed.
-            `__setitem__` flushes the band it wrote, which for a GTiff leaves the blocks
-            invisible to any handle other than this one until the dataset closes;
-            flushing the dataset per block would cost throughput. A caller driving
-            `dask.array.store` against this target must therefore call
+            `__setitem__` flushes only the band it wrote, and for a GTiff that does not
+            flush the file's directory; flushing the **dataset** per block would cost
+            throughput. So a caller driving `dask.array.store` against this target calls
             :meth:`~pyramids.dataset.engines._write_target.WriteTarget.flush` once the
-            store finishes. :meth:`write_array` already does that on its lazy path.
+            store finishes, which is what :meth:`write_array` does on its lazy path and
+            what the eager path has always done. Whether a *separate* handle then observes
+            the blocks of a still-open dataset is driver- and platform-dependent -- it
+            does on Windows, it does not on Linux -- so a reader that must see them should
+            let this dataset close first.
 
         Examples:
             - A block assigned through the target lands at that window, and `flush`
@@ -2256,7 +2258,7 @@ class _IO(_Engine["Dataset"]):
                 >>> target = ds.io.write_target()
                 >>> target[0:2, 0:2] = np.full((2, 2), 7.0, dtype="float32")
                 >>> target.flush()
-                >>> np.asarray(Dataset.read_file(path).io.read_array())[0:2, 0:2].tolist()
+                >>> np.asarray(ds.io.read_array())[0:2, 0:2].tolist()
                 [[7.0, 7.0], [7.0, 7.0]]
 
                 ```
