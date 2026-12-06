@@ -199,7 +199,9 @@ def combine_partitions(
     ]
 
     all_keys = [_node_keys(mesh.node_x, mesh.node_y, node_tol) for mesh, _ in subsets]
-    stacked = np.concatenate(all_keys, axis=0) if all_keys else np.empty((0, 2))
+    # No empty fallbacks here or below: `combine_partitions` refuses an empty `partitions`
+    # and `_owner_faces` refuses a partition that owns no faces, so every subset has >= 1 face.
+    stacked = np.concatenate(all_keys, axis=0)
     # `unique` over the stacked keys fuses a seam node the partitions both carry: `inverse`
     # maps every partition-local node onto its global index in one pass, which is the
     # cross-partition step the per-partition subsets cannot do.
@@ -212,9 +214,7 @@ def combine_partitions(
 
     face_rows: list[np.ndarray] = []
     offset = 0
-    width = max(
-        (mesh.face_node_connectivity.data.shape[1] for mesh, _ in subsets), default=1
-    )
+    width = max(mesh.face_node_connectivity.data.shape[1] for mesh, _ in subsets)
     for mesh, _ in subsets:
         rows = mesh.face_node_connectivity.data
         fill = rows == mesh.face_node_connectivity.fill_value
@@ -223,11 +223,7 @@ def combine_partitions(
         mapped[:, : rows.shape[1]] = np.where(fill, -1, local)
         face_rows.append(mapped)
         offset += mesh.n_node
-    global_faces = (
-        np.concatenate(face_rows, axis=0)
-        if face_rows
-        else np.empty((0, width), dtype=np.intp)
-    )
+    global_faces = np.concatenate(face_rows, axis=0)
 
     order = _face_order(subsets, global_id)
     global_faces = global_faces[order]
@@ -473,15 +469,25 @@ def _combine_variables(
         dict: The combined data variables.
     """
     shared = set(subsets[0][1])
+    present: set[str] = set()
+    for _, variables in subsets:
+        present |= set(variables)
     for _, variables in subsets[1:]:
         shared &= set(variables)
-    for _, variables in subsets:
-        for name in sorted(set(variables) - shared):
-            warnings.warn(
-                f"dropping variable {name!r} from the combined mesh: it is missing from at "
-                f"least one partition, so it cannot cover every global element.",
-                stacklevel=3,
-            )
+    # Warn once per dropped name, over the union: iterating the subsets warned once per
+    # partition that *had* the variable, so three of four partitions produced three identical
+    # messages. The default "once per location" filter hides that in a plain session but not
+    # under `simplefilter("always")`, which is how a caller inspects them.
+    for name in sorted(present - shared):
+        warnings.warn(
+            f"dropping variable {name!r} from the combined mesh: it is missing from at "
+            f"least one partition, so it cannot cover every global element.",
+            # _combine_variables -> combine_partitions -> MeshDataset.combine_partitions, so 4
+            # is the first frame outside pyramids. At 3 it pointed at the facade's own body,
+            # where no downstream caller can silence it with a module-scoped filter -- the
+            # problem tests/guards/test_no_flat_api_in_src.py already writes down.
+            stacklevel=4,
+        )
 
     combined: dict[str, MeshVariable] = {}
     for name in sorted(shared):
