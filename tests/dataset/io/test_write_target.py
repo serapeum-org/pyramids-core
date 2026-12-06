@@ -457,3 +457,46 @@ class TestWriteTargetMultiBand:
     def test_dtype_is_read_from_the_targeted_band(self, three_band: Dataset):
         """`dtype` indexes `numpy_dtype` by the target's own band."""
         assert np.dtype(three_band.io.write_target(band=2).dtype) == np.dtype("float32")
+
+
+class TestWritesReachTheFile:
+    """A write must become visible to a reader that is not the writing handle.
+
+    Every other test in this file reads back through the same `Dataset`, where GDAL's
+    block cache answers and an unflushed write looks fine. These reopen the file.
+    """
+
+    def test_a_lazy_write_array_is_visible_to_a_second_reader(
+        self, target_dataset: Dataset, recording_backend
+    ):
+        """`write_array` with a lazy array flushes, like its eager sibling does."""
+        _backend, _calls = recording_backend
+        path = target_dataset.file_name
+
+        target_dataset.io.write_array(
+            LazyStandIn(np.full((4, 4), 5.0, dtype="float32")), top_left_corner=[0, 0]
+        )
+
+        reopened = np.asarray(Dataset.read_file(path).io.read_array())
+        assert np.all(reopened[0:4, 0:4] == 5.0), (
+            f"a lazy write must reach the file, second reader saw {reopened[0, 0]}"
+        )
+
+    def test_flush_makes_a_direct_target_write_visible(self, target_dataset: Dataset):
+        """`WriteTarget.flush()` pushes the dataset's cache out to the file.
+
+        Test scenario:
+            A caller driving `dask.array.store` against the target directly has no
+            end-of-store hook in core, so the target exposes `flush()`. After it, a
+            second handle opened on the path sees the blocks.
+        """
+        path = target_dataset.file_name
+        target = target_dataset.io.write_target()
+        target[0:4, 0:4] = np.full((4, 4), 6.0, dtype="float32")
+
+        target.flush()
+
+        reopened = np.asarray(Dataset.read_file(path).io.read_array())
+        assert np.all(reopened[0:4, 0:4] == 6.0), (
+            f"flush() must reach the file, second reader saw {reopened[0, 0]}"
+        )

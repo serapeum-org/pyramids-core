@@ -77,6 +77,18 @@ class WriteTarget:
         """Name the dataset band and shape this target writes into."""
         return f"WriteTarget(band={self._band}, shape={self.shape})"
 
+    def flush(self) -> None:
+        """Push the dataset's block cache out to the file.
+
+        `__setitem__` flushes only the band it wrote, which for a GTiff does not flush the
+        file's directory, so blocks stay invisible to any handle other than the writing
+        one until the dataset closes. Flushing per block would cost throughput, so a
+        caller driving `dask.array.store` against this target directly calls this once the
+        store finishes. :meth:`~pyramids.dataset.engines.io._IO.write_array` does it for
+        you on the lazy path.
+        """
+        self._ds._raster.FlushCache()
+
     def __setitem__(self, key: Any, value: Any) -> None:
         """Write `value` into the window `key` names.
 

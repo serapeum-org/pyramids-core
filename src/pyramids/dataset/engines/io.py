@@ -2147,9 +2147,7 @@ class _IO(_Engine["Dataset"]):
                 region=(slice(yoff, yoff + n_rows), slice(xoff, xoff + n_cols)),
                 lock=self.write_lock(),
             )
-            return
-
-        if band is not None:
+        elif band is not None:
             validate_band_index(band, self._ds.band_count)
             if array.ndim != 2:
                 raise ValueError(
@@ -2222,8 +2220,18 @@ class _IO(_Engine["Dataset"]):
             ReadOnlyError: The dataset is opened read-only.
             ValueError: `band` is out of range.
 
+        Note:
+            Writes reach the file only once the **dataset's** cache is flushed.
+            `__setitem__` flushes the band it wrote, which for a GTiff leaves the blocks
+            invisible to any handle other than this one until the dataset closes;
+            flushing the dataset per block would cost throughput. A caller driving
+            `dask.array.store` against this target must therefore call
+            :meth:`~pyramids.dataset.engines._write_target.WriteTarget.flush` once the
+            store finishes. :meth:`write_array` already does that on its lazy path.
+
         Examples:
-            - A block assigned through the target lands at that window:
+            - A block assigned through the target lands at that window, and `flush`
+              makes it visible to another reader:
                 ```python
                 >>> import numpy as np, tempfile, os
                 >>> from pyramids.dataset import Dataset, GeoReference
@@ -2233,8 +2241,10 @@ class _IO(_Engine["Dataset"]):
                 ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
                 ...     no_data_value=-9999.0, path=path,
                 ... )
-                >>> ds.io.write_target()[0:2, 0:2] = np.full((2, 2), 7.0, dtype="float32")
-                >>> np.asarray(ds.io.read_array())[0:2, 0:2].tolist()
+                >>> target = ds.io.write_target()
+                >>> target[0:2, 0:2] = np.full((2, 2), 7.0, dtype="float32")
+                >>> target.flush()
+                >>> np.asarray(Dataset.read_file(path).io.read_array())[0:2, 0:2].tolist()
                 [[7.0, 7.0], [7.0, 7.0]]
 
                 ```
