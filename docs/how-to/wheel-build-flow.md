@@ -527,13 +527,16 @@ check against. micromamba needs no such swap: its release publishes a
 too, because the build suffix does not track the version (`2.6.1` → `2.6.1-0`,
 `2.6.2` → `2.6.2-1`).
 
-**The Windows script must use .NET calls, not `Get-FileHash` or `Expand-Archive`.**
-`bundle-pypi-wheels.yml` runs its steps in pwsh 7, and cibuildwheel's `before-all`
-spawns `powershell -File ci/setup-gdal-from-pixi.ps1` — Windows PowerShell 5.1 —
+**The Windows `before-all` scripts must use .NET calls, not `Get-FileHash` or
+`Expand-Archive`.** `bundle-pypi-wheels.yml` runs its steps in pwsh 7, and
+cibuildwheel's `before-all` spawns `powershell -File ci/setup-gdal-from-pixi.ps1`
+(AMD64) or `ci/setup-gdal-from-vcpkg.ps1` (win_arm64) — Windows PowerShell 5.1 —
 which inherits pwsh's `PSModulePath`, where PowerShell 7's module root precedes
-Windows PowerShell's. Most of the script is unaffected: `Write-Host`, `Test-Path`,
-`Copy-Item` and the rest are compiled cmdlets the 5.1 engine already satisfies.
-Two commands are not, and they fail differently:
+Windows PowerShell's. The hazard therefore belongs to the 5.1 child, not to one
+script, and applies to both. Most of each script is unaffected: all 16 commands
+the pixi script uses — `Write-Host`, `Test-Path`, `Copy-Item`, `Add-Type` and the
+rest — resolve as compiled `Cmdlet`s out of the 5.1 engine's own path. Two
+commands are not, and they fail differently:
 
 - `Get-FileHash` does not resolve at all: *"The term 'Get-FileHash' is not
   recognized"*.
@@ -543,19 +546,23 @@ Two commands are not, and they fail differently:
   3-argument `ZipFile::ExtractToDirectory`, which .NET Framework 4.x lacks.
 
 So `Get-Command` is not a sufficient check — it reports `Expand-Archive` as
-present. `CommandType` is no help either: both commands report `Function` even
-on a healthy 5.1, so it carries no signal. The discriminator is where the
-command resolves from, `(Get-Command x).Module.ModuleBase` — under
+present. `CommandType` does not settle it either: both banned commands report
+`Function` even on a healthy 5.1, so `Function` does not imply broken. The
+discriminator is where the command resolves from,
+`(Get-Command x).Module.ModuleBase` — under
 `c:\program files\powershell\7\Modules` it is PowerShell 7's implementation on a
 5.1 engine and is suspect; under `C:\Windows\System32\WindowsPowerShell\v1.0` it
-is 5.1's own and is safe. The script therefore hashes via
+is 5.1's own and is safe. The pixi script therefore hashes via
 `[System.Security.Cryptography.SHA256]` and unzips via
 `[System.IO.Compression.ZipFile]::ExtractToDirectory` with the 2-argument
 overload into a fresh directory, and a guard pins both choices.
 
 Both defects cost the 0.86.0 release, one after the other, because
 `build-windows-wheels` is excluded from the `pull_request` arm — the only things
-that exercise this script are a push and a release run.
+that exercise this script are a push and a release run. `build-winarm64-wheels`
+carries the same exclusion, so `ci/setup-gdal-from-vcpkg.ps1` is equally
+invisible to PR CI. It calls neither command today; the guard in
+`tests/guards/test_toolchain_pins.py` reads both scripts so that it cannot start.
 
 `tests/guards/test_toolchain_pins.py` asserts the pinned version has a digest
 for each of pixi's three assets and for every `HOST_PLATFORM` the micromamba

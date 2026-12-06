@@ -32,11 +32,29 @@ pytestmark = pytest.mark.core
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PIXI_SH = _REPO_ROOT / "ci" / "setup-gdal-from-pixi.sh"
 _PIXI_PS1 = _REPO_ROOT / "ci" / "setup-gdal-from-pixi.ps1"
+_VCPKG_PS1 = _REPO_ROOT / "ci" / "setup-gdal-from-vcpkg.ps1"
 _MAMBA_SH = _REPO_ROOT / "ci" / "setup-gdal-micromamba.sh"
 _WHEEL_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "bundle-pypi-wheels.yml"
 _ICU_PIN_CHECK = _REPO_ROOT / ".github" / "workflows" / "icu-pin-check.yml"
 
+# Both of these are spawned as `powershell -File` by a cibuildwheel Windows before-all, so
+# they share one PowerShell 5.1 child and one inherited PSModulePath.
+_WINDOWS_BEFORE_ALL_PS1 = (_PIXI_PS1, _VCPKG_PS1)
+
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _executable_code(path: Path) -> str:
+    """Return a script's code with comment lines dropped, as one space-joined string.
+
+    The shadowing guard has to read executable code only: the scripts *name* both banned
+    commands in the comments explaining why they must not call them.
+    """
+    return " ".join(
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("#")
+    )
 
 
 def _workflow_env(path: Path) -> dict:
@@ -107,27 +125,23 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
             f"{path.name} has no SHA256 primitive, so nothing can be verifying the download"
         )
 
+    @pytest.mark.parametrize("path", _WINDOWS_BEFORE_ALL_PS1, ids=lambda p: p.stem)
     @pytest.mark.parametrize(
-        ("banned", "replacement"),
-        [
-            ("Get-FileHash", "Security.Cryptography.SHA256"),
-            ("Expand-Archive", "Compression.ZipFile"),
-        ],
-        ids=["hash", "unzip"],
+        "banned", ["Get-FileHash", "Expand-Archive"], ids=["hash", "unzip"]
     )
-    def test_the_windows_script_avoids_modules_the_51_child_cannot_use(
-        self, banned: str, replacement: str
+    def test_no_windows_before_all_uses_a_module_the_51_child_cannot(
+        self, path: Path, banned: str
     ):
         """Two commands are unusable in the PowerShell 5.1 child the wheel build spawns.
 
         Test scenario:
             bundle-pypi-wheels.yml runs its steps in pwsh 7, and cibuildwheel's before-all
-            invokes `powershell -File ci/setup-gdal-from-pixi.ps1` -- Windows PowerShell 5.1
+            invokes `powershell -File ci/setup-gdal-from-*.ps1` -- Windows PowerShell 5.1
             -- which inherits pwsh's `PSModulePath`, where PowerShell 7's module root
             precedes Windows PowerShell's. Most commands survive that: `Write-Host`,
-            `Test-Path`, `Copy-Item` and the other eleven used here are compiled cmdlets the
-            5.1 engine already satisfies, so the shadowing manifest is irrelevant to them.
-            Two do not survive, each in its own way:
+            `Test-Path` and `Add-Type` resolve as compiled `Cmdlet`s out of the 5.1
+            engine's own path, so the shadowing manifest is irrelevant to them. Two do
+            not survive, each in its own way:
 
             - `Get-FileHash` does not resolve at all -- "The term 'Get-FileHash' is not
               recognized" (run 47617237654, the 0.86.0 release).
@@ -138,31 +152,52 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
               ExtractToDirectory and the argument count: 3" (run 47658099772).
 
             The second one is why `Get-Command` is not a sufficient check: it reports
-            `Expand-Archive` as present. `CommandType` is no help either -- both commands
-            report `Function` even on a healthy 5.1, so it carries no signal. The
-            discriminator is where the command resolves from,
+            `Expand-Archive` as present. `CommandType` does not settle it either -- both
+            banned commands report `Function` even on a healthy 5.1, so `Function` does
+            not imply broken. The discriminator is where the command resolves from,
             `(Get-Command x).Module.ModuleBase`: resolved under PowerShell 7's module
             root it is the 7 implementation running on a 5.1 engine and is suspect;
-            resolved under Windows PowerShell 5.1's own module root it is safe. Both
-            replacements are .NET calls that need no module lookup and behave identically
-            on either engine.
+            resolved under Windows PowerShell 5.1's own module root it is safe.
+
+            The hazard belongs to the 5.1 child, not to one script, so this runs over
+            every `.ps1` cibuildwheel spawns as a Windows before-all. Only the pixi
+            script has ever called either command; `setup-gdal-from-vcpkg.ps1` is covered
+            so that it cannot start. Neither job runs on `pull_request`, which is why
+            this guard is the only PR-time check on both.
         """
-        text = _PIXI_PS1.read_text(encoding="utf-8")
-        # Comment lines are stripped so the guard reads executable code only: the script
-        # *names* both commands in the comments explaining why it must not call them.
-        code = " ".join(
-            line for line in text.splitlines() if not line.lstrip().startswith("#")
+        assert banned not in _executable_code(path), (
+            f"ci/{path.name} calls {banned}, which the PowerShell 5.1 child that "
+            "cibuildwheel's before-all spawns from pwsh 7 cannot use -- the inherited "
+            "PSModulePath puts PowerShell 7's modules first. Use the .NET equivalent "
+            "instead, which needs no module lookup: "
+            "[System.Security.Cryptography.SHA256] to hash, "
+            "[System.IO.Compression.ZipFile]::ExtractToDirectory to unzip."
         )
 
-        assert banned not in code, (
-            f"ci/setup-gdal-from-pixi.ps1 calls {banned}, which the PowerShell 5.1 child "
-            "that cibuildwheel's before-all spawns from pwsh 7 cannot use -- the inherited "
-            "PSModulePath puts PowerShell 7's modules first. Use the .NET equivalent "
-            f"({replacement}) instead, which needs no module lookup."
-        )
-        assert replacement in code, (
-            f"ci/setup-gdal-from-pixi.ps1 must use {replacement}, the only form of that "
-            "operation available to the PowerShell 5.1 child the wheel build spawns"
+    @pytest.mark.parametrize(
+        ("operation", "replacement"),
+        [
+            ("hash", "Security.Cryptography.SHA256"),
+            ("unzip", "Compression.ZipFile"),
+        ],
+    )
+    def test_the_pixi_script_keeps_the_dotnet_replacements(
+        self, operation: str, replacement: str
+    ):
+        """The pixi script hashes and unzips through .NET, the only forms 5.1 can use.
+
+        Test scenario:
+            Scoped to the pixi script because it is the only Windows before-all that
+            hashes and unzips at all -- setup-gdal-from-vcpkg.ps1 stages a vcpkg tree and
+            does neither, so requiring these calls of it would assert a contract it has
+            no reason to meet. The ban above covers both scripts; this pins what the pixi
+            one must use in place of the banned commands, so a revert cannot pass by
+            simply deleting the verification.
+        """
+        assert replacement in _executable_code(_PIXI_PS1), (
+            f"ci/setup-gdal-from-pixi.ps1 must {operation} via {replacement}, the only "
+            "form of that operation available to the PowerShell 5.1 child the wheel "
+            "build spawns"
         )
 
     def test_micromamba_does_not_pipe_a_download_into_tar(self):
