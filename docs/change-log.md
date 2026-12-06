@@ -1,5 +1,19 @@
 ﻿# Change log
 
+## 0.87.0 (2026-12-06)
+
+### Feat
+
+- **timeseries**: add a cube_reduce_gpu dispatch seam for the datacube reductions (#1776)
+- **focal**: thread kernel params through the GPU seam and dispatch slope (#1772)
+- **ugrid**: combine MPI-partitioned meshes into one global mesh (#1765)
+- **base**: add a pyramids.gpu_backend seam for optional GPU offload (#1768)
+
+### Fix
+
+- **pre-commit**: replace the six commit-msg hooks that reject every Conventional Commit (#1773)
+- **ci**: hash and unzip pixi via .NET, not PS7-shadowed commands (#1769)
+
 ## 0.86.0 (2026-12-06)
 
 ### BREAKING CHANGE
