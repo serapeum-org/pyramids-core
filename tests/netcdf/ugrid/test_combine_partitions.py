@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pyramids.netcdf.ugrid import Connectivity, Mesh2d, MeshDataset
+from pyramids.netcdf.ugrid import Connectivity, Mesh1d, Mesh2d, MeshDataset
 from pyramids.netcdf.ugrid.models import MeshVariable
 
 pytestmark = pytest.mark.core
@@ -90,6 +90,196 @@ def _two_partitions() -> list[MeshDataset]:
     p0 = _strip(0.0, 3, owners=[0, 0, 1], values=[1.0, 2.0, 3.0], global_ids=[0, 1, 2])
     p1 = _strip(1.0, 3, owners=[0, 1, 1], values=[2.0, 3.0, 4.0], global_ids=[1, 2, 3])
     return [p0, p1]
+
+
+def _rebuild(partition: MeshDataset, variables: dict[str, MeshVariable]) -> MeshDataset:
+    """The same partition, carrying ``variables`` in place of its own.
+
+    Args:
+        partition: The partition whose mesh is reused.
+        variables: The data variables the rebuilt partition carries.
+
+    Returns:
+        MeshDataset: The rebuilt partition.
+    """
+    return MeshDataset(
+        mesh=partition.mesh,
+        data_variables=variables,
+        global_attributes={},
+        crs_wkt=None,
+    )
+
+
+def _face_centroids_x(mesh: Mesh2d) -> list[float]:
+    """x of every face centroid, ascending, ignoring the padding a ragged row carries.
+
+    Args:
+        mesh: The combined mesh.
+
+    Returns:
+        list[float]: One rounded centroid x per face, sorted.
+    """
+    rows = mesh.face_node_connectivity.data
+    return sorted(round(float(mesh.node_x[row[row >= 0]].mean()), 6) for row in rows)
+
+
+def _with_bed_level(partition: MeshDataset) -> MeshDataset:
+    """The partition plus a node-located ``bedlevel`` field derived from its coordinates.
+
+    ``10 * x + y`` is distinct per node *and* identical in every partition that carries that
+    node, so the two copies of a seam node agree -- which is exactly what a scatter onto the
+    fused nodes has to preserve. Deriving it from both axes (not x alone) also means a swapped
+    coordinate would change the expected values.
+
+    Args:
+        partition: The partition to extend.
+
+    Returns:
+        MeshDataset: The partition carrying ``bedlevel``.
+    """
+    variables = {name: partition[name] for name in partition.keys()}
+    node_x, node_y = partition.mesh.node_x, partition.mesh.node_y
+    variables["bedlevel"] = MeshVariable(
+        name="bedlevel",
+        location="node",
+        mesh_name="mesh2d",
+        shape=(node_x.size,),
+        attributes={},
+        _data=10.0 * node_x + node_y,
+    )
+    return _rebuild(partition, variables)
+
+
+def _three_partitions() -> list[MeshDataset]:
+    """A six-face strip as three domains, each sharing one seam with its neighbour.
+
+    Domain 0 owns the faces spanning x 0-2, domain 1 those spanning x 2-4 and domain 2 those
+    spanning x 4-6; every partition also carries its neighbours' faces as ghosts. Two seams
+    (x=2 and x=4) rather than one is the point: the node offset the face remap runs across the
+    partitions is only ever wrong past the second one.
+
+    Returns:
+        list[MeshDataset]: The three partitions, in domain order.
+    """
+    return [
+        _strip(0.0, 3, owners=[0, 0, 1], values=[1.0, 2.0, 3.0], global_ids=[0, 1, 2]),
+        _strip(
+            1.0,
+            4,
+            owners=[0, 1, 1, 2],
+            values=[2.0, 3.0, 4.0, 5.0],
+            global_ids=[1, 2, 3, 4],
+        ),
+        _strip(3.0, 3, owners=[1, 2, 2], values=[4.0, 5.0, 6.0], global_ids=[3, 4, 5]),
+    ]
+
+
+def _face_dataset(node_x, node_y, faces, *, owners, values, global_ids) -> MeshDataset:
+    """A partition built from explicit arrays, for a mesh ``_strip``'s quads cannot describe.
+
+    Args:
+        node_x: Node x-coordinates.
+        node_y: Node y-coordinates.
+        faces: Face-node connectivity rows, all of the same width.
+        owners: Owning domain of each face.
+        values: Per-face ``waterlevel`` values.
+        global_ids: Per-face global cell ids.
+
+    Returns:
+        MeshDataset: One partition.
+    """
+    mesh = Mesh2d(
+        node_x=np.asarray(node_x, dtype=float),
+        node_y=np.asarray(node_y, dtype=float),
+        face_node_connectivity=Connectivity(
+            data=np.asarray(faces),
+            fill_value=-1,
+            cf_role="face_node_connectivity",
+            original_start_index=0,
+        ),
+    )
+    fields = {
+        OWNER: owners,
+        "waterlevel": values,
+        "mesh2d_flowelem_globalnr": global_ids,
+    }
+    variables = {
+        name: MeshVariable(
+            name=name,
+            location="face",
+            mesh_name="mesh2d",
+            shape=(len(owners),),
+            attributes={},
+            _data=np.asarray(data, dtype=float),
+        )
+        for name, data in fields.items()
+    }
+    return MeshDataset(
+        mesh=mesh,
+        data_variables=variables,
+        global_attributes={},
+        crs_wkt=None,
+    )
+
+
+def _ragged_partitions() -> list[MeshDataset]:
+    """Two triangles (domain 1) and two quads (domain 0), so the row widths disagree.
+
+    Each partition file declares its own maximum face size, so a triangle-only domain writes a
+    three-column connectivity table and a quad-only domain a four-column one. The triangles are
+    handed over first so the combined width has to be the maximum over *all* partitions rather
+    than the first one's. The two meet at the seam nodes (2, 0) and (2, 1).
+
+    Returns:
+        list[MeshDataset]: ``[triangles, quads]`` -- deliberately not in domain order.
+    """
+    triangles = _face_dataset(
+        [2.0, 3.0, 4.0, 2.0, 3.0],
+        [0.0, 0.0, 0.0, 1.0, 1.0],
+        [[0, 1, 3], [1, 2, 4]],
+        owners=[1, 1],
+        values=[3.0, 4.0],
+        global_ids=[2, 3],
+    )
+    quads = _face_dataset(
+        [0.0, 1.0, 2.0, 0.0, 1.0, 2.0],
+        [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        [[0, 1, 4, 3], [1, 2, 5, 4]],
+        owners=[0, 0],
+        values=[1.0, 2.0],
+        global_ids=[0, 1],
+    )
+    return [triangles, quads]
+
+
+def _mixed_face_partitions() -> list[MeshDataset]:
+    """Two domains whose *own* face tables mix a quad and a triangle, so each row is padded.
+
+    Different from :func:`_ragged_partitions`, where each partition is uniform and only the two
+    widths disagree. Here every table is four columns wide and the triangle rows carry a fill
+    value inside them, which is the only case where the face remap has to put a fill back after
+    mapping the row through the node map. The domains meet at the node (2, 0).
+
+    Returns:
+        list[MeshDataset]: The two partitions, in domain order.
+    """
+    left = _face_dataset(
+        [0.0, 1.0, 2.0, 0.0, 1.0],
+        [0.0, 0.0, 0.0, 1.0, 1.0],
+        [[0, 1, 4, 3], [1, 2, 4, -1]],
+        owners=[0, 0],
+        values=[1.0, 2.0],
+        global_ids=[0, 1],
+    )
+    right = _face_dataset(
+        [2.0, 3.0, 4.0, 2.0, 3.0],
+        [0.0, 0.0, 0.0, 1.0, 1.0],
+        [[0, 1, 4, 3], [1, 2, 4, -1]],
+        owners=[1, 1],
+        values=[3.0, 4.0],
+        global_ids=[2, 3],
+    )
+    return [left, right]
 
 
 class TestCombinePartitionsRoundTrip:
@@ -204,6 +394,34 @@ class TestCombinePartitionsConfiguration:
             == 10
         )
 
+    def test_a_global_id_that_is_not_one_value_per_face_falls_back_to_partition_order(
+        self,
+    ):
+        """A ``(n_time, n_face)`` global id is not an order, so partition order is kept.
+
+        ``_face_order`` only sorts when the global ids it gathered total one per combined
+        face. A time-varying global cell id reaches that guard with twice as many values, and
+        using it anyway would index the faces with a permutation of the wrong length. The
+        reversed partitions therefore stay in partition order -- ``[3.0, 4.0, 1.0, 2.0]``, not
+        the single-domain ``[1.0, 2.0, 3.0, 4.0]`` the one-per-face id produces.
+        """
+        parts = []
+        for part in _two_partitions():
+            variables = {name: part[name] for name in part.keys()}
+            ids = np.asarray(part["mesh2d_flowelem_globalnr"].data)
+            variables["mesh2d_flowelem_globalnr"] = MeshVariable(
+                name="mesh2d_flowelem_globalnr",
+                location="face",
+                mesh_name="mesh2d",
+                shape=(2, ids.size),
+                attributes={},
+                _data=np.stack([ids, ids]),
+            )
+            parts.append(_rebuild(part, variables))
+        combined = MeshDataset.combine_partitions([parts[1], parts[0]], domains=[1, 0])
+        assert combined.mesh.n_face == 4
+        np.testing.assert_allclose(combined["waterlevel"].data, [3.0, 4.0, 1.0, 2.0])
+
 
 class TestCombinePartitionsRefusals:
     """What cannot be combined is refused with a message naming the cause (#1762)."""
@@ -268,3 +486,242 @@ class TestCombinePartitionsRefusals:
         with pytest.warns(UserWarning, match="only_here"):
             combined = MeshDataset.combine_partitions(parts)
         assert "only_here" not in combined.keys()
+
+    def test_a_non_face_located_owner_variable_is_refused(self):
+        """A node-located owner cannot mark faces as owned or ghost, so it is not a map.
+
+        The refusal is separate from the missing-variable one: the variable is present under
+        the expected name, but its values are one per node. Taking it anyway would read node
+        indices as face indices.
+        """
+        parts = []
+        for part in _two_partitions():
+            variables = {name: part[name] for name in part.keys()}
+            variables[OWNER] = MeshVariable(
+                name=OWNER,
+                location="node",
+                mesh_name="mesh2d",
+                shape=(part.mesh.n_node,),
+                attributes={},
+                _data=np.zeros(part.mesh.n_node),
+            )
+            parts.append(_rebuild(part, variables))
+        with pytest.raises(ValueError, match="must be face-located"):
+            MeshDataset.combine_partitions(parts)
+
+    def test_a_time_varying_owner_variable_is_refused(self):
+        """Ownership is a static partition map, so a ``(n_time, n_face)`` owner is refused.
+
+        ``flatnonzero`` over a 2-D owner yields flat positions, which past the first time step
+        exceed the face count -- the faces kept would be nonsense rather than the owned ones.
+        """
+        parts = []
+        for part in _two_partitions():
+            variables = {name: part[name] for name in part.keys()}
+            owners = np.asarray(part[OWNER].data)
+            variables[OWNER] = MeshVariable(
+                name=OWNER,
+                location="face",
+                mesh_name="mesh2d",
+                shape=(2, owners.size),
+                attributes={},
+                _data=np.stack([owners, owners]),
+            )
+            parts.append(_rebuild(part, variables))
+        with pytest.raises(ValueError, match="one value per face"):
+            MeshDataset.combine_partitions(parts)
+
+    def test_a_one_dimensional_mesh_partition_is_refused(self):
+        """Combining is defined over faces, which a 1-D network does not have.
+
+        The partition carries a well-formed owning-domain variable, so the only thing wrong
+        with it is the mesh -- and the message has to name that rather than blame the variable.
+        """
+        network = Mesh1d.from_arrays(
+            np.array([0.0, 1.0, 2.0]),
+            np.array([0.0, 0.0, 0.0]),
+            np.array([[0, 1], [1, 2]]),
+        )
+        owner = MeshVariable(
+            name=OWNER,
+            location="face",
+            mesh_name="mesh1d",
+            shape=(2,),
+            attributes={},
+            _data=np.zeros(2),
+        )
+        partition = MeshDataset(
+            mesh=network,
+            data_variables={OWNER: owner},
+            global_attributes={},
+            crs_wkt=None,
+        )
+        with pytest.raises(ValueError, match="Mesh1d"):
+            MeshDataset.combine_partitions([partition])
+
+
+class TestCombinePartitionsVariableLocations:
+    """Each location carries onto the global elements its own way (#1762)."""
+
+    def test_a_node_located_field_is_scattered_onto_the_fused_nodes(self):
+        """A node field follows the node map the mesh used, not a plain concatenation.
+
+        The two partitions carry twelve node values between them for ten global nodes, so
+        concatenating would be both the wrong length and the wrong order. ``bedlevel`` is
+        ``10 * x + y``, and the combined nodes come back in lexicographic ``(x, y)`` order, so
+        every global node's value is pinned exactly.
+        """
+        parts = [_with_bed_level(part) for part in _two_partitions()]
+        combined = MeshDataset.combine_partitions(parts)
+        bed = combined["bedlevel"].data
+        assert bed.shape == (10,), f"expected one value per fused node, got {bed.shape}"
+        np.testing.assert_allclose(
+            bed, [0.0, 1.0, 10.0, 11.0, 20.0, 21.0, 30.0, 31.0, 40.0, 41.0]
+        )
+        np.testing.assert_allclose(
+            bed, 10.0 * combined.mesh.node_x + combined.mesh.node_y
+        )
+
+    def test_a_seam_node_keeps_the_value_both_partitions_agree_on(self):
+        """The seam node is written once per partition; both writes must agree.
+
+        Both partitions carry the nodes at x=2 and give them the same value, so the fused node
+        must hold it -- and there must be exactly one node per seam position to hold it in.
+        """
+        parts = [_with_bed_level(part) for part in _two_partitions()]
+        combined = MeshDataset.combine_partitions(parts)
+        seam = np.flatnonzero(combined.mesh.node_x == 2.0)
+        assert seam.tolist() == [4, 5], f"expected two fused seam nodes, got {seam}"
+        np.testing.assert_allclose(combined["bedlevel"].data[seam], [20.0, 21.0])
+
+    def test_a_variable_with_no_location_is_carried_through_whole(self):
+        """A variable on no mesh element has nothing to re-index, so it is passed through.
+
+        A scalar such as a solver time step is neither per-face nor per-node. It must survive
+        the combine unchanged rather than be dropped or stretched to the global face count.
+        """
+        parts = []
+        for part in _two_partitions():
+            variables = {name: part[name] for name in part.keys()}
+            variables["timestep"] = MeshVariable(
+                name="timestep",
+                location=None,
+                mesh_name="mesh2d",
+                shape=(1,),
+                attributes={"units": "s"},
+                _data=np.array([42.0]),
+            )
+            parts.append(_rebuild(part, variables))
+        combined = MeshDataset.combine_partitions(parts)
+        assert "timestep" in combined.keys(), "a non-located variable was dropped"
+        assert combined["timestep"].location is None
+        np.testing.assert_allclose(combined["timestep"].data, [42.0])
+
+
+class TestCombinePartitionsThreeDomains:
+    """Three domains, so the node offset has to stay right past the second seam (#1762)."""
+
+    def test_three_partitions_fuse_every_seam_exactly_once(self):
+        """Six faces over fourteen nodes: both seams fused, neither partition's nodes stranded.
+
+        Three owner subsets of six nodes each stack to eighteen; fusing the two shared pairs
+        leaves fourteen. The centroids then prove the re-indexed faces still describe the
+        original strip -- a node offset that stopped accumulating would place a later
+        partition's faces on the first partition's nodes.
+        """
+        combined = MeshDataset.combine_partitions(_three_partitions())
+        assert combined.mesh.n_face == 6, f"got {combined.mesh.n_face} faces"
+        assert combined.mesh.n_node == 14, f"got {combined.mesh.n_node} nodes"
+        assert combined.mesh.face_node_connectivity.data.max() < combined.mesh.n_node
+        assert _face_centroids_x(combined.mesh) == [0.5, 1.5, 2.5, 3.5, 4.5, 5.5]
+
+    def test_three_partitions_carry_their_fields_in_global_order(self):
+        """Fields land in global-id order even when the partitions arrive shuffled.
+
+        The partitions are handed over as domains 2, 0, 1, which concatenates the global ids to
+        ``[4, 5, 0, 1, 2, 3]``. Asserting the unsorted field is deliberate: in domain order the
+        concatenation is already sorted, so only a shuffled order can tell the global-id
+        ordering apart from doing nothing.
+        """
+        parts = _three_partitions()
+        combined = MeshDataset.combine_partitions(
+            [parts[2], parts[0], parts[1]], domains=[2, 0, 1]
+        )
+        np.testing.assert_allclose(
+            combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+        )
+        np.testing.assert_allclose(
+            combined["mesh2d_flowelem_globalnr"].data, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+        )
+
+    def test_a_node_field_scatters_correctly_across_three_domains(self):
+        """The node map's running offset also has to survive past the second partition.
+
+        The face remap and the node-field scatter keep their own offsets, so a scatter offset
+        that stops accumulating is invisible with two partitions (its second offset is right by
+        coincidence) and only shows from the third on. All fourteen fused nodes must hold
+        ``10 * x + y``.
+        """
+        parts = [_with_bed_level(part) for part in _three_partitions()]
+        combined = MeshDataset.combine_partitions(parts)
+        bed = combined["bedlevel"].data
+        assert bed.shape == (14,), f"expected one value per fused node, got {bed.shape}"
+        np.testing.assert_allclose(
+            bed, 10.0 * combined.mesh.node_x + combined.mesh.node_y
+        )
+        np.testing.assert_allclose(bed[:4], [0.0, 1.0, 10.0, 11.0])
+        np.testing.assert_allclose(bed[-4:], [50.0, 51.0, 60.0, 61.0])
+
+
+class TestCombinePartitionsRaggedFaces:
+    """Partitions whose face tables have different widths (#1762)."""
+
+    def test_a_narrower_partition_is_padded_to_the_combined_width(self):
+        """Triangles and quads combine into one table padded with the fill value.
+
+        The triangle partition writes three columns and the quad partition four, and the
+        triangles are passed first, so the combined width must be the maximum over both. Each
+        row keeps its own node count -- padding a triangle to four real nodes, or truncating a
+        quad to three, would silently change the geometry.
+        """
+        combined = MeshDataset.combine_partitions(_ragged_partitions(), domains=[1, 0])
+        rows = combined.mesh.face_node_connectivity.data
+        assert rows.shape == (4, 4), f"expected a 4x4 face table, got {rows.shape}"
+        assert combined.mesh.face_node_connectivity.fill_value == -1
+        assert [int((row >= 0).sum()) for row in rows] == [4, 4, 3, 3]
+        assert combined.mesh.n_node == 9, f"got {combined.mesh.n_node} nodes"
+        assert rows.max() < combined.mesh.n_node
+
+    def test_a_partition_whose_own_faces_differ_in_size_keeps_its_padding(self):
+        """A fill inside a partition's own row must still be a fill after the remap.
+
+        Every node index is mapped through the node map, fill cells included -- a fill maps to
+        whatever node happens to sit at that position, so the remap has to write the fill value
+        back over it. Left unrestored, each triangle would gain a fourth, arbitrary corner that
+        reads as a real node.
+        """
+        combined = MeshDataset.combine_partitions(_mixed_face_partitions())
+        rows = combined.mesh.face_node_connectivity.data
+        assert combined.mesh.n_node == 9, f"got {combined.mesh.n_node} nodes"
+        assert [int((row >= 0).sum()) for row in rows] == [4, 3, 4, 3]
+        np.testing.assert_array_equal(
+            rows,
+            [[0, 2, 3, 1], [2, 4, 3, -1], [4, 6, 7, 5], [6, 8, 7, -1]],
+        )
+        np.testing.assert_allclose(combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0])
+
+    def test_a_ragged_combine_keeps_each_face_where_it_was(self):
+        """The padded rows still describe the triangles and quads they came from.
+
+        A centroid is the cheapest proof that a row's node indices survived the remap: a fill
+        column read as a real node would drag the triangle centroids towards node 0, and the
+        field values would no longer sit on the faces they belong to.
+        """
+        combined = MeshDataset.combine_partitions(_ragged_partitions(), domains=[1, 0])
+        assert _face_centroids_x(combined.mesh) == [
+            0.5,
+            1.5,
+            2.333333,
+            3.333333,
+        ]
+        np.testing.assert_allclose(combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0])
