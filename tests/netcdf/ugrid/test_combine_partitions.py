@@ -20,8 +20,10 @@ import numpy as np
 import pytest
 
 from pyramids.netcdf.ugrid import Connectivity, Mesh1d, Mesh2d, MeshDataset
+from pyramids.netcdf.ugrid import partitions as partitions_module
 from pyramids.netcdf.ugrid.models import LayerCoordinate, MeshVariable
 from pyramids.netcdf.ugrid.partitions import (
+    _caller_stacklevel,
     _combine_masks,
     _combine_variables,
     _owner_faces,
@@ -1046,6 +1048,27 @@ class TestEdgeTopologyAndFields:
         assert combined.mesh.face_x is None
         assert combined.mesh.face_y is None
 
+    def test_face_coordinates_follow_a_three_partition_permutation(self):
+        """Three partitions rotated out of global order pin the permutation's *direction*.
+
+        Two partitions handed over reversed give the order ``[2, 3, 0, 1]``, which is its own
+        inverse -- so applying ``np.argsort(order)`` instead of ``order`` reproduces the right
+        answer there and a wrong-direction gather slips through. Rotating three partitions to
+        ``[p1, p2, p0]`` gives ``order == [4, 5, 0, 1, 2, 3]``, whose inverse is
+        ``[2, 3, 4, 5, 0, 1]``; the three candidate gathers are then measurably different:
+        correct ``[0.5 .. 5.5]`` ascending, no reorder ``[2.5, 3.5, 4.5, 5.5, 0.5, 1.5]``,
+        inverse permutation ``[4.5, 5.5, 0.5, 1.5, 2.5, 3.5]``.
+        """
+        p0, p1, p2 = _with_edges(_three_partitions(), face_centres=True)
+        combined = MeshDataset.combine_partitions([p1, p2, p0], domains=[1, 2, 0])
+        assert combined.mesh.face_x is not None, "face_x was discarded by the stitch"
+        assert combined.mesh.face_y is not None, "face_y was discarded by the stitch"
+        np.testing.assert_allclose(combined.mesh.face_x, [0.5, 1.5, 2.5, 3.5, 4.5, 5.5])
+        np.testing.assert_allclose(combined.mesh.face_y, [0.5] * 6)
+        np.testing.assert_allclose(
+            combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+        )
+
     def test_edge_centre_coordinates_are_scattered_onto_the_fused_edges(self):
         """``edge_x``/``edge_y`` are per-edge, so they travel through the fused edge map.
 
@@ -1597,6 +1620,98 @@ class TestToleranceCannotCollapseAPartition:
         assert "2.0" in message, message
         assert "partition" in message, message
 
+    @staticmethod
+    def _coarse_and_fine() -> list[MeshDataset]:
+        """One quad 10 units wide, then one quad 1 unit wide, as two disjoint partitions.
+
+        The spacings differ by an order of magnitude on purpose, so a single tolerance can sit
+        below the first partition's spacing and at or above the second's. That is what makes the
+        reported partition index observable: a hard-coded ``0``, or a loop that reports the
+        partition it happens to be standing on rather than the one that collapsed, names the
+        wrong one.
+
+        Returns:
+            list[MeshDataset]: The coarse partition first, the fine one second.
+        """
+        coarse = _face_dataset(
+            [0.0, 10.0, 0.0, 10.0],
+            [0.0, 0.0, 10.0, 10.0],
+            [[0, 1, 3, 2]],
+            owners=[0],
+            values=[1.0],
+            global_ids=[0],
+        )
+        fine = _face_dataset(
+            [20.0, 21.0, 20.0, 21.0],
+            [0.0, 0.0, 1.0, 1.0],
+            [[0, 1, 3, 2]],
+            owners=[1],
+            values=[2.0],
+            global_ids=[1],
+        )
+        return [coarse, fine]
+
+    def test_the_refusal_names_the_partition_that_collapsed_not_the_first(self):
+        """The loop must report the partition whose nodes fused, not partition 0 by default.
+
+        ``node_tol=2.0`` leaves the 10-unit quad's nodes distinct (``round(x / 2)`` gives 0 and
+        5) and fuses all four of the 1-unit quad's into one, so the only correct index is 1.
+        Measured: ``its 4 owned nodes collapsed to 1``.
+        """
+        with pytest.raises(ValueError) as excinfo:
+            MeshDataset.combine_partitions(self._coarse_and_fine(), node_tol=2.0)
+        message = str(excinfo.value)
+        assert "partition 1 itself" in message, message
+        assert "partition 0" not in message, message
+        assert "4 owned nodes collapsed to 1" in message, message
+
+    def test_a_tolerance_that_spares_the_fine_partition_is_accepted(self):
+        """The same pair with a tolerance below *both* spacings must combine normally.
+
+        Without this the test above would pass for a guard that refuses every ``node_tol``.
+        """
+        combined = MeshDataset.combine_partitions(
+            self._coarse_and_fine(), node_tol=0.25
+        )
+        assert combined.mesh.n_node == 8, combined.mesh.n_node
+        assert combined.mesh.n_face == 2, combined.mesh.n_face
+
+    def test_a_tolerance_exactly_at_the_node_spacing_is_accepted(self):
+        """At the spacing the snap is still injective, so the boundary is *accept*, not refuse.
+
+        ``_node_keys`` snaps to ``round(coord / node_tol)``, so on the unit-spaced,
+        integer-aligned strip ``node_tol=1.0`` maps 0, 1, 2 onto 0, 1, 2 -- distinct -- and the
+        guard must not fire. Measured: accepted, 10 nodes and 4 faces, ``waterlevel``
+        ``[1, 2, 3, 4]``. ``1.5`` is the smallest tolerance tried here that does collapse
+        partition 0 (6 owned nodes to 4), which is the contrast that stops this test from
+        passing for a guard that never fires at all.
+        """
+        combined = MeshDataset.combine_partitions(_two_partitions(), node_tol=1.0)
+        assert combined.mesh.n_node == 10, combined.mesh.n_node
+        assert combined.mesh.n_face == 4, combined.mesh.n_face
+        np.testing.assert_allclose(combined["waterlevel"].data, [1.0, 2.0, 3.0, 4.0])
+        with pytest.raises(ValueError, match="6 owned nodes collapsed to 4"):
+            MeshDataset.combine_partitions(_two_partitions(), node_tol=1.5)
+
+    def test_partitions_carrying_edge_topology_are_refused_the_same_way(self):
+        """Edge topology must not change which error a collapsing tolerance produces.
+
+        ``_fuse_edges`` maps every partition-local edge through the same node map, so on a
+        collapsed map it would build edges whose two ends are the same global node. What this
+        pins is that edged partitions still fail with the ``node_tol`` refusal rather than with
+        whatever a degenerate edge table provokes downstream.
+
+        It does **not** pin the guard's position relative to ``_fuse_edges``: moving the guard
+        below that call was measured to leave all eight tests in this class passing, because
+        ``np.unique`` over degenerate node pairs raises nothing and the same refusal still
+        arrives first at the caller. The ordering is therefore unobservable from the public API
+        and is not asserted here.
+        """
+        with pytest.raises(
+            ValueError, match=r"node_tol=2\.0 fused nodes within partition 0"
+        ):
+            MeshDataset.combine_partitions(_edged_partitions(), node_tol=2.0)
+
     def test_a_tolerance_below_the_smallest_spacing_still_fuses_the_seam(self):
         """The guard must not block the legitimate use: a seam off by the last bits."""
         p0, p1 = _two_partitions()
@@ -1614,6 +1729,25 @@ class TestToleranceCannotCollapseAPartition:
         combined = MeshDataset.combine_partitions([p0, nudged], node_tol=1e-6)
         assert combined.mesh.n_node == 10
         assert combined.mesh.n_face == 4
+
+
+def _wrapped_in_a_pyramids_frame():
+    """A one-line forwarder whose frame reports a ``co_filename`` inside the pyramids package.
+
+    ``_caller_stacklevel`` decides whether a frame is pyramids' own purely from
+    ``f_code.co_filename``, so compiling the forwarder under a path in the package directory is
+    a faithful stand-in for the deeper call chain a future internal caller would create --
+    without adding a module to ``src`` that exists only for a test. No file is written; only the
+    code object's recorded filename is set.
+
+    Returns:
+        Callable: ``forward(fn, parts)``, which calls ``fn(parts)`` and nothing else.
+    """
+    path = str(Path(partitions_module.__file__).with_name("_stacklevel_probe.py"))
+    source = "def forward(fn, parts):\n    return fn(parts)\n"
+    namespace: dict = {}
+    exec(compile(source, path, "exec"), namespace)  # noqa: S102
+    return namespace["forward"]
 
 
 class TestTheDropWarningIsAttributableFromBothEntryPoints:
@@ -1655,3 +1789,47 @@ class TestTheDropWarningIsAttributableFromBothEntryPoints:
             combine_partitions(self._uneven())
         assert len(caught) == 1, [str(w.message) for w in caught]
         assert caught[0].filename == __file__, caught[0].filename
+
+    def test_a_third_depth_still_attributes_the_warning_to_the_outermost_caller(self):
+        """A pyramids-internal frame wrapping the facade proves the depth is computed.
+
+        The direct call and the facade sit at two depths, which a constant could hit by luck for
+        one of them; a third depth cannot be. ``_wrapped_in_a_pyramids_frame`` compiles a
+        one-line forwarder whose ``co_filename`` is a path inside the package, so
+        ``_caller_stacklevel`` has to walk one frame further than it does for the facade before
+        it reaches this file. There is no production function that calls the facade today, so
+        the frame is synthesised rather than borrowed; the walk only ever reads
+        ``f_code.co_filename``, which is exactly what is being set.
+        """
+        forward = _wrapped_in_a_pyramids_frame()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            forward(MeshDataset.combine_partitions, self._uneven())
+        assert len(caught) == 1, [str(w.message) for w in caught]
+        assert caught[0].filename == __file__, caught[0].filename
+
+
+class TestCallerStacklevel:
+    """``_caller_stacklevel`` itself: the fall-through no real stack can reach (#1762)."""
+
+    def test_an_all_pyramids_stack_falls_back_to_the_default(self, monkeypatch):
+        """Every frame inside pyramids leaves no caller to blame, so the default is returned.
+
+        No stack reachable from a test can be entirely inside pyramids -- the outermost frames
+        are always pytest's own, which live in ``site-packages`` -- so the branch is expressed
+        by pointing the prefix at ``""``, which every ``co_filename`` starts with. That is the
+        condition the loop tests, read literally, rather than a different code path.
+        """
+        monkeypatch.setattr(partitions_module, "_PYRAMIDS_SRC", "")
+        assert _caller_stacklevel() == 2, "the documented default is 2"
+        assert _caller_stacklevel(default=7) == 7, (
+            "the default must be the one passed in"
+        )
+
+    def test_a_caller_outside_pyramids_is_found_at_the_first_frame(self):
+        """From this file the very first frame walked is already outside, so the answer is 1.
+
+        This is the other end of the same loop: it pins that ``depth`` starts at 1 rather than
+        0 or 2, which no warning-location assertion can distinguish on its own.
+        """
+        assert _caller_stacklevel() == 1, "this test's own frame is outside pyramids"
