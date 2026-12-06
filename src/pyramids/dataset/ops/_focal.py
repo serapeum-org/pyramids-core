@@ -213,7 +213,8 @@ def _apply_eager_or_lazy(
         dtype: The dtype the block is cast to before the kernel and the output is
             built at.
         depth: The lazy halo, when the kernel's footprint is wider than `radius`.
-        gpu_op: The GPU kernel identity for the eager path (``"box_mean"``, ``"slope"``), or `None`
+        gpu_op: The GPU kernel identity for the eager path — currently only ``"box_mean"`` (a key of
+            :data:`_GPU_FOCAL_CROSSOVER`); ``"slope"`` is deferred to T3 and not yet valid — or `None`
             for a kernel with no GPU arm. When set and a GPU backend is installed, a large enough
             float raster is offloaded via :func:`_eager_kernel`; otherwise the NumPy `func` runs. The
             lazy path never offloads, so `gpu_op` affects only the eager arm.
