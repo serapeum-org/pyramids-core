@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from pyramids.base._errors import OptionalPackageDoesNotExist, ReadOnlyError
+from pyramids.base import _compute_backend as cb
+from pyramids.base._errors import (
+    OptionalPackageDoesNotExist,
+    OutOfBoundsError,
+    ReadOnlyError,
+)
 from pyramids.base._locks import DummyLock
 from pyramids.dataset import Dataset, GeoReference
 
@@ -260,4 +264,81 @@ class TestWriteTargetLockAndBand:
             target_dataset.io.write_target(band=5)
         assert "band" in str(exc.value).lower(), (
             f"message must name the band: {exc.value}"
+        )
+
+
+class LazyStandIn:
+    """Duck-types a dask array for `protocols.is_lazy` (needs `dask` and `compute`)."""
+
+    dask: dict = {}
+
+    def __init__(self, array: np.ndarray) -> None:
+        self._array = array
+        self.shape = array.shape
+        self.ndim = array.ndim
+        self.dtype = array.dtype
+
+    def compute(self) -> np.ndarray:
+        """Return the materialised array."""
+        return self._array
+
+
+@pytest.fixture
+def recording_backend(monkeypatch):
+    """Install a fake compute backend that records the lazy-write call and stores blocks.
+
+    Mimics `dask.array.store`: it decomposes the source into 2x2 blocks and assigns each
+    through the target, so a mid-store failure leaves earlier blocks committed -- which is
+    what makes a partial write observable.
+    """
+    calls: list[dict] = []
+
+    class _Backend:
+        api_version = cb.COMPUTE_BACKEND_API_VERSION
+
+        def write_raster_array_lazy(self, array, target, *, region=None, lock=None):
+            calls.append(
+                {"array": array, "target": target, "region": region, "lock": lock}
+            )
+            block = np.asarray(array.compute())
+            row_slice, col_slice = region
+            row_off = row_slice.start or 0
+            col_off = col_slice.start or 0
+            for i in range(0, block.shape[-2], 2):
+                for j in range(0, block.shape[-1], 2):
+                    sub = block[..., i : i + 2, j : j + 2]
+                    target[
+                        row_off + i : row_off + i + sub.shape[-2],
+                        col_off + j : col_off + j + sub.shape[-1],
+                    ] = sub
+
+    backend = _Backend()
+    monkeypatch.setattr(cb, "_CACHE", {"lazy": backend})
+    yield backend, calls
+    cb.clear_compute_backend_cache()
+
+
+class TestLazyWriteDispatch:
+    """`write_array`'s lazy branch: the window it hands over, and when it refuses."""
+
+    def test_an_out_of_bounds_lazy_window_writes_nothing(
+        self, target_dataset: Dataset, recording_backend
+    ):
+        """An out-of-range lazy window is refused before any byte is written.
+
+        Test scenario:
+            The eager path rejects `top_left_corner=[6, 6]` for a 6x6 block on an 8x8
+            raster atomically. The lazy path must do the same: raise `OutOfBoundsError`
+            and leave every cell at the no-data value, rather than committing the
+            in-bounds blocks first and failing mid-store.
+        """
+        _backend, _calls = recording_backend
+        lazy = LazyStandIn(np.ones((6, 6), dtype="float32"))
+
+        with pytest.raises(OutOfBoundsError):
+            target_dataset.io.write_array(lazy, top_left_corner=[6, 6])
+
+        arr = np.asarray(target_dataset.io.read_array())
+        assert np.all(arr == -9999.0), (
+            f"an out-of-bounds lazy write must not mutate the raster, got {arr}"
         )

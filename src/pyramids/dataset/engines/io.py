@@ -2097,6 +2097,18 @@ class _IO(_Engine["Dataset"]):
             array, top_left_corner, window
         )
 
+        if (
+            xoff < 0
+            or yoff < 0
+            or xoff + n_cols > self._ds.columns
+            or yoff + n_rows > self._ds.rows
+        ):
+            raise OutOfBoundsError(
+                f"window (row_off={yoff}, col_off={xoff}, n_rows={n_rows}, "
+                f"n_cols={n_cols}) falls outside the {self._ds.rows}x"
+                f"{self._ds.columns} raster."
+            )
+
         if is_lazy(array):
             # A dask-backed array has no `.strides`, so handing it to GDAL raises a bare
             # `AttributeError` from `gdal_array` (#1774). The lazy write belongs to the
@@ -2116,18 +2128,6 @@ class _IO(_Engine["Dataset"]):
                 lock=self.write_lock(),
             )
             return
-
-        if (
-            xoff < 0
-            or yoff < 0
-            or xoff + n_cols > self._ds.columns
-            or yoff + n_rows > self._ds.rows
-        ):
-            raise OutOfBoundsError(
-                f"window (row_off={yoff}, col_off={xoff}, n_rows={n_rows}, "
-                f"n_cols={n_cols}) falls outside the {self._ds.rows}x"
-                f"{self._ds.columns} raster."
-            )
 
         if band is not None:
             validate_band_index(band, self._ds.band_count)
