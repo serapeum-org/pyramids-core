@@ -78,6 +78,14 @@ CROSS_SECTION = "cross_section"
 LOCATIONS = (STATION, CROSS_SECTION)
 
 
+#: The three storage modes a series axis can be in. CF chapter 9 defines four ``timeSeries``
+#: layouts, but its contiguous-ragged and indexed-ragged forms collapse to one in-memory shape --
+#: flat values plus CSR offsets -- so three modes cover all four.
+ORTHOGONAL = "orthogonal"
+INCOMPLETE = "incomplete"
+RAGGED = "ragged"
+
+
 @dataclass
 class SeriesAxis:
     """The axis a :class:`SamplingVariable`'s values run along.
@@ -90,28 +98,155 @@ class SeriesAxis:
     leading axis is bands -- so naming the parameter ``time`` would force a breaking rename the
     moment a raster becomes a producer.
 
+    Three storage modes, covering all four of CF chapter 9's ``timeSeries`` layouts. The mode is
+    **derived** from the arrays rather than declared, because a mode a caller passes can disagree
+    with the arrays while one read off them cannot:
+
+    ===========================  ==========================  =============  ====================
+    ``layout``                   ``values``                  ``counts``     CF layout
+    ===========================  ==========================  =============  ====================
+    ``"orthogonal"``             1-D, shared                 ``None``       orthogonal multidim.
+    ``"incomplete"``             2-D ``(n_location, n_step)``  ``None``       incomplete multidim.
+    ``"ragged"``                 1-D flat, ``sum(counts)``     per-location   contiguous / indexed
+    ===========================  ==========================  =============  ====================
+
     Attributes:
-        values: The coordinate values, one per step.
+        values: The coordinate values.
         name: What the axis is, e.g. ``"time"`` or ``"band"``.
+        counts: Per-location run lengths, making the axis ragged. ``None`` for a rectangular one.
 
     Example:
         >>> import numpy as np
         >>> from pyramids.feature.series import SeriesAxis
         >>> axis = SeriesAxis(values=np.arange(3.0))
-        >>> axis.name, len(axis)
-        ('time', 3)
+        >>> axis.name, len(axis), axis.layout
+        ('time', 3, 'orthogonal')
+        >>> ragged = SeriesAxis(values=np.arange(10.0), counts=np.array([2, 5, 3]))
+        >>> ragged.layout, ragged.offsets.tolist()
+        ('ragged', [0, 2, 7, 10])
     """
 
     values: np.ndarray
     name: str = "time"
+    counts: np.ndarray | None = None
 
-    def __len__(self) -> int:
-        """Number of steps on the axis.
+    def __post_init__(self) -> None:
+        """Refuse arrays that describe no layout, or two at once.
+
+        Checked here because every consumer downstream reads ``layout`` and trusts it; an axis
+        that is internally inconsistent would make each of them wrong in a different way.
+
+        Raises:
+            ValueError: ``values`` is neither 1-D nor 2-D; or ``counts`` is given alongside a 2-D
+                ``values`` (that names two layouts at once); or a count is negative, which makes
+                the offsets non-monotonic and every later run wrong; or the counts do not sum to
+                the number of values, which leaves values orphaned or reads past the end.
+        """
+        values = np.asarray(self.values)
+        if values.ndim not in (1, 2):
+            raise ValueError(
+                f"a series axis must be 1-D or 2-D, got {values.ndim}-D with shape "
+                f"{values.shape}; nothing in CF chapter 9 describes that."
+            )
+        if self.counts is None:
+            return
+        if values.ndim == 2:
+            raise ValueError(
+                "`counts` and a 2-D `values` describe both the ragged and the incomplete layout "
+                "at once; pass flat values with counts, or 2-D values without them."
+            )
+        counts = np.asarray(self.counts)
+        if (counts < 0).any():
+            raise ValueError(
+                f"negative run length in `counts`: {counts.tolist()}. The offsets would stop "
+                f"being monotonic and every later run would read the wrong values."
+            )
+        if int(counts.sum()) != int(values.shape[0]):
+            raise ValueError(
+                f"`counts` sum to {int(counts.sum())} but there are {int(values.shape[0])} "
+                f"values; some values would belong to no location, or a run would read past the "
+                f"end."
+            )
+
+    @property
+    def layout(self) -> str:
+        """Which of the three storage modes this axis is in.
 
         Returns:
-            int: The axis length.
+            str: ``"orthogonal"``, ``"incomplete"`` or ``"ragged"``.
         """
-        return int(np.asarray(self.values).shape[0])
+        if self.counts is not None:
+            mode = RAGGED
+        else:
+            mode = INCOMPLETE if np.asarray(self.values).ndim == 2 else ORTHOGONAL
+        return mode
+
+    @property
+    def offsets(self) -> np.ndarray | None:
+        """CSR offsets into the flat values, or ``None`` for a rectangular axis.
+
+        Location ``j``'s run is ``values[offsets[j]:offsets[j + 1]]``. Offsets only mean something
+        when runs differ in length, so they are absent otherwise.
+
+        Returns:
+            numpy.ndarray | None: ``n_location + 1`` offsets, starting at 0, or ``None``.
+        """
+        if self.counts is None:
+            bounds = None
+        else:
+            counts = np.asarray(self.counts, dtype="int64")
+            bounds = np.concatenate([[0], np.cumsum(counts)]).astype("int64")
+        return bounds
+
+    def require_offsets(self) -> np.ndarray:
+        """The CSR offsets, for a caller that has established the axis is ragged.
+
+        ``offsets`` is ``None`` for a rectangular axis, and every caller here reaches it only
+        after checking :attr:`layout`. That guarantee lives in control flow, which a type checker
+        cannot follow -- this puts it in the types and makes it a real runtime guarantee too, so
+        it cannot rot into a ``NoneType`` subscript if a future caller skips the check.
+
+        Returns:
+            numpy.ndarray: The offsets.
+
+        Raises:
+            ValueError: The axis is not ragged, so it has no offsets.
+        """
+        bounds = self.offsets
+        if bounds is None:
+            raise ValueError(
+                f"this {self.name!r} axis is {self.layout!r}, not ragged, so it has no CSR "
+                f"offsets; its runs all have the same length."
+            )
+        return bounds
+
+    @property
+    def n_location(self) -> int | None:
+        """How many locations this axis describes, or ``None`` when it is shared by all of them.
+
+        Returns:
+            int | None: The location count for a per-location layout, else ``None``.
+        """
+        if self.counts is not None:
+            count = int(np.asarray(self.counts).shape[0])
+        elif np.asarray(self.values).ndim == 2:
+            count = int(np.asarray(self.values).shape[0])
+        else:
+            count = None
+        return count
+
+    def __len__(self) -> int:
+        """Number of steps.
+
+        For an orthogonal axis that is the shared step count; for an incomplete one the per-location
+        step count; for a ragged one the **total** flat length, since runs differ and no single
+        per-location figure exists.
+
+        Returns:
+            int: The step count, as described above.
+        """
+        values = np.asarray(self.values)
+        return int(values.shape[-1]) if values.ndim == 2 else int(values.shape[0])
 
 
 @dataclass
@@ -185,6 +320,39 @@ class SamplingVariable:
             bool: ``True`` when it holds data or a loader.
         """
         return self._data is not None or self._loader is not None
+
+
+def _check_ragged_variable(
+    name: str, variable: SamplingVariable, axis: SeriesAxis, n_location: int
+) -> None:
+    """Refuse a flat variable that does not match the axis's CSR layout.
+
+    The rectangular invariants do not apply to a ragged variable -- it has no ``(n_axis,
+    n_location)`` shape at all -- so they are replaced rather than skipped.
+
+    Only the flat length is checked here. A run-count-vs-location-count check also lived here
+    until mutation testing showed it could not fail: a ragged axis is refused unless exactly one
+    location group is present, and the dataset-level check in ``_check_variables`` then catches
+    any count mismatch first. It was removed rather than left as a guard implying coverage it did
+    not have.
+
+    Args:
+        name: The variable's name, for the message.
+        variable: The variable to check.
+        axis: The ragged axis.
+        n_location: How many locations the variable's group holds, for the message.
+
+    Raises:
+        ValueError: The flat length does not equal ``offsets[-1]``, so some run would read past
+            its end.
+    """
+    offsets = axis.require_offsets()
+    total = int(offsets[-1])
+    if variable.shape[0] != total:
+        raise ValueError(
+            f"variable {name!r} is ragged and holds {variable.shape[0]} values, but the "
+            f"{axis.name!r} axis's runs total {total}; some run would read past its end."
+        )
 
 
 def _as_wkt(crs: Any) -> str:
@@ -450,6 +618,22 @@ class SamplingDataset:
                 ``active`` mask does not match its shape.
         """
         n_axis = len(axis)
+        declared = axis.n_location
+        kinds = [kind for kind in LOCATIONS if present[kind]]
+        if declared is not None:
+            if len(kinds) != 1:
+                raise ValueError(
+                    f"the {axis.name!r} axis is {axis.layout!r}, so it describes {declared} "
+                    f"specific locations -- but this dataset carries {kinds}. One per-location "
+                    f"axis cannot describe two independent groups, whose counts are unrelated; "
+                    f"give each group its own dataset, or use a shared (orthogonal) axis."
+                )
+            if declared != sizes[kinds[0]]:
+                raise ValueError(
+                    f"the {axis.name!r} axis describes {declared} locations but the dataset has "
+                    f"{sizes[kinds[0]]} {kinds[0]}s; a location would be left with no series, or "
+                    f"a series with no location."
+                )
         for name, variable in variables.items():
             if variable.location not in LOCATIONS:
                 raise ValueError(
@@ -462,18 +646,22 @@ class SamplingDataset:
                     f"variable {name!r} is located on {variable.location!r}, but the dataset has "
                     f"no {variable.location!r} group, so it describes nothing."
                 )
-            if variable.shape[0] != n_axis:
-                raise ValueError(
-                    f"variable {name!r} has {variable.shape[0]} steps but the {axis.name!r} axis "
-                    f"has {n_axis}; every slice of it would be misaligned."
-                )
             expected = sizes[variable.location]
-            if len(variable.shape) < 2 or variable.shape[1] != expected:
-                raise ValueError(
-                    f"variable {name!r} covers {variable.shape[1] if len(variable.shape) > 1 else 0} "
-                    f"{variable.location}s but the dataset has {expected}; the values would be "
-                    f"attributed to the wrong location."
-                )
+            if axis.layout == RAGGED:
+                _check_ragged_variable(name, variable, axis, expected)
+            else:
+                if variable.shape[0] != n_axis:
+                    raise ValueError(
+                        f"variable {name!r} has {variable.shape[0]} steps but the {axis.name!r} "
+                        f"axis has {n_axis}; every slice of it would be misaligned."
+                    )
+                if len(variable.shape) < 2 or variable.shape[1] != expected:
+                    raise ValueError(
+                        f"variable {name!r} covers "
+                        f"{variable.shape[1] if len(variable.shape) > 1 else 0} "
+                        f"{variable.location}s but the dataset has {expected}; the values would "
+                        f"be attributed to the wrong location."
+                    )
             if layer_coordinate is not None and len(variable.shape) > 2:
                 n_layer = len(np.asarray(layer_coordinate.values))
                 if variable.shape[2] != n_layer:
@@ -520,6 +708,109 @@ class SamplingDataset:
     def axis_name(self) -> str:
         """What the series axis is -- ``"time"`` for a history file, ``"band"`` for a raster."""
         return self._axis.name
+
+    @property
+    def axis_layout(self) -> str:
+        """Which storage mode the series axis is in -- see :class:`SeriesAxis`.
+
+        Returns:
+            str: ``"orthogonal"``, ``"incomplete"`` or ``"ragged"``.
+        """
+        return self._axis.layout
+
+    def _location_index(self, name: str) -> tuple[str, int]:
+        """Find a location by name across both groups.
+
+        Args:
+            name: The location name.
+
+        Returns:
+            tuple[str, int]: Its kind and row position.
+
+        Raises:
+            KeyError: No location of that name in either group. A typo must not read some other
+                location's run.
+        """
+        for kind in LOCATIONS:
+            names = _group_names(self._group_of(kind))
+            if name in names:
+                return kind, names.index(name)
+        raise KeyError(
+            f"no location named {name!r}; this dataset carries stations "
+            f"{self.station_names} and cross-sections {self.section_names}."
+        )
+
+    def series_for(self, name: str, variable: str) -> np.ndarray:
+        """One location's series for one variable, whatever the axis layout.
+
+        One accessor across all three modes, because otherwise every caller writes the
+        layout branch itself and each writes it slightly differently. For a ragged axis this is
+        the run between that location's CSR offsets; for a rectangular one it is its column.
+
+        Args:
+            name: The location name.
+            variable: The variable name.
+
+        Returns:
+            numpy.ndarray: That location's values, in axis order.
+
+        Raises:
+            KeyError: The location or the variable is absent.
+
+        Example:
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+            >>> gauges = FeatureCollection.from_xyz([0.0, 1.0], [0.0, 1.0], crs=4326)
+            >>> gauges["name"] = ["a", "b"]
+            >>> flat = SamplingVariable(
+            ...     name="level", location="station", shape=(5,), _data=np.arange(5.0)
+            ... )
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges,
+            ...     cross_sections=None,
+            ...     variables={"level": flat},
+            ...     axis=SeriesAxis(values=np.arange(5.0), counts=np.array([2, 3])),
+            ... )
+            >>> dataset.series_for("b", "level").tolist()
+            [2.0, 3.0, 4.0]
+        """
+        kind, position = self._location_index(name)
+        data = np.asarray(self[variable].data)
+        if self._axis.layout == RAGGED:
+            offsets = self._axis.require_offsets()
+            run = data[offsets[position] : offsets[position + 1]]
+        else:
+            run = data[:, position]
+        _ = kind
+        return run
+
+    def axis_for(self, name: str) -> np.ndarray:
+        """One location's axis values, whatever the layout.
+
+        Read through the **same** offsets as :meth:`series_for`, so the coordinates cannot drift
+        out of step with the values they label.
+
+        Args:
+            name: The location name.
+
+        Returns:
+            numpy.ndarray: That location's axis values.
+
+        Raises:
+            KeyError: No location of that name.
+        """
+        _, position = self._location_index(name)
+        values = np.asarray(self._axis.values)
+        layout = self._axis.layout
+        if layout == RAGGED:
+            offsets = self._axis.require_offsets()
+            run = values[offsets[position] : offsets[position + 1]]
+        elif layout == INCOMPLETE:
+            run = values[position]
+        else:
+            run = values
+        return run
 
     @property
     def series_axis(self) -> SeriesAxis:
