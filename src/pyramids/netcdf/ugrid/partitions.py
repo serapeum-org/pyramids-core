@@ -195,6 +195,13 @@ def combine_partitions(
     ordered by ``global_id`` when every partition supplies one value per owned face, and kept
     in partition order otherwise.
 
+    Only the *faces* get that global ordering, because only they have a global id to sort by.
+    Nodes and edges come out in the fuse's own order -- deterministic for a given input, but
+    not the numbering a single-domain file of the same mesh would use. Compare a combined
+    result against such a file per element (nodes by coordinate, edges by their endpoint
+    pair), never by array position: on a two-domain split of a 17269-edge mesh, 2168 edge
+    positions differed while every edge still carried its own correct value.
+
     Args:
         partitions: One dataset per MPI domain. Their meshes are *not* the same mesh, which is
             why :meth:`~pyramids.netcdf.ugrid.MeshDataset.merge` and
