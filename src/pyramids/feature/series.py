@@ -1315,20 +1315,33 @@ class SamplingDataset:
             KeyError: ``by_value`` and a requested value is not on the axis. Dropping it silently
                 would return a shorter series than the caller asked for.
         """
+        if self._axis.layout == RAGGED:
+            raise ValueError(
+                f"the {self._axis.name!r} axis is ragged, so a step selection has no single "
+                f"meaning: each location owns its own run, and slicing the flat observation array "
+                f"would cut across location boundaries. Select locations instead "
+                f"(`sel(names=...)`), which takes whole runs."
+            )
         values = np.asarray(self._axis.values)
+        # `len(values)` is n_location on a 2-D (incomplete) axis, not the step count, so the index
+        # range has to come from `len(self._axis)`, which returns shape[-1] for 2-D. Using
+        # len(values) made every selection form on the incomplete layout fail, with a message
+        # blaming the dataset for its station count (M1).
+        n_step = len(self._axis)
+        steps = values if values.ndim == 1 else values[0]
         if isinstance(axis, slice):
-            positions = np.arange(len(values))[axis]
+            positions = np.arange(n_step)[axis]
         elif not by_value:
             positions = np.atleast_1d(np.asarray(axis, dtype="int64"))
         else:
             wanted = np.atleast_1d(np.asarray(axis))
             found = []
             for value in wanted:
-                matches = np.flatnonzero(values == value)
+                matches = np.flatnonzero(steps == value)
                 if matches.size == 0:
                     raise KeyError(
                         f"{value!r} is not on the {self._axis.name!r} axis; it runs "
-                        f"{values[0]!r}..{values[-1]!r} with {len(values)} steps."
+                        f"{steps[0]!r}..{steps[-1]!r} with {n_step} steps."
                     )
                 found.append(int(matches[0]))
             positions = np.asarray(found, dtype="int64")
@@ -1410,11 +1423,7 @@ class SamplingDataset:
             variables are dropped -- keeping a station variable on a section-only result would
             violate the absent-group invariant.
         """
-        axis = self._axis
-        if axis_positions is not None:
-            axis = SeriesAxis(
-                values=np.asarray(axis.values)[axis_positions], name=axis.name
-            )
+        axis = _select_axis(self._axis, axis_positions, location_positions, kind)
         groups: dict[str, FeatureCollection | None] = {
             STATION: self._stations,
             CROSS_SECTION: self._cross_sections,
@@ -1428,15 +1437,32 @@ class SamplingDataset:
                 groups[kind] = FeatureCollection(
                     group.iloc[location_positions].reset_index(drop=True)
                 )
+        layer_coordinate = _select_layers(self._layer_coordinate, layer_positions)
+        ragged_layers = _select_ragged_layers(
+            self._ragged_layers, location_positions, kind
+        )
+        # Ragged depth folds the location dimension INTO the layer dimension, so a location
+        # selection selects layer RUNS, not columns. Passing location_positions straight through
+        # made sel(names=["g1"]) take layer column 1 -- which for a one-layer station returns the
+        # right answer by coincidence and for any other station a plausible wrong one (H3).
+        depth_runs = _layer_runs(self._ragged_layers, location_positions, kind)
+        # M2: the same for a ragged SERIES axis -- whole observation runs, not columns.
+        series_runs = _series_runs(self._axis, location_positions, kind)
         variables = {
             name: _select_variable(
-                variable, axis_positions, location_positions, kind, layer_positions
+                variable,
+                axis_positions,
+                None
+                if (depth_runs is not None or series_runs is not None)
+                else location_positions,
+                kind,
+                layer_positions,
+                series_runs,
+                depth_runs,
             )
             for name, variable in self._variables.items()
             if kind is None or variable.location == kind
         }
-        layer_coordinate = _select_layers(self._layer_coordinate, layer_positions)
-        ragged_layers = self._ragged_layers
         return self._rebuild(
             stations=groups[STATION],
             cross_sections=groups[CROSS_SECTION],
@@ -1898,6 +1924,8 @@ def _selected_shape(
     location_positions: np.ndarray | None,
     layer_positions: np.ndarray | None,
     location_applies: bool,
+    series_runs: np.ndarray | None = None,
+    depth_runs: np.ndarray | None = None,
 ) -> tuple[int, ...]:
     """The shape a selection leaves, for a variable that carries no values to measure.
 
@@ -1914,11 +1942,190 @@ def _selected_shape(
     sizes = list(shape)
     if axis_positions is not None and sizes:
         sizes[0] = int(np.asarray(axis_positions).size)
+    if series_runs is not None and sizes:
+        sizes[0] = int(np.asarray(series_runs).size)
     if location_positions is not None and location_applies and len(sizes) > 1:
         sizes[1] = int(np.asarray(location_positions).size)
+    if depth_runs is not None and sizes:
+        sizes[-1] = int(np.asarray(depth_runs).size)
     if layer_positions is not None and len(sizes) > 2:
         sizes[2] = int(np.asarray(layer_positions).size)
     return tuple(sizes)
+
+
+def _slice_values(
+    values: Any,
+    axis_positions: np.ndarray | None,
+    location_positions: np.ndarray | None,
+    layer_positions: np.ndarray | None,
+    series_runs: np.ndarray | None,
+    depth_runs: np.ndarray | None,
+    location_applies: bool,
+) -> Any:
+    """Apply one selection to one array, in the order the dimensions sit in.
+
+    Factored out because ``data`` and ``active`` must be sliced **identically** -- they were two
+    copies of the same six-branch sequence, and an invariant exists specifically to catch an
+    ``active`` mask whose shape has drifted from its data.
+
+    Args:
+        values: The array to slice, or ``None``.
+        axis_positions: Step positions to keep, or ``None``.
+        location_positions: Location columns to keep, or ``None``.
+        layer_positions: Vertical positions to keep (uniform 3-D), or ``None``.
+        series_runs: Flat observation indices to keep (ragged axis), or ``None``.
+        depth_runs: Flat layer indices to keep (ragged depth), or ``None``.
+        location_applies: Whether a location selection applies to this array at all.
+
+    Returns:
+        Any: The sliced array, or ``None`` when ``values`` was ``None``.
+    """
+    if values is None:
+        return None
+    sliced = np.asarray(values)
+    if series_runs is not None:
+        sliced = sliced[series_runs]
+    elif axis_positions is not None:
+        sliced = sliced[axis_positions]
+    if location_positions is not None and location_applies and sliced.ndim > 1:
+        sliced = sliced[:, location_positions]
+    if depth_runs is not None and sliced.ndim > 1:
+        sliced = sliced[..., depth_runs]
+    if layer_positions is not None and sliced.ndim > 2:
+        sliced = sliced[:, :, layer_positions]
+    return sliced
+
+
+def _runs_for(offsets: np.ndarray, positions: np.ndarray) -> np.ndarray:
+    """The flat indices covered by the CSR runs at ``positions``, in that order.
+
+    Args:
+        offsets: CSR offsets, ``n_location + 1`` long.
+        positions: The locations whose runs to gather, in the caller's order.
+
+    Returns:
+        numpy.ndarray: The flat indices, concatenated in the order ``positions`` gives. Empty when
+        every selected run is empty, which is a real state -- a location can log nothing.
+    """
+    pieces = [
+        np.arange(
+            int(offsets[int(position)]), int(offsets[int(position) + 1]), dtype="int64"
+        )
+        for position in np.asarray(positions).ravel()
+    ]
+    return np.concatenate(pieces) if pieces else np.asarray([], dtype="int64")
+
+
+def _series_runs(
+    axis: SeriesAxis, location_positions: np.ndarray | None, kind: str | None
+) -> np.ndarray | None:
+    """Flat observation indices for a location selection on a ragged axis.
+
+    Args:
+        axis: The dataset's axis.
+        location_positions: The locations being kept, or ``None``.
+        kind: The group they belong to, or ``None``.
+
+    Returns:
+        numpy.ndarray | None: The indices, or ``None`` when the axis is not ragged or no location
+        selection is being made -- in which case the ordinary column slice applies.
+    """
+    if axis.layout != RAGGED or location_positions is None or kind is None:
+        return None
+    return _runs_for(axis.offsets, location_positions)
+
+
+def _layer_runs(
+    layers: RaggedLayers | None, location_positions: np.ndarray | None, kind: str | None
+) -> np.ndarray | None:
+    """Flat layer indices for a location selection under ragged depth.
+
+    Args:
+        layers: The dataset's ragged layering, or ``None``.
+        location_positions: The locations being kept, or ``None``.
+        kind: The group they belong to, or ``None``.
+
+    Returns:
+        numpy.ndarray | None: The indices, or ``None`` when depth is not ragged or no location
+        selection is being made.
+    """
+    if layers is None or location_positions is None or kind is None:
+        return None
+    return _runs_for(layers.offsets, location_positions)
+
+
+def _select_ragged_layers(
+    layers: RaggedLayers | None, location_positions: np.ndarray | None, kind: str | None
+) -> RaggedLayers | None:
+    """The ragged layering restricted to the selected locations.
+
+    The depths have to be subset alongside the values. Dropping this -- which is what happened
+    before -- left the selection's columns labelled by the ORIGINAL layering, so ``layers_for``
+    either raised or returned another location's depths.
+
+    Args:
+        layers: The dataset's ragged layering, or ``None``.
+        location_positions: The locations being kept, or ``None`` to keep all.
+        kind: The group they belong to, or ``None``.
+
+    Returns:
+        RaggedLayers | None: The subset layering, or the original when nothing was selected.
+    """
+    if layers is None or location_positions is None or kind is None:
+        return layers
+    positions = np.asarray(location_positions).ravel()
+    return RaggedLayers(
+        values=np.asarray(layers.values)[_runs_for(layers.offsets, positions)],
+        counts=np.asarray(layers.counts)[positions],
+        standard_name=layers.standard_name,
+        units=layers.units,
+        positive=layers.positive,
+        name=layers.name,
+    )
+
+
+def _select_axis(
+    axis: SeriesAxis,
+    axis_positions: np.ndarray | None,
+    location_positions: np.ndarray | None,
+    kind: str | None,
+) -> SeriesAxis:
+    """The axis restricted to the selected steps and locations, in its own layout.
+
+    Each layout subsets differently, which is why this is one function rather than a line in
+    ``_subset``:
+
+    - **orthogonal** (1-D, shared): steps slice the values; a location selection changes nothing,
+      because every location reads the same axis.
+    - **incomplete** (2-D, per-location rows): steps slice the LAST axis and a location selection
+      drops whole rows. Slicing axis 0 by step positions -- the previous behaviour -- silently
+      reinterpreted locations as steps.
+    - **ragged** (flat + counts): a location selection takes whole runs and keeps the matching
+      counts, so the result is still a valid CSR structure.
+
+    Args:
+        axis: The axis to subset.
+        axis_positions: Step positions to keep, or ``None`` for all.
+        location_positions: Location positions to keep, or ``None`` for all.
+        kind: The group ``location_positions`` applies to, or ``None``.
+
+    Returns:
+        SeriesAxis: The subset axis, with its layout preserved.
+    """
+    values = np.asarray(axis.values)
+    counts = None if axis.counts is None else np.asarray(axis.counts)
+    if axis.layout == RAGGED and location_positions is not None and kind is not None:
+        positions = np.asarray(location_positions).ravel()
+        values = values[_runs_for(axis.offsets, positions)]
+        counts = counts[positions] if counts is not None else None
+    elif axis.layout == INCOMPLETE:
+        if location_positions is not None and kind is not None:
+            values = values[np.asarray(location_positions).ravel()]
+        if axis_positions is not None:
+            values = values[:, axis_positions]
+    elif axis_positions is not None:
+        values = values[axis_positions]
+    return SeriesAxis(values=values, name=axis.name, counts=counts)
 
 
 def _select_variable(
@@ -1927,6 +2134,8 @@ def _select_variable(
     location_positions: np.ndarray | None,
     kind: str | None,
     layer_positions: np.ndarray | None = None,
+    series_runs: np.ndarray | None = None,
+    depth_runs: np.ndarray | None = None,
 ) -> SamplingVariable:
     """A variable restricted to the selected axis steps and locations.
 
@@ -1940,26 +2149,34 @@ def _select_variable(
         location_positions: Location positions to keep, or ``None`` for all.
         kind: The kind ``location_positions`` applies to, or ``None``.
         layer_positions: Vertical positions to keep, or ``None`` for all.
+        series_runs: Flat observation indices to keep on a **ragged axis**, where locations are
+            folded into one observation dimension, so a location selection is a run selection on
+            axis 0 rather than a column selection on axis 1.
+        depth_runs: Flat layer indices to keep under **ragged depth**, where locations are folded
+            into the layer dimension, so a location selection slices the LAST axis.
 
     Returns:
         SamplingVariable: The subset variable, with ``shape`` and ``active`` updated to match.
     """
-    data = variable.data
-    active = variable.active
-    if data is not None:
-        if axis_positions is not None:
-            data = np.asarray(data)[axis_positions]
-        if location_positions is not None and variable.location == kind:
-            data = np.asarray(data)[:, location_positions]
-        if layer_positions is not None and np.asarray(data).ndim > 2:
-            data = np.asarray(data)[:, :, layer_positions]
-    if active is not None:
-        if axis_positions is not None:
-            active = np.asarray(active)[axis_positions]
-        if location_positions is not None and variable.location == kind:
-            active = np.asarray(active)[:, location_positions]
-        if layer_positions is not None and np.asarray(active).ndim > 2:
-            active = np.asarray(active)[:, :, layer_positions]
+    applies = variable.location == kind
+    data = _slice_values(
+        variable.data,
+        axis_positions,
+        location_positions,
+        layer_positions,
+        series_runs if applies else None,
+        depth_runs if applies else None,
+        applies,
+    )
+    active = _slice_values(
+        variable.active,
+        axis_positions,
+        location_positions,
+        layer_positions,
+        series_runs if applies else None,
+        depth_runs if applies else None,
+        applies,
+    )
     if data is None:
         # A metadata-only variable (no data, no loader) still has to have its SHAPE follow the
         # selection, or the subset violates its own axis invariant and the constructor refuses a
@@ -1970,7 +2187,9 @@ def _select_variable(
             axis_positions,
             location_positions,
             layer_positions,
-            variable.location == kind,
+            applies,
+            series_runs if applies else None,
+            depth_runs if applies else None,
         )
     else:
         shape = tuple(int(size) for size in np.asarray(data).shape)
