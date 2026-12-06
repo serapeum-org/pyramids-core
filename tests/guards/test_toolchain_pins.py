@@ -101,8 +101,45 @@ class TestEveryDownloadedBinaryIsVerifiedBeforeItRuns:
             f"{path.name} no longer compares a pinned digest ({needle} is gone): it downloads a "
             f"third-party binary and executes it, which is exactly the gap #1553 closed"
         )
-        assert re.search(r"sha256sum|shasum -a 256|Get-FileHash", text), (
+        assert re.search(
+            r"sha256sum|shasum -a 256|Security\.Cryptography\.SHA256", text
+        ), (
             f"{path.name} has no SHA256 primitive, so nothing can be verifying the download"
+        )
+
+    def test_the_windows_script_hashes_without_an_autoloaded_cmdlet(self):
+        """`Get-FileHash` is unavailable to the PowerShell 5.1 child the wheel build spawns.
+
+        Test scenario:
+            bundle-pypi-wheels.yml runs its steps in pwsh 7, and cibuildwheel's before-all
+            invokes `powershell -File ci/setup-gdal-from-pixi.ps1` -- Windows PowerShell 5.1.
+            The child inherits pwsh's `PSModulePath`, in which PowerShell 7's module root
+            precedes Windows PowerShell's. Both ship `Microsoft.PowerShell.Utility`, so the
+            7 copy shadows the 5.1 one and `Get-FileHash` never autoloads:
+            "The term 'Get-FileHash' is not recognized". Cmdlets the engine loads at startup
+            (Write-Host, Test-Path, Expand-Archive) are unaffected, which is why the script
+            got as far as the digest check before dying. That reddened
+            build-windows-wheels on every run from b297066d5 and blocked the 0.86.0 release.
+            The .NET SHA256 class needs no module lookup and behaves identically on both
+            engines, so the hash must go through it.
+        """
+        text = _PIXI_PS1.read_text(encoding="utf-8")
+        # Comment lines are stripped so the guard reads executable code only: the script
+        # *names* Get-FileHash in the comment explaining why it must not call it.
+        code = " ".join(
+            line for line in text.splitlines() if not line.lstrip().startswith("#")
+        )
+
+        assert "Get-FileHash" not in code, (
+            "ci/setup-gdal-from-pixi.ps1 calls Get-FileHash, which cannot autoload in the "
+            "PowerShell 5.1 child that cibuildwheel's before-all spawns from pwsh 7 -- the "
+            "inherited PSModulePath puts PowerShell 7's Microsoft.PowerShell.Utility first "
+            "and it shadows the 5.1 cmdlet. Hash via "
+            "[System.Security.Cryptography.SHA256] instead, which needs no module lookup."
+        )
+        assert "Security.Cryptography.SHA256" in code, (
+            "ci/setup-gdal-from-pixi.ps1 must hash with [System.Security.Cryptography.SHA256], "
+            "the only SHA256 primitive available to that PowerShell 5.1 child"
         )
 
     def test_micromamba_does_not_pipe_a_download_into_tar(self):

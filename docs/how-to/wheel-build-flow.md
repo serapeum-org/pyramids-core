@@ -527,6 +527,20 @@ check against. micromamba needs no such swap: its release publishes a
 too, because the build suffix does not track the version (`2.6.1` → `2.6.1-0`,
 `2.6.2` → `2.6.2-1`).
 
+**The Windows script must not hash with `Get-FileHash`.** `bundle-pypi-wheels.yml`
+runs its steps in pwsh 7, and cibuildwheel's `before-all` spawns
+`powershell -File ci/setup-gdal-from-pixi.ps1` — Windows PowerShell 5.1 — which
+inherits pwsh's `PSModulePath`. PowerShell 7's module root precedes Windows
+PowerShell's there and both ship `Microsoft.PowerShell.Utility`, so the 7 copy
+shadows the 5.1 one and `Get-FileHash` never autoloads: *"The term
+'Get-FileHash' is not recognized"*. Cmdlets the engine loads at startup
+(`Write-Host`, `Test-Path`, `Expand-Archive`) are unaffected, so the script runs
+right up to the digest check before failing. The script therefore hashes through
+`[System.Security.Cryptography.SHA256]`, which needs no module lookup and is
+identical on both engines, and a guard pins that choice. This cost the 0.86.0
+release: `build-windows-wheels` is excluded from the `pull_request` arm, so the
+only thing that exercises this script is a push or release run.
+
 `tests/guards/test_toolchain_pins.py` asserts the pinned version has a digest
 for each of pixi's three assets and for every `HOST_PLATFORM` the micromamba
 script can resolve — the micromamba list is read out of the script, pixi's

@@ -93,8 +93,28 @@ if (-not (Get-Command pixi -ErrorAction SilentlyContinue)) {
     }
 
     # Verify before unpacking, so a tampered archive never reaches Expand-Archive.
+    #
+    # Hash through the .NET class rather than Get-FileHash. bundle-pypi-wheels.yml runs its
+    # steps in pwsh 7, and cibuildwheel's before-all spawns `powershell -File` -- Windows
+    # PowerShell 5.1 -- which inherits pwsh's PSModulePath. PowerShell 7's module root sits
+    # ahead of Windows PowerShell's there and both ship Microsoft.PowerShell.Utility, so the
+    # 7 copy shadows the 5.1 one and Get-FileHash never autoloads: "The term 'Get-FileHash'
+    # is not recognized". Cmdlets the engine loads at startup (Write-Host, Test-Path,
+    # Expand-Archive) are unaffected, which is why the script reached the digest check before
+    # dying -- it reddened build-windows-wheels on every run from b297066d5 and blocked the
+    # 0.86.0 release. SHA256 needs no module lookup and is identical on both engines.
     $ArchivePath = Join-Path $DlDir $Asset
-    $ActualSha = (Get-FileHash -Algorithm SHA256 -Path $ArchivePath).Hash.ToLower()
+    $Sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $Stream = [System.IO.File]::OpenRead($ArchivePath)
+        try {
+            $ActualSha = ([BitConverter]::ToString($Sha256.ComputeHash($Stream)) -replace '-', '').ToLower()
+        } finally {
+            $Stream.Dispose()
+        }
+    } finally {
+        $Sha256.Dispose()
+    }
     if ($ActualSha -ne $ExpectedSha) {
         throw ("pixi $Asset SHA256 mismatch -- refusing to execute it.`n" +
             "  expected $ExpectedSha`n  actual   $ActualSha")
