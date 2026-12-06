@@ -801,6 +801,38 @@ class SamplingDataset:
         """What the series axis is -- ``"time"`` for a history file, ``"band"`` for a raster."""
         return self._axis.name
 
+    def _rebuild(self, **overrides: Any) -> SamplingDataset:
+        """A copy of this dataset with some fields replaced.
+
+        **Every** derived operation goes through here. Before this existed, ``to_crs`` and
+        ``_subset`` each hand-wrote the constructor's argument list, and each had already lost a
+        field: ``to_crs`` dropped both vertical coordinates and the global attributes, and
+        ``_subset`` forwarded ``layer_coordinate`` but not ``ragged_layers``. Any field added to
+        the constructor later would have been dropped by both, by default, with no test failing.
+
+        One list, in one place, is the structural fix for that class of defect rather than for its
+        instances.
+
+        Args:
+            **overrides: Constructor arguments to replace. Anything not named is carried over.
+
+        Returns:
+            SamplingDataset: The new dataset. Built through ``type(self)`` so a subclass survives.
+        """
+        fields: dict[str, Any] = {
+            "stations": self._stations,
+            "cross_sections": self._cross_sections,
+            "variables": self._variables,
+            "axis": self._axis,
+            "global_attributes": self._global_attributes,
+            "crs_wkt": self._crs_wkt,
+            "layer_coordinate": self._layer_coordinate,
+            "ragged_layers": self._ragged_layers,
+            "file_name": self._file_name,
+        }
+        fields.update(overrides)
+        return type(self)(**fields)
+
     @property
     def axis_layout(self) -> str:
         """Which storage mode the series axis is in -- see :class:`SeriesAxis`.
@@ -1404,15 +1436,14 @@ class SamplingDataset:
             if kind is None or variable.location == kind
         }
         layer_coordinate = _select_layers(self._layer_coordinate, layer_positions)
-        return SamplingDataset(
+        ragged_layers = self._ragged_layers
+        return self._rebuild(
             stations=groups[STATION],
             cross_sections=groups[CROSS_SECTION],
             variables=variables,
             axis=axis,
-            global_attributes=self._global_attributes,
-            crs_wkt=self._crs_wkt,
             layer_coordinate=layer_coordinate,
-            file_name=self._file_name,
+            ragged_layers=ragged_layers,
         )
 
     def isel(
@@ -1711,14 +1742,10 @@ class SamplingDataset:
             )
         }
         present = next(group for group in moved.values() if group is not None)
-        return SamplingDataset(
+        return self._rebuild(
             stations=moved[STATION],
             cross_sections=moved[CROSS_SECTION],
-            variables=self._variables,
-            axis=self._axis,
-            global_attributes=self._global_attributes,
             crs_wkt=_as_wkt(present.crs),
-            file_name=self._file_name,
         )
 
     def reduce(
