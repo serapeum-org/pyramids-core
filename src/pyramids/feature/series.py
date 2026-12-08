@@ -60,6 +60,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from pyproj import CRS
 
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
@@ -1119,29 +1120,37 @@ class SamplingDataset:
         """
         return self._axis.layout
 
-    def _location_index(self, name: str) -> tuple[str, int]:
-        """Find a location by name across both groups.
+    def _location_index(self, name: str, kind: str | None = None) -> tuple[str, int]:
+        """Find a location by name, in one group or across all of them.
 
         Args:
             name: The location name.
+            kind: Search only this group. ``None`` searches every group in ``LOCATIONS`` order
+                and takes the first match -- fine for a single-group dataset, but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             tuple[str, int]: Its kind and row position.
 
         Raises:
-            KeyError: No location of that name in either group. A typo must not read some other
-                location's run.
+            KeyError: No location of that name in the searched group(s). A typo must not read
+                some other location's run.
         """
-        for kind in LOCATIONS:
-            names = _group_names(self._group_of(kind))
+        searched = LOCATIONS if kind is None else (kind,)
+        for candidate in searched:
+            names = _group_names(self._group_of(candidate))
             if name in names:
-                return kind, names.index(name)
+                return candidate, names.index(name)
         raise KeyError(
-            f"no location named {name!r}; this dataset carries stations "
-            f"{self.station_names} and cross-sections {self.section_names}."
+            f"no location named {name!r} in {list(searched)}; this dataset carries stations "
+            f"{self.station_names}, cross-sections {self.section_names} and zones "
+            f"{self.zone_names}."
         )
 
-    def series_for(self, name: str, variable: str) -> np.ndarray:
+    def series_for(
+        self, name: str, variable: str, kind: str | None = None
+    ) -> np.ndarray:
         """One location's series for one variable, whatever the axis layout.
 
         One accessor across all three modes, because otherwise every caller writes the
@@ -1176,7 +1185,7 @@ class SamplingDataset:
             >>> dataset.series_for("b", "level").tolist()
             [2.0, 3.0, 4.0]
         """
-        kind, position = self._location_index(name)
+        kind, position = self._location_index(name, kind)
         data = np.asarray(self[variable].data)
         if self._axis.layout == RAGGED:
             offsets = self._axis.require_offsets()
@@ -1186,7 +1195,7 @@ class SamplingDataset:
         _ = kind
         return run
 
-    def axis_for(self, name: str) -> np.ndarray:
+    def axis_for(self, name: str, kind: str | None = None) -> np.ndarray:
         """One location's axis values, whatever the layout.
 
         Read through the **same** offsets as :meth:`series_for`, so the coordinates cannot drift
@@ -1201,7 +1210,7 @@ class SamplingDataset:
         Raises:
             KeyError: No location of that name.
         """
-        _, position = self._location_index(name)
+        _, position = self._location_index(name, kind)
         values = np.asarray(self._axis.values)
         layout = self._axis.layout
         if layout == RAGGED:
@@ -1386,7 +1395,9 @@ class SamplingDataset:
             counts = None
         return counts
 
-    def profile_for(self, name: str, variable: str) -> np.ndarray:
+    def profile_for(
+        self, name: str, variable: str, kind: str | None = None
+    ) -> np.ndarray:
         """One location's depth profile for one variable, on a ragged-depth dataset.
 
         The vertical counterpart of :meth:`series_for`: the columns between that location's
@@ -1408,12 +1419,12 @@ class SamplingDataset:
                 "this dataset has no `ragged_layers`, so there is no per-location layer run to "
                 "slice; read the variable directly, or use `layers_for` for its uniform depths."
             )
-        _, position = self._location_index(name)
+        _, position = self._location_index(name, kind)
         offsets = self._ragged_layers.offsets
         data = np.asarray(self[variable].data)
         return data[..., offsets[position] : offsets[position + 1]]
 
-    def layers_for(self, name: str) -> np.ndarray:
+    def layers_for(self, name: str, kind: str | None = None) -> np.ndarray:
         """One location's layer coordinates, whatever the depth mode.
 
         One accessor across both, or every caller writes the uniform-versus-ragged branch itself.
@@ -1428,7 +1439,7 @@ class SamplingDataset:
             KeyError: No location of that name.
             ValueError: The dataset has no vertical axis at all.
         """
-        _, position = self._location_index(name)
+        _, position = self._location_index(name, kind)
         if self._ragged_layers is not None:
             values = self._ragged_layers.layers_for(position)
         elif self._layer_coordinate is not None:
@@ -2144,6 +2155,262 @@ class SamplingDataset:
             ]
             frame[name] = column
         return FeatureCollection(frame)
+
+    def to_dataframe(self, layout: str = "long") -> pd.DataFrame:
+        """This dataset as a :class:`pandas.DataFrame`, in one of two layouts.
+
+        Args:
+            layout: ``"long"`` (the default) for one row per observation, or ``"wide"`` for one
+                row per step and one column per location.
+
+        Returns:
+            pandas.DataFrame: The table. ``"long"`` carries ``name``, ``kind``, the axis under
+            its own name, a ``layer`` column when the dataset has depth, and one column per
+            variable. ``"wide"`` is indexed by the axis with one column per location, or a
+            ``(variable, location)`` :class:`pandas.MultiIndex` when there is more than one
+            variable.
+
+        Raises:
+            ValueError: ``layout`` is neither name, or ``"wide"`` was asked for on a dataset it
+                cannot represent -- see :meth:`_wide_frame`.
+
+        Examples:
+            - The long layout is one row per observation, and holds every storage mode:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.feature import FeatureCollection
+                >>> from pyramids.feature.series import (
+                ...     SamplingDataset, SamplingVariable, SeriesAxis,
+                ... )
+                >>> gauges = FeatureCollection.from_xyz([3.0, 4.0], [51.0, 52.0], crs=4326)
+                >>> gauges["name"] = ["gauge_a", "gauge_b"]
+                >>> level = SamplingVariable(
+                ...     name="waterlevel", location="station", shape=(2, 2),
+                ...     _data=np.array([[0.0, 10.0], [1.0, 11.0]]),
+                ... )
+                >>> dataset = SamplingDataset(
+                ...     stations=gauges, cross_sections=None,
+                ...     variables={"waterlevel": level},
+                ...     axis=SeriesAxis(values=np.arange(2.0), name="time"),
+                ... )
+                >>> frame = dataset.to_dataframe()
+                >>> list(frame.columns)
+                ['name', 'kind', 'time', 'waterlevel']
+                >>> len(frame)
+                4
+                >>> frame[frame["name"] == "gauge_b"]["waterlevel"].tolist()
+                [10.0, 11.0]
+
+                ```
+            - The wide layout mirrors the in-memory block:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.feature import FeatureCollection
+                >>> from pyramids.feature.series import (
+                ...     SamplingDataset, SamplingVariable, SeriesAxis,
+                ... )
+                >>> gauges = FeatureCollection.from_xyz([3.0, 4.0], [51.0, 52.0], crs=4326)
+                >>> gauges["name"] = ["gauge_a", "gauge_b"]
+                >>> level = SamplingVariable(
+                ...     name="waterlevel", location="station", shape=(2, 2),
+                ...     _data=np.array([[0.0, 10.0], [1.0, 11.0]]),
+                ... )
+                >>> dataset = SamplingDataset(
+                ...     stations=gauges, cross_sections=None,
+                ...     variables={"waterlevel": level},
+                ...     axis=SeriesAxis(values=np.arange(2.0), name="time"),
+                ... )
+                >>> dataset.to_dataframe(layout="wide")["gauge_b"].tolist()
+                [10.0, 11.0]
+
+                ```
+        """
+        if layout not in ("long", "wide"):
+            raise ValueError(
+                f'layout must be "long" or "wide", got {layout!r}. "long" is one row per '
+                f"observation and holds every storage mode; \"wide\" is one row per step with a "
+                f"column per location."
+            )
+        if layout == "wide":
+            return self._wide_frame()
+        return self._long_frame()
+
+    def _long_frame(self) -> pd.DataFrame:
+        """One row per observation, across every location group.
+
+        Built from the per-location accessors -- :meth:`axis_for`, :meth:`series_for`,
+        :meth:`profile_for`, :meth:`layers_for` -- rather than from the raw blocks, so the
+        storage-mode branches live in one place instead of being re-derived here. A ragged axis,
+        an incomplete axis and ragged depth all fall out of those accessors already handling them.
+
+        Returns:
+            pandas.DataFrame: The table, with groups concatenated in ``LOCATIONS`` order.
+        """
+        frames = [
+            self._long_rows_for(kind)
+            for kind in LOCATIONS
+            if self._group_of(kind) is not None
+        ]
+        present = [frame for frame in frames if frame is not None and not frame.empty]
+        if not present:
+            return pd.DataFrame(columns=["name", "kind", self._axis.name])
+        return pd.concat(present, ignore_index=True)
+
+    def _long_rows_for(self, kind: str) -> pd.DataFrame | None:
+        """The long rows for one location group.
+
+        Args:
+            kind: The location kind to build rows for.
+
+        Returns:
+            pandas.DataFrame | None: The rows, or ``None`` when no variable sits on ``kind`` --
+            a group with no values contributes no observations.
+        """
+        names = [name for name in _group_names(self._group_of(kind))]
+        columns = [
+            name
+            for name, variable in self._variables.items()
+            if variable.location == kind
+        ]
+        if not columns:
+            return None
+        blocks = [self._long_rows_at(kind, name, columns) for name in names]
+        return pd.concat(blocks, ignore_index=True) if blocks else None
+
+    def _long_rows_at(self, kind: str, name: str, columns: list[str]) -> pd.DataFrame:
+        """The long rows for one location.
+
+        Args:
+            kind: The location's kind.
+            name: The location's name.
+            columns: The variables on that kind, which become the value columns.
+
+        Returns:
+            pandas.DataFrame: ``n_step`` rows, or ``n_step * n_layer`` when the dataset has depth.
+        """
+        steps = np.asarray(self.axis_for(name, kind=kind))
+        depths = (
+            None
+            if self.n_layer is None and self._ragged_layers is None
+            else (np.asarray(self.layers_for(name, kind=kind)))
+        )
+        if depths is None:
+            frame = pd.DataFrame({self._axis.name: steps})
+            for column in columns:
+                frame[column] = np.asarray(self.series_for(name, column, kind=kind))
+        else:
+            # One row per (step, layer). `profile_for` returns `(n_step, n_layer)` for this
+            # location in both depth modes, so the ragged case needs no special handling here.
+            frame = pd.DataFrame(
+                {
+                    self._axis.name: np.repeat(steps, len(depths)),
+                    "layer": np.tile(depths, len(steps)),
+                }
+            )
+            _, position = self._location_index(name, kind)
+            for column in columns:
+                frame[column] = self._profile_at(column, position, kind, name).reshape(
+                    -1
+                )
+        frame.insert(0, "kind", kind)
+        frame.insert(0, "name", name)
+        return frame
+
+    def _profile_at(
+        self, column: str, position: int, kind: str, name: str
+    ) -> np.ndarray:
+        """One location's ``(n_step, n_layer)`` block, in either depth mode.
+
+        The two modes store depth differently and only the ragged one has an accessor:
+        ``profile_for`` slices a location's layer run out of the folded layer dimension, and it
+        refuses a uniform dataset by design. A uniform 3-D variable is indexed directly instead.
+
+        Args:
+            column: The variable name.
+            position: The location's row position in its group.
+            kind: The location's kind.
+            name: The location's name, for the ragged accessor.
+
+        Returns:
+            numpy.ndarray: ``(n_step, n_layer)`` for that location.
+        """
+        if self._ragged_layers is not None:
+            return np.asarray(self.profile_for(name, column, kind=kind))
+        return np.asarray(self._variables[column].data)[:, position, :]
+
+    def _wide_frame(self) -> pd.DataFrame:
+        """One row per step, one column per location.
+
+        Returns:
+            pandas.DataFrame: Indexed by the axis. Columns are location names for a single
+            variable, or a ``(variable, location)`` MultiIndex for several.
+
+        Raises:
+            ValueError: The dataset is in a mode a wide table cannot represent -- a ragged or
+                per-location axis (where step ``i`` is not the same instant for every location),
+                ragged depth (where a column cannot also hold a varying number of layers), or
+                more than one location group (where two kinds may share a name and the columns
+                would collide). Each refusal names ``layout="long"``, which does hold them.
+        """
+        reason = self._wide_obstacle()
+        if reason is not None:
+            raise ValueError(
+                f'a wide frame cannot represent this dataset: {reason}. Use layout="long", '
+                f"which is one row per observation and holds every storage mode."
+            )
+        kind = next(kind for kind in LOCATIONS if self._group_of(kind) is not None)
+        names = _group_names(self._group_of(kind))
+        index = pd.Index(np.asarray(self._axis.values), name=self._axis.name)
+        columns = {
+            name: np.asarray(variable.data)
+            for name, variable in self._variables.items()
+            if variable.location == kind
+        }
+        if len(columns) == 1:
+            values = next(iter(columns.values()))
+            return pd.DataFrame(values, index=index, columns=names)
+        return pd.concat(
+            {
+                variable: pd.DataFrame(values, index=index, columns=names)
+                for variable, values in columns.items()
+            },
+            axis=1,
+        )
+
+    def _wide_obstacle(self) -> str | None:
+        """Why a wide frame is impossible for this dataset, or ``None`` when it is possible.
+
+        Returns:
+            str | None: A clause naming the obstacle, for the refusal message.
+        """
+        groups = [kind for kind in LOCATIONS if self._group_of(kind) is not None]
+        obstacle = None
+        if self._axis.layout == RAGGED:
+            obstacle = (
+                f"the {self._axis.name!r} axis is ragged, so each location has its own run of "
+                f"observations and there is no shared row to key on"
+            )
+        elif self._axis.layout == INCOMPLETE:
+            obstacle = (
+                f"the {self._axis.name!r} axis is per-location, so step i is a different instant "
+                f"for each location and one index would describe none of them"
+            )
+        elif self._ragged_layers is not None:
+            obstacle = (
+                "this dataset's depth is ragged, so a column per location cannot also hold a "
+                "varying number of layers"
+            )
+        elif self.n_layer is not None:
+            obstacle = (
+                f"this dataset has {self.n_layer} vertical layers, so a single value per "
+                f"(step, location) cell does not exist"
+            )
+        elif len(groups) > 1:
+            obstacle = (
+                f"this dataset carries {groups}, and two kinds may share a name, so the columns "
+                f"would collide"
+            )
+        return obstacle
 
     def to_crs(self, crs: Any) -> SamplingDataset:
         """Reproject every location group to another CRS.
