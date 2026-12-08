@@ -1491,6 +1491,16 @@ class SamplingDataset:
     ) -> SamplingDataset:
         """Select by position along the axis and/or within a location group.
 
+        What a location selection means depends on the dataset's shape, and the selection follows
+        it rather than always slicing a column:
+
+        - **rectangular** (shared or per-location axis, uniform depth): a column selection.
+        - **ragged axis**: a run selection. Each location owns its own stretch of the flat
+          observation array, so whole runs are taken and ``counts`` is kept in step.
+        - **ragged depth**: a layer-run selection, because ragged depth folds the location
+          dimension into the layer dimension. ``ragged_layers`` is subset alongside the values,
+          so the depths keep describing the columns they are attached to.
+
         Args:
             axis: A slice, index sequence, or single index into the series axis. ``None`` keeps
                 every step.
@@ -1502,7 +1512,15 @@ class SamplingDataset:
                 so the depths never drift out of step with what they describe.
 
         Returns:
-            SamplingDataset: The selection.
+            SamplingDataset: The selection. Every field of the original is carried over except
+            the ones the selection replaces -- including both vertical coordinates, the global
+            attributes and the file name.
+
+        Raises:
+            ValueError: ``axis`` is given on a **ragged** axis. A positional step selection has
+                no single meaning there: each location owns its own run, so slicing the flat
+                observation array would cut across location boundaries. Select locations instead.
+            KeyError: An axis value was asked for that the axis does not carry.
 
         Example:
             >>> import numpy as np
@@ -1558,7 +1576,15 @@ class SamplingDataset:
 
         Raises:
             KeyError: A name or axis value is absent.
-            ValueError: ``names`` is given, both groups are present, and ``kind`` is not.
+            ValueError: ``names`` is given, both groups are present, and ``kind`` is not; or
+                ``axis`` is given on a **ragged** axis, where a step selection has no single
+                meaning because each location owns its own run -- select locations instead, which
+                takes whole runs.
+
+        Note:
+            A name selection follows the dataset's shape, exactly as :meth:`isel`'s positional
+            one does: a column selection when rectangular, a run selection on a ragged axis, and
+            a layer-run selection under ragged depth. See :meth:`isel` for the full table.
 
         Examples:
             - Pick one gauge by name and read its column:
@@ -1784,6 +1810,10 @@ class SamplingDataset:
     def to_crs(self, crs: Any) -> SamplingDataset:
         """Reproject every location group to another CRS.
 
+        Horizontal only: both vertical coordinates, the variables, the axis and the global
+        attributes are carried through untouched. Reprojecting is not a reason to lose the depths,
+        which is what an earlier hand-written field list did.
+
         Position moves; the measured values do not. A water level in metres is not a spatial
         quantity, so reprojecting must leave it byte-identical -- and both groups move together,
         or they would end up in different spaces.
@@ -1844,12 +1874,21 @@ class SamplingDataset:
         A thin alias for :meth:`to_feature_collection` with the reducer first, for the common
         "give me the mean per gauge" call.
 
+        On a **ragged** axis each location is reduced over its OWN run of observations, between
+        its own offsets -- not over the flat array, which would give every location the same
+        global value. A location with no observations reduces to ``NaN``, because it has no
+        value; ``0.0`` would be a reading nobody took.
+
         Args:
-            how: The reduction, applied along the axis. Defaults to :func:`numpy.mean`.
+            how: The reduction, applied along the axis. Defaults to :func:`numpy.mean`. Required
+                on a ragged axis, where there is no single-step case to fall back on.
             kind: Which group to reduce. Optional when only one is present.
 
         Returns:
             FeatureCollection: One row per location, one column per variable.
+
+        Raises:
+            ValueError: The axis is ragged and ``how`` is ``None``.
 
         Examples:
             - The mean per gauge, as a vector layer:
@@ -1870,6 +1909,31 @@ class SamplingDataset:
             ... )
                 >>> dataset.reduce()["waterlevel"].tolist()
                 [1.5, 11.5, 21.5]
+
+                ```
+            - On a ragged axis, each gauge is reduced over its own run -- runs of 2, 3 and 1:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.feature import FeatureCollection
+                >>> from pyramids.feature.series import (
+                ...     SamplingDataset, SamplingVariable, SeriesAxis,
+                ... )
+                >>> gauges = FeatureCollection.from_xyz(
+                ...     [3.0, 4.0, 5.0], [51.0, 52.0, 53.0], crs=4326
+                ... )
+                >>> gauges["name"] = ["gauge_a", "gauge_b", "gauge_c"]
+                >>> level = SamplingVariable(
+                ...     name="waterlevel", location="station", shape=(6,),
+                ...     _data=np.array([0.0, 1.0, 10.0, 11.0, 12.0, 100.0]),
+                ... )
+                >>> dataset = SamplingDataset(
+                ...     stations=gauges, cross_sections=None,
+                ...     variables={"waterlevel": level},
+                ...     axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
+                ...     crs_wkt=gauges.crs.to_wkt(),
+                ... )
+                >>> dataset.reduce()["waterlevel"].tolist()
+                [0.5, 11.0, 100.0]
 
                 ```
         """
