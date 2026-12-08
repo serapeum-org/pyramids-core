@@ -801,6 +801,43 @@ class TestOneRunCannotDeleteTheInventory:
                 f"prefix/ref filter, not by every cache in the repository"
             )
 
+    def test_the_dry_run_reports_the_breach_the_apply_run_would_refuse(
+        self, monkeypatch, capsys
+    ):
+        """The preview must say what the real run will do, including that it will refuse.
+
+        Test scenario:
+            The dry run is the review mechanism -- it is what someone reads before
+            trusting the nightly job. If it prints `would delete ...` and `ok` for a
+            selection `--apply` aborts on, it describes a plan that will never happen, and
+            the reader acts on a preview that disagrees with reality. A preview that
+            disagrees is worse than no preview.
+
+            The dry run still exits 0, because nothing was attempted and there is no
+            failure to report; only the applying run exits 2.
+        """
+        caches = [
+            _cache(f"pixi-{_OTHER}linux-64-{str(i) * 64}", days_old=30)
+            for i in range(9)
+        ]
+        deleted: list[int] = []
+        _patch_api(monkeypatch, caches, deleted)
+
+        assert _pruner.main(["--repo", "o/r"]) == 0
+        output = capsys.readouterr()
+
+        assert deleted == [], "a dry run must not delete"
+        combined = output.out + output.err
+        assert "refusing to delete 9 entries" in combined, (
+            "the dry run did not report the breach itself, so the preview describes a "
+            "plan --apply will abort on. Asserting on the full message, not just the "
+            "word 'refuse', because the closing summary line also contains that word "
+            "and would mask a regression here"
+        )
+        assert "would refuse" in combined and "ABORTED" not in combined, (
+            "a dry run must say it *would* refuse, not report itself as aborted"
+        )
+
 
 class TestTheWorkflowRunsTheScriptTheWayItWasGuarded:
     """The guard is on the script's constants; the job passes values of its own."""

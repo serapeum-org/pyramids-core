@@ -348,8 +348,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     candidates = candidate_caches(caches, args.prefix, args.ref)
     breach = check_blast_radius(stale, candidates, args.max_delete)
+    # Reported in both modes, acted on only when applying. The dry run is the review
+    # mechanism, so a preview that printed `would delete ...` and `ok` for a selection
+    # --apply aborts on would describe a plan that never happens.
+    if breach is not None:
+        verdict = "ABORTED" if args.apply else "would refuse"
+        print(f"{verdict}: {breach}", file=sys.stderr)
     if breach is not None and args.apply:
-        print(f"ABORTED: {breach}", file=sys.stderr)
         for cache in stale:
             print(f"  would have deleted {cache['key']}", file=sys.stderr)
         return 2
@@ -368,7 +373,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"    FAILED: {exc.stderr.strip() or exc}", file=sys.stderr)
     if not stale:
         print("nothing superseded -- every entry belongs to a current lock generation")
-    print(f"{failures} deletion(s) failed" if failures else "ok")
+    if failures:
+        summary = f"{failures} deletion(s) failed"
+    elif breach is not None:
+        # Not "ok": the applying run will abort on this selection, and a dry run that
+        # signed off on it would be reporting a plan that never happens.
+        summary = "would refuse this selection -- see above"
+    else:
+        summary = "ok"
+    print(summary)
     return 1 if failures else 0
 
 
