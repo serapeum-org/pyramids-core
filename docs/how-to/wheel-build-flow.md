@@ -625,6 +625,27 @@ so the next person doesn't have to rediscover them):
 - **actions/cache is a 10 GB pool per repo**: several generations of ~1 GB
   uncompressed stack tars evicted each other; the tars are gzipped and keyed on
   the build scripts' hash + GDAL version + libc flavor + arch.
+
+  The pool is now **over-subscribed by live state, not by cruft**, and that is
+  why `srcbuild-*` keeps disappearing. Measured 2026-12-08: 21 live `pixi-*`
+  entries held **8.36 GiB** — 13 declared environments across three platforms,
+  every one carrying the current `pixi.lock` digest — against the ~1.5 GiB the
+  `srcbuild-*` caches need. 8.36 + 1.5 does not fit in 10, so LRU drops the
+  `srcbuild-*` entries, which every `tests.yml` run then fails to protect
+  because it keeps touching the `pixi-*` ones. Keeping both resident needs
+  *less to be cached* or a larger quota; pruning cannot create room that live
+  entries are occupying.
+
+  `prune-caches.yml` runs `ci/prune-pixi-caches.py` daily and collects
+  `pixi-*` entries from **superseded** lock generations only — it freed 0 bytes
+  the day it was written, because none had been superseded yet. Read its key
+  shape before changing it: the cache key is
+  `pixi-<lock digest><arch>-<environments digest>`, so the lock digest is the
+  **prefix**, with no separator before the arch, and the trailing segment is the
+  environment set. Grouping on the trailing segment treats all 13 environments
+  of a platform as redundant copies and deletes the live ones — it selected 16
+  live caches, 6.45 GiB, before that was caught.
+
 - **The build jobs never write a cache** (#1717): they only
   `actions/cache/restore`. Each uploads its payload as a `cacheseed-*` artifact
   and two dedicated jobs, `seed-linux-caches` and `seed-windows-caches`, do the
