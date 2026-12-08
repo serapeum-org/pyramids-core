@@ -34,6 +34,7 @@ _PIXI_SH = _REPO_ROOT / "ci" / "setup-gdal-from-pixi.sh"
 _PIXI_PS1 = _REPO_ROOT / "ci" / "setup-gdal-from-pixi.ps1"
 _VCPKG_PS1 = _REPO_ROOT / "ci" / "setup-gdal-from-vcpkg.ps1"
 _MAMBA_SH = _REPO_ROOT / "ci" / "setup-gdal-micromamba.sh"
+_CONFIG_SH = _REPO_ROOT / "ci" / "source-build" / "config.sh"
 _WHEEL_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "bundle-pypi-wheels.yml"
 _ICU_PIN_CHECK = _REPO_ROOT / ".github" / "workflows" / "icu-pin-check.yml"
 
@@ -58,6 +59,26 @@ def _executable_code(path: Path) -> str:
         for line in path.read_text(encoding="utf-8").splitlines()
         if not line.lstrip().startswith("#")
     )
+
+
+def _logical_shell_lines(path: Path) -> list[str]:
+    """Return a shell script's executable lines, backslash continuations collapsed.
+
+    A multi-line command has to be matched as one logical line: the flag a guard is
+    looking for may sit on any physical line of it. Comments are dropped so a guard
+    reads what runs, not the prose explaining it.
+    """
+    joined: list[str] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        stripped = raw.strip()
+        continues = stripped.endswith("\\")
+        if continues:
+            stripped = stripped[:-1].rstrip()
+        if joined and joined[-1][1]:
+            joined[-1] = (joined[-1][0] + " " + stripped, continues)
+        else:
+            joined.append((stripped, continues))
+    return [text for text, _ in joined if text and not text.startswith("#")]
 
 
 def _workflow_env(path: Path) -> dict:
@@ -400,3 +421,55 @@ class TestEveryToolchainDownloadSurvivesATransientBlip:
         assert "sleep $(( attempt * 10 ))" in loop.group(1), (
             f"{path.name}'s retry loop has no backoff between attempts"
         )
+
+    def test_the_source_build_fetch_retries_an_http_error(self):
+        """`fetch()`'s wget retries 429/5xx, which `-t` alone does not.
+
+        Test scenario:
+            The Linux and musl wheels build their whole native stack from source, so
+            `fetch()` pulls ~26 tarballs from ~30 upstream hosts and any one of them
+            failing fails the job -- the hazard `build-gdal-stack.sh` names where it sets
+            up the distfiles cache. `-t 5` does not cover it: wget's tries budget applies
+            to transport failures (refused connections, timeouts, resets), while an HTTP
+            500 is a well-formed response that wget abandons on sight, exiting 8.
+            Measured against a server that always returns 500, using fetch()'s exact
+            flags: one request then exit 8 with `-t 5`, three requests with
+            `--retry-on-http-error` and `-t 3`.
+
+            That is what took out `build-linux-wheels (x86_64)` and
+            `build-musl-wheels (aarch64)` in run 48114159226, 38 seconds apart, on the
+            same `download.osgeo.org/libtiff/tiff-4.7.1.tar.gz` -- a host that was
+            serving normally again minutes later.
+
+            429 is in the list for the same reason as the 5xx codes: #1552 and #752 were
+            both rate-limit failures from a shared Actions IP, which arrive as 429 rather
+            than as a transport error.
+        """
+        text = _CONFIG_SH.read_text(encoding="utf-8")
+        wget_calls = [
+            line
+            for line in _logical_shell_lines(_CONFIG_SH)
+            if line.startswith("wget ")
+        ]
+
+        assert wget_calls, (
+            "ci/source-build/config.sh no longer invokes wget; if the fetch moved to "
+            "another tool, this guard needs to follow it there"
+        )
+        for call in wget_calls:
+            retry_on = re.search(r"--retry-on-http-error=([0-9,]+)", call)
+            assert retry_on is not None, (
+                "ci/source-build/config.sh's wget has no --retry-on-http-error, so a "
+                "single 429 or 5xx from any of the ~30 upstream hosts aborts the "
+                "download and fails the wheel build. `-t` does not cover this: it "
+                "retries transport failures, not HTTP error responses (measured "
+                "against a server that always 500s: one request, then exit 8)"
+            )
+            missing = {"429", "500", "502", "503", "504"} - set(
+                retry_on.group(1).split(",")
+            )
+            assert not missing, (
+                f"--retry-on-http-error is missing {sorted(missing)}: these are the "
+                f"transient upstream responses the source build actually sees (a 500 "
+                f"from download.osgeo.org, a 429 from a shared Actions IP)"
+            )
