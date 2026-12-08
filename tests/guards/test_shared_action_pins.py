@@ -10,8 +10,8 @@ could be answered without resolving SHAs by hand.
 These are assertions over the workflows rather than a test suite: the change they protect is CI
 configuration with no importable unit, and resolving a tag to a SHA needs the infra repo over the
 network, which a unit test must not do. So each assertion encodes a consequence that *is* readable
-offline -- the one namespace `e65132ca` is legitimately tagged in, an input the newer action no
-longer accepts, and an input it newly offers.
+offline -- the one namespace `e65132ca` is legitimately tagged in, the shape every ref must have,
+an input the newer action no longer accepts, and an input it newly offers.
 """
 
 from __future__ import annotations
@@ -25,28 +25,52 @@ import pytest
 # `core` selection alongside the other CI-wiring guards.
 pytestmark = pytest.mark.core
 
+# Both extensions: GitHub Actions reads `.yaml` as readily as `.yml`, so globbing one of them would
+# silently stop scanning a workflow added under the other.
 _WORKFLOWS = sorted(
-    (Path(__file__).resolve().parents[2] / ".github" / "workflows").glob("*.yml")
+    path
+    for extension in ("*.yml", "*.yaml")
+    for path in (Path(__file__).resolve().parents[2] / ".github" / "workflows").glob(
+        extension
+    )
 )
 
 # The only tag `e65132ca` carries is `github-release/v1.6.0`, so `release/github` is the one action
 # that may pin it. Verify with `git tag --points-at e65132ca` in serapeum-org/github-actions.
 _GITHUB_RELEASE_ONLY_COMMIT = "e65132ca10fc27245cfd787c2148ddac3b44e668"
 
+# Deliberately `\S+` rather than 40 hex characters: a call site pinned by tag or branch is the
+# stronger form of the defect this module guards -- it drops the SHA half of the convention while
+# reading as more correct -- so it has to be *captured* here to be rejected below, not filtered out.
 _PIN = re.compile(
-    r"uses:\s*serapeum-org/github-actions/actions/(?P<action>[\w/-]+)@(?P<sha>[0-9a-f]{40})"
+    r"uses:\s*serapeum-org/github-actions/actions/(?P<action>[\w/-]+)@(?P<ref>\S+)"
 )
+
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+# The pixi version pin is spelled `version:` by the setup action itself and
+# `package-manager-version:` by the three actions that call it internally.
+_VERSION_INPUT = {
+    "python-setup/pixi": "version:",
+    "mkdocs-deploy": "package-manager-version:",
+    "release/pypi": "package-manager-version:",
+    "release/github": "package-manager-version:",
+}
 
 
 def _pins() -> list[tuple[Path, int, str, str]]:
-    """Return every shared-action pin as `(workflow, line number, action path, SHA)`."""
+    """Return every shared-action pin as `(workflow, line number, action path, ref)`.
+
+    The ref is whatever the call site actually pins -- a SHA normally, but a tag or branch if the
+    convention has been broken, which is a case this module reports rather than skips.
+    """
     found = []
     for workflow in _WORKFLOWS:
         lines = workflow.read_text(encoding="utf-8").splitlines()
         for number, line in enumerate(lines, 1):
             match = _PIN.search(line)
             if match:
-                found.append((workflow, number, match["action"], match["sha"]))
+                found.append((workflow, number, match["action"], match["ref"]))
     return found
 
 
@@ -119,40 +143,65 @@ class TestSharedActionPinsNameATagThatExists:
             f"removed that input, so every run logs an 'Unexpected input(s)' warning (#1784)"
         )
 
-    def test_every_shared_action_call_site_pins_the_package_manager_version(self):
+    def test_every_pin_is_a_full_sha_not_a_mutable_ref(self):
+        """The convention is pin-by-SHA *with* the tag in a comment; a tag alone is not half of it.
+
+        Test scenario:
+            A mutable ref reads as more correct than what #1784 found on `main` -- `@pixi/v1.3.0`
+            names a tag that really exists -- while actually being weaker, since the tag can be
+            moved to different code under the same name. `_PIN` captures any ref precisely so this
+            assertion can reject the non-SHA ones instead of the pattern silently skipping them.
+        """
+        mutable = [
+            f"{workflow.name}:{number} {action}@{ref}"
+            for workflow, number, action, ref in _pins()
+            if not _SHA.match(ref)
+        ]
+
+        assert not mutable, (
+            f"these call sites pin a mutable ref rather than a 40-character SHA: {mutable}. A tag "
+            f"can be repointed at different code under the same name, so the SHA is the half of "
+            f"the convention that actually pins anything"
+        )
+
+    def test_every_shared_action_call_site_pins_the_pixi_version(self):
         """Nothing may let pixi float to `latest` once the action exposes a pin for it.
 
         Test scenario:
-            Every setup-pixi step in this repo pins `v0.84.2`. Before #1784 the publish step had no
-            way to and said so in a six-line comment tracking the upstream request; the input
-            shipped in `pypi-release/v1.1.0`, so the pin is now expressible everywhere.
+            Every one of the 12 call sites pins `v0.84.2`, under one of two input names: the setup
+            action takes `version:`, while the three actions that call it internally take
+            `package-manager-version:` and forward it. Before #1784 the publish step was the one
+            site that could not pin at all and said so in a six-line comment tracking the upstream
+            request; the input shipped in `pypi-release/v1.1.0`, so the pin is now expressible at
+            every site and this covers all four actions rather than only the ones that changed.
         """
-        sites = [
-            (workflow, number, action)
-            for workflow, number, action, _ in _pins()
-            if action in {"release/pypi", "mkdocs-deploy"}
-        ]
+        sites = _pins()
 
         assert sites, (
-            "no release/pypi or mkdocs-deploy call site found -- this guard must follow it"
+            "no shared-action call site found at all -- this guard must follow them"
         )
-        for workflow, number, action in sites:
+        for workflow, number, action, _ in sites:
+            expected = _VERSION_INPUT.get(action)
+            assert expected is not None, (
+                f"{workflow.name}:{number} calls `{action}`, which this guard has no pixi-version "
+                f"input name for -- add it to _VERSION_INPUT rather than leaving the site unchecked"
+            )
             inputs = _call_site_inputs(workflow, number)
-            assert "package-manager-version:" in inputs, (
-                f"{workflow.name}:{number} ({action}) does not pass `package-manager-version`, so "
-                f"the pixi it installs floats to latest while every other step pins it (#1784)"
+            assert expected in inputs, (
+                f"{workflow.name}:{number} ({action}) does not pass `{expected}`, so the pixi it "
+                f"installs floats to latest while every other step pins it (#1784)"
             )
 
-    def test_each_action_is_pinned_to_one_sha_across_the_repo(self):
-        """Two call sites of one action on different SHAs means a bump was applied by halves."""
+    def test_each_action_is_pinned_to_one_ref_across_the_repo(self):
+        """Two call sites of one action on different refs means a bump was applied by halves."""
         by_action: dict[str, set[str]] = {}
-        for _, _, action, sha in _pins():
-            by_action.setdefault(action, set()).add(sha)
+        for _, _, action, ref in _pins():
+            by_action.setdefault(action, set()).add(ref)
         split = {
-            action: sorted(shas) for action, shas in by_action.items() if len(shas) > 1
+            action: sorted(refs) for action, refs in by_action.items() if len(refs) > 1
         }
 
         assert not split, (
-            f"these actions are pinned to more than one SHA: {split}. A partially-applied bump "
+            f"these actions are pinned to more than one ref: {split}. A partially-applied bump "
             f"leaves two versions of one action running in the same repo"
         )
