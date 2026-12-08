@@ -958,9 +958,10 @@ class TestWriterAndReaderEdges:
         sections = gpd.GeoDataFrame(
             {"name": ["c0"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=4326
         )
+        stations_arg = self._stations()
         with pytest.raises(ValueError, match="two independent groups"):
             SamplingDataset(
-                stations=self._stations(),
+                stations=stations_arg,
                 cross_sections=FeatureCollection(sections),
                 variables={
                     "wl": SamplingVariable(

@@ -237,15 +237,17 @@ class TestBothDimensionsRaggedAtOnceIsRefused:
             shape=(total_obs,),
             _data=np.arange(float(total_obs)),
         )
+        stations_arg = _stations()
+        ragged_layers_arg = _ragged_layers()
         with pytest.raises(ValueError, match="(?i)nested ragged structure"):
             SamplingDataset(
-                stations=_stations(),
+                stations=stations_arg,
                 cross_sections=None,
                 variables={"salinity": variable},
                 axis=SeriesAxis(
                     values=np.arange(float(total_obs)), counts=series_counts
                 ),
-                ragged_layers=_ragged_layers(),
+                ragged_layers=ragged_layers_arg,
             )
 
     def test_a_ragged_axis_with_uniform_layers_is_accepted(self):
@@ -310,13 +312,15 @@ class TestRaggedLayersWithTwoGroups:
                 {"name": ["weir"]}, geometry=[LineString([(0, 0), (0, 1)])], crs=4326
             )
         )
+        stations_arg = _stations()
+        ragged_layers_arg = _ragged_layers()
         with pytest.raises(ValueError, match="(?i)two independent groups"):
             SamplingDataset(
-                stations=_stations(),
+                stations=stations_arg,
                 cross_sections=sections,
                 variables={"salinity": _layered_ragged_variable()},
                 axis=SeriesAxis(values=np.arange(float(N_TIME))),
-                ragged_layers=_ragged_layers(),
+                ragged_layers=ragged_layers_arg,
             )
 
 
@@ -351,13 +355,15 @@ class TestRaggedDepthStillChecksTheAxis:
         variable = SamplingVariable(
             name="sal", location="station", shape=(99, 6), _data=np.zeros((99, 6))
         )
+        stations_arg = self._gauges()
+        ragged_layers_arg = self._layers()
         with pytest.raises(ValueError, match="99 steps"):
             SamplingDataset(
-                stations=self._gauges(),
+                stations=stations_arg,
                 cross_sections=None,
                 variables={"sal": variable},
                 axis=SeriesAxis(values=np.arange(4.0)),
-                ragged_layers=self._layers(),
+                ragged_layers=ragged_layers_arg,
             )
 
     def test_the_layer_total_is_still_checked(self):
@@ -365,13 +371,15 @@ class TestRaggedDepthStillChecksTheAxis:
         variable = SamplingVariable(
             name="sal", location="station", shape=(4, 5), _data=np.zeros((4, 5))
         )
+        stations_arg = self._gauges()
+        ragged_layers_arg = self._layers()
         with pytest.raises(ValueError, match="totals 6"):
             SamplingDataset(
-                stations=self._gauges(),
+                stations=stations_arg,
                 cross_sections=None,
                 variables={"sal": variable},
                 axis=SeriesAxis(values=np.arange(4.0)),
-                ragged_layers=self._layers(),
+                ragged_layers=ragged_layers_arg,
             )
 
     def test_a_correct_ragged_depth_dataset_is_still_accepted(self):
@@ -440,21 +448,25 @@ class TestRaggedDepthLayerSelectionIsRefusedTruthfully:
         refusal pointed callers straight at this call, so the false message was the only advice
         on offer.
         """
+        subject = self._ragged_depth()
         with pytest.raises(ValueError) as caught:
-            self._ragged_depth().isel(layer=[0])
+            subject.isel(layer=[0])
         assert "no vertical axis" not in str(caught.value), str(caught.value)
 
     def test_the_message_reports_the_actual_layer_counts(self):
         """Naming [1, 2, 3] is what makes "no single level" concrete rather than abstract."""
+        subject = self._ragged_depth()
         with pytest.raises(ValueError, match=r"\[1, 2, 3\] layers"):
-            self._ragged_depth().isel(layer=[0])
+            subject.isel(layer=[0])
 
     def test_the_message_points_at_the_operations_that_do_work(self):
         """A refusal without a way forward is where the round-1 version failed."""
+        subject = self._ragged_depth()
         with pytest.raises(ValueError, match="profile_for"):
-            self._ragged_depth().isel(layer=[0])
+            subject.isel(layer=[0])
+        subject = self._ragged_depth()
         with pytest.raises(ValueError, match=r"sel\(names="):
-            self._ragged_depth().isel(layer=[0])
+            subject.isel(layer=[0])
 
     def test_the_operations_it_recommends_actually_work(self):
         """Verify the advice rather than just asserting the text contains it."""

@@ -318,8 +318,9 @@ class TestRaggedAxisSelection:
         Silently slicing the flat observation array would cut across station boundaries, so this
         refuses rather than returning a dataset whose runs no longer match its counts.
         """
+        subject = self._ragged()
         with pytest.raises(ValueError, match="(?i)ragged"):
-            self._ragged().isel(axis=slice(0, 2))
+            subject.isel(axis=slice(0, 2))
 
 
 class TestRaggedReduceEdges:
@@ -355,13 +356,15 @@ class TestRaggedReduceEdges:
         The rectangular path exempts a single-step axis and takes the first value; a ragged axis
         has no equivalent, so the reducer is required rather than silently guessed.
         """
+        subject = self._mixed()
         with pytest.raises(ValueError, match="pass `reducer=`"):
-            self._mixed().to_feature_collection("station", reducer=None)
+            subject.to_feature_collection("station", reducer=None)
 
     def test_the_refusal_names_the_axis(self):
         """The message has to say WHICH axis is ragged, since the name is the caller's."""
+        subject = self._mixed()
         with pytest.raises(ValueError, match="'time'"):
-            self._mixed().to_feature_collection("station", reducer=None)
+            subject.to_feature_collection("station", reducer=None)
 
     def test_a_vertical_dataset_is_refused_rather_than_collapsed(self):
         """Replaces a round-1 test of mine that asserted a tautology (R2-L3).
@@ -490,15 +493,18 @@ class TestTheIncompleteAxisRefusesByValue:
         11.0 genuinely exists on this axis -- it is g1's step 1 -- so a KeyError saying it is
         absent was simply wrong. Refusing names the real reason instead.
         """
+        subject = self._incomplete()
         with pytest.raises(ValueError, match="per-location"):
-            self._incomplete().sel(axis=[11.0])
+            subject.sel(axis=[11.0])
 
     def test_the_refusal_points_at_the_two_operations_that_do_work(self):
         """Positional selection means the same step everywhere; axis_for reads one location's."""
+        subject = self._incomplete()
         with pytest.raises(ValueError, match=r"isel\(axis="):
-            self._incomplete().sel(axis=[11.0])
+            subject.sel(axis=[11.0])
+        subject = self._incomplete()
         with pytest.raises(ValueError, match="axis_for"):
-            self._incomplete().sel(axis=[11.0])
+            subject.sel(axis=[11.0])
 
     def test_a_positional_selection_still_works(self):
         """The refusal must not catch the form it recommends."""
@@ -594,8 +600,9 @@ class TestKindIsTiedToNames:
 
     def test_an_ambiguous_name_selection_is_refused_without_a_kind(self):
         """Both groups present and no kind: a station and a section may share a name."""
+        subject = self._mixed()
         with pytest.raises(ValueError, match="pass `kind=`"):
-            self._mixed().sel(names=["g1"])
+            subject.sel(names=["g1"])
 
 
 class TestAMetadataOnlyVariableSurvivesARaggedSelection:

@@ -208,12 +208,14 @@ class TestTheConstructorRefusesMeaninglessStates:
         the two guards apart. Measured -- mutating the guard away left all 22 tests green.
         """
         variables = {"discharge": _discharge()}
+        stations_arg = _stations()
+        axis_arg = _axis()
         with pytest.raises(ValueError, match=r"has no 'cross_section' group"):
             SamplingDataset(
-                stations=_stations(),
+                stations=stations_arg,
                 cross_sections=None,
                 variables=variables,
-                axis=_axis(),
+                axis=axis_arg,
             )
 
     def test_a_variable_with_an_unknown_location_is_refused(self):

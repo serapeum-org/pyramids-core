@@ -156,12 +156,14 @@ class TestRaggedInvariants:
             shape=(TOTAL + 1,),
             _data=np.zeros(TOTAL + 1),
         )
+        stations_arg = _stations()
+        axis_arg = _ragged_axis()
         with pytest.raises(ValueError, match="(?i)ragged|total"):
             SamplingDataset(
-                stations=_stations(),
+                stations=stations_arg,
                 cross_sections=None,
                 variables={"waterlevel": variable},
-                axis=_ragged_axis(),
+                axis=axis_arg,
             )
 
     def test_the_counts_must_match_the_location_count(self):
@@ -170,9 +172,10 @@ class TestRaggedInvariants:
         variable = SamplingVariable(
             name="waterlevel", location="station", shape=(7,), _data=np.zeros(7)
         )
+        stations_arg = _stations()
         with pytest.raises(ValueError, match="(?i)counts|location"):
             SamplingDataset(
-                stations=_stations(),
+                stations=stations_arg,
                 cross_sections=None,
                 variables={"waterlevel": variable},
                 axis=axis,
@@ -184,9 +187,10 @@ class TestRaggedInvariants:
         variable = SamplingVariable(
             name="waterlevel", location="station", shape=(5, 3), _data=np.zeros((5, 3))
         )
+        stations_arg = _stations()
         with pytest.raises(ValueError, match="(?i)location"):
             SamplingDataset(
-                stations=_stations(),
+                stations=stations_arg,
                 cross_sections=None,
                 variables={"waterlevel": variable},
                 axis=axis,
@@ -291,12 +295,15 @@ class TestAPerLocationAxisCannotServeTwoGroups:
 
     def test_a_ragged_axis_with_both_groups_is_refused(self):
         """Whose runs would ``counts`` describe? There is no answer, so it is refused."""
+        stations_arg = _stations()
+        cross_sections_arg = self._sections()
+        axis_arg = _ragged_axis()
         with pytest.raises(ValueError, match="(?i)two independent groups"):
             SamplingDataset(
-                stations=_stations(),
-                cross_sections=self._sections(),
+                stations=stations_arg,
+                cross_sections=cross_sections_arg,
                 variables={"waterlevel": _ragged_variable()},
-                axis=_ragged_axis(),
+                axis=axis_arg,
             )
 
     def test_an_incomplete_axis_with_both_groups_is_refused(self):
@@ -304,10 +311,12 @@ class TestAPerLocationAxisCannotServeTwoGroups:
         variable = SamplingVariable(
             name="waterlevel", location="station", shape=(5, 3), _data=np.zeros((5, 3))
         )
+        stations_arg = _stations()
+        cross_sections_arg = self._sections()
         with pytest.raises(ValueError, match="(?i)two independent groups"):
             SamplingDataset(
-                stations=_stations(),
-                cross_sections=self._sections(),
+                stations=stations_arg,
+                cross_sections=cross_sections_arg,
                 variables={"waterlevel": variable},
                 axis=SeriesAxis(values=np.tile(np.arange(5.0), (3, 1))),
             )
