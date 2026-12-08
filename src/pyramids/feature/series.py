@@ -1335,7 +1335,15 @@ class SamplingDataset:
         # len(values) made every selection form on the incomplete layout fail, with a message
         # blaming the dataset for its station count (M1).
         n_step = len(self._axis)
-        steps = values if values.ndim == 1 else values[0]
+        if values.ndim > 1 and by_value:
+            raise ValueError(
+                f"the {self._axis.name!r} axis is per-location, so each location has its own "
+                f"values at the same step index and a by-value selection has no single meaning: "
+                f"{values[0][0]!r} and {values[1][0]!r} are both step 0. Select by POSITION "
+                f"instead (`isel(axis=...)`), which means the same step for every location, and "
+                f"read a location's own values with `axis_for(name)`."
+            )
+        steps = values
         if isinstance(axis, slice):
             positions = np.arange(n_step)[axis]
         elif not by_value:
@@ -1370,9 +1378,20 @@ class SamplingDataset:
             ValueError: The dataset has no vertical axis to select from.
         """
         if self._layer_coordinate is None:
+            # Two different states, and saying "no vertical axis" for the ragged one is simply
+            # untrue -- the dataset HAS layers, it just has a different number of them per
+            # location, so one index does not name one level across the dataset (R2-M3).
+            if self._ragged_layers is not None:
+                raise ValueError(
+                    f"this dataset's depth is ragged -- its locations carry "
+                    f"{np.asarray(self._ragged_layers.counts).tolist()} layers respectively -- so "
+                    f"a single layer index does not name one level across the dataset. Read one "
+                    f"location's profile with `profile_for(name, variable)`, or select the "
+                    f"location first with `sel(names=[name])`, which takes its whole layer run."
+                )
             raise ValueError(
                 "this dataset has no vertical axis, so there are no layers to select; "
-                "`layer_coordinate` is None."
+                "`layer_coordinate` and `ragged_layers` are both None."
             )
         count = len(np.asarray(self._layer_coordinate.values))
         if isinstance(layer, slice):
@@ -1736,6 +1755,7 @@ class SamplingDataset:
         """
         resolved = self._resolve_kind(kind)
         group = self._require_group(resolved)
+        self._refuse_vertical_reduction(resolved)
         if self._axis.layout == RAGGED:
             return self._reduce_ragged(resolved, group, reducer)
         n_axis = len(self._axis)
@@ -1754,8 +1774,51 @@ class SamplingDataset:
         for name, variable in self._variables.items():
             if variable.location != resolved:
                 continue
-            frame[name] = collapse(np.asarray(variable.data))
+            frame[name] = _as_column(collapse(np.asarray(variable.data)))
         return FeatureCollection(frame)
+
+    def _refuse_vertical_reduction(self, kind: str) -> None:
+        """Refuse to collapse a dataset whose values still have a vertical dimension.
+
+        A FeatureCollection column holds one value per location, so a variable with layers has to
+        lose them somehow -- and there is no single right way to do that: the surface layer, the
+        bed, a depth-average and a column maximum are all defensible, and picking one silently
+        would attribute a number to a location that nobody asked for.
+
+        Without this, pandas raised ``Expected a 1D array, got an array with shape (3, 2)`` from
+        inside a public method, naming neither the variable nor the vertical dimension (R2-M5).
+
+        Args:
+            kind: The location group being reduced.
+
+        Raises:
+            ValueError: A variable on ``kind`` has more than two dimensions, or the dataset's
+                depth is ragged.
+        """
+        # `shape[2] > 1`, matching the writer's rule: a trailing layer extent of ONE is a
+        # single level and collapses fine. Testing `len(shape) > 2` alone refused the result of
+        # `isel(layer=[0])` -- the very remedy this method's own message prescribes.
+        deep = sorted(
+            name
+            for name, variable in self._variables.items()
+            if variable.location == kind
+            and len(variable.shape) > 2
+            and int(variable.shape[2]) > 1
+        )
+        if deep:
+            raise ValueError(
+                f"variables {deep} still have a vertical dimension, and a feature column holds "
+                f"one value per location. Choose a level first (`isel(layer=[0])`), or reduce the "
+                f"depths yourself -- the surface, the bed and a depth-average are all reasonable "
+                f"and this will not guess between them."
+            )
+        if self._ragged_layers is not None:
+            raise ValueError(
+                f"this dataset's depth is ragged -- its locations carry "
+                f"{np.asarray(self._ragged_layers.counts).tolist()} layers respectively -- so "
+                f"collapsing to one value per location would mix a different number of depths "
+                f"per row. Read profiles with `profile_for(name, variable)` instead."
+            )
 
     def _reduce_ragged(
         self, kind: str, group: FeatureCollection, reducer: Callable[..., Any] | None
@@ -1938,6 +2001,26 @@ class SamplingDataset:
                 ```
         """
         return self.to_feature_collection(kind=kind, reducer=how)
+
+
+def _as_column(values: Any) -> Any:
+    """Flatten a single-level result to one value per location.
+
+    Collapsing a ``(n_step, n_location, 1)`` variable along the axis leaves ``(n_location, 1)``,
+    which pandas refuses with "Expected a 1D array". A length-1 layer axis carries no information,
+    so it is dropped here rather than making every caller squeeze first.
+
+    Args:
+        values: The collapsed values.
+
+    Returns:
+        Any: ``values`` with a trailing length-1 axis removed, otherwise unchanged.
+    """
+    column = values
+    array = np.asarray(values)
+    if array.ndim == 2 and array.shape[1] == 1:
+        column = array[:, 0]
+    return column
 
 
 def _first_step(data: np.ndarray) -> Any:

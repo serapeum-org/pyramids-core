@@ -363,32 +363,172 @@ class TestRaggedReduceEdges:
         with pytest.raises(ValueError, match="'time'"):
             self._mixed().to_feature_collection("station", reducer=None)
 
-    def test_a_variable_on_the_other_group_is_not_reduced_into_this_one(self):
-        """The kind filter: a cross-section variable must not become a station column.
+    def test_a_vertical_dataset_is_refused_rather_than_collapsed(self):
+        """Replaces a round-1 test of mine that asserted a tautology (R2-L3).
 
-        Its length is the other group's, so writing it into this frame would either raise or --
-        worse, with matching lengths -- attribute one group's values to the other.
+        The old one built a `GeoDataFrame` it never attached to a dataset and then asserted
+        `len(sections) == 3` -- a fact about the fixture, not about the code, which would have
+        passed with the filter it claimed to cover deleted. The reachable behaviour on that path
+        is the vertical refusal, so that is what this tests.
         """
-        sections = gpd.GeoDataFrame(
-            {"name": ["c0", "c1", "c2"]},
-            geometry=[LineString([(i, i), (i + 1, i + 1)]) for i in range(3)],
-            crs=4326,
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "sal": SamplingVariable(
+                    name="sal",
+                    location="station",
+                    shape=(4, 3, 2),
+                    _data=np.zeros((4, 3, 2)),
+                )
+            },
+            axis=SeriesAxis(values=np.arange(4.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=_gauges().crs.to_wkt(),
         )
-        data = np.concatenate([[0.0, 1.0], [10.0, 11.0, 12.0], [100.0]])
+        with pytest.raises(ValueError, match="still have a vertical dimension"):
+            dataset.reduce()
+
+    def test_the_vertical_refusal_names_the_variable_and_a_way_forward(self):
+        """A caller needs to know which variable and what to do, not just that it failed."""
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "salinity": SamplingVariable(
+                    name="salinity",
+                    location="station",
+                    shape=(4, 3, 2),
+                    _data=np.zeros((4, 3, 2)),
+                )
+            },
+            axis=SeriesAxis(values=np.arange(4.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+        with pytest.raises(ValueError, match="salinity"):
+            dataset.reduce()
+        with pytest.raises(ValueError, match=r"isel\(layer="):
+            dataset.reduce()
+
+    def test_choosing_a_level_makes_it_reducible(self):
+        """The prescribed remedy has to actually work -- that is the whole of R2-M3."""
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "sal": SamplingVariable(
+                    name="sal",
+                    location="station",
+                    shape=(4, 3, 2),
+                    _data=np.stack(
+                        [np.full((4, 3), 1.0), np.full((4, 3), 9.0)], axis=2
+                    ),
+                )
+            },
+            axis=SeriesAxis(values=np.arange(4.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+        collection = dataset.isel(layer=[0]).reduce()
+        np.testing.assert_allclose(np.asarray(collection["sal"]), [1.0, 1.0, 1.0])
+
+    def test_a_ragged_depth_dataset_is_refused_with_its_own_message(self):
+        """Ragged depth cannot pick a level, so it gets different advice (R2-M3)."""
+        layers = RaggedLayers(values=-np.arange(1.0, 7.0), counts=np.array([1, 2, 3]))
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "sal": SamplingVariable(
+                    name="sal", location="station", shape=(4, 6), _data=np.zeros((4, 6))
+                )
+            },
+            axis=SeriesAxis(values=np.arange(4.0)),
+            ragged_layers=layers,
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+        with pytest.raises(ValueError, match=r"\[1, 2, 3\] layers"):
+            dataset.reduce()
+        with pytest.raises(ValueError, match="profile_for"):
+            dataset.reduce()
+
+
+class TestTheIncompleteAxisRefusesByValue:
+    """R2-M2: a by-value step selection on a per-location axis has no single meaning."""
+
+    @staticmethod
+    def _incomplete() -> SamplingDataset:
+        """Per-location times where the same step index holds different values per location."""
+        axis = SeriesAxis(
+            values=np.array(
+                [
+                    [0.0, 1.0, 2.0, 3.0],
+                    [10.0, 11.0, 12.0, 13.0],
+                    [20.0, 21.0, 22.0, 23.0],
+                ]
+            )
+        )
+        return SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "wl": SamplingVariable(
+                    name="wl",
+                    location="station",
+                    shape=(4, 3),
+                    _data=np.array([[0.0, 10.0, 20.0]] * 4),
+                )
+            },
+            axis=axis,
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+
+    def test_a_by_value_selection_is_refused(self):
+        """Measured before the fix: it matched location 0's row and raised "it runs 0.0..3.0".
+
+        11.0 genuinely exists on this axis -- it is g1's step 1 -- so a KeyError saying it is
+        absent was simply wrong. Refusing names the real reason instead.
+        """
+        with pytest.raises(ValueError, match="per-location"):
+            self._incomplete().sel(axis=[11.0])
+
+    def test_the_refusal_points_at_the_two_operations_that_do_work(self):
+        """Positional selection means the same step everywhere; axis_for reads one location's."""
+        with pytest.raises(ValueError, match=r"isel\(axis="):
+            self._incomplete().sel(axis=[11.0])
+        with pytest.raises(ValueError, match="axis_for"):
+            self._incomplete().sel(axis=[11.0])
+
+    def test_a_positional_selection_still_works(self):
+        """The refusal must not catch the form it recommends."""
+        picked = self._incomplete().isel(axis=[1])
+        np.testing.assert_allclose(picked.axis_for("g1"), [11.0])
+
+    def test_axis_for_still_reads_the_value_the_refusal_mentioned(self):
+        """11.0 is real, which is why a KeyError calling it absent was the wrong answer."""
+        np.testing.assert_allclose(
+            self._incomplete().axis_for("g1"), [10.0, 11.0, 12.0, 13.0]
+        )
+
+    def test_a_shared_axis_still_selects_by_value(self):
+        """An orthogonal axis has one value per step, so by-value remains well defined."""
         dataset = SamplingDataset(
             stations=_gauges(),
             cross_sections=None,
             variables={
                 "wl": SamplingVariable(
-                    name="wl", location="station", shape=(6,), _data=data
-                ),
+                    name="wl",
+                    location="station",
+                    shape=(4, 3),
+                    _data=np.array([[0.0, 10.0, 20.0]] * 4),
+                )
             },
-            axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
+            axis=SeriesAxis(values=np.array([0.0, 11.0, 22.0, 33.0])),
             crs_wkt=_gauges().crs.to_wkt(),
         )
-        collection = dataset.to_feature_collection("station", reducer=np.mean)
-        assert "wl" in collection.columns, list(collection.columns)
-        assert len(sections) == 3, "fixture guard: the other group is a different size"
+        picked = dataset.sel(axis=[11.0])
+        np.testing.assert_allclose(np.asarray(picked.series_axis.values), [11.0])
 
 
 class TestKindIsTiedToNames:
