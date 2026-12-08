@@ -2362,7 +2362,7 @@ class SamplingDataset:
         names = _group_names(self._group_of(kind))
         index = pd.Index(np.asarray(self._axis.values), name=self._axis.name)
         columns = {
-            name: np.asarray(variable.data)
+            name: _drop_single_level(np.asarray(variable.data))
             for name, variable in self._variables.items()
             if variable.location == kind
         }
@@ -2400,7 +2400,12 @@ class SamplingDataset:
                 "this dataset's depth is ragged, so a column per location cannot also hold a "
                 "varying number of layers"
             )
-        elif self.n_layer is not None:
+        elif self.n_layer is not None and self.n_layer > 1:
+            # `> 1`, matching the CF writer's and the reducer's rule. A single level IS one value
+            # per (step, location) cell, so refusing it produced the self-refuting message "this
+            # dataset has 1 vertical layers" and rejected the result of `isel(layer=[0])` -- the
+            # very escape the other two paths prescribe. Third place this same rule was needed;
+            # the first two learned it separately.
             obstacle = (
                 f"this dataset has {self.n_layer} vertical layers, so a single value per "
                 f"(step, location) cell does not exist"
@@ -2550,6 +2555,28 @@ class SamplingDataset:
                 ```
         """
         return self.to_feature_collection(kind=kind, reducer=how)
+
+
+def _drop_single_level(values: np.ndarray) -> np.ndarray:
+    """Collapse a ``(n_step, n_location, 1)`` block to ``(n_step, n_location)``.
+
+    A length-1 layer axis carries no information, and pandas refuses a 3-D block outright
+    ("Must pass 2-d input"). This is the **third** place the single-level rule was needed -- the
+    CF writer's ``_flatten_single_level`` and the reducer's ``_as_column`` are the other two, and
+    each was added separately after its own path broke. Worth noting rather than hiding: the
+    first fix should have enumerated every consumer of "has a vertical dimension".
+
+    Args:
+        values: The variable's values.
+
+    Returns:
+        numpy.ndarray: ``values`` with a trailing length-1 axis removed, otherwise unchanged. A
+        longer layer axis is left alone; ``_wide_obstacle`` refuses it upstream.
+    """
+    squeezed = values
+    if values.ndim == 3 and values.shape[2] == 1:
+        squeezed = values[:, :, 0]
+    return squeezed
 
 
 def _as_column(values: Any) -> Any:
