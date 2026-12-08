@@ -4355,6 +4355,14 @@ class _Analysis(_Engine["Dataset"]):
         band_list, squeeze = self._resolve_sample_bands(bands, self._ds.band_count)
 
         xy = self._points_to_xy(points)
+        # A feature set that declares its own CRS is taken at its word when the caller gives no
+        # `points_crs`. Ignoring it read the wrong pixels in silence: the same place on the
+        # ground, expressed in EPSG:3857 against a 4326 raster, came back `nan` where the native
+        # read gave 283.0 -- and `as_series=True` then stamped the result with the points' CRS,
+        # so the dataset claimed a georeference its values did not belong to (H2). An explicit
+        # `points_crs=` still wins, and a CRS-less feature set still behaves exactly as before.
+        if points_crs is None:
+            points_crs = getattr(getattr(points, "crs", None), "to_wkt", lambda: None)()
         if points_crs is not None:
             # Reproject the points into the raster CRS before locating pixels -- the same
             # always_xy transform COG.point uses (reproject_coordinates and _cached_transformer
