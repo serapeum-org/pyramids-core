@@ -298,11 +298,12 @@ class TestAPerLocationAxisCannotServeTwoGroups:
         stations_arg = _stations()
         cross_sections_arg = self._sections()
         axis_arg = _ragged_axis()
+        variables_arg = {"waterlevel": _ragged_variable()}
         with pytest.raises(ValueError, match="(?i)two independent groups"):
             SamplingDataset(
                 stations=stations_arg,
                 cross_sections=cross_sections_arg,
-                variables={"waterlevel": _ragged_variable()},
+                variables=variables_arg,
                 axis=axis_arg,
             )
 
@@ -361,5 +362,6 @@ class TestRequireOffsets:
         but it is the runtime half of a guarantee that otherwise lives only in control flow, and a
         future caller that skips the check gets a message instead of a ``NoneType`` subscript.
         """
+        axis = SeriesAxis(values=np.arange(5.0))
         with pytest.raises(ValueError, match="(?i)not ragged"):
-            SeriesAxis(values=np.arange(5.0)).require_offsets()
+            axis.require_offsets()

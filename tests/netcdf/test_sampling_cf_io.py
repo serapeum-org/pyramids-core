@@ -502,10 +502,10 @@ class TestWriterRefusalsAndPassThrough:
 
     def test_an_unknown_ragged_form_is_refused(self, tmp_path):
         """A typo must not silently fall through to the contiguous default."""
+        dataset = _orthogonal()
+        path = str(tmp_path / "x.nc")
         with pytest.raises(ValueError, match="(?i)ragged_form"):
-            write_cf_timeseries(
-                _orthogonal(), str(tmp_path / "x.nc"), ragged_form="nonsense"
-            )
+            write_cf_timeseries(dataset, path, ragged_form="nonsense")
 
     def test_string_global_attributes_are_written(self, tmp_path):
         """File-level provenance is part of what a reader expects to find."""
@@ -959,15 +959,17 @@ class TestWriterAndReaderEdges:
             {"name": ["c0"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=4326
         )
         stations_arg = self._stations()
+        sections_arg = FeatureCollection(sections)
+        variables_arg = {
+            "wl": SamplingVariable(
+                name="wl", location="station", shape=(6,), _data=np.zeros(6)
+            )
+        }
         with pytest.raises(ValueError, match="two independent groups"):
             SamplingDataset(
                 stations=stations_arg,
-                cross_sections=FeatureCollection(sections),
-                variables={
-                    "wl": SamplingVariable(
-                        name="wl", location="station", shape=(6,), _data=np.zeros(6)
-                    )
-                },
+                cross_sections=sections_arg,
+                variables=variables_arg,
                 axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
             )
 
@@ -1092,7 +1094,8 @@ class TestTheCoordinatesAttributePointsAtRealArrays:
         assert referenced <= names, (
             f"{declared!r} names arrays absent from {sorted(names)}"
         )
-        assert "x" in referenced and "y" in referenced, declared
+        assert "x" in referenced, declared
+        assert "y" in referenced, declared
 
     def test_a_geographic_file_names_lon_lat(self, tmp_path):
         """The common case must keep working, with the same containment property."""
@@ -1105,7 +1108,8 @@ class TestTheCoordinatesAttributePointsAtRealArrays:
         assert referenced <= names, (
             f"{declared!r} names arrays absent from {sorted(names)}"
         )
-        assert "lon" in referenced and "lat" in referenced, declared
+        assert "lon" in referenced, declared
+        assert "lat" in referenced, declared
 
     def test_the_station_name_is_always_referenced(self, tmp_path):
         """The identifier belongs in `coordinates` whichever spelling the CRS picks."""
