@@ -15,6 +15,11 @@ import pytest
 from pyramids.dataset import Dataset
 from pyramids.dataset.collection import DatasetCollection
 from pyramids.feature import FeatureCollection
+from pyramids.feature.series import (
+    SamplingDataset,
+    SamplingVariable,
+    SeriesAxis,
+)
 
 RASTER = (
     "tests/data/geotiff/"
@@ -206,3 +211,45 @@ class TestTheSentinelIsExcludedFromAReduction:
         expected = float(np.mean(np.asarray(series["value"].data)))
         got = float(np.asarray(series.reduce(how=np.mean)["value"])[0])
         assert got == pytest.approx(expected), (got, expected)
+
+
+class TestANonNumericVariableIsLeftAlone:
+    """`_without_nodata`'s fallback arm: data that cannot hold `NaN`.
+
+    Masking substitutes `NaN`, which only exists in a float array. A string-valued flag variable
+    with a declared sentinel cannot be cast, and there is nothing safe to put in the sentinel's
+    place -- so the values are returned untouched rather than mangled or raising.
+    """
+
+    @staticmethod
+    def _string_variable_dataset():
+        """Two gauges, one string-valued flag variable, sentinel ``"bad"``."""
+        gauges = FeatureCollection.from_xyz([0.0, 1.0], [50.0, 51.0], crs=4326)
+        gauges["name"] = ["g0", "g1"]
+        data = np.array([["ok", "bad"], ["ok", "ok"], ["bad", "ok"]], dtype="<U3")
+        variable = SamplingVariable(
+            name="flag", location="station", shape=(3, 2), nodata="bad", _data=data
+        )
+        return SamplingDataset(
+            stations=gauges,
+            cross_sections=None,
+            variables={"flag": variable},
+            axis=SeriesAxis(values=np.arange(3.0)),
+            crs_wkt=gauges.crs.to_wkt(),
+        )
+
+    def test_a_string_variable_reduces_without_raising(self):
+        """A float cast would raise; the fallback returns the values as they are."""
+        dataset = self._string_variable_dataset()
+        collection = dataset.reduce(how=lambda values, axis=0: values[0])
+        assert list(collection["flag"]) == ["ok", "bad"], list(collection["flag"])
+
+    def test_the_sentinel_is_not_substituted_in_a_string_array(self):
+        """There is no NaN to put there, so "bad" survives -- stated, not silently assumed.
+
+        This is the one place the sentinel DOES reach a result, and it is deliberate: the
+        alternative is corrupting the array or refusing a legal dataset.
+        """
+        dataset = self._string_variable_dataset()
+        collection = dataset.reduce(how=lambda values, axis=0: values[-1])
+        assert "bad" in list(collection["flag"]), list(collection["flag"])
