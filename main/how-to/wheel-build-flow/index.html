@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9187,6 +9187,39 @@ so the next person doesn't have to rediscover them):</p>
 <li><strong>actions/cache is a 10 GB pool per repo</strong>: several generations of ~1 GB
   uncompressed stack tars evicted each other; the tars are gzipped and keyed on
   the build scripts' hash + GDAL version + libc flavor + arch.</li>
+</ul>
+<p>The pool is now <strong>over-subscribed by live state, not by cruft</strong>, and that is
+  why <code>srcbuild-*</code> keeps disappearing. Measured 2026-12-08 19:30 UTC: 23 live
+  <code>pixi-*</code> entries held <strong>9.02 GiB</strong> — one entry per declared environment (13
+  of them) per arch CI builds on, every one carrying the current <code>pixi.lock</code>
+  digest — beside 0.46 GiB of <code>vcpkg-*</code>, <code>pre-commit-*</code> and <code>jupyter-cache-*</code>
+  and the ~0.62 GiB the five <code>srcbuild-*</code> entries need (distfiles plus the
+  glibc/musl stacks for each arch). 9.02 + 0.62 + 0.46 overruns the pool, and
+  the usage API agrees it is at the ceiling: 11,002,142,009 bytes live. That
+  figure is past both 10 GB and 10 GiB, but it does not settle which unit the
+  limit uses — the docs say "10 GB" and also that "GitHub will save the new
+  cache but will begin evicting caches until the total size is less than the
+  repository limit", so a pool briefly above its own cap is expected behaviour,
+  not evidence about the unit. Only four <code>srcbuild-*</code> entries were still
+  resident, at 0.51 GiB — <code>srcbuild-musl-aarch64</code>
+  had already been evicted. LRU picks them because every <code>tests.yml</code> run keeps
+  touching the <code>pixi-*</code> entries and only a release touches the <code>srcbuild-*</code>
+  ones. Keeping both resident needs <em>less to be cached</em> or a larger quota;
+  pruning cannot create room that live entries are occupying. The counts above
+  climb as the matrix fills in — re-measure with
+  <code>gh api repos/serapeum-org/pyramids-core/actions/caches?per_page=100</code> rather
+  than trusting them.</p>
+<p><code>prune-caches.yml</code> runs <code>ci/prune-pixi-caches.py</code> daily and collects
+  <code>pixi-*</code> entries from <strong>superseded</strong> lock generations only — a dry run frees
+  0 bytes while no generation has been superseded, which is the state it was
+  written in. Read its key shape before changing it: the cache key is
+  <code>pixi-&lt;lock digest&gt;&lt;arch&gt;-&lt;environments digest&gt;</code>, so the lock digest is the
+  <strong>prefix</strong>, with no separator before the arch, and the trailing segment is the
+  environment set. Grouping on the trailing segment treats all 13 environments
+  of a platform as redundant copies and deletes the live ones — replayed
+  against the live inventory, that first rule selected 17 of the 23 entries,
+  6.80 GiB, every one of them current.</p>
+<ul>
 <li><strong>The build jobs never write a cache</strong> (#1717): they only
   <code>actions/cache/restore</code>. Each uploads its payload as a <code>cacheseed-*</code> artifact
   and two dedicated jobs, <code>seed-linux-caches</code> and <code>seed-windows-caches</code>, do the
