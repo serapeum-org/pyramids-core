@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from numbers import Real
 from pathlib import Path
 from types import FrameType
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import geopandas as gpd
 import numpy as np
@@ -4191,6 +4191,32 @@ class _Analysis(_Engine["Dataset"]):
             "points must be a FeatureCollection, GeoDataFrame, or DataFrame with "
             f"x/y columns - given {type(points)}."
         )
+
+    @overload
+    def sample(
+        self,
+        points: FeatureCollection | GeoDataFrame | DataFrame,
+        *,
+        points_crs: int | str | None = ...,
+        bands: int | list[int] | None = ...,
+        masked: bool = ...,
+        on_out_of_bounds: str = ...,
+        unpack: bool = ...,
+        as_series: Literal[False] = False,
+    ) -> np.typing.NDArray: ...
+
+    @overload
+    def sample(
+        self,
+        points: FeatureCollection | GeoDataFrame | DataFrame,
+        *,
+        points_crs: int | str | None = ...,
+        bands: int | list[int] | None = ...,
+        masked: bool = ...,
+        on_out_of_bounds: str = ...,
+        unpack: bool = ...,
+        as_series: Literal[True],
+    ) -> SamplingDataset: ...
 
     def sample(
         self,

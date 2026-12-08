@@ -31,7 +31,9 @@ GEOMETRY = {
 }
 
 
-def _group(kind: str, n: int = 2, crs: int = 4326, named: bool = True) -> FeatureCollection:
+def _group(
+    kind: str, n: int = 2, crs: int = 4326, named: bool = True
+) -> FeatureCollection:
     """A group of ``kind`` with ``n`` features, optionally without its `name` column."""
     columns = {"name": [f"{kind}_{i}" for i in range(n)]} if named else {}
     frame = gpd.GeoDataFrame(
