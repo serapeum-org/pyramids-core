@@ -173,8 +173,29 @@ fetch() {
         echo "using cached ${tarball} from ${DISTFILES_DIR}"
         cp "${cached}" "${tarball}"
     else
+        # --retry-on-http-error is load-bearing and NOT implied by -t: wget's tries
+        # budget covers transport failures (refused connections, timeouts, resets),
+        # while an HTTP error is a well-formed response it abandons on sight, exiting 8.
+        # Measured against a server that always 500s, with the flags below minus this
+        # one: one request, then exit 8. That is how a 38-second outage at
+        # download.osgeo.org took out build-linux-wheels (x86_64) and
+        # build-musl-wheels (aarch64) in run 48114159226 on tiff-4.7.1.tar.gz. 429 is
+        # listed for the same reason as the 5xx codes -- a rate-limit from a shared
+        # Actions IP (#1552, #752) arrives as 429, not as a transport error, so -t skips
+        # it as well. A sustained rate-limit window can outlast the tries budget (#1552's
+        # did), so listing 429 is not a cure for one; it only stops wget abandoning a
+        # momentary 429 on the first response.
+        #
+        # -t 10, not 5, because the flag alone decides only WHETHER wget retries -- the
+        # tries count decides for how long. wget backs off linearly, 1s then 2s then 3s,
+        # capped at --waitretry, so the window is the sum of those waits. Measured:
+        # -t 5 spends 10.1s, -t 8 28.2s, -t 10 45.2s. The outage above lasted at least
+        # 38s (17:07:23 and 17:08:01, both failing), so a 5-try budget would have expired
+        # inside it and failed the release anyway. Raise -t rather than --waitretry: the
+        # cap is already 30s and is never reached within the budget.
         wget --retry-connrefused --waitretry=30 --dns-timeout=20 \
-            --connect-timeout=20 --read-timeout=300 --timeout=300 -t 5 \
+            --connect-timeout=20 --read-timeout=300 --timeout=300 -t 10 \
+            --retry-on-http-error=429,500,502,503,504 \
             -O "${tarball}" "${URL[$dep]}"
     fi
     local actual

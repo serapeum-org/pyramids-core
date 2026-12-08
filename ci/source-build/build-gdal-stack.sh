@@ -87,8 +87,8 @@ fi
 # config.sh's fetch() SHA256-verifies every tarball, so a restored distfile
 # cannot poison a wheel (a mismatch aborts the build) — unlike the built
 # binaries. That lets the workflow cache these on the release (workflow_run)
-# path too, so a release stops re-downloading ~26 tarballs from ~30 upstream
-# hosts, where a single 503/429 from any one fails the build. fetch() reads
+# path too, so a release stops re-downloading its 26 pinned tarballs from the six upstream
+# hosts they live on, where a single 503/429 from any one fails the build. fetch() reads
 # DISTFILES_DIR from the environment; export it for the `bash config.sh` child.
 if [[ -d /host && -n "${HOST_WORKSPACE:-}" ]]; then
     DISTFILES_DIR="/host${HOST_WORKSPACE}/.srcbuild-distfiles"

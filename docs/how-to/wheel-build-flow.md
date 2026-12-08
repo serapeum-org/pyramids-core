@@ -625,6 +625,40 @@ so the next person doesn't have to rediscover them):
 - **actions/cache is a 10 GB pool per repo**: several generations of ~1 GB
   uncompressed stack tars evicted each other; the tars are gzipped and keyed on
   the build scripts' hash + GDAL version + libc flavor + arch.
+
+  The pool is now **over-subscribed by live state, not by cruft**, and that is
+  why `srcbuild-*` keeps disappearing. Measured 2026-12-08 19:30 UTC: 23 live
+  `pixi-*` entries held **9.02 GiB** — one entry per declared environment (13
+  of them) per arch CI builds on, every one carrying the current `pixi.lock`
+  digest — beside 0.46 GiB of `vcpkg-*`, `pre-commit-*` and `jupyter-cache-*`
+  and the ~0.62 GiB the five `srcbuild-*` entries need (distfiles plus the
+  glibc/musl stacks for each arch). 9.02 + 0.62 + 0.46 overruns the pool, and
+  the usage API agrees it is at the ceiling: 11,002,142,009 bytes live. That
+  figure is past both 10 GB and 10 GiB, but it does not settle which unit the
+  limit uses — the docs say "10 GB" and also that "GitHub will save the new
+  cache but will begin evicting caches until the total size is less than the
+  repository limit", so a pool briefly above its own cap is expected behaviour,
+  not evidence about the unit. Only four `srcbuild-*` entries were still
+  resident, at 0.51 GiB — `srcbuild-musl-aarch64`
+  had already been evicted. LRU picks them because every `tests.yml` run keeps
+  touching the `pixi-*` entries and only a release touches the `srcbuild-*`
+  ones. Keeping both resident needs *less to be cached* or a larger quota;
+  pruning cannot create room that live entries are occupying. The counts above
+  climb as the matrix fills in — re-measure with
+  `gh api repos/serapeum-org/pyramids-core/actions/caches?per_page=100` rather
+  than trusting them.
+
+  `prune-caches.yml` runs `ci/prune-pixi-caches.py` daily and collects
+  `pixi-*` entries from **superseded** lock generations only — a dry run frees
+  0 bytes while no generation has been superseded, which is the state it was
+  written in. Read its key shape before changing it: the cache key is
+  `pixi-<lock digest><arch>-<environments digest>`, so the lock digest is the
+  **prefix**, with no separator before the arch, and the trailing segment is the
+  environment set. Grouping on the trailing segment treats all 13 environments
+  of a platform as redundant copies and deletes the live ones — replayed
+  against the live inventory, that first rule selected 17 of the 23 entries,
+  6.80 GiB, every one of them current.
+
 - **The build jobs never write a cache** (#1717): they only
   `actions/cache/restore`. Each uploads its payload as a `cacheseed-*` artifact
   and two dedicated jobs, `seed-linux-caches` and `seed-windows-caches`, do the

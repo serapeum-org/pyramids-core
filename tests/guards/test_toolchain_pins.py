@@ -34,6 +34,7 @@ _PIXI_SH = _REPO_ROOT / "ci" / "setup-gdal-from-pixi.sh"
 _PIXI_PS1 = _REPO_ROOT / "ci" / "setup-gdal-from-pixi.ps1"
 _VCPKG_PS1 = _REPO_ROOT / "ci" / "setup-gdal-from-vcpkg.ps1"
 _MAMBA_SH = _REPO_ROOT / "ci" / "setup-gdal-micromamba.sh"
+_CONFIG_SH = _REPO_ROOT / "ci" / "source-build" / "config.sh"
 _WHEEL_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "bundle-pypi-wheels.yml"
 _ICU_PIN_CHECK = _REPO_ROOT / ".github" / "workflows" / "icu-pin-check.yml"
 
@@ -58,6 +59,43 @@ def _executable_code(path: Path) -> str:
         for line in path.read_text(encoding="utf-8").splitlines()
         if not line.lstrip().startswith("#")
     )
+
+
+def _logical_shell_lines(path: Path) -> list[str]:
+    """Return a shell script's executable lines, backslash continuations collapsed.
+
+    A multi-line command has to be matched as one logical line: the flag a guard is
+    looking for may sit on any physical line of it.
+
+    Whole-line comments are dropped *before* the continuations are joined, not after. The
+    order matters: a comment line ending in a backslash would otherwise swallow the command
+    beneath it, and the joined line would then be discarded as a comment -- so the guard
+    would see no command at all and report that the script no longer calls it. That is not
+    hypothetical here, since the wget call this guards carries a ten-line comment block
+    directly above it.
+
+    Args:
+        path: The shell script to read.
+
+    Returns:
+        One entry per logical command, in file order, with comments and blank lines gone.
+    """
+    code = [
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    joined: list[tuple[str, bool]] = []
+    for raw in code:
+        stripped = raw.strip()
+        continues = stripped.endswith("\\")
+        if continues:
+            stripped = stripped[:-1].rstrip()
+        if joined and joined[-1][1]:
+            joined[-1] = (joined[-1][0] + " " + stripped, continues)
+        else:
+            joined.append((stripped, continues))
+    return [text for text, _ in joined]
 
 
 def _workflow_env(path: Path) -> dict:
@@ -399,4 +437,106 @@ class TestEveryToolchainDownloadSurvivesATransientBlip:
         )
         assert "sleep $(( attempt * 10 ))" in loop.group(1), (
             f"{path.name}'s retry loop has no backoff between attempts"
+        )
+
+    def test_the_source_build_fetch_retries_an_http_error(self):
+        """`fetch()`'s wget retries 429/5xx, which `-t` alone does not.
+
+        Test scenario:
+            The Linux and musl wheels build their whole native stack from source, so
+            `fetch()` pulls 26 tarballs and any one of them failing fails the job -- the
+            hazard `build-gdal-stack.sh` names where it sets up the distfiles cache. Those
+            26 URLs resolve to six hosts, not the ~30 that comment claims: github.com
+            (18), download.osgeo.org (4), and curl.se, sourceforge.net, www.sqlite.org
+            and s3.amazonaws.com once each. `-t 5` does not cover it: wget's tries
+            budget applies to transport failures (refused connections, timeouts,
+            resets), while an HTTP 500 is a well-formed response that wget abandons on
+            sight, exiting 8.
+            Measured against a server that always returns 500, using fetch()'s exact
+            flags: one request then exit 8 with `-t 5`, three requests with
+            `--retry-on-http-error` and `-t 3`.
+
+            That is what took out `build-linux-wheels (x86_64)` and
+            `build-musl-wheels (aarch64)` in run 48114159226, 38 seconds apart, on the
+            same `download.osgeo.org/libtiff/tiff-4.7.1.tar.gz` -- a host that was
+            serving normally again minutes later.
+
+            429 is in the list for the same reason as the 5xx codes: #1552 and #752 were
+            both rate-limit failures from a shared Actions IP, which arrive as 429 rather
+            than as a transport error, so `-t` ignores them too (measured: one request,
+            exit 8, against a server that always 429s). Retrying buys less here than on a
+            500 -- #1552's rate-limit window outlasted a five-attempt loop and was only
+            fixed by authenticating the download -- but a 429 wget abandons on sight
+            cannot be retried at all, so the code belongs in the list.
+        """
+        wget_calls = [
+            line
+            for line in _logical_shell_lines(_CONFIG_SH)
+            if line.startswith("wget ")
+        ]
+
+        assert wget_calls, (
+            "ci/source-build/config.sh no longer invokes wget; if the fetch moved to "
+            "another tool, this guard needs to follow it there"
+        )
+        for call in wget_calls:
+            retry_on = re.search(r"--retry-on-http-error=([0-9,]+)", call)
+            assert retry_on is not None, (
+                "ci/source-build/config.sh's wget has no --retry-on-http-error, so a "
+                "single 429 or 5xx from any of the six upstream hosts aborts the "
+                "download and fails the wheel build. `-t` does not cover this: it "
+                "retries transport failures, not HTTP error responses (measured "
+                "against a server that always 500s: one request, then exit 8)"
+            )
+            missing = {"429", "500", "502", "503", "504"} - set(
+                retry_on.group(1).split(",")
+            )
+            assert not missing, (
+                f"--retry-on-http-error is missing {sorted(missing)}: these are the "
+                f"transient upstream responses the source build actually sees (a 500 "
+                f"from download.osgeo.org, a 429 from a shared Actions IP)"
+            )
+
+    def test_the_retry_budget_outlasts_the_outage_that_prompted_it(self):
+        """The retry window must exceed the ~38 s outage that took out run 48114159226.
+
+        Test scenario:
+            `--retry-on-http-error` only decides *whether* wget retries; `-t` and
+            `--waitretry` decide for how long, and the first version of this fix got that
+            wrong. wget backs off linearly -- 1 s, 2 s, 3 s ... capped at `--waitretry` --
+            so the budget is the sum of those waits across `-t` attempts. Measured against
+            a server that always 500s: `-t 5` spends 10.1 s, `-t 8` 28.2 s, `-t 10` 45.2 s.
+
+            The outage that prompted the fix spanned at least 38 s -- `build-musl-wheels
+            (aarch64)` failed at 17:07:23 and `build-linux-wheels (x86_64)` at 17:08:01,
+            both on the same URL. A 10 s budget would have expired inside it and failed
+            the release anyway, which is why the floor is asserted rather than left to the
+            flag's presence.
+        """
+        call = next(
+            line
+            for line in _logical_shell_lines(_CONFIG_SH)
+            if line.startswith("wget ")
+        )
+        tries_match = re.search(r"-t (\d+)", call)
+        cap_match = re.search(r"--waitretry=(\d+)", call)
+        assert tries_match is not None, (
+            f"could not read `-t <n>` out of the wget call, so the retry budget cannot "
+            f"be checked at all: {call!r}. If the flag was respelled (--tries=), teach "
+            f"this guard the new spelling rather than letting it pass by crashing"
+        )
+        assert cap_match is not None, (
+            f"could not read `--waitretry=<n>` out of the wget call, so the retry budget "
+            f"cannot be checked at all: {call!r}. If the flag was respelled, teach this "
+            f"guard the new spelling rather than letting it pass by crashing"
+        )
+        tries = int(tries_match.group(1))
+        cap = int(cap_match.group(1))
+        budget = sum(min(wait, cap) for wait in range(1, tries))
+
+        assert budget >= 40, (
+            f"the wget retry budget is {budget}s (-t {tries}, --waitretry={cap}), which "
+            f"does not outlast the ~38s download.osgeo.org outage that failed run "
+            f"48114159226. wget backs off 1s, 2s, 3s ... capped at --waitretry, so raise "
+            f"-t rather than --waitretry to widen the window"
         )
