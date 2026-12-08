@@ -6,6 +6,9 @@ Submodules:
   class (a :class:`geopandas.GeoDataFrame` subclass).
 - :mod:`pyramids.feature.geometry` — shape factories and coordinate
   extractors.
+- :mod:`pyramids.feature.series` — the :class:`SamplingDataset` /
+  :class:`SamplingVariable` / :class:`SeriesAxis` model for named sampling
+  geometries carrying a series of values.
 - :mod:`pyramids.feature._ogr` — private OGR bridge (internal only).
 
 CRS / EPSG / reprojection helpers live in :mod:`pyramids.base.crs`.
@@ -23,6 +26,7 @@ from pyramids.feature.geometry import (
     point_collection,
     polygon_wkt,
 )
+from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
 
 _LAZY_FC_INSTALL_HINT = lazy_vector_extra_hint(
     "LazyFeatureCollection requires the optional 'dask-geopandas' dependency.",
@@ -183,6 +187,9 @@ __all__ = [
     "Coords",
     "FeatureCollection",
     "GeometryCoords",
+    "SamplingDataset",
+    "SamplingVariable",
+    "SeriesAxis",
     "VectorInfo",
     "create_points",
     "create_polygon",
