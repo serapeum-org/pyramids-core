@@ -2328,42 +2328,109 @@ class SamplingDataset:
         return pd.concat(blocks, ignore_index=True) if blocks else None
 
     def _long_rows_at(self, kind: str, name: str, columns: list[str]) -> pd.DataFrame:
-        """The long rows for one location.
+        """The long rows for one location, grouped by each variable's own depth.
+
+        The branch is **per variable**, not per dataset. Choosing it from the dataset's vertical
+        mode and then indexing every variable as 3-D raised
+        ``IndexError: too many indices for array`` for any variable without a layer axis -- and
+        three legal shapes have one: a ragged axis with uniform layers (which the constructor's
+        own refusal message prescribes), a `layer_coordinate` beside a plain
+        ``(n_step, n_location)`` variable, and a 3-D profile sitting next to a 2-D surface
+        reading. The long layout's docstring promises it "holds every storage mode", so this was a
+        false guarantee rather than only a crash.
+
+        A mixed dataset yields **two row blocks**, concatenated: layered variables at
+        ``(step, layer)`` granularity with their real depths, and flat variables at ``(step)``
+        granularity with ``layer`` left as ``NaN``. Repeating a surface reading once per layer
+        would fabricate observations that were never taken, so it is not done.
 
         Args:
             kind: The location's kind.
             name: The location's name.
-            columns: The variables on that kind, which become the value columns.
+            columns: The variables on that kind.
 
         Returns:
-            pandas.DataFrame: ``n_step`` rows, or ``n_step * n_layer`` when the dataset has depth.
+            pandas.DataFrame: The rows for this location.
         """
-        steps = np.asarray(self.axis_for(name, kind=kind))
-        depths = (
-            None
-            if self.n_layer is None and self._ragged_layers is None
-            else (np.asarray(self.layers_for(name, kind=kind)))
-        )
-        if depths is None:
-            frame = pd.DataFrame({self._axis.name: steps})
-            for column in columns:
-                frame[column] = np.asarray(self.series_for(name, column, kind=kind))
-        else:
-            # One row per (step, layer). `profile_for` returns `(n_step, n_layer)` for this
-            # location in both depth modes, so the ragged case needs no special handling here.
-            frame = pd.DataFrame(
-                {
-                    self._axis.name: np.repeat(steps, len(depths)),
-                    "layer": np.tile(depths, len(steps)),
-                }
-            )
-            _, position = self._location_index(name, kind)
-            for column in columns:
-                frame[column] = self._profile_at(column, position, kind, name).reshape(
-                    -1
-                )
+        layered = [column for column in columns if self._has_depth(column)]
+        flat = [column for column in columns if column not in layered]
+        blocks = []
+        if flat:
+            blocks.append(self._flat_rows_at(kind, name, flat))
+        if layered:
+            blocks.append(self._layered_rows_at(kind, name, layered))
+        frame = pd.concat(blocks, ignore_index=True) if len(blocks) > 1 else blocks[0]
         frame.insert(0, "kind", kind)
         frame.insert(0, "name", name)
+        return frame
+
+    def _has_depth(self, column: str) -> bool:
+        """Whether one variable actually carries a vertical axis.
+
+        Args:
+            column: The variable name.
+
+        Returns:
+            bool: ``True`` when the variable has a layer axis -- rank above 2 for uniform depth,
+            or any rank under ragged depth, where the layers are folded into the last axis.
+        """
+        variable = self._variables[column]
+        if self._ragged_layers is not None:
+            return True
+        if self.n_layer is None:
+            return False
+        if self._axis.layout == RAGGED:
+            # A ragged axis folds locations into a flat observation dimension, so a layered
+            # variable is `(total_obs, n_layer)` -- rank 2, with the layers in the LAST axis.
+            # Testing `rank > 2` alone misses it, which is the shape the constructor's own
+            # refusal message prescribes.
+            return len(variable.shape) > 1 and int(variable.shape[-1]) == self.n_layer
+        return len(variable.shape) > 2
+
+    def _flat_rows_at(self, kind: str, name: str, columns: list[str]) -> pd.DataFrame:
+        """One row per step for variables with no vertical axis.
+
+        Args:
+            kind: The location's kind.
+            name: The location's name.
+            columns: The layer-less variables.
+
+        Returns:
+            pandas.DataFrame: ``n_step`` rows. A ``layer`` column of ``NaN`` is added only when
+            the dataset has depths at all, so a purely 2-D dataset's frame stays free of it.
+        """
+        steps = np.asarray(self.axis_for(name, kind=kind))
+        frame = pd.DataFrame({self._axis.name: steps})
+        for column in columns:
+            frame[column] = np.asarray(self.series_for(name, column, kind=kind))
+        if self.n_layer is not None or self._ragged_layers is not None:
+            frame["layer"] = np.nan
+        return frame
+
+    def _layered_rows_at(
+        self, kind: str, name: str, columns: list[str]
+    ) -> pd.DataFrame:
+        """One row per (step, layer) for variables that carry a vertical axis.
+
+        Args:
+            kind: The location's kind.
+            name: The location's name.
+            columns: The layered variables.
+
+        Returns:
+            pandas.DataFrame: ``n_step * n_layer`` rows for this location, with its real depths.
+        """
+        steps = np.asarray(self.axis_for(name, kind=kind))
+        depths = np.asarray(self.layers_for(name, kind=kind))
+        _, position = self._location_index(name, kind)
+        frame = pd.DataFrame(
+            {
+                self._axis.name: np.repeat(steps, len(depths)),
+                "layer": np.tile(depths, len(steps)),
+            }
+        )
+        for column in columns:
+            frame[column] = self._profile_at(column, position, kind, name).reshape(-1)
         return frame
 
     def _profile_at(
@@ -2386,6 +2453,10 @@ class SamplingDataset:
         """
         if self._ragged_layers is not None:
             return np.asarray(self.profile_for(name, column, kind=kind))
+        if self._axis.layout == RAGGED:
+            # `(total_obs, n_layer)`: `series_for` already slices this location's observation run
+            # and leaves the layer axis intact, so the run IS the profile.
+            return np.asarray(self.series_for(name, column, kind=kind))
         return np.asarray(self._variables[column].data)[:, position, :]
 
     def _wide_frame(self) -> pd.DataFrame:
