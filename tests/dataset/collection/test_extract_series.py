@@ -192,3 +192,46 @@ class TestExtractSeriesRefusals:
         )
         with pytest.raises(ValueError, match=CROSS_SECTION):
             cube.analysis.extract_series(FeatureCollection(frame))
+
+
+class TestTheAxisUsesTheCollectionsTimeCoordinate:
+    """`_series_axis_values`' stamps branch (review round 1: M5).
+
+    The only cube fixture here is built by `from_files` from names like
+    `0_Rainfall_MSWEP_mm_daily_1979_1_1.tif`, which do not match that method's default date
+    regex -- so `cube.time` is `None` and every existing test exercised only the positional
+    fallback. The branch that uses real timestamps had zero coverage.
+    """
+
+    def test_the_fixture_really_has_no_time_of_its_own(self, cube):
+        """Stated rather than assumed, since it is why the other branch was never reached."""
+        assert cube.time is None, cube.time
+
+    def test_assigned_timestamps_become_the_axis(self, cube, gauges):
+        """`time` is assignable, so the stamps branch is reachable and now covered."""
+        stamps = ["1979-01-01", "1979-01-02", "1979-01-03"]
+        cube.time = stamps
+        try:
+            series = cube.analysis.extract_series(gauges)
+            assert [str(value) for value in series.series_axis.values] == stamps
+        finally:
+            cube.time = None
+
+    def test_the_axis_is_still_named_time(self, cube, gauges):
+        """A cube's axis is time whether or not the stamps are labelled."""
+        cube.time = ["1979-01-01", "1979-01-02", "1979-01-03"]
+        try:
+            assert cube.analysis.extract_series(gauges).series_axis.name == "time"
+        finally:
+            cube.time = None
+
+    def test_without_timestamps_the_axis_is_positional(self, cube, gauges):
+        """The fallback, pinned explicitly so the two branches cannot be confused.
+
+        Positional indices are still the time axis -- just an unlabelled one -- which is better
+        than inventing dates the files never carried.
+        """
+        series = cube.analysis.extract_series(gauges)
+        np.testing.assert_array_equal(
+            np.asarray(series.series_axis.values), np.arange(len(cube))
+        )

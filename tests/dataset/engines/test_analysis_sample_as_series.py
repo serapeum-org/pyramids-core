@@ -104,3 +104,55 @@ class TestSampleAsSeries:
         series = raster.analysis.sample(gauges, bands=[0, 2], as_series=True)
         assert series[next(iter(series.variables))].shape == (2, 3)
         np.testing.assert_array_equal(np.asarray(series.series_axis.values), [0, 2])
+
+
+class TestTheActiveMaskMarksOutOfBoundsPoints:
+    """`_sample_as_series`' `active` mask (review round 1: M6).
+
+    The mask is the only thing `as_series=True` adds beyond repackaging -- out-of-extent points
+    are kept in row order and marked inactive rather than dropped, so a caller's rows still line
+    up with what they passed in. Nothing asserted it, so it could have been inverted, constant,
+    or the wrong shape without a single test noticing.
+    """
+
+    @staticmethod
+    def _mixed_points(raster: Dataset) -> FeatureCollection:
+        """Three points: inside, far outside, inside."""
+        x0, y0, x1, y1 = raster.total_bounds
+        inside_x, inside_y = x0 + (x1 - x0) * 0.37, y0 + (y1 - y0) * 0.37
+        collection = FeatureCollection.from_xyz(
+            [inside_x, x0 - 10.0, inside_x],
+            [inside_y, y0 - 10.0, inside_y],
+            crs=raster.epsg,
+        )
+        collection["name"] = ["in_a", "out", "in_b"]
+        return collection
+
+    def test_the_mask_exists(self, raster):
+        """It is built unconditionally, so its absence would be a silent regression."""
+        series = raster.analysis.sample(self._mixed_points(raster), as_series=True)
+        assert series["value"].active is not None
+
+    def test_the_mask_matches_the_data_shape(self, raster):
+        """A drifted mask shape is refused by a constructor invariant, so this pins it early."""
+        series = raster.analysis.sample(self._mixed_points(raster), as_series=True)
+        assert series["value"].active.shape == series["value"].data.shape
+
+    def test_the_out_of_bounds_point_is_marked_inactive(self, raster):
+        """The mask's whole purpose, and the direction it must point."""
+        series = raster.analysis.sample(self._mixed_points(raster), as_series=True)
+        active = np.asarray(series["value"].active)
+        assert not active[:, 1].any(), "the out-of-extent point is marked active"
+
+    def test_the_in_bounds_points_stay_active(self, raster):
+        """An inverted mask would pass the previous test and fail this one."""
+        series = raster.analysis.sample(self._mixed_points(raster), as_series=True)
+        active = np.asarray(series["value"].active)
+        assert active[:, 0].all(), "an in-extent point is marked inactive"
+        assert active[:, 2].all(), "an in-extent point is marked inactive"
+
+    def test_the_out_of_bounds_row_is_kept_not_dropped(self, raster):
+        """Row order must survive, which is why they are masked instead of removed."""
+        series = raster.analysis.sample(self._mixed_points(raster), as_series=True)
+        assert series.station_names == ["in_a", "out", "in_b"], series.station_names
+        assert series["value"].shape == (raster.band_count, 3), series["value"].shape

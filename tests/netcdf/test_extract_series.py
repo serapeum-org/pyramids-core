@@ -68,13 +68,19 @@ class TestNetCDFExtractSeries:
         assert series.series_axis.name == "time", series.series_axis.name
 
     def test_the_axis_carries_the_files_own_time_values(self, variable, gauges):
-        """Not positional indices -- the file knows its timestamps."""
+        """The axis must EQUAL the file's time coordinate, value for value.
+
+        This test used to compute `expected` and then assert only that the axis was not
+        `arange(n)`. That would have passed on any non-positional values at all -- a reversed
+        coordinate, a different variable's, or arithmetic garbage -- so it did not verify the
+        thing its name claimed. Comparing against `expected` is the assertion that can fail.
+        """
         series = variable.analysis.extract_series(gauges)
         expected = np.asarray(variable.get_time_values())
-        assert len(series.series_axis) == len(expected), len(series.series_axis)
-        assert not np.array_equal(
-            np.asarray(series.series_axis.values), np.arange(len(expected))
-        ), "the axis fell back to positional indices despite a real time coordinate"
+        np.testing.assert_allclose(
+            np.asarray(series.series_axis.values, dtype="float64"),
+            np.asarray(expected, dtype="float64"),
+        )
 
     def test_the_gauge_names_survive(self, variable, gauges):
         """Identity is why the type exists."""
