@@ -16,6 +16,7 @@ from osgeo import gdal
 
 from pyramids.feature import FeatureCollection
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+from pyramids.netcdf.cf import write_attributes_to_md_array
 from pyramids.netcdf.sampling_io import (
     read_cf_timeseries,
     sniff_timeseries_layout,
@@ -621,3 +622,143 @@ class TestReaderRefusals:
         array, dimension, group, handle = None, None, None, None
         with pytest.raises(ValueError, match="standard_name='time'"):
             sniff_timeseries_layout(path)
+
+
+class TestCoordinateVariablesFollowTheCRS:
+    """Review round 1, M3 + M4: the coordinate labels and units written to the file.
+
+    Both defects were invisible to a pyramids-to-pyramids round trip, because the scalar `crs`
+    array carries the WKT and the reader uses it. These tests read the ARRAYS a third-party CF
+    reader would read, which is where the file was wrong.
+    """
+
+    @staticmethod
+    def _dataset(crs: int, xs: list[float], ys: list[float]) -> SamplingDataset:
+        """Three stations in ``crs`` at the given coordinates."""
+        stations = FeatureCollection.from_xyz(xs, ys, crs=crs)
+        stations["name"] = ["a", "b", "c"]
+        variable = SamplingVariable(
+            name="wl",
+            location="station",
+            shape=(4, 3),
+            units="m",
+            _data=np.zeros((4, 3)),
+        )
+        return SamplingDataset(
+            stations=stations,
+            cross_sections=None,
+            variables={"wl": variable},
+            axis=SeriesAxis(values=np.arange(4.0)),
+            crs_wkt=stations.crs.to_wkt(),
+        )
+
+    @staticmethod
+    def _coordinate_arrays(path: str) -> dict[str, tuple[dict[str, str], str]]:
+        """Each horizontal coordinate array's attributes and GDAL unit, read off the file."""
+        handle = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+        root = handle.GetRootGroup()
+        found = {}
+        for name in root.GetMDArrayNames():
+            if name in {"lon", "lat", "x", "y"}:
+                array = root.OpenMDArray(name)
+                found[name] = (
+                    {
+                        attribute.GetName(): attribute.ReadAsString()
+                        for attribute in array.GetAttributes()
+                    },
+                    array.GetUnit(),
+                )
+        root = None
+        handle = None
+        return found
+
+    def test_a_geographic_dataset_writes_lon_lat_in_degrees(self, tmp_path):
+        """The common case keeps its spelling, and now carries units."""
+        path = tmp_path / "geo.nc"
+        write_cf_timeseries(
+            self._dataset(4326, [3.0, 4.0, 5.0], [51.0, 52.0, 53.0]), str(path)
+        )
+        arrays = self._coordinate_arrays(str(path))
+        assert set(arrays) == {"lon", "lat"}, sorted(arrays)
+        assert arrays["lon"][0]["standard_name"] == "longitude"
+        assert arrays["lon"][1] == "degrees_east", (
+            f"units missing: {arrays['lon'][1]!r}"
+        )
+        assert arrays["lat"][1] == "degrees_north", (
+            f"units missing: {arrays['lat'][1]!r}"
+        )
+
+    def test_a_projected_dataset_does_not_call_metres_longitude(self, tmp_path):
+        """Measured before the fix: metres (3.3e5) labelled ``standard_name = longitude``.
+
+        Any CF reader would have placed these stations outside the valid longitude range.
+        """
+        path = tmp_path / "proj.nc"
+        write_cf_timeseries(
+            self._dataset(
+                3857, [333958.0, 445277.0, 556597.0], [6629518.0, 6800125.0, 6982997.0]
+            ),
+            str(path),
+        )
+        arrays = self._coordinate_arrays(str(path))
+        assert set(arrays) == {"x", "y"}, (
+            f"projected coordinates named {sorted(arrays)}"
+        )
+        assert arrays["x"][0]["standard_name"] == "projection_x_coordinate"
+        assert arrays["y"][0]["standard_name"] == "projection_y_coordinate"
+        assert arrays["x"][1] == "m", f"expected metres, got {arrays['x'][1]!r}"
+        for attrs, _ in arrays.values():
+            assert "longitude" not in attrs.get("standard_name", "")
+            assert "latitude" not in attrs.get("standard_name", "")
+
+    def test_a_projected_file_still_round_trips_through_the_reader(self, tmp_path):
+        """Renaming the arrays must not cost the capability -- the reader accepts both."""
+        path = tmp_path / "proj.nc"
+        write_cf_timeseries(
+            self._dataset(
+                3857, [333958.0, 445277.0, 556597.0], [6629518.0, 6800125.0, 6982997.0]
+            ),
+            str(path),
+        )
+        back = read_cf_timeseries(str(path))
+        assert back.epsg == 3857, back.epsg
+        np.testing.assert_allclose(back.stations.geometry.x[0], 333958.0)
+        assert back.station_names == ["a", "b", "c"], back.station_names
+
+    def test_a_file_declaring_timeSeries_without_coordinates_is_refused_by_name(
+        self, tmp_path
+    ):
+        """The reader looks for two spellings now, so "not found" must name both.
+
+        The file has to DECLARE ``featureType = timeSeries`` to reach this check -- without it the
+        featureType gate refuses it first, which is a different and correct refusal. That gate
+        firing first is why this error needs a file built by hand rather than one merely missing
+        its coordinates.
+        """
+        path = tmp_path / "declared.nc"
+        handle = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+        root = handle.GetRootGroup()
+        write_attributes_to_md_array(root, {"featureType": "timeSeries"})
+        station = root.CreateDimension("station", None, None, 2)
+        names = root.CreateMDArray(
+            "station_name", [station], gdal.ExtendedDataType.CreateString()
+        )
+        write_attributes_to_md_array(names, {"cf_role": "timeseries_id"})
+        names.Write(["a", "b"])
+        # A time variable too: the featureType gate and the axis-identification check both fire
+        # before the coordinate lookup, so a file missing ONLY its coordinates is the only one
+        # that reaches it -- which is also the only shape a real malformed file would have.
+        time_dim = root.CreateDimension("time", None, None, 2)
+        clock = root.CreateMDArray(
+            "time", [time_dim], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+        )
+        write_attributes_to_md_array(clock, {"standard_name": "time"})
+        clock.Write(np.arange(2.0))
+        clock = None
+        time_dim = None
+        names = None
+        station = None
+        root = None
+        handle = None
+        with pytest.raises(ValueError, match=r"\['lon', 'x'\]"):
+            read_cf_timeseries(str(path))

@@ -36,11 +36,13 @@ from typing import Any
 import numpy as np
 from osgeo import gdal
 
+from pyproj import CRS
+
 from pyramids.base.crs import VERTICAL_STANDARD_NAMES
 from pyramids.feature.collection import FeatureCollection
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
 from pyramids.netcdf._mdim import open_mdarray
-from pyramids.netcdf.cf import write_attributes_to_md_array
+from pyramids.netcdf.cf import build_coordinate_attrs, write_attributes_to_md_array
 
 #: The global attribute CF keys a discrete-sampling file on. A reader checks this first, because
 #: without it the file is not a DSG at all and any structure read out of it would be invented.
@@ -57,6 +59,11 @@ CONTIGUOUS_RAGGED = "contiguous_ragged"
 INDEXED_RAGGED = "indexed_ragged"
 
 _STATION_DIM = "station"
+#: Accepted spellings of the horizontal coordinate variables, in preference order. The writer
+#: picks by CRS; the reader accepts either so a file from other software still loads.
+_X_NAMES = ("lon", "x")
+_Y_NAMES = ("lat", "y")
+_CRS_VAR = "crs"
 _TIME_DIM = "time"
 _OBS_DIM = "obs"
 _NAME_VAR = "station_name"
@@ -238,29 +245,49 @@ def _write_instances(group: gdal.Group, dataset: SamplingDataset) -> gdal.Dimens
         names, {"cf_role": TIMESERIES_ID, "long_name": "station name"}
     )
     names.Write(list(dataset.station_names))
-    for var_name, values, standard_name, units in (
-        (
-            "lon",
-            np.asarray(stations.geometry.x, dtype="float64"),
-            "longitude",
-            "degrees_east",
-        ),
-        (
-            "lat",
-            np.asarray(stations.geometry.y, dtype="float64"),
-            "latitude",
-            "degrees_north",
-        ),
+    geographic = _is_geographic(dataset.crs_wkt)
+    # The coordinate NAMES follow the CRS, because `lon`/`lat` holding metres is the defect this
+    # replaced: an external reader saw `standard_name = longitude` on values of 3.3e5 and placed
+    # the stations outside the valid longitude range (M3). Attributes come from the shared CF
+    # helper rather than being hard-coded, which is also what makes the no-CRS case write only the
+    # axis role instead of asserting degrees.
+    x_name, y_name = ("lon", "lat") if geographic is not False else ("x", "y")
+    for var_name, values in (
+        (x_name, np.asarray(stations.geometry.x, dtype="float64")),
+        (y_name, np.asarray(stations.geometry.y, dtype="float64")),
     ):
         array = group.CreateMDArray(var_name, [station_dim], _float_type())
-        write_attributes_to_md_array(
-            array, {"standard_name": standard_name, "units": units}
-        )
+        attrs = build_coordinate_attrs(var_name, geographic)
+        # `units` must go through SetUnit, not the attribute dict: GDAL's netCDF driver treats it
+        # as the array's unit and silently drops an attribute of that name, so the writer looked
+        # like it emitted CF coordinate units and emitted none (M4). Same workaround the data
+        # variables already use below.
+        units = attrs.pop("units", None)
+        write_attributes_to_md_array(array, attrs)
+        if units is not None:
+            array.SetUnit(units)
         _write_values(array, values)
     if dataset.crs_wkt is not None:
-        reference = group.CreateMDArray("crs", [], _int_type())
+        reference = group.CreateMDArray(_CRS_VAR, [], _int_type())
         write_attributes_to_md_array(reference, {"crs_wkt": dataset.crs_wkt})
     return station_dim
+
+
+def _is_geographic(crs_wkt: str | None) -> bool | None:
+    """Whether a WKT names a geographic CRS.
+
+    Args:
+        crs_wkt: The dataset's CRS as WKT, or ``None``.
+
+    Returns:
+        bool | None: ``True`` for geographic, ``False`` for projected, and ``None`` when there is
+        no CRS -- which :func:`~pyramids.netcdf.cf.build_coordinate_attrs` renders as the axis
+        role alone, rather than claiming degrees the data has not earned.
+    """
+    geographic: bool | None = None
+    if crs_wkt is not None:
+        geographic = bool(CRS.from_wkt(crs_wkt).is_geographic)
+    return geographic
 
 
 def _write_rectangular(
@@ -584,7 +611,15 @@ def read_cf_timeseries(path: str) -> SamplingDataset:
     stations = _read_stations(group)
     time_name = _time_variable_name(group)
     time_values = np.asarray(group.OpenMDArray(time_name).ReadAsArray())
-    skip = {_NAME_VAR, "lon", "lat", "crs", time_name, _ROW_SIZE_VAR, _INDEX_VAR}
+    skip = {
+        _NAME_VAR,
+        *_X_NAMES,
+        *_Y_NAMES,
+        _CRS_VAR,
+        time_name,
+        _ROW_SIZE_VAR,
+        _INDEX_VAR,
+    }
     if layout in (CONTIGUOUS_RAGGED, INDEXED_RAGGED):
         counts = _read_counts(group, layout, int(time_values.shape[0]), len(stations))
         axis = SeriesAxis(values=time_values, name=time_name, counts=counts)
@@ -650,6 +685,31 @@ def _read_crs(group: gdal.Group) -> str | None:
     return None if array is None else _attr(array, "crs_wkt")
 
 
+def _open_coordinate(group: gdal.Group, names: tuple[str, ...]) -> Any:
+    """Read the first of ``names`` the group actually holds.
+
+    Args:
+        group: The root group.
+        names: Candidate array names, in preference order.
+
+    Returns:
+        Any: The array's values.
+
+    Raises:
+        ValueError: None of the names is present, which means the file carries no station
+            coordinates and there is nothing to place the stations at.
+    """
+    available = set(group.GetMDArrayNames())
+    found = next((name for name in names if name in available), None)
+    if found is None:
+        raise ValueError(
+            f"this file has none of the station coordinate arrays {list(names)}; a CF timeSeries "
+            f"collection needs coordinates to place its stations at. Present: "
+            f"{sorted(available)}."
+        )
+    return group.OpenMDArray(found).ReadAsArray()
+
+
 def _read_stations(group: gdal.Group) -> FeatureCollection:
     """The station group, from the identifier and coordinate variables.
 
@@ -660,8 +720,10 @@ def _read_stations(group: gdal.Group) -> FeatureCollection:
         FeatureCollection: Point features with a ``name`` column.
     """
     names = group.OpenMDArray(_NAME_VAR).Read()
-    lon = np.asarray(group.OpenMDArray("lon").ReadAsArray(), dtype="float64")
-    lat = np.asarray(group.OpenMDArray("lat").ReadAsArray(), dtype="float64")
+    # Both spellings, because the writer names them for the CRS -- `lon`/`lat` for a geographic
+    # dataset, `x`/`y` for a projected one -- and a third-party file may use either.
+    lon = np.asarray(_open_coordinate(group, ("lon", "x")), dtype="float64")
+    lat = np.asarray(_open_coordinate(group, ("lat", "y")), dtype="float64")
     crs_wkt = _read_crs(group)
     collection = FeatureCollection.from_xyz(lon, lat, crs=crs_wkt or 4326)
     collection["name"] = [str(value) for value in names]
