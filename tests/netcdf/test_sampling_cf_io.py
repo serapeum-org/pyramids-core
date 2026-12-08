@@ -10,10 +10,15 @@ All four CF layouts round-trip. The two ragged forms differ only in how an obser
 its station: contiguous by per-station row counts, indexed by a per-observation station index.
 """
 
+import warnings
+
+import geopandas as gpd
 import numpy as np
 import pytest
 from osgeo import gdal
+from shapely.geometry import LineString
 
+from pyramids.base.vertical import LayerCoordinate, RaggedLayers
 from pyramids.feature import FeatureCollection
 from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
 from pyramids.netcdf.cf import write_attributes_to_md_array
@@ -564,7 +569,12 @@ class TestWriterRefusalsAndPassThrough:
             crs_wkt=_stations().crs.to_wkt(),
         )
         path = str(tmp_path / "mixed.nc")
-        write_cf_timeseries(dataset, path)
+        # The drop is deliberate, but it is no longer silent: the writer warns and names what it
+        # left out (review round 1, M6). Asserting the warning here keeps this test honest about
+        # the whole contract rather than only its data half -- and stops the warning leaking into
+        # every other test's output.
+        with pytest.warns(UserWarning, match="discharge"):
+            write_cf_timeseries(dataset, path)
         back = read_cf_timeseries(path)
         assert "waterlevel" in back, back.variable_names
         assert "discharge" not in back, back.variable_names
@@ -762,3 +772,146 @@ class TestCoordinateVariablesFollowTheCRS:
         handle = None
         with pytest.raises(ValueError, match=r"\['lon', 'x'\]"):
             read_cf_timeseries(str(path))
+
+
+class TestTheWriterStatesItsLimits:
+    """Review round 1, M6 + M7: two limits that were real but unstated.
+
+    Neither is a behaviour change to what gets written. M6's drop is deliberate and already
+    tested; M7's encoding was never implemented. What was missing was saying so -- M6 lost half a
+    mixed file in silence, and M7 surfaced a raw GDAL ``RuntimeError`` from a public function.
+    """
+
+    @staticmethod
+    def _stations(n: int = 3) -> FeatureCollection:
+        """``n`` named point stations."""
+        collection = FeatureCollection.from_xyz(
+            [float(i) for i in range(n)], [50.0 + i for i in range(n)], crs=4326
+        )
+        collection["name"] = [f"s{i}" for i in range(n)]
+        return collection
+
+    @staticmethod
+    def _sections() -> FeatureCollection:
+        """Two named polyline cross-sections."""
+        frame = gpd.GeoDataFrame(
+            {"name": ["c0", "c1"]},
+            geometry=[LineString([(0, 0), (1, 1)]), LineString([(2, 2), (3, 3)])],
+            crs=4326,
+        )
+        return FeatureCollection(frame)
+
+    def test_a_three_dimensional_dataset_is_refused_by_name(self, tmp_path):
+        """Measured before the fix: ``RuntimeError: Illegal numpy array rank 3`` from GDAL.
+
+        The message now names the vertical dimension, the CF featureType that would encode it,
+        and a way forward.
+        """
+        variable = SamplingVariable(
+            name="sal", location="station", shape=(3, 3, 2), _data=np.zeros((3, 3, 2))
+        )
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=None,
+            variables={"sal": variable},
+            axis=SeriesAxis(values=np.arange(3.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        with pytest.raises(ValueError, match="timeSeriesProfile"):
+            write_cf_timeseries(dataset, str(tmp_path / "deep.nc"))
+
+    def test_the_refusal_names_the_offending_variable(self, tmp_path):
+        """A caller with twenty variables needs to know which one is 3-D."""
+        variable = SamplingVariable(
+            name="salinity",
+            location="station",
+            shape=(3, 3, 2),
+            _data=np.zeros((3, 3, 2)),
+        )
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=None,
+            variables={"salinity": variable},
+            axis=SeriesAxis(values=np.arange(3.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        with pytest.raises(ValueError, match="salinity"):
+            write_cf_timeseries(dataset, str(tmp_path / "deep.nc"))
+
+    def test_a_ragged_depth_dataset_is_refused_too(self, tmp_path):
+        """The other vertical mode reaches the same wall, so it gets the same refusal."""
+        layers = RaggedLayers(values=-np.arange(1.0, 7.0), counts=np.array([1, 2, 3]))
+        variable = SamplingVariable(
+            name="sal", location="station", shape=(3, 6), _data=np.zeros((3, 6))
+        )
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=None,
+            variables={"sal": variable},
+            axis=SeriesAxis(values=np.arange(3.0)),
+            ragged_layers=layers,
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        with pytest.raises(ValueError, match="vertical coordinate"):
+            write_cf_timeseries(dataset, str(tmp_path / "ragged.nc"))
+
+    def test_a_two_dimensional_dataset_is_not_refused(self, tmp_path):
+        """The guard must not catch the shape the writer exists for."""
+        variable = SamplingVariable(
+            name="wl", location="station", shape=(3, 3), _data=np.zeros((3, 3))
+        )
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=None,
+            variables={"wl": variable},
+            axis=SeriesAxis(values=np.arange(3.0)),
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        path = write_cf_timeseries(dataset, str(tmp_path / "flat.nc"))
+        assert read_cf_timeseries(path).station_names == ["s0", "s1", "s2"]
+
+    def test_writing_a_mixed_dataset_warns_and_names_what_it_drops(self, tmp_path):
+        """The drop stays; the silence does not.
+
+        A model history file routinely carries both kinds, so this is the common path, and it
+        was losing the cross-section half with no warning, log or return value to say so.
+        """
+        level = SamplingVariable(
+            name="wl", location="station", shape=(3, 3), _data=np.zeros((3, 3))
+        )
+        flux = SamplingVariable(
+            name="discharge",
+            location="cross_section",
+            shape=(3, 2),
+            _data=np.zeros((3, 2)),
+        )
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=self._sections(),
+            variables={"wl": level, "discharge": flux},
+            axis=SeriesAxis(values=np.arange(3.0)),
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        with pytest.warns(UserWarning, match="discharge"):
+            path = write_cf_timeseries(dataset, str(tmp_path / "mixed.nc"))
+        back = read_cf_timeseries(path)
+        assert list(back.variables) == ["wl"], list(back.variables)
+        assert back.n_section == 0, back.n_section
+
+    def test_a_station_only_dataset_does_not_warn(self, tmp_path):
+        """The warning must fire on the lossy path only, or it becomes noise to filter out."""
+        level = SamplingVariable(
+            name="wl", location="station", shape=(3, 3), _data=np.zeros((3, 3))
+        )
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=None,
+            variables={"wl": level},
+            axis=SeriesAxis(values=np.arange(3.0)),
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            write_cf_timeseries(dataset, str(tmp_path / "clean.nc"))

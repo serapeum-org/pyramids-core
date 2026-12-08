@@ -31,16 +31,21 @@ may well exercise spellings these functions do not yet accept.
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as np
 from osgeo import gdal
-
 from pyproj import CRS
 
 from pyramids.base.crs import VERTICAL_STANDARD_NAMES
 from pyramids.feature.collection import FeatureCollection
-from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+from pyramids.feature.series import (
+    CROSS_SECTION,
+    SamplingDataset,
+    SamplingVariable,
+    SeriesAxis,
+)
 from pyramids.netcdf._mdim import open_mdarray
 from pyramids.netcdf.cf import build_coordinate_attrs, write_attributes_to_md_array
 
@@ -130,11 +135,20 @@ def write_cf_timeseries(
     Returns:
         str: ``path``, for chaining.
 
+    Warns:
+        UserWarning: The dataset carries cross-sections. CF ``timeSeries`` has no encoding for a
+            quantity integrated across a polyline, so every cross-section variable is **dropped**
+            and the stations are written alone. The warning names what was dropped, because the
+            motivating case -- a model history file -- routinely carries both, and losing half the
+            file silently is worse than losing it loudly. Writing both kinds needs a second
+            featureType in one file, which is a separate piece of work.
+
     Raises:
         ValueError: The dataset has no stations. CF ``timeSeries`` describes measurements at
             **points**; writing a cross-section's vertices as a station would claim a measurement
             at a point that was never measured, so this refuses rather than degrading the
-            geometry. Also raised for an unknown ``ragged_form``.
+            geometry. Also raised for an unknown ``ragged_form``, and for a dataset with a
+            vertical dimension -- see :func:`_refuse_vertical`.
 
     Examples:
         - Write a shared-axis dataset and read it straight back:
@@ -197,6 +211,8 @@ def write_cf_timeseries(
         raise ValueError(
             f"ragged_form must be 'contiguous' or 'indexed', got {ragged_form!r}."
         )
+    _refuse_vertical(dataset)
+    _warn_dropped_sections(dataset)
     handle = gdal.GetDriverByName("netCDF").CreateMultiDimensional(path)
     group = handle.GetRootGroup()
     group.CreateAttribute(
@@ -215,6 +231,69 @@ def write_cf_timeseries(
         _write_rectangular(group, dataset, station_dim)
     handle.FlushCache()
     return path
+
+
+def _refuse_vertical(dataset: SamplingDataset) -> None:
+    """Refuse a dataset with a vertical dimension, by name rather than by stack trace.
+
+    CF encodes a series of profiles as ``featureType = timeSeriesProfile``, which is a different
+    layout from ``timeSeries`` -- it needs its own level dimension and, for ragged depth, a second
+    set of offsets. That encoding is not implemented here.
+
+    Without this guard the dataset reached ``MDArray.Write`` and GDAL raised
+    ``RuntimeError: Illegal numpy array rank 3`` from inside a public pyramids function, naming
+    nothing a caller could act on (M7).
+
+    Args:
+        dataset: The dataset about to be written.
+
+    Raises:
+        ValueError: The dataset has a uniform or ragged vertical coordinate, or any station
+            variable with more than two dimensions.
+    """
+    deep = [
+        name for name, variable in dataset.variables.items() if len(variable.shape) > 2
+    ]
+    if dataset.layer_coordinate is None and dataset.ragged_layers is None and not deep:
+        return
+    reason = (
+        f"variables {sorted(deep)} have a vertical dimension"
+        if deep
+        else "this dataset carries a vertical coordinate"
+    )
+    raise ValueError(
+        f"{reason}, and CF timeSeries has no level dimension. A series of profiles is CF's "
+        f"`timeSeriesProfile` featureType, a different layout with its own level dimension, "
+        f"which this writer does not implement. Write a single level by selecting one "
+        f"(`dataset.isel(layer=0)`), or keep the dataset in memory."
+    )
+
+
+def _warn_dropped_sections(dataset: SamplingDataset) -> None:
+    """Warn that cross-section variables will not be in the file.
+
+    The drop itself is deliberate and tested -- refusing the whole file would make a mixed history
+    file unwritable -- but it was undocumented and silent, and the motivating case carries both
+    kinds (M6). No behaviour changes here beyond the warning.
+
+    Args:
+        dataset: The dataset about to be written.
+    """
+    if dataset.cross_sections is None:
+        return
+    dropped = sorted(
+        name
+        for name, variable in dataset.variables.items()
+        if variable.location == CROSS_SECTION
+    )
+    warnings.warn(
+        f"CF timeSeries describes measurements at points, so this file will contain the "
+        f"{dataset.n_station} station(s) only; the {dataset.n_section} cross-section(s) and "
+        f"their variables {dropped} are not written. Reading this file back gives a "
+        f"station-only dataset.",
+        UserWarning,
+        stacklevel=3,
+    )
 
 
 def _write_instances(group: gdal.Group, dataset: SamplingDataset) -> gdal.Dimension:

@@ -2039,7 +2039,7 @@ def _series_runs(
     """
     if axis.layout != RAGGED or location_positions is None or kind is None:
         return None
-    return _runs_for(axis.offsets, location_positions)
+    return _runs_for(axis.require_offsets(), location_positions)
 
 
 def _layer_runs(
@@ -2123,7 +2123,7 @@ def _select_axis(
     counts = None if axis.counts is None else np.asarray(axis.counts)
     if axis.layout == RAGGED and location_positions is not None and kind is not None:
         positions = np.asarray(location_positions).ravel()
-        values = values[_runs_for(axis.offsets, positions)]
+        values = values[_runs_for(axis.require_offsets(), positions)]
         counts = counts[positions] if counts is not None else None
     elif axis.layout == INCOMPLETE:
         if location_positions is not None and kind is not None:

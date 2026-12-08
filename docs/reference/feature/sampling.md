@@ -170,6 +170,14 @@ they are two encodings of one thing; use `sniff_timeseries_layout` when you need
 A cross-section-only dataset is **refused** by the writer: CF `timeSeries` describes measurements at points, and
 writing a polyline's vertices as stations would claim measurements at points that were never measured.
 
+A **mixed** dataset is written, but only its stations: CF `timeSeries` has no encoding for a quantity integrated
+across a polyline, so every cross-section variable is dropped and a `UserWarning` names what was left out. Reading
+such a file back therefore gives a station-only dataset. Writing both kinds needs a second featureType in one file.
+
+A dataset with a **vertical dimension** is refused. A series of profiles is CF's `timeSeriesProfile` featureType —
+a different layout with its own level dimension, and a second set of offsets for ragged depth — which this writer
+does not implement. Select a single level (`dataset.isel(layer=0)`) to write one, or keep the dataset in memory.
+
 !!! note "Validation limit"
     No CF `timeSeries` file produced by other software is available in this repository, so the reader is verified
     against the specification and against this module's own writer — **not** against third-party output. A real
