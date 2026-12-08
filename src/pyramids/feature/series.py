@@ -1600,7 +1600,10 @@ class SamplingDataset:
             ValueError: ``names`` is given, both groups are present, and ``kind`` is not; or
                 ``axis`` is given on a **ragged** axis, where a step selection has no single
                 meaning because each location owns its own run -- select locations instead, which
-                takes whole runs.
+                takes whole runs; or ``axis`` is given on a **per-location** (incomplete) axis,
+                where the same step index holds a different value per location, so matching by
+                value has no single answer -- use ``isel(axis=...)``, which means the same step
+                everywhere, and :meth:`axis_for` to read one location's own values.
 
         Note:
             A name selection follows the dataset's shape, exactly as :meth:`isel`'s positional
@@ -1706,7 +1709,9 @@ class SamplingDataset:
             located on it. Cross-section geometry stays a polyline.
 
         Raises:
-            ValueError: The axis has more than one step and no ``reducer`` was given.
+            ValueError: The axis has more than one step and no ``reducer`` was given; or the
+                variables still carry more than one vertical level, which is refused rather than
+                collapsed by a guess -- see :meth:`reduce`.
 
         Examples:
             - Collapse to one value per gauge with an explicit reducer:
@@ -1953,7 +1958,11 @@ class SamplingDataset:
             FeatureCollection: One row per location, one column per variable.
 
         Raises:
-            ValueError: The axis is ragged and ``how`` is ``None``.
+            ValueError: The axis is ragged and ``how`` is ``None``; or the variables still carry
+                more than one vertical level. A feature column holds one value per location, and
+                the surface, the bed and a depth-average are all defensible collapses -- this
+                will not guess between them. Choose a level with ``isel(layer=[i])`` first, or
+                read profiles with :meth:`profile_for`.
 
         Examples:
             - The mean per gauge, as a vector layer:

@@ -148,8 +148,13 @@ def write_cf_timeseries(
         ValueError: The dataset has no stations. CF ``timeSeries`` describes measurements at
             **points**; writing a cross-section's vertices as a station would claim a measurement
             at a point that was never measured, so this refuses rather than degrading the
-            geometry. Also raised for an unknown ``ragged_form``, and for a dataset with a
-            vertical dimension -- see :func:`_refuse_vertical`.
+            geometry. Also raised for an unknown ``ragged_form``, and when a **station** variable
+            carries more than one vertical level -- CF ``timeSeries`` has no level dimension, and
+            a series of profiles is the separate ``timeSeriesProfile`` featureType this writer
+            does not implement. A **single** level is written normally, so
+            ``dataset.isel(layer=[i])`` is a real way to write one. Ragged depth has no single
+            level to select and is refused outright. A vertical coordinate that no station
+            variable uses is not refused: nothing written depends on it.
 
     Examples:
         - Write a shared-axis dataset and read it straight back:
