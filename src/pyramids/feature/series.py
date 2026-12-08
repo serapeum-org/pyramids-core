@@ -2221,7 +2221,12 @@ class SamplingDataset:
 
         Args:
             layout: ``"long"`` (the default) for one row per observation, or ``"wide"`` for one
-                row per step and one column per location.
+                row per step and one column per location. When a dataset mixes depths -- a 3-D
+                profile beside a 2-D surface reading -- the long frame carries **two row
+                blocks**: layered variables at ``(step, layer)`` granularity with their real
+                depths, and layer-less variables at ``(step)`` granularity with ``layer`` left
+                ``NaN``. A surface reading is not repeated once per layer, because that would
+                invent observations nobody took.
 
         Returns:
             pandas.DataFrame: The table. ``"long"`` carries ``name``, ``kind``, the axis under
@@ -2620,6 +2625,14 @@ class SamplingDataset:
         its own offsets -- not over the flat array, which would give every location the same
         global value. A location with no observations reduces to ``NaN``, because it has no
         value; ``0.0`` would be a reading nobody took.
+
+        A variable's **nodata sentinel is excluded** before reducing, so a fill value never comes
+        back as an answer -- a gauge read entirely outside its raster reduces to ``NaN``, not to
+        the sentinel. With a sentinel somewhere in the middle, ``numpy.mean`` therefore gives
+        ``NaN`` (part of the series was never measured, so its mean is unknown) and
+        ``numpy.nanmean`` gives the mean of what survived. The one exception is a variable whose
+        values cannot hold ``NaN`` at all -- a string-valued flag, say -- where there is nothing
+        safe to substitute and the values pass through untouched.
 
         Args:
             how: The reduction, applied along the axis. Defaults to :func:`numpy.mean`. Required

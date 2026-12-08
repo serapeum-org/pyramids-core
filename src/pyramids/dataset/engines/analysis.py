@@ -4247,9 +4247,15 @@ class _Analysis(_Engine["Dataset"]):
                 raster's own CRS when that is ``None``).
             points_crs (int | str | None):
                 CRS of the input coordinates, reprojected to the raster CRS when
-                it differs. ``None`` (default) means the points are already in
-                the raster's own CRS, so nothing is transformed. Reprojecting
-                when the raster has no CRS raises (``require_crs_spec``).
+                it differs. ``None`` (default) **adopts the features' own
+                declared CRS** when they have one, so a ``FeatureCollection`` or
+                ``GeoDataFrame`` in another CRS is reprojected rather than read
+                at the wrong pixels. Only when the features declare no CRS --
+                a plain ``DataFrame`` of ``x``/``y``, or a CRS-less frame -- are
+                the coordinates taken to be in the raster's own CRS already.
+                An explicit value always wins over the declared one.
+                Reprojecting when the raster has no CRS raises
+                (``require_crs_spec``).
             bands (int | list[int] | None):
                 Which band(s) to sample, zero-based. ``None`` (default) samples
                 every band and returns a ``(n_bands, n_points)`` array; a single

@@ -4987,7 +4987,10 @@ class DatasetCollection(CFHistoryMixin):
 
         Returns:
             SamplingDataset: Shape ``(n_timestep, n_feature)``, with the collection's
-            :attr:`time` as the axis when it has one and positional indices otherwise.
+            :attr:`time` as the axis when it has one and positional indices otherwise. The
+            variable carries the source's nodata sentinel, so a feature that reads outside the
+            rasters is excluded from a later :meth:`~pyramids.feature.series.SamplingDataset.reduce`
+            rather than averaged in as if it were a measurement.
 
         Raises:
             ValueError: ``features`` mixes geometry kinds, carries line geometry (a
