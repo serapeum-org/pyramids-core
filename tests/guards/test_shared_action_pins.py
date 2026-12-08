@@ -133,7 +133,9 @@ class TestSharedActionPinsNameATagThatExists:
             if action in {"release/pypi", "mkdocs-deploy"}
         ]
 
-        assert sites, "no release/pypi or mkdocs-deploy call site found -- this guard must follow it"
+        assert sites, (
+            "no release/pypi or mkdocs-deploy call site found -- this guard must follow it"
+        )
         for workflow, number, action in sites:
             inputs = _call_site_inputs(workflow, number)
             assert "package-manager-version:" in inputs, (
@@ -146,7 +148,9 @@ class TestSharedActionPinsNameATagThatExists:
         by_action: dict[str, set[str]] = {}
         for _, _, action, sha in _pins():
             by_action.setdefault(action, set()).add(sha)
-        split = {action: sorted(shas) for action, shas in by_action.items() if len(shas) > 1}
+        split = {
+            action: sorted(shas) for action, shas in by_action.items() if len(shas) > 1
+        }
 
         assert not split, (
             f"these actions are pinned to more than one SHA: {split}. A partially-applied bump "
