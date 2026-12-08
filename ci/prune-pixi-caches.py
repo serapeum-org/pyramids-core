@@ -87,13 +87,24 @@ def _gh_json(args: list[str]) -> object:
 
 
 def list_caches(repo: str) -> list[dict]:
-    """Return every Actions cache in a repository, following pagination."""
+    """Return every Actions cache in a repository, following pagination.
+
+    `--slurp` is required, not cosmetic: `--paginate` alone prints one JSON object per
+    page, so a repository past `per_page` entries yields concatenated objects that
+    `json.loads` rejects with "Extra data". Measured on gh 2.104.0 against this repo with
+    `per_page=10` -- three pages, `JSONDecodeError: Extra data: line 2 column 1`. `--slurp`
+    wraps the pages in one array instead (gh >= 2.28). The bug only shows past 100 caches,
+    which is where pruning matters most.
+
+    Args:
+        repo: `owner/name`.
+
+    Returns:
+        Every cache record across all pages.
+    """
     pages = _gh_json(
-        ["api", "--paginate", f"repos/{repo}/actions/caches?per_page=100", "--jq", "."]
+        ["api", "--paginate", "--slurp", f"repos/{repo}/actions/caches?per_page=100"]
     )
-    # --paginate concatenates one object per page; normalise to a single list.
-    if isinstance(pages, dict):
-        pages = [pages]
     caches: list[dict] = []
     for page in pages:
         caches.extend(page.get("actions_caches", []))

@@ -445,7 +445,6 @@ class TestEveryToolchainDownloadSurvivesATransientBlip:
             both rate-limit failures from a shared Actions IP, which arrive as 429 rather
             than as a transport error.
         """
-        text = _CONFIG_SH.read_text(encoding="utf-8")
         wget_calls = [
             line
             for line in _logical_shell_lines(_CONFIG_SH)
