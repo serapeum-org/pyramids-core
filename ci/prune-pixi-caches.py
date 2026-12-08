@@ -14,9 +14,12 @@ there were zero `srcbuild-*` entries left, three days after the seeder wrote the
 
 This keeps the newest `--keep` entries per cache family per ref and deletes the rest. A
 family is the key minus its final dash-segment, which for this action's
-`pixi-<env-hash>-<platform>-<lock-hash>` shape groups the per-lock entries of one platform
-together. If that key shape ever changes, grouping degrades to one family per key and
-nothing is deleted -- the safe direction.
+`pixi-<env-hash><platform>-<lock-hash>` shape groups the per-lock entries of one platform
+together. Note there is no separator between the hash and the platform -- a real key reads
+`pixi-425631...825bbdlinux-64-c81dcc...` -- and that the env hash is not unique per
+platform (`linux-64` and `osx-arm64` currently share one), so the platform segment is what
+keeps those two apart. Should the key ever lose its dashes altogether, every key becomes
+its own family and `--keep >= 1` deletes nothing: the safe direction.
 
 Dry-run by default; pass `--apply` to delete.
 """
@@ -37,10 +40,11 @@ def cache_family(key: str) -> str:
     """Return the grouping key for a cache: everything before its final dash-segment.
 
     Args:
-        key: The cache key, e.g. `pixi-<env-hash>-linux-64-<lock-hash>`.
+        key: The cache key, e.g. `pixi-<env-hash>linux-64-<lock-hash>` (the action emits no
+            separator between the env hash and the platform).
 
     Returns:
-        The family, e.g. `pixi-<env-hash>-linux-64`. A key with no dash is its own family.
+        The family, e.g. `pixi-<env-hash>linux-64`. A key with no dash is its own family.
     """
     family, _, _ = key.rpartition("-")
     return family or key
@@ -60,7 +64,7 @@ def select_stale(
             left untouched.
 
     Returns:
-        The records to delete, newest-kept-first ordering preserved within each family.
+        The records to delete, ordered newest-accessed-first within each family.
 
     Raises:
         ValueError: If `keep` is less than 1, which would delete a live cache.
@@ -92,15 +96,21 @@ def list_caches(repo: str) -> list[dict]:
     `--slurp` is required, not cosmetic: `--paginate` alone prints one JSON object per
     page, so a repository past `per_page` entries yields concatenated objects that
     `json.loads` rejects with "Extra data". Measured on gh 2.104.0 against this repo with
-    `per_page=10` -- three pages, `JSONDecodeError: Extra data: line 2 column 1`. `--slurp`
-    wraps the pages in one array instead (gh >= 2.28). The bug only shows past 100 caches,
-    which is where pruning matters most.
+    `per_page=10` -- three pages emitted back-to-back on a single line with no newline
+    between them, giving `JSONDecodeError: Extra data: line 1 column 3918 (char 3917)`.
+    `--slurp` wraps the pages in one array instead (gh >= 2.28). The bug only shows past
+    100 caches, which is where pruning matters most.
 
     Args:
         repo: `owner/name`.
 
     Returns:
-        Every cache record across all pages.
+        Every cache record across all pages. Pages without an `actions_caches` key
+        contribute nothing, which is how an empty repository reads.
+
+    Raises:
+        subprocess.CalledProcessError: If the `gh api` call exits non-zero, e.g. on a
+            missing token or a repository the token cannot read.
     """
     pages = _gh_json(
         ["api", "--paginate", "--slurp", f"repos/{repo}/actions/caches?per_page=100"]
@@ -112,7 +122,19 @@ def list_caches(repo: str) -> list[dict]:
 
 
 def delete_cache(repo: str, cache_id: int) -> None:
-    """Delete one Actions cache by id."""
+    """Delete one Actions cache by id.
+
+    The id is the only safe handle: one key can name several entries across refs, so
+    deleting by key would take out a live cache on another ref.
+
+    Args:
+        repo: `owner/name`.
+        cache_id: The `id` field of the cache record to remove.
+
+    Raises:
+        subprocess.CalledProcessError: If the DELETE exits non-zero, e.g. when the token
+            lacks `actions: write` or the cache was already evicted.
+    """
     subprocess.run(
         ["gh", "api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache_id}"],
         check=True,
@@ -122,7 +144,18 @@ def delete_cache(repo: str, cache_id: int) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Prune superseded caches and report what was kept and removed."""
+    """Prune superseded caches and report what was kept and removed.
+
+    Deletes nothing unless `--apply` is passed; the default run prints the selection it
+    would have deleted.
+
+    Args:
+        argv: Command-line arguments to parse. `None` reads `sys.argv[1:]`.
+
+    Returns:
+        The process exit code. Always 0 -- a failure surfaces as the exception from the
+        underlying `gh` call rather than as a status.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--keep", type=int, default=_DEFAULT_KEEP)

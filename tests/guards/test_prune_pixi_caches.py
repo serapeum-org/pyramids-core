@@ -53,14 +53,20 @@ def _cache(
 
 
 class TestTheFamilyGroupingMatchesTheActionsKeyShape:
-    """`pixi-<env>-<platform>-<lock>` must group by env+platform, not by lock."""
+    """`pixi-<env><platform>-<lock>` must group by env+platform, not by lock.
+
+    The keys below are real shapes abbreviated, not invented ones: the action emits no
+    separator between the env hash and the platform, and the `linux-64` and `osx-arm64`
+    environments currently share the same env hash -- so the platform segment is the only
+    thing keeping those two families apart.
+    """
 
     @pytest.mark.parametrize(
         ("key", "expected"),
         [
-            ("pixi-abc-linux-64-def", "pixi-abc-linux-64"),
-            ("pixi-abc-osx-arm64-def", "pixi-abc-osx-arm64"),
-            ("pixi-abc-win-64-def", "pixi-abc-win-64"),
+            ("pixi-425631linux-64-c81dcc", "pixi-425631linux-64"),
+            ("pixi-425631osx-arm64-c81dcc", "pixi-425631osx-arm64"),
+            ("pixi-a48a75win-64-196ec7", "pixi-a48a75win-64"),
         ],
         ids=["linux", "osx-arm64", "win"],
     )
@@ -75,9 +81,11 @@ class TestTheFamilyGroupingMatchesTheActionsKeyShape:
 
         Test scenario:
             The key is owned by the shared `python-setup/pixi` action, not by this repo,
-            so it can change without warning. If it stops matching the dash shape, every
-            key becomes its own family and `keep >= 1` leaves all of them alone -- the
-            pruner does nothing rather than deleting across platforms.
+            so it can change without warning. Lose the dashes and every key becomes its
+            own family, so `keep >= 1` leaves all of them alone -- the pruner does nothing
+            rather than deleting across platforms. A reshuffle that keeps the dashes is
+            not covered by this: grouping would still split on the last segment, just on
+            a segment that may no longer be the per-lock hash.
         """
         assert _pruner.cache_family("pixi") == "pixi"
 
@@ -317,10 +325,11 @@ class TestTheCacheListIsReadFromTheRestApi:
         Test scenario:
             `gh api --paginate` prints one JSON object per page, so `json.loads`
             rejects a multi-page response with "Extra data". Measured on gh 2.104.0
-            against this repository at `per_page=10` -- three pages,
-            `JSONDecodeError: Extra data: line 2 column 1`. `--slurp` wraps the pages in
-            one array instead. The failure only appears past 100 caches, which is
-            precisely when the prune matters.
+            against this repository at `per_page=10` -- three pages concatenated on a
+            single line with no newline between them, giving
+            `JSONDecodeError: Extra data: line 1 column 3918 (char 3917)`. `--slurp`
+            wraps the pages in one array instead. The failure only appears past 100
+            caches, which is precisely when the prune matters.
         """
         payload, argv = gh
         payload[0] = []

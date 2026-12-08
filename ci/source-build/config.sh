@@ -181,7 +181,10 @@ fetch() {
         # download.osgeo.org took out build-linux-wheels (x86_64) and
         # build-musl-wheels (aarch64) in run 48114159226 on tiff-4.7.1.tar.gz. 429 is
         # listed for the same reason as the 5xx codes -- a rate-limit from a shared
-        # Actions IP (#1552, #752) arrives as 429, not as a transport error.
+        # Actions IP (#1552, #752) arrives as 429, not as a transport error, so -t skips
+        # it as well. A sustained rate-limit window can outlast the tries budget (#1552's
+        # did), so listing 429 is not a cure for one; it only stops wget abandoning a
+        # momentary 429 on the first response.
         wget --retry-connrefused --waitretry=30 --dns-timeout=20 \
             --connect-timeout=20 --read-timeout=300 --timeout=300 -t 5 \
             --retry-on-http-error=429,500,502,503,504 \

@@ -65,11 +65,28 @@ def _logical_shell_lines(path: Path) -> list[str]:
     """Return a shell script's executable lines, backslash continuations collapsed.
 
     A multi-line command has to be matched as one logical line: the flag a guard is
-    looking for may sit on any physical line of it. Comments are dropped so a guard
-    reads what runs, not the prose explaining it.
+    looking for may sit on any physical line of it.
+
+    Whole-line comments are dropped *before* the continuations are joined, not after. The
+    order matters: a comment line ending in a backslash would otherwise swallow the command
+    beneath it, and the joined line would then be discarded as a comment -- so the guard
+    would see no command at all and report that the script no longer calls it. That is not
+    hypothetical here, since the wget call this guards carries a ten-line comment block
+    directly above it.
+
+    Args:
+        path: The shell script to read.
+
+    Returns:
+        One entry per logical command, in file order, with comments and blank lines gone.
     """
-    joined: list[str] = []
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    code = [
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    joined: list[tuple[str, bool]] = []
+    for raw in code:
         stripped = raw.strip()
         continues = stripped.endswith("\\")
         if continues:
@@ -78,7 +95,7 @@ def _logical_shell_lines(path: Path) -> list[str]:
             joined[-1] = (joined[-1][0] + " " + stripped, continues)
         else:
             joined.append((stripped, continues))
-    return [text for text, _ in joined if text and not text.startswith("#")]
+    return [text for text, _ in joined]
 
 
 def _workflow_env(path: Path) -> dict:
@@ -427,11 +444,14 @@ class TestEveryToolchainDownloadSurvivesATransientBlip:
 
         Test scenario:
             The Linux and musl wheels build their whole native stack from source, so
-            `fetch()` pulls ~26 tarballs from ~30 upstream hosts and any one of them
-            failing fails the job -- the hazard `build-gdal-stack.sh` names where it sets
-            up the distfiles cache. `-t 5` does not cover it: wget's tries budget applies
-            to transport failures (refused connections, timeouts, resets), while an HTTP
-            500 is a well-formed response that wget abandons on sight, exiting 8.
+            `fetch()` pulls 26 tarballs and any one of them failing fails the job -- the
+            hazard `build-gdal-stack.sh` names where it sets up the distfiles cache. Those
+            26 URLs resolve to six hosts, not the ~30 that comment claims: github.com
+            (18), download.osgeo.org (4), and curl.se, sourceforge.net, www.sqlite.org
+            and s3.amazonaws.com once each. `-t 5` does not cover it: wget's tries
+            budget applies to transport failures (refused connections, timeouts,
+            resets), while an HTTP 500 is a well-formed response that wget abandons on
+            sight, exiting 8.
             Measured against a server that always returns 500, using fetch()'s exact
             flags: one request then exit 8 with `-t 5`, three requests with
             `--retry-on-http-error` and `-t 3`.
@@ -443,7 +463,11 @@ class TestEveryToolchainDownloadSurvivesATransientBlip:
 
             429 is in the list for the same reason as the 5xx codes: #1552 and #752 were
             both rate-limit failures from a shared Actions IP, which arrive as 429 rather
-            than as a transport error.
+            than as a transport error, so `-t` ignores them too (measured: one request,
+            exit 8, against a server that always 429s). Retrying buys less here than on a
+            500 -- #1552's rate-limit window outlasted a five-attempt loop and was only
+            fixed by authenticating the download -- but a 429 wget abandons on sight
+            cannot be retried at all, so the code belongs in the list.
         """
         wget_calls = [
             line
