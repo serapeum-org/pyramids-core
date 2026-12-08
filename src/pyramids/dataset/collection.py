@@ -5002,10 +5002,15 @@ class DatasetCollection(CFHistoryMixin):
         ]
         values = np.vstack(rows) if rows else np.empty((0, len(features)))
         group = as_named_locations(features, kind, crs=self.iloc(0).epsg)
+        first = self.iloc(0)
         variable = SamplingVariable(
             name=name,
             location=kind,
             shape=tuple(int(size) for size in values.shape),
+            # Declare the source's sentinel, as the single-raster path already does. Without it
+            # an out-of-extent read is just a number: `reduce(np.mean)` returned 2147483648.0 as
+            # a gauge's mean, which is a sentinel presented as a measurement (M3).
+            nodata=first.no_data_value[0] if first.no_data_value else None,
             _data=values,
         )
         return SamplingDataset(

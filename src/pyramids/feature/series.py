@@ -59,6 +59,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 from pyproj import CRS
@@ -710,6 +711,15 @@ def as_named_locations(
     frame = features.copy()
     if NAME_COLUMN not in frame.columns:
         frame[NAME_COLUMN] = [f"{kind}_{index}" for index in range(len(frame))]
+    if not isinstance(frame, gpd.GeoDataFrame) or frame.geometry.name not in frame:
+        # A plain `DataFrame` of `x`/`y` columns is a documented input to `sample`, and it has no
+        # geometry and no CRS. Asking it for either raised `AttributeError: The CRS attribute of
+        # a GeoDataFrame without an active geometry column` (M4). Build the geometry here instead.
+        frame = gpd.GeoDataFrame(
+            frame,
+            geometry=gpd.points_from_xy(frame["x"], frame["y"]),
+            crs=crs,
+        )
     group = FeatureCollection(frame)
     if group.crs is None and crs is not None:
         group = group.set_crs(crs)
@@ -2110,7 +2120,7 @@ class SamplingDataset:
         for name, variable in self._variables.items():
             if variable.location != resolved:
                 continue
-            frame[name] = _as_column(collapse(np.asarray(variable.data)))
+            frame[name] = _as_column(collapse(_without_nodata(variable)))
         return FeatureCollection(frame)
 
     def _refuse_vertical_reduction(self, kind: str) -> None:
@@ -2196,7 +2206,7 @@ class SamplingDataset:
             # that invariant is relaxed.
             if variable.location != kind:  # pragma: no cover - see above
                 continue
-            values = np.asarray(variable.data)
+            values = _without_nodata(variable)
             column = [
                 float("nan")
                 if offsets[position + 1] == offsets[position]
@@ -2696,6 +2706,34 @@ def _drop_single_level(values: np.ndarray) -> np.ndarray:
     if values.ndim == 3 and values.shape[2] == 1:
         squeezed = values[:, :, 0]
     return squeezed
+
+
+def _without_nodata(variable: SamplingVariable) -> np.ndarray:
+    """A variable's values with its nodata sentinel replaced by ``NaN``.
+
+    Declaring a sentinel only labels it; a reducer still has to leave it out. Without this,
+    reducing a location that read entirely outside its raster returned the sentinel itself as the
+    answer -- measured as a gauge "mean" of 2147483648.0, a fill value presented as a
+    measurement. An all-sentinel location now reduces to ``NaN``, which is the answer the ragged
+    reducer already gives for a location that logged nothing.
+
+    Args:
+        variable: The variable to read.
+
+    Returns:
+        numpy.ndarray: The values as ``float64`` with sentinels as ``NaN``; or the values
+        unchanged when no sentinel is declared, or when they cannot hold ``NaN`` (an integer or
+        string array that was never cast), in which case there is nothing safe to substitute.
+    """
+    values = np.asarray(variable.data)
+    if variable.nodata is None:
+        return values
+    try:
+        masked = values.astype("float64", copy=True)
+    except (TypeError, ValueError):
+        return values
+    masked[values == variable.nodata] = np.nan
+    return masked
 
 
 def _as_column(values: Any) -> Any:
