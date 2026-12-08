@@ -51,7 +51,7 @@ from pyramids.base._utils import (
     resolve_resampling,
 )
 from pyramids.base.crs import crs_from_user_input, crs_spec, reproject_coordinates
-from pyramids.base.protocols import ArrayLike
+from pyramids.base.protocols import ArrayLike, is_lazy
 from pyramids.base.remote import ambient_store_config, is_network_backed
 from pyramids.dataset.abstract_dataset import (
     OVERVIEW_LEVELS,
@@ -81,6 +81,7 @@ from pyramids.dataset.engines._validate import (
     validate_band_index,
     window_out_of_bounds,
 )
+from pyramids.dataset.engines._write_target import WriteTarget
 
 _VSIMEM_PREFIX = "/vsimem/"
 # How much of an offending VRT description the refusal quotes back. An inline-XML
@@ -482,7 +483,8 @@ class _IO(_Engine["Dataset"]):
     """Mixin providing array, file, streaming and overview IO for Dataset.
 
     Owns the reads (`read_array`, `read_windows`, `get_tile`,
-    `get_block_arrangement`), the writes (`write_array`, `to_file`, `to_bytes`,
+    `get_block_arrangement`), the writes (`write_array`, `write_target`,
+    `write_lock`, `to_file`, `to_bytes`,
     `to_xyz`, `to_terrain_rgb`; plus the deprecated `to_raster` alias of
     `to_file`), the block-wise passes
     (`stream_transform`, `stream_reduce`, `map_blocks`) and the overview family
@@ -2005,7 +2007,13 @@ class _IO(_Engine["Dataset"]):
             array (np.ndarray):
                 The array to write. ``2D`` for a single band; ``3D``
                 (``bands x rows x cols``) to write several bands at once when
-                ``band`` is not given.
+                ``band`` is not given. A **dask-backed** array (anything
+                :func:`~pyramids.base.protocols.is_lazy` recognises) is not written
+                here: it is handed to the compute backend's
+                ``write_raster_array_lazy`` capability, which stores it block by block
+                through :meth:`write_target`. That path targets one band, so a lazy
+                array must be ``2D``; write each band separately, or materialise the
+                array first. See :meth:`write_target` to drive such a store yourself.
             top_left_corner (list[int] | None):
                 ``[row, col]`` / ``[y_offset, x_offset]`` of the top-left cell to
                 write to. Defaults to ``[0, 0]`` when neither this nor ``window``
@@ -2028,7 +2036,14 @@ class _IO(_Engine["Dataset"]):
             ReadOnlyError: The dataset is opened read-only.
             OutOfBoundsError: The target window falls outside the raster.
             ValueError: ``array`` shape does not match ``window``, ``band`` is
-                out of range, or a ``band`` write is given a non-2D array.
+                out of range, a ``band`` write is given a non-2D array, a lazy array
+                has **more** than two dimensions, or a lazy write omits ``band`` on a
+                multi-band raster. A lazy array with *fewer* than two dimensions
+                raises ``IndexError`` from the window resolution first, before this
+                guard is reached.
+            OptionalPackageDoesNotExist: ``array`` is dask-backed and no compute
+                backend is installed, or the installed one predates
+                ``write_raster_array_lazy``. Install or upgrade ``pyramids-lazy``.
 
         Hint:
             - The `Dataset` has to be opened in a write mode `read_only=False`.
@@ -2107,7 +2122,44 @@ class _IO(_Engine["Dataset"]):
                 f"{self._ds.columns} raster."
             )
 
-        if band is not None:
+        if is_lazy(array):
+            if array.ndim != 2:
+                # A write target addresses one band, so the lazy path cannot serve the
+                # documented 3D multi-band form. Refuse it here with the eager path's
+                # wording; otherwise a `(bands, rows, cols)` block reaches GDAL and comes
+                # back as a bare `ValueError: expected array of dim 2`, mid-store.
+                raise ValueError(
+                    f"a lazy write targets a single band and requires a 2D array, got "
+                    f"{array.ndim}D. Write each band separately, or materialise the "
+                    f"array first."
+                )
+            # A dask-backed array has no `.strides`, so handing it to GDAL raises a bare
+            # `AttributeError` from `gdal_array` (#1774). The lazy write belongs to the
+            # backend (pyramids-lazy #79), so resolve that capability instead: with no
+            # backend installed, or one predating the write seam, this raises the branded
+            # `OptionalPackageDoesNotExist` naming the plugin rather than leaking GDAL's
+            # error. The target addresses absolute cells, so the window travels as the
+            # `region` dask itself uses for a partial store.
+            store = require_backend_method(
+                "write_raster_array_lazy", "write_array(dask array)"
+            )
+            if band is None and self._ds.band_count > 1:
+                # The eager path hands a `band=None` write to `Dataset.WriteArray`, which
+                # wants one plane per band and refuses a 2D array ("expected array of dim
+                # 3"). A write target addresses one band, so picking band 0 here would
+                # accept a call the eager path rejects and silently half-fill the raster.
+                raise ValueError(
+                    f"a lazy write targets a single band, so `band` is required on this "
+                    f"{self._ds.band_count}-band raster. Write each band separately."
+                )
+            target = self.write_target(band=0 if band is None else band, lock=False)
+            store(
+                array,
+                target,
+                region=(slice(yoff, yoff + n_rows), slice(xoff, xoff + n_cols)),
+                lock=self.write_lock(),
+            )
+        elif band is not None:
             validate_band_index(band, self._ds.band_count)
             if array.ndim != 2:
                 raise ValueError(
@@ -2120,6 +2172,110 @@ class _IO(_Engine["Dataset"]):
         else:
             self._ds._raster.WriteArray(array, xoff=xoff, yoff=yoff)
         self._ds._raster.FlushCache()
+
+    def write_lock(self) -> Any:
+        """Return the lock that serialises windowed writes to this raster.
+
+        A GDAL dataset handle is not thread-safe for concurrent writes, so every
+        writer of one raster must hold the same mutex. `Dataset.io` builds a fresh
+        `_IO` on each access and `_Engine` declares `__slots__`, so the lock cannot
+        be cached on the accessor; it is keyed instead on the dataset's identity --
+        its path on disk, or the object itself for an in-memory raster -- through
+        :func:`~pyramids.base._locks.default_lock`. Repeated calls therefore share
+        one underlying mutex, and the returned lock is pickle-safe (a
+        `dask.distributed.Lock` when a client is running).
+
+        Returns:
+            Any: A lock supporting `acquire`/`release` and context-manager use.
+
+        Examples:
+            - Two calls share one mutex:
+                ```python
+                >>> import tempfile, os
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> path = os.path.join(tempfile.mkdtemp(), "lock.tif")
+                >>> ds = Dataset.create(
+                ...     2, 2, dtype="float32",
+                ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+                ...     no_data_value=-9999.0, path=path,
+                ... )
+                >>> first, second = ds.io.write_lock(), ds.io.write_lock()
+                >>> with first:
+                ...     second.locked()
+                True
+
+                ```
+        """
+        token = self._ds.file_name or f"mem-{id(self._ds):x}"
+        return default_lock(token=f"pyramids-write:{token}")
+
+    def write_target(self, *, band: int = 0, lock: Any = None) -> WriteTarget:
+        """Return a `__setitem__`-addressable view of `band`, for `dask.array.store`.
+
+        `write_array` is a whole-call API that needs a materialised array, so it
+        cannot be the target of a deferred write. This returns an object that
+        accepts `target[row_slice, col_slice] = block` instead, which is the only
+        thing `dask.array.store` asks of a target -- letting dask's scheduler land
+        each computed block in the raster without materialising the whole result.
+
+        Args:
+            band: Zero-based band index to write into.
+            lock: The lock held around every block write. `None` (default) uses
+                :meth:`write_lock`, so concurrent writers serialise on one mutex;
+                `False` opts out of locking entirely, for a single-threaded caller
+                or when `dask.array.store` is already locking.
+
+        Returns:
+            WriteTarget: The window-addressable view.
+
+        Raises:
+            ReadOnlyError: The dataset is opened read-only.
+            ValueError: `band` is out of range.
+
+        Note:
+            `__setitem__` flushes only the band it wrote, and for a GTiff that does not
+            flush the file's directory; flushing the **dataset** per block would cost
+            throughput. So a caller driving `dask.array.store` against this target calls
+            :meth:`~pyramids.dataset.engines._write_target.WriteTarget.flush` once the
+            store finishes, which is what :meth:`write_array` does on its lazy path and
+            what the eager path has always done. Whether a *separate* handle then observes
+            the blocks of a still-open dataset is driver- and platform-dependent -- it
+            does on Windows, it does not on Linux -- so a reader that must see them should
+            let this dataset close first.
+
+        Examples:
+            - A block assigned through the target lands at that window, and `flush`
+              makes it visible to another reader:
+                ```python
+                >>> import numpy as np, tempfile, os
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> path = os.path.join(tempfile.mkdtemp(), "wt.tif")
+                >>> ds = Dataset.create(
+                ...     4, 4, dtype="float32",
+                ...     geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+                ...     no_data_value=-9999.0, path=path,
+                ... )
+                >>> target = ds.io.write_target()
+                >>> target[0:2, 0:2] = np.full((2, 2), 7.0, dtype="float32")
+                >>> target.flush()
+                >>> np.asarray(ds.io.read_array())[0:2, 0:2].tolist()
+                [[7.0, 7.0], [7.0, 7.0]]
+
+                ```
+        """
+        if self._ds.access == "read_only":
+            raise ReadOnlyError(
+                "The Dataset is opened read-only. Please read the dataset using "
+                "read_only=False to write into it."
+            )
+        validate_band_index(band, self._ds.band_count)
+        if lock is False:
+            effective_lock: Any = DummyLock()
+        elif lock is None:
+            effective_lock = self.write_lock()
+        else:
+            effective_lock = lock
+        return WriteTarget(self._ds, band=band, lock=effective_lock)
 
     @staticmethod
     def _resolve_write_window(

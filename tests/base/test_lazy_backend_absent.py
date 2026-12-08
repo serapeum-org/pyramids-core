@@ -186,3 +186,35 @@ def test_genuinely_bare_core_is_branded_without_monkeypatch():
         _ = netcdf_pkg.LazyNetCDF
     with pytest.raises(OptionalPackageDoesNotExist):
         _ = feature_pkg.LazyFeatureCollection
+
+
+def test_dataset_write_array_lazy_branded(no_backend, tmp_path):
+    """`write_array` handed a dask-backed array raises the branded error (#1774).
+
+    The lazy write is the backend's `write_raster_array_lazy` capability, so on a bare
+    core it must brand the plugin rather than letting the array reach GDAL, which answers
+    with `AttributeError: 'Array' object has no attribute 'strides'`.
+    """
+
+    class _Lazy:
+        dask: dict = {}
+        ndim = 2
+        shape = (2, 2)
+        dtype = np.dtype("float32")
+
+        def compute(self):
+            return np.ones((2, 2), dtype="float32")
+
+    dataset = Dataset.create(
+        4,
+        4,
+        dtype="float32",
+        geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
+        no_data_value=-9999.0,
+        path=str(tmp_path / "lazy_write.tif"),
+    )
+    lazy = _Lazy()
+    with pytest.raises(OptionalPackageDoesNotExist) as exc:
+        dataset.io.write_array(lazy, top_left_corner=[0, 0])
+    assert "pyramids-lazy" in str(exc.value), f"must brand the plugin: {exc.value}"
+    assert "strides" not in str(exc.value), f"must not leak GDAL's error: {exc.value}"
