@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
-"""Prune superseded `pixi-*` Actions caches so the `srcbuild-*` ones survive.
+"""Delete `pixi-*` Actions caches left behind by superseded `pixi.lock` generations.
 
-GitHub caps a repository at 10 GB of Actions cache and evicts least-recently-used
-entries once that is passed. The shared `python-setup/pixi` action keys its cache on the
-resolved environment, so every `pixi.lock` change mints a new ~300-500 MiB entry per
-platform and nothing ever removes the superseded one. Those entries are touched by every
-`tests.yml` run, so LRU keeps them and discards `srcbuild-distfiles-*` and
-`srcbuild-glibc-*` instead -- the only caches that are expensive to rebuild, and the ones
-that stop a transient upstream 5xx from failing a release wheel build (#1781).
+GitHub caps a repository at 10 GB of Actions cache and evicts least-recently-used entries
+once that is passed, which is how `srcbuild-distfiles-*` and `srcbuild-glibc-*` -- the
+caches that stop a transient upstream 5xx from failing a release wheel build -- get dropped
+(#1781).
 
-Measured when #1781 was filed: 26 `pixi-*` entries held 9.74 GiB of a 10.32 GiB total and
-there were zero `srcbuild-*` entries left, three days after the seeder wrote them.
+**What this does and does not buy you.** Measured on 2026-12-08: all 21 live `pixi-*`
+entries carried the current lock hash, so this frees nothing today. The 8.36 GiB they hold
+is live matrix state -- 13 declared environments across three platforms -- not accumulated
+cruft. It reclaims space only once `pixi.lock` changes and the previous generation ages
+past the grace period. Keeping `srcbuild-*` resident needs less to be cached, or a larger
+quota; that is not what this script is for.
 
-This keeps the newest `--keep` entries per cache family per ref and deletes the rest. A
-family is the key minus its final dash-segment, which for this action's
-`pixi-<env-hash><platform>-<lock-hash>` shape groups the per-lock entries of one platform
-together. Note there is no separator between the hash and the platform -- a real key reads
-`pixi-425631...825bbdlinux-64-c81dcc...` -- and that the env hash is not unique per
-platform (`linux-64` and `osx-arm64` currently share one), so the platform segment is what
-keeps those two apart. Should the key ever lose its dashes altogether, every key becomes
-its own family and `--keep >= 1` deletes nothing: the safe direction.
+**The key shape, which is easy to get backwards.** The shared `python-setup/pixi` action
+keys on `hashFiles('pixi.lock')`, and `setup-pixi` appends the conda arch and a hash of the
+selected environments:
+
+    pixi-<64-hex lock digest><arch>-<environments digest>
+    pixi-425631...825bbdlinux-64-c81dcc...
+
+The lock digest is the PREFIX, with no separator before the arch, and the trailing segment
+is the environment set -- `dev`, `docs`, `py311`, one entry each. Verified by computing
+`hashFiles` over this repo's lock: the LF digest equals the live `linux-64` and `osx-arm64`
+prefix, and the CRLF digest -- Windows checks out with CRLF -- equals the `win-64` prefix.
+Grouping by the trailing segment instead would treat all 13 environments of a platform as
+redundant copies of one another and delete the live ones.
 
 Dry-run by default; pass `--apply` to delete.
 """
@@ -27,63 +33,140 @@ Dry-run by default; pass `--apply` to delete.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import subprocess
 import sys
-from collections import defaultdict
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 _DEFAULT_PREFIX = "pixi-"
-_DEFAULT_KEEP = 2
+_DEFAULT_GRACE_DAYS = 7
+_DEFAULT_REF = "refs/heads/main"
+# The lock digest runs from just after the prefix to the arch, with no separator between.
+_LOCK_DIGEST = re.compile(r"^(?P<prefix>[a-z]+-)(?P<digest>[0-9a-f]{64})")
 
 
-def cache_family(key: str) -> str:
-    """Return the grouping key for a cache: everything before its final dash-segment.
+def hash_files(data: bytes) -> str:
+    """Return GitHub's `hashFiles()` digest for a single file's bytes.
+
+    `hashFiles` takes the SHA-256 of each file, concatenates those raw digests and takes
+    the SHA-256 of the result -- so for one file it is a double hash, not a single one.
 
     Args:
-        key: The cache key, e.g. `pixi-<env-hash>linux-64-<lock-hash>` (the action emits no
-            separator between the env hash and the platform).
+        data: The file's bytes, with the line endings the runner would check out.
 
     Returns:
-        The family, e.g. `pixi-<env-hash>linux-64`. A key with no dash is its own family.
+        The 64-character hex digest that appears in the cache key.
     """
-    family, _, _ = key.rpartition("-")
-    return family or key
+    return hashlib.sha256(hashlib.sha256(data).digest()).hexdigest()
+
+
+def current_lock_digests(lock: Path) -> set[str]:
+    """Return every `hashFiles` digest the current `pixi.lock` can produce.
+
+    Two, not one: Linux and macOS runners check the lock out with LF endings and Windows
+    with CRLF, so one lock generation legitimately owns two prefixes. Treating only the LF
+    digest as current would mark every `win-64` cache superseded.
+
+    Args:
+        lock: Path to `pixi.lock`.
+
+    Returns:
+        The LF and CRLF digests.
+    """
+    lf = lock.read_bytes().replace(b"\r\n", b"\n")
+    crlf = lf.replace(b"\n", b"\r\n")
+    return {hash_files(lf), hash_files(crlf)}
+
+
+def lock_digest_of(key: str) -> str | None:
+    """Return the lock digest a cache key carries, or None if the shape is unrecognised.
+
+    Args:
+        key: The cache key.
+
+    Returns:
+        The 64-hex digest, or None when the key does not match the documented shape.
+    """
+    match = _LOCK_DIGEST.match(key)
+    return match.group("digest") if match else None
 
 
 def select_stale(
-    caches: list[dict], keep: int = _DEFAULT_KEEP, prefix: str = _DEFAULT_PREFIX
+    caches: list[dict],
+    current: set[str],
+    *,
+    prefix: str = _DEFAULT_PREFIX,
+    grace_days: int = _DEFAULT_GRACE_DAYS,
+    ref: str = _DEFAULT_REF,
+    now: datetime | None = None,
 ) -> list[dict]:
-    """Return the caches to delete: all but the newest `keep` of each family and ref.
+    """Return the caches to delete: superseded lock generations, past the grace period.
+
+    A cache is stale only when all four hold, because deletion is irreversible:
+
+    - its key starts with `prefix`, so nothing else is ever a candidate;
+    - its key matches the documented shape, so an unrecognised key is KEPT, never deleted
+      -- if the shared action changes its key format this does nothing rather than
+      something destructive;
+    - its lock digest is not one of the current ones;
+    - it has not been read for `grace_days`, so a job still running against the previous
+      lock does not lose the cache underneath it.
 
     Args:
-        caches: Cache records as the REST API returns them, each with `id`, `key`, `ref`
-            and `last_accessed_at`.
-        keep: How many of each family and ref to retain, newest first. Must be >= 1, so
-            this can never empty a family.
-        prefix: Only caches whose key starts with this are considered; everything else is
-            left untouched.
+        caches: Cache records from the REST API, each with `key`, `ref`,
+            `last_accessed_at` and `size_in_bytes`.
+        current: The lock digests considered live, from `current_lock_digests`.
+        prefix: Only keys starting with this are candidates.
+        grace_days: How long a superseded entry is left alone after its last read.
+        ref: Only caches on this ref are candidates. Pull-request caches live in their own
+            `refs/pull/N/merge` scope and GitHub removes them when the PR closes, so
+            deleting them here would only break an open PR.
+        now: The clock, for tests.
 
     Returns:
-        The records to delete, ordered newest-accessed-first within each family.
+        The records to delete.
 
     Raises:
-        ValueError: If `keep` is less than 1, which would delete a live cache.
+        ValueError: If `current` is empty, which would mark every cache superseded.
     """
-    if keep < 1:
-        raise ValueError(f"keep must be >= 1 so a family is never emptied, got {keep}")
-    families: dict[tuple[str, str], list[dict]] = defaultdict(list)
-    for cache in caches:
-        if cache["key"].startswith(prefix):
-            families[(cache_family(cache["key"]), cache.get("ref", ""))].append(cache)
+    if not current:
+        raise ValueError(
+            "no current lock digests: every cache would look superseded, so refusing to "
+            "select anything for deletion"
+        )
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=grace_days)
     stale: list[dict] = []
-    for members in families.values():
-        members.sort(key=lambda c: c["last_accessed_at"], reverse=True)
-        stale.extend(members[keep:])
+    for cache in caches:
+        if not cache["key"].startswith(prefix) or cache.get("ref") != ref:
+            continue
+        digest = lock_digest_of(cache["key"])
+        if digest is None or digest in current:
+            continue
+        accessed = datetime.fromisoformat(
+            cache["last_accessed_at"].replace("Z", "+00:00")
+        )
+        if accessed < cutoff:
+            stale.append(cache)
     return stale
 
 
 def _gh_json(args: list[str]) -> object:
-    """Run a `gh` command and parse its stdout as JSON."""
+    """Run a `gh` command and parse its stdout as JSON.
+
+    Args:
+        args: Arguments after `gh`.
+
+    Returns:
+        The parsed JSON.
+
+    Raises:
+        subprocess.CalledProcessError: If `gh` exits non-zero. Its stderr is attached to
+            the exception, which the caller reports -- `capture_output` would otherwise
+            swallow the only message explaining the failure.
+    """
     completed = subprocess.run(
         ["gh", *args], check=True, capture_output=True, text=True
     )
@@ -96,21 +179,17 @@ def list_caches(repo: str) -> list[dict]:
     `--slurp` is required, not cosmetic: `--paginate` alone prints one JSON object per
     page, so a repository past `per_page` entries yields concatenated objects that
     `json.loads` rejects with "Extra data". Measured on gh 2.104.0 against this repo with
-    `per_page=10` -- three pages emitted back-to-back on a single line with no newline
-    between them, giving `JSONDecodeError: Extra data: line 1 column 3918 (char 3917)`.
-    `--slurp` wraps the pages in one array instead (gh >= 2.28). The bug only shows past
-    100 caches, which is where pruning matters most.
+    `per_page=10` -- three pages, `Extra data: line 1 column 3918`. `--slurp` wraps the
+    pages in one array instead (gh >= 2.28).
 
     Args:
         repo: `owner/name`.
 
     Returns:
-        Every cache record across all pages. Pages without an `actions_caches` key
-        contribute nothing, which is how an empty repository reads.
+        Every cache record across all pages.
 
     Raises:
-        subprocess.CalledProcessError: If the `gh api` call exits non-zero, e.g. on a
-            missing token or a repository the token cannot read.
+        subprocess.CalledProcessError: If `gh` exits non-zero.
     """
     pages = _gh_json(
         ["api", "--paginate", "--slurp", f"repos/{repo}/actions/caches?per_page=100"]
@@ -125,15 +204,14 @@ def delete_cache(repo: str, cache_id: int) -> None:
     """Delete one Actions cache by id.
 
     The id is the only safe handle: one key can name several entries across refs, so
-    deleting by key would take out a live cache on another ref.
+    deleting by key could take out a live cache on another ref.
 
     Args:
         repo: `owner/name`.
-        cache_id: The `id` field of the cache record to remove.
+        cache_id: The cache's numeric id.
 
     Raises:
-        subprocess.CalledProcessError: If the DELETE exits non-zero, e.g. when the token
-            lacks `actions: write` or the cache was already evicted.
+        subprocess.CalledProcessError: If `gh` exits non-zero.
     """
     subprocess.run(
         ["gh", "api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache_id}"],
@@ -144,43 +222,60 @@ def delete_cache(repo: str, cache_id: int) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Prune superseded caches and report what was kept and removed.
-
-    Deletes nothing unless `--apply` is passed; the default run prints the selection it
-    would have deleted.
+    """Report, and optionally delete, the superseded `pixi-*` caches.
 
     Args:
-        argv: Command-line arguments to parse. `None` reads `sys.argv[1:]`.
+        argv: Command-line arguments, defaulting to `sys.argv[1:]`.
 
     Returns:
-        The process exit code. Always 0 -- a failure surfaces as the exception from the
-        underlying `gh` call rather than as a status.
+        0 on success, 1 if any deletion failed.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="owner/name")
-    parser.add_argument("--keep", type=int, default=_DEFAULT_KEEP)
+    parser.add_argument("--lock", type=Path, default=Path("pixi.lock"))
     parser.add_argument("--prefix", default=_DEFAULT_PREFIX)
+    parser.add_argument("--grace-days", type=int, default=_DEFAULT_GRACE_DAYS)
+    parser.add_argument("--ref", default=_DEFAULT_REF)
     parser.add_argument(
         "--apply", action="store_true", help="actually delete; otherwise dry-run"
     )
     args = parser.parse_args(argv)
 
+    current = current_lock_digests(args.lock)
     caches = list_caches(args.repo)
-    stale = select_stale(caches, keep=args.keep, prefix=args.prefix)
+    stale = select_stale(
+        caches,
+        current,
+        prefix=args.prefix,
+        grace_days=args.grace_days,
+        ref=args.ref,
+    )
+    gib = 1024**3
     total = sum(c["size_in_bytes"] for c in caches)
     freed = sum(c["size_in_bytes"] for c in stale)
-    gib = 1024**3
     print(f"{len(caches)} caches, {total / gib:.2f} GiB total")
+    print(f"current {args.prefix}lock generation: {sorted(current)}")
     print(
-        f"{len(stale)} superseded {args.prefix}* entries, {freed / gib:.2f} GiB "
-        f"(keeping the newest {args.keep} per family per ref)"
+        f"{len(stale)} superseded {args.prefix}* entries on {args.ref} unread for "
+        f"{args.grace_days}d, {freed / gib:.2f} GiB"
     )
+    failures = 0
     for cache in stale:
-        print(f"  {'delete' if args.apply else 'would delete'} {cache['key'][:72]}")
-        if args.apply:
+        verb = "deleting" if args.apply else "would delete"
+        print(f"  {verb} {cache['key']} ({cache['size_in_bytes'] / gib:.2f} GiB)")
+        if not args.apply:
+            continue
+        try:
             delete_cache(args.repo, cache["id"])
-    print(f"after: {(total - freed) / gib:.2f} GiB" if args.apply else "dry run")
-    return 0
+        except subprocess.CalledProcessError as exc:
+            # Report and carry on: one cache failing to delete must not strand the rest,
+            # and `capture_output` means stderr is the only explanation there is.
+            failures += 1
+            print(f"    FAILED: {exc.stderr.strip() or exc}", file=sys.stderr)
+    if not stale:
+        print("nothing superseded -- every entry belongs to a current lock generation")
+    print(f"{failures} deletion(s) failed" if failures else "ok")
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

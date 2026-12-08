@@ -1,36 +1,39 @@
-# Keep the Actions cache under GitHub's 10 GB cap so the srcbuild-* entries survive.
+# Collect `pixi-*` Actions caches left behind by superseded `pixi.lock` generations.
 #
-# Past the cap GitHub evicts least-recently-used entries. The shared python-setup/pixi
-# action keys its cache on the resolved environment, so every pixi.lock change mints a new
-# ~300-500 MiB entry per platform and nothing removes the superseded one. Those entries are
-# touched by every tests.yml run, so LRU protects them and discards srcbuild-distfiles-* and
-# srcbuild-glibc-* instead -- the only caches that are expensive to rebuild, and the ones
-# that stop a transient upstream 5xx from failing a release wheel build (#1781).
+# GitHub caps a repository at 10 GB of Actions cache and evicts least-recently-used entries
+# past that, which is how srcbuild-distfiles-* and srcbuild-glibc-* -- the caches that stop a
+# transient upstream 5xx from failing a release wheel build -- get dropped (#1781).
 #
-# Measured when #1781 was filed: 26 pixi-* entries held 9.74 GiB of a 10.32 GiB total, with
-# zero srcbuild-* entries left three days after the seeder wrote them.
+# WHAT THIS DOES NOT DO. Measured 2026-12-08: all 21 live pixi-* entries carried the current
+# lock digest, so this frees nothing today. Their 8.36 GiB is live matrix state -- 13 declared
+# environments across three platforms -- not accumulated cruft. Keeping srcbuild-* resident
+# needs less to be cached or a larger quota; that is tracked separately. This job's job is to
+# stop OBSOLETE generations accumulating on top of the live ones.
+#
+# The cache key is pixi-<lock digest><arch>-<environments digest>: the lock digest is the
+# PREFIX with no separator before the arch, and the trailing segment is the environment set.
+# Grouping on the trailing segment instead treats all 13 environments of a platform as
+# redundant copies and deletes the live ones.
 name: Prune superseded caches
 
 on:
   schedule:
-    # 03:17 UTC daily -- off the hour so it does not pile onto the scheduled-run spike, and
-    # daily because one pixi.lock change adds ~1.2 GiB across the three platforms.
+    # 03:17 UTC daily -- off the hour so it does not pile onto the scheduled-run spike.
     - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
-      keep:
-        description: "How many entries to keep per cache family per ref"
+      grace-days:
+        description: "Leave a superseded entry alone until unread this long"
         required: false
-        default: "2"
+        default: "7"
       apply:
         description: "Delete for real; unchecked is a dry run"
         type: boolean
         required: false
         default: false
 
-# Least privilege: the pruner needs the cache API and nothing else. No checkout of an
-# untrusted ref happens here, and nothing writes a cache, so the CodeQL cache-poisoning
-# rule's two halves are both absent (#1717).
+# Least privilege: the cache API and nothing else. No untrusted checkout happens here and
+# nothing writes a cache, so neither half of the CodeQL cache-poisoning rule applies (#1717).
 permissions:
   contents: read
   actions: write
@@ -45,19 +48,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # pixi.lock is required, not incidental: the script hashes it to learn which cache
+      # generation is current. Without the checkout there is nothing to compare against.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Prune
         env:
           GH_TOKEN: ${{ github.token }}
-          # A scheduled run always applies; a dispatch applies only when asked, so the
-          # workflow can be exercised safely by hand before it is trusted on a timer.
+          # A scheduled run applies; a dispatch dry-runs unless asked, so the job can be
+          # exercised by hand before it is trusted on a timer.
           APPLY: >-
             ${{ github.event_name == 'schedule' || inputs.apply == true }}
-          KEEP: ${{ inputs.keep || '2' }}
+          GRACE_DAYS: ${{ inputs.grace-days || '7' }}
         run: |
           set -euo pipefail
-          args=(--repo "${GITHUB_REPOSITORY}" --keep "${KEEP}")
+          args=(--repo "${GITHUB_REPOSITORY}" --lock pixi.lock --grace-days "${GRACE_DAYS}")
           if [[ "${APPLY}" == "true" ]]; then
             args+=(--apply)
           fi

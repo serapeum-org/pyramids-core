@@ -1,16 +1,20 @@
-"""Guard the cache pruner that keeps `srcbuild-*` from being evicted.
+"""Guard the cache pruner, whose mistakes are irreversible.
 
 GitHub caps a repository at 10 GB of Actions cache and evicts least-recently-used entries
-past that. The shared `python-setup/pixi` action mints a new ~300-500 MiB entry per
-platform on every `pixi.lock` change and never removes the superseded one, so those
-entries -- touched by every `tests.yml` run -- crowd out `srcbuild-distfiles-*` and
-`srcbuild-glibc-*`, which are the expensive ones to rebuild and the ones that stop a
-transient upstream 5xx from failing a release wheel build (#1781).
+past that, which is how `srcbuild-distfiles-*` and `srcbuild-glibc-*` -- the caches that
+keep a transient upstream 5xx from failing a release wheel build -- get dropped (#1781).
 
-The selection is what matters here, not the HTTP: deleting a cache is irreversible, and
-deleting the wrong one costs a cold build at best and a broken release leg at worst. These
-pin the two properties that make it safe -- a family is never emptied, and nothing outside
-the prefix is ever considered -- plus the grouping that decides what a family is.
+The pruner's first version grouped keys by their TRAILING segment, on the assumption that
+it was the per-`pixi.lock` hash. It is the environment set. Against the live inventory that
+version selected 16 entries totalling 6.45 GiB, every one of them a current-generation
+cache in active use, and the workflow applies on a timer. These tests exist because the
+cost of getting the key shape wrong is silent destruction of live CI state, so the shape
+itself, the safe-failure direction and the grace period are all pinned.
+
+The real shape, verified by computing `hashFiles` over this repo's lock -- the LF digest is
+the live `linux-64`/`osx-arm64` prefix and the CRLF digest the `win-64` one:
+
+    pixi-<64-hex lock digest><arch>-<environments digest>
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -26,6 +31,11 @@ pytestmark = pytest.mark.core
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _REPO_ROOT / "ci" / "prune-pixi-caches.py"
+_LOCK = _REPO_ROOT / "pixi.lock"
+
+# Two real digests off this repo's lock; any 64-hex string works for the synthetic cases.
+_OTHER = "b" * 64
+_NOW = datetime(2026, 12, 8, 18, 0, tzinfo=UTC)
 
 
 def _load():
@@ -37,234 +47,189 @@ def _load():
 
 
 _pruner = _load()
+_CURRENT = _pruner.current_lock_digests(_LOCK)
 
 
 def _cache(
-    key: str, accessed: str, ref: str = "refs/heads/main", size: int = 1
-) -> dict:
+    key: str, *, days_old: int = 30, ref: str = "refs/heads/main", size: int = 1
+):
     """Build one cache record in the shape the REST API returns."""
     return {
-        "id": abs(hash((key, ref))) % 100000,
+        "id": abs(hash(key)) % 100000,
         "key": key,
         "ref": ref,
-        "last_accessed_at": accessed,
+        "last_accessed_at": (_NOW - timedelta(days=days_old))
+        .isoformat()
+        .replace("+00:00", "Z"),
         "size_in_bytes": size,
     }
 
 
-class TestTheFamilyGroupingMatchesTheActionsKeyShape:
-    """`pixi-<env><platform>-<lock>` must group by env+platform, not by lock.
+class TestTheKeyShapeIsReadTheWayTheActionWritesIt:
+    """The lock digest is the prefix, not the trailing segment."""
 
-    The keys below are real shapes abbreviated, not invented ones: the action emits no
-    separator between the env hash and the platform, and the `linux-64` and `osx-arm64`
-    environments currently share the same env hash -- so the platform segment is the only
-    thing keeping those two families apart.
-    """
+    def test_hash_files_double_hashes_as_github_does(self):
+        """`hashFiles` is SHA-256 of the concatenated per-file SHA-256 digests.
+
+        Test scenario:
+            A single SHA-256 of the file would not match any live key. This is the
+            computation that proved the digest sits in the prefix, so it is pinned.
+        """
+        import hashlib
+
+        data = b"abc"
+        expected = hashlib.sha256(hashlib.sha256(data).digest()).hexdigest()
+        assert _pruner.hash_files(data) == expected
+
+    def test_the_live_lock_reproduces_the_prefixes_on_the_real_caches(self):
+        """Both digests of this repo's lock are the prefixes GitHub actually used.
+
+        Test scenario:
+            These two constants are not decoration -- they are the measurement that
+            settled the key shape. The LF digest appears on every live `linux-64` and
+            `osx-arm64` entry and the CRLF digest on every `win-64` one, which is why one
+            lock generation legitimately owns two prefixes.
+        """
+        assert _CURRENT == {
+            "425631469d0379148f02636c2ba51666dcaa561008fe054cd0408e9372825bbd",
+            "a48a75f49313efe6ab1068f240aeaf00b4431bd070f6eea7d1eb98a0b02ea4c8",
+        }
+
+    def test_both_line_ending_forms_count_as_current(self):
+        """Windows checks the lock out with CRLF, so one generation has two digests.
+
+        Test scenario:
+            Treating only the LF digest as current would mark every `win-64` cache
+            superseded and delete the whole Windows matrix after the grace period.
+        """
+        assert len(_CURRENT) == 2
 
     @pytest.mark.parametrize(
         ("key", "expected"),
         [
-            ("pixi-425631linux-64-c81dcc", "pixi-425631linux-64"),
-            ("pixi-425631osx-arm64-c81dcc", "pixi-425631osx-arm64"),
-            ("pixi-a48a75win-64-196ec7", "pixi-a48a75win-64"),
+            (f"pixi-{'a' * 64}linux-64-{'c' * 64}", "a" * 64),
+            (f"pixi-{'a' * 64}osx-arm64-{'c' * 64}", "a" * 64),
+            (f"pixi-{'a' * 64}win-64-{'c' * 64}", "a" * 64),
         ],
         ids=["linux", "osx-arm64", "win"],
     )
-    def test_the_lock_hash_is_dropped_and_the_platform_kept(
-        self, key: str, expected: str
-    ):
-        """The per-lock suffix goes; the platform stays, so platforms never merge."""
-        assert _pruner.cache_family(key) == expected
+    def test_the_digest_is_taken_from_the_prefix(self, key: str, expected: str):
+        """The 64-hex run straight after `pixi-` is the lock digest, arch appended."""
+        assert _pruner.lock_digest_of(key) == expected
 
-    def test_a_key_with_no_dash_is_its_own_family(self):
-        """An unrecognised key shape must not collapse into a shared family.
-
-        Test scenario:
-            The key is owned by the shared `python-setup/pixi` action, not by this repo,
-            so it can change without warning. Lose the dashes and every key becomes its
-            own family, so `keep >= 1` leaves all of them alone -- the pruner does nothing
-            rather than deleting across platforms. A reshuffle that keeps the dashes is
-            not covered by this: grouping would still split on the last segment, just on
-            a segment that may no longer be the per-lock hash.
-        """
-        assert _pruner.cache_family("pixi") == "pixi"
+    def test_an_unrecognised_shape_yields_no_digest(self):
+        """A key that does not match returns None rather than a wrong digest."""
+        assert _pruner.lock_digest_of("pixi-not-a-digest") is None
 
 
 class TestNothingLiveIsEverDeleted:
-    """The irreversible half: what the pruner must never select."""
+    """The irreversible half. Each of these passed on the broken version."""
 
-    def test_the_newest_of_each_family_survives(self):
-        """With keep=2, the two most recently accessed of a family are retained."""
+    def test_the_live_inventory_yields_no_deletions(self):
+        """Current-generation caches are never selected -- the regression that bit.
+
+        Test scenario:
+            This is the exact failure: against the live inventory the first version
+            selected 16 entries / 6.45 GiB, all current-generation and all read minutes
+            earlier by CI. Keys here mirror the live ones -- one lock digest, three
+            arches, several environments each.
+        """
+        lf, crlf = sorted(_CURRENT)
         caches = [
-            _cache("pixi-a-linux-64-old", "2026-12-01T00:00:00Z"),
-            _cache("pixi-a-linux-64-mid", "2026-12-05T00:00:00Z"),
-            _cache("pixi-a-linux-64-new", "2026-12-08T00:00:00Z"),
+            _cache(f"pixi-{lf}linux-64-{'1' * 64}"),
+            _cache(f"pixi-{lf}linux-64-{'2' * 64}"),
+            _cache(f"pixi-{lf}linux-64-{'3' * 64}"),
+            _cache(f"pixi-{lf}osx-arm64-{'4' * 64}"),
+            _cache(f"pixi-{crlf}win-64-{'5' * 64}"),
+            _cache(f"pixi-{crlf}win-64-{'6' * 64}"),
         ]
-        stale = _pruner.select_stale(caches, keep=2)
-        assert [c["key"] for c in stale] == ["pixi-a-linux-64-old"]
+        assert _pruner.select_stale(caches, _CURRENT, now=_NOW) == []
 
-    def test_a_family_smaller_than_keep_is_untouched(self):
-        """A platform with only one entry is never pruned to nothing."""
-        caches = [_cache("pixi-a-win-64-only", "2026-12-01T00:00:00Z")]
-        assert _pruner.select_stale(caches, keep=2) == []
+    def test_an_unrecognised_key_is_kept_not_deleted(self):
+        """If the shared action changes its key format, this does nothing.
 
-    def test_keep_below_one_is_refused(self):
-        """`keep=0` would delete a live cache, so it raises rather than running."""
-        with pytest.raises(ValueError, match="never emptied"):
-            _pruner.select_stale([], keep=0)
+        Test scenario:
+            The key belongs to `python-setup/pixi`, not to this repo, so it can change
+            without warning. Failing towards "delete everything unrecognised" would turn
+            an upstream rename into a wipe of the whole matrix.
+        """
+        caches = [_cache("pixi-some-new-format-nobody-planned-for")]
+        assert _pruner.select_stale(caches, _CURRENT, now=_NOW) == []
+
+    def test_no_current_digests_refuses_to_select_anything(self):
+        """An empty current set would mark every cache superseded, so it raises."""
+        with pytest.raises(ValueError, match="refusing to select"):
+            _pruner.select_stale([], set(), now=_NOW)
 
     def test_a_cache_outside_the_prefix_is_never_selected(self):
-        """`srcbuild-*` is the whole point: it must be invisible to the pruner.
+        """`srcbuild-*` is what the pruner protects; it must be invisible to it."""
+        caches = [
+            _cache(f"srcbuild-distfiles-{_OTHER}"),
+            _cache(f"srcbuild-glibc-x86_64-{_OTHER}"),
+            _cache("pre-commit-abc"),
+        ]
+        assert _pruner.select_stale(caches, _CURRENT, now=_NOW) == []
+
+    def test_a_cache_on_another_ref_is_never_selected(self):
+        """A pull request's caches are its own and GitHub removes them on close.
 
         Test scenario:
-            The pruner exists to protect these entries. Were the prefix filter to slip,
-            it would delete the very caches it is meant to preserve -- and they are the
-            ones a release leg cannot cheaply rebuild.
+            A PR that changes `pixi.lock` legitimately has a non-current digest. Deleting
+            it from under an open PR would force that PR to rebuild its environments.
         """
-        caches = [
-            _cache("srcbuild-distfiles-aaa", "2026-12-01T00:00:00Z"),
-            _cache("srcbuild-glibc-x86_64-bbb", "2026-12-01T00:00:00Z"),
-            _cache("pre-commit-ccc", "2026-12-01T00:00:00Z"),
-        ]
-        assert _pruner.select_stale(caches, keep=1) == []
+        caches = [_cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", ref="refs/pull/9/merge")]
+        assert _pruner.select_stale(caches, _CURRENT, now=_NOW) == []
 
-    def test_two_platforms_are_pruned_independently(self):
-        """A newer entry on one platform must never evict the newest on another.
+    def test_a_superseded_cache_inside_the_grace_period_is_kept(self):
+        """A job still running on the previous lock keeps its cache for the grace days.
 
         Test scenario:
-            The grouping key is family *and* ref. Drop `cache_family` from it and the
-            three platforms merge into one bucket, so with keep=2 the newest `win-64`
-            entry falls outside the two newest overall and is deleted -- the next
-            Windows job then rebuilds its environment from scratch. Two families on one
-            ref, keep=1: exactly the older of each is selected and the newest of each
-            survives. Checked: grouping by ref alone passes every other test here.
+            A lock bump lands while a matrix job is mid-flight; that job resolves the old
+            lock and wants the old cache. Deleting it the same night would fail the job.
         """
-        caches = [
-            _cache("pixi-a-linux-64-old", "2026-12-01T00:00:00Z"),
-            _cache("pixi-a-linux-64-new", "2026-12-02T00:00:00Z"),
-            _cache("pixi-a-win-64-old", "2026-12-03T00:00:00Z"),
-            _cache("pixi-a-win-64-new", "2026-12-04T00:00:00Z"),
-        ]
-        stale = {c["key"] for c in _pruner.select_stale(caches, keep=1)}
-        assert stale == {"pixi-a-linux-64-old", "pixi-a-win-64-old"}
+        caches = [_cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", days_old=2)]
+        assert _pruner.select_stale(caches, _CURRENT, grace_days=7, now=_NOW) == []
 
-    def test_the_defaults_alone_protect_the_srcbuild_caches(self):
-        """Called the way the workflow calls it -- no `--prefix` -- srcbuild survives.
+
+class TestASupersededGenerationIsCollected:
+    """The pruner must still do its job once a lock generation really is obsolete."""
+
+    def test_a_superseded_cache_past_the_grace_period_is_selected(self):
+        """An old lock digest, unread for longer than the grace window, goes."""
+        caches = [_cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", days_old=30)]
+        stale = _pruner.select_stale(caches, _CURRENT, grace_days=7, now=_NOW)
+        assert [c["key"] for c in stale] == [f"pixi-{_OTHER}linux-64-{'c' * 64}"]
+
+    def test_every_environment_of_a_superseded_generation_goes(self):
+        """A whole obsolete generation is collected, not just one of its entries.
 
         Test scenario:
-            `.github/workflows/prune-caches.yml` passes `--repo`, `--keep` and
-            `--apply` only, so `_DEFAULT_PREFIX` and `_DEFAULT_KEEP` are the values that
-            run in production. The prefix test above passes `prefix` explicitly and so
-            cannot see a widened default: with `_DEFAULT_PREFIX = ""` it still passes
-            while the scheduled run deletes the superseded `srcbuild-distfiles-*`
-            entries the whole workflow exists to keep. The seeder mints one per
-            config.sh change, so a family of three is the normal state, not a contrived
-            one.
+            13 environments are declared, so an obsolete generation leaves up to 13
+            entries per arch behind. Collecting one and keeping twelve would reclaim
+            almost nothing.
         """
         caches = [
-            _cache("srcbuild-distfiles-aaa", "2026-11-01T00:00:00Z"),
-            _cache("srcbuild-distfiles-bbb", "2026-11-02T00:00:00Z"),
-            _cache("srcbuild-distfiles-ccc", "2026-11-03T00:00:00Z"),
-            _cache("pixi-a-linux-64-old", "2026-12-01T00:00:00Z"),
-            _cache("pixi-a-linux-64-mid", "2026-12-02T00:00:00Z"),
-            _cache("pixi-a-linux-64-new", "2026-12-03T00:00:00Z"),
+            _cache(f"pixi-{_OTHER}linux-64-{str(i) * 64}", days_old=30)
+            for i in range(1, 4)
         ]
-        assert [c["key"] for c in _pruner.select_stale(caches)] == [
-            "pixi-a-linux-64-old"
-        ]
-
-    def test_each_ref_is_pruned_independently(self):
-        """A pull request's cache never counts against main's budget, or vice versa."""
-        caches = [
-            _cache("pixi-a-linux-64-x", "2026-12-01T00:00:00Z", ref="refs/heads/main"),
-            _cache(
-                "pixi-a-linux-64-y", "2026-12-02T00:00:00Z", ref="refs/pull/9/merge"
-            ),
-        ]
-        assert _pruner.select_stale(caches, keep=1) == []
-
-
-class TestTheApplyFlagGatesEveryDeletion:
-    """Dry run is the default, and `--apply` deletes the selection and nothing else."""
-
-    @pytest.fixture
-    def api(self, monkeypatch) -> tuple[list[dict], list[int]]:
-        """Stub both API calls out and record every cache id handed to the delete.
-
-        Args:
-            monkeypatch: pytest's attribute patcher.
-
-        Returns:
-            The cache records `main` will see, and the list the deleted ids land in.
-        """
-        caches = [
-            _cache("pixi-a-linux-64-old", "2026-12-01T00:00:00Z", size=3 * 1024**3),
-            _cache("pixi-a-linux-64-new", "2026-12-08T00:00:00Z", size=1024**3),
-            _cache("srcbuild-distfiles-aaa", "2026-11-01T00:00:00Z", size=1024**3),
-        ]
-        deleted: list[int] = []
-        monkeypatch.setattr(_pruner, "list_caches", lambda repo: caches)
-        monkeypatch.setattr(
-            _pruner, "delete_cache", lambda repo, cache_id: deleted.append(cache_id)
-        )
-        return caches, deleted
-
-    def test_without_apply_nothing_is_deleted(self, api, capsys):
-        """The default run reports its selection and calls the delete API zero times.
-
-        Args:
-            api: Stubbed cache list plus the recorder of deleted ids.
-            capsys: pytest's stdout capture.
-
-        Test scenario:
-            A dispatch without `--apply` exists so the pruner can be inspected before
-            it is trusted on a timer. Invert the `if args.apply` gate and that
-            inspection becomes the deletion it was meant to avoid, irreversibly.
-        """
-        _, deleted = api
-        assert _pruner.main(["--repo", "o/r", "--keep", "1"]) == 0
-        assert deleted == [], f"a dry run deleted {deleted}"
-        out = capsys.readouterr().out
-        assert "would delete pixi-a-linux-64-old" in out, out
-        assert "dry run" in out, out
-
-    def test_apply_deletes_exactly_the_selected_entry(self, api, capsys):
-        """`--apply` deletes the superseded id only, and reports the freed size.
-
-        Args:
-            api: Stubbed cache list plus the recorder of deleted ids.
-            capsys: pytest's stdout capture.
-
-        Test scenario:
-            keep=1 leaves one `pixi-*` entry superseded; the newest `pixi-*` and the
-            `srcbuild-*` entry must both be left alone. The reported total covers every
-            cache (5 GiB) while the freed figure covers only the selection (3 GiB), so
-            a size summed over the wrong list shows up here.
-        """
-        caches, deleted = api
-        stale_id = next(c["id"] for c in caches if c["key"].endswith("-old"))
-        assert _pruner.main(["--repo", "o/r", "--keep", "1", "--apply"]) == 0
-        assert deleted == [stale_id], f"expected [{stale_id}], got {deleted}"
-        out = capsys.readouterr().out
-        assert "3 caches, 5.00 GiB total" in out, out
-        assert "after: 2.00 GiB" in out, out
+        assert len(_pruner.select_stale(caches, _CURRENT, grace_days=7, now=_NOW)) == 3
 
 
 class TestTheCacheListIsReadFromTheRestApi:
-    """`list_caches` asks for every page and normalises what `gh` prints back."""
+    """`list_caches` asks for every page and `delete_cache` removes one by id."""
 
     @pytest.fixture
-    def gh(self, monkeypatch) -> tuple[list[dict], list[list[str]]]:
+    def gh(self, monkeypatch) -> tuple[list, list[list[str]]]:
         """Replace `subprocess.run` with a fake `gh` returning a queued payload.
 
         Args:
             monkeypatch: pytest's attribute patcher.
 
         Returns:
-            A one-element list whose entry is the JSON payload the fake `gh` prints,
-            and the list each invocation's argv is recorded into.
+            A one-element list whose entry is the JSON payload the fake `gh` prints, and
+            the list each invocation's argv is recorded into.
         """
-        payload: list[dict] = [{}]
+        payload: list = [[]]
         argv: list[list[str]] = []
 
         def fake_run(args, **kwargs):
@@ -274,81 +239,32 @@ class TestTheCacheListIsReadFromTheRestApi:
         monkeypatch.setattr(subprocess, "run", fake_run)
         return payload, argv
 
-    def test_a_single_page_arrives_wrapped_in_an_array(self, gh):
-        """`--slurp` wraps even one page in an array, and its caches must still iterate.
-
-        Args:
-            gh: The fake `gh` fixture: payload slot plus recorded argv.
-
-        Test scenario:
-            With `--slurp` the response is always a list of pages, never a bare page
-            object, so the reader iterates pages and flattens their `actions_caches`.
-            The request must carry `--paginate` too, or only the first 100 caches are
-            ever considered.
-        """
-        payload, argv = gh
-        payload[0] = [
-            {
-                "total_count": 1,
-                "actions_caches": [{"id": 7, "key": "pixi-a-linux-64-x"}],
-            }
-        ]
-        caches = _pruner.list_caches("o/r")
-        assert [c["id"] for c in caches] == [7], caches
-        assert "--paginate" in argv[0], argv[0]
-        assert "repos/o/r/actions/caches?per_page=100" in argv[0], argv[0]
-
     def test_every_page_is_read_not_just_the_first(self, gh):
-        """Caches from all pages are returned, so pruning is not capped at one page.
-
-        Args:
-            gh: The fake `gh` fixture: payload slot plus recorded argv.
-
-        Test scenario:
-            Past `per_page` entries the cache list spans pages, and a reader that kept
-            only the first would leave the oldest entries -- the ones most worth
-            pruning -- permanently unreachable.
-        """
+        """Caches from all pages are returned, so pruning is not capped at one page."""
         payload, _ = gh
         payload[0] = [
-            {"actions_caches": [{"id": 1, "key": "pixi-a-linux-64-one"}]},
-            {"actions_caches": [{"id": 2, "key": "pixi-a-linux-64-two"}]},
+            {"actions_caches": [{"id": 1, "key": "pixi-a"}]},
+            {"actions_caches": [{"id": 2, "key": "pixi-b"}]},
         ]
         assert [c["id"] for c in _pruner.list_caches("o/r")] == [1, 2]
 
     def test_the_request_slurps_so_a_multipage_response_parses(self, gh):
         """`--slurp` is required: without it multi-page output is not valid JSON.
 
-        Args:
-            gh: The fake `gh` fixture: payload slot plus recorded argv.
-
         Test scenario:
-            `gh api --paginate` prints one JSON object per page, so `json.loads`
-            rejects a multi-page response with "Extra data". Measured on gh 2.104.0
-            against this repository at `per_page=10` -- three pages concatenated on a
-            single line with no newline between them, giving
-            `JSONDecodeError: Extra data: line 1 column 3918 (char 3917)`. `--slurp`
-            wraps the pages in one array instead. The failure only appears past 100
-            caches, which is precisely when the prune matters.
+            `gh api --paginate` prints one JSON object per page, so `json.loads` rejects a
+            multi-page response with "Extra data" -- measured on gh 2.104.0 against this
+            repository at `per_page=10`, which yields three pages. The failure appears
+            only past 100 caches, which is precisely when the prune matters.
         """
         payload, argv = gh
         payload[0] = []
         _pruner.list_caches("o/r")
-        assert "--slurp" in argv[0], (
-            "list_caches dropped --slurp, so `gh api --paginate` prints one object per "
-            "page and json.loads raises 'Extra data' on any repo past per_page caches"
-        )
+        assert "--slurp" in argv[0], argv[0]
+        assert "--paginate" in argv[0], argv[0]
 
     def test_a_repository_with_no_caches_yields_an_empty_list(self, gh):
-        """An empty repository returns no records rather than raising.
-
-        Args:
-            gh: The fake `gh` fixture: payload slot plus recorded argv.
-
-        Test scenario:
-            The cache API omits `actions_caches` when there is nothing to report, and
-            the pruner runs daily against whatever state it finds.
-        """
+        """The API omits `actions_caches` when there is nothing to report."""
         payload, _ = gh
         payload[0] = [{"total_count": 0}]
         assert _pruner.list_caches("o/r") == []
@@ -356,12 +272,9 @@ class TestTheCacheListIsReadFromTheRestApi:
     def test_delete_issues_a_delete_against_the_cache_id(self, gh):
         """One cache is removed by id, with the HTTP method made explicit.
 
-        Args:
-            gh: The fake `gh` fixture: payload slot plus recorded argv.
-
         Test scenario:
-            The id is the only safe handle -- a key can name several entries across
-            refs, so deleting by key would take out a live cache on another ref.
+            The id is the only safe handle -- a key can name several entries across refs,
+            so deleting by key could take out a live cache on another ref.
         """
         _, argv = gh
         _pruner.delete_cache("o/r", 4242)
@@ -371,4 +284,60 @@ class TestTheCacheListIsReadFromTheRestApi:
             "-X",
             "DELETE",
             "repos/o/r/actions/caches/4242",
-        ], argv[0]
+        ]
+
+
+class TestTheApplyFlagGatesEveryDeletion:
+    """A dry run must touch nothing, and one failure must not strand the rest."""
+
+    @pytest.fixture
+    def api(self, monkeypatch) -> tuple[list[dict], list[int]]:
+        """Patch the module's own `gh` helpers; returns the cache list and deleted ids."""
+        caches = [
+            _cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", days_old=30, size=2**30),
+            _cache(f"pixi-{_OTHER}win-64-{'d' * 64}", days_old=30, size=2**30),
+        ]
+        deleted: list[int] = []
+        monkeypatch.setattr(_pruner, "list_caches", lambda repo: caches)
+        monkeypatch.setattr(
+            _pruner, "delete_cache", lambda repo, cid: deleted.append(cid)
+        )
+        monkeypatch.setattr(_pruner, "current_lock_digests", lambda lock: _CURRENT)
+        return caches, deleted
+
+    def test_without_apply_nothing_is_deleted(self, api, capsys):
+        """A dry run reports what it would remove and removes none of it."""
+        _, deleted = api
+        assert _pruner.main(["--repo", "o/r"]) == 0
+        assert deleted == []
+        assert "would delete" in capsys.readouterr().out
+
+    def test_apply_deletes_exactly_the_selected_entries(self, api, capsys):
+        """With `--apply` every selected id is deleted and nothing else is."""
+        caches, deleted = api
+        assert _pruner.main(["--repo", "o/r", "--apply"]) == 0
+        assert deleted == [c["id"] for c in caches]
+        assert "deleting" in capsys.readouterr().out
+
+    def test_one_failed_deletion_does_not_strand_the_rest(
+        self, api, capsys, monkeypatch
+    ):
+        """A failure is reported with gh's stderr and the remaining entries still go.
+
+        Test scenario:
+            `capture_output=True` means the exception's stderr is the only explanation
+            there is, and abandoning the loop on the first failure would leave the
+            reclaim half-done every night until someone read the log.
+        """
+        caches, deleted = api
+        first = caches[0]["id"]
+
+        def flaky(repo, cid):
+            if cid == first:
+                raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 404")
+            deleted.append(cid)
+
+        monkeypatch.setattr(_pruner, "delete_cache", flaky)
+        assert _pruner.main(["--repo", "o/r", "--apply"]) == 1
+        assert deleted == [caches[1]["id"]]
+        assert "HTTP 404" in capsys.readouterr().err
