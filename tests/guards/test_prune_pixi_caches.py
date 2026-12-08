@@ -834,8 +834,11 @@ class TestOneRunCannotDeleteTheInventory:
             "word 'refuse', because the closing summary line also contains that word "
             "and would mask a regression here"
         )
-        assert "would refuse" in combined and "ABORTED" not in combined, (
-            "a dry run must say it *would* refuse, not report itself as aborted"
+        assert "would refuse" in combined, (
+            "a dry run must say it *would* refuse, in the conditional"
+        )
+        assert "ABORTED" not in combined, (
+            "a dry run must not report itself as aborted -- nothing was attempted"
         )
 
 
