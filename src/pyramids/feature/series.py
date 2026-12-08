@@ -1375,7 +1375,9 @@ class SamplingDataset:
             numpy.ndarray: The positions.
 
         Raises:
-            ValueError: The dataset has no vertical axis to select from.
+            ValueError: The dataset's depth is **ragged**, so one index does not name one level
+                across it -- each location has its own number of layers; or the dataset has no
+                vertical axis at all. The two are different states and get different messages.
         """
         if self._layer_coordinate is None:
             # Two different states, and saying "no vertical axis" for the ragged one is simply

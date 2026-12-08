@@ -406,3 +406,80 @@ class TestRaggedDepthStillChecksTheAxis:
             ragged_layers=self._layers(),
         )
         assert dataset.n_station == 3, dataset.n_station
+
+
+class TestRaggedDepthLayerSelectionIsRefusedTruthfully:
+    """R2-M3: `isel(layer=)` on ragged depth claimed the dataset had no vertical axis."""
+
+    @staticmethod
+    def _ragged_depth() -> SamplingDataset:
+        """Three gauges with 1, 2 and 3 layers -- six columns in total."""
+        stations = FeatureCollection.from_xyz(
+            [0.0, 1.0, 2.0], [50.0, 51.0, 52.0], crs=4326
+        )
+        stations["name"] = ["g0", "g1", "g2"]
+        return SamplingDataset(
+            stations=stations,
+            cross_sections=None,
+            variables={
+                "sal": SamplingVariable(
+                    name="sal", location="station", shape=(4, 6), _data=np.zeros((4, 6))
+                )
+            },
+            axis=SeriesAxis(values=np.arange(4.0)),
+            ragged_layers=RaggedLayers(
+                values=-np.arange(1.0, 7.0), counts=np.array([1, 2, 3])
+            ),
+            crs_wkt=stations.crs.to_wkt(),
+        )
+
+    def test_the_message_does_not_claim_there_is_no_vertical_axis(self):
+        """Measured before the fix: "this dataset has no vertical axis" -- flatly untrue.
+
+        The dataset has layers; it has a different number of them per location. Round 1's M7
+        refusal pointed callers straight at this call, so the false message was the only advice
+        on offer.
+        """
+        with pytest.raises(ValueError) as caught:
+            self._ragged_depth().isel(layer=[0])
+        assert "no vertical axis" not in str(caught.value), str(caught.value)
+
+    def test_the_message_reports_the_actual_layer_counts(self):
+        """Naming [1, 2, 3] is what makes "no single level" concrete rather than abstract."""
+        with pytest.raises(ValueError, match=r"\[1, 2, 3\] layers"):
+            self._ragged_depth().isel(layer=[0])
+
+    def test_the_message_points_at_the_operations_that_do_work(self):
+        """A refusal without a way forward is where the round-1 version failed."""
+        with pytest.raises(ValueError, match="profile_for"):
+            self._ragged_depth().isel(layer=[0])
+        with pytest.raises(ValueError, match=r"sel\(names="):
+            self._ragged_depth().isel(layer=[0])
+
+    def test_the_operations_it_recommends_actually_work(self):
+        """Verify the advice rather than just asserting the text contains it."""
+        dataset = self._ragged_depth()
+        assert dataset.profile_for("g1", "sal")[0].shape == (2,)
+        np.testing.assert_array_equal(
+            dataset.sel(names=["g1"]).layer_counts, np.array([2])
+        )
+
+    def test_a_dataset_with_no_vertical_axis_at_all_says_so(self):
+        """The other state keeps its own message, now naming both fields."""
+        stations = FeatureCollection.from_xyz(
+            [0.0, 1.0, 2.0], [50.0, 51.0, 52.0], crs=4326
+        )
+        stations["name"] = ["g0", "g1", "g2"]
+        dataset = SamplingDataset(
+            stations=stations,
+            cross_sections=None,
+            variables={
+                "wl": SamplingVariable(
+                    name="wl", location="station", shape=(4, 3), _data=np.zeros((4, 3))
+                )
+            },
+            axis=SeriesAxis(values=np.arange(4.0)),
+            crs_wkt=stations.crs.to_wkt(),
+        )
+        with pytest.raises(ValueError, match="no vertical axis"):
+            dataset.isel(layer=[0])
