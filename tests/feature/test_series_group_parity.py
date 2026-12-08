@@ -69,14 +69,16 @@ class TestEveryKindIsRefusedWithoutNames:
         It then raised `KeyError: 'name'` from `zone_names` -- at a call site with no idea why.
         Parametrised over `LOCATIONS` so a new kind cannot skip this check.
         """
+        unnamed = _group(kind, named=False)
         with pytest.raises(ValueError, match="(?i)name"):
-            _only(kind, group=_group(kind, named=False))
+            _only(kind, group=unnamed)
 
     @pytest.mark.parametrize("kind", LOCATIONS)
     def test_the_refusal_names_the_kind(self, kind):
         """A caller with three groups needs to know which one is unnamed."""
+        unnamed = _group(kind, named=False)
         with pytest.raises(ValueError, match=kind):
-            _only(kind, group=_group(kind, named=False))
+            _only(kind, group=unnamed)
 
     @pytest.mark.parametrize("kind", LOCATIONS)
     def test_a_named_group_is_accepted(self, kind):

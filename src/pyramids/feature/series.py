@@ -2359,7 +2359,12 @@ class SamplingDataset:
             blocks.append(self._flat_rows_at(kind, name, flat))
         if layered:
             blocks.append(self._layered_rows_at(kind, name, layered))
-        frame = pd.concat(blocks, ignore_index=True) if len(blocks) > 1 else blocks[0]
+        # `pd.concat` unconditionally, rather than indexing `blocks[0]` for the single-block
+        # case. The index could not actually fire -- the caller only passes a non-empty
+        # `columns`, and every column lands in exactly one of the two lists -- but that
+        # guarantee lives in a different method, and an unguarded index that depends on a
+        # caller's invariant is how the invariant quietly stops holding.
+        frame = pd.concat(blocks, ignore_index=True)
         frame.insert(0, "kind", kind)
         frame.insert(0, "name", name)
         return frame
