@@ -518,8 +518,16 @@ class TestEveryToolchainDownloadSurvivesATransientBlip:
             for line in _logical_shell_lines(_CONFIG_SH)
             if line.startswith("wget ")
         )
-        tries = int(re.search(r"-t (\d+)", call).group(1))
-        cap = int(re.search(r"--waitretry=(\d+)", call).group(1))
+        tries_match = re.search(r"-t (\d+)", call)
+        cap_match = re.search(r"--waitretry=(\d+)", call)
+        assert tries_match and cap_match, (
+            f"could not read -t and --waitretry out of the wget call, so the retry "
+            f"budget cannot be checked at all: {call!r}. If the flags were respelled "
+            f"(--tries=, --waitretry ), teach this guard the new spelling rather than "
+            f"letting it pass by crashing"
+        )
+        tries = int(tries_match.group(1))
+        cap = int(cap_match.group(1))
         budget = sum(min(wait, cap) for wait in range(1, tries))
 
         assert budget >= 40, (

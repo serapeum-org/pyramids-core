@@ -633,9 +633,13 @@ so the next person doesn't have to rediscover them):
   digest — beside 0.46 GiB of `vcpkg-*`, `pre-commit-*` and `jupyter-cache-*`
   and the ~0.62 GiB the five `srcbuild-*` entries need (distfiles plus the
   glibc/musl stacks for each arch). 9.02 + 0.62 + 0.46 overruns the pool, and
-  the usage API agrees it is at the ceiling: 10,722,352,118 bytes live, which
-  is past 10 GB decimal, so the enforced cap is 10 **GiB**. Only four
-  `srcbuild-*` entries were still resident at 0.51 GiB — `srcbuild-musl-aarch64`
+  the usage API agrees it is at the ceiling: 11,002,142,009 bytes live. That
+  figure is past both 10 GB and 10 GiB, but it does not settle which unit the
+  limit uses — the docs say "10 GB" and also that "GitHub will save the new
+  cache but will begin evicting caches until the total size is less than the
+  repository limit", so a pool briefly above its own cap is expected behaviour,
+  not evidence about the unit. Only four `srcbuild-*` entries were still
+  resident, at 0.51 GiB — `srcbuild-musl-aarch64`
   had already been evicted. LRU picks them because every `tests.yml` run keeps
   touching the `pixi-*` entries and only a release touches the `srcbuild-*`
   ones. Keeping both resident needs *less to be cached* or a larger quota;
