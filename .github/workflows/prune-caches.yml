@@ -1,0 +1,72 @@
+# Keep the Actions cache under GitHub's 10 GB cap so the srcbuild-* entries survive.
+#
+# Past the cap GitHub evicts least-recently-used entries. The shared python-setup/pixi
+# action keys its cache on the resolved environment, so every pixi.lock change mints a new
+# ~300-500 MiB entry per platform and nothing removes the superseded one. Those entries are
+# touched by every tests.yml run, so LRU protects them and discards srcbuild-distfiles-* and
+# srcbuild-glibc-* instead -- the only caches that are expensive to rebuild, and the ones
+# that stop a transient upstream 5xx from failing a release wheel build (#1781).
+#
+# Measured when #1781 was filed: 26 pixi-* entries held 9.74 GiB of a 10.32 GiB total, with
+# zero srcbuild-* entries left three days after the seeder wrote them.
+name: Prune superseded caches
+
+on:
+  schedule:
+    # 03:17 UTC daily -- off the hour so it does not pile onto the scheduled-run spike, and
+    # daily because one pixi.lock change adds ~1.2 GiB across the three platforms.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: "How many entries to keep per cache family per ref"
+        required: false
+        default: "2"
+      apply:
+        description: "Delete for real; unchecked is a dry run"
+        type: boolean
+        required: false
+        default: false
+
+# Least privilege: the pruner needs the cache API and nothing else. No checkout of an
+# untrusted ref happens here, and nothing writes a cache, so the CodeQL cache-poisoning
+# rule's two halves are both absent (#1717).
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: prune-caches
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: prune superseded pixi caches
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prune
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # A scheduled run always applies; a dispatch applies only when asked, so the
+          # workflow can be exercised safely by hand before it is trusted on a timer.
+          APPLY: >-
+            ${{ github.event_name == 'schedule' || inputs.apply == true }}
+          KEEP: ${{ inputs.keep || '2' }}
+        run: |
+          set -euo pipefail
+          args=(--repo "${GITHUB_REPOSITORY}" --keep "${KEEP}")
+          if [[ "${APPLY}" == "true" ]]; then
+            args+=(--apply)
+          fi
+          python ci/prune-pixi-caches.py "${args[@]}"
+
+      - name: Report the remaining usage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/cache/usage" \
+              --jq '"\(.active_caches_count) caches, \(.active_caches_size_in_bytes) bytes"'
