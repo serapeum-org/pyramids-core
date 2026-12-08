@@ -131,7 +131,9 @@ class TestExtractSeriesOverPolygons:
         expected = np.vstack(
             [
                 np.asarray(
-                    cube.iloc(i).analysis.zonal_stats(catchments, stats=("mean",))["mean"]
+                    cube.iloc(i).analysis.zonal_stats(catchments, stats=("mean",))[
+                        "mean"
+                    ]
                 )
                 for i in range(len(cube))
             ]
@@ -151,7 +153,9 @@ class TestExtractSeriesOverPolygons:
         series = cube.analysis.extract_series(catchments)
         assert series.zones.geometry.geom_type.unique().tolist() == ["Polygon"]
 
-    def test_a_zone_series_can_be_reduced_to_a_feature_collection(self, cube, catchments):
+    def test_a_zone_series_can_be_reduced_to_a_feature_collection(
+        self, cube, catchments
+    ):
         """End to end: zonal statistics over time, collapsed back to one row per catchment."""
         collection = cube.analysis.extract_series(catchments).reduce(how=np.mean)
         assert len(collection) == 2, len(collection)

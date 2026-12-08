@@ -179,7 +179,9 @@ class TestZonesAlongsideTheOtherKinds:
 
     def test_a_per_location_axis_cannot_serve_three_groups(self):
         """The two-group refusal becomes a three-group refusal, not a loophole."""
-        with pytest.raises(ValueError, match="two independent groups|independent groups"):
+        with pytest.raises(
+            ValueError, match="two independent groups|independent groups"
+        ):
             SamplingDataset(
                 stations=_points(3),
                 cross_sections=None,

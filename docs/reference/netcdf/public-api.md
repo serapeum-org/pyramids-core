@@ -1,7 +1,7 @@
 # `NetCDFBase` — the shared NetCDF public API
 
 A one-line map of every public member the `NetCDFBase` base class itself defines — inherited unchanged by both
-concrete types, `NetCDF` (the container) and `Variable` — 146 in all: 105 methods, 32 properties,
+concrete types, `NetCDF` (the container) and `Variable` — 147 in all: 106 methods, 32 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (`__getitem__`, `__contains__`, `__iter__`,
 `__len__`). `concat` and `merge` are counted among the methods: each is callable on the class
 (`NetCDF.concat([a, b], dim)`) and on a cube (`a.concat([b], dim)`, which joins the
@@ -230,6 +230,7 @@ A variable with no raster plane is the exception — see each member's docstring
 | `hillshade()`   | Hillshade raster from an elevation variable. Variable only.                    |
 | `zonal_stats()` | Statistics per zone of a mask or feature set. Variable only.                   |
 | `sample()`      | Samples values at points. Variable only.                                       |
+| `extract_series()` | A `SamplingDataset` at points or over polygons, one value per timestep. Variable only. |
 
 ---
 

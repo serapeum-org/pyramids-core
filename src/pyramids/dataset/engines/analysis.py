@@ -78,10 +78,14 @@ from pyramids.dataset.ops._zonal import zonal_stats as _zonal_stats
 from pyramids.dataset.window import Window
 from pyramids.feature import FeatureCollection
 from pyramids.feature.series import (
+    STATION,
+    ZONE,
     SamplingDataset,
     SamplingVariable,
     SeriesAxis,
     as_named_locations,
+    checked_reducer,
+    series_location_kind,
 )
 
 if TYPE_CHECKING:
@@ -4382,6 +4386,111 @@ class _Analysis(_Engine["Dataset"]):
             )
             result = np.ma.masked_array(result, mask=np.array(mask))
         return result
+
+    def extract_series(
+        self,
+        features: FeatureCollection | GeoDataFrame,
+        *,
+        reducer: str = "mean",
+        name: str = "value",
+    ) -> SamplingDataset:
+        """Read a series at ``features``, one value per band.
+
+        Geometry decides the reduction and the location kind:
+
+        - **Point** features read the containing pixel and land in ``stations``.
+        - **Polygon** features reduce over the pixels inside -- zonal statistics per band -- and
+          land in ``zones``, because an aggregate over an area is neither a sample at a point nor
+          a quantity integrated across a line.
+
+        The polygon path delegates to :meth:`zonal_stats`, once per band, rather than
+        reimplementing zonal maths here.
+
+        **The axis is labelled from the data, not from the class.** A NetCDF variable's bands
+        *are* its timesteps, so the axis takes the file's own time coordinate and is named
+        ``"time"``; a plain raster has no time at all and keeps a ``"band"`` axis. Naming a
+        GeoTIFF's axis ``"time"`` would be a fabrication, which is the whole reason
+        :class:`~pyramids.feature.series.SeriesAxis` carries a generic name.
+
+        Args:
+            features: The locations to read at. Must be a single geometry kind.
+            reducer: The statistic for polygon features. Ignored for points, which read one pixel
+                and have nothing to reduce.
+            name: The name of the single variable in the result.
+
+        Returns:
+            SamplingDataset: Shape ``(n_band, n_feature)``.
+
+        Raises:
+            ValueError: ``features`` mixes geometry kinds or carries line geometry, or
+                ``reducer`` is not a statistic :meth:`zonal_stats` accepts.
+        """
+        kind, geometry = series_location_kind(features)
+        statistic = checked_reducer(reducer)
+        rows = [
+            self._extract_band(features, kind, statistic, band)
+            for band in range(self._ds.band_count)
+        ]
+        values = np.vstack(rows) if rows else np.empty((0, len(features)))
+        group = as_named_locations(features, kind, crs=self._ds.epsg)
+        axis_values, axis_name = self._series_axis()
+        variable = SamplingVariable(
+            name=name,
+            location=kind,
+            shape=tuple(int(size) for size in values.shape),
+            nodata=self._ds.no_data_value[0] if self._ds.no_data_value else None,
+            _data=values,
+        )
+        return SamplingDataset(
+            stations=group if kind == STATION else None,
+            cross_sections=None,
+            zones=group if kind == ZONE else None,
+            variables={name: variable},
+            axis=SeriesAxis(values=axis_values, name=axis_name),
+            crs_wkt=None if group.crs is None else group.crs.to_wkt(),
+            global_attributes={"geometry": geometry},
+        )
+
+    def _series_axis(self) -> tuple[np.ndarray, str]:
+        """The axis values and name for :meth:`extract_series`.
+
+        Returns:
+            tuple[numpy.ndarray, str]: The values, and ``"time"`` when the source carries a real
+            time coordinate over its band dimension, else ``"band"``. A plain raster gets
+            ``"band"``: its leading axis is bands, and labelling it ``"time"`` would assert a
+            coordinate the file does not have.
+        """
+        stamps = None
+        reader = getattr(self._ds, "get_time_values", None)
+        if reader is not None:
+            stamps = reader()
+        if stamps is not None and len(stamps) == self._ds.band_count:
+            return np.asarray(stamps), "time"
+        return np.arange(self._ds.band_count, dtype="int64"), "band"
+
+    def _extract_band(
+        self,
+        features: FeatureCollection | GeoDataFrame,
+        kind: str,
+        reducer: str,
+        band: int,
+    ) -> np.ndarray:
+        """One band's values at every feature.
+
+        Args:
+            features: The locations.
+            kind: ``station`` for points, ``zone`` for polygons.
+            reducer: The zonal statistic, for polygons.
+            band: Which band to read.
+
+        Returns:
+            numpy.ndarray: One value per feature, in the features' own row order.
+        """
+        if kind == STATION:
+            sampled = np.asarray(self.sample(features, bands=[band]))
+            return sampled.reshape(-1)
+        table = self.zonal_stats(features, stats=(reducer,), band=band)
+        return np.asarray(table[reducer], dtype="float64")
 
     def _sample_as_series(
         self,

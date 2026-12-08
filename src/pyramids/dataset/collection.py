@@ -107,13 +107,14 @@ from pyramids.dataset.stac_options import (
 )
 from pyramids.feature import FeatureCollection
 from pyramids.feature.series import (
-    CROSS_SECTION,
     STATION,
     ZONE,
     SamplingDataset,
     SamplingVariable,
     SeriesAxis,
     as_named_locations,
+    checked_reducer,
+    series_location_kind,
 )
 
 if TYPE_CHECKING:
@@ -809,65 +810,6 @@ def _as_source(path: Any) -> str:
         str: The path with forward slashes.
     """
     return str(path).replace("\\", "/")
-
-
-#: The statistics `ops/_zonal.zonal_stats` accepts, checked before a long read starts.
-_ZONAL_STATS = frozenset({"mean", "sum", "min", "max", "std", "var", "count"})
-
-
-def _series_location_kind(features: Any) -> tuple[str, str]:
-    """Which location kind a feature set belongs to, from its geometry.
-
-    Args:
-        features: The locations offered to :meth:`DatasetCollection.extract_series`.
-
-    Returns:
-        tuple[str, str]: The location kind and the geometry type it came from.
-
-    Raises:
-        ValueError: The features mix geometry kinds -- points read a pixel while polygons reduce
-            over many, so one call cannot mean both -- or they are lines, which describe a
-            cross-section whose flux this does not compute.
-    """
-    kinds = sorted({str(value) for value in features.geometry.geom_type})
-    if len(kinds) != 1:
-        raise ValueError(
-            f"extract_series needs a single geometry kind, got {kinds}: points read the "
-            f"containing pixel while polygons reduce over the pixels inside, so one call cannot "
-            f"mean both. Split them and call it twice."
-        )
-    geometry = kinds[0]
-    if geometry in ("Point", "MultiPoint"):
-        return STATION, geometry
-    if geometry in ("Polygon", "MultiPolygon"):
-        return ZONE, geometry
-    raise ValueError(
-        f"extract_series reads at points or over polygons, and these features are {geometry!r}. "
-        f"A line describes a {CROSS_SECTION!r}, whose value is a flux integrated across it -- "
-        f"that is a different computation and this does not do it."
-    )
-
-
-def _checked_reducer(reducer: str) -> str:
-    """Validate a zonal statistic name before it reaches ``zonal_stats``.
-
-    Checked here so a typo is refused by name rather than producing a ``KeyError`` from a missing
-    column after every timestep has already been read.
-
-    Args:
-        reducer: The caller's statistic name.
-
-    Returns:
-        str: ``reducer``, unchanged, when it is one ``zonal_stats`` supports.
-
-    Raises:
-        ValueError: The name is not a supported statistic.
-    """
-    if reducer not in _ZONAL_STATS:
-        raise ValueError(
-            f"reducer must be one of {sorted(_ZONAL_STATS)}, got {reducer!r}."
-        )
-    return reducer
 
 
 class _CollectionEngine:
@@ -5052,8 +4994,8 @@ class DatasetCollection(CFHistoryMixin):
                 cross-section, whose flux this does not compute), or ``reducer`` is not one
                 ``zonal_stats`` accepts.
         """
-        kind, geometry = _series_location_kind(features)
-        reducer_name = _checked_reducer(reducer)
+        kind, geometry = series_location_kind(features)
+        reducer_name = checked_reducer(reducer)
         rows = [
             self._extract_one_step(self.iloc(step), features, kind, reducer_name, band)
             for step in range(len(self))

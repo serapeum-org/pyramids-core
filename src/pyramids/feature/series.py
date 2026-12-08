@@ -583,6 +583,65 @@ def _check_ragged_variable(
         )
 
 
+#: The statistics `ops/_zonal.zonal_stats` accepts, checked before a long read starts.
+ZONAL_STATS = frozenset({"mean", "sum", "min", "max", "std", "var", "count"})
+
+
+def series_location_kind(features: Any) -> tuple[str, str]:
+    """Which location kind a feature set belongs to, from its geometry.
+
+    Args:
+        features: The locations offered to an ``extract_series`` / ``sample`` call.
+
+    Returns:
+        tuple[str, str]: The location kind and the geometry type it came from.
+
+    Raises:
+        ValueError: The features mix geometry kinds -- points read a pixel while polygons reduce
+            over many, so one call cannot mean both -- or they are lines, which describe a
+            cross-section whose flux this does not compute.
+    """
+    kinds = sorted({str(value) for value in features.geometry.geom_type})
+    if len(kinds) != 1:
+        raise ValueError(
+            f"An extraction needs a single geometry kind, got {kinds}: points read the "
+            f"containing pixel while polygons reduce over the pixels inside, so one call cannot "
+            f"mean both. Split them and call it twice."
+        )
+    geometry = kinds[0]
+    if geometry in ("Point", "MultiPoint"):
+        return STATION, geometry
+    if geometry in ("Polygon", "MultiPolygon"):
+        return ZONE, geometry
+    raise ValueError(
+        f"An extraction reads at points or over polygons, and these features are {geometry!r}. "
+        f"A line describes a {CROSS_SECTION!r}, whose value is a flux integrated across it -- "
+        f"that is a different computation and this does not do it."
+    )
+
+
+def checked_reducer(reducer: str) -> str:
+    """Validate a zonal statistic name before it reaches ``zonal_stats``.
+
+    Checked here so a typo is refused by name rather than producing a ``KeyError`` from a missing
+    column after every timestep has already been read.
+
+    Args:
+        reducer: The caller's statistic name.
+
+    Returns:
+        str: ``reducer``, unchanged, when it is one ``zonal_stats`` supports.
+
+    Raises:
+        ValueError: The name is not a supported statistic.
+    """
+    if reducer not in ZONAL_STATS:
+        raise ValueError(
+            f"reducer must be one of {sorted(ZONAL_STATS)}, got {reducer!r}."
+        )
+    return reducer
+
+
 def as_named_locations(
     features: Any, kind: str = STATION, crs: Any = None
 ) -> FeatureCollection:
