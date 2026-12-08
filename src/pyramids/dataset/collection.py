@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack, cast
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 from pyproj import CRS
@@ -105,6 +106,15 @@ from pyramids.dataset.stac_options import (
     ReadTolerance,
 )
 from pyramids.feature import FeatureCollection
+from pyramids.feature.series import (
+    CROSS_SECTION,
+    STATION,
+    ZONE,
+    SamplingDataset,
+    SamplingVariable,
+    SeriesAxis,
+    as_named_locations,
+)
 
 if TYPE_CHECKING:
     from cleopatra.basemap.geo import Basemap
@@ -801,6 +811,65 @@ def _as_source(path: Any) -> str:
     return str(path).replace("\\", "/")
 
 
+#: The statistics `ops/_zonal.zonal_stats` accepts, checked before a long read starts.
+_ZONAL_STATS = frozenset({"mean", "sum", "min", "max", "std", "var", "count"})
+
+
+def _series_location_kind(features: Any) -> tuple[str, str]:
+    """Which location kind a feature set belongs to, from its geometry.
+
+    Args:
+        features: The locations offered to :meth:`DatasetCollection.extract_series`.
+
+    Returns:
+        tuple[str, str]: The location kind and the geometry type it came from.
+
+    Raises:
+        ValueError: The features mix geometry kinds -- points read a pixel while polygons reduce
+            over many, so one call cannot mean both -- or they are lines, which describe a
+            cross-section whose flux this does not compute.
+    """
+    kinds = sorted({str(value) for value in features.geometry.geom_type})
+    if len(kinds) != 1:
+        raise ValueError(
+            f"extract_series needs a single geometry kind, got {kinds}: points read the "
+            f"containing pixel while polygons reduce over the pixels inside, so one call cannot "
+            f"mean both. Split them and call it twice."
+        )
+    geometry = kinds[0]
+    if geometry in ("Point", "MultiPoint"):
+        return STATION, geometry
+    if geometry in ("Polygon", "MultiPolygon"):
+        return ZONE, geometry
+    raise ValueError(
+        f"extract_series reads at points or over polygons, and these features are {geometry!r}. "
+        f"A line describes a {CROSS_SECTION!r}, whose value is a flux integrated across it -- "
+        f"that is a different computation and this does not do it."
+    )
+
+
+def _checked_reducer(reducer: str) -> str:
+    """Validate a zonal statistic name before it reaches ``zonal_stats``.
+
+    Checked here so a typo is refused by name rather than producing a ``KeyError`` from a missing
+    column after every timestep has already been read.
+
+    Args:
+        reducer: The caller's statistic name.
+
+    Returns:
+        str: ``reducer``, unchanged, when it is one ``zonal_stats`` supports.
+
+    Raises:
+        ValueError: The name is not a supported statistic.
+    """
+    if reducer not in _ZONAL_STATS:
+        raise ValueError(
+            f"reducer must be one of {sorted(_ZONAL_STATS)}, got {reducer!r}."
+        )
+    return reducer
+
+
 class _CollectionEngine:
     """Base for the DatasetCollection accessor engines.
 
@@ -884,6 +953,10 @@ class _ColAnalysis(_CollectionEngine):
     def merge(self, *args: Any, **kwargs: Any) -> Any:
         """Merge the stack. See :meth:`DatasetCollection.merge`."""
         return self._dc.merge(*args, **kwargs)
+
+    def extract_series(self, *args: Any, **kwargs: Any) -> Any:
+        """Extract a series at features. See :meth:`DatasetCollection.extract_series`."""
+        return self._dc.extract_series(*args, **kwargs)
 
 
 class _ColSeries(_CollectionEngine):
@@ -4935,6 +5008,114 @@ class DatasetCollection(CFHistoryMixin):
             the caller invokes a method on the returned Dataset.
         """
         return self._dataset_at(i)
+
+    def extract_series(
+        self,
+        features: FeatureCollection | gpd.GeoDataFrame,
+        *,
+        reducer: str = "mean",
+        band: int = 0,
+        name: str = "value",
+    ) -> SamplingDataset:
+        """Read a series at ``features``, one value per timestep per feature.
+
+        The cube is ``(time, y, x)``; this collapses the two spatial dimensions at each feature
+        and keeps time, which is the opposite of :attr:`series` (time reductions that keep space).
+
+        How a feature is reduced follows its geometry:
+
+        - **Point** features read the containing pixel, and land in the result's ``stations``.
+        - **Polygon** features reduce over the pixels inside -- zonal statistics over time -- and
+          land in ``zones``, because an aggregate over an area is neither a sample at a point nor
+          a quantity integrated across a line.
+
+        The polygon path **delegates** to :func:`pyramids.dataset.ops._zonal.zonal_stats`, once
+        per timestep, rather than reimplementing zonal maths here. That is the same route this
+        class's own deprecated ``zonal_stats`` alias already points callers at, and the only
+        place that logic is allowed to live.
+
+        Args:
+            features: The locations to read at. Must be a single geometry kind -- all points or
+                all polygons.
+            reducer: The statistic for polygon features, passed to ``zonal_stats``. One of
+                ``"mean"``, ``"sum"``, ``"min"``, ``"max"``, ``"std"``, ``"var"``, ``"count"``.
+                Ignored for point features, which read one pixel and have nothing to reduce.
+            band: Which band of each timestep to read.
+            name: The name of the single variable in the result.
+
+        Returns:
+            SamplingDataset: Shape ``(n_timestep, n_feature)``, with the collection's
+            :attr:`time` as the axis when it has one and positional indices otherwise.
+
+        Raises:
+            ValueError: ``features`` mixes geometry kinds, carries line geometry (a
+                cross-section, whose flux this does not compute), or ``reducer`` is not one
+                ``zonal_stats`` accepts.
+        """
+        kind, geometry = _series_location_kind(features)
+        reducer_name = _checked_reducer(reducer)
+        rows = [
+            self._extract_one_step(self.iloc(step), features, kind, reducer_name, band)
+            for step in range(len(self))
+        ]
+        values = np.vstack(rows) if rows else np.empty((0, len(features)))
+        group = as_named_locations(features, kind, crs=self.iloc(0).epsg)
+        variable = SamplingVariable(
+            name=name,
+            location=kind,
+            shape=tuple(int(size) for size in values.shape),
+            _data=values,
+        )
+        return SamplingDataset(
+            stations=group if kind == STATION else None,
+            cross_sections=None,
+            zones=group if kind == ZONE else None,
+            variables={name: variable},
+            axis=SeriesAxis(values=self._series_axis_values(), name="time"),
+            crs_wkt=None if group.crs is None else group.crs.to_wkt(),
+            global_attributes={"geometry": geometry},
+        )
+
+    def _series_axis_values(self) -> np.ndarray:
+        """The axis values for :meth:`extract_series`.
+
+        Uses the collection's own :attr:`time` when it has one, so a stack read from dated file
+        names is labelled by its real dates. Falls back to positional indices, which is still the
+        time axis -- just an unlabelled one -- rather than inventing dates.
+
+        Returns:
+            numpy.ndarray: One value per timestep.
+        """
+        stamps = self.time
+        if stamps is None:
+            return np.arange(len(self), dtype="int64")
+        return np.asarray(stamps)
+
+    @staticmethod
+    def _extract_one_step(
+        dataset: Dataset,
+        features: FeatureCollection | gpd.GeoDataFrame,
+        kind: str,
+        reducer: str,
+        band: int,
+    ) -> np.ndarray:
+        """One timestep's values at every feature.
+
+        Args:
+            dataset: The timestep to read.
+            features: The locations.
+            kind: ``station`` for points, ``zone`` for polygons.
+            reducer: The zonal statistic, for polygons.
+            band: Which band to read.
+
+        Returns:
+            numpy.ndarray: One value per feature, in the features' own row order.
+        """
+        if kind == STATION:
+            sampled = np.asarray(dataset.analysis.sample(features, bands=[band]))
+            return sampled.reshape(-1)
+        table = dataset.analysis.zonal_stats(features, stats=(reducer,), band=band)
+        return np.asarray(table[reducer], dtype="float64")
 
     def _validate_rgb_animation(
         self, rgb: list[int], exclude_value: Any | None
