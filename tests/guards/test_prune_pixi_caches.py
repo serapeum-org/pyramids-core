@@ -121,6 +121,27 @@ class TestTheKeyShapeIsReadTheWayTheActionWritesIt:
         """A key that does not match returns None rather than a wrong digest."""
         assert _pruner.lock_digest_of("pixi-not-a-digest") is None
 
+    @pytest.mark.parametrize(
+        "key",
+        [
+            f"pixi-{'a' * 128}linux-64-{'c' * 64}",
+            f"pixi-{'a' * 65}linux-64-{'c' * 64}",
+        ],
+        ids=["sha512-width", "one-char-wider"],
+    )
+    def test_a_digest_wider_than_64_hex_is_not_truncated_to_a_wrong_one(self, key: str):
+        """A longer hash upstream must read as unrecognised, not as its first 64 chars.
+
+        Test scenario:
+            The digest group is anchored on both sides. Without the trailing boundary a
+            key carrying a wider hash -- what a switch away from sha256 in `hashFiles` or
+            in the shared action would produce -- still matches, and the truncated prefix
+            is a digest that can never be current. Every entry on `main` would then be
+            selected the moment the grace period elapsed. See the companion assertion in
+            `TestNothingLiveIsEverDeleted` for that consequence.
+        """
+        assert _pruner.lock_digest_of(key) is None
+
 
 class TestNothingLiveIsEverDeleted:
     """The irreversible half. Each of these passed on the broken version."""
@@ -190,6 +211,46 @@ class TestNothingLiveIsEverDeleted:
         caches = [_cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", days_old=2)]
         assert _pruner.select_stale(caches, _CURRENT, grace_days=7, now=_NOW) == []
 
+    @pytest.mark.parametrize(
+        ("days_old", "selected"),
+        [(6, False), (7, False), (8, True)],
+        ids=["inside", "exactly-at-the-cutoff", "past"],
+    )
+    def test_the_grace_period_boundary_resolves_towards_keeping(
+        self, days_old: int, selected: bool
+    ):
+        """An entry read exactly `grace_days` ago is kept; one older goes.
+
+        Args:
+            days_old: How long ago the entry was last read.
+            selected: Whether it should be selected for deletion.
+
+        Test scenario:
+            The comparison is strict, so the boundary day itself is still protected. The
+            error that matters is only in one direction -- deleting a day early can pull a
+            cache from under a job that is still reading it, while keeping one a day
+            longer costs nothing but space.
+        """
+        caches = [_cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", days_old=days_old)]
+        stale = _pruner.select_stale(caches, _CURRENT, grace_days=7, now=_NOW)
+        assert bool(stale) is selected, f"days_old={days_old} selected {stale}"
+
+    def test_a_wider_digest_does_not_make_the_whole_inventory_superseded(self):
+        """An upstream hash-width change must prune nothing, not everything.
+
+        Test scenario:
+            This is the consequence of the unanchored-digest case. If the key shape's
+            digest is read by truncation, the inventory's digests all stop matching
+            `current` at once and the entire matrix on `main` is selected after the grace
+            period -- an upstream rename turning into a wipe, which is the exact failure
+            direction the keep-unrecognised rule exists to prevent.
+        """
+        caches = [
+            _cache(f"pixi-{'a' * 128}linux-64-{str(i) * 64}", days_old=30)
+            for i in range(1, 4)
+        ]
+        assert _pruner.select_stale(caches, _CURRENT, now=_NOW) == []
+
 
 class TestASupersededGenerationIsCollected:
     """The pruner must still do its job once a lock generation really is obsolete."""
@@ -213,6 +274,30 @@ class TestASupersededGenerationIsCollected:
             for i in range(1, 4)
         ]
         assert len(_pruner.select_stale(caches, _CURRENT, grace_days=7, now=_NOW)) == 3
+
+    def test_one_generation_is_collected_while_the_other_survives_beside_it(self):
+        """The realistic post-bump inventory: old and new generations share the list.
+
+        Test scenario:
+            Every other case here is all-current or all-superseded, which a rule that
+            answered "all" or "none" would still pass. After a lock bump both generations
+            are present at once, and the pruner has to partition them: the three
+            superseded entries go, and the three current ones -- including the `win-64`
+            one keyed on the CRLF digest -- stay.
+        """
+        lf, crlf = sorted(_CURRENT)
+        live = [
+            _cache(f"pixi-{lf}linux-64-{'1' * 64}", days_old=30),
+            _cache(f"pixi-{lf}osx-arm64-{'2' * 64}", days_old=30),
+            _cache(f"pixi-{crlf}win-64-{'3' * 64}", days_old=30),
+        ]
+        old = [
+            _cache(f"pixi-{_OTHER}linux-64-{'1' * 64}", days_old=30),
+            _cache(f"pixi-{_OTHER}osx-arm64-{'2' * 64}", days_old=30),
+            _cache(f"pixi-{_OTHER}win-64-{'3' * 64}", days_old=30),
+        ]
+        stale = _pruner.select_stale(live + old, _CURRENT, grace_days=7, now=_NOW)
+        assert [c["key"] for c in stale] == [c["key"] for c in old]
 
 
 class TestTheCacheListIsReadFromTheRestApi:
@@ -341,3 +426,52 @@ class TestTheApplyFlagGatesEveryDeletion:
         assert _pruner.main(["--repo", "o/r", "--apply"]) == 1
         assert deleted == [caches[1]["id"]]
         assert "HTTP 404" in capsys.readouterr().err
+
+    def test_a_fully_current_inventory_applies_cleanly_and_deletes_nothing(
+        self, monkeypatch, capsys
+    ):
+        """Today's real state: every entry is current, so `--apply` removes none of it.
+
+        Test scenario:
+            Measured 2026-12-08, all 21 live `pixi-*` entries carried the current lock
+            digest. That is the inventory the scheduled job -- which runs with `--apply`
+            -- meets every night until the lock next changes, and the only other main()
+            case here is one with deletions queued. It must exit 0, say so, and call
+            `delete_cache` zero times.
+        """
+        lf, crlf = sorted(_CURRENT)
+        caches = [
+            _cache(f"pixi-{lf}linux-64-{'1' * 64}", days_old=30),
+            _cache(f"pixi-{crlf}win-64-{'2' * 64}", days_old=30),
+        ]
+        deleted: list[int] = []
+        monkeypatch.setattr(_pruner, "list_caches", lambda repo: caches)
+        monkeypatch.setattr(
+            _pruner, "delete_cache", lambda repo, cid: deleted.append(cid)
+        )
+        monkeypatch.setattr(_pruner, "current_lock_digests", lambda lock: _CURRENT)
+
+        assert _pruner.main(["--repo", "o/r", "--apply"]) == 0
+        out = capsys.readouterr().out
+        assert deleted == [], f"a current-generation entry was deleted: {deleted}"
+        assert "nothing superseded" in out, out
+
+    def test_the_grace_days_option_reaches_the_decision(self, api, monkeypatch):
+        """`--grace-days` is forwarded, not re-defaulted inside main().
+
+        Test scenario:
+            The workflow exposes `grace-days` as a dispatch input and passes it on every
+            run. If main() dropped it the decision would silently fall back to 7, so a
+            maintainer who asked for 30 would get deletions 23 days early.
+        """
+        seen: dict = {}
+
+        def spy(caches, current, **kwargs):
+            seen.update(kwargs)
+            return []
+
+        monkeypatch.setattr(_pruner, "select_stale", spy)
+        assert _pruner.main(["--repo", "o/r", "--grace-days", "30"]) == 0
+        assert seen["grace_days"] == 30, seen
+        assert seen["prefix"] == "pixi-", seen
+        assert seen["ref"] == "refs/heads/main", seen

@@ -45,7 +45,12 @@ _DEFAULT_PREFIX = "pixi-"
 _DEFAULT_GRACE_DAYS = 7
 _DEFAULT_REF = "refs/heads/main"
 # The lock digest runs from just after the prefix to the arch, with no separator between.
-_LOCK_DIGEST = re.compile(r"^(?P<prefix>[a-z]+-)(?P<digest>[0-9a-f]{64})")
+# The trailing lookahead makes the digest exactly 64 hex wide: without it a key carrying a
+# LONGER hash -- what a switch away from sha256 upstream would produce -- still matches, and
+# the truncated first 64 characters are a digest that can never be current, so every entry
+# would be selected for deletion. Requiring the run to end keeps such a key unrecognised,
+# which is the direction that does nothing.
+_LOCK_DIGEST = re.compile(r"^(?P<prefix>[a-z]+-)(?P<digest>[0-9a-f]{64})(?![0-9a-f])")
 
 
 def hash_files(data: bytes) -> str:
