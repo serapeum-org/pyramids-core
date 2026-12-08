@@ -160,9 +160,7 @@ def select_stale(
         )
     cutoff = (now or datetime.now(UTC)) - timedelta(days=grace_days)
     stale: list[dict] = []
-    for cache in caches:
-        if not cache["key"].startswith(prefix) or cache.get("ref") != ref:
-            continue
+    for cache in candidate_caches(caches, prefix, ref):
         digest = lock_digest_of(cache["key"])
         if digest is None or digest in current:
             continue
@@ -174,19 +172,46 @@ def select_stale(
     return stale
 
 
-def check_blast_radius(stale: list[dict], caches: list[dict], limit: int) -> str | None:
+def candidate_caches(
+    caches: list[dict], prefix: str = _DEFAULT_PREFIX, ref: str = _DEFAULT_REF
+) -> list[dict]:
+    """Return the caches this script is willing to consider at all.
+
+    The one place the candidate set is defined, so the selection and the bound on it
+    cannot disagree. Everything outside it is invisible to both: `srcbuild-*`, whose
+    survival is the point of #1781, and every pull request's own `refs/pull/N/merge`
+    scope, which GitHub removes when the PR closes.
+
+    Args:
+        caches: Cache records from the REST API.
+        prefix: Only keys starting with this are candidates.
+        ref: Only caches on this ref are candidates.
+
+    Returns:
+        The subset that may be considered for deletion.
+    """
+    return [c for c in caches if c["key"].startswith(prefix) and c.get("ref") == ref]
+
+
+def check_blast_radius(
+    stale: list[dict], candidates: list[dict], limit: int
+) -> str | None:
     """Return why a selection is too large to apply, or None if it is within bounds.
 
-    A runtime bound on an irreversible action. The first version of this script grouped keys
-    by the wrong segment and selected 17 of 23 live entries; every unit test it had passed,
-    because they all agreed with the same wrong rule. A cap on how much one run may delete is
-    the property that fails such a rule in production rather than after the fact, and it costs
-    one extra night: a genuinely large backlog is collected over several runs.
+    A runtime bound on an irreversible action. The first version of this script grouped
+    keys by the wrong segment and selected 17 of 23 live entries; every unit test it had
+    passed, because they all agreed with the same wrong rule. A cap on how much one run
+    may delete is the property that fails such a rule in production rather than after the
+    fact, and it costs one extra night: a genuine backlog is collected over several runs.
 
     Args:
         stale: The selection.
-        caches: Every cache the inventory returned.
-        limit: The most entries one run may delete. Non-positive disables the check.
+        candidates: The caches the selection was drawn from -- `candidate_caches`, NOT the
+            whole inventory. Dividing by the inventory would let caches this script never
+            touches act as padding: the same six-entry selection was refused against six
+            candidates and allowed once six `srcbuild-*` entries sat beside them.
+        limit: The most entries one run may delete. Non-positive disables the count rule;
+            the proportion rule below still applies.
 
     Returns:
         A message naming the breach, or None when the selection is within bounds.
@@ -198,10 +223,11 @@ def check_blast_radius(stale: list[dict], caches: list[dict], limit: int) -> str
             f"selection this large is more likely a rule that reads the key wrongly than a "
             f"real backlog. Re-run with --max-delete raised once the list below looks right."
         )
-    elif caches and len(stale) > len(caches) // 2:
+    elif candidates and len(stale) > len(candidates) // 2:
         reason = (
-            f"refusing to delete {len(stale)} of {len(caches)} entries: over half the "
-            f"inventory in one run is the signature of a mis-read key, not a backlog"
+            f"refusing to delete {len(stale)} of {len(candidates)} candidate entries: over "
+            f"half of what this run could delete is the signature of a mis-read key, not a "
+            f"backlog"
         )
     return reason
 
@@ -320,7 +346,8 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(stale)} superseded {args.prefix}* entries on {args.ref} unread for "
         f"{args.grace_days}d, {freed / gib:.2f} GiB"
     )
-    breach = check_blast_radius(stale, caches, args.max_delete)
+    candidates = candidate_caches(caches, args.prefix, args.ref)
+    breach = check_blast_radius(stale, candidates, args.max_delete)
     if breach is not None and args.apply:
         print(f"ABORTED: {breach}", file=sys.stderr)
         for cache in stale:

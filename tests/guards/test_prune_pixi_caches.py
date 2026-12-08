@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import re
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -53,7 +54,7 @@ _CURRENT = _pruner.current_lock_digests(_LOCK)
 
 
 def _cache(
-    key: str, *, days_old: int = 30, ref: str = "refs/heads/main", size: int = 1
+    key: str, *, days_old: float = 30, ref: str = "refs/heads/main", size: int = 1
 ):
     """Build one cache record in the shape the REST API returns."""
     return {
@@ -67,6 +68,19 @@ def _cache(
         .replace("+00:00", "Z"),
         "size_in_bytes": size,
     }
+
+
+def _patch_api(monkeypatch, caches: list[dict], deleted: list[int]) -> None:
+    """Point main() at a synthetic inventory and record the ids it deletes.
+
+    Args:
+        monkeypatch: pytest's attribute patcher.
+        caches: The inventory `list_caches` should return.
+        deleted: The list each deleted cache id is appended to.
+    """
+    monkeypatch.setattr(_pruner, "list_caches", lambda repo: caches)
+    monkeypatch.setattr(_pruner, "delete_cache", lambda repo, cid: deleted.append(cid))
+    monkeypatch.setattr(_pruner, "current_lock_digests", lambda lock: _CURRENT)
 
 
 class TestTheKeyShapeIsReadTheWayTheActionWritesIt:
@@ -246,6 +260,29 @@ class TestNothingLiveIsEverDeleted:
         caches = [_cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", days_old=days_old)]
         stale = _pruner.select_stale(caches, _CURRENT, grace_days=7, now=_NOW)
         assert bool(stale) is selected, f"days_old={days_old} selected {stale}"
+
+    def test_the_default_grace_still_covers_a_job_on_the_previous_lock(self):
+        """The default grace has a floor as well as a ceiling: 36 hours is protected.
+
+        Test scenario:
+            `TestTheJobCanActuallyReclaimSomething` pins the default BELOW GitHub's 7-day
+            eviction, and nothing pinned it above anything. Mutated to 0 the whole suite
+            stayed green -- and at 0 the cutoff is `now`, so every superseded entry is
+            selected the first time it is seen, including one a matrix job resolved an
+            hour ago and is still restoring. That job is the only reason the grace exists,
+            so the floor is the half of the range that protects it.
+
+            36 hours is the discriminating age: kept at a 2-day grace, selected at 1 or 0.
+        """
+        caches = [_cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", days_old=1.5)]
+        assert _pruner._DEFAULT_GRACE_DAYS >= 2, (
+            f"the grace default is {_pruner._DEFAULT_GRACE_DAYS} days, which leaves a job "
+            "that started against the previous lock under two days to finish before its "
+            "cache is deleted from under it"
+        )
+        assert _pruner.select_stale(caches, _CURRENT, now=_NOW) == [], (
+            "an entry read 36 hours ago must survive the default grace"
+        )
 
     def test_a_wider_digest_does_not_make_the_whole_inventory_superseded(self):
         """An upstream hash-width change must prune nothing, not everything.
@@ -586,3 +623,231 @@ class TestOneRunCannotDeleteTheInventory:
 
         assert _pruner.main(["--repo", "o/r", "--apply", "--max-delete", "8"]) == 2
         assert deleted == [], "the bound must abort before any deletion"
+
+    @pytest.mark.parametrize(
+        ("n_stale", "n_caches", "limit", "breached"),
+        [
+            (8, 30, 8, False),
+            (9, 30, 8, True),
+            (4, 8, 8, False),
+            (5, 8, 8, True),
+            (6, 12, 0, False),
+            (7, 12, 0, True),
+            (7, 12, -1, True),
+            (0, 0, 8, False),
+        ],
+        ids=[
+            "exactly-at-the-limit",
+            "one-over-the-limit-but-under-half",
+            "exactly-half-the-inventory",
+            "one-over-half-the-inventory",
+            "limit-disabled-under-half",
+            "limit-disabled-over-half",
+            "negative-limit-over-half",
+            "empty-inventory",
+        ],
+    )
+    def test_the_two_bounds_resolve_as_documented_at_every_boundary(
+        self, n_stale: int, n_caches: int, limit: int, breached: bool
+    ):
+        """Both rules are checked at their edges, and each is pinned on its own.
+
+        Args:
+            n_stale: How many entries the selection holds.
+            n_caches: How many entries the whole inventory holds.
+            limit: The `--max-delete` value.
+            breached: Whether the run must be refused.
+
+        Test scenario:
+            The count rule and the proportion rule are separate properties, and every
+            earlier case here breached BOTH at once -- `9 of 9` and `3 of 3` trip the
+            proportion rule whatever the limit is. So with the count branch deleted the
+            suite stayed green, and the flat bound -- the one the message tells the
+            maintainer to raise -- was unguarded. `9 of 30` is under half the inventory,
+            so only the count rule can refuse it, and `5 of 8` is under the limit, so only
+            the proportion rule can.
+
+            Both edges resolve towards acting: a selection exactly AT the limit, and one
+            exactly half the inventory, are allowed; one more of either is refused.
+
+            A non-positive limit disables the count rule only. The proportion floor still
+            holds, which is what stops `--max-delete 0` -- a plausible reading of
+            "non-positive disables the check" as "unlimited" -- from removing the bound
+            altogether.
+        """
+        stale = [
+            _cache(f"pixi-{_OTHER}linux-64-{i:064d}", days_old=30)
+            for i in range(n_stale)
+        ]
+        lf = sorted(_CURRENT)[0]
+        caches = stale + [
+            _cache(f"pixi-{lf}linux-64-{i:064d}") for i in range(n_caches - n_stale)
+        ]
+        reason = _pruner.check_blast_radius(stale, caches, limit)
+        assert (reason is not None) is breached, (
+            f"{n_stale} of {n_caches} at limit {limit}: expected "
+            f"{'a refusal' if breached else 'no refusal'}, got {reason!r}"
+        )
+
+    def test_the_default_bound_is_what_the_unattended_run_is_held_to(
+        self, monkeypatch, capsys
+    ):
+        """The scheduled job passes no `--max-delete`, so the default is the real bound.
+
+        Test scenario:
+            The workflow invokes the script with `--repo`, `--lock`, `--grace-days` and
+            `--apply` and nothing else, so `_DEFAULT_MAX_DELETE` is the bound every
+            unattended night is held to -- and no test reached it. Nine superseded entries
+            in a thirty-entry inventory breaches the count rule and not the proportion one,
+            so the abort here can only come from the default count bound: with that branch
+            removed, with main() passing a constant instead of `args.max_delete`, or with
+            the default raised, the earlier suite stayed green on all 37 tests.
+
+            The refusal must also carry the selection, because its own message tells the
+            maintainer to re-run "once the list below looks right" -- a refusal that names
+            no entries cannot be judged, only overridden. And raising the bound as
+            instructed must then let that same selection through, or the advice is a
+            dead end.
+        """
+        stale = [
+            _cache(f"pixi-{_OTHER}linux-64-{i:064d}", days_old=30) for i in range(9)
+        ]
+        lf = sorted(_CURRENT)[0]
+        caches = stale + [
+            _cache(f"pixi-{lf}linux-64-{i:064d}", days_old=30) for i in range(21)
+        ]
+        deleted: list[int] = []
+        _patch_api(monkeypatch, caches, deleted)
+
+        assert _pruner.main(["--repo", "o/r", "--apply"]) == 2
+        err = capsys.readouterr().err
+        assert deleted == [], (
+            f"the default bound must abort before any deletion: {deleted}"
+        )
+        assert "ABORTED" in err, err
+        for cache in stale:
+            assert cache["key"] in err, f"{cache['key']} is missing from the refusal"
+
+        assert _pruner.main(["--repo", "o/r", "--apply", "--max-delete", "9"]) == 0
+        assert deleted == [c["id"] for c in stale], (
+            "raising the bound, as the refusal instructs, must apply the same selection"
+        )
+
+    def test_the_max_delete_option_reaches_the_decision(self, monkeypatch):
+        """`--max-delete` is forwarded, not re-defaulted inside main().
+
+        Test scenario:
+            Three superseded entries in a twenty-entry inventory is inside every default
+            bound, so at `--max-delete 2` the flag itself is the only thing that can
+            refuse the run. main() ignoring the option and passing a constant left the
+            earlier suite green, which is the same blind spot `--grace-days` has its own
+            test for. Dropping the flag the other way -- refusing a run the maintainer
+            allowed -- is the second assertion.
+        """
+        stale = [
+            _cache(f"pixi-{_OTHER}linux-64-{i:064d}", days_old=30) for i in range(3)
+        ]
+        lf = sorted(_CURRENT)[0]
+        caches = stale + [
+            _cache(f"pixi-{lf}linux-64-{i:064d}", days_old=30) for i in range(17)
+        ]
+        deleted: list[int] = []
+        _patch_api(monkeypatch, caches, deleted)
+
+        assert _pruner.main(["--repo", "o/r", "--apply", "--max-delete", "2"]) == 2
+        assert deleted == [], f"a lowered --max-delete must be honoured: {deleted}"
+
+        assert _pruner.main(["--repo", "o/r", "--apply"]) == 0
+        assert deleted == [c["id"] for c in stale]
+
+    def test_unrelated_caches_do_not_buy_headroom_to_delete_candidates(
+        self, monkeypatch
+    ):
+        """Padding the inventory must not make a destructive selection acceptable.
+
+        Test scenario:
+            `select_stale` only ever considers keys matching `--prefix` on `--ref`, so the
+            proportion that matters is "how much of what I could delete am I deleting".
+            An earlier version divided by the whole inventory instead, which let caches
+            this script must never touch -- `srcbuild-*`, whose survival is the point of
+            #1781, and every pull request's own scope -- act as padding that bought room
+            to delete live ones. Measured then: the same six-entry selection, every
+            `pixi-*` cache on the ref, was refused against a six-cache inventory and
+            ALLOWED once six `srcbuild-*` entries sat beside it.
+
+            Driven through `main` rather than through `check_blast_radius` directly,
+            because the defect was in which list the caller passed, not in the rule.
+        """
+        stale = [
+            _cache(f"pixi-{_OTHER}linux-64-{str(i) * 64}", days_old=30)
+            for i in range(6)
+        ]
+        padding = [_cache(f"srcbuild-glibc-{i}", days_old=30) for i in range(6)]
+        deleted: list[int] = []
+
+        for inventory, label in ((stale, "bare"), (stale + padding, "padded")):
+            deleted.clear()
+            monkeypatch.setattr(_pruner, "list_caches", lambda repo, i=inventory: i)
+            monkeypatch.setattr(
+                _pruner, "delete_cache", lambda repo, cid: deleted.append(cid)
+            )
+            monkeypatch.setattr(_pruner, "current_lock_digests", lambda lock: _CURRENT)
+
+            assert _pruner.main(["--repo", "o/r", "--apply"]) == 2, label
+            assert deleted == [], (
+                f"{label}: six of six candidates were deleted. Padding the inventory with "
+                f"caches the pruner never considers must not buy headroom -- the "
+                f"proportion rule has to divide by the candidates that passed the "
+                f"prefix/ref filter, not by every cache in the repository"
+            )
+
+
+class TestTheWorkflowRunsTheScriptTheWayItWasGuarded:
+    """The guard is on the script's constants; the job passes values of its own."""
+
+    _WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "prune-caches.yml"
+
+    def test_the_grace_the_workflow_passes_is_the_guarded_default(self):
+        """The YAML literal, not the script constant, is what the nightly run uses.
+
+        Test scenario:
+            The job always passes `--grace-days`, so `_DEFAULT_GRACE_DAYS` is never read
+            in CI and the assertion pinning it under GitHub's 7-day eviction does not
+            reach the value that is. Both copies of the number live in this YAML -- the
+            dispatch input's default and the `GRACE_DAYS` fallback a scheduled run takes,
+            since `inputs.grace-days` is empty on a schedule. A later "let's be careful"
+            bump of either back to 7 restores exactly the no-op the short grace was
+            shortened to escape, with every test still green. So the YAML has to agree
+            with the constant the reasoning is attached to.
+        """
+        text = self._WORKFLOW.read_text(encoding="utf-8")
+        default = str(_pruner._DEFAULT_GRACE_DAYS)
+        fallback = re.search(r"GRACE_DAYS:.*?\|\|\s*'(\d+)'", text)
+        dispatch = re.search(r"grace-days:.*?default:\s*\"(\d+)\"", text, re.S)
+        assert fallback is not None, "could not find the GRACE_DAYS fallback in the job"
+        assert dispatch is not None, "could not find the grace-days dispatch default"
+        assert fallback.group(1) == default, (
+            f"a scheduled run passes --grace-days {fallback.group(1)} while the guarded "
+            f"default is {default}; at 7 or more GitHub evicts a superseded entry before "
+            "this job is willing to, so nothing is ever reclaimed"
+        )
+        assert dispatch.group(1) == default, (
+            f"the dispatch input defaults to {dispatch.group(1)}, not {default}"
+        )
+
+    def test_the_checkout_is_pinned_so_the_lock_and_the_candidates_agree(self):
+        """The lock that defines `current` must come from the ref being pruned.
+
+        Test scenario:
+            `--ref` defaults to `refs/heads/main`, so the candidate set is always main's
+            caches. `workflow_dispatch` lets the caller choose the checked-out ref, and
+            an unpinned checkout would then hash a feature branch's `pixi.lock` -- making
+            every one of main's live entries read as superseded. A dispatch with apply
+            ticked would delete up to `--max-delete` of them. One YAML line prevents it
+            and nothing else does.
+        """
+        text = self._WORKFLOW.read_text(encoding="utf-8")
+        assert "ref: ${{ github.event.repository.default_branch }}" in text, (
+            "the checkout is not pinned to the default branch, so a dispatch from "
+            "another ref would compare main's caches against that ref's pixi.lock"
+        )
