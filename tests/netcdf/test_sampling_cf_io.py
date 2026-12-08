@@ -16,7 +16,7 @@ import geopandas as gpd
 import numpy as np
 import pytest
 from osgeo import gdal
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
 from pyramids.feature import FeatureCollection
@@ -915,3 +915,121 @@ class TestTheWriterStatesItsLimits:
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             write_cf_timeseries(dataset, str(tmp_path / "clean.nc"))
+
+
+class TestWriterAndReaderEdges:
+    """Branches the round-1 fixes added or left, reached deliberately."""
+
+    @staticmethod
+    def _crs_less() -> FeatureCollection:
+        """Three named stations with NO declared CRS.
+
+        `crs_wkt=None` alone is not enough: the constructor derives the dataset's WKT from its
+        location group, so a 4326 group yields a 4326 dataset however the parameter is passed.
+        """
+        frame = gpd.GeoDataFrame(
+            {"name": ["s0", "s1", "s2"]},
+            geometry=[Point(float(i), 50.0 + i) for i in range(3)],
+            crs=None,
+        )
+        return FeatureCollection(frame)
+
+    @staticmethod
+    def _stations(n: int = 3) -> FeatureCollection:
+        """``n`` named point stations in EPSG:4326."""
+        collection = FeatureCollection.from_xyz(
+            [float(i) for i in range(n)], [50.0 + i for i in range(n)], crs=4326
+        )
+        collection["name"] = [f"s{i}" for i in range(n)]
+        return collection
+
+    def test_a_ragged_dataset_cannot_carry_a_cross_section_at_all(self):
+        """Why the ragged writer's cross-section filter is unreachable rather than untested.
+
+        A ragged axis describes a specific list of locations, so the constructor refuses one
+        alongside both groups. The dataset the writer's filter would skip therefore cannot be
+        built, which is recorded here so the coupling is visible from the test suite too.
+        """
+        sections = gpd.GeoDataFrame(
+            {"name": ["c0"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=4326
+        )
+        with pytest.raises(ValueError, match="two independent groups"):
+            SamplingDataset(
+                stations=self._stations(),
+                cross_sections=FeatureCollection(sections),
+                variables={
+                    "wl": SamplingVariable(
+                        name="wl", location="station", shape=(6,), _data=np.zeros(6)
+                    )
+                },
+                axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
+            )
+
+    def test_a_dataset_with_no_crs_writes_the_axis_role_without_units(self, tmp_path):
+        """`_is_geographic(None)` is None, which must not assert degrees or metres.
+
+        Writing `degrees_east` over coordinates with no declared CRS would claim a georeference
+        the data does not have -- the same fabrication the shared CF helper refuses to make.
+        """
+        stations = self._crs_less()
+        dataset = SamplingDataset(
+            stations=stations,
+            cross_sections=None,
+            variables={
+                "wl": SamplingVariable(
+                    name="wl", location="station", shape=(3, 3), _data=np.zeros((3, 3))
+                )
+            },
+            axis=SeriesAxis(values=np.arange(3.0)),
+            crs_wkt=None,
+        )
+        path = str(tmp_path / "nocrs.nc")
+        write_cf_timeseries(dataset, path)
+        handle = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER)
+        root = handle.GetRootGroup()
+        array = root.OpenMDArray("lon")
+        attrs = {a.GetName(): a.ReadAsString() for a in array.GetAttributes()}
+        unit = array.GetUnit()
+        array = None
+        root = None
+        handle = None
+        assert attrs.get("axis") == "X", attrs
+        assert "standard_name" not in attrs, f"claimed a CRS it does not have: {attrs}"
+        assert unit == "", f"asserted units with no CRS: {unit!r}"
+
+    def test_no_crs_variable_is_written_when_there_is_no_crs(self, tmp_path):
+        """The scalar `crs` array is conditional, so its absence is a real state to read back."""
+        stations = self._crs_less()
+        dataset = SamplingDataset(
+            stations=stations,
+            cross_sections=None,
+            variables={
+                "wl": SamplingVariable(
+                    name="wl", location="station", shape=(3, 3), _data=np.zeros((3, 3))
+                )
+            },
+            axis=SeriesAxis(values=np.arange(3.0)),
+            crs_wkt=None,
+        )
+        path = str(tmp_path / "nocrsvar.nc")
+        write_cf_timeseries(dataset, path)
+        handle = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER)
+        names = set(handle.GetRootGroup().GetMDArrayNames())
+        handle = None
+        assert "crs" not in names, sorted(names)
+
+    def test_an_unopenable_path_is_a_value_error_when_gdal_returns_none(self, tmp_path):
+        """The `handle is None` guard, reached by turning GDAL's exceptions off.
+
+        With exceptions on -- which is how pyramids configures GDAL -- `OpenEx` RAISES for a bad
+        path and the guard is dead. A caller who calls `gdal.DontUseExceptions()` gets `None`
+        back instead, and without this guard that becomes an `AttributeError` on `None` rather
+        than a message naming the path.
+        """
+        missing = str(tmp_path / "absent.nc")
+        gdal.DontUseExceptions()
+        try:
+            with pytest.raises(ValueError, match="multidimensional dataset"):
+                read_cf_timeseries(missing)
+        finally:
+            gdal.UseExceptions()

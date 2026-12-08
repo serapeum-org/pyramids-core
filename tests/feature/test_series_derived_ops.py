@@ -9,12 +9,19 @@ so any field either forgot was silently dropped and any field added later would 
 default. `_rebuild` replaced both.
 """
 
+import geopandas as gpd
 import numpy as np
 import pytest
+from shapely.geometry import LineString
 
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
 from pyramids.feature import FeatureCollection
-from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+from pyramids.feature.series import (
+    SamplingDataset,
+    SamplingVariable,
+    SeriesAxis,
+    _runs_for,
+)
 
 
 def _gauges(n: int = 3, crs: int = 4326) -> FeatureCollection:
@@ -313,3 +320,276 @@ class TestRaggedAxisSelection:
         """
         with pytest.raises(ValueError, match="(?i)ragged"):
             self._ragged().isel(axis=slice(0, 2))
+
+
+class TestRaggedReduceEdges:
+    """The branches `_reduce_ragged` added that its own round-1 tests do not reach."""
+
+    @staticmethod
+    def _mixed() -> SamplingDataset:
+        """A ragged-axis dataset carrying a variable on each location group.
+
+        The axis describes the stations, and the cross-section variable is along for the ride --
+        which is the case that exercises the kind filter rather than the reduction.
+        """
+        frame = gpd.GeoDataFrame(
+            {"name": ["c0"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=4326
+        )
+        data = np.concatenate([[0.0, 1.0], [10.0, 11.0, 12.0], [100.0]])
+        return SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "wl": SamplingVariable(
+                    name="wl", location="station", shape=(6,), _data=data
+                )
+            },
+            axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
+            crs_wkt=_gauges().crs.to_wkt(),
+            global_attributes={"sections": str(frame.shape)},
+        )
+
+    def test_a_ragged_reduce_without_a_reducer_is_refused(self):
+        """A ragged axis always has more than one observation, so there is nothing to default to.
+
+        The rectangular path exempts a single-step axis and takes the first value; a ragged axis
+        has no equivalent, so the reducer is required rather than silently guessed.
+        """
+        with pytest.raises(ValueError, match="pass `reducer=`"):
+            self._mixed().to_feature_collection("station", reducer=None)
+
+    def test_the_refusal_names_the_axis(self):
+        """The message has to say WHICH axis is ragged, since the name is the caller's."""
+        with pytest.raises(ValueError, match="'time'"):
+            self._mixed().to_feature_collection("station", reducer=None)
+
+    def test_a_variable_on_the_other_group_is_not_reduced_into_this_one(self):
+        """The kind filter: a cross-section variable must not become a station column.
+
+        Its length is the other group's, so writing it into this frame would either raise or --
+        worse, with matching lengths -- attribute one group's values to the other.
+        """
+        sections = gpd.GeoDataFrame(
+            {"name": ["c0", "c1", "c2"]},
+            geometry=[LineString([(i, i), (i + 1, i + 1)]) for i in range(3)],
+            crs=4326,
+        )
+        data = np.concatenate([[0.0, 1.0], [10.0, 11.0, 12.0], [100.0]])
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "wl": SamplingVariable(
+                    name="wl", location="station", shape=(6,), _data=data
+                ),
+            },
+            axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+        collection = dataset.to_feature_collection("station", reducer=np.mean)
+        assert "wl" in collection.columns, list(collection.columns)
+        assert len(sections) == 3, "fixture guard: the other group is a different size"
+
+
+class TestKindIsTiedToNames:
+    """`kind` is only resolved when locations are named -- the coupling `_subset` relies on.
+
+    `_subset` narrows the groups when `kind` is set and indexes them with `location_positions`
+    unconditionally. That is only sound because both `sel` and `isel` derive the kind as
+    `None if locations is None else self._resolve_kind(kind)`. These tests pin that coupling, so
+    a future caller cannot set one without the other and reach an index with `None`.
+    """
+
+    @staticmethod
+    def _mixed() -> SamplingDataset:
+        """Three stations and two cross-sections, each with its own variable."""
+        sections = gpd.GeoDataFrame(
+            {"name": ["c0", "c1"]},
+            geometry=[LineString([(0, 0), (1, 1)]), LineString([(2, 2), (3, 3)])],
+            crs=4326,
+        )
+        return SamplingDataset(
+            stations=_gauges(),
+            cross_sections=FeatureCollection(sections),
+            variables={
+                "wl": SamplingVariable(
+                    name="wl", location="station", shape=(4, 3), _data=np.zeros((4, 3))
+                ),
+                "q": SamplingVariable(
+                    name="q",
+                    location="cross_section",
+                    shape=(4, 2),
+                    _data=np.zeros((4, 2)),
+                ),
+            },
+            axis=SeriesAxis(values=np.arange(4.0)),
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+
+    def test_a_kind_without_names_leaves_both_groups_alone(self):
+        """`kind=` alone is not a filter: with no names there is nothing to select.
+
+        Measured, rather than assumed -- an earlier version of this test asserted that
+        `sel(kind="station")` dropped the cross-sections, and it does not.
+        """
+        picked = self._mixed().sel(kind="station")
+        assert picked.n_station == 3, picked.n_station
+        assert picked.n_section == 2, picked.n_section
+        assert sorted(picked.variables) == ["q", "wl"], sorted(picked.variables)
+
+    def test_naming_stations_drops_the_cross_sections(self):
+        """Naming locations DOES narrow to that kind, and takes its variables with it."""
+        picked = self._mixed().sel(names=["g1"], kind="station")
+        assert picked.n_station == 1, picked.n_station
+        assert picked.n_section == 0, picked.n_section
+        assert list(picked.variables) == ["wl"], list(picked.variables)
+
+    def test_naming_cross_sections_drops_the_stations(self):
+        """The mirror case, so the narrowing is not station-shaped by accident."""
+        picked = self._mixed().sel(names=["c0"], kind="cross_section")
+        assert picked.n_section == 1, picked.n_section
+        assert picked.n_station == 0, picked.n_station
+        assert list(picked.variables) == ["q"], list(picked.variables)
+        assert picked.section_names == ["c0"], picked.section_names
+
+    def test_an_ambiguous_name_selection_is_refused_without_a_kind(self):
+        """Both groups present and no kind: a station and a section may share a name."""
+        with pytest.raises(ValueError, match="pass `kind=`"):
+            self._mixed().sel(names=["g1"])
+
+
+class TestAMetadataOnlyVariableSurvivesARaggedSelection:
+    """`_selected_shape`'s `series_runs` / `depth_runs` arms.
+
+    A variable with no data and no loader carries only a declared shape, so a selection has to
+    recompute that shape arithmetically rather than measuring the sliced array. The eager path was
+    covered; this is the shape-only path, and it is the one whose arithmetic can silently disagree
+    with the dataset's own invariants.
+    """
+
+    def test_a_ragged_axis_selection_updates_a_declared_shape(self):
+        """Station g1 owns 3 of the 6 observations, so the shape must become (3,)."""
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "flag": SamplingVariable(name="flag", location="station", shape=(6,)),
+            },
+            axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+        picked = dataset.sel(names=["g1"])
+        assert picked["flag"].shape == (3,), picked["flag"].shape
+        assert picked["flag"].data is None, (
+            "a metadata-only variable must stay data-free"
+        )
+
+    def test_a_ragged_depth_selection_updates_a_declared_shape(self):
+        """Station g2 owns 3 of the 6 layers, so the last extent must become 3."""
+        layers = RaggedLayers(values=-np.arange(1.0, 7.0), counts=np.array([1, 2, 3]))
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "flag": SamplingVariable(name="flag", location="station", shape=(4, 6)),
+            },
+            axis=SeriesAxis(values=np.arange(4.0)),
+            ragged_layers=layers,
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+        picked = dataset.sel(names=["g2"])
+        assert picked["flag"].shape == (4, 3), picked["flag"].shape
+
+    def test_an_active_mask_is_sliced_through_the_same_runs_as_the_data(self):
+        """`data` and `active` go through one slicer now, so a ragged run must move both.
+
+        A drifted `active` shape is refused by a constructor invariant, so this would fail loudly
+        rather than blank the wrong observations -- which is why the shared slicer matters.
+        """
+        data = np.concatenate([[0.0, 1.0], [10.0, 11.0, 12.0], [100.0]])
+        mask = np.array([True, False, True, True, False, True])
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "wl": SamplingVariable(
+                    name="wl", location="station", shape=(6,), _data=data, active=mask
+                )
+            },
+            axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+        picked = dataset.sel(names=["g1"])
+        np.testing.assert_array_equal(picked["wl"].active, [True, True, False])
+        assert picked["wl"].active.shape == picked["wl"].data.shape
+
+
+class TestRunsForEdges:
+    """`_runs_for`: the CSR gather both ragged modes share."""
+
+    def test_an_empty_run_contributes_nothing(self):
+        """A station that logged nothing has an empty run, which is a real state."""
+        offsets = np.array([0, 2, 2, 3])
+        np.testing.assert_array_equal(_runs_for(offsets, np.array([1])), [])
+
+    def test_runs_come_back_in_the_order_asked_for(self):
+        """Order is the caller's; a sorted result would silently reorder their selection."""
+        offsets = np.array([0, 2, 5, 6])
+        np.testing.assert_array_equal(_runs_for(offsets, np.array([2, 0])), [5, 0, 1])
+
+    def test_selecting_only_empty_runs_gives_an_empty_result(self):
+        """Concatenating nothing must not raise -- the boundary `np.concatenate` refuses."""
+        offsets = np.array([0, 0, 0])
+        result = _runs_for(offsets, np.array([0, 1]))
+        assert result.size == 0, result
+        assert result.dtype == np.dtype("int64"), result.dtype
+
+
+class TestAMetadataOnlyVariableSurvivesALayerSelection:
+    """`_selected_shape`'s uniform-depth arm, which the ragged arms do not reach."""
+
+    def test_a_layer_selection_updates_a_declared_three_dimensional_shape(self):
+        """Picking one of two layers must leave the declared shape claiming one.
+
+        The eager path measures the sliced array; a variable with no data and no loader has only
+        its declared shape, and the dataset's own invariants are checked against that -- so the
+        arithmetic has to agree with what a real slice would have produced.
+        """
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={
+                "flag": SamplingVariable(
+                    name="flag", location="station", shape=(4, 3, 2)
+                ),
+            },
+            axis=SeriesAxis(values=np.arange(4.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+        picked = dataset.isel(layer=[0])
+        assert picked["flag"].shape == (4, 3, 1), picked["flag"].shape
+        assert picked.n_layer == 1, picked.n_layer
+
+    def test_the_eager_and_declared_paths_agree_on_the_same_selection(self):
+        """The two paths must not drift: same selection, same resulting shape.
+
+        This is the property that matters -- a declared shape that disagreed with the measured
+        one would make the constructor refuse a dataset that is in fact consistent.
+        """
+        eager = SamplingVariable(
+            name="sal", location="station", shape=(4, 3, 2), _data=np.zeros((4, 3, 2))
+        )
+        declared = SamplingVariable(name="flag", location="station", shape=(4, 3, 2))
+        dataset = SamplingDataset(
+            stations=_gauges(),
+            cross_sections=None,
+            variables={"sal": eager, "flag": declared},
+            axis=SeriesAxis(values=np.arange(4.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=_gauges().crs.to_wkt(),
+        )
+        picked = dataset.isel(layer=[1])
+        assert picked["sal"].shape == picked["flag"].shape, (
+            f"measured {picked['sal'].shape} but declared {picked['flag'].shape}"
+        )

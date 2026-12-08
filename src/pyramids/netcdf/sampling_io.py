@@ -42,6 +42,7 @@ from pyramids.base.crs import VERTICAL_STANDARD_NAMES
 from pyramids.feature.collection import FeatureCollection
 from pyramids.feature.series import (
     CROSS_SECTION,
+    STATION,
     SamplingDataset,
     SamplingVariable,
     SeriesAxis,
@@ -444,7 +445,13 @@ def _write_ragged(
             index, np.repeat(np.arange(counts.shape[0], dtype="int32"), counts)
         )
     for name, variable in dataset.variables.items():
-        if variable.location != "station":
+        # Unreachable, and kept deliberately. A ragged axis describes a specific list of
+        # locations, so the constructor refuses one alongside BOTH groups ("one per-location axis
+        # cannot describe two independent groups") -- which means a ragged dataset can never carry
+        # a cross-section variable to skip. The filter mirrors the rectangular writer's and would
+        # be needed again the moment that invariant is relaxed, so it stays rather than becoming a
+        # silent mis-write later.
+        if variable.location != STATION:  # pragma: no cover - see above
             continue
         array = group.CreateMDArray(name, [obs_dim], _float_type())
         _write_values(array, np.asarray(variable.data, dtype="float64"))

@@ -1293,7 +1293,7 @@ class SamplingDataset:
             ValueError: The group is absent.
         """
         group = self._group_of(kind)
-        if group is None:
+        if group is None:  # pragma: no cover - unreachable: _resolve_kind refuses first
             raise ValueError(f"this dataset has no {kind!r} group.")
         return group
 
@@ -1436,14 +1436,17 @@ class SamplingDataset:
             CROSS_SECTION: self._cross_sections,
         }
         if kind is not None:
+            # `kind` is non-None only when the caller named locations: both `sel` and `isel`
+            # derive it as `None if locations is None else self._resolve_kind(kind)`. So
+            # `location_positions` is non-None here by construction, and a second check on it
+            # would be a branch that cannot be taken either way.
             for other in LOCATIONS:
                 if other != kind:
                     groups[other] = None
-            if location_positions is not None:
-                group = self._require_group(kind)
-                groups[kind] = FeatureCollection(
-                    group.iloc[location_positions].reset_index(drop=True)
-                )
+            group = self._require_group(kind)
+            groups[kind] = FeatureCollection(
+                group.iloc[location_positions].reset_index(drop=True)
+            )
         layer_coordinate = _select_layers(self._layer_coordinate, layer_positions)
         ragged_layers = _select_ragged_layers(
             self._ragged_layers, location_positions, kind
@@ -1761,7 +1764,12 @@ class SamplingDataset:
         offsets = self._axis.require_offsets()
         frame = group.copy()
         for name, variable in self._variables.items():
-            if variable.location != kind:
+            # Unreachable for the same reason as the ragged writer's identical filter: a ragged
+            # axis describes a specific list of locations, so `_check_variables` refuses one
+            # alongside both groups, and a ragged dataset therefore has no other-kind variable to
+            # skip. Kept because it mirrors the rectangular path and would be needed the moment
+            # that invariant is relaxed.
+            if variable.location != kind:  # pragma: no cover - see above
                 continue
             values = np.asarray(variable.data)
             column = [
