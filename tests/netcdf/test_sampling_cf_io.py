@@ -841,7 +841,12 @@ class TestTheWriterStatesItsLimits:
             write_cf_timeseries(dataset, str(tmp_path / "deep.nc"))
 
     def test_a_ragged_depth_dataset_is_refused_too(self, tmp_path):
-        """The other vertical mode reaches the same wall, so it gets the same refusal."""
+        """The other vertical mode reaches the same wall, with its OWN message.
+
+        Round 2 (R2-M3) split these: ragged depth has no single level to select, so prescribing
+        `isel(layer=[0])` at it was advice that could not be followed. The message now says what
+        to do instead.
+        """
         layers = RaggedLayers(values=-np.arange(1.0, 7.0), counts=np.array([1, 2, 3]))
         variable = SamplingVariable(
             name="sal", location="station", shape=(3, 6), _data=np.zeros((3, 6))
@@ -854,7 +859,7 @@ class TestTheWriterStatesItsLimits:
             ragged_layers=layers,
             crs_wkt=self._stations().crs.to_wkt(),
         )
-        with pytest.raises(ValueError, match="vertical coordinate"):
+        with pytest.raises(ValueError, match="ragged depth"):
             write_cf_timeseries(dataset, str(tmp_path / "ragged.nc"))
 
     def test_a_two_dimensional_dataset_is_not_refused(self, tmp_path):
@@ -1033,3 +1038,196 @@ class TestWriterAndReaderEdges:
                 read_cf_timeseries(missing)
         finally:
             gdal.UseExceptions()
+
+
+class TestTheCoordinatesAttributePointsAtRealArrays:
+    """R2-M1: the M3 rename moved the arrays and left `coordinates` naming the old pair."""
+
+    @staticmethod
+    def _dataset(crs: int, xs: list[float], ys: list[float]) -> SamplingDataset:
+        """Three stations in ``crs`` carrying one 2-D station variable."""
+        stations = FeatureCollection.from_xyz(xs, ys, crs=crs)
+        stations["name"] = ["a", "b", "c"]
+        return SamplingDataset(
+            stations=stations,
+            cross_sections=None,
+            variables={
+                "wl": SamplingVariable(
+                    name="wl", location="station", shape=(3, 3), _data=np.zeros((3, 3))
+                )
+            },
+            axis=SeriesAxis(values=np.arange(3.0)),
+            crs_wkt=stations.crs.to_wkt(),
+        )
+
+    @staticmethod
+    def _read(path: str) -> tuple[set[str], str]:
+        """The file's array names, and what its `wl` variable says its coordinates are."""
+        handle = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER)
+        root = handle.GetRootGroup()
+        names = set(root.GetMDArrayNames())
+        array = root.OpenMDArray("wl")
+        declared = {a.GetName(): a.ReadAsString() for a in array.GetAttributes()}
+        array = None
+        root = None
+        handle = None
+        return names, declared.get("coordinates", "")
+
+    def test_a_projected_file_names_the_arrays_it_actually_holds(self, tmp_path):
+        """Measured before the fix: arrays were x/y while `coordinates` said "lat lon".
+
+        A CF reader resolving that attribute finds nothing, which is the same class of breakage
+        M3 was filed for -- reintroduced by M3's own fix.
+        """
+        path = str(tmp_path / "proj.nc")
+        write_cf_timeseries(
+            self._dataset(
+                3857, [333958.0, 445277.0, 556597.0], [6629518.0, 6800125.0, 6982997.0]
+            ),
+            path,
+        )
+        names, declared = self._read(path)
+        referenced = set(declared.split())
+        assert referenced <= names, (
+            f"{declared!r} names arrays absent from {sorted(names)}"
+        )
+        assert "x" in referenced and "y" in referenced, declared
+
+    def test_a_geographic_file_names_lon_lat(self, tmp_path):
+        """The common case must keep working, with the same containment property."""
+        path = str(tmp_path / "geo.nc")
+        write_cf_timeseries(
+            self._dataset(4326, [3.0, 4.0, 5.0], [51.0, 52.0, 53.0]), path
+        )
+        names, declared = self._read(path)
+        referenced = set(declared.split())
+        assert referenced <= names, (
+            f"{declared!r} names arrays absent from {sorted(names)}"
+        )
+        assert "lon" in referenced and "lat" in referenced, declared
+
+    def test_the_station_name_is_always_referenced(self, tmp_path):
+        """The identifier belongs in `coordinates` whichever spelling the CRS picks."""
+        path = str(tmp_path / "geo.nc")
+        write_cf_timeseries(
+            self._dataset(4326, [3.0, 4.0, 5.0], [51.0, 52.0, 53.0]), path
+        )
+        _, declared = self._read(path)
+        assert "station_name" in declared.split(), declared
+
+
+class TestTheVerticalRefusalFollowsWhatIsWritten:
+    """R2-M3 + R2-M4: refuse only what would actually have been written, and advise truthfully."""
+
+    @staticmethod
+    def _stations() -> FeatureCollection:
+        """Three named point stations."""
+        collection = FeatureCollection.from_xyz(
+            [0.0, 1.0, 2.0], [50.0, 51.0, 52.0], crs=4326
+        )
+        collection["name"] = ["s0", "s1", "s2"]
+        return collection
+
+    def test_a_three_dimensional_cross_section_variable_does_not_block_the_write(
+        self, tmp_path
+    ):
+        """Measured before the fix: refused, blaming 'q' -- a variable it was going to drop.
+
+        The sections are dropped by design, so a vertical dimension on one of them cannot make
+        the station half of the file unwritable.
+        """
+        sections = gpd.GeoDataFrame(
+            {"name": ["c0"]}, geometry=[LineString([(0, 0), (1, 1)])], crs=4326
+        )
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=FeatureCollection(sections),
+            variables={
+                "wl": SamplingVariable(
+                    name="wl", location="station", shape=(3, 3), _data=np.zeros((3, 3))
+                ),
+                "q": SamplingVariable(
+                    name="q",
+                    location="cross_section",
+                    shape=(3, 1, 2),
+                    _data=np.zeros((3, 1, 2)),
+                ),
+            },
+            axis=SeriesAxis(values=np.arange(3.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        with pytest.warns(UserWarning, match="'q'"):
+            path = write_cf_timeseries(dataset, str(tmp_path / "mixed3d.nc"))
+        assert read_cf_timeseries(path).station_names == ["s0", "s1", "s2"]
+
+    def test_the_prescribed_single_level_selection_actually_writes(self, tmp_path):
+        """The remedy in the refusal message must be followable -- it was not (R2-M3).
+
+        `isel(layer=[0])` leaves a `(n_step, n_location, 1)` variable, and refusing anything with
+        three dimensions refused that too, so the advice looped back to the same error.
+        """
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=None,
+            variables={
+                "sal": SamplingVariable(
+                    name="sal",
+                    location="station",
+                    shape=(3, 3, 2),
+                    _data=np.stack(
+                        [np.full((3, 3), 1.0), np.full((3, 3), 9.0)], axis=2
+                    ),
+                )
+            },
+            axis=SeriesAxis(values=np.arange(3.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        path = write_cf_timeseries(dataset.isel(layer=[0]), str(tmp_path / "level0.nc"))
+        back = read_cf_timeseries(path)
+        np.testing.assert_allclose(back["sal"].data, np.full((3, 3), 1.0))
+
+    def test_the_selected_level_is_the_one_written(self, tmp_path):
+        """Layer 1 holds 9.0 throughout, so picking it must not silently write layer 0's 1.0."""
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=None,
+            variables={
+                "sal": SamplingVariable(
+                    name="sal",
+                    location="station",
+                    shape=(3, 3, 2),
+                    _data=np.stack(
+                        [np.full((3, 3), 1.0), np.full((3, 3), 9.0)], axis=2
+                    ),
+                )
+            },
+            axis=SeriesAxis(values=np.arange(3.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        path = write_cf_timeseries(dataset.isel(layer=[1]), str(tmp_path / "level1.nc"))
+        np.testing.assert_allclose(
+            read_cf_timeseries(path)["sal"].data, np.full((3, 3), 9.0)
+        )
+
+    def test_two_levels_are_still_refused(self, tmp_path):
+        """Loosening the guard to a single level must not let a real profile through."""
+        dataset = SamplingDataset(
+            stations=self._stations(),
+            cross_sections=None,
+            variables={
+                "sal": SamplingVariable(
+                    name="sal",
+                    location="station",
+                    shape=(3, 3, 2),
+                    _data=np.zeros((3, 3, 2)),
+                )
+            },
+            axis=SeriesAxis(values=np.arange(3.0)),
+            layer_coordinate=LayerCoordinate(values=[-1.0, -2.0]),
+            crs_wkt=self._stations().crs.to_wkt(),
+        )
+        with pytest.raises(ValueError, match="timeSeriesProfile"):
+            write_cf_timeseries(dataset, str(tmp_path / "two.nc"))

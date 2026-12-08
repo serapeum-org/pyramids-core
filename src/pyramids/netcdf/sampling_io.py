@@ -249,24 +249,49 @@ def _refuse_vertical(dataset: SamplingDataset) -> None:
         dataset: The dataset about to be written.
 
     Raises:
-        ValueError: The dataset has a uniform or ragged vertical coordinate, or any station
-            variable with more than two dimensions.
+        ValueError: A **station** variable carries a vertical dimension -- either more than two
+            dimensions against a uniform coordinate, or any dimensions at all under ragged depth,
+            which folds the layers into the variable's last axis.
     """
-    deep = [
-        name for name, variable in dataset.variables.items() if len(variable.shape) > 2
-    ]
-    if dataset.layer_coordinate is None and dataset.ragged_layers is None and not deep:
+    # Scoped to what the writer will actually WRITE. Cross-section variables are dropped by
+    # `_warn_dropped_sections` and never reach a file, so refusing because one of them is 3-D
+    # blames a variable that was not going to be there either way (R2-M4). A `layer_coordinate`
+    # that no station variable uses is likewise not a reason to refuse: nothing written depends
+    # on it.
+    stations = {
+        name: variable
+        for name, variable in dataset.variables.items()
+        if variable.location == STATION
+    }
+    # `> 1` not `> 2`: a trailing layer extent of ONE is a single level, which CF timeSeries can
+    # hold perfectly well -- it is an ordinary station series that happens to carry a depth label.
+    # Refusing it made `isel(layer=[0])`, which this very message prescribes, impossible to
+    # follow (R2-M3). The writers squeeze that axis before writing.
+    deep = sorted(
+        name
+        for name, var in stations.items()
+        if len(var.shape) > 2 and int(var.shape[2]) > 1
+    )
+    # Ragged depth keeps a station variable 2-D -- `(n_step, total_layers)` -- so a shape test
+    # alone cannot see it; the layering itself is what makes those columns depths.
+    ragged_deep = dataset.ragged_layers is not None and bool(stations)
+    if not deep and not ragged_deep:
         return
     reason = (
-        f"variables {sorted(deep)} have a vertical dimension"
+        f"station variables {deep} have a vertical dimension"
         if deep
-        else "this dataset carries a vertical coordinate"
+        else "this dataset's station variables carry ragged depth"
+    )
+    remedy = (
+        "Select a single level (`dataset.isel(layer=[0])`) and write that"
+        if deep
+        else "Ragged depth has no single level to select, because each location has its own "
+        "number of layers; read profiles with `profile_for(name, variable)` instead"
     )
     raise ValueError(
         f"{reason}, and CF timeSeries has no level dimension. A series of profiles is CF's "
         f"`timeSeriesProfile` featureType, a different layout with its own level dimension, "
-        f"which this writer does not implement. Write a single level by selecting one "
-        f"(`dataset.isel(layer=0)`), or keep the dataset in memory."
+        f"which this writer does not implement. {remedy}, or keep the dataset in memory."
     )
 
 
@@ -331,7 +356,7 @@ def _write_instances(group: gdal.Group, dataset: SamplingDataset) -> gdal.Dimens
     # the stations outside the valid longitude range (M3). Attributes come from the shared CF
     # helper rather than being hard-coded, which is also what makes the no-CRS case write only the
     # axis role instead of asserting degrees.
-    x_name, y_name = ("lon", "lat") if geographic is not False else ("x", "y")
+    x_name, y_name = _coordinate_names(geographic)
     for var_name, values in (
         (x_name, np.asarray(stations.geometry.x, dtype="float64")),
         (y_name, np.asarray(stations.geometry.y, dtype="float64")),
@@ -351,6 +376,23 @@ def _write_instances(group: gdal.Group, dataset: SamplingDataset) -> gdal.Dimens
         reference = group.CreateMDArray(_CRS_VAR, [], _int_type())
         write_attributes_to_md_array(reference, {"crs_wkt": dataset.crs_wkt})
     return station_dim
+
+
+def _coordinate_names(geographic: bool | None) -> tuple[str, str]:
+    """The names the horizontal coordinate arrays take, for a given CRS kind.
+
+    The single source of truth for those names. ``_write_instances`` creates the arrays with them
+    and ``_write_attrs`` points each data variable's ``coordinates`` attribute at them, so the two
+    cannot disagree -- which is exactly what happened when the arrays were renamed for a projected
+    CRS and the attribute kept naming ``lat lon`` (R2-M1).
+
+    Args:
+        geographic: ``True`` geographic, ``False`` projected, ``None`` no CRS.
+
+    Returns:
+        tuple[str, str]: The x-like and y-like array names, in that order.
+    """
+    return ("lon", "lat") if geographic is not False else ("x", "y")
 
 
 def _is_geographic(crs_wkt: str | None) -> bool | None:
@@ -383,6 +425,7 @@ def _write_rectangular(
         dataset: The dataset being written.
         station_dim: The station dimension, passed in rather than looked up.
     """
+    geographic = _is_geographic(dataset.crs_wkt)
     axis = dataset.series_axis
     values = np.asarray(axis.values)
     n_step = values.shape[-1] if values.ndim == 2 else values.shape[0]
@@ -406,8 +449,8 @@ def _write_rectangular(
         if variable.location != "station":
             continue
         array = group.CreateMDArray(name, [station_dim, time_dim], _float_type())
-        _write_values(array, np.asarray(variable.data).T)
-        _write_attrs(array, variable)
+        _write_values(array, _flatten_single_level(np.asarray(variable.data)).T)
+        _write_attrs(array, variable, geographic)
 
 
 def _write_ragged(
@@ -427,6 +470,7 @@ def _write_ragged(
         station_dim: The station dimension, passed in rather than looked up.
         ragged_form: ``"contiguous"`` or ``"indexed"``.
     """
+    geographic = _is_geographic(dataset.crs_wkt)
     axis = dataset.series_axis
     counts = np.asarray(axis.counts, dtype="int32")
     values = np.asarray(axis.values, dtype="float64")
@@ -455,17 +499,44 @@ def _write_ragged(
             continue
         array = group.CreateMDArray(name, [obs_dim], _float_type())
         _write_values(array, np.asarray(variable.data, dtype="float64"))
-        _write_attrs(array, variable)
+        _write_attrs(array, variable, geographic)
 
 
-def _write_attrs(array: gdal.MDArray, variable: SamplingVariable) -> None:
+def _flatten_single_level(values: np.ndarray) -> np.ndarray:
+    """Drop a trailing layer axis of length one.
+
+    A ``(n_step, n_location, 1)`` array is a single level, which CF ``timeSeries`` holds as an
+    ordinary station series. Keeping the third axis would hand GDAL a rank-3 array and raise
+    ``Illegal numpy array rank 3``, which is why ``isel(layer=[0])`` -- the remedy the vertical
+    refusal prescribes -- could not actually be followed (R2-M3).
+
+    Args:
+        values: The variable's values.
+
+    Returns:
+        numpy.ndarray: ``values`` with a trailing length-1 axis removed, or unchanged when there
+        is none. A layer axis longer than one is left alone: the refusal upstream stops it.
+    """
+    flattened = values
+    if values.ndim == 3 and values.shape[2] == 1:
+        flattened = values[:, :, 0]
+    return flattened
+
+
+def _write_attrs(
+    array: gdal.MDArray, variable: SamplingVariable, geographic: bool | None
+) -> None:
     """Write a variable's CF metadata.
 
     Args:
         array: The target array.
         variable: The variable whose metadata to write.
+        geographic: The CRS kind, which decides what the coordinate arrays are called. Passed in
+            rather than assumed: a projected file holds ``x``/``y``, and a ``coordinates``
+            attribute naming ``lat``/``lon`` would point at arrays the file does not contain.
     """
-    attrs: dict[str, Any] = {"coordinates": f"lat lon {_NAME_VAR}"}
+    x_name, y_name = _coordinate_names(geographic)
+    attrs: dict[str, Any] = {"coordinates": f"{y_name} {x_name} {_NAME_VAR}"}
     if variable.standard_name is not None:
         attrs["standard_name"] = variable.standard_name
     write_attributes_to_md_array(array, attrs)
