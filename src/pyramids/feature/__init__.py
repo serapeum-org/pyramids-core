@@ -26,7 +26,14 @@ from pyramids.feature.geometry import (
     point_collection,
     polygon_wkt,
 )
-from pyramids.feature.series import SamplingDataset, SamplingVariable, SeriesAxis
+from pyramids.feature.series import (
+    CROSS_SECTION,
+    STATION,
+    ZONE,
+    SamplingDataset,
+    SamplingVariable,
+    SeriesAxis,
+)
 
 _LAZY_FC_INSTALL_HINT = lazy_vector_extra_hint(
     "LazyFeatureCollection requires the optional 'dask-geopandas' dependency.",
@@ -187,6 +194,9 @@ __all__ = [
     "Coords",
     "FeatureCollection",
     "GeometryCoords",
+    "CROSS_SECTION",
+    "STATION",
+    "ZONE",
     "SamplingDataset",
     "SamplingVariable",
     "SeriesAxis",

@@ -43,6 +43,7 @@ from pyramids.feature.collection import FeatureCollection
 from pyramids.feature.series import (
     CROSS_SECTION,
     STATION,
+    ZONE,
     SamplingDataset,
     SamplingVariable,
     SeriesAxis,
@@ -209,9 +210,10 @@ def write_cf_timeseries(
     """
     if dataset.stations is None:
         raise ValueError(
-            "CF timeSeries describes measurements at point stations, and this dataset has none. A "
-            "cross-section is a polyline whose value is integrated across it; writing its "
-            "vertices as stations would claim measurements at points that were never measured."
+            "CF timeSeries describes measurements at point stations, and this dataset has none. "
+            "A cross-section is a polyline whose value is integrated across it, and a zone is an "
+            "area whose value is an aggregate over it; writing either one's geometry as stations "
+            "would claim measurements at points that were never measured."
         )
     if ragged_form not in ("contiguous", "indexed"):
         raise ValueError(
@@ -310,18 +312,23 @@ def _warn_dropped_sections(dataset: SamplingDataset) -> None:
     Args:
         dataset: The dataset about to be written.
     """
-    if dataset.cross_sections is None:
+    # Every non-station kind, not just cross-sections. Scoping this to one kind is what made a
+    # `zone` variable vanish in silence the moment a third kind existed -- the same defect M6
+    # fixed for cross-sections, reintroduced by widening the vocabulary.
+    counts = {CROSS_SECTION: dataset.n_section, ZONE: dataset.n_zone}
+    present = {kind: count for kind, count in counts.items() if count}
+    if not present:
         return
     dropped = sorted(
         name
         for name, variable in dataset.variables.items()
-        if variable.location == CROSS_SECTION
+        if variable.location != STATION
     )
+    listed = ", ".join(f"{count} {kind}(s)" for kind, count in present.items())
     warnings.warn(
         f"CF timeSeries describes measurements at points, so this file will contain the "
-        f"{dataset.n_station} station(s) only; the {dataset.n_section} cross-section(s) and "
-        f"their variables {dropped} are not written. Reading this file back gives a "
-        f"station-only dataset.",
+        f"{dataset.n_station} station(s) only; the {listed} and their variables {dropped} are "
+        f"not written. Reading this file back gives a station-only dataset.",
         UserWarning,
         stacklevel=3,
     )

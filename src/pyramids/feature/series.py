@@ -75,7 +75,13 @@ NAME_COLUMN = "name"
 #: a deliberate addition with those written down, never a string a caller invents.
 STATION = "station"
 CROSS_SECTION = "cross_section"
-LOCATIONS = (STATION, CROSS_SECTION)
+
+#: An area whose value is an aggregate OVER that area -- a catchment's mean rainfall. Distinct from
+#: a station (a sample at a point) and a cross-section (a quantity integrated across a line),
+#: because an area-aggregate is neither, and filing one under either would make that kind's
+#: meaning untrue.
+ZONE = "zone"
+LOCATIONS = (STATION, CROSS_SECTION, ZONE)
 
 
 #: The three storage modes a series axis can be in. CF chapter 9 defines four ``timeSeries``
@@ -739,6 +745,8 @@ class SamplingDataset:
         stations: FeatureCollection | None,
         cross_sections: FeatureCollection | None,
         variables: dict[str, SamplingVariable],
+        *,
+        zones: FeatureCollection | None = None,
         axis: SeriesAxis,
         global_attributes: dict[str, Any] | None = None,
         crs_wkt: str | None = None,
@@ -777,17 +785,19 @@ class SamplingDataset:
                 match its variable's shape; or the two groups' CRSs disagree with each other or
                 with ``crs_wkt``.
         """
-        self._check_groups_present(stations, cross_sections)
+        self._check_groups_present(stations, cross_sections, zones)
         self._check_named(stations, STATION)
         self._check_named(cross_sections, CROSS_SECTION)
         resolved_crs = self._resolve_crs(stations, cross_sections, crs_wkt)
         sizes = {
             STATION: _group_size(stations),
             CROSS_SECTION: _group_size(cross_sections),
+            ZONE: _group_size(zones),
         }
         present = {
             STATION: stations is not None,
             CROSS_SECTION: cross_sections is not None,
+            ZONE: zones is not None,
         }
         if layer_coordinate is not None and ragged_layers is not None:
             raise ValueError(
@@ -822,6 +832,7 @@ class SamplingDataset:
         )
         self._stations = stations
         self._cross_sections = cross_sections
+        self._zones = zones
         self._variables = dict(variables)
         self._axis = axis
         self._global_attributes = dict(global_attributes or {})
@@ -832,11 +843,13 @@ class SamplingDataset:
 
     @staticmethod
     def _check_groups_present(
-        stations: FeatureCollection | None, cross_sections: FeatureCollection | None
+        stations: FeatureCollection | None,
+        cross_sections: FeatureCollection | None,
+        zones: FeatureCollection | None,
     ) -> None:
         """Refuse a dataset with no locations at all.
 
-        With neither group there is nowhere for a value to live, so every variable would be
+        With no group at all there is nowhere for a value to live, so every variable would be
         unsatisfiable and the object could only ever be empty.
 
         Args:
@@ -846,10 +859,11 @@ class SamplingDataset:
         Raises:
             ValueError: Both are ``None``.
         """
-        if stations is None and cross_sections is None:
+        if stations is None and cross_sections is None and zones is None:
             raise ValueError(
-                "a SamplingDataset needs at least one location group: both `stations` and "
-                "`cross_sections` are None, so there is nowhere for a value to live."
+                "a SamplingDataset needs at least one location group: `stations`, "
+                "`cross_sections` and `zones` are all None, so there is nowhere for a value "
+                "to live."
             )
 
     @staticmethod
@@ -953,6 +967,16 @@ class SamplingDataset:
         return self._cross_sections
 
     @property
+    def zones(self) -> FeatureCollection | None:
+        """The area-zone group, or ``None``.
+
+        A zone's value is an aggregate **over** its area -- a catchment's mean rainfall -- which
+        is neither a sample at a point nor a quantity integrated across a line, which is why it
+        is a third kind rather than a polygon filed under one of the other two.
+        """
+        return self._zones
+
+    @property
     def variables(self) -> dict[str, SamplingVariable]:
         """The variables, by name. A copy, so mutating it cannot desynchronise the invariants."""
         return dict(self._variables)
@@ -993,6 +1017,7 @@ class SamplingDataset:
         fields: dict[str, Any] = {
             "stations": self._stations,
             "cross_sections": self._cross_sections,
+            "zones": self._zones,
             "variables": self._variables,
             "axis": self._axis,
             "global_attributes": self._global_attributes,
@@ -1145,6 +1170,11 @@ class SamplingDataset:
         return _group_size(self._cross_sections)
 
     @property
+    def n_zone(self) -> int:
+        """Number of area zones, or ``0`` when there are none."""
+        return _group_size(self._zones)
+
+    @property
     def station_names(self) -> list[str]:
         """Station names, in row order."""
         return _group_names(self._stations)
@@ -1153,6 +1183,11 @@ class SamplingDataset:
     def section_names(self) -> list[str]:
         """Cross-section names, in row order."""
         return _group_names(self._cross_sections)
+
+    @property
+    def zone_names(self) -> list[str]:
+        """Zone names, in row order."""
+        return _group_names(self._zones)
 
     @property
     def global_attributes(self) -> dict[str, Any]:
@@ -1393,7 +1428,7 @@ class SamplingDataset:
         """
         extents = [
             group.total_bounds
-            for group in (self._stations, self._cross_sections)
+            for group in (self._stations, self._cross_sections, self._zones)
             if group is not None
         ]
         stacked = np.vstack(extents)
@@ -1470,7 +1505,12 @@ class SamplingDataset:
         Returns:
             FeatureCollection | None: The group, or ``None`` when absent.
         """
-        return self._stations if kind == STATION else self._cross_sections
+        groups = {
+            STATION: self._stations,
+            CROSS_SECTION: self._cross_sections,
+            ZONE: self._zones,
+        }
+        return groups[kind]
 
     def _axis_positions(self, axis: Any, by_value: bool) -> np.ndarray:
         """Positions along the series axis that a selection refers to.
@@ -1619,6 +1659,7 @@ class SamplingDataset:
         groups: dict[str, FeatureCollection | None] = {
             STATION: self._stations,
             CROSS_SECTION: self._cross_sections,
+            ZONE: self._zones,
         }
         if kind is not None:
             # `kind` is non-None only when the caller named locations: both `sel` and `isel`
@@ -1659,8 +1700,12 @@ class SamplingDataset:
             if kind is None or variable.location == kind
         }
         return self._rebuild(
-            stations=groups[STATION],
-            cross_sections=groups[CROSS_SECTION],
+            # Spread, not three named arguments: enumerating the kinds here is what dropped
+            # `zones` when the third kind was added, even though `_rebuild` already knew it.
+            **{
+                f"{kind}s" if kind != CROSS_SECTION else "cross_sections": group
+                for kind, group in groups.items()
+            },
             variables=variables,
             axis=axis,
             layer_coordinate=layer_coordinate,
@@ -2091,12 +2136,15 @@ class SamplingDataset:
             for kind, group in (
                 (STATION, self._stations),
                 (CROSS_SECTION, self._cross_sections),
+                (ZONE, self._zones),
             )
         }
         present = next(group for group in moved.values() if group is not None)
         return self._rebuild(
-            stations=moved[STATION],
-            cross_sections=moved[CROSS_SECTION],
+            **{
+                f"{kind}s" if kind != CROSS_SECTION else "cross_sections": group
+                for kind, group in moved.items()
+            },
             crs_wkt=_as_wkt(present.crs),
         )
 
