@@ -483,7 +483,7 @@ class TestEveryToolchainDownloadSurvivesATransientBlip:
             retry_on = re.search(r"--retry-on-http-error=([0-9,]+)", call)
             assert retry_on is not None, (
                 "ci/source-build/config.sh's wget has no --retry-on-http-error, so a "
-                "single 429 or 5xx from any of the ~30 upstream hosts aborts the "
+                "single 429 or 5xx from any of the six upstream hosts aborts the "
                 "download and fails the wheel build. `-t` does not cover this: it "
                 "retries transport failures, not HTTP error responses (measured "
                 "against a server that always 500s: one request, then exit 8)"
@@ -496,3 +496,35 @@ class TestEveryToolchainDownloadSurvivesATransientBlip:
                 f"transient upstream responses the source build actually sees (a 500 "
                 f"from download.osgeo.org, a 429 from a shared Actions IP)"
             )
+
+    def test_the_retry_budget_outlasts_the_outage_that_prompted_it(self):
+        """The retry window must exceed the ~38 s outage that took out run 48114159226.
+
+        Test scenario:
+            `--retry-on-http-error` only decides *whether* wget retries; `-t` and
+            `--waitretry` decide for how long, and the first version of this fix got that
+            wrong. wget backs off linearly -- 1 s, 2 s, 3 s ... capped at `--waitretry` --
+            so the budget is the sum of those waits across `-t` attempts. Measured against
+            a server that always 500s: `-t 5` spends 10.1 s, `-t 8` 28.2 s, `-t 10` 45.2 s.
+
+            The outage that prompted the fix spanned at least 38 s -- `build-musl-wheels
+            (aarch64)` failed at 17:07:23 and `build-linux-wheels (x86_64)` at 17:08:01,
+            both on the same URL. A 10 s budget would have expired inside it and failed
+            the release anyway, which is why the floor is asserted rather than left to the
+            flag's presence.
+        """
+        call = next(
+            line
+            for line in _logical_shell_lines(_CONFIG_SH)
+            if line.startswith("wget ")
+        )
+        tries = int(re.search(r"-t (\d+)", call).group(1))
+        cap = int(re.search(r"--waitretry=(\d+)", call).group(1))
+        budget = sum(min(wait, cap) for wait in range(1, tries))
+
+        assert budget >= 40, (
+            f"the wget retry budget is {budget}s (-t {tries}, --waitretry={cap}), which "
+            f"does not outlast the ~38s download.osgeo.org outage that failed run "
+            f"48114159226. wget backs off 1s, 2s, 3s ... capped at --waitretry, so raise "
+            f"-t rather than --waitretry to widen the window"
+        )
