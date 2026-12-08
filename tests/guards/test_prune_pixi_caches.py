@@ -20,6 +20,7 @@ the live `linux-64`/`osx-arm64` prefix and the CRLF digest the `win-64` one:
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -56,7 +57,9 @@ def _cache(
 ):
     """Build one cache record in the shape the REST API returns."""
     return {
-        "id": abs(hash(key)) % 100000,
+        # A stable id: hash() is salted per interpreter, so ids would differ run to
+        # run and any assertion on them would be irreproducible.
+        "id": int(hashlib.sha256(key.encode()).hexdigest()[:8], 16),
         "key": key,
         "ref": ref,
         "last_accessed_at": (_NOW - timedelta(days=days_old))
@@ -82,19 +85,27 @@ class TestTheKeyShapeIsReadTheWayTheActionWritesIt:
         expected = hashlib.sha256(hashlib.sha256(data).digest()).hexdigest()
         assert _pruner.hash_files(data) == expected
 
-    def test_the_live_lock_reproduces_the_prefixes_on_the_real_caches(self):
-        """Both digests of this repo's lock are the prefixes GitHub actually used.
+    def test_the_lock_digest_is_what_the_cache_key_carries(self):
+        """A digest computed from the live lock is shaped like the one in a real key.
 
         Test scenario:
-            These two constants are not decoration -- they are the measurement that
-            settled the key shape. The LF digest appears on every live `linux-64` and
-            `osx-arm64` entry and the CRLF digest on every `win-64` one, which is why one
-            lock generation legitimately owns two prefixes.
+            The measurement that settled the key shape was that the LF digest of this
+            repo's lock is the prefix of every live `linux-64` and `osx-arm64` entry and
+            the CRLF digest the prefix of every `win-64` one. That measurement is
+            recorded in the module docstring and in `docs/how-to/wheel-build-flow.md`;
+            it is deliberately NOT asserted here as two literal digests.
+
+            Pinning the literals would redden the whole matrix on the next dependency
+            bump -- `pixi.lock` changed 21 times in 90 days, this module is
+            `pytest.mark.core` so every push runs it, and any one-byte change rotates
+            both digests. The invariants that actually matter are lock-independent and
+            covered by the tests either side of this one: two digests per generation,
+            and extraction from the prefix rather than the trailing segment.
         """
-        assert _CURRENT == {
-            "425631469d0379148f02636c2ba51666dcaa561008fe054cd0408e9372825bbd",
-            "a48a75f49313efe6ab1068f240aeaf00b4431bd070f6eea7d1eb98a0b02ea4c8",
-        }
+        for digest in _CURRENT:
+            assert len(digest) == 64, digest
+            assert set(digest) <= set("0123456789abcdef"), digest
+            assert _pruner.lock_digest_of(f"pixi-{digest}linux-64-{'c' * 64}") == digest
 
     def test_both_line_ending_forms_count_as_current(self):
         """Windows checks the lock out with CRLF, so one generation has two digests.
@@ -378,18 +389,34 @@ class TestTheApplyFlagGatesEveryDeletion:
 
     @pytest.fixture
     def api(self, monkeypatch) -> tuple[list[dict], list[int]]:
-        """Patch the module's own `gh` helpers; returns the cache list and deleted ids."""
-        caches = [
+        """Patch the module's own `gh` helpers; returns the stale ids and deleted ids.
+
+        The inventory carries six current-generation entries alongside the two superseded
+        ones, so the blast-radius bound is not what these tests exercise. With a
+        stale-only inventory the proportion check fires and `main` aborts before the apply
+        gate is reached, which would make these pass or fail for the wrong reason.
+
+        Args:
+            monkeypatch: pytest's attribute patcher.
+
+        Returns:
+            The two superseded records, and the list deleted ids are appended to.
+        """
+        lf = sorted(_CURRENT)[0]
+        stale = [
             _cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", days_old=30, size=2**30),
             _cache(f"pixi-{_OTHER}win-64-{'d' * 64}", days_old=30, size=2**30),
         ]
+        current = [
+            _cache(f"pixi-{lf}linux-64-{str(i) * 64}", days_old=0) for i in range(6)
+        ]
         deleted: list[int] = []
-        monkeypatch.setattr(_pruner, "list_caches", lambda repo: caches)
+        monkeypatch.setattr(_pruner, "list_caches", lambda repo: stale + current)
         monkeypatch.setattr(
             _pruner, "delete_cache", lambda repo, cid: deleted.append(cid)
         )
         monkeypatch.setattr(_pruner, "current_lock_digests", lambda lock: _CURRENT)
-        return caches, deleted
+        return stale, deleted
 
     def test_without_apply_nothing_is_deleted(self, api, capsys):
         """A dry run reports what it would remove and removes none of it."""
@@ -476,3 +503,86 @@ class TestTheApplyFlagGatesEveryDeletion:
         assert seen["grace_days"] == 30, seen
         assert seen["prefix"] == "pixi-", seen
         assert seen["ref"] == "refs/heads/main", seen
+
+
+class TestTheJobCanActuallyReclaimSomething:
+    """A grace period at GitHub's own threshold makes the whole job a no-op."""
+
+    def test_the_grace_default_is_shorter_than_githubs_own_eviction(self):
+        """The default must leave a window before GitHub evicts the entry itself.
+
+        Test scenario:
+            GitHub's documented policy is "GitHub will remove any cache entries that have
+            not been accessed in over 7 days", keyed on the same `last_accessed_at` this
+            script reads. At a 7-day grace the two collapse and nothing is ever
+            reclaimable: a superseded entry is never read again, so it reaches day 7 and
+            GitHub evicts it exactly when this becomes willing to, while an entry that is
+            read keeps refreshing the timestamp and never leaves the window.
+
+            So the default is not a comfort setting -- a value of 7 or more silently
+            reduces the script, its workflow and these tests to decoration.
+        """
+        assert _pruner._DEFAULT_GRACE_DAYS < 7, (
+            f"the grace default is {_pruner._DEFAULT_GRACE_DAYS} days, which is at or "
+            "past GitHub's own 7-day inactivity eviction, so a superseded entry is "
+            "removed by GitHub before this job is ever willing to touch it and nothing "
+            "is reclaimable"
+        )
+
+    def test_a_superseded_entry_is_collected_inside_githubs_window(self):
+        """At the default grace, a 3-day-old superseded entry is already selectable."""
+        caches = [_cache(f"pixi-{_OTHER}linux-64-{'c' * 64}", days_old=3)]
+        stale = _pruner.select_stale(caches, _CURRENT, now=_NOW)
+        assert len(stale) == 1, "a 3-day-old superseded entry should be collectable"
+
+
+class TestOneRunCannotDeleteTheInventory:
+    """A runtime bound on the irreversible action, not just unit tests on the rule."""
+
+    def test_a_selection_over_the_limit_is_refused(self):
+        """More entries than `--max-delete` is reported as a breach, not deleted."""
+        stale = [_cache(f"pixi-{_OTHER}linux-64-{str(i) * 64}") for i in range(9)]
+        assert _pruner.check_blast_radius(stale, stale, 8) is not None
+
+    def test_a_selection_within_the_limit_is_allowed(self):
+        """A plausible backlog passes the bound untouched."""
+        stale = [_cache(f"pixi-{_OTHER}linux-64-{str(i) * 64}") for i in range(3)]
+        caches = stale + [
+            _cache(f"pixi-{_OTHER}win-64-{str(i) * 64}") for i in range(9)
+        ]
+        assert _pruner.check_blast_radius(stale, caches, 8) is None
+
+    def test_over_half_the_inventory_is_refused_even_under_the_limit(self):
+        """The proportion check catches a mis-read key on a small inventory.
+
+        Test scenario:
+            Round 1's rule selected 17 of 23 entries. A flat count limit alone would let a
+            similar rule through on any inventory smaller than the limit, which is exactly
+            the state a fresh repository or a trimmed matrix is in.
+        """
+        stale = [_cache(f"pixi-{_OTHER}linux-64-{str(i) * 64}") for i in range(3)]
+        assert _pruner.check_blast_radius(stale, stale, 8) is not None
+
+    def test_apply_aborts_without_deleting_when_the_bound_is_breached(
+        self, monkeypatch
+    ):
+        """The bound is enforced before any deletion, not after the first few.
+
+        Test scenario:
+            This is the property that would have stopped round 1's rule in production:
+            every unit test it had agreed with the same wrong grouping, so only a runtime
+            bound could have refused it.
+        """
+        caches = [
+            _cache(f"pixi-{_OTHER}linux-64-{str(i) * 64}", days_old=30)
+            for i in range(9)
+        ]
+        deleted: list[int] = []
+        monkeypatch.setattr(_pruner, "list_caches", lambda repo: caches)
+        monkeypatch.setattr(
+            _pruner, "delete_cache", lambda repo, cid: deleted.append(cid)
+        )
+        monkeypatch.setattr(_pruner, "current_lock_digests", lambda lock: _CURRENT)
+
+        assert _pruner.main(["--repo", "o/r", "--apply", "--max-delete", "8"]) == 2
+        assert deleted == [], "the bound must abort before any deletion"
