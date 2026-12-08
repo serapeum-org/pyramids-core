@@ -24,7 +24,7 @@ def raster() -> Dataset:
     return Dataset.read_file(RASTER)
 
 
-@pytest.fixture()
+@pytest.fixture
 def gauges(raster: Dataset) -> FeatureCollection:
     """Three named points inside the raster's extent."""
     x0, y0, x1, y1 = raster.total_bounds

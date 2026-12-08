@@ -2289,7 +2289,7 @@ class SamplingDataset:
             pandas.DataFrame | None: The rows, or ``None`` when no variable sits on ``kind`` --
             a group with no values contributes no observations.
         """
-        names = [name for name in _group_names(self._group_of(kind))]
+        names = _group_names(self._group_of(kind))
         columns = [
             name
             for name, variable in self._variables.items()

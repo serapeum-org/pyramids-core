@@ -22,7 +22,7 @@ def variable():
     return NetCDF.read_file(NC).variables["tcw"]
 
 
-@pytest.fixture()
+@pytest.fixture
 def gauges(variable) -> FeatureCollection:
     """Three named points inside the variable's extent."""
     x0, y0, x1, y1 = variable.total_bounds
@@ -33,7 +33,7 @@ def gauges(variable) -> FeatureCollection:
     return collection
 
 
-@pytest.fixture()
+@pytest.fixture
 def catchments(variable) -> FeatureCollection:
     """Two named polygons over the variable's extent."""
     x0, y0, x1, y1 = variable.total_bounds

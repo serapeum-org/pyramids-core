@@ -96,24 +96,30 @@ class TestZoneIsAThirdKind:
 
     def test_a_variable_on_an_absent_zone_group_is_refused(self):
         """The existing per-variable check must cover the new kind too."""
+        stations = _points()
+        variables = {"rain": _variable("rain", ZONE, (4, 2))}
+        axis = SeriesAxis(values=np.arange(4.0))
         with pytest.raises(ValueError, match="no 'zone' group"):
             SamplingDataset(
-                stations=_points(),
+                stations=stations,
                 cross_sections=None,
                 zones=None,
-                variables={"rain": _variable("rain", ZONE, (4, 2))},
-                axis=SeriesAxis(values=np.arange(4.0)),
+                variables=variables,
+                axis=axis,
             )
 
     def test_a_zone_variable_must_match_the_zone_count(self):
         """A 3-wide variable against 2 zones would attribute values to the wrong catchment."""
+        zones = _zones(2)
+        variables = {"rain": _variable("rain", ZONE, (4, 3))}
+        axis = SeriesAxis(values=np.arange(4.0))
         with pytest.raises(ValueError, match="zones but the dataset has 2"):
             SamplingDataset(
                 stations=None,
                 cross_sections=None,
-                zones=_zones(2),
-                variables={"rain": _variable("rain", ZONE, (4, 3))},
-                axis=SeriesAxis(values=np.arange(4.0)),
+                zones=zones,
+                variables=variables,
+                axis=axis,
             )
 
 
@@ -148,8 +154,9 @@ class TestZonesAlongsideTheOtherKinds:
 
     def test_a_name_selection_needs_a_kind_when_three_groups_are_present(self):
         """A station, a section and a zone may all share a name."""
+        dataset = self._mixed()
         with pytest.raises(ValueError, match="pass `kind=`"):
-            self._mixed().sel(names=["c0"])
+            dataset.sel(names=["c0"])
 
     def test_selecting_zones_by_name_keeps_only_the_zone_group(self):
         """Narrowing to zones drops the other two and their variables."""
@@ -179,13 +186,17 @@ class TestZonesAlongsideTheOtherKinds:
 
     def test_a_per_location_axis_cannot_serve_three_groups(self):
         """The two-group refusal becomes a three-group refusal, not a loophole."""
+        stations = _points(3)
+        zones = _zones(3)
+        variables = {"rain": _variable("rain", ZONE, (6,))}
+        axis = SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1]))
         with pytest.raises(
             ValueError, match="two independent groups|independent groups"
         ):
             SamplingDataset(
-                stations=_points(3),
+                stations=stations,
                 cross_sections=None,
-                zones=_zones(3),
-                variables={"rain": _variable("rain", ZONE, (6,))},
-                axis=SeriesAxis(values=np.arange(6.0), counts=np.array([2, 3, 1])),
+                zones=zones,
+                variables=variables,
+                axis=axis,
             )

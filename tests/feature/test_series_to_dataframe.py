@@ -316,8 +316,9 @@ class TestWideRefusals:
 
     def test_an_unknown_layout_is_refused(self):
         """A typo must not silently fall back to a layout the caller did not ask for."""
+        dataset = _shared()
         with pytest.raises(ValueError, match="(?i)layout"):
-            _shared().to_dataframe(layout="tall")
+            dataset.to_dataframe(layout="tall")
 
 
 class TestZonesInADataframe:

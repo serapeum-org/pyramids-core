@@ -26,7 +26,7 @@ def cube() -> DatasetCollection:
     return DatasetCollection.from_files(STACK)
 
 
-@pytest.fixture()
+@pytest.fixture
 def gauges(cube: DatasetCollection) -> FeatureCollection:
     """Three named points inside the stack's extent."""
     x0, y0, x1, y1 = cube.iloc(0).total_bounds
@@ -37,7 +37,7 @@ def gauges(cube: DatasetCollection) -> FeatureCollection:
     return collection
 
 
-@pytest.fixture()
+@pytest.fixture
 def catchments(cube: DatasetCollection) -> FeatureCollection:
     """Two named polygons covering parts of the stack's extent."""
     x0, y0, x1, y1 = cube.iloc(0).total_bounds

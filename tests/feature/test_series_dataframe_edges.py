@@ -113,13 +113,15 @@ class TestWideRefusesAUniformVerticalAxis:
 
     def test_a_uniform_three_dimensional_dataset_is_refused(self):
         """There is no single value per (step, location) cell to put in a wide table."""
+        dataset = self._three_dimensional()
         with pytest.raises(ValueError, match="(?i)vertical layers"):
-            self._three_dimensional().to_dataframe(layout="wide")
+            dataset.to_dataframe(layout="wide")
 
     def test_the_refusal_names_the_layer_count(self):
         """Saying "2 vertical layers" is what makes the obstacle concrete."""
+        dataset = self._three_dimensional()
         with pytest.raises(ValueError, match="2 vertical layers"):
-            self._three_dimensional().to_dataframe(layout="wide")
+            dataset.to_dataframe(layout="wide")
 
     def test_choosing_one_level_makes_it_wide_able(self):
         """The way out has to work, which is the test that keeps the message honest."""
