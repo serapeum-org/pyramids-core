@@ -99,7 +99,9 @@ class TestEveryFieldSurvivesADerivedOperation:
             ragged_layers=layers,
         )
         picked = dataset.isel(axis=slice(0, 2))
-        assert picked.ragged_layers is not None, "an axis selection dropped the ragged layering"
+        assert picked.ragged_layers is not None, (
+            "an axis selection dropped the ragged layering"
+        )
 
 
 class TestRaggedReduce:
@@ -147,7 +149,9 @@ class TestRaggedReduce:
             axis=SeriesAxis(values=np.arange(3.0), counts=np.array([2, 0, 1])),
         )
         values = np.asarray(dataset.reduce()["wl"], dtype="float64")
-        assert np.isnan(values[1]), f"the empty station reduced to {values[1]!r}, not NaN"
+        assert np.isnan(values[1]), (
+            f"the empty station reduced to {values[1]!r}, not NaN"
+        )
         np.testing.assert_allclose(values[[0, 2]], [0.5, 100.0])
 
 
@@ -192,13 +196,17 @@ class TestRaggedDepthSelection:
     def test_selecting_the_last_station_takes_the_tail_run(self):
         """The boundary case, where an offset slip runs off the end."""
         picked = self._layered().sel(names=["g2"])
-        np.testing.assert_allclose(np.asarray(picked["sal"].data)[0], [30.0, 31.0, 32.0])
+        np.testing.assert_allclose(
+            np.asarray(picked["sal"].data)[0], [30.0, 31.0, 32.0]
+        )
         np.testing.assert_array_equal(picked.layer_counts, np.array([3]))
 
     def test_selecting_two_stations_concatenates_their_runs_in_order(self):
         """Order is the caller's, and the runs must follow it."""
         picked = self._layered().sel(names=["g2", "g0"])
-        np.testing.assert_allclose(np.asarray(picked["sal"].data)[0], [30.0, 31.0, 32.0, 10.0])
+        np.testing.assert_allclose(
+            np.asarray(picked["sal"].data)[0], [30.0, 31.0, 32.0, 10.0]
+        )
         np.testing.assert_array_equal(picked.layer_counts, np.array([3, 1]))
 
 
@@ -210,7 +218,11 @@ class TestTheIncompleteLayoutCanBeSelected:
         """Per-station times of equal length -- CF's incomplete multidimensional layout."""
         axis = SeriesAxis(
             values=np.array(
-                [[0.0, 1.0, 2.0, 3.0], [10.0, 11.0, 12.0, 13.0], [20.0, 21.0, 22.0, 23.0]]
+                [
+                    [0.0, 1.0, 2.0, 3.0],
+                    [10.0, 11.0, 12.0, 13.0],
+                    [20.0, 21.0, 22.0, 23.0],
+                ]
             ),
             name="time",
         )
@@ -236,7 +248,9 @@ class TestTheIncompleteLayoutCanBeSelected:
         """
         picked = self._incomplete().isel(axis=slice(0, 2))
         assert picked["wl"].shape == (2, 3), picked["wl"].shape
-        assert np.asarray(picked.series_axis.values).shape == (3, 2), picked.series_axis.values.shape
+        assert np.asarray(picked.series_axis.values).shape == (3, 2), (
+            picked.series_axis.values.shape
+        )
 
     def test_the_layout_is_still_incomplete_after_slicing(self):
         """A 2-D axis sliced on its step axis stays per-location."""
@@ -262,7 +276,9 @@ class TestRaggedAxisSelection:
     def _ragged() -> SamplingDataset:
         """Runs of 2 / 3 / 1, values encoding which station each observation belongs to."""
         data = np.concatenate([[0.0, 1.0], [10.0, 11.0, 12.0], [100.0]])
-        variable = SamplingVariable(name="wl", location="station", shape=(6,), _data=data)
+        variable = SamplingVariable(
+            name="wl", location="station", shape=(6,), _data=data
+        )
         return SamplingDataset(
             stations=_gauges(),
             cross_sections=None,
@@ -280,7 +296,9 @@ class TestRaggedAxisSelection:
     def test_the_axis_values_follow_the_same_run(self):
         """Values and their coordinates must be sliced through one set of offsets."""
         picked = self._ragged().sel(names=["g1"])
-        np.testing.assert_allclose(np.asarray(picked.series_axis.values), [2.0, 3.0, 4.0])
+        np.testing.assert_allclose(
+            np.asarray(picked.series_axis.values), [2.0, 3.0, 4.0]
+        )
 
     def test_series_for_still_works_on_the_selection(self):
         """The result has to be a usable dataset, not just the right numbers."""
