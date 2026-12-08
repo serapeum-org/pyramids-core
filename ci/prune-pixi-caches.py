@@ -45,8 +45,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 _DEFAULT_PREFIX = "pixi-"
-_DEFAULT_GRACE_DAYS = 7
+# 2 days, not 7, and the difference is the whole point of the job. GitHub's own policy is
+# "GitHub will remove any cache entries that have not been accessed in over 7 days", keyed on
+# the same `last_accessed_at` this script reads. At a 7-day grace the two collapse: a
+# superseded entry is never read again, so it reaches day 7 and GitHub evicts it exactly when
+# this becomes willing to -- while an entry that IS read keeps refreshing the timestamp and
+# never leaves the window. Nothing is ever reclaimable. A 2-day grace leaves a five-day window
+# in which this collects a superseded generation before GitHub would, while still covering a
+# job that started against the previous lock.
+_DEFAULT_GRACE_DAYS = 2
 _DEFAULT_REF = "refs/heads/main"
+_DEFAULT_MAX_DELETE = 8
 # The lock digest runs from just after the prefix to the arch, with no separator between.
 # The trailing lookahead makes the digest exactly 64 hex wide: without it a key carrying a
 # LONGER hash -- what a switch away from sha256 upstream would produce -- still matches, and
@@ -165,6 +174,38 @@ def select_stale(
     return stale
 
 
+def check_blast_radius(stale: list[dict], caches: list[dict], limit: int) -> str | None:
+    """Return why a selection is too large to apply, or None if it is within bounds.
+
+    A runtime bound on an irreversible action. The first version of this script grouped keys
+    by the wrong segment and selected 17 of 23 live entries; every unit test it had passed,
+    because they all agreed with the same wrong rule. A cap on how much one run may delete is
+    the property that fails such a rule in production rather than after the fact, and it costs
+    one extra night: a genuinely large backlog is collected over several runs.
+
+    Args:
+        stale: The selection.
+        caches: Every cache the inventory returned.
+        limit: The most entries one run may delete. Non-positive disables the check.
+
+    Returns:
+        A message naming the breach, or None when the selection is within bounds.
+    """
+    reason = None
+    if limit > 0 and len(stale) > limit:
+        reason = (
+            f"refusing to delete {len(stale)} entries in one run (limit {limit}): a "
+            f"selection this large is more likely a rule that reads the key wrongly than a "
+            f"real backlog. Re-run with --max-delete raised once the list below looks right."
+        )
+    elif caches and len(stale) > len(caches) // 2:
+        reason = (
+            f"refusing to delete {len(stale)} of {len(caches)} entries: over half the "
+            f"inventory in one run is the signature of a mis-read key, not a backlog"
+        )
+    return reason
+
+
 def _gh_json(args: list[str]) -> object:
     """Run a `gh` command and parse its stdout as JSON.
 
@@ -255,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prefix", default=_DEFAULT_PREFIX)
     parser.add_argument("--grace-days", type=int, default=_DEFAULT_GRACE_DAYS)
     parser.add_argument("--ref", default=_DEFAULT_REF)
+    parser.add_argument("--max-delete", type=int, default=_DEFAULT_MAX_DELETE)
     parser.add_argument(
         "--apply", action="store_true", help="actually delete; otherwise dry-run"
     )
@@ -278,6 +320,12 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(stale)} superseded {args.prefix}* entries on {args.ref} unread for "
         f"{args.grace_days}d, {freed / gib:.2f} GiB"
     )
+    breach = check_blast_radius(stale, caches, args.max_delete)
+    if breach is not None and args.apply:
+        print(f"ABORTED: {breach}", file=sys.stderr)
+        for cache in stale:
+            print(f"  would have deleted {cache['key']}", file=sys.stderr)
+        return 2
     failures = 0
     for cache in stale:
         verb = "deleting" if args.apply else "would delete"
