@@ -643,6 +643,22 @@ def checked_reducer(reducer: str) -> str:
     return reducer
 
 
+def _group_keyword(kind: str) -> str:
+    """The constructor keyword that carries a given location kind's group.
+
+    An explicit table rather than ``f"{kind}s"`` with a special case for ``cross_section``: the
+    string arithmetic happened to work for the three current kinds and would break on the first
+    one whose plural is not the name plus "s".
+
+    Args:
+        kind: A member of :data:`LOCATIONS`.
+
+    Returns:
+        str: The matching ``SamplingDataset`` constructor keyword.
+    """
+    return {STATION: "stations", CROSS_SECTION: "cross_sections", ZONE: "zones"}[kind]
+
+
 def as_named_locations(
     features: Any, kind: str = STATION, crs: Any = None
 ) -> FeatureCollection:
@@ -846,9 +862,13 @@ class SamplingDataset:
                 with ``crs_wkt``.
         """
         self._check_groups_present(stations, cross_sections, zones)
-        self._check_named(stations, STATION)
-        self._check_named(cross_sections, CROSS_SECTION)
-        resolved_crs = self._resolve_crs(stations, cross_sections, crs_wkt)
+        # Loop over LOCATIONS rather than naming the kinds. Naming them is what left `zones`
+        # out of `_check_named` and `_resolve_crs` when the third kind was added -- the fourth
+        # and fifth time in this change that a hand-written list of kinds dropped the new one.
+        incoming = {STATION: stations, CROSS_SECTION: cross_sections, ZONE: zones}
+        for kind in LOCATIONS:
+            self._check_named(incoming[kind], kind)
+        resolved_crs = self._resolve_crs(incoming, crs_wkt)
         sizes = {
             STATION: _group_size(stations),
             CROSS_SECTION: _group_size(cross_sections),
@@ -945,8 +965,7 @@ class SamplingDataset:
 
     @staticmethod
     def _resolve_crs(
-        stations: FeatureCollection | None,
-        cross_sections: FeatureCollection | None,
+        groups: dict[str, FeatureCollection | None],
         crs_wkt: str | None,
     ) -> str | None:
         """Settle one CRS for the dataset, refusing disagreement.
@@ -957,8 +976,9 @@ class SamplingDataset:
         group and not the other.
 
         Args:
-            stations: The station group, or ``None``.
-            cross_sections: The cross-section group, or ``None``.
+            groups: Every location group by kind, present or ``None``. Taken as a mapping rather
+                than as one parameter per kind, so a new kind participates automatically instead
+                of being silently left out of the agreement.
             crs_wkt: The declared CRS, or ``None`` to adopt the groups'.
 
         Returns:
@@ -970,15 +990,17 @@ class SamplingDataset:
         declared: list[tuple[str, Any]] = []
         if crs_wkt is not None:
             declared.append(("crs_wkt", crs_wkt))
-        for kind, group in ((STATION, stations), (CROSS_SECTION, cross_sections)):
+        for kind in LOCATIONS:
+            group = groups.get(kind)
             if group is not None and group.crs is not None:
                 declared.append((kind, group.crs))
+
         epsgs = {name: _epsg_or_wkt(value) for name, value in declared}
         distinct = set(epsgs.values())
         if len(distinct) > 1:
             raise ValueError(
                 f"the CRSs disagree, so one of them would be silently wrong: {epsgs}. A file has "
-                f"one CRS; pass `crs_wkt=` and make both groups match it."
+                f"one CRS; pass `crs_wkt=` and make every group match it."
             )
         resolved = None if not declared else _as_wkt(declared[0][1])
         return resolved
@@ -1075,9 +1097,9 @@ class SamplingDataset:
             SamplingDataset: The new dataset. Built through ``type(self)`` so a subclass survives.
         """
         fields: dict[str, Any] = {
-            "stations": self._stations,
-            "cross_sections": self._cross_sections,
-            "zones": self._zones,
+            # The groups come from the one canonical mapping, so this list cannot fall behind
+            # `LOCATIONS` the way the other four copies of it did.
+            **{_group_keyword(kind): group for kind, group in self._groups().items()},
             "variables": self._variables,
             "axis": self._axis,
             "global_attributes": self._global_attributes,
@@ -1520,9 +1542,7 @@ class SamplingDataset:
                 ```
         """
         extents = [
-            group.total_bounds
-            for group in (self._stations, self._cross_sections, self._zones)
-            if group is not None
+            group.total_bounds for group in self._groups().values() if group is not None
         ]
         stacked = np.vstack(extents)
         extent = (
@@ -1598,12 +1618,26 @@ class SamplingDataset:
         Returns:
             FeatureCollection | None: The group, or ``None`` when absent.
         """
-        groups = {
+        return self._groups()[kind]
+
+    def _groups(self) -> dict[str, FeatureCollection | None]:
+        """Every location group by kind, in ``LOCATIONS`` order.
+
+        The single mapping every group-aware path reads. Before this existed there were four
+        hand-written copies of it -- in ``_group_of``, ``_subset``, ``to_crs`` and ``_rebuild``
+        -- plus two constructor calls that named the kinds individually, and adding a third kind
+        had to find all six. It did not: ``_check_named`` and ``_resolve_crs`` were missed, so an
+        unnamed zone group constructed and then raised ``KeyError: 'name'``, and a disagreeing
+        zone CRS was accepted and made ``bounds`` union two coordinate spaces.
+
+        Returns:
+            dict[str, FeatureCollection | None]: Group per kind, ``None`` where absent.
+        """
+        return {
             STATION: self._stations,
             CROSS_SECTION: self._cross_sections,
             ZONE: self._zones,
         }
-        return groups[kind]
 
     def _axis_positions(self, axis: Any, by_value: bool) -> np.ndarray:
         """Positions along the series axis that a selection refers to.
@@ -1749,11 +1783,7 @@ class SamplingDataset:
             violate the absent-group invariant.
         """
         axis = _select_axis(self._axis, axis_positions, location_positions, kind)
-        groups: dict[str, FeatureCollection | None] = {
-            STATION: self._stations,
-            CROSS_SECTION: self._cross_sections,
-            ZONE: self._zones,
-        }
+        groups: dict[str, FeatureCollection | None] = self._groups()
         if kind is not None:
             # `kind` is non-None only when the caller named locations: both `sel` and `isel`
             # derive it as `None if locations is None else self._resolve_kind(kind)`. So
@@ -1795,10 +1825,7 @@ class SamplingDataset:
         return self._rebuild(
             # Spread, not three named arguments: enumerating the kinds here is what dropped
             # `zones` when the third kind was added, even though `_rebuild` already knew it.
-            **{
-                f"{kind}s" if kind != CROSS_SECTION else "cross_sections": group
-                for kind, group in groups.items()
-            },
+            **{_group_keyword(kind): group for kind, group in groups.items()},
             variables=variables,
             axis=axis,
             layer_coordinate=layer_coordinate,
@@ -2487,18 +2514,11 @@ class SamplingDataset:
         """
         moved = {
             kind: (None if group is None else FeatureCollection(group.to_crs(crs)))
-            for kind, group in (
-                (STATION, self._stations),
-                (CROSS_SECTION, self._cross_sections),
-                (ZONE, self._zones),
-            )
+            for kind, group in self._groups().items()
         }
         present = next(group for group in moved.values() if group is not None)
         return self._rebuild(
-            **{
-                f"{kind}s" if kind != CROSS_SECTION else "cross_sections": group
-                for kind, group in moved.items()
-            },
+            **{_group_keyword(kind): group for kind, group in moved.items()},
             crs_wkt=_as_wkt(present.crs),
         )
 
