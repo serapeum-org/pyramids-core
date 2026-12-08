@@ -520,11 +520,15 @@ class TestEveryToolchainDownloadSurvivesATransientBlip:
         )
         tries_match = re.search(r"-t (\d+)", call)
         cap_match = re.search(r"--waitretry=(\d+)", call)
-        assert tries_match and cap_match, (
-            f"could not read -t and --waitretry out of the wget call, so the retry "
-            f"budget cannot be checked at all: {call!r}. If the flags were respelled "
-            f"(--tries=, --waitretry ), teach this guard the new spelling rather than "
-            f"letting it pass by crashing"
+        assert tries_match is not None, (
+            f"could not read `-t <n>` out of the wget call, so the retry budget cannot "
+            f"be checked at all: {call!r}. If the flag was respelled (--tries=), teach "
+            f"this guard the new spelling rather than letting it pass by crashing"
+        )
+        assert cap_match is not None, (
+            f"could not read `--waitretry=<n>` out of the wget call, so the retry budget "
+            f"cannot be checked at all: {call!r}. If the flag was respelled, teach this "
+            f"guard the new spelling rather than letting it pass by crashing"
         )
         tries = int(tries_match.group(1))
         cap = int(cap_match.group(1))
