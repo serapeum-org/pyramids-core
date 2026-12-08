@@ -363,8 +363,189 @@ class SamplingVariable:
         return self._data is not None or self._loader is not None
 
 
+def _check_axis_locations(
+    axis: SeriesAxis, sizes: dict[str, int], present: dict[str, bool]
+) -> None:
+    """Refuse an axis whose per-location structure cannot describe this dataset's groups.
+
+    Args:
+        axis: The shared series axis.
+        sizes: Row count per location kind.
+        present: Whether each location kind has a group.
+
+    Raises:
+        ValueError: The axis is per-location and the dataset carries both groups, or the axis's
+            location count disagrees with the one group that is present.
+    """
+    declared = axis.n_location
+    if declared is None:
+        return
+    kinds = [kind for kind in LOCATIONS if present[kind]]
+    if len(kinds) != 1:
+        raise ValueError(
+            f"the {axis.name!r} axis is {axis.layout!r}, so it describes {declared} "
+            f"specific locations -- but this dataset carries {kinds}. One per-location "
+            f"axis cannot describe two independent groups, whose counts are unrelated; "
+            f"give each group its own dataset, or use a shared (orthogonal) axis."
+        )
+    if declared != sizes[kinds[0]]:
+        raise ValueError(
+            f"the {axis.name!r} axis describes {declared} locations but the dataset has "
+            f"{sizes[kinds[0]]} {kinds[0]}s; a location would be left with no series, or "
+            f"a series with no location."
+        )
+
+
+def _check_variable_location(
+    name: str, variable: SamplingVariable, present: dict[str, bool]
+) -> None:
+    """Refuse a variable whose ``location`` is unknown or absent from this dataset.
+
+    Args:
+        name: The variable's key.
+        variable: The variable to check.
+        present: Whether each location kind has a group.
+
+    Raises:
+        ValueError: The location is outside the closed set, or names a group that is absent.
+    """
+    if variable.location not in LOCATIONS:
+        raise ValueError(
+            f"variable {name!r} has location {variable.location!r}, which is not one of "
+            f"{list(LOCATIONS)}. A new location kind is a deliberate addition, not a "
+            f"string a caller supplies."
+        )
+    if not present[variable.location]:
+        raise ValueError(
+            f"variable {name!r} is located on {variable.location!r}, but the dataset has "
+            f"no {variable.location!r} group, so it describes nothing."
+        )
+
+
+def _check_axis_extent(
+    name: str, variable: SamplingVariable, axis: SeriesAxis, n_axis: int
+) -> None:
+    """Refuse a variable whose leading extent disagrees with the axis.
+
+    Shared by the ragged-depth and rectangular paths, which both need it for the same reason and
+    had two copies of it.
+
+    Args:
+        name: The variable's key.
+        variable: The variable to check.
+        axis: The shared series axis.
+        n_axis: The axis's step count.
+
+    Raises:
+        ValueError: The leading extent is not ``n_axis``.
+    """
+    if variable.shape[0] != n_axis:
+        raise ValueError(
+            f"variable {name!r} has {variable.shape[0]} steps but the {axis.name!r} "
+            f"axis has {n_axis}; every slice of it would be misaligned."
+        )
+
+
+def _check_variable_extents(
+    name: str,
+    variable: SamplingVariable,
+    axis: SeriesAxis,
+    expected: int,
+    ragged_layers: RaggedLayers | None,
+) -> None:
+    """Refuse a variable whose extents do not match the dataset, per storage mode.
+
+    Three modes, three sets of extents:
+
+    - **ragged depth** folds the location dimension into the layer dimension, so the layer total
+      is checked and the location count deliberately is not -- ``shape[1]`` is a layer total
+      there, and reading it as a location count would refuse the normal case.
+    - **ragged axis** folds locations into a flat observation dimension, so the rectangular
+      extents do not apply at all and are replaced.
+    - **rectangular** checks both the axis and the location extents.
+
+    The axis extent is checked in all three, which is the part that was once skipped along with
+    the location count.
+
+    Args:
+        name: The variable's key.
+        variable: The variable to check.
+        axis: The shared series axis.
+        expected: The size of the variable's own location group.
+        ragged_layers: The ragged vertical layering, or ``None``.
+
+    Raises:
+        ValueError: An extent disagrees with the dataset.
+    """
+    n_axis = len(axis)
+    if ragged_layers is not None:
+        total_layers = int(ragged_layers.offsets[-1])
+        if variable.shape[-1] != total_layers:
+            raise ValueError(
+                f"variable {name!r} is {variable.shape[-1]} wide in its layer dimension "
+                f"but `ragged_layers` totals {total_layers}; a location would read past "
+                f"its own layers into the next one's."
+            )
+        _check_axis_extent(name, variable, axis, n_axis)
+    elif axis.layout == RAGGED:
+        _check_ragged_variable(name, variable, axis)
+    else:
+        _check_axis_extent(name, variable, axis, n_axis)
+        if len(variable.shape) < 2 or variable.shape[1] != expected:
+            raise ValueError(
+                f"variable {name!r} covers "
+                f"{variable.shape[1] if len(variable.shape) > 1 else 0} "
+                f"{variable.location}s but the dataset has {expected}; the values would "
+                f"be attributed to the wrong location."
+            )
+
+
+def _check_layer_extent(
+    name: str, variable: SamplingVariable, layer_coordinate: LayerCoordinate | None
+) -> None:
+    """Refuse a 3-D variable whose layer extent disagrees with the uniform depths.
+
+    Args:
+        name: The variable's key.
+        variable: The variable to check.
+        layer_coordinate: The uniform vertical coordinate, or ``None``.
+
+    Raises:
+        ValueError: The layer extent is not the number of declared depths.
+    """
+    if layer_coordinate is None or len(variable.shape) <= 2:
+        return
+    n_layer = len(np.asarray(layer_coordinate.values))
+    if variable.shape[2] != n_layer:
+        raise ValueError(
+            f"variable {name!r} has {variable.shape[2]} layers but "
+            f"`layer_coordinate` describes {n_layer}; every value would be "
+            f"attributed to the wrong depth."
+        )
+
+
+def _check_active_mask(name: str, variable: SamplingVariable) -> None:
+    """Refuse an ``active`` mask whose shape has drifted from its data.
+
+    Args:
+        name: The variable's key.
+        variable: The variable to check.
+
+    Raises:
+        ValueError: The mask's shape is not the data's shape.
+    """
+    if variable.active is None:
+        return
+    if tuple(variable.active.shape) != tuple(variable.shape):
+        raise ValueError(
+            f"variable {name!r} has an `active` mask of shape "
+            f"{tuple(variable.active.shape)} but data of shape {tuple(variable.shape)}; "
+            f"it would blank the wrong elements."
+        )
+
+
 def _check_ragged_variable(
-    name: str, variable: SamplingVariable, axis: SeriesAxis, n_location: int
+    name: str, variable: SamplingVariable, axis: SeriesAxis
 ) -> None:
     """Refuse a flat variable that does not match the axis's CSR layout.
 
@@ -695,88 +876,14 @@ class SamplingDataset:
                 disagrees with the axis, its location extent disagrees with the group, or its
                 ``active`` mask does not match its shape.
         """
-        n_axis = len(axis)
-        declared = axis.n_location
-        kinds = [kind for kind in LOCATIONS if present[kind]]
-        if declared is not None:
-            if len(kinds) != 1:
-                raise ValueError(
-                    f"the {axis.name!r} axis is {axis.layout!r}, so it describes {declared} "
-                    f"specific locations -- but this dataset carries {kinds}. One per-location "
-                    f"axis cannot describe two independent groups, whose counts are unrelated; "
-                    f"give each group its own dataset, or use a shared (orthogonal) axis."
-                )
-            if declared != sizes[kinds[0]]:
-                raise ValueError(
-                    f"the {axis.name!r} axis describes {declared} locations but the dataset has "
-                    f"{sizes[kinds[0]]} {kinds[0]}s; a location would be left with no series, or "
-                    f"a series with no location."
-                )
+        _check_axis_locations(axis, sizes, present)
         for name, variable in variables.items():
-            if variable.location not in LOCATIONS:
-                raise ValueError(
-                    f"variable {name!r} has location {variable.location!r}, which is not one of "
-                    f"{list(LOCATIONS)}. A new location kind is a deliberate addition, not a "
-                    f"string a caller supplies."
-                )
-            if not present[variable.location]:
-                raise ValueError(
-                    f"variable {name!r} is located on {variable.location!r}, but the dataset has "
-                    f"no {variable.location!r} group, so it describes nothing."
-                )
-            expected = sizes[variable.location]
-            if ragged_layers is not None:
-                total_layers = int(ragged_layers.offsets[-1])
-                if variable.shape[-1] != total_layers:
-                    raise ValueError(
-                        f"variable {name!r} is {variable.shape[-1]} wide in its layer dimension "
-                        f"but `ragged_layers` totals {total_layers}; a location would read past "
-                        f"its own layers into the next one's."
-                    )
-                # Ragged depth folds the location dimension INTO the layer dimension, exactly as
-                # CF's contiguous-ragged layout folds it into the obs dimension: the variable is
-                # `(..., total_layers)` with no separate location axis, so `shape[1]` is a layer
-                # total and a location-count check would read it as a location count. That check
-                # is therefore skipped, and the vertical total above covers it instead.
-                #
-                # The AXIS check is independent of all that and must NOT be skipped with it. It
-                # was, which accepted a variable declaring 99 steps against a 4-step axis (M5).
-                if variable.shape[0] != n_axis:
-                    raise ValueError(
-                        f"variable {name!r} has {variable.shape[0]} steps but the {axis.name!r} "
-                        f"axis has {n_axis}; every slice of it would be misaligned."
-                    )
-            elif axis.layout == RAGGED:
-                _check_ragged_variable(name, variable, axis, expected)
-            else:
-                if variable.shape[0] != n_axis:
-                    raise ValueError(
-                        f"variable {name!r} has {variable.shape[0]} steps but the {axis.name!r} "
-                        f"axis has {n_axis}; every slice of it would be misaligned."
-                    )
-                if len(variable.shape) < 2 or variable.shape[1] != expected:
-                    raise ValueError(
-                        f"variable {name!r} covers "
-                        f"{variable.shape[1] if len(variable.shape) > 1 else 0} "
-                        f"{variable.location}s but the dataset has {expected}; the values would "
-                        f"be attributed to the wrong location."
-                    )
-            if layer_coordinate is not None and len(variable.shape) > 2:
-                n_layer = len(np.asarray(layer_coordinate.values))
-                if variable.shape[2] != n_layer:
-                    raise ValueError(
-                        f"variable {name!r} has {variable.shape[2]} layers but "
-                        f"`layer_coordinate` describes {n_layer}; every value would be "
-                        f"attributed to the wrong depth."
-                    )
-            if variable.active is not None and tuple(variable.active.shape) != tuple(
-                variable.shape
-            ):
-                raise ValueError(
-                    f"variable {name!r} has an `active` mask of shape "
-                    f"{tuple(variable.active.shape)} but data of shape {tuple(variable.shape)}; "
-                    f"it would blank the wrong elements."
-                )
+            _check_variable_location(name, variable, present)
+            _check_variable_extents(
+                name, variable, axis, sizes[variable.location], ragged_layers
+            )
+            _check_layer_extent(name, variable, layer_coordinate)
+            _check_active_mask(name, variable)
 
     @property
     def stations(self) -> FeatureCollection | None:
