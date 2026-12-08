@@ -6,12 +6,15 @@ once that is passed, which is how `srcbuild-distfiles-*` and `srcbuild-glibc-*` 
 caches that stop a transient upstream 5xx from failing a release wheel build -- get dropped
 (#1781).
 
-**What this does and does not buy you.** Measured on 2026-12-08: all 21 live `pixi-*`
-entries carried the current lock hash, so this frees nothing today. The 8.36 GiB they hold
-is live matrix state -- 13 declared environments across three platforms -- not accumulated
-cruft. It reclaims space only once `pixi.lock` changes and the previous generation ages
-past the grace period. Keeping `srcbuild-*` resident needs less to be cached, or a larger
-quota; that is not what this script is for.
+**What this does and does not buy you.** Measured 2026-12-08 19:30 UTC: all 23 live
+`pixi-*` entries carried the current lock hash, so a dry run frees nothing. The 9.02 GiB
+they hold is live matrix state -- one entry per declared environment (13 of them) per arch
+CI builds on, three of the five platforms the manifest declares -- not accumulated cruft.
+The count climbs as the matrix fills in (21 entries / 8.36 GiB an hour earlier the same
+day), so re-measure rather than trusting it; what holds is that none of it is superseded.
+It reclaims space only once `pixi.lock` changes and the previous generation ages past the
+grace period. Keeping `srcbuild-*` resident needs less to be cached, or a larger quota;
+that is not what this script is for.
 
 **The key shape, which is easy to get backwards.** The shared `python-setup/pixi` action
 keys on `hashFiles('pixi.lock')`, and `setup-pixi` appends the conda arch and a hash of the
@@ -80,6 +83,10 @@ def current_lock_digests(lock: Path) -> set[str]:
 
     Returns:
         The LF and CRLF digests.
+
+    Raises:
+        OSError: If `lock` cannot be read -- a `--lock` pointing at a path the checkout
+            does not have, which must fail loudly rather than yield an empty digest set.
     """
     lf = lock.read_bytes().replace(b"\r\n", b"\n")
     crlf = lf.replace(b"\n", b"\r\n")
@@ -233,7 +240,14 @@ def main(argv: list[str] | None = None) -> int:
         argv: Command-line arguments, defaulting to `sys.argv[1:]`.
 
     Returns:
-        0 on success, 1 if any deletion failed.
+        0 on success, 1 if any deletion failed. A failed deletion is counted and
+        reported, not raised, so one bad entry does not strand the rest.
+
+    Raises:
+        OSError: If `--lock` cannot be read.
+        ValueError: If the lock yields no digests, from `select_stale`.
+        subprocess.CalledProcessError: If listing the caches fails; without an inventory
+            there is nothing to decide against.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="owner/name")

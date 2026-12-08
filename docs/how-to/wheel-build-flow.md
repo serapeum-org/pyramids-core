@@ -627,24 +627,33 @@ so the next person doesn't have to rediscover them):
   the build scripts' hash + GDAL version + libc flavor + arch.
 
   The pool is now **over-subscribed by live state, not by cruft**, and that is
-  why `srcbuild-*` keeps disappearing. Measured 2026-12-08: 21 live `pixi-*`
-  entries held **8.36 GiB** — 13 declared environments across three platforms,
-  every one carrying the current `pixi.lock` digest — against the ~1.5 GiB the
-  `srcbuild-*` caches need. 8.36 + 1.5 does not fit in 10, so LRU drops the
-  `srcbuild-*` entries, which every `tests.yml` run then fails to protect
-  because it keeps touching the `pixi-*` ones. Keeping both resident needs
-  *less to be cached* or a larger quota; pruning cannot create room that live
-  entries are occupying.
+  why `srcbuild-*` keeps disappearing. Measured 2026-12-08 19:30 UTC: 23 live
+  `pixi-*` entries held **9.02 GiB** — one entry per declared environment (13
+  of them) per arch CI builds on, every one carrying the current `pixi.lock`
+  digest — beside 0.46 GiB of `vcpkg-*`, `pre-commit-*` and `jupyter-cache-*`
+  and the ~0.62 GiB the five `srcbuild-*` entries need (distfiles plus the
+  glibc/musl stacks for each arch). 9.02 + 0.62 + 0.46 overruns the pool, and
+  the usage API agrees it is at the ceiling: 10,722,352,118 bytes live, which
+  is past 10 GB decimal, so the enforced cap is 10 **GiB**. Only four
+  `srcbuild-*` entries were still resident at 0.51 GiB — `srcbuild-musl-aarch64`
+  had already been evicted. LRU picks them because every `tests.yml` run keeps
+  touching the `pixi-*` entries and only a release touches the `srcbuild-*`
+  ones. Keeping both resident needs *less to be cached* or a larger quota;
+  pruning cannot create room that live entries are occupying. The counts above
+  climb as the matrix fills in — re-measure with
+  `gh api repos/serapeum-org/pyramids-core/actions/caches?per_page=100` rather
+  than trusting them.
 
   `prune-caches.yml` runs `ci/prune-pixi-caches.py` daily and collects
-  `pixi-*` entries from **superseded** lock generations only — it freed 0 bytes
-  the day it was written, because none had been superseded yet. Read its key
-  shape before changing it: the cache key is
+  `pixi-*` entries from **superseded** lock generations only — a dry run frees
+  0 bytes while no generation has been superseded, which is the state it was
+  written in. Read its key shape before changing it: the cache key is
   `pixi-<lock digest><arch>-<environments digest>`, so the lock digest is the
   **prefix**, with no separator before the arch, and the trailing segment is the
   environment set. Grouping on the trailing segment treats all 13 environments
-  of a platform as redundant copies and deletes the live ones — it selected 16
-  live caches, 6.45 GiB, before that was caught.
+  of a platform as redundant copies and deletes the live ones — replayed
+  against the live inventory, that first rule selected 17 of the 23 entries,
+  6.80 GiB, every one of them current.
 
 - **The build jobs never write a cache** (#1717): they only
   `actions/cache/restore`. Each uploads its payload as a `cacheseed-*` artifact

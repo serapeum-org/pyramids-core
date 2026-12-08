@@ -5,11 +5,12 @@ past that, which is how `srcbuild-distfiles-*` and `srcbuild-glibc-*` -- the cac
 keep a transient upstream 5xx from failing a release wheel build -- get dropped (#1781).
 
 The pruner's first version grouped keys by their TRAILING segment, on the assumption that
-it was the per-`pixi.lock` hash. It is the environment set. Against the live inventory that
-version selected 16 entries totalling 6.45 GiB, every one of them a current-generation
-cache in active use, and the workflow applies on a timer. These tests exist because the
-cost of getting the key shape wrong is silent destruction of live CI state, so the shape
-itself, the safe-failure direction and the grace period are all pinned.
+it was the per-`pixi.lock` hash. It is the environment set. Replayed against the live
+inventory on 2026-12-08 that version selected 17 of the 23 entries, 6.80 GiB, every one of
+them a current-generation cache read by CI minutes earlier, and the workflow applies on a
+timer. These tests exist because the cost of getting the key shape wrong is silent
+destruction of live CI state, so the shape itself, the safe-failure direction and the
+grace period are all pinned.
 
 The real shape, verified by computing `hashFiles` over this repo's lock -- the LF digest is
 the live `linux-64`/`osx-arm64` prefix and the CRLF digest the `win-64` one:
@@ -150,10 +151,10 @@ class TestNothingLiveIsEverDeleted:
         """Current-generation caches are never selected -- the regression that bit.
 
         Test scenario:
-            This is the exact failure: against the live inventory the first version
-            selected 16 entries / 6.45 GiB, all current-generation and all read minutes
-            earlier by CI. Keys here mirror the live ones -- one lock digest, three
-            arches, several environments each.
+            This is the exact failure: replayed against the live inventory the first
+            version selected 17 of the 23 entries, 6.80 GiB, all current-generation and
+            all read minutes earlier by CI. Keys here mirror the live ones -- one lock
+            digest, three arches, several environments each.
         """
         lf, crlf = sorted(_CURRENT)
         caches = [
@@ -433,7 +434,7 @@ class TestTheApplyFlagGatesEveryDeletion:
         """Today's real state: every entry is current, so `--apply` removes none of it.
 
         Test scenario:
-            Measured 2026-12-08, all 21 live `pixi-*` entries carried the current lock
+            Measured 2026-12-08, all 23 live `pixi-*` entries carried the current lock
             digest. That is the inventory the scheduled job -- which runs with `--apply`
             -- meets every night until the lock next changes, and the only other main()
             case here is one with deletions queued. It must exit 0, say so, and call

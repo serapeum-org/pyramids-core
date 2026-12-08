@@ -177,7 +177,7 @@ fetch() {
         # budget covers transport failures (refused connections, timeouts, resets),
         # while an HTTP error is a well-formed response it abandons on sight, exiting 8.
         # Measured against a server that always 500s, with the flags below minus this
-        # one: one request, then exit 8. That is how a 40-second outage at
+        # one: one request, then exit 8. That is how a 38-second outage at
         # download.osgeo.org took out build-linux-wheels (x86_64) and
         # build-musl-wheels (aarch64) in run 48114159226 on tiff-4.7.1.tar.gz. 429 is
         # listed for the same reason as the 5xx codes -- a rate-limit from a shared

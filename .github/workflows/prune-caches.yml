@@ -4,11 +4,13 @@
 # past that, which is how srcbuild-distfiles-* and srcbuild-glibc-* -- the caches that stop a
 # transient upstream 5xx from failing a release wheel build -- get dropped (#1781).
 #
-# WHAT THIS DOES NOT DO. Measured 2026-12-08: all 21 live pixi-* entries carried the current
-# lock digest, so this frees nothing today. Their 8.36 GiB is live matrix state -- 13 declared
-# environments across three platforms -- not accumulated cruft. Keeping srcbuild-* resident
-# needs less to be cached or a larger quota; that is tracked separately. This job's job is to
-# stop OBSOLETE generations accumulating on top of the live ones.
+# WHAT THIS DOES NOT DO. Measured 2026-12-08 19:30 UTC: all 23 live pixi-* entries carried the
+# current lock digest, so a dry run frees nothing. Their 9.02 GiB is live matrix state -- one
+# entry per declared environment (13 of them) per arch CI builds on -- not accumulated cruft.
+# The count climbs as the matrix fills in, so re-measure it rather than trusting this line;
+# what holds is that none of it is superseded. Keeping srcbuild-* resident needs less to be
+# cached or a larger quota; that is tracked separately. This job's job is to stop OBSOLETE
+# generations accumulating on top of the live ones.
 #
 # The cache key is pixi-<lock digest><arch>-<environments digest>: the lock digest is the
 # PREFIX with no separator before the arch, and the trailing segment is the environment set.
@@ -32,8 +34,9 @@ on:
         required: false
         default: false
 
-# Least privilege: the cache API and nothing else. No untrusted checkout happens here and
-# nothing writes a cache, so neither half of the CodeQL cache-poisoning rule applies (#1717).
+# Least privilege: write on the cache API, and the read the pixi.lock checkout below needs.
+# No untrusted checkout happens here and nothing writes a cache, so neither half of the
+# CodeQL cache-poisoning rule applies (#1717).
 permissions:
   contents: read
   actions: write
