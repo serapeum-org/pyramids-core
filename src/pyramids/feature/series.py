@@ -1160,6 +1160,10 @@ class SamplingDataset:
         Args:
             name: The location name.
             variable: The variable name.
+            kind: Which location group ``name`` belongs to. ``None`` searches every group and takes
+                the first match, which is fine for a single-group dataset -- but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             numpy.ndarray: That location's values, in axis order.
@@ -1203,6 +1207,10 @@ class SamplingDataset:
 
         Args:
             name: The location name.
+            kind: Which location group ``name`` belongs to. ``None`` searches every group and takes
+                the first match, which is fine for a single-group dataset -- but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             numpy.ndarray: That location's axis values.
@@ -1239,7 +1247,10 @@ class SamplingDataset:
 
     @property
     def n_zone(self) -> int:
-        """Number of area zones, or ``0`` when there are none."""
+        """Number of area zones, or ``0`` when there are none.
+
+        See :attr:`zones` for what distinguishes a zone from a station or a cross-section.
+        """
         return _group_size(self._zones)
 
     @property
@@ -1254,7 +1265,11 @@ class SamplingDataset:
 
     @property
     def zone_names(self) -> list[str]:
-        """Zone names, in row order."""
+        """Zone names, in row order.
+
+        Usable with ``sel(names=..., kind="zone")``; pass the kind when more than one group is
+        present, since a station and a zone may share a name.
+        """
         return _group_names(self._zones)
 
     @property
@@ -1406,6 +1421,10 @@ class SamplingDataset:
         Args:
             name: The location name.
             variable: The variable name.
+            kind: Which location group ``name`` belongs to. ``None`` searches every group and takes
+                the first match, which is fine for a single-group dataset -- but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             numpy.ndarray: That location's values, ``(..., n_layer_for_it)``.
@@ -1431,6 +1450,10 @@ class SamplingDataset:
 
         Args:
             name: The location name.
+            kind: Which location group ``name`` belongs to. ``None`` searches every group and takes
+                the first match, which is fine for a single-group dataset -- but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             numpy.ndarray: Its layer values.
