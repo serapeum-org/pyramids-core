@@ -193,10 +193,17 @@ The same rule applies to `reduce()` / `to_feature_collection()`: a feature colum
 a variable with several levels is refused rather than collapsed by a guess. The surface, the bed and a
 depth-average are all defensible, and picking one silently would attribute a number nobody asked for.
 
-!!! note "Validation limit"
-    No CF `timeSeries` file produced by other software is available in this repository, so the reader is verified
-    against the specification and against this module's own writer — **not** against third-party output. A real
-    file may use spellings these functions do not yet accept.
+!!! note "Validation against third-party output"
+    The reader has been checked against a real NCEI CF `timeSeries` template file, which found three defects our
+    own round trip could not: the station identifier was located by the **name** this writer gives it rather than
+    by `cf_role = "timeseries_id"`, which CF is what actually marks it; a **numeric** identifier was not handled
+    (CF does not require text, and `MDArray.Read()` returns raw bytes for a numeric array); and a per-instance
+    coordinate such as `z` was read as a one-step data variable instead of as station metadata.
+
+    That file is **not** committed here — its own `license` attribute reads "Freely available", which is not a
+    public-domain dedication. The tests reproduce its shape with files built directly through GDAL instead, so
+    they exercise the same contract without redistributing anyone's data. A real file may still use spellings
+    these functions do not yet accept; the three above are the ones found so far.
 
 ## Reading other formats
 
