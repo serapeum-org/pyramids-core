@@ -577,6 +577,63 @@ def _check_ragged_variable(
         )
 
 
+def as_named_locations(
+    features: Any, kind: str = STATION, crs: Any = None
+) -> FeatureCollection:
+    """A location group guaranteed to carry the ``name`` column a dataset requires.
+
+    Every producer of a :class:`SamplingDataset` -- a raster sample, a cube extraction, a NetCDF
+    extraction -- has to satisfy the same invariant, so the conversion lives here once rather
+    than three times.
+
+    A ``name`` column already present is kept as-is. When there is none, names are filled in
+    **positionally** (``station_0``, ``station_1``, ...). That is labelling by row order, which
+    the caller already has, not inventing identity -- and without it the constructor would refuse
+    a perfectly good extraction just because the caller's features were unlabelled.
+
+    Args:
+        features: A :class:`~pyramids.feature.FeatureCollection` or any
+            :class:`geopandas.GeoDataFrame`-like object with geometry.
+        kind: The location kind the names are for, used as the positional prefix.
+        crs: A CRS to stamp on the result when ``features`` carries none.
+
+    Returns:
+        FeatureCollection: The group, with a ``name`` column.
+
+    Examples:
+        - An unlabelled frame gets positional names:
+            ```python
+            >>> import geopandas as gpd
+            >>> from shapely.geometry import Point
+            >>> from pyramids.feature.series import as_named_locations
+            >>> frame = gpd.GeoDataFrame(geometry=[Point(0, 0), Point(1, 1)], crs=4326)
+            >>> as_named_locations(frame)["name"].tolist()
+            ['station_0', 'station_1']
+
+            ```
+        - An existing ``name`` column is left alone:
+            ```python
+            >>> import geopandas as gpd
+            >>> from shapely.geometry import Point
+            >>> from pyramids.feature.series import as_named_locations
+            >>> frame = gpd.GeoDataFrame(
+            ...     {"name": ["gauge_a", "gauge_b"]},
+            ...     geometry=[Point(0, 0), Point(1, 1)], crs=4326,
+            ... )
+            >>> as_named_locations(frame)["name"].tolist()
+            ['gauge_a', 'gauge_b']
+
+            ```
+    """
+    frame = features.copy()
+    if NAME_COLUMN not in frame.columns:
+        frame[NAME_COLUMN] = [f"{kind}_{index}" for index in range(len(frame))]
+    group = FeatureCollection(frame)
+    if group.crs is None and crs is not None:
+        group = group.set_crs(crs)
+    return group
+
+
 def _as_wkt(crs: Any) -> str:
     """A CRS as a WKT string, whatever form it arrived in.
 

@@ -77,6 +77,12 @@ from pyramids.dataset.ops._focal import focal_apply, focal_mean, focal_std
 from pyramids.dataset.ops._zonal import zonal_stats as _zonal_stats
 from pyramids.dataset.window import Window
 from pyramids.feature import FeatureCollection
+from pyramids.feature.series import (
+    SamplingDataset,
+    SamplingVariable,
+    SeriesAxis,
+    as_named_locations,
+)
 
 if TYPE_CHECKING:
     import dask.array as da
@@ -4191,7 +4197,8 @@ class _Analysis(_Engine["Dataset"]):
         masked: bool = False,
         on_out_of_bounds: str = "nodata",
         unpack: bool = True,
-    ) -> np.typing.NDArray:
+        as_series: bool = False,
+    ) -> np.typing.NDArray | SamplingDataset:
         """Sample band values at point coordinates.
 
         The memory- and out-of-bounds-safe counterpart to
@@ -4362,6 +4369,10 @@ class _Analysis(_Engine["Dataset"]):
         )
 
         stacked = np.vstack(rows_out) if rows_out else np.empty((0, n_points))
+        if as_series:
+            # Built from `stacked`, never from `result`: a single band squeezes `result` to 1-D,
+            # and a SamplingDataset's leading axis must stay the axis even when it has one step.
+            return self._sample_as_series(points, stacked, band_list, out_of_bounds)
         result: np.ndarray = stacked[0] if squeeze else stacked
         if masked:
             mask = (
@@ -4371,6 +4382,47 @@ class _Analysis(_Engine["Dataset"]):
             )
             result = np.ma.masked_array(result, mask=np.array(mask))
         return result
+
+    def _sample_as_series(
+        self,
+        points: FeatureCollection | GeoDataFrame | DataFrame,
+        stacked: np.ndarray,
+        band_list: list[int],
+        out_of_bounds: np.ndarray,
+    ) -> SamplingDataset:
+        """Package sampled values as a :class:`~pyramids.feature.series.SamplingDataset`.
+
+        The axis is **bands**, not time. A single ``Dataset`` has no time, which is exactly why
+        ``SeriesAxis`` carries a generic ``name`` instead of hard-coding ``"time"``.
+
+        Args:
+            points: The locations that were sampled, as given to :meth:`sample`.
+            stacked: The sampled values, ``(n_band, n_point)``, pre-squeeze.
+            band_list: The band indices actually read, which become the axis values.
+            out_of_bounds: Per-point flag for points outside the raster.
+
+        Returns:
+            SamplingDataset: One ``station`` per point and one ``"value"`` variable. Points that
+            fell outside the raster are marked inactive rather than dropped, so a caller's row
+            order still lines up with what they passed in.
+        """
+        stations = as_named_locations(points, crs=self._ds.epsg)
+        active = np.broadcast_to(~np.asarray(out_of_bounds, dtype=bool), stacked.shape)
+        variable = SamplingVariable(
+            name="value",
+            location="station",
+            shape=tuple(int(size) for size in stacked.shape),
+            nodata=self._ds.no_data_value[0] if self._ds.no_data_value else None,
+            _data=stacked,
+            active=np.array(active),
+        )
+        return SamplingDataset(
+            stations=stations,
+            cross_sections=None,
+            variables={"value": variable},
+            axis=SeriesAxis(values=np.asarray(band_list, dtype="int64"), name="band"),
+            crs_wkt=None if stations.crs is None else stations.crs.to_wkt(),
+        )
 
     def transect(
         self,
