@@ -174,9 +174,24 @@ A **mixed** dataset is written, but only its stations: CF `timeSeries` has no en
 across a polyline, so every cross-section variable is dropped and a `UserWarning` names what was left out. Reading
 such a file back therefore gives a station-only dataset. Writing both kinds needs a second featureType in one file.
 
-A dataset with a **vertical dimension** is refused. A series of profiles is CF's `timeSeriesProfile` featureType —
-a different layout with its own level dimension, and a second set of offsets for ragged depth — which this writer
-does not implement. Select a single level (`dataset.isel(layer=0)`) to write one, or keep the dataset in memory.
+A dataset whose **station** variables carry more than one level is refused. A series of profiles is CF's
+`timeSeriesProfile` featureType — a different layout with its own level dimension, and a second set of offsets for
+ragged depth — which this writer does not implement.
+
+A **single** level is written normally, so selecting one is a real way out rather than advice that loops back to the
+same error:
+
+```python
+write_cf_timeseries(series.isel(layer=[1]), "level1.nc")   # the chosen level, written as a plain series
+```
+
+For **ragged** depth there is no single level to select — each location has its own number of layers — so the
+refusal points at `profile_for(name, variable)` instead. A vertical coordinate that no station variable uses is not
+a reason to refuse: nothing written depends on it.
+
+The same rule applies to `reduce()` / `to_feature_collection()`: a feature column holds one value per location, so
+a variable with several levels is refused rather than collapsed by a guess. The surface, the bed and a
+depth-average are all defensible, and picking one silently would attribute a number nobody asked for.
 
 !!! note "Validation limit"
     No CF `timeSeries` file produced by other software is available in this repository, so the reader is verified
