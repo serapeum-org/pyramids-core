@@ -46,7 +46,7 @@ jobs:
 
     # The same pixi `docs` environment the deploy jobs build from, so the gate and
     # the deploy stay on one environment instead of drifting.
-    - uses: serapeum-org/github-actions/actions/python-setup/pixi@e65132ca10fc27245cfd787c2148ddac3b44e668 # pixi/v1.6.0
+    - uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
       with:
         environments: docs
         activate-environment: docs
@@ -82,13 +82,12 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
-    - uses: serapeum-org/github-actions/actions/mkdocs-deploy@e65132ca10fc27245cfd787c2148ddac3b44e668  # mkdocs/v1.6.0
+    - uses: serapeum-org/github-actions/actions/mkdocs-deploy@71653ea9fc52dff9166b270614a41d7e42b3453a  # mkdocs/v2.0.0
       with:
         trigger: 'main'
         package-manager: 'pixi'
         package-manager-version: 'v0.84.2'
         install-groups: 'docs'
-        deploy-token: ${{ secrets.ACTIONS_DEPLOY_TOKEN }}
         notebooks-path: 'docs/examples'
         # The last two entries are the heavy notebooks kept out of CI execution so
         # their multi-MB, non-deterministic outputs no longer bloat gh-pages (#761).
@@ -156,13 +155,12 @@ jobs:
         VERSION=$(grep -m1 '^version' pyproject.toml | sed 's/.*"\(.*\)"/\1/')
         echo "tag=$VERSION" >> $GITHUB_OUTPUT
 
-    - uses: serapeum-org/github-actions/actions/mkdocs-deploy@e65132ca10fc27245cfd787c2148ddac3b44e668  # mkdocs/v1.6.0
+    - uses: serapeum-org/github-actions/actions/mkdocs-deploy@71653ea9fc52dff9166b270614a41d7e42b3453a  # mkdocs/v2.0.0
       with:
         trigger: 'release'
         package-manager: 'pixi'
         package-manager-version: 'v0.84.2'
         install-groups: "docs"
-        deploy-token: ${{ secrets.ACTIONS_DEPLOY_TOKEN }}
         release-tag: ${{ github.event.release.tag_name || steps.version.outputs.tag }}
         mike-alias: 'latest'
         notebooks-path: 'docs/examples'

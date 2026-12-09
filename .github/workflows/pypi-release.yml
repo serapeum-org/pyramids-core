@@ -57,17 +57,15 @@ jobs:
           ref: ${{ github.ref }}
 
       - name: Build and publish sdist only (emergency fallback)
-        # release/pypi exposes no version/package-manager-version input yet, so the
-        # pixi it installs floats to latest here (every other setup-pixi step in CI is
-        # pinned to v0.84.2; the wheel-build legs download a pixi 0.68.1 archive separately,
-        # SHA256-verified against a digest pinned in ci/setup-gdal-from-pixi.{sh,ps1}).
-        # Tracked upstream at serapeum-org/github-actions#41.
-        # Low-risk: admin-gated, workflow_dispatch-only, sdist-only — sdist builds
-        # are largely pixi-version-insensitive. Wire a version pin in once it ships.
-        uses: serapeum-org/github-actions/actions/release/pypi@e65132ca10fc27245cfd787c2148ddac3b44e668  # pypi-release/v1.6.0
+        # pypi-release/v1.1.0 added `package-manager-version`, so the pixi this step installs is
+        # pinned to v0.84.2 like every other setup-pixi step in CI instead of floating to latest.
+        # (The wheel-build legs are separate: they download a pixi 0.68.1 archive and verify it
+        # against a digest pinned in ci/setup-gdal-from-pixi.{sh,ps1}.)
+        uses: serapeum-org/github-actions/actions/release/pypi@ef83a5f05b2d450406dc1da3c91dfa5e3f7701da  # pypi-release/v1.1.0
         with:
           pypi-username: __token__
           pypi-password: ${{ secrets.PYPI_PUBLISH }}
           package-manager: 'pixi'
+          package-manager-version: 'v0.84.2'
           install-groups: 'dev'
           verify-lock: 'false'
