@@ -4367,7 +4367,15 @@ class _Analysis(_Engine["Dataset"]):
         # read gave 283.0 -- and `as_series=True` then stamped the result with the points' CRS,
         # so the dataset claimed a georeference its values did not belong to (H2). An explicit
         # `points_crs=` still wins, and a CRS-less feature set still behaves exactly as before.
-        if points_crs is None:
+        if points_crs is None and (self._ds.epsg or self._ds.crs):
+            # Adopt the features' declared CRS only when THIS raster has one to reproject into.
+            # Doing it unconditionally reached `require_crs_spec` and turned a CRS-less raster's
+            # read into a CRSError -- a regression against the contract the repo pins for the
+            # sibling COG methods ("omitting the CRS reads in the raster's own coordinates, and
+            # works"). With no CRS here there is nothing to reproject to, so the coordinates are
+            # taken as the raster's own, which is what they were before. An EXPLICIT
+            # `points_crs=` is a request to reproject and still raises, because that request
+            # genuinely cannot be satisfied.
             points_crs = getattr(getattr(points, "crs", None), "to_wkt", lambda: None)()
         if points_crs is not None:
             # Reproject the points into the raster CRS before locating pixels -- the same
