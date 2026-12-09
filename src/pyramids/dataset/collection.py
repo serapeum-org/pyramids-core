@@ -4999,7 +4999,14 @@ class DatasetCollection(CFHistoryMixin):
         Raises:
             ValueError: ``features`` mixes geometry kinds, carries line geometry (a
                 cross-section, whose flux this does not compute), or ``reducer`` is not one
-                ``zonal_stats`` accepts.
+                ``zonal_stats`` accepts. A POLYGON set in another CRS also raises here, while
+                a point set in another CRS does not -- see below.
+
+            The two halves take different CRS policies, deliberately. Points given in another
+            CRS are reprojected into the rasters'; polygons must already be in it, and
+            ``zonal_stats`` refuses a mismatch. Reprojecting a zone boundary changes which pixels
+            fall inside it, so the aggregate would quietly be taken over a different area than
+            the caller drew -- whereas moving a point only changes where it is read.
         """
         kind, geometry = series_location_kind(features)
         reducer_name = checked_reducer(reducer)

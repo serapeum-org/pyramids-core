@@ -42,9 +42,7 @@ from pyproj import CRS
 from pyramids.base.crs import VERTICAL_STANDARD_NAMES
 from pyramids.feature.collection import FeatureCollection
 from pyramids.feature.series import (
-    CROSS_SECTION,
     STATION,
-    ZONE,
     SamplingDataset,
     SamplingVariable,
     SeriesAxis,
@@ -316,8 +314,16 @@ def _warn_dropped_sections(dataset: SamplingDataset) -> None:
     # Every non-station kind, not just cross-sections. Scoping this to one kind is what made a
     # `zone` variable vanish in silence the moment a third kind existed -- the same defect M6
     # fixed for cross-sections, reintroduced by widening the vocabulary.
-    counts = {CROSS_SECTION: dataset.n_section, ZONE: dataset.n_zone}
-    present = {kind: count for kind, count in counts.items() if count}
+    # Derived from LOCATIONS, not listed. This warning only READS its dict, so unlike the
+    # indexed dicts elsewhere a missing kind would not raise -- `present` would simply come out
+    # empty, the function would return early, and that kind's variables would be dropped in
+    # silence. That is exactly the defect M6 fixed for cross-sections, and listing the kinds by
+    # hand is what would reintroduce it the moment a fourth exists.
+    present = {
+        kind: count
+        for kind, count in dataset.location_counts.items()
+        if kind != STATION and count
+    }
     if not present:
         return
     dropped = sorted(

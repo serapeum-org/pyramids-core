@@ -311,7 +311,9 @@ class SamplingVariable:
 
     Attributes:
         name: Variable name, as the source file spells it.
-        location: Which group this indexes -- ``"station"`` or ``"cross_section"``.
+        location: Which group this indexes -- one of `LOCATIONS`: ``"station"``,
+            ``"cross_section"`` or ``"zone"``. Validated against `LOCATIONS`, so this list
+            and the check cannot drift apart.
         shape: ``(n_axis, n_location)``, or ``(n_axis, n_location, n_layer)`` in 3-D.
         attributes: Verbatim attributes from the source.
         units: Physical units, e.g. ``"m"`` or ``"m3 s-1"``.
@@ -865,10 +867,10 @@ class SamplingDataset:
 
         Raises:
             ValueError: Both location groups are ``None``; or a group lacks its ``name`` column; or
-                a variable's ``location`` is not one of ``"station"`` / ``"cross_section"``; or it
+                a variable's ``location`` is not one of `LOCATIONS`; or it
                 names an absent group; or its leading extent disagrees with the axis length; or its
                 location extent disagrees with that group's size; or an ``active`` mask does not
-                match its variable's shape; or the two groups' CRSs disagree with each other or
+                match its variable's shape; or the groups' CRSs disagree with each other or
                 with ``crs_wkt``.
         """
         self._check_groups_present(stations, cross_sections, zones)
@@ -879,16 +881,11 @@ class SamplingDataset:
         for kind in LOCATIONS:
             self._check_named(incoming[kind], kind)
         resolved_crs = self._resolve_crs(incoming, crs_wkt)
-        sizes = {
-            STATION: _group_size(stations),
-            CROSS_SECTION: _group_size(cross_sections),
-            ZONE: _group_size(zones),
-        }
-        present = {
-            STATION: stations is not None,
-            CROSS_SECTION: cross_sections is not None,
-            ZONE: zones is not None,
-        }
+        # Derived from `incoming`, not written out a third time. These two dicts were the
+        # last hand-written kind lists in the constructor; a fourth kind now participates
+        # without an edit here.
+        sizes = {kind: _group_size(group) for kind, group in incoming.items()}
+        present = {kind: group is not None for kind, group in incoming.items()}
         if layer_coordinate is not None and ragged_layers is not None:
             raise ValueError(
                 "pass `layer_coordinate` or `ragged_layers`, not both: they describe the vertical "
@@ -1606,7 +1603,7 @@ class SamplingDataset:
         ``NoneType`` attribute error if a future caller skips ``_resolve_kind``.
 
         Args:
-            kind: ``"station"`` or ``"cross_section"``.
+            kind: One of `LOCATIONS` -- ``"station"``, ``"cross_section"`` or ``"zone"``.
 
         Returns:
             FeatureCollection: The group.
@@ -1619,11 +1616,57 @@ class SamplingDataset:
             raise ValueError(f"this dataset has no {kind!r} group.")
         return group
 
+    @property
+    def location_counts(self) -> dict[str, int]:
+        """How many locations this dataset holds of each kind.
+
+        Derived from `_groups`, so every kind in `LOCATIONS` is present without being named.
+        This exists so code OUTSIDE this module can iterate the kinds too: the CF writer's
+        dropped-variable warning was keyed by a hand-written list of kinds, and because that
+        warning only reads its dict, a kind missing from the list would not raise -- it would
+        return early and drop that kind's variables in silence.
+
+        Returns:
+            dict[str, int]: One entry per kind in `LOCATIONS`, zero where that group is absent.
+
+        Examples:
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import (
+            ...     SamplingDataset,
+            ...     SamplingVariable,
+            ...     SeriesAxis,
+            ... )
+            >>> gauges = FeatureCollection.from_xyz([0.0, 1.0], [50.0, 51.0], crs=4326)
+            >>> gauges["name"] = ["a", "b"]
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges,
+            ...     cross_sections=None,
+            ...     variables={
+            ...         "value": SamplingVariable(
+            ...             name="value",
+            ...             location="station",
+            ...             shape=(2, 2),
+            ...             _data=np.zeros((2, 2)),
+            ...         )
+            ...     },
+            ...     axis=SeriesAxis(values=np.arange(2.0)),
+            ...     crs_wkt=gauges.crs.to_wkt(),
+            ... )
+            >>> dataset.location_counts == {
+            ...     "station": 2,
+            ...     "cross_section": 0,
+            ...     "zone": 0,
+            ... }
+            True
+        """
+        return {kind: _group_size(group) for kind, group in self._groups().items()}
+
     def _group_of(self, kind: str) -> FeatureCollection | None:
         """The location group for a kind.
 
         Args:
-            kind: ``"station"`` or ``"cross_section"``.
+            kind: One of `LOCATIONS` -- ``"station"``, ``"cross_section"`` or ``"zone"``.
 
         Returns:
             FeatureCollection | None: The group, or ``None`` when absent.
