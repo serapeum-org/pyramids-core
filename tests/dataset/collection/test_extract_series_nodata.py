@@ -14,7 +14,7 @@ import pytest
 
 from pyramids.dataset import Dataset
 from pyramids.dataset.collection import DatasetCollection
-from pyramids.feature import FeatureCollection
+from pyramids.feature import STATION, FeatureCollection
 from pyramids.feature.series import (
     SamplingDataset,
     SamplingVariable,
@@ -26,6 +26,10 @@ RASTER = (
     "S2A_MSIL2A_20200215T082021_N0214_R121_T36SXA_20200215T110825_image_0_0.tif"
 )
 STACK = "tests/data/geotiff/rhine"
+
+
+#: The sentinel the rhine stack declares.
+SENTINEL = 2147483648.0
 
 
 @pytest.fixture(scope="module")
@@ -64,15 +68,26 @@ class TestTheSentinelIsDeclared:
         expected = cube.iloc(0).no_data_value[0]
         assert series["value"].nodata == expected, (series["value"].nodata, expected)
 
-    def test_the_single_raster_sibling_agrees(self, raster):
-        """`sample(as_series=True)` already set this; the two paths must not disagree."""
+    def test_the_single_raster_sibling_agrees(self, cube):
+        """`sample(as_series=True)` already set this; the two paths must not disagree.
+
+        Read from the rhine stack's first raster, NOT the 12-band S2A fixture this used before.
+        Every S2A band reports `no_data_value` of `None`, so the assertion compared `None` to
+        `None` and would have passed if the code stopped declaring `nodata` at all. The rhine
+        raster declares 2147483648.0, which gives the comparison something to be wrong about.
+        """
+        raster = cube.iloc(0)
+        sentinel = raster.no_data_value[0]
+        assert sentinel is not None, (
+            "fixture must declare a sentinel or this proves nothing"
+        )
         x0, y0, x1, y1 = raster.total_bounds
         points = FeatureCollection.from_xyz(
             [x0 + (x1 - x0) * 0.37], [y0 + (y1 - y0) * 0.37], crs=raster.epsg
         )
         points["name"] = ["p"]
         series = raster.analysis.sample(points, as_series=True)
-        assert series["value"].nodata == raster.no_data_value[0]
+        assert series["value"].nodata == sentinel
 
     def test_an_inside_point_is_unaffected(self, cube):
         """Declaring nodata must not change a real reading."""
@@ -199,18 +214,38 @@ class TestTheSentinelIsExcludedFromAReduction:
             got = float(np.asarray(series.reduce(how=reducer)["value"])[0])
             assert got != sentinel, (reducer.__name__, got)
 
-    def test_a_variable_without_nodata_is_reduced_as_before(self, raster):
-        """No declared sentinel means nothing to exclude; the old behaviour must stand."""
-        x0, y0, x1, y1 = raster.total_bounds
-        points = FeatureCollection.from_xyz(
-            [x0 + (x1 - x0) * 0.37], [y0 + (y1 - y0) * 0.37], crs=raster.epsg
+    def test_clearing_a_declared_sentinel_changes_the_reduction(self):
+        """The transition this is named for: a sentinel declared, then cleared.
+
+        Constructed directly rather than through `extract_series`, because the extraction now
+        masks each band's sentinel to NaN at READ time (R2-M2) -- so the sentinel never reaches
+        the data array and there is no declaration left to clear. Reaching for the extraction
+        here is what made the earlier version vacuous: it set `None` to `None` on a fixture with
+        no sentinel and asserted nothing.
+        """
+        gauges = FeatureCollection.from_xyz([0.0, 1.0], [50.0, 51.0], crs=4326)
+        gauges["name"] = ["a", "b"]
+        data = np.array([[1.0, 2.0], [SENTINEL, 3.0], [3.0, 4.0]])
+        variable = SamplingVariable(
+            name="value",
+            location=STATION,
+            shape=(3, 2),
+            _data=data,
+            nodata=SENTINEL,
         )
-        points["name"] = ["p"]
-        series = raster.analysis.sample(points, as_series=True)
+        series = SamplingDataset(
+            stations=gauges,
+            cross_sections=None,
+            variables={"value": variable},
+            axis=SeriesAxis(values=np.arange(3.0)),
+            crs_wkt=gauges.crs.to_wkt(),
+        )
+        declared = float(np.asarray(series.reduce(how=np.nanmean)["value"])[0])
+        np.testing.assert_allclose(declared, 2.0)
         series["value"].nodata = None
-        expected = float(np.mean(np.asarray(series["value"].data)))
-        got = float(np.asarray(series.reduce(how=np.mean)["value"])[0])
-        assert got == pytest.approx(expected), (got, expected)
+        cleared = float(np.asarray(series.reduce(how=np.nanmean)["value"])[0])
+        np.testing.assert_allclose(cleared, float(np.nanmean(data[:, 0])))
+        assert cleared != declared, "clearing the sentinel must change the answer"
 
 
 class TestANonNumericVariableIsLeftAlone:

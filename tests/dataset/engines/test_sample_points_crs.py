@@ -165,5 +165,10 @@ class TestExtractSeriesAdoptsTheFeaturesOwnCrs:
             for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
         ]
         frame = gpd.GeoDataFrame({"name": ["z"]}, geometry=[Polygon(corners)], crs=3857)
-        with pytest.raises(Exception, match="(?i)crs"):
+        # The concrete type, not a bare `Exception` with a "crs"-matching message: that form
+        # passes on ANY failure whose text happens to contain "crs", so it would have gone on
+        # passing had the polygon branch broken for an unrelated reason.
+        with pytest.raises(
+            ValueError, match=r"zonal_stats: FeatureCollection CRS .* does not match"
+        ):
             cube.analysis.extract_series(FeatureCollection(frame))
