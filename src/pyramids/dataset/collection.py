@@ -96,6 +96,10 @@ from pyramids.dataset._stac import from_point as _from_point
 from pyramids.dataset._stac import from_stac as _from_stac
 from pyramids.dataset.abstract_dataset import CATALOG
 from pyramids.dataset.dataset import Dataset
+from pyramids.dataset.engines.analysis import (
+    _common_sentinel,
+    _mask_band_sentinel,
+)
 from pyramids.dataset.merge import merge_rasters
 from pyramids.dataset.ops.io import _read_chunk
 from pyramids.dataset.stac_options import (
@@ -5013,7 +5017,7 @@ class DatasetCollection(CFHistoryMixin):
             # Declare the source's sentinel, as the single-raster path already does. Without it
             # an out-of-extent read is just a number: `reduce(np.mean)` returned 2147483648.0 as
             # a gauge's mean, which is a sentinel presented as a measurement (M3).
-            nodata=first.no_data_value[0] if first.no_data_value else None,
+            nodata=_common_sentinel(first.no_data_value),
             _data=values,
         )
         return SamplingDataset(
@@ -5061,11 +5065,19 @@ class DatasetCollection(CFHistoryMixin):
         Returns:
             numpy.ndarray: One value per feature, in the features' own row order.
         """
+        sentinels: list[Any] = list(dataset.no_data_value or [])
+        sentinel = sentinels[band] if band < len(sentinels) else None
         if kind == STATION:
-            sampled = np.asarray(dataset.analysis.sample(features, bands=[band]))
-            return sampled.reshape(-1)
-        table = dataset.analysis.zonal_stats(features, stats=(reducer,), band=band)
-        return np.asarray(table[reducer], dtype="float64")
+            sampled = np.asarray(
+                dataset.analysis.sample(features, bands=[band])
+            ).reshape(-1)
+            values = _mask_band_sentinel(sampled, sentinel)
+        else:
+            table = dataset.analysis.zonal_stats(features, stats=(reducer,), band=band)
+            values = _mask_band_sentinel(
+                np.asarray(table[reducer], dtype="float64"), sentinel
+            )
+        return values
 
     def _validate_rgb_animation(
         self, rgb: list[int], exclude_value: Any | None

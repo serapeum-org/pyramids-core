@@ -226,6 +226,55 @@ def _point_sample_fill(gdal_band: gdal.Band) -> tuple[Any, np.dtype]:
     return no_data_value, band_dtype
 
 
+def _mask_band_sentinel(values: np.ndarray, sentinel: Any) -> np.ndarray:
+    """``values`` with this band's OWN fill value blanked to NaN.
+
+    A `SamplingVariable` carries ONE scalar ``nodata``, but a `Dataset` may declare a different
+    sentinel per band (`no_data_value = [-1.0, -2.0, -3.0]` is a supported, tested state). Every
+    band was being stacked under band 0's sentinel alone, so the others' fill values survived as
+    readings: a 3-band raster with those sentinels and an out-of-extent point reduced under
+    `np.nanmax` to `-2.0` -- one of the raster's own fill values -- and under `np.nanmean` to
+    `-2.5`, the average of two of them.
+
+    One scalar field structurally cannot describe a per-band stack, so the band's sentinel is
+    resolved where it is still known: at read time, per band.
+
+    Args:
+        values: One band's values, one per feature.
+        sentinel: That band's declared fill value, or ``None``.
+
+    Returns:
+        numpy.ndarray: A float array with cells equal to ``sentinel`` set to NaN. Returned
+        unchanged when the band declares no sentinel, and when the values cannot hold NaN.
+    """
+    out = np.asarray(values)
+    if sentinel is None:
+        result = out
+    else:
+        result = out.astype("float64", copy=True)
+        with np.errstate(invalid="ignore"):
+            result[result == float(sentinel)] = np.nan
+    return result
+
+
+def _common_sentinel(sentinels: Any) -> float | None:
+    """The one sentinel a stack can honestly declare.
+
+    Args:
+        sentinels: The per-band fill values.
+
+    Returns:
+        float | None: The shared value when every band declares the same one -- so a
+        single-band or uniform stack keeps reporting it, as before -- else ``None``, because
+        after masking there is no single number the stack is filled with.
+    """
+    declared = [value for value in (sentinels or []) if value is not None]
+    result = None
+    if declared and len(set(declared)) == 1 and len(declared) == len(sentinels or []):
+        result = float(declared[0])
+    return result
+
+
 class _Analysis(_Engine["Dataset"]):
     """Mixin providing analysis, statistics, and data extraction operations for Dataset."""
 
@@ -4486,7 +4535,7 @@ class _Analysis(_Engine["Dataset"]):
             name=name,
             location=kind,
             shape=tuple(int(size) for size in values.shape),
-            nodata=self._ds.no_data_value[0] if self._ds.no_data_value else None,
+            nodata=_common_sentinel(self._ds.no_data_value),
             _data=values,
         )
         return SamplingDataset(
@@ -4582,11 +4631,17 @@ class _Analysis(_Engine["Dataset"]):
         Returns:
             numpy.ndarray: One value per feature, in the features' own row order.
         """
+        sentinels: list[Any] = list(self._ds.no_data_value or [])
+        sentinel = sentinels[band] if band < len(sentinels) else None
         if kind == STATION:
-            sampled = np.asarray(self.sample(features, bands=[band]))
-            return sampled.reshape(-1)
-        table = self.zonal_stats(features, stats=(reducer,), band=band)
-        return np.asarray(table[reducer], dtype="float64")
+            sampled = np.asarray(self.sample(features, bands=[band])).reshape(-1)
+            values = _mask_band_sentinel(sampled, sentinel)
+        else:
+            table = self.zonal_stats(features, stats=(reducer,), band=band)
+            values = _mask_band_sentinel(
+                np.asarray(table[reducer], dtype="float64"), sentinel
+            )
+        return values
 
     def _sample_as_series(
         self,
@@ -4617,7 +4672,7 @@ class _Analysis(_Engine["Dataset"]):
             name="value",
             location="station",
             shape=tuple(int(size) for size in stacked.shape),
-            nodata=self._ds.no_data_value[0] if self._ds.no_data_value else None,
+            nodata=_common_sentinel(self._ds.no_data_value),
             _data=stacked,
             active=np.array(active),
         )
