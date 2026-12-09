@@ -194,9 +194,10 @@ class TestTheConstructorRefusesMeaninglessStates:
 
     def test_a_dataset_with_neither_group_is_refused(self):
         """With no stations and no sections there is nowhere for a value to live."""
+        axis_arg = _axis()
         with pytest.raises(ValueError, match="at least one"):
             SamplingDataset(
-                stations=None, cross_sections=None, variables={}, axis=_axis()
+                stations=None, cross_sections=None, variables={}, axis=axis_arg
             )
 
     def test_a_variable_naming_an_absent_group_is_refused(self):
@@ -266,12 +267,14 @@ class TestTheConstructorRefusesMeaninglessStates:
         with pytest.raises(ValueError) as excinfo:
             _dataset(variables={"waterlevel": variable})
         message = str(excinfo.value)
-        assert "4" in message and "3" in message, message
+        assert "4" in message, message
+        assert "3" in message, message
 
     def test_a_crs_disagreement_is_refused(self):
         """One file has one CRS, so two groups read from it cannot legitimately differ."""
+        sections = _sections(crs=3857)
         with pytest.raises(ValueError, match="(?i)crs"):
-            _dataset(cross_sections=_sections(crs=3857))
+            _dataset(cross_sections=sections)
 
     def test_a_group_without_a_name_column_is_refused(self):
         """Names are part of the model -- selection by name is the headline capability.
@@ -517,7 +520,8 @@ class TestBounds:
         dataset = _dataset()
         minx, miny, maxx, maxy = dataset.bounds
         assert (minx, maxx) == (0.0, 5.0), (minx, maxx)
-        assert miny == 0.0 and maxy == 12.0, (miny, maxy)
+        assert miny == 0.0, miny
+        assert maxy == 12.0, maxy
 
     def test_bounds_of_a_single_group_dataset(self):
         """With one group the extent is just that group's."""
@@ -817,7 +821,7 @@ class TestTheActiveMaskFollowsSelection:
         picked = self._masked().isel(axis=slice(0, 2))
         mask = picked["waterlevel"].active
         assert mask.shape == (2, N_STATION), mask.shape
-        assert mask[0, 0] is np.False_ or not mask[0, 0], "the masked element moved"
+        assert not mask[0, 0], "the masked element moved"
 
     def test_a_location_selection_slices_the_mask(self):
         """Picking gauge 0 must carry its False, not gauge 1's True."""

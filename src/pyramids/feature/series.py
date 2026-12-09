@@ -59,7 +59,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import geopandas as gpd
 import numpy as np
+import pandas as pd
 from pyproj import CRS
 
 from pyramids.base.vertical import LayerCoordinate, RaggedLayers
@@ -75,7 +77,13 @@ NAME_COLUMN = "name"
 #: a deliberate addition with those written down, never a string a caller invents.
 STATION = "station"
 CROSS_SECTION = "cross_section"
-LOCATIONS = (STATION, CROSS_SECTION)
+
+#: An area whose value is an aggregate OVER that area -- a catchment's mean rainfall. Distinct from
+#: a station (a sample at a point) and a cross-section (a quantity integrated across a line),
+#: because an area-aggregate is neither, and filing one under either would make that kind's
+#: meaning untrue.
+ZONE = "zone"
+LOCATIONS = (STATION, CROSS_SECTION, ZONE)
 
 
 #: The three storage modes a series axis can be in. CF chapter 9 defines four ``timeSeries``
@@ -303,7 +311,9 @@ class SamplingVariable:
 
     Attributes:
         name: Variable name, as the source file spells it.
-        location: Which group this indexes -- ``"station"`` or ``"cross_section"``.
+        location: Which group this indexes -- one of `LOCATIONS`: ``"station"``,
+            ``"cross_section"`` or ``"zone"``. Validated against `LOCATIONS`, so this list
+            and the check cannot drift apart.
         shape: ``(n_axis, n_location)``, or ``(n_axis, n_location, n_layer)`` in 3-D.
         attributes: Verbatim attributes from the source.
         units: Physical units, e.g. ``"m"`` or ``"m3 s-1"``.
@@ -577,6 +587,147 @@ def _check_ragged_variable(
         )
 
 
+#: The statistics `ops/_zonal.zonal_stats` accepts, checked before a long read starts.
+ZONAL_STATS = frozenset({"mean", "sum", "min", "max", "std", "var", "count"})
+
+
+def series_location_kind(features: Any) -> tuple[str, str]:
+    """Which location kind a feature set belongs to, from its geometry.
+
+    Args:
+        features: The locations offered to an ``extract_series`` / ``sample`` call.
+
+    Returns:
+        tuple[str, str]: The location kind and the geometry type it came from.
+
+    Raises:
+        ValueError: The features mix geometry kinds -- points read a pixel while polygons reduce
+            over many, so one call cannot mean both -- or they are lines, which describe a
+            cross-section whose flux this does not compute.
+    """
+    kinds = sorted({str(value) for value in features.geometry.geom_type})
+    if len(kinds) != 1:
+        raise ValueError(
+            f"An extraction needs a single geometry kind, got {kinds}: points read the "
+            f"containing pixel while polygons reduce over the pixels inside, so one call cannot "
+            f"mean both. Split them and call it twice."
+        )
+    geometry = kinds[0]
+    if geometry in ("Point", "MultiPoint"):
+        return STATION, geometry
+    if geometry in ("Polygon", "MultiPolygon"):
+        return ZONE, geometry
+    raise ValueError(
+        f"An extraction reads at points or over polygons, and these features are {geometry!r}. "
+        f"A line describes a {CROSS_SECTION!r}, whose value is a flux integrated across it -- "
+        f"that is a different computation and this does not do it."
+    )
+
+
+def checked_reducer(reducer: str) -> str:
+    """Validate a zonal statistic name before it reaches ``zonal_stats``.
+
+    Checked here so a typo is refused by name rather than producing a ``KeyError`` from a missing
+    column after every timestep has already been read.
+
+    Args:
+        reducer: The caller's statistic name.
+
+    Returns:
+        str: ``reducer``, unchanged, when it is one ``zonal_stats`` supports.
+
+    Raises:
+        ValueError: The name is not a supported statistic.
+    """
+    if reducer not in ZONAL_STATS:
+        raise ValueError(
+            f"reducer must be one of {sorted(ZONAL_STATS)}, got {reducer!r}."
+        )
+    return reducer
+
+
+def _group_keyword(kind: str) -> str:
+    """The constructor keyword that carries a given location kind's group.
+
+    An explicit table rather than ``f"{kind}s"`` with a special case for ``cross_section``: the
+    string arithmetic happened to work for the three current kinds and would break on the first
+    one whose plural is not the name plus "s".
+
+    Args:
+        kind: A member of :data:`LOCATIONS`.
+
+    Returns:
+        str: The matching ``SamplingDataset`` constructor keyword.
+    """
+    return {STATION: "stations", CROSS_SECTION: "cross_sections", ZONE: "zones"}[kind]
+
+
+def as_named_locations(
+    features: Any, kind: str = STATION, crs: Any = None
+) -> FeatureCollection:
+    """A location group guaranteed to carry the ``name`` column a dataset requires.
+
+    Every producer of a :class:`SamplingDataset` -- a raster sample, a cube extraction, a NetCDF
+    extraction -- has to satisfy the same invariant, so the conversion lives here once rather
+    than three times.
+
+    A ``name`` column already present is kept as-is. When there is none, names are filled in
+    **positionally** (``station_0``, ``station_1``, ...). That is labelling by row order, which
+    the caller already has, not inventing identity -- and without it the constructor would refuse
+    a perfectly good extraction just because the caller's features were unlabelled.
+
+    Args:
+        features: A :class:`~pyramids.feature.FeatureCollection` or any
+            :class:`geopandas.GeoDataFrame`-like object with geometry.
+        kind: The location kind the names are for, used as the positional prefix.
+        crs: A CRS to stamp on the result when ``features`` carries none.
+
+    Returns:
+        FeatureCollection: The group, with a ``name`` column.
+
+    Examples:
+        - An unlabelled frame gets positional names:
+            ```python
+            >>> import geopandas as gpd
+            >>> from shapely.geometry import Point
+            >>> from pyramids.feature.series import as_named_locations
+            >>> frame = gpd.GeoDataFrame(geometry=[Point(0, 0), Point(1, 1)], crs=4326)
+            >>> as_named_locations(frame)["name"].tolist()
+            ['station_0', 'station_1']
+
+            ```
+        - An existing ``name`` column is left alone:
+            ```python
+            >>> import geopandas as gpd
+            >>> from shapely.geometry import Point
+            >>> from pyramids.feature.series import as_named_locations
+            >>> frame = gpd.GeoDataFrame(
+            ...     {"name": ["gauge_a", "gauge_b"]},
+            ...     geometry=[Point(0, 0), Point(1, 1)], crs=4326,
+            ... )
+            >>> as_named_locations(frame)["name"].tolist()
+            ['gauge_a', 'gauge_b']
+
+            ```
+    """
+    frame = features.copy()
+    if NAME_COLUMN not in frame.columns:
+        frame[NAME_COLUMN] = [f"{kind}_{index}" for index in range(len(frame))]
+    if not isinstance(frame, gpd.GeoDataFrame) or frame.geometry.name not in frame:
+        # A plain `DataFrame` of `x`/`y` columns is a documented input to `sample`, and it has no
+        # geometry and no CRS. Asking it for either raised `AttributeError: The CRS attribute of
+        # a GeoDataFrame without an active geometry column` (M4). Build the geometry here instead.
+        frame = gpd.GeoDataFrame(
+            frame,
+            geometry=gpd.points_from_xy(frame["x"], frame["y"]),
+            crs=crs,
+        )
+    group = FeatureCollection(frame)
+    if group.crs is None and crs is not None:
+        group = group.set_crs(crs)
+    return group
+
+
 def _as_wkt(crs: Any) -> str:
     """A CRS as a WKT string, whatever form it arrived in.
 
@@ -682,6 +833,8 @@ class SamplingDataset:
         stations: FeatureCollection | None,
         cross_sections: FeatureCollection | None,
         variables: dict[str, SamplingVariable],
+        *,
+        zones: FeatureCollection | None = None,
         axis: SeriesAxis,
         global_attributes: dict[str, Any] | None = None,
         crs_wkt: str | None = None,
@@ -714,24 +867,25 @@ class SamplingDataset:
 
         Raises:
             ValueError: Both location groups are ``None``; or a group lacks its ``name`` column; or
-                a variable's ``location`` is not one of ``"station"`` / ``"cross_section"``; or it
+                a variable's ``location`` is not one of `LOCATIONS`; or it
                 names an absent group; or its leading extent disagrees with the axis length; or its
                 location extent disagrees with that group's size; or an ``active`` mask does not
-                match its variable's shape; or the two groups' CRSs disagree with each other or
+                match its variable's shape; or the groups' CRSs disagree with each other or
                 with ``crs_wkt``.
         """
-        self._check_groups_present(stations, cross_sections)
-        self._check_named(stations, STATION)
-        self._check_named(cross_sections, CROSS_SECTION)
-        resolved_crs = self._resolve_crs(stations, cross_sections, crs_wkt)
-        sizes = {
-            STATION: _group_size(stations),
-            CROSS_SECTION: _group_size(cross_sections),
-        }
-        present = {
-            STATION: stations is not None,
-            CROSS_SECTION: cross_sections is not None,
-        }
+        self._check_groups_present(stations, cross_sections, zones)
+        # Loop over LOCATIONS rather than naming the kinds. Naming them is what left `zones`
+        # out of `_check_named` and `_resolve_crs` when the third kind was added -- the fourth
+        # and fifth time in this change that a hand-written list of kinds dropped the new one.
+        incoming = {STATION: stations, CROSS_SECTION: cross_sections, ZONE: zones}
+        for kind in LOCATIONS:
+            self._check_named(incoming[kind], kind)
+        resolved_crs = self._resolve_crs(incoming, crs_wkt)
+        # Derived from `incoming`, not written out a third time. These two dicts were the
+        # last hand-written kind lists in the constructor; a fourth kind now participates
+        # without an edit here.
+        sizes = {kind: _group_size(group) for kind, group in incoming.items()}
+        present = {kind: group is not None for kind, group in incoming.items()}
         if layer_coordinate is not None and ragged_layers is not None:
             raise ValueError(
                 "pass `layer_coordinate` or `ragged_layers`, not both: they describe the vertical "
@@ -765,6 +919,7 @@ class SamplingDataset:
         )
         self._stations = stations
         self._cross_sections = cross_sections
+        self._zones = zones
         self._variables = dict(variables)
         self._axis = axis
         self._global_attributes = dict(global_attributes or {})
@@ -775,11 +930,13 @@ class SamplingDataset:
 
     @staticmethod
     def _check_groups_present(
-        stations: FeatureCollection | None, cross_sections: FeatureCollection | None
+        stations: FeatureCollection | None,
+        cross_sections: FeatureCollection | None,
+        zones: FeatureCollection | None,
     ) -> None:
         """Refuse a dataset with no locations at all.
 
-        With neither group there is nowhere for a value to live, so every variable would be
+        With no group at all there is nowhere for a value to live, so every variable would be
         unsatisfiable and the object could only ever be empty.
 
         Args:
@@ -789,10 +946,11 @@ class SamplingDataset:
         Raises:
             ValueError: Both are ``None``.
         """
-        if stations is None and cross_sections is None:
+        if stations is None and cross_sections is None and zones is None:
             raise ValueError(
-                "a SamplingDataset needs at least one location group: both `stations` and "
-                "`cross_sections` are None, so there is nowhere for a value to live."
+                "a SamplingDataset needs at least one location group: `stations`, "
+                "`cross_sections` and `zones` are all None, so there is nowhere for a value "
+                "to live."
             )
 
     @staticmethod
@@ -814,8 +972,7 @@ class SamplingDataset:
 
     @staticmethod
     def _resolve_crs(
-        stations: FeatureCollection | None,
-        cross_sections: FeatureCollection | None,
+        groups: dict[str, FeatureCollection | None],
         crs_wkt: str | None,
     ) -> str | None:
         """Settle one CRS for the dataset, refusing disagreement.
@@ -826,8 +983,9 @@ class SamplingDataset:
         group and not the other.
 
         Args:
-            stations: The station group, or ``None``.
-            cross_sections: The cross-section group, or ``None``.
+            groups: Every location group by kind, present or ``None``. Taken as a mapping rather
+                than as one parameter per kind, so a new kind participates automatically instead
+                of being silently left out of the agreement.
             crs_wkt: The declared CRS, or ``None`` to adopt the groups'.
 
         Returns:
@@ -839,15 +997,17 @@ class SamplingDataset:
         declared: list[tuple[str, Any]] = []
         if crs_wkt is not None:
             declared.append(("crs_wkt", crs_wkt))
-        for kind, group in ((STATION, stations), (CROSS_SECTION, cross_sections)):
+        for kind in LOCATIONS:
+            group = groups.get(kind)
             if group is not None and group.crs is not None:
                 declared.append((kind, group.crs))
+
         epsgs = {name: _epsg_or_wkt(value) for name, value in declared}
         distinct = set(epsgs.values())
         if len(distinct) > 1:
             raise ValueError(
                 f"the CRSs disagree, so one of them would be silently wrong: {epsgs}. A file has "
-                f"one CRS; pass `crs_wkt=` and make both groups match it."
+                f"one CRS; pass `crs_wkt=` and make every group match it."
             )
         resolved = None if not declared else _as_wkt(declared[0][1])
         return resolved
@@ -896,6 +1056,16 @@ class SamplingDataset:
         return self._cross_sections
 
     @property
+    def zones(self) -> FeatureCollection | None:
+        """The area-zone group, or ``None``.
+
+        A zone's value is an aggregate **over** its area -- a catchment's mean rainfall -- which
+        is neither a sample at a point nor a quantity integrated across a line, which is why it
+        is a third kind rather than a polygon filed under one of the other two.
+        """
+        return self._zones
+
+    @property
     def variables(self) -> dict[str, SamplingVariable]:
         """The variables, by name. A copy, so mutating it cannot desynchronise the invariants."""
         return dict(self._variables)
@@ -934,8 +1104,9 @@ class SamplingDataset:
             SamplingDataset: The new dataset. Built through ``type(self)`` so a subclass survives.
         """
         fields: dict[str, Any] = {
-            "stations": self._stations,
-            "cross_sections": self._cross_sections,
+            # The groups come from the one canonical mapping, so this list cannot fall behind
+            # `LOCATIONS` the way the other four copies of it did.
+            **{_group_keyword(kind): group for kind, group in self._groups().items()},
             "variables": self._variables,
             "axis": self._axis,
             "global_attributes": self._global_attributes,
@@ -978,29 +1149,37 @@ class SamplingDataset:
         """
         return self._axis.layout
 
-    def _location_index(self, name: str) -> tuple[str, int]:
-        """Find a location by name across both groups.
+    def _location_index(self, name: str, kind: str | None = None) -> tuple[str, int]:
+        """Find a location by name, in one group or across all of them.
 
         Args:
             name: The location name.
+            kind: Search only this group. ``None`` searches every group in ``LOCATIONS`` order
+                and takes the first match -- fine for a single-group dataset, but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             tuple[str, int]: Its kind and row position.
 
         Raises:
-            KeyError: No location of that name in either group. A typo must not read some other
-                location's run.
+            KeyError: No location of that name in the searched group(s). A typo must not read
+                some other location's run.
         """
-        for kind in LOCATIONS:
-            names = _group_names(self._group_of(kind))
+        searched = LOCATIONS if kind is None else (kind,)
+        for candidate in searched:
+            names = _group_names(self._group_of(candidate))
             if name in names:
-                return kind, names.index(name)
+                return candidate, names.index(name)
         raise KeyError(
-            f"no location named {name!r}; this dataset carries stations "
-            f"{self.station_names} and cross-sections {self.section_names}."
+            f"no location named {name!r} in {list(searched)}; this dataset carries stations "
+            f"{self.station_names}, cross-sections {self.section_names} and zones "
+            f"{self.zone_names}."
         )
 
-    def series_for(self, name: str, variable: str) -> np.ndarray:
+    def series_for(
+        self, name: str, variable: str, kind: str | None = None
+    ) -> np.ndarray:
         """One location's series for one variable, whatever the axis layout.
 
         One accessor across all three modes, because otherwise every caller writes the
@@ -1010,6 +1189,10 @@ class SamplingDataset:
         Args:
             name: The location name.
             variable: The variable name.
+            kind: Which location group ``name`` belongs to. ``None`` searches every group and takes
+                the first match, which is fine for a single-group dataset -- but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             numpy.ndarray: That location's values, in axis order.
@@ -1035,7 +1218,7 @@ class SamplingDataset:
             >>> dataset.series_for("b", "level").tolist()
             [2.0, 3.0, 4.0]
         """
-        kind, position = self._location_index(name)
+        kind, position = self._location_index(name, kind)
         data = np.asarray(self[variable].data)
         if self._axis.layout == RAGGED:
             offsets = self._axis.require_offsets()
@@ -1045,7 +1228,7 @@ class SamplingDataset:
         _ = kind
         return run
 
-    def axis_for(self, name: str) -> np.ndarray:
+    def axis_for(self, name: str, kind: str | None = None) -> np.ndarray:
         """One location's axis values, whatever the layout.
 
         Read through the **same** offsets as :meth:`series_for`, so the coordinates cannot drift
@@ -1053,6 +1236,10 @@ class SamplingDataset:
 
         Args:
             name: The location name.
+            kind: Which location group ``name`` belongs to. ``None`` searches every group and takes
+                the first match, which is fine for a single-group dataset -- but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             numpy.ndarray: That location's axis values.
@@ -1060,7 +1247,7 @@ class SamplingDataset:
         Raises:
             KeyError: No location of that name.
         """
-        _, position = self._location_index(name)
+        _, position = self._location_index(name, kind)
         values = np.asarray(self._axis.values)
         layout = self._axis.layout
         if layout == RAGGED:
@@ -1088,6 +1275,14 @@ class SamplingDataset:
         return _group_size(self._cross_sections)
 
     @property
+    def n_zone(self) -> int:
+        """Number of area zones, or ``0`` when there are none.
+
+        See :attr:`zones` for what distinguishes a zone from a station or a cross-section.
+        """
+        return _group_size(self._zones)
+
+    @property
     def station_names(self) -> list[str]:
         """Station names, in row order."""
         return _group_names(self._stations)
@@ -1096,6 +1291,15 @@ class SamplingDataset:
     def section_names(self) -> list[str]:
         """Cross-section names, in row order."""
         return _group_names(self._cross_sections)
+
+    @property
+    def zone_names(self) -> list[str]:
+        """Zone names, in row order.
+
+        Usable with ``sel(names=..., kind="zone")``; pass the kind when more than one group is
+        present, since a station and a zone may share a name.
+        """
+        return _group_names(self._zones)
 
     @property
     def global_attributes(self) -> dict[str, Any]:
@@ -1235,7 +1439,9 @@ class SamplingDataset:
             counts = None
         return counts
 
-    def profile_for(self, name: str, variable: str) -> np.ndarray:
+    def profile_for(
+        self, name: str, variable: str, kind: str | None = None
+    ) -> np.ndarray:
         """One location's depth profile for one variable, on a ragged-depth dataset.
 
         The vertical counterpart of :meth:`series_for`: the columns between that location's
@@ -1244,6 +1450,10 @@ class SamplingDataset:
         Args:
             name: The location name.
             variable: The variable name.
+            kind: Which location group ``name`` belongs to. ``None`` searches every group and takes
+                the first match, which is fine for a single-group dataset -- but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             numpy.ndarray: That location's values, ``(..., n_layer_for_it)``.
@@ -1257,18 +1467,22 @@ class SamplingDataset:
                 "this dataset has no `ragged_layers`, so there is no per-location layer run to "
                 "slice; read the variable directly, or use `layers_for` for its uniform depths."
             )
-        _, position = self._location_index(name)
+        _, position = self._location_index(name, kind)
         offsets = self._ragged_layers.offsets
         data = np.asarray(self[variable].data)
         return data[..., offsets[position] : offsets[position + 1]]
 
-    def layers_for(self, name: str) -> np.ndarray:
+    def layers_for(self, name: str, kind: str | None = None) -> np.ndarray:
         """One location's layer coordinates, whatever the depth mode.
 
         One accessor across both, or every caller writes the uniform-versus-ragged branch itself.
 
         Args:
             name: The location name.
+            kind: Which location group ``name`` belongs to. ``None`` searches every group and takes
+                the first match, which is fine for a single-group dataset -- but a station, a
+                cross-section and a zone may all share a name, so a caller that knows the kind
+                should say so.
 
         Returns:
             numpy.ndarray: Its layer values.
@@ -1277,7 +1491,7 @@ class SamplingDataset:
             KeyError: No location of that name.
             ValueError: The dataset has no vertical axis at all.
         """
-        _, position = self._location_index(name)
+        _, position = self._location_index(name, kind)
         if self._ragged_layers is not None:
             values = self._ragged_layers.layers_for(position)
         elif self._layer_coordinate is not None:
@@ -1335,9 +1549,7 @@ class SamplingDataset:
                 ```
         """
         extents = [
-            group.total_bounds
-            for group in (self._stations, self._cross_sections)
-            if group is not None
+            group.total_bounds for group in self._groups().values() if group is not None
         ]
         stacked = np.vstack(extents)
         extent = (
@@ -1391,7 +1603,7 @@ class SamplingDataset:
         ``NoneType`` attribute error if a future caller skips ``_resolve_kind``.
 
         Args:
-            kind: ``"station"`` or ``"cross_section"``.
+            kind: One of `LOCATIONS` -- ``"station"``, ``"cross_section"`` or ``"zone"``.
 
         Returns:
             FeatureCollection: The group.
@@ -1404,16 +1616,81 @@ class SamplingDataset:
             raise ValueError(f"this dataset has no {kind!r} group.")
         return group
 
+    @property
+    def location_counts(self) -> dict[str, int]:
+        """How many locations this dataset holds of each kind.
+
+        Derived from `_groups`, so every kind in `LOCATIONS` is present without being named.
+        This exists so code OUTSIDE this module can iterate the kinds too: the CF writer's
+        dropped-variable warning was keyed by a hand-written list of kinds, and because that
+        warning only reads its dict, a kind missing from the list would not raise -- it would
+        return early and drop that kind's variables in silence.
+
+        Returns:
+            dict[str, int]: One entry per kind in `LOCATIONS`, zero where that group is absent.
+
+        Examples:
+            >>> import numpy as np
+            >>> from pyramids.feature import FeatureCollection
+            >>> from pyramids.feature.series import (
+            ...     SamplingDataset,
+            ...     SamplingVariable,
+            ...     SeriesAxis,
+            ... )
+            >>> gauges = FeatureCollection.from_xyz([0.0, 1.0], [50.0, 51.0], crs=4326)
+            >>> gauges["name"] = ["a", "b"]
+            >>> dataset = SamplingDataset(
+            ...     stations=gauges,
+            ...     cross_sections=None,
+            ...     variables={
+            ...         "value": SamplingVariable(
+            ...             name="value",
+            ...             location="station",
+            ...             shape=(2, 2),
+            ...             _data=np.zeros((2, 2)),
+            ...         )
+            ...     },
+            ...     axis=SeriesAxis(values=np.arange(2.0)),
+            ...     crs_wkt=gauges.crs.to_wkt(),
+            ... )
+            >>> dataset.location_counts == {
+            ...     "station": 2,
+            ...     "cross_section": 0,
+            ...     "zone": 0,
+            ... }
+            True
+        """
+        return {kind: _group_size(group) for kind, group in self._groups().items()}
+
     def _group_of(self, kind: str) -> FeatureCollection | None:
         """The location group for a kind.
 
         Args:
-            kind: ``"station"`` or ``"cross_section"``.
+            kind: One of `LOCATIONS` -- ``"station"``, ``"cross_section"`` or ``"zone"``.
 
         Returns:
             FeatureCollection | None: The group, or ``None`` when absent.
         """
-        return self._stations if kind == STATION else self._cross_sections
+        return self._groups()[kind]
+
+    def _groups(self) -> dict[str, FeatureCollection | None]:
+        """Every location group by kind, in ``LOCATIONS`` order.
+
+        The single mapping every group-aware path reads. Before this existed there were four
+        hand-written copies of it -- in ``_group_of``, ``_subset``, ``to_crs`` and ``_rebuild``
+        -- plus two constructor calls that named the kinds individually, and adding a third kind
+        had to find all six. It did not: ``_check_named`` and ``_resolve_crs`` were missed, so an
+        unnamed zone group constructed and then raised ``KeyError: 'name'``, and a disagreeing
+        zone CRS was accepted and made ``bounds`` union two coordinate spaces.
+
+        Returns:
+            dict[str, FeatureCollection | None]: Group per kind, ``None`` where absent.
+        """
+        return {
+            STATION: self._stations,
+            CROSS_SECTION: self._cross_sections,
+            ZONE: self._zones,
+        }
 
     def _axis_positions(self, axis: Any, by_value: bool) -> np.ndarray:
         """Positions along the series axis that a selection refers to.
@@ -1559,10 +1836,7 @@ class SamplingDataset:
             violate the absent-group invariant.
         """
         axis = _select_axis(self._axis, axis_positions, location_positions, kind)
-        groups: dict[str, FeatureCollection | None] = {
-            STATION: self._stations,
-            CROSS_SECTION: self._cross_sections,
-        }
+        groups: dict[str, FeatureCollection | None] = self._groups()
         if kind is not None:
             # `kind` is non-None only when the caller named locations: both `sel` and `isel`
             # derive it as `None if locations is None else self._resolve_kind(kind)`. So
@@ -1602,8 +1876,9 @@ class SamplingDataset:
             if kind is None or variable.location == kind
         }
         return self._rebuild(
-            stations=groups[STATION],
-            cross_sections=groups[CROSS_SECTION],
+            # Spread, not three named arguments: enumerating the kinds here is what dropped
+            # `zones` when the third kind was added, even though `_rebuild` already knew it.
+            **{_group_keyword(kind): group for kind, group in groups.items()},
             variables=variables,
             axis=axis,
             layer_coordinate=layer_coordinate,
@@ -1888,7 +2163,7 @@ class SamplingDataset:
         for name, variable in self._variables.items():
             if variable.location != resolved:
                 continue
-            frame[name] = _as_column(collapse(np.asarray(variable.data)))
+            frame[name] = _as_column(collapse(_without_nodata(variable)))
         return FeatureCollection(frame)
 
     def _refuse_vertical_reduction(self, kind: str) -> None:
@@ -1912,12 +2187,30 @@ class SamplingDataset:
         # `shape[2] > 1`, matching the writer's rule: a trailing layer extent of ONE is a
         # single level and collapses fine. Testing `len(shape) > 2` alone refused the result of
         # `isel(layer=[0])` -- the very remedy this method's own message prescribes.
+        # `_has_depth` is the ONE layout-aware test in this file, and this guard must ask it
+        # rather than re-derive the rank. Re-deriving missed a ragged axis with uniform layers --
+        # where a layered variable is `(total_obs, n_layer)`, rank 2 -- so `reduce()` silently
+        # averaged over time AND depth (measured 1.5 / 6.5) while the rectangular equivalent of
+        # the same dataset was refused. That asymmetry is the exact failure the refusal below
+        # exists to prevent, and it was the fifth consumer of the vertical rule to learn it
+        # separately.
+        # Ragged depth is checked FIRST, because it has no single level to choose and so
+        # needs its own advice. Letting the generic check fire first told a ragged-depth
+        # caller to `isel(layer=[0])`, which that layout refuses by name -- the same
+        # recommend-a-broken-path mistake H1 and R2-M3 were both about.
+        if self._ragged_layers is not None:
+            raise ValueError(
+                f"this dataset's depth is ragged -- its locations carry "
+                f"{np.asarray(self._ragged_layers.counts).tolist()} layers respectively -- so "
+                f"collapsing to one value per location would mix a different number of depths "
+                f"per row. Read profiles with `profile_for(name, variable)` instead."
+            )
         deep = sorted(
             name
             for name, variable in self._variables.items()
             if variable.location == kind
-            and len(variable.shape) > 2
-            and int(variable.shape[2]) > 1
+            and self._has_depth(name)
+            and (self.n_layer is None or self.n_layer > 1)
         )
         if deep:
             raise ValueError(
@@ -1925,13 +2218,6 @@ class SamplingDataset:
                 f"one value per location. Choose a level first (`isel(layer=[0])`), or reduce the "
                 f"depths yourself -- the surface, the bed and a depth-average are all reasonable "
                 f"and this will not guess between them."
-            )
-        if self._ragged_layers is not None:
-            raise ValueError(
-                f"this dataset's depth is ragged -- its locations carry "
-                f"{np.asarray(self._ragged_layers.counts).tolist()} layers respectively -- so "
-                f"collapsing to one value per location would mix a different number of depths "
-                f"per row. Read profiles with `profile_for(name, variable)` instead."
             )
 
     def _reduce_ragged(
@@ -1974,7 +2260,7 @@ class SamplingDataset:
             # that invariant is relaxed.
             if variable.location != kind:  # pragma: no cover - see above
                 continue
-            values = np.asarray(variable.data)
+            values = _without_nodata(variable)
             column = [
                 float("nan")
                 if offsets[position + 1] == offsets[position]
@@ -1983,6 +2269,357 @@ class SamplingDataset:
             ]
             frame[name] = column
         return FeatureCollection(frame)
+
+    def to_dataframe(self, layout: str = "long") -> pd.DataFrame:
+        """This dataset as a :class:`pandas.DataFrame`, in one of two layouts.
+
+        Args:
+            layout: ``"long"`` (the default) for one row per observation, or ``"wide"`` for one
+                row per step and one column per location. When a dataset mixes depths -- a 3-D
+                profile beside a 2-D surface reading -- the long frame carries **two row
+                blocks**: layered variables at ``(step, layer)`` granularity with their real
+                depths, and layer-less variables at ``(step)`` granularity with ``layer`` left
+                ``NaN``. A surface reading is not repeated once per layer, because that would
+                invent observations nobody took.
+
+        Returns:
+            pandas.DataFrame: The table. ``"long"`` carries ``name``, ``kind``, the axis under
+            its own name, a ``layer`` column when the dataset has depth, and one column per
+            variable. ``"wide"`` is indexed by the axis with one column per location, or a
+            ``(variable, location)`` :class:`pandas.MultiIndex` when there is more than one
+            variable.
+
+        Raises:
+            ValueError: ``layout`` is neither name, or ``"wide"`` was asked for on a dataset it
+                cannot represent -- see :meth:`_wide_frame`.
+
+        Examples:
+            - The long layout is one row per observation, and holds every storage mode:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.feature import FeatureCollection
+                >>> from pyramids.feature.series import (
+                ...     SamplingDataset, SamplingVariable, SeriesAxis,
+                ... )
+                >>> gauges = FeatureCollection.from_xyz([3.0, 4.0], [51.0, 52.0], crs=4326)
+                >>> gauges["name"] = ["gauge_a", "gauge_b"]
+                >>> level = SamplingVariable(
+                ...     name="waterlevel", location="station", shape=(2, 2),
+                ...     _data=np.array([[0.0, 10.0], [1.0, 11.0]]),
+                ... )
+                >>> dataset = SamplingDataset(
+                ...     stations=gauges, cross_sections=None,
+                ...     variables={"waterlevel": level},
+                ...     axis=SeriesAxis(values=np.arange(2.0), name="time"),
+                ... )
+                >>> frame = dataset.to_dataframe()
+                >>> list(frame.columns)
+                ['name', 'kind', 'time', 'waterlevel']
+                >>> len(frame)
+                4
+                >>> frame[frame["name"] == "gauge_b"]["waterlevel"].tolist()
+                [10.0, 11.0]
+
+                ```
+            - The wide layout mirrors the in-memory block:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.feature import FeatureCollection
+                >>> from pyramids.feature.series import (
+                ...     SamplingDataset, SamplingVariable, SeriesAxis,
+                ... )
+                >>> gauges = FeatureCollection.from_xyz([3.0, 4.0], [51.0, 52.0], crs=4326)
+                >>> gauges["name"] = ["gauge_a", "gauge_b"]
+                >>> level = SamplingVariable(
+                ...     name="waterlevel", location="station", shape=(2, 2),
+                ...     _data=np.array([[0.0, 10.0], [1.0, 11.0]]),
+                ... )
+                >>> dataset = SamplingDataset(
+                ...     stations=gauges, cross_sections=None,
+                ...     variables={"waterlevel": level},
+                ...     axis=SeriesAxis(values=np.arange(2.0), name="time"),
+                ... )
+                >>> dataset.to_dataframe(layout="wide")["gauge_b"].tolist()
+                [10.0, 11.0]
+
+                ```
+        """
+        if layout not in ("long", "wide"):
+            raise ValueError(
+                f'layout must be "long" or "wide", got {layout!r}. "long" is one row per '
+                f"observation and holds every storage mode; \"wide\" is one row per step with a "
+                f"column per location."
+            )
+        if layout == "wide":
+            return self._wide_frame()
+        return self._long_frame()
+
+    def _long_frame(self) -> pd.DataFrame:
+        """One row per observation, across every location group.
+
+        Built from the per-location accessors -- :meth:`axis_for`, :meth:`series_for`,
+        :meth:`profile_for`, :meth:`layers_for` -- rather than from the raw blocks, so the
+        storage-mode branches live in one place instead of being re-derived here. A ragged axis,
+        an incomplete axis and ragged depth all fall out of those accessors already handling them.
+
+        Returns:
+            pandas.DataFrame: The table, with groups concatenated in ``LOCATIONS`` order.
+        """
+        frames = [
+            self._long_rows_for(kind)
+            for kind in LOCATIONS
+            if self._group_of(kind) is not None
+        ]
+        present = [frame for frame in frames if frame is not None and not frame.empty]
+        if not present:
+            return pd.DataFrame(columns=["name", "kind", self._axis.name])
+        return pd.concat(present, ignore_index=True)
+
+    def _long_rows_for(self, kind: str) -> pd.DataFrame | None:
+        """The long rows for one location group.
+
+        Args:
+            kind: The location kind to build rows for.
+
+        Returns:
+            pandas.DataFrame | None: The rows, or ``None`` when no variable sits on ``kind`` --
+            a group with no values contributes no observations.
+        """
+        names = _group_names(self._group_of(kind))
+        columns = [
+            name
+            for name, variable in self._variables.items()
+            if variable.location == kind
+        ]
+        if not columns:
+            return None
+        blocks = [self._long_rows_at(kind, name, columns) for name in names]
+        return pd.concat(blocks, ignore_index=True) if blocks else None
+
+    def _long_rows_at(self, kind: str, name: str, columns: list[str]) -> pd.DataFrame:
+        """The long rows for one location, grouped by each variable's own depth.
+
+        The branch is **per variable**, not per dataset. Choosing it from the dataset's vertical
+        mode and then indexing every variable as 3-D raised
+        ``IndexError: too many indices for array`` for any variable without a layer axis -- and
+        three legal shapes have one: a ragged axis with uniform layers (which the constructor's
+        own refusal message prescribes), a `layer_coordinate` beside a plain
+        ``(n_step, n_location)`` variable, and a 3-D profile sitting next to a 2-D surface
+        reading. The long layout's docstring promises it "holds every storage mode", so this was a
+        false guarantee rather than only a crash.
+
+        A mixed dataset yields **two row blocks**, concatenated: layered variables at
+        ``(step, layer)`` granularity with their real depths, and flat variables at ``(step)``
+        granularity with ``layer`` left as ``NaN``. Repeating a surface reading once per layer
+        would fabricate observations that were never taken, so it is not done.
+
+        Args:
+            kind: The location's kind.
+            name: The location's name.
+            columns: The variables on that kind.
+
+        Returns:
+            pandas.DataFrame: The rows for this location.
+        """
+        layered = [column for column in columns if self._has_depth(column)]
+        flat = [column for column in columns if column not in layered]
+        blocks = []
+        if flat:
+            blocks.append(self._flat_rows_at(kind, name, flat))
+        if layered:
+            blocks.append(self._layered_rows_at(kind, name, layered))
+        # `pd.concat` unconditionally, rather than indexing `blocks[0]` for the single-block
+        # case. The index could not actually fire -- the caller only passes a non-empty
+        # `columns`, and every column lands in exactly one of the two lists -- but that
+        # guarantee lives in a different method, and an unguarded index that depends on a
+        # caller's invariant is how the invariant quietly stops holding.
+        frame = pd.concat(blocks, ignore_index=True)
+        frame.insert(0, "kind", kind)
+        frame.insert(0, "name", name)
+        return frame
+
+    def _has_depth(self, column: str) -> bool:
+        """Whether one variable actually carries a vertical axis.
+
+        Args:
+            column: The variable name.
+
+        Returns:
+            bool: ``True`` when the variable has a layer axis -- rank above 2 for uniform depth,
+            or any rank under ragged depth, where the layers are folded into the last axis.
+        """
+        variable = self._variables[column]
+        if self._ragged_layers is not None:
+            return True
+        if self.n_layer is None:
+            return False
+        if self._axis.layout == RAGGED:
+            # A ragged axis folds locations into a flat observation dimension, so a layered
+            # variable is `(total_obs, n_layer)` -- rank 2, with the layers in the LAST axis.
+            # Testing `rank > 2` alone misses it, which is the shape the constructor's own
+            # refusal message prescribes.
+            return len(variable.shape) > 1 and int(variable.shape[-1]) == self.n_layer
+        return len(variable.shape) > 2
+
+    def _flat_rows_at(self, kind: str, name: str, columns: list[str]) -> pd.DataFrame:
+        """One row per step for variables with no vertical axis.
+
+        Args:
+            kind: The location's kind.
+            name: The location's name.
+            columns: The layer-less variables.
+
+        Returns:
+            pandas.DataFrame: ``n_step`` rows. A ``layer`` column of ``NaN`` is added only when
+            the dataset has depths at all, so a purely 2-D dataset's frame stays free of it.
+        """
+        steps = np.asarray(self.axis_for(name, kind=kind))
+        frame = pd.DataFrame({self._axis.name: steps})
+        for column in columns:
+            frame[column] = _mask_frame_sentinel(
+                self._variables[column], self.series_for(name, column, kind=kind)
+            )
+        if self.n_layer is not None or self._ragged_layers is not None:
+            frame["layer"] = np.nan
+        return frame
+
+    def _layered_rows_at(
+        self, kind: str, name: str, columns: list[str]
+    ) -> pd.DataFrame:
+        """One row per (step, layer) for variables that carry a vertical axis.
+
+        Args:
+            kind: The location's kind.
+            name: The location's name.
+            columns: The layered variables.
+
+        Returns:
+            pandas.DataFrame: ``n_step * n_layer`` rows for this location, with its real depths.
+        """
+        steps = np.asarray(self.axis_for(name, kind=kind))
+        depths = np.asarray(self.layers_for(name, kind=kind))
+        _, position = self._location_index(name, kind)
+        frame = pd.DataFrame(
+            {
+                self._axis.name: np.repeat(steps, len(depths)),
+                "layer": np.tile(depths, len(steps)),
+            }
+        )
+        for column in columns:
+            frame[column] = self._profile_at(column, position, kind, name).reshape(-1)
+        return frame
+
+    def _profile_at(
+        self, column: str, position: int, kind: str, name: str
+    ) -> np.ndarray:
+        """One location's ``(n_step, n_layer)`` block, in either depth mode.
+
+        The two modes store depth differently and only the ragged one has an accessor:
+        ``profile_for`` slices a location's layer run out of the folded layer dimension, and it
+        refuses a uniform dataset by design. A uniform 3-D variable is indexed directly instead.
+
+        Args:
+            column: The variable name.
+            position: The location's row position in its group.
+            kind: The location's kind.
+            name: The location's name, for the ragged accessor.
+
+        Returns:
+            numpy.ndarray: ``(n_step, n_layer)`` for that location.
+        """
+        if self._ragged_layers is not None:
+            return _mask_frame_sentinel(
+                self._variables[column], self.profile_for(name, column, kind=kind)
+            )
+        if self._axis.layout == RAGGED:
+            # `(total_obs, n_layer)`: `series_for` already slices this location's observation run
+            # and leaves the layer axis intact, so the run IS the profile.
+            return _mask_frame_sentinel(
+                self._variables[column], self.series_for(name, column, kind=kind)
+            )
+        return _mask_frame_sentinel(
+            self._variables[column],
+            np.asarray(self._variables[column].data)[:, position, :],
+        )
+
+    def _wide_frame(self) -> pd.DataFrame:
+        """One row per step, one column per location.
+
+        Returns:
+            pandas.DataFrame: Indexed by the axis. Columns are location names for a single
+            variable, or a ``(variable, location)`` MultiIndex for several.
+
+        Raises:
+            ValueError: The dataset is in a mode a wide table cannot represent -- a ragged or
+                per-location axis (where step ``i`` is not the same instant for every location),
+                ragged depth (where a column cannot also hold a varying number of layers), or
+                more than one location group (where two kinds may share a name and the columns
+                would collide). Each refusal names ``layout="long"``, which does hold them.
+        """
+        reason = self._wide_obstacle()
+        if reason is not None:
+            raise ValueError(
+                f'a wide frame cannot represent this dataset: {reason}. Use layout="long", '
+                f"which is one row per observation and holds every storage mode."
+            )
+        kind = next(kind for kind in LOCATIONS if self._group_of(kind) is not None)
+        names = _group_names(self._group_of(kind))
+        index = pd.Index(np.asarray(self._axis.values), name=self._axis.name)
+        columns = {
+            name: _drop_single_level(_without_nodata(variable))
+            for name, variable in self._variables.items()
+            if variable.location == kind
+        }
+        if len(columns) == 1:
+            values = next(iter(columns.values()))
+            return pd.DataFrame(values, index=index, columns=names)
+        return pd.concat(
+            {
+                variable: pd.DataFrame(values, index=index, columns=names)
+                for variable, values in columns.items()
+            },
+            axis=1,
+        )
+
+    def _wide_obstacle(self) -> str | None:
+        """Why a wide frame is impossible for this dataset, or ``None`` when it is possible.
+
+        Returns:
+            str | None: A clause naming the obstacle, for the refusal message.
+        """
+        groups = [kind for kind in LOCATIONS if self._group_of(kind) is not None]
+        obstacle = None
+        if self._axis.layout == RAGGED:
+            obstacle = (
+                f"the {self._axis.name!r} axis is ragged, so each location has its own run of "
+                f"observations and there is no shared row to key on"
+            )
+        elif self._axis.layout == INCOMPLETE:
+            obstacle = (
+                f"the {self._axis.name!r} axis is per-location, so step i is a different instant "
+                f"for each location and one index would describe none of them"
+            )
+        elif self._ragged_layers is not None:
+            obstacle = (
+                "this dataset's depth is ragged, so a column per location cannot also hold a "
+                "varying number of layers"
+            )
+        elif self.n_layer is not None and self.n_layer > 1:
+            # `> 1`, matching the CF writer's and the reducer's rule. A single level IS one value
+            # per (step, location) cell, so refusing it produced the self-refuting message "this
+            # dataset has 1 vertical layers" and rejected the result of `isel(layer=[0])` -- the
+            # very escape the other two paths prescribe. Third place this same rule was needed;
+            # the first two learned it separately.
+            obstacle = (
+                f"this dataset has {self.n_layer} vertical layers, so a single value per "
+                f"(step, location) cell does not exist"
+            )
+        elif len(groups) > 1:
+            obstacle = (
+                f"this dataset carries {groups}, and two kinds may share a name, so the columns "
+                f"would collide"
+            )
+        return obstacle
 
     def to_crs(self, crs: Any) -> SamplingDataset:
         """Reproject every location group to another CRS.
@@ -2031,15 +2668,11 @@ class SamplingDataset:
         """
         moved = {
             kind: (None if group is None else FeatureCollection(group.to_crs(crs)))
-            for kind, group in (
-                (STATION, self._stations),
-                (CROSS_SECTION, self._cross_sections),
-            )
+            for kind, group in self._groups().items()
         }
         present = next(group for group in moved.values() if group is not None)
         return self._rebuild(
-            stations=moved[STATION],
-            cross_sections=moved[CROSS_SECTION],
+            **{_group_keyword(kind): group for kind, group in moved.items()},
             crs_wkt=_as_wkt(present.crs),
         )
 
@@ -2055,6 +2688,14 @@ class SamplingDataset:
         its own offsets -- not over the flat array, which would give every location the same
         global value. A location with no observations reduces to ``NaN``, because it has no
         value; ``0.0`` would be a reading nobody took.
+
+        A variable's **nodata sentinel is excluded** before reducing, so a fill value never comes
+        back as an answer -- a gauge read entirely outside its raster reduces to ``NaN``, not to
+        the sentinel. With a sentinel somewhere in the middle, ``numpy.mean`` therefore gives
+        ``NaN`` (part of the series was never measured, so its mean is unknown) and
+        ``numpy.nanmean`` gives the mean of what survived. The one exception is a variable whose
+        values cannot hold ``NaN`` at all -- a string-valued flag, say -- where there is nothing
+        safe to substitute and the values pass through untouched.
 
         Args:
             how: The reduction, applied along the axis. Defaults to :func:`numpy.mean`. Required
@@ -2119,6 +2760,93 @@ class SamplingDataset:
                 ```
         """
         return self.to_feature_collection(kind=kind, reducer=how)
+
+
+def _drop_single_level(values: np.ndarray) -> np.ndarray:
+    """Collapse a ``(n_step, n_location, 1)`` block to ``(n_step, n_location)``.
+
+    A length-1 layer axis carries no information, and pandas refuses a 3-D block outright
+    ("Must pass 2-d input"). This is the **third** place the single-level rule was needed -- the
+    CF writer's ``_flatten_single_level`` and the reducer's ``_as_column`` are the other two, and
+    each was added separately after its own path broke. Worth noting rather than hiding: the
+    first fix should have enumerated every consumer of "has a vertical dimension".
+
+    Args:
+        values: The variable's values.
+
+    Returns:
+        numpy.ndarray: ``values`` with a trailing length-1 axis removed, otherwise unchanged. A
+        longer layer axis is left alone; ``_wide_obstacle`` refuses it upstream.
+    """
+    squeezed = values
+    if values.ndim == 3 and values.shape[2] == 1:
+        squeezed = values[:, :, 0]
+    return squeezed
+
+
+def _mask_frame_sentinel(variable: SamplingVariable, values: np.ndarray) -> np.ndarray:
+    """``values`` -- a slice already taken from ``variable`` -- with its sentinel set to NaN.
+
+    `_without_nodata` masks a WHOLE variable, which is what the reducers need. The frame builders
+    work on slices already taken for one location, so they need the same rule applied to the
+    slice. Both exist for one reason: declaring a sentinel only labels it, and an exporter that
+    reads the array raw hands it on as a reading.
+
+    Measured before this was wired in, on a series carrying `nodata=2147483648.0`:
+
+        to_dataframe()               -> [1.0, 2147483648.0, 3.0, ...]
+        to_dataframe(layout="wide")  -> [1.0, 2147483648.0, 3.0]
+        reduce(how=np.mean)          -> [nan, 3.0]          # correct
+
+    So the sentinel reached a CSV or a plot as a measurement from the two accessors most likely
+    to be exported, while the reducer next door excluded it.
+
+    Args:
+        variable: The variable the slice came from, for its declared sentinel.
+        values: The slice.
+
+    Returns:
+        numpy.ndarray: The slice with sentinel cells set to NaN; unchanged when the variable
+        declares no sentinel or the values cannot hold NaN (a string column).
+    """
+    result = np.asarray(values)
+    if variable.nodata is not None:
+        try:
+            masked = result.astype("float64", copy=True)
+            with np.errstate(invalid="ignore"):
+                masked[masked == float(variable.nodata)] = np.nan
+            result = masked
+        except (TypeError, ValueError):
+            result = np.asarray(values)
+    return result
+
+
+def _without_nodata(variable: SamplingVariable) -> np.ndarray:
+    """A variable's values with its nodata sentinel replaced by ``NaN``.
+
+    Declaring a sentinel only labels it; a reducer still has to leave it out. Without this,
+    reducing a location that read entirely outside its raster returned the sentinel itself as the
+    answer -- measured as a gauge "mean" of 2147483648.0, a fill value presented as a
+    measurement. An all-sentinel location now reduces to ``NaN``, which is the answer the ragged
+    reducer already gives for a location that logged nothing.
+
+    Args:
+        variable: The variable to read.
+
+    Returns:
+        numpy.ndarray: The values as ``float64`` with sentinels as ``NaN``; or the values
+        unchanged when no sentinel is declared, or when they cannot hold ``NaN`` (an integer or
+        string array that was never cast), in which case there is nothing safe to substitute.
+    """
+    values = np.asarray(variable.data)
+    if variable.nodata is None:
+        return values
+    try:
+        masked = values.astype("float64", copy=True)
+    except (TypeError, ValueError):
+        return values
+    masked[values == variable.nodata] = np.nan
+    return masked
 
 
 def _as_column(values: Any) -> Any:

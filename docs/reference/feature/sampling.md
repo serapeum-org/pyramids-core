@@ -1,4 +1,4 @@
-# Sampling datasets — stations and cross-sections carrying a series
+# Sampling datasets — stations, cross-sections and zones carrying a series
 
 A model writes two kinds of result. **Map** output — a value everywhere on the grid, per step — already has
 homes: [`Dataset`](../dataset/index.md) for a raster, `MeshDataset` for an unstructured mesh. **History** output
@@ -135,14 +135,15 @@ attributed to the wrong location.
 
 | Refused | Why it matters |
 |---|---|
-| both location groups `None` | nowhere for a value to live |
+| every location group `None` | nowhere for a value to live |
 | a variable whose `location` names an absent group | unsatisfiable |
-| a `location` outside `station` / `cross_section` | a closed set, not an open vocabulary |
+| a `location` outside `LOCATIONS` | a closed set, not an open vocabulary |
 | `shape[0]` ≠ axis length | every slice would be misaligned |
 | `shape[1]` ≠ that group's size | a 12-station file with a 13-column table is off by one station forever after |
 | a group with no `name` column | selection by name is the capability this type exists for |
 | an `active` mask whose shape ≠ the data's | it would blank the wrong elements |
 | CRS disagreement between the groups and `crs_wkt` | a file has one CRS; `crs_wkt` is authoritative |
+| a ragged axis together with `ragged_layers` | the vertical axis would be described twice |
 | a per-location axis with **both** groups present | one `counts` array cannot describe two unrelated groups |
 | ragged counts negative, or not summing to the values | offsets stop being monotonic, or a run overruns |
 
@@ -193,10 +194,17 @@ The same rule applies to `reduce()` / `to_feature_collection()`: a feature colum
 a variable with several levels is refused rather than collapsed by a guess. The surface, the bed and a
 depth-average are all defensible, and picking one silently would attribute a number nobody asked for.
 
-!!! note "Validation limit"
-    No CF `timeSeries` file produced by other software is available in this repository, so the reader is verified
-    against the specification and against this module's own writer — **not** against third-party output. A real
-    file may use spellings these functions do not yet accept.
+!!! note "Validation against third-party output"
+    The reader has been checked against a real NCEI CF `timeSeries` template file, which found three defects our
+    own round trip could not: the station identifier was located by the **name** this writer gives it rather than
+    by `cf_role = "timeseries_id"`, which CF is what actually marks it; a **numeric** identifier was not handled
+    (CF does not require text, and `MDArray.Read()` returns raw bytes for a numeric array); and a per-instance
+    coordinate such as `z` was read as a one-step data variable instead of as station metadata.
+
+    That file is **not** committed here — its own `license` attribute reads "Freely available", which is not a
+    public-domain dedication. The tests reproduce its shape with files built directly through GDAL instead, so
+    they exercise the same contract without redistributing anyone's data. A real file may still use spellings
+    these functions do not yet accept; the three above are the ones found so far.
 
 ## Reading other formats
 
@@ -215,6 +223,56 @@ untouched.
 
 `driver=` is currently **required**: nothing ships a sampling reader, and suffix-based selection on `.nc` would
 collide with the mesh and NetCDF readers. The refusal says this rather than guessing.
+
+## The three location kinds
+
+`LOCATIONS` is the vocabulary, and it has three members. They differ in *how* a value relates to the geometry,
+which is why one aggregate cannot stand in for another:
+
+| Kind | Geometry | What a value means |
+|---|---|---|
+| `station` | point | the value sampled AT that point |
+| `cross_section` | line | a flux integrated ACROSS the line |
+| `zone` | polygon | a statistic aggregated OVER the area |
+
+A `zone` group is passed as the keyword-only `zones=` argument, and `n_zone` / `zone_names` / `zones` read it
+back. Because the meaning differs, a zone is not a station with a bigger footprint: filing polygons under
+`stations` would make `station_names` answer with things that were never sampled at a point.
+
+## Exporting to a DataFrame
+
+`to_dataframe()` returns one row per `(location, step)` — or per `(location, step, layer)` where a variable
+carries depth — with the location's `name` and `kind` in columns, so several kinds can share one frame:
+
+```python
+frame = dataset.to_dataframe()                   # long, the default
+wide = dataset.to_dataframe(layout="wide")       # one column per location
+```
+
+`layout="wide"` indexes by the axis and gives one column per location. It is refused when the dataset cannot be
+represented that way — more than one variable, or a ragged axis, where there is no single row per step to put a
+location's value on. The long layout always works, which is why it is the default.
+
+Both layouts blank a variable's declared `nodata` to `NaN`, so a fill value is never presented as a reading.
+
+## Producing one from a raster
+
+Two methods build a `SamplingDataset` by reading rasters at locations:
+
+```python
+series = dataset.analysis.extract_series(gauges)   # a Dataset: the axis is its bands
+series = cube.analysis.extract_series(gauges)      # a DatasetCollection: the axis is its time
+```
+
+Points are sampled; polygons are aggregated with `reducer=` (any statistic `zonal_stats` accepts). Lines are
+refused — a cross-section's flux is not something either method computes.
+
+The two halves take different CRS policies, deliberately: a point set in another CRS is reprojected, while a
+polygon set must already be in the raster's CRS. Reprojecting a zone boundary would change which pixels fall
+inside it, so the aggregate would quietly cover a different area than the one drawn.
+
+A `NetCDF` variable has the same method, and a `DatasetCollection`'s axis takes the cube's own time coordinate
+when it has one, named `time`; otherwise the axis is positional and named `band`.
 
 ## See also
 

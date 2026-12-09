@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack, cast
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 from pyproj import CRS
@@ -95,6 +96,10 @@ from pyramids.dataset._stac import from_point as _from_point
 from pyramids.dataset._stac import from_stac as _from_stac
 from pyramids.dataset.abstract_dataset import CATALOG
 from pyramids.dataset.dataset import Dataset
+from pyramids.dataset.engines.analysis import (
+    _common_sentinel,
+    _mask_band_sentinel,
+)
 from pyramids.dataset.merge import merge_rasters
 from pyramids.dataset.ops.io import _read_chunk
 from pyramids.dataset.stac_options import (
@@ -105,6 +110,16 @@ from pyramids.dataset.stac_options import (
     ReadTolerance,
 )
 from pyramids.feature import FeatureCollection
+from pyramids.feature.series import (
+    STATION,
+    ZONE,
+    SamplingDataset,
+    SamplingVariable,
+    SeriesAxis,
+    as_named_locations,
+    checked_reducer,
+    series_location_kind,
+)
 
 if TYPE_CHECKING:
     from cleopatra.basemap.geo import Basemap
@@ -884,6 +899,10 @@ class _ColAnalysis(_CollectionEngine):
     def merge(self, *args: Any, **kwargs: Any) -> Any:
         """Merge the stack. See :meth:`DatasetCollection.merge`."""
         return self._dc.merge(*args, **kwargs)
+
+    def extract_series(self, *args: Any, **kwargs: Any) -> Any:
+        """Extract a series at features. See :meth:`DatasetCollection.extract_series`."""
+        return self._dc.extract_series(*args, **kwargs)
 
 
 class _ColSeries(_CollectionEngine):
@@ -4935,6 +4954,142 @@ class DatasetCollection(CFHistoryMixin):
             the caller invokes a method on the returned Dataset.
         """
         return self._dataset_at(i)
+
+    def extract_series(
+        self,
+        features: FeatureCollection | gpd.GeoDataFrame,
+        *,
+        reducer: str = "mean",
+        band: int = 0,
+        name: str = "value",
+    ) -> SamplingDataset:
+        """Read a series at ``features``, one value per timestep per feature.
+
+        The cube is ``(time, y, x)``; this collapses the two spatial dimensions at each feature
+        and keeps time, which is the opposite of :attr:`series` (time reductions that keep space).
+
+        How a feature is reduced follows its geometry:
+
+        - **Point** features read the containing pixel, and land in the result's ``stations``.
+        - **Polygon** features reduce over the pixels inside -- zonal statistics over time -- and
+          land in ``zones``, because an aggregate over an area is neither a sample at a point nor
+          a quantity integrated across a line.
+
+        The polygon path **delegates** to :func:`pyramids.dataset.ops._zonal.zonal_stats`, once
+        per timestep, rather than reimplementing zonal maths here. That is the same route this
+        class's own deprecated ``zonal_stats`` alias already points callers at, and the only
+        place that logic is allowed to live.
+
+        Args:
+            features: The locations to read at. Must be a single geometry kind -- all points or
+                all polygons.
+            reducer: The statistic for polygon features, passed to ``zonal_stats``. One of
+                ``"mean"``, ``"sum"``, ``"min"``, ``"max"``, ``"std"``, ``"var"``, ``"count"``.
+                Ignored for point features, which read one pixel and have nothing to reduce.
+            band: Which band of each timestep to read.
+            name: The name of the single variable in the result.
+
+        Returns:
+            SamplingDataset: Shape ``(n_timestep, n_feature)``, with the collection's
+            :attr:`time` as the axis when it has one and positional indices otherwise. The
+            variable carries the source's nodata sentinel, so a feature that reads outside the
+            rasters is excluded from a later :meth:`~pyramids.feature.series.SamplingDataset.reduce`
+            rather than averaged in as if it were a measurement.
+
+        Raises:
+            ValueError: ``features`` mixes geometry kinds, carries line geometry (a
+                cross-section, whose flux this does not compute), or ``reducer`` is not one
+                ``zonal_stats`` accepts. A POLYGON set in another CRS also raises here, while
+                a point set in another CRS does not -- see below.
+
+        Notes:
+            The two halves take different CRS policies, deliberately. Points given in another
+            CRS are reprojected into the rasters'; polygons must already be in it, and
+            ``zonal_stats`` refuses a mismatch. Reprojecting a zone boundary changes which pixels
+            fall inside it, so the aggregate would quietly be taken over a different area than
+            the caller drew -- whereas moving a point only changes where it is read.
+        """
+        kind, geometry = series_location_kind(features)
+        reducer_name = checked_reducer(reducer)
+        rows = [
+            self._extract_one_step(self.iloc(step), features, kind, reducer_name, band)
+            for step in range(len(self))
+        ]
+        values = np.vstack(rows) if rows else np.empty((0, len(features)))
+        group = as_named_locations(features, kind, crs=self.iloc(0).epsg)
+        first = self.iloc(0)
+        variable = SamplingVariable(
+            name=name,
+            location=kind,
+            shape=tuple(int(size) for size in values.shape),
+            # Declare the source's sentinel, as the single-raster path already does. Without it
+            # an out-of-extent read is just a number: `reduce(np.mean)` returned 2147483648.0 as
+            # a gauge's mean, which is a sentinel presented as a measurement (M3).
+            nodata=_common_sentinel(first.no_data_value),
+            _data=values,
+        )
+        return SamplingDataset(
+            stations=group if kind == STATION else None,
+            cross_sections=None,
+            zones=group if kind == ZONE else None,
+            variables={name: variable},
+            axis=SeriesAxis(values=self._series_axis_values(), name="time"),
+            crs_wkt=None if group.crs is None else group.crs.to_wkt(),
+            global_attributes={"geometry": geometry},
+        )
+
+    def _series_axis_values(self) -> np.ndarray:
+        """The axis values for :meth:`extract_series`.
+
+        Uses the collection's own :attr:`time` when it has one, so a stack read from dated file
+        names is labelled by its real dates. Falls back to positional indices, which is still the
+        time axis -- just an unlabelled one -- rather than inventing dates.
+
+        Returns:
+            numpy.ndarray: One value per timestep.
+        """
+        stamps = self.time
+        if stamps is None:
+            return np.arange(len(self), dtype="int64")
+        return np.asarray(stamps)
+
+    @staticmethod
+    def _extract_one_step(
+        dataset: Dataset,
+        features: FeatureCollection | gpd.GeoDataFrame,
+        kind: str,
+        reducer: str,
+        band: int,
+    ) -> np.ndarray:
+        """One timestep's values at every feature.
+
+        Args:
+            dataset: The timestep to read.
+            features: The locations.
+            kind: ``station`` for points, ``zone`` for polygons.
+            reducer: The zonal statistic, for polygons.
+            band: Which band to read.
+
+        Returns:
+            numpy.ndarray: One value per feature, in the features' own row order.
+        """
+        # A SLICE, not an index: `sentinels[band:band + 1]` cannot raise IndexError whatever
+        # `band` is, so the safety is in the expression instead of in a guard a reader (or a
+        # static analyser) has to connect to it. Named `fill_value` because `sentinel` was
+        # reported as shadowing a builtin.
+        sentinels: list[Any] = list(dataset.no_data_value or [])
+        fill_value = next(iter(sentinels[band : band + 1]), None)
+        if kind == STATION:
+            sampled = np.asarray(
+                dataset.analysis.sample(features, bands=[band])
+            ).reshape(-1)
+            values = _mask_band_sentinel(sampled, fill_value)
+        else:
+            table = dataset.analysis.zonal_stats(features, stats=(reducer,), band=band)
+            values = _mask_band_sentinel(
+                np.asarray(table[reducer], dtype="float64"), fill_value
+            )
+        return values
 
     def _validate_rgb_animation(
         self, rgb: list[int], exclude_value: Any | None

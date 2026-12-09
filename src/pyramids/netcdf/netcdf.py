@@ -5400,6 +5400,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self._check_not_container("sample")
         return self.analysis.sample(*args, **kwargs)
 
+    def extract_series(self, *args, **kwargs):
+        """NetCDF-guarded facade for `Analysis.extract_series`."""
+        self._check_not_container("extract_series")
+        return self.analysis.extract_series(*args, **kwargs)
+
     def to_xyz(self, *args, **kwargs):  # type: ignore[override]
         """NetCDF-guarded facade for `Dataset.to_xyz`."""
         self._check_not_container("to_xyz")

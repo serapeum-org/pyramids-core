@@ -314,12 +314,14 @@ class TestRaggedLayersWithTwoGroups:
         )
         stations_arg = _stations()
         ragged_layers_arg = _ragged_layers()
+        variables_arg = {"salinity": _layered_ragged_variable()}
+        axis_arg = SeriesAxis(values=np.arange(float(N_TIME)))
         with pytest.raises(ValueError, match="(?i)two independent groups"):
             SamplingDataset(
                 stations=stations_arg,
                 cross_sections=sections,
-                variables={"salinity": _layered_ragged_variable()},
-                axis=SeriesAxis(values=np.arange(float(N_TIME))),
+                variables=variables_arg,
+                axis=axis_arg,
                 ragged_layers=ragged_layers_arg,
             )
 

@@ -35,13 +35,13 @@ import warnings
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from osgeo import gdal
 from pyproj import CRS
 
 from pyramids.base.crs import VERTICAL_STANDARD_NAMES
 from pyramids.feature.collection import FeatureCollection
 from pyramids.feature.series import (
-    CROSS_SECTION,
     STATION,
     SamplingDataset,
     SamplingVariable,
@@ -209,9 +209,10 @@ def write_cf_timeseries(
     """
     if dataset.stations is None:
         raise ValueError(
-            "CF timeSeries describes measurements at point stations, and this dataset has none. A "
-            "cross-section is a polyline whose value is integrated across it; writing its "
-            "vertices as stations would claim measurements at points that were never measured."
+            "CF timeSeries describes measurements at point stations, and this dataset has none. "
+            "A cross-section is a polyline whose value is integrated across it, and a zone is an "
+            "area whose value is an aggregate over it; writing either one's geometry as stations "
+            "would claim measurements at points that were never measured."
         )
     if ragged_form not in ("contiguous", "indexed"):
         raise ValueError(
@@ -310,18 +311,31 @@ def _warn_dropped_sections(dataset: SamplingDataset) -> None:
     Args:
         dataset: The dataset about to be written.
     """
-    if dataset.cross_sections is None:
+    # Every non-station kind, not just cross-sections. Scoping this to one kind is what made a
+    # `zone` variable vanish in silence the moment a third kind existed -- the same defect M6
+    # fixed for cross-sections, reintroduced by widening the vocabulary.
+    # Derived from LOCATIONS, not listed. This warning only READS its dict, so unlike the
+    # indexed dicts elsewhere a missing kind would not raise -- `present` would simply come out
+    # empty, the function would return early, and that kind's variables would be dropped in
+    # silence. That is exactly the defect M6 fixed for cross-sections, and listing the kinds by
+    # hand is what would reintroduce it the moment a fourth exists.
+    present = {
+        kind: count
+        for kind, count in dataset.location_counts.items()
+        if kind != STATION and count
+    }
+    if not present:
         return
     dropped = sorted(
         name
         for name, variable in dataset.variables.items()
-        if variable.location == CROSS_SECTION
+        if variable.location != STATION
     )
+    listed = ", ".join(f"{count} {kind}(s)" for kind, count in present.items())
     warnings.warn(
         f"CF timeSeries describes measurements at points, so this file will contain the "
-        f"{dataset.n_station} station(s) only; the {dataset.n_section} cross-section(s) and "
-        f"their variables {dropped} are not written. Reading this file back gives a "
-        f"station-only dataset.",
+        f"{dataset.n_station} station(s) only; the {listed} and their variables {dropped} are "
+        f"not written. Reading this file back gives a station-only dataset.",
         UserWarning,
         stacklevel=3,
     )
@@ -400,6 +414,39 @@ def _coordinate_names(geographic: bool | None) -> tuple[str, str]:
     return ("lon", "lat") if geographic is not False else ("x", "y")
 
 
+def _cf_time_values(values: Any) -> tuple[np.ndarray, str | None]:
+    """Axis values as a numeric CF time, with the ``units`` that make them meaningful.
+
+    CF stores time as a NUMBER plus a reference (``"seconds since 1970-01-01"``), never as a
+    date string. A `DatasetCollection` read from dated file names carries real timestamps, so
+    its extracted axis is a ``<U10`` string array -- and writing that failed outright with
+    ``ValueError: could not convert string to float``. Only the unlabelled positional fallback
+    was writable, which meant the more informative axis was the one that could not be saved.
+
+    Args:
+        values: The axis values -- numeric, datetime-like, or date strings.
+
+    Returns:
+        tuple[numpy.ndarray, str | None]: The values as ``float64``, and the CF ``units`` string
+        when they were converted from dates. ``None`` units means the values were already
+        numeric and carry no reference of their own -- the same as before, since a band index or
+        a bare step number is not a time.
+    """
+    array = np.asarray(values)
+    if array.dtype.kind in "fiu":
+        return array.astype("float64"), None
+    # `datetime64[s]` explicitly, NOT `view("int64") / 1e9`. The view's unit is whatever pandas
+    # chose -- measured as microseconds here, so dividing by 1e9 put 1979-01-01 at 283996.8
+    # instead of 283996800 and every date decoded back as 1970-01-04. Casting to seconds makes
+    # the unit part of the expression instead of an assumption about it.
+    stamps = pd.to_datetime(array.ravel())
+    seconds = stamps.to_numpy(dtype="datetime64[s]").astype("int64")
+    return (
+        np.asarray(seconds, dtype="float64").reshape(array.shape),
+        "seconds since 1970-01-01 00:00:00",
+    )
+
+
 def _is_geographic(crs_wkt: str | None) -> bool | None:
     """Whether a WKT names a geographic CRS.
 
@@ -432,7 +479,7 @@ def _write_rectangular(
     """
     geographic = _is_geographic(dataset.crs_wkt)
     axis = dataset.series_axis
-    values = np.asarray(axis.values)
+    values, time_units = _cf_time_values(axis.values)
     n_step = values.shape[-1] if values.ndim == 2 else values.shape[0]
     if values.ndim == 2:
         # The dimension must NOT share the array's name here. CF writes `time(station, time)`,
@@ -450,6 +497,8 @@ def _write_rectangular(
         time_array = group.CreateMDArray(axis.name, [time_dim], _float_type())
         _write_values(time_array, values)
     write_attributes_to_md_array(time_array, {"standard_name": "time"})
+    if time_units is not None:
+        time_array.SetUnit(time_units)
     for name, variable in dataset.variables.items():
         if variable.location != "station":
             continue
@@ -478,10 +527,12 @@ def _write_ragged(
     geographic = _is_geographic(dataset.crs_wkt)
     axis = dataset.series_axis
     counts = np.asarray(axis.counts, dtype="int32")
-    values = np.asarray(axis.values, dtype="float64")
+    values, time_units = _cf_time_values(axis.values)
     obs_dim = group.CreateDimension(_OBS_DIM, None, None, int(values.shape[0]))
     time_array = group.CreateMDArray(axis.name, [obs_dim], _float_type())
     write_attributes_to_md_array(time_array, {"standard_name": "time"})
+    if time_units is not None:
+        time_array.SetUnit(time_units)
     _write_values(time_array, values)
     if ragged_form == "contiguous":
         row_size = group.CreateMDArray(_ROW_SIZE_VAR, [station_dim], _int_type())
@@ -772,9 +823,15 @@ def read_cf_timeseries(path: str) -> SamplingDataset:
     group = handle.GetRootGroup()
     stations = _read_stations(group)
     time_name = _time_variable_name(group)
-    time_values = np.asarray(group.OpenMDArray(time_name).ReadAsArray())
+    time_array = group.OpenMDArray(time_name)
+    time_values = np.asarray(time_array.ReadAsArray())
+    # The dimension the observations run along, taken from the time variable itself rather than
+    # assumed to be called "time" or "obs". Anything that does not span it is per-instance
+    # metadata (CF's `z` is the usual one), not a series.
+    time_dims = [dimension.GetName() for dimension in time_array.GetDimensions()]
+    obs_dim = time_dims[-1] if time_dims else None
     skip = {
-        _NAME_VAR,
+        _identifier_name(group),
         *_X_NAMES,
         *_Y_NAMES,
         _CRS_VAR,
@@ -785,10 +842,10 @@ def read_cf_timeseries(path: str) -> SamplingDataset:
     if layout in (CONTIGUOUS_RAGGED, INDEXED_RAGGED):
         counts = _read_counts(group, layout, int(time_values.shape[0]), len(stations))
         axis = SeriesAxis(values=time_values, name=time_name, counts=counts)
-        variables = _read_variables(group, skip, transpose=False)
+        variables = _read_variables(group, skip, transpose=False, obs_dim=obs_dim)
     else:
         axis = SeriesAxis(values=time_values, name=time_name)
-        variables = _read_variables(group, skip, transpose=True)
+        variables = _read_variables(group, skip, transpose=True, obs_dim=obs_dim)
     crs_wkt = _read_crs(group)
     return SamplingDataset(
         stations=stations,
@@ -872,6 +929,64 @@ def _open_coordinate(group: gdal.Group, names: tuple[str, ...]) -> Any:
     return group.OpenMDArray(found).ReadAsArray()
 
 
+def _read_identifier(array: gdal.MDArray) -> list[str]:
+    """The station identifiers from the ``cf_role`` array, whatever its type.
+
+    Two GDAL/CF facts make this more than a one-liner, and both were found against a real NCEI
+    template file rather than against our own output:
+
+    - ``MDArray.Read()`` returns **raw bytes** for a numeric array -- a 1-element ``int32`` came
+      back as a 4-byte ``bytearray``, which pandas then rejected with "Length of values (4) does
+      not match length of index (1)". It only looked correct on our own files because *this*
+      writer makes the identifier a string array, where ``Read()`` does return strings.
+    - **CF does not require the identifier to be text.** A numeric station index is legal, and
+      NCEI's template uses ``int32``. Those are stringified here so the dataset's
+      ``name`` column is always text, which is what selection by name needs.
+
+    Args:
+        array: The identifier array.
+
+    Returns:
+        list[str]: One identifier per instance, as strings.
+    """
+    if array.GetDataType().GetClass() == gdal.GEDTC_STRING:
+        return [str(value) for value in array.Read()]
+    return [str(value) for value in np.asarray(array.ReadAsArray()).ravel().tolist()]
+
+
+def _identifier_name(group: gdal.Group) -> str:
+    """The name of the array carrying ``cf_role = "timeseries_id"``.
+
+    CF ties the station identifier to its ``cf_role`` attribute and says **nothing** about what
+    the array is called. This reader used to open ``station_name`` -- the name *this* writer gives
+    it -- which worked on our own files and raised a raw GDAL
+    ``RuntimeError: Array station_name does not exist`` on a valid third-party one. Found against
+    an NCEI "gold standard" template, which calls the array ``timeSeries``.
+
+    Args:
+        group: The root group.
+
+    Returns:
+        str: The identifier array's name. Falls back to this writer's own spelling when no array
+        declares the role, so a file that omits ``cf_role`` but follows our naming still reads.
+
+    Raises:
+        ValueError: No array declares the role and there is no conventionally-named one either,
+            so there is nothing to name the stations from.
+    """
+    available = {str(name) for name in group.GetMDArrayNames()}
+    for name in sorted(available):
+        if _attr(group.OpenMDArray(name), "cf_role") == TIMESERIES_ID:
+            return name
+    if _NAME_VAR in available:
+        return _NAME_VAR
+    raise ValueError(
+        f"no array in this file declares cf_role={TIMESERIES_ID!r}, and there is no "
+        f"{_NAME_VAR!r} array either, so its stations cannot be identified. CF marks the station "
+        f"identifier with that role; present arrays: {sorted(available)}."
+    )
+
+
 def _read_stations(group: gdal.Group) -> FeatureCollection:
     """The station group, from the identifier and coordinate variables.
 
@@ -881,7 +996,7 @@ def _read_stations(group: gdal.Group) -> FeatureCollection:
     Returns:
         FeatureCollection: Point features with a ``name`` column.
     """
-    names = group.OpenMDArray(_NAME_VAR).Read()
+    names = _read_identifier(group.OpenMDArray(_identifier_name(group)))
     # Both spellings, because the writer names them for the CRS -- `lon`/`lat` for a geographic
     # dataset, `x`/`y` for a projected one -- and a third-party file may use either.
     lon = np.asarray(_open_coordinate(group, ("lon", "x")), dtype="float64")
@@ -893,15 +1008,24 @@ def _read_stations(group: gdal.Group) -> FeatureCollection:
 
 
 def _read_variables(
-    group: gdal.Group, skip: set[str], transpose: bool
+    group: gdal.Group, skip: set[str], transpose: bool, obs_dim: str | None = None
 ) -> dict[str, SamplingVariable]:
     """The data variables, excluding the structural ones.
+
+    A data variable is one that varies along the **observation** dimension. An array spanning
+    only the instance dimension is per-station metadata, not a series -- CF's ``z`` is the common
+    case, the station's own vertical position. Skipping by a fixed name list missed it: a real
+    NCEI file carries ``z(timeSeries)``, which this read as a one-step variable and the dataset
+    then refused with "variable 'z' has 1 steps but the 'time' axis has 10".
 
     Args:
         group: The root group.
         skip: Names that are structure, not data.
         transpose: ``True`` for a rectangular layout, where CF's ``(station, time)`` becomes this
             model's ``(time, station)``.
+        obs_dim: The observation/time dimension's name. When given, any array that does not span
+            it is treated as instance metadata and left out. ``None`` keeps the old
+            name-list-only behaviour.
 
     Returns:
         dict[str, SamplingVariable]: The variables, by name.
@@ -911,6 +1035,10 @@ def _read_variables(
         if name in skip:
             continue
         array = group.OpenMDArray(name)
+        if obs_dim is not None:
+            spans = [dimension.GetName() for dimension in array.GetDimensions()]
+            if obs_dim not in spans:
+                continue
         values = np.asarray(array.ReadAsArray())
         if transpose and values.ndim == 2:
             values = values.T

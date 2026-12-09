@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from numbers import Real
 from pathlib import Path
 from types import FrameType
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import geopandas as gpd
 import numpy as np
@@ -77,6 +77,16 @@ from pyramids.dataset.ops._focal import focal_apply, focal_mean, focal_std
 from pyramids.dataset.ops._zonal import zonal_stats as _zonal_stats
 from pyramids.dataset.window import Window
 from pyramids.feature import FeatureCollection
+from pyramids.feature.series import (
+    STATION,
+    ZONE,
+    SamplingDataset,
+    SamplingVariable,
+    SeriesAxis,
+    as_named_locations,
+    checked_reducer,
+    series_location_kind,
+)
 
 if TYPE_CHECKING:
     import dask.array as da
@@ -214,6 +224,55 @@ def _point_sample_fill(gdal_band: gdal.Band) -> tuple[Any, np.dtype]:
         )
         return np.nan, out_dtype
     return no_data_value, band_dtype
+
+
+def _mask_band_sentinel(values: np.ndarray, sentinel: Any) -> np.ndarray:
+    """``values`` with this band's OWN fill value blanked to NaN.
+
+    A `SamplingVariable` carries ONE scalar ``nodata``, but a `Dataset` may declare a different
+    sentinel per band (`no_data_value = [-1.0, -2.0, -3.0]` is a supported, tested state). Every
+    band was being stacked under band 0's sentinel alone, so the others' fill values survived as
+    readings: a 3-band raster with those sentinels and an out-of-extent point reduced under
+    `np.nanmax` to `-2.0` -- one of the raster's own fill values -- and under `np.nanmean` to
+    `-2.5`, the average of two of them.
+
+    One scalar field structurally cannot describe a per-band stack, so the band's sentinel is
+    resolved where it is still known: at read time, per band.
+
+    Args:
+        values: One band's values, one per feature.
+        sentinel: That band's declared fill value, or ``None``.
+
+    Returns:
+        numpy.ndarray: A float array with cells equal to ``sentinel`` set to NaN. Returned
+        unchanged when the band declares no sentinel, and when the values cannot hold NaN.
+    """
+    out = np.asarray(values)
+    if sentinel is None:
+        result = out
+    else:
+        result = out.astype("float64", copy=True)
+        with np.errstate(invalid="ignore"):
+            result[result == float(sentinel)] = np.nan
+    return result
+
+
+def _common_sentinel(sentinels: Any) -> float | None:
+    """The one sentinel a stack can honestly declare.
+
+    Args:
+        sentinels: The per-band fill values.
+
+    Returns:
+        float | None: The shared value when every band declares the same one -- so a
+        single-band or uniform stack keeps reporting it, as before -- else ``None``, because
+        after masking there is no single number the stack is filled with.
+    """
+    declared = [value for value in (sentinels or []) if value is not None]
+    result = None
+    if declared and len(set(declared)) == 1 and len(declared) == len(sentinels or []):
+        result = float(declared[0])
+    return result
 
 
 class _Analysis(_Engine["Dataset"]):
@@ -4182,6 +4241,32 @@ class _Analysis(_Engine["Dataset"]):
             f"x/y columns - given {type(points)}."
         )
 
+    @overload
+    def sample(
+        self,
+        points: FeatureCollection | GeoDataFrame | DataFrame,
+        *,
+        points_crs: int | str | None = ...,
+        bands: int | list[int] | None = ...,
+        masked: bool = ...,
+        on_out_of_bounds: str = ...,
+        unpack: bool = ...,
+        as_series: Literal[False] = False,
+    ) -> np.typing.NDArray: ...
+
+    @overload
+    def sample(
+        self,
+        points: FeatureCollection | GeoDataFrame | DataFrame,
+        *,
+        points_crs: int | str | None = ...,
+        bands: int | list[int] | None = ...,
+        masked: bool = ...,
+        on_out_of_bounds: str = ...,
+        unpack: bool = ...,
+        as_series: Literal[True],
+    ) -> SamplingDataset: ...
+
     def sample(
         self,
         points: FeatureCollection | GeoDataFrame | DataFrame,
@@ -4191,7 +4276,8 @@ class _Analysis(_Engine["Dataset"]):
         masked: bool = False,
         on_out_of_bounds: str = "nodata",
         unpack: bool = True,
-    ) -> np.typing.NDArray:
+        as_series: bool = False,
+    ) -> np.typing.NDArray | SamplingDataset:
         """Sample band values at point coordinates.
 
         The memory- and out-of-bounds-safe counterpart to
@@ -4210,9 +4296,15 @@ class _Analysis(_Engine["Dataset"]):
                 raster's own CRS when that is ``None``).
             points_crs (int | str | None):
                 CRS of the input coordinates, reprojected to the raster CRS when
-                it differs. ``None`` (default) means the points are already in
-                the raster's own CRS, so nothing is transformed. Reprojecting
-                when the raster has no CRS raises (``require_crs_spec``).
+                it differs. ``None`` (default) **adopts the features' own
+                declared CRS** when they have one, so a ``FeatureCollection`` or
+                ``GeoDataFrame`` in another CRS is reprojected rather than read
+                at the wrong pixels. Only when the features declare no CRS --
+                a plain ``DataFrame`` of ``x``/``y``, or a CRS-less frame -- are
+                the coordinates taken to be in the raster's own CRS already.
+                An explicit value always wins over the declared one.
+                Reprojecting when the raster has no CRS raises
+                (``require_crs_spec``).
             bands (int | list[int] | None):
                 Which band(s) to sample, zero-based. ``None`` (default) samples
                 every band and returns a ``(n_bands, n_points)`` array; a single
@@ -4318,6 +4410,13 @@ class _Analysis(_Engine["Dataset"]):
         band_list, squeeze = self._resolve_sample_bands(bands, self._ds.band_count)
 
         xy = self._points_to_xy(points)
+        # A feature set that declares its own CRS is taken at its word when the caller gives no
+        # `points_crs`. Ignoring it read the wrong pixels in silence: the same place on the
+        # ground, expressed in EPSG:3857 against a 4326 raster, came back `nan` where the native
+        # read gave 283.0 -- and `as_series=True` then stamped the result with the points' CRS,
+        # so the dataset claimed a georeference its values did not belong to (H2). An explicit
+        # `points_crs=` still wins, and a CRS-less feature set still behaves exactly as before.
+        points_crs = self._resolve_points_crs(points, points_crs)
         if points_crs is not None:
             # Reproject the points into the raster CRS before locating pixels -- the same
             # always_xy transform COG.point uses (reproject_coordinates and _cached_transformer
@@ -4362,6 +4461,10 @@ class _Analysis(_Engine["Dataset"]):
         )
 
         stacked = np.vstack(rows_out) if rows_out else np.empty((0, n_points))
+        if as_series:
+            # Built from `stacked`, never from `result`: a single band squeezes `result` to 1-D,
+            # and a SamplingDataset's leading axis must stay the axis even when it has one step.
+            return self._sample_as_series(points, stacked, band_list, out_of_bounds)
         result: np.ndarray = stacked[0] if squeeze else stacked
         if masked:
             mask = (
@@ -4371,6 +4474,249 @@ class _Analysis(_Engine["Dataset"]):
             )
             result = np.ma.masked_array(result, mask=np.array(mask))
         return result
+
+    def extract_series(
+        self,
+        features: FeatureCollection | GeoDataFrame,
+        *,
+        reducer: str = "mean",
+        name: str = "value",
+    ) -> SamplingDataset:
+        """Read a series at ``features``, one value per band.
+
+        Geometry decides the reduction and the location kind:
+
+        - **Point** features read the containing pixel and land in ``stations``.
+        - **Polygon** features reduce over the pixels inside -- zonal statistics per band -- and
+          land in ``zones``, because an aggregate over an area is neither a sample at a point nor
+          a quantity integrated across a line.
+
+        The polygon path delegates to :meth:`zonal_stats`, once per band, rather than
+        reimplementing zonal maths here.
+
+        **The axis is labelled from the data, not from the class.** A NetCDF variable's bands
+        *are* its timesteps, so the axis takes the file's own time coordinate and is named
+        ``"time"``; a plain raster has no time at all and keeps a ``"band"`` axis. Naming a
+        GeoTIFF's axis ``"time"`` would be a fabrication, which is the whole reason
+        :class:`~pyramids.feature.series.SeriesAxis` carries a generic name.
+
+        Args:
+            features: The locations to read at. Must be a single geometry kind.
+            reducer: The statistic for polygon features. Ignored for points, which read one pixel
+                and have nothing to reduce.
+            name: The name of the single variable in the result.
+
+        Returns:
+            SamplingDataset: Shape ``(n_band, n_feature)``.
+
+        Raises:
+            ValueError: ``features`` mixes geometry kinds or carries line geometry, or
+                ``reducer`` is not a statistic :meth:`zonal_stats` accepts. A POLYGON set in
+                another CRS also raises here, while a point set in another CRS does not -- see
+                below.
+
+        Notes:
+            The two halves take different CRS policies, deliberately. Points given in another
+            CRS are reprojected into the raster's; polygons must already be in it, and
+            :meth:`zonal_stats` refuses a mismatch. Reprojecting a zone boundary changes which
+            pixels fall inside it, so the aggregate would quietly be taken over a different area
+            than the caller drew -- whereas moving a point only changes where it is read.
+        """
+        kind, geometry = series_location_kind(features)
+        statistic = checked_reducer(reducer)
+        rows = [
+            self._extract_band(features, kind, statistic, band)
+            for band in range(self._ds.band_count)
+        ]
+        values = np.vstack(rows) if rows else np.empty((0, len(features)))
+        group = as_named_locations(features, kind, crs=self._ds.epsg)
+        axis_values, axis_name = self._series_axis()
+        variable = SamplingVariable(
+            name=name,
+            location=kind,
+            shape=tuple(int(size) for size in values.shape),
+            nodata=_common_sentinel(self._ds.no_data_value),
+            _data=values,
+        )
+        return SamplingDataset(
+            stations=group if kind == STATION else None,
+            cross_sections=None,
+            zones=group if kind == ZONE else None,
+            variables={name: variable},
+            axis=SeriesAxis(values=axis_values, name=axis_name),
+            crs_wkt=None if group.crs is None else group.crs.to_wkt(),
+            global_attributes={"geometry": geometry},
+        )
+
+    def _series_axis(self) -> tuple[np.ndarray, str]:
+        """The axis values and name for :meth:`extract_series`.
+
+        Returns:
+            tuple[numpy.ndarray, str]: The values, and ``"time"`` when the source carries a real
+            time coordinate over its band dimension, else ``"band"``. A plain raster gets
+            ``"band"``: its leading axis is bands, and labelling it ``"time"`` would assert a
+            coordinate the file does not have.
+        """
+        stamps = self._discover_time_values()
+        if stamps is not None and len(stamps) == self._ds.band_count:
+            return np.asarray(stamps), "time"
+        return np.arange(self._ds.band_count, dtype="int64"), "band"
+
+    def _discover_time_values(self) -> Any:
+        """The source's time coordinate, found by CF role rather than by the name ``"time"``.
+
+        `get_time_values()` defaults to `var_name="time"`, so a file whose coordinate is called
+        anything else lost it silently and fell back to positional band indices. Committed
+        fixtures use `valid_time` (ERA5 style), `ocean_time` (ROMS), `Time` and `t`, and this
+        repo's own writer treats the name as configurable
+        (`DatasetCollection.to_netcdf(time_dim=...)`), so the name is not a safe key.
+
+        This is the same defect the CF reader's `_identifier_name` was written to fix: locating a
+        coordinate by the name *this* project happens to give it rather than by what CF uses to
+        mark it. The candidates are tried in order of how strongly each identifies a time axis.
+
+        Returns:
+            Any: The coordinate's values, or ``None`` when the source exposes none that can be
+            identified -- in which case the caller labels the axis ``"band"`` rather than
+            claiming a coordinate.
+        """
+        reader = getattr(self._ds, "get_time_values", None)
+        if reader is None:
+            return None
+        for candidate in self._time_candidates():
+            try:
+                stamps = reader(candidate) if candidate is not None else reader()
+            except (KeyError, ValueError, AttributeError, RuntimeError):
+                continue
+            if stamps is not None and len(stamps) == self._ds.band_count:
+                return stamps
+        return None
+
+    def _time_candidates(self) -> list[str | None]:
+        """Names to try for the time coordinate, most specific first.
+
+        Returns:
+            list[str | None]: ``None`` first, which lets the source apply its own default, then
+            any dimension this variable actually has whose name looks like a time axis, then the
+            conventional spellings. Trying the source's default first keeps the previous
+            behaviour as the fast path for files that do call it ``time``.
+        """
+        candidates: list[str | None] = [None]
+        names = getattr(self._ds, "dimension_names", None)
+        dimensions = list(names) if names else []
+        for name in dimensions:
+            lowered = str(name).lower()
+            if "time" in lowered or lowered in ("t", "valid_time", "date"):
+                candidates.append(str(name))
+        for name in ("valid_time", "ocean_time", "Time", "t"):
+            if name not in candidates:
+                candidates.append(name)
+        return candidates
+
+    def _resolve_points_crs(
+        self,
+        points: FeatureCollection | GeoDataFrame | DataFrame,
+        points_crs: Any,
+    ) -> Any:
+        """The CRS to read ``points`` in: the caller's, else the features' own, else none.
+
+        Adopting the features' declared CRS (H2) is only meaningful when THIS raster has one to
+        reproject INTO. Doing it unconditionally reached `require_crs_spec` and turned a
+        CRS-less raster's read into a `CRSError` -- a regression against the contract the repo
+        pins for the sibling COG methods ("omitting the CRS reads in the raster's own
+        coordinates, and works"). With no CRS here there is nothing to reproject to, so the
+        coordinates are taken as the raster's own, which is what they were before.
+
+        An EXPLICIT ``points_crs`` is a request to reproject and is returned untouched, so it
+        still raises downstream on a CRS-less raster -- that request genuinely cannot be
+        satisfied, and failing is the honest answer.
+
+        Args:
+            points: The features, which may carry their own CRS.
+            points_crs: What the caller passed, possibly ``None``.
+
+        Returns:
+            Any: The CRS to use, or ``None`` to read in the raster's own coordinates.
+        """
+        resolved = points_crs
+        if points_crs is None and (self._ds.epsg or self._ds.crs):
+            resolved = getattr(getattr(points, "crs", None), "to_wkt", lambda: None)()
+        return resolved
+
+    def _extract_band(
+        self,
+        features: FeatureCollection | GeoDataFrame,
+        kind: str,
+        reducer: str,
+        band: int,
+    ) -> np.ndarray:
+        """One band's values at every feature.
+
+        Args:
+            features: The locations.
+            kind: ``station`` for points, ``zone`` for polygons.
+            reducer: The zonal statistic, for polygons.
+            band: Which band to read.
+
+        Returns:
+            numpy.ndarray: One value per feature, in the features' own row order.
+        """
+        # A SLICE, not an index: `sentinels[band:band + 1]` cannot raise IndexError whatever
+        # `band` is, so the safety is in the expression instead of in a guard a reader (or a
+        # static analyser) has to connect to it. Named `fill_value` because `sentinel` was
+        # reported as shadowing a builtin.
+        sentinels: list[Any] = list(self._ds.no_data_value or [])
+        fill_value = next(iter(sentinels[band : band + 1]), None)
+        if kind == STATION:
+            sampled = np.asarray(self.sample(features, bands=[band])).reshape(-1)
+            values = _mask_band_sentinel(sampled, fill_value)
+        else:
+            table = self.zonal_stats(features, stats=(reducer,), band=band)
+            values = _mask_band_sentinel(
+                np.asarray(table[reducer], dtype="float64"), fill_value
+            )
+        return values
+
+    def _sample_as_series(
+        self,
+        points: FeatureCollection | GeoDataFrame | DataFrame,
+        stacked: np.ndarray,
+        band_list: list[int],
+        out_of_bounds: np.ndarray,
+    ) -> SamplingDataset:
+        """Package sampled values as a :class:`~pyramids.feature.series.SamplingDataset`.
+
+        The axis is **bands**, not time. A single ``Dataset`` has no time, which is exactly why
+        ``SeriesAxis`` carries a generic ``name`` instead of hard-coding ``"time"``.
+
+        Args:
+            points: The locations that were sampled, as given to :meth:`sample`.
+            stacked: The sampled values, ``(n_band, n_point)``, pre-squeeze.
+            band_list: The band indices actually read, which become the axis values.
+            out_of_bounds: Per-point flag for points outside the raster.
+
+        Returns:
+            SamplingDataset: One ``station`` per point and one ``"value"`` variable. Points that
+            fell outside the raster are marked inactive rather than dropped, so a caller's row
+            order still lines up with what they passed in.
+        """
+        stations = as_named_locations(points, crs=self._ds.epsg)
+        active = np.broadcast_to(~np.asarray(out_of_bounds, dtype=bool), stacked.shape)
+        variable = SamplingVariable(
+            name="value",
+            location="station",
+            shape=tuple(int(size) for size in stacked.shape),
+            nodata=_common_sentinel(self._ds.no_data_value),
+            _data=stacked,
+            active=np.array(active),
+        )
+        return SamplingDataset(
+            stations=stations,
+            cross_sections=None,
+            variables={"value": variable},
+            axis=SeriesAxis(values=np.asarray(band_list, dtype="int64"), name="band"),
+            crs_wkt=None if stations.crs is None else stations.crs.to_wkt(),
+        )
 
     def transect(
         self,
