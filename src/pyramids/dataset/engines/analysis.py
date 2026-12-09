@@ -4508,13 +4508,61 @@ class _Analysis(_Engine["Dataset"]):
             ``"band"``: its leading axis is bands, and labelling it ``"time"`` would assert a
             coordinate the file does not have.
         """
-        stamps = None
-        reader = getattr(self._ds, "get_time_values", None)
-        if reader is not None:
-            stamps = reader()
+        stamps = self._discover_time_values()
         if stamps is not None and len(stamps) == self._ds.band_count:
             return np.asarray(stamps), "time"
         return np.arange(self._ds.band_count, dtype="int64"), "band"
+
+    def _discover_time_values(self) -> Any:
+        """The source's time coordinate, found by CF role rather than by the name ``"time"``.
+
+        `get_time_values()` defaults to `var_name="time"`, so a file whose coordinate is called
+        anything else lost it silently and fell back to positional band indices. Committed
+        fixtures use `valid_time` (ERA5 style), `ocean_time` (ROMS), `Time` and `t`, and this
+        repo's own writer treats the name as configurable
+        (`DatasetCollection.to_netcdf(time_dim=...)`), so the name is not a safe key.
+
+        This is the same defect the CF reader's `_identifier_name` was written to fix: locating a
+        coordinate by the name *this* project happens to give it rather than by what CF uses to
+        mark it. The candidates are tried in order of how strongly each identifies a time axis.
+
+        Returns:
+            Any: The coordinate's values, or ``None`` when the source exposes none that can be
+            identified -- in which case the caller labels the axis ``"band"`` rather than
+            claiming a coordinate.
+        """
+        reader = getattr(self._ds, "get_time_values", None)
+        if reader is None:
+            return None
+        for candidate in self._time_candidates():
+            try:
+                stamps = reader(candidate) if candidate is not None else reader()
+            except (KeyError, ValueError, AttributeError, RuntimeError):
+                continue
+            if stamps is not None and len(stamps) == self._ds.band_count:
+                return stamps
+        return None
+
+    def _time_candidates(self) -> list[str | None]:
+        """Names to try for the time coordinate, most specific first.
+
+        Returns:
+            list[str | None]: ``None`` first, which lets the source apply its own default, then
+            any dimension this variable actually has whose name looks like a time axis, then the
+            conventional spellings. Trying the source's default first keeps the previous
+            behaviour as the fast path for files that do call it ``time``.
+        """
+        candidates: list[str | None] = [None]
+        names = getattr(self._ds, "dimension_names", None)
+        dimensions = list(names) if names else []
+        for name in dimensions:
+            lowered = str(name).lower()
+            if "time" in lowered or lowered in ("t", "valid_time", "date"):
+                candidates.append(str(name))
+        for name in ("valid_time", "ocean_time", "Time", "t"):
+            if name not in candidates:
+                candidates.append(name)
+        return candidates
 
     def _extract_band(
         self,
