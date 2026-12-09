@@ -35,6 +35,7 @@ import warnings
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from osgeo import gdal
 from pyproj import CRS
 
@@ -407,6 +408,39 @@ def _coordinate_names(geographic: bool | None) -> tuple[str, str]:
     return ("lon", "lat") if geographic is not False else ("x", "y")
 
 
+def _cf_time_values(values: Any) -> tuple[np.ndarray, str | None]:
+    """Axis values as a numeric CF time, with the ``units`` that make them meaningful.
+
+    CF stores time as a NUMBER plus a reference (``"seconds since 1970-01-01"``), never as a
+    date string. A `DatasetCollection` read from dated file names carries real timestamps, so
+    its extracted axis is a ``<U10`` string array -- and writing that failed outright with
+    ``ValueError: could not convert string to float``. Only the unlabelled positional fallback
+    was writable, which meant the more informative axis was the one that could not be saved.
+
+    Args:
+        values: The axis values -- numeric, datetime-like, or date strings.
+
+    Returns:
+        tuple[numpy.ndarray, str | None]: The values as ``float64``, and the CF ``units`` string
+        when they were converted from dates. ``None`` units means the values were already
+        numeric and carry no reference of their own -- the same as before, since a band index or
+        a bare step number is not a time.
+    """
+    array = np.asarray(values)
+    if array.dtype.kind in "fiu":
+        return array.astype("float64"), None
+    # `datetime64[s]` explicitly, NOT `view("int64") / 1e9`. The view's unit is whatever pandas
+    # chose -- measured as microseconds here, so dividing by 1e9 put 1979-01-01 at 283996.8
+    # instead of 283996800 and every date decoded back as 1970-01-04. Casting to seconds makes
+    # the unit part of the expression instead of an assumption about it.
+    stamps = pd.to_datetime(array.ravel())
+    seconds = stamps.to_numpy(dtype="datetime64[s]").astype("int64")
+    return (
+        np.asarray(seconds, dtype="float64").reshape(array.shape),
+        "seconds since 1970-01-01 00:00:00",
+    )
+
+
 def _is_geographic(crs_wkt: str | None) -> bool | None:
     """Whether a WKT names a geographic CRS.
 
@@ -439,7 +473,7 @@ def _write_rectangular(
     """
     geographic = _is_geographic(dataset.crs_wkt)
     axis = dataset.series_axis
-    values = np.asarray(axis.values)
+    values, time_units = _cf_time_values(axis.values)
     n_step = values.shape[-1] if values.ndim == 2 else values.shape[0]
     if values.ndim == 2:
         # The dimension must NOT share the array's name here. CF writes `time(station, time)`,
@@ -457,6 +491,8 @@ def _write_rectangular(
         time_array = group.CreateMDArray(axis.name, [time_dim], _float_type())
         _write_values(time_array, values)
     write_attributes_to_md_array(time_array, {"standard_name": "time"})
+    if time_units is not None:
+        time_array.SetUnit(time_units)
     for name, variable in dataset.variables.items():
         if variable.location != "station":
             continue
@@ -485,10 +521,12 @@ def _write_ragged(
     geographic = _is_geographic(dataset.crs_wkt)
     axis = dataset.series_axis
     counts = np.asarray(axis.counts, dtype="int32")
-    values = np.asarray(axis.values, dtype="float64")
+    values, time_units = _cf_time_values(axis.values)
     obs_dim = group.CreateDimension(_OBS_DIM, None, None, int(values.shape[0]))
     time_array = group.CreateMDArray(axis.name, [obs_dim], _float_type())
     write_attributes_to_md_array(time_array, {"standard_name": "time"})
+    if time_units is not None:
+        time_array.SetUnit(time_units)
     _write_values(time_array, values)
     if ragged_form == "contiguous":
         row_size = group.CreateMDArray(_ROW_SIZE_VAR, [station_dim], _int_type())
