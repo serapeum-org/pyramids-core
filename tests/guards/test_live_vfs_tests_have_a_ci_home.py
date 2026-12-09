@@ -22,7 +22,9 @@ pytestmark = pytest.mark.core
 
 _WORKFLOWS_DIR = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 _LIVE_WORKFLOW = _WORKFLOWS_DIR / "live-tests.yml"
-_ALL_WORKFLOWS = sorted(_WORKFLOWS_DIR.glob("*.yml")) + sorted(_WORKFLOWS_DIR.glob("*.yaml"))
+_ALL_WORKFLOWS = sorted(_WORKFLOWS_DIR.glob("*.yml")) + sorted(
+    _WORKFLOWS_DIR.glob("*.yaml")
+)
 
 # Mirrors tests/conftest.py's own `\blive\b` word-boundary match: a token embedded in a longer
 # word (e.g. a hypothetical `deliverable` marker) must not count as naming `live`/`vfs`.
@@ -41,7 +43,9 @@ def _triggers(workflow: dict) -> dict:
 
 def _markexpr_tokens(expr: str) -> set[str]:
     """Marker names an `-m` expression mentions, with the boolean operators stripped out."""
-    return {tok for tok in re.findall(r"[a-z_]+", expr) if tok not in {"and", "or", "not"}}
+    return {
+        tok for tok in re.findall(r"[a-z_]+", expr) if tok not in {"and", "or", "not"}
+    }
 
 
 def _core_selectors() -> list[tuple[Path, str]]:
@@ -92,8 +96,12 @@ class TestLiveTestsWorkflowExists:
     def test_triggers_on_schedule_and_dispatch_only(self):
         """Scheduled + manual only -- never on `push`/`pull_request`, so it can't block anyone."""
         triggers = _triggers(self._workflow())
-        assert "schedule" in triggers, "live-tests.yml must run on a `schedule` (drift detection)"
-        assert "workflow_dispatch" in triggers, "live-tests.yml must support `workflow_dispatch`"
+        assert "schedule" in triggers, (
+            "live-tests.yml must run on a `schedule` (drift detection)"
+        )
+        assert "workflow_dispatch" in triggers, (
+            "live-tests.yml must support `workflow_dispatch`"
+        )
         assert "push" not in triggers and "pull_request" not in triggers, (
             f"live-tests.yml triggers on {sorted(triggers)} -- it must not run on `push` or "
             f"`pull_request`, or a provider outage could block a contributor's PR (#1787)"
