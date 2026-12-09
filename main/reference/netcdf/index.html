@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8299,12 +8299,7 @@ checks keep working.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>src/pyramids/netcdf/netcdf.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-15724">15724</a></span>
-<span class="normal"><a href="#__codelineno-0-15725">15725</a></span>
-<span class="normal"><a href="#__codelineno-0-15726">15726</a></span>
-<span class="normal"><a href="#__codelineno-0-15727">15727</a></span>
-<span class="normal"><a href="#__codelineno-0-15728">15728</a></span>
-<span class="normal"><a href="#__codelineno-0-15729">15729</a></span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-15729">15729</a></span>
 <span class="normal"><a href="#__codelineno-0-15730">15730</a></span>
 <span class="normal"><a href="#__codelineno-0-15731">15731</a></span>
 <span class="normal"><a href="#__codelineno-0-15732">15732</a></span>
@@ -8332,40 +8327,45 @@ checks keep working.</p>
 <span class="normal"><a href="#__codelineno-0-15754">15754</a></span>
 <span class="normal"><a href="#__codelineno-0-15755">15755</a></span>
 <span class="normal"><a href="#__codelineno-0-15756">15756</a></span>
-<span class="normal"><a href="#__codelineno-0-15757">15757</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-15724" name="__codelineno-0-15724"></a><span class="k">class</span><span class="w"> </span><span class="nc">NetCDF</span><span class="p">(</span><span class="n">NetCDFBase</span><span class="p">):</span>
-<a id="__codelineno-0-15725" name="__codelineno-0-15725"></a><span class="w">    </span><span class="sd">"""A NetCDFBase container (the root MDIM group) holding variables, dimensions, attributes.</span>
-<a id="__codelineno-0-15726" name="__codelineno-0-15726"></a>
-<a id="__codelineno-0-15727" name="__codelineno-0-15727"></a><span class="sd">    Returned by :meth:`NetCDFBase.read_file`, :meth:`NetCDFBase.from_array`, and</span>
-<a id="__codelineno-0-15728" name="__codelineno-0-15728"></a><span class="sd">    :meth:`NetCDFBase.get_group`. A container is **not** a single raster (``band_count == 0``);</span>
-<a id="__codelineno-0-15729" name="__codelineno-0-15729"></a><span class="sd">    the raster-level operations inherited from :class:`~pyramids.dataset.Dataset`</span>
-<a id="__codelineno-0-15730" name="__codelineno-0-15730"></a><span class="sd">    (``read_array``, a band-level ``crop`` on the container itself, …) are not meaningful</span>
-<a id="__codelineno-0-15731" name="__codelineno-0-15731"></a><span class="sd">    here — extract a variable first with ``nc.get_variable('name')``. NetCDF-level</span>
-<a id="__codelineno-0-15732" name="__codelineno-0-15732"></a><span class="sd">    ``crop`` / ``to_crs`` / ``resample`` still work by fanning out over every variable.</span>
-<a id="__codelineno-0-15733" name="__codelineno-0-15733"></a>
-<a id="__codelineno-0-15734" name="__codelineno-0-15734"></a><span class="sd">    Part of the API-1 container/variable identity split (issue #614). ``NetCDFBase`` remains</span>
-<a id="__codelineno-0-15735" name="__codelineno-0-15735"></a><span class="sd">    the (deprecated) base alias for one major version, so existing ``isinstance(x, NetCDFBase)``</span>
-<a id="__codelineno-0-15736" name="__codelineno-0-15736"></a><span class="sd">    checks keep working.</span>
-<a id="__codelineno-0-15737" name="__codelineno-0-15737"></a>
-<a id="__codelineno-0-15738" name="__codelineno-0-15738"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-15739" name="__codelineno-0-15739"></a><span class="sd">        - Open a store and list its variables, then drill into one:</span>
-<a id="__codelineno-0-15740" name="__codelineno-0-15740"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-15741" name="__codelineno-0-15741"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf import NetCDFBase  # doctest: +SKIP</span>
-<a id="__codelineno-0-15742" name="__codelineno-0-15742"></a><span class="sd">            &gt;&gt;&gt; nc = NetCDFBase.read_file("cube.nc")  # doctest: +SKIP</span>
-<a id="__codelineno-0-15743" name="__codelineno-0-15743"></a><span class="sd">            &gt;&gt;&gt; nc.variable_names  # doctest: +SKIP</span>
-<a id="__codelineno-0-15744" name="__codelineno-0-15744"></a><span class="sd">            ['temperature', 'precipitation']</span>
-<a id="__codelineno-0-15745" name="__codelineno-0-15745"></a><span class="sd">            &gt;&gt;&gt; nc.get_variable("temperature").band_count  # doctest: +SKIP</span>
-<a id="__codelineno-0-15746" name="__codelineno-0-15746"></a><span class="sd">            12</span>
-<a id="__codelineno-0-15747" name="__codelineno-0-15747"></a>
-<a id="__codelineno-0-15748" name="__codelineno-0-15748"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-15749" name="__codelineno-0-15749"></a><span class="sd">    """</span>
-<a id="__codelineno-0-15750" name="__codelineno-0-15750"></a>
-<a id="__codelineno-0-15751" name="__codelineno-0-15751"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_summary_text</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<a id="__codelineno-0-15752" name="__codelineno-0-15752"></a><span class="w">        </span><span class="sd">"""Describe the cube this container is; see :func:`_container_summary`.</span>
-<a id="__codelineno-0-15753" name="__codelineno-0-15753"></a>
-<a id="__codelineno-0-15754" name="__codelineno-0-15754"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-15755" name="__codelineno-0-15755"></a><span class="sd">            str: A short multi-line container summary.</span>
-<a id="__codelineno-0-15756" name="__codelineno-0-15756"></a><span class="sd">        """</span>
-<a id="__codelineno-0-15757" name="__codelineno-0-15757"></a>        <span class="k">return</span> <span class="n">_container_summary</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+<span class="normal"><a href="#__codelineno-0-15757">15757</a></span>
+<span class="normal"><a href="#__codelineno-0-15758">15758</a></span>
+<span class="normal"><a href="#__codelineno-0-15759">15759</a></span>
+<span class="normal"><a href="#__codelineno-0-15760">15760</a></span>
+<span class="normal"><a href="#__codelineno-0-15761">15761</a></span>
+<span class="normal"><a href="#__codelineno-0-15762">15762</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-15729" name="__codelineno-0-15729"></a><span class="k">class</span><span class="w"> </span><span class="nc">NetCDF</span><span class="p">(</span><span class="n">NetCDFBase</span><span class="p">):</span>
+<a id="__codelineno-0-15730" name="__codelineno-0-15730"></a><span class="w">    </span><span class="sd">"""A NetCDFBase container (the root MDIM group) holding variables, dimensions, attributes.</span>
+<a id="__codelineno-0-15731" name="__codelineno-0-15731"></a>
+<a id="__codelineno-0-15732" name="__codelineno-0-15732"></a><span class="sd">    Returned by :meth:`NetCDFBase.read_file`, :meth:`NetCDFBase.from_array`, and</span>
+<a id="__codelineno-0-15733" name="__codelineno-0-15733"></a><span class="sd">    :meth:`NetCDFBase.get_group`. A container is **not** a single raster (``band_count == 0``);</span>
+<a id="__codelineno-0-15734" name="__codelineno-0-15734"></a><span class="sd">    the raster-level operations inherited from :class:`~pyramids.dataset.Dataset`</span>
+<a id="__codelineno-0-15735" name="__codelineno-0-15735"></a><span class="sd">    (``read_array``, a band-level ``crop`` on the container itself, …) are not meaningful</span>
+<a id="__codelineno-0-15736" name="__codelineno-0-15736"></a><span class="sd">    here — extract a variable first with ``nc.get_variable('name')``. NetCDF-level</span>
+<a id="__codelineno-0-15737" name="__codelineno-0-15737"></a><span class="sd">    ``crop`` / ``to_crs`` / ``resample`` still work by fanning out over every variable.</span>
+<a id="__codelineno-0-15738" name="__codelineno-0-15738"></a>
+<a id="__codelineno-0-15739" name="__codelineno-0-15739"></a><span class="sd">    Part of the API-1 container/variable identity split (issue #614). ``NetCDFBase`` remains</span>
+<a id="__codelineno-0-15740" name="__codelineno-0-15740"></a><span class="sd">    the (deprecated) base alias for one major version, so existing ``isinstance(x, NetCDFBase)``</span>
+<a id="__codelineno-0-15741" name="__codelineno-0-15741"></a><span class="sd">    checks keep working.</span>
+<a id="__codelineno-0-15742" name="__codelineno-0-15742"></a>
+<a id="__codelineno-0-15743" name="__codelineno-0-15743"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-15744" name="__codelineno-0-15744"></a><span class="sd">        - Open a store and list its variables, then drill into one:</span>
+<a id="__codelineno-0-15745" name="__codelineno-0-15745"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-15746" name="__codelineno-0-15746"></a><span class="sd">            &gt;&gt;&gt; from pyramids.netcdf import NetCDFBase  # doctest: +SKIP</span>
+<a id="__codelineno-0-15747" name="__codelineno-0-15747"></a><span class="sd">            &gt;&gt;&gt; nc = NetCDFBase.read_file("cube.nc")  # doctest: +SKIP</span>
+<a id="__codelineno-0-15748" name="__codelineno-0-15748"></a><span class="sd">            &gt;&gt;&gt; nc.variable_names  # doctest: +SKIP</span>
+<a id="__codelineno-0-15749" name="__codelineno-0-15749"></a><span class="sd">            ['temperature', 'precipitation']</span>
+<a id="__codelineno-0-15750" name="__codelineno-0-15750"></a><span class="sd">            &gt;&gt;&gt; nc.get_variable("temperature").band_count  # doctest: +SKIP</span>
+<a id="__codelineno-0-15751" name="__codelineno-0-15751"></a><span class="sd">            12</span>
+<a id="__codelineno-0-15752" name="__codelineno-0-15752"></a>
+<a id="__codelineno-0-15753" name="__codelineno-0-15753"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-15754" name="__codelineno-0-15754"></a><span class="sd">    """</span>
+<a id="__codelineno-0-15755" name="__codelineno-0-15755"></a>
+<a id="__codelineno-0-15756" name="__codelineno-0-15756"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_summary_text</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<a id="__codelineno-0-15757" name="__codelineno-0-15757"></a><span class="w">        </span><span class="sd">"""Describe the cube this container is; see :func:`_container_summary`.</span>
+<a id="__codelineno-0-15758" name="__codelineno-0-15758"></a>
+<a id="__codelineno-0-15759" name="__codelineno-0-15759"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-15760" name="__codelineno-0-15760"></a><span class="sd">            str: A short multi-line container summary.</span>
+<a id="__codelineno-0-15761" name="__codelineno-0-15761"></a><span class="sd">        """</span>
+<a id="__codelineno-0-15762" name="__codelineno-0-15762"></a>        <span class="k">return</span> <span class="n">_container_summary</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
               </details>
 

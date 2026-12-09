@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -83,7 +83,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#sampling-datasets-stations-and-cross-sections-carrying-a-series" class="md-skip">
+        <a href="#sampling-datasets-stations-cross-sections-and-zones-carrying-a-series" class="md-skip">
           Skip to content
         </a>
       
@@ -5005,6 +5005,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-three-location-kinds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The three location kinds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exporting-to-a-dataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exporting to a DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#producing-one-from-a-raster" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Producing one from a raster
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#see-also" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8039,6 +8072,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-three-location-kinds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The three location kinds
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#exporting-to-a-dataframe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exporting to a DataFrame
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#producing-one-from-a-raster" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Producing one from a raster
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#see-also" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8082,7 +8148,7 @@
   
 
 
-<h1 id="sampling-datasets-stations-and-cross-sections-carrying-a-series"><a class="toclink" href="#sampling-datasets-stations-and-cross-sections-carrying-a-series">Sampling datasets — stations and cross-sections carrying a series</a><a class="headerlink" href="#sampling-datasets-stations-and-cross-sections-carrying-a-series" title="Permanent link">#</a></h1>
+<h1 id="sampling-datasets-stations-cross-sections-and-zones-carrying-a-series"><a class="toclink" href="#sampling-datasets-stations-cross-sections-and-zones-carrying-a-series">Sampling datasets — stations, cross-sections and zones carrying a series</a><a class="headerlink" href="#sampling-datasets-stations-cross-sections-and-zones-carrying-a-series" title="Permanent link">#</a></h1>
 <p>A model writes two kinds of result. <strong>Map</strong> output — a value everywhere on the grid, per step — already has
 homes: <a href="../../dataset/"><code>Dataset</code></a> for a raster, <code>MeshDataset</code> for an unstructured mesh. <strong>History</strong> output
 does not: it is a series at a handful of named monitoring locations, with no grid at all.</p>
@@ -8218,7 +8284,7 @@ attributed to the wrong location.</p>
 </thead>
 <tbody>
 <tr>
-<td>both location groups <code>None</code></td>
+<td>every location group <code>None</code></td>
 <td>nowhere for a value to live</td>
 </tr>
 <tr>
@@ -8226,7 +8292,7 @@ attributed to the wrong location.</p>
 <td>unsatisfiable</td>
 </tr>
 <tr>
-<td>a <code>location</code> outside <code>station</code> / <code>cross_section</code></td>
+<td>a <code>location</code> outside <code>LOCATIONS</code></td>
 <td>a closed set, not an open vocabulary</td>
 </tr>
 <tr>
@@ -8248,6 +8314,10 @@ attributed to the wrong location.</p>
 <tr>
 <td>CRS disagreement between the groups and <code>crs_wkt</code></td>
 <td>a file has one CRS; <code>crs_wkt</code> is authoritative</td>
+</tr>
+<tr>
+<td>a ragged axis together with <code>ragged_layers</code></td>
+<td>the vertical axis would be described twice</td>
 </tr>
 <tr>
 <td>a per-location axis with <strong>both</strong> groups present</td>
@@ -8294,10 +8364,16 @@ a reason to refuse: nothing written depends on it.</p>
 a variable with several levels is refused rather than collapsed by a guess. The surface, the bed and a
 depth-average are all defensible, and picking one silently would attribute a number nobody asked for.</p>
 <div class="admonition note">
-<p class="admonition-title">Validation limit</p>
-<p>No CF <code>timeSeries</code> file produced by other software is available in this repository, so the reader is verified
-against the specification and against this module's own writer — <strong>not</strong> against third-party output. A real
-file may use spellings these functions do not yet accept.</p>
+<p class="admonition-title">Validation against third-party output</p>
+<p>The reader has been checked against a real NCEI CF <code>timeSeries</code> template file, which found three defects our
+own round trip could not: the station identifier was located by the <strong>name</strong> this writer gives it rather than
+by <code>cf_role = "timeseries_id"</code>, which CF is what actually marks it; a <strong>numeric</strong> identifier was not handled
+(CF does not require text, and <code>MDArray.Read()</code> returns raw bytes for a numeric array); and a per-instance
+coordinate such as <code>z</code> was read as a one-step data variable instead of as station metadata.</p>
+<p>That file is <strong>not</strong> committed here — its own <code>license</code> attribute reads "Freely available", which is not a
+public-domain dedication. The tests reproduce its shape with files built directly through GDAL instead, so
+they exercise the same contract without redistributing anyone's data. A real file may still use spellings
+these functions do not yet accept; the three above are the ones found so far.</p>
 </div>
 <h2 id="reading-other-formats"><a class="toclink" href="#reading-other-formats">Reading other formats</a><a class="headerlink" href="#reading-other-formats" title="Permanent link">#</a></h2>
 <p>pyramids ships no sampling reader: the formats are model-specific and live in plugins. A reader registers a class
@@ -8311,6 +8387,60 @@ machinery, so a fourth group costs a protocol and a group string rather than new
 untouched.</p>
 <p><code>driver=</code> is currently <strong>required</strong>: nothing ships a sampling reader, and suffix-based selection on <code>.nc</code> would
 collide with the mesh and NetCDF readers. The refusal says this rather than guessing.</p>
+<h2 id="the-three-location-kinds"><a class="toclink" href="#the-three-location-kinds">The three location kinds</a><a class="headerlink" href="#the-three-location-kinds" title="Permanent link">#</a></h2>
+<p><code>LOCATIONS</code> is the vocabulary, and it has three members. They differ in <em>how</em> a value relates to the geometry,
+which is why one aggregate cannot stand in for another:</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Geometry</th>
+<th>What a value means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>station</code></td>
+<td>point</td>
+<td>the value sampled AT that point</td>
+</tr>
+<tr>
+<td><code>cross_section</code></td>
+<td>line</td>
+<td>a flux integrated ACROSS the line</td>
+</tr>
+<tr>
+<td><code>zone</code></td>
+<td>polygon</td>
+<td>a statistic aggregated OVER the area</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>zone</code> group is passed as the keyword-only <code>zones=</code> argument, and <code>n_zone</code> / <code>zone_names</code> / <code>zones</code> read it
+back. Because the meaning differs, a zone is not a station with a bigger footprint: filing polygons under
+<code>stations</code> would make <code>station_names</code> answer with things that were never sampled at a point.</p>
+<h2 id="exporting-to-a-dataframe"><a class="toclink" href="#exporting-to-a-dataframe">Exporting to a DataFrame</a><a class="headerlink" href="#exporting-to-a-dataframe" title="Permanent link">#</a></h2>
+<p><code>to_dataframe()</code> returns one row per <code>(location, step)</code> — or per <code>(location, step, layer)</code> where a variable
+carries depth — with the location's <code>name</code> and <code>kind</code> in columns, so several kinds can share one frame:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">frame</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>                   <span class="c1"># long, the default</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="n">wide</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">(</span><span class="n">layout</span><span class="o">=</span><span class="s2">"wide"</span><span class="p">)</span>       <span class="c1"># one column per location</span>
+</code></pre></div>
+<p><code>layout="wide"</code> indexes by the axis and gives one column per location. It is refused when the dataset cannot be
+represented that way — more than one variable, or a ragged axis, where there is no single row per step to put a
+location's value on. The long layout always works, which is why it is the default.</p>
+<p>Both layouts blank a variable's declared <code>nodata</code> to <code>NaN</code>, so a fill value is never presented as a reading.</p>
+<h2 id="producing-one-from-a-raster"><a class="toclink" href="#producing-one-from-a-raster">Producing one from a raster</a><a class="headerlink" href="#producing-one-from-a-raster" title="Permanent link">#</a></h2>
+<p>Two methods build a <code>SamplingDataset</code> by reading rasters at locations:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">series</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">extract_series</span><span class="p">(</span><span class="n">gauges</span><span class="p">)</span>   <span class="c1"># a Dataset: the axis is its bands</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">series</span> <span class="o">=</span> <span class="n">cube</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">extract_series</span><span class="p">(</span><span class="n">gauges</span><span class="p">)</span>      <span class="c1"># a DatasetCollection: the axis is its time</span>
+</code></pre></div>
+<p>Points are sampled; polygons are aggregated with <code>reducer=</code> (any statistic <code>zonal_stats</code> accepts). Lines are
+refused — a cross-section's flux is not something either method computes.</p>
+<p>The two halves take different CRS policies, deliberately: a point set in another CRS is reprojected, while a
+polygon set must already be in the raster's CRS. Reprojecting a zone boundary would change which pixels fall
+inside it, so the aggregate would quietly cover a different area than the one drawn.</p>
+<p>A <code>NetCDF</code> variable has the same method, and a <code>DatasetCollection</code>'s axis takes the cube's own time coordinate
+when it has one, named <code>time</code>; otherwise the axis is positional and named <code>band</code>.</p>
 <h2 id="see-also"><a class="toclink" href="#see-also">See also</a><a class="headerlink" href="#see-also" title="Permanent link">#</a></h2>
 <ul>
 <li><a href="../writing-a-vector-driver/">Writing a vector driver</a> — the sibling hook, and the pattern <code>SamplingDriver</code>
