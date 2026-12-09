@@ -2433,7 +2433,9 @@ class SamplingDataset:
         steps = np.asarray(self.axis_for(name, kind=kind))
         frame = pd.DataFrame({self._axis.name: steps})
         for column in columns:
-            frame[column] = np.asarray(self.series_for(name, column, kind=kind))
+            frame[column] = _mask_frame_sentinel(
+                self._variables[column], self.series_for(name, column, kind=kind)
+            )
         if self.n_layer is not None or self._ragged_layers is not None:
             frame["layer"] = np.nan
         return frame
@@ -2483,12 +2485,19 @@ class SamplingDataset:
             numpy.ndarray: ``(n_step, n_layer)`` for that location.
         """
         if self._ragged_layers is not None:
-            return np.asarray(self.profile_for(name, column, kind=kind))
+            return _mask_frame_sentinel(
+                self._variables[column], self.profile_for(name, column, kind=kind)
+            )
         if self._axis.layout == RAGGED:
             # `(total_obs, n_layer)`: `series_for` already slices this location's observation run
             # and leaves the layer axis intact, so the run IS the profile.
-            return np.asarray(self.series_for(name, column, kind=kind))
-        return np.asarray(self._variables[column].data)[:, position, :]
+            return _mask_frame_sentinel(
+                self._variables[column], self.series_for(name, column, kind=kind)
+            )
+        return _mask_frame_sentinel(
+            self._variables[column],
+            np.asarray(self._variables[column].data)[:, position, :],
+        )
 
     def _wide_frame(self) -> pd.DataFrame:
         """One row per step, one column per location.
@@ -2514,7 +2523,7 @@ class SamplingDataset:
         names = _group_names(self._group_of(kind))
         index = pd.Index(np.asarray(self._axis.values), name=self._axis.name)
         columns = {
-            name: _drop_single_level(np.asarray(variable.data))
+            name: _drop_single_level(_without_nodata(variable))
             for name, variable in self._variables.items()
             if variable.location == kind
         }
@@ -2730,6 +2739,43 @@ def _drop_single_level(values: np.ndarray) -> np.ndarray:
     if values.ndim == 3 and values.shape[2] == 1:
         squeezed = values[:, :, 0]
     return squeezed
+
+
+def _mask_frame_sentinel(variable: SamplingVariable, values: np.ndarray) -> np.ndarray:
+    """``values`` -- a slice already taken from ``variable`` -- with its sentinel set to NaN.
+
+    `_without_nodata` masks a WHOLE variable, which is what the reducers need. The frame builders
+    work on slices already taken for one location, so they need the same rule applied to the
+    slice. Both exist for one reason: declaring a sentinel only labels it, and an exporter that
+    reads the array raw hands it on as a reading.
+
+    Measured before this was wired in, on a series carrying `nodata=2147483648.0`:
+
+        to_dataframe()               -> [1.0, 2147483648.0, 3.0, ...]
+        to_dataframe(layout="wide")  -> [1.0, 2147483648.0, 3.0]
+        reduce(how=np.mean)          -> [nan, 3.0]          # correct
+
+    So the sentinel reached a CSV or a plot as a measurement from the two accessors most likely
+    to be exported, while the reducer next door excluded it.
+
+    Args:
+        variable: The variable the slice came from, for its declared sentinel.
+        values: The slice.
+
+    Returns:
+        numpy.ndarray: The slice with sentinel cells set to NaN; unchanged when the variable
+        declares no sentinel or the values cannot hold NaN (a string column).
+    """
+    result = np.asarray(values)
+    if variable.nodata is not None:
+        try:
+            masked = result.astype("float64", copy=True)
+            with np.errstate(invalid="ignore"):
+                masked[masked == float(variable.nodata)] = np.nan
+            result = masked
+        except (TypeError, ValueError):
+            result = np.asarray(values)
+    return result
 
 
 def _without_nodata(variable: SamplingVariable) -> np.ndarray:
