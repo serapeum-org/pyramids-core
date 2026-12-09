@@ -2144,12 +2144,30 @@ class SamplingDataset:
         # `shape[2] > 1`, matching the writer's rule: a trailing layer extent of ONE is a
         # single level and collapses fine. Testing `len(shape) > 2` alone refused the result of
         # `isel(layer=[0])` -- the very remedy this method's own message prescribes.
+        # `_has_depth` is the ONE layout-aware test in this file, and this guard must ask it
+        # rather than re-derive the rank. Re-deriving missed a ragged axis with uniform layers --
+        # where a layered variable is `(total_obs, n_layer)`, rank 2 -- so `reduce()` silently
+        # averaged over time AND depth (measured 1.5 / 6.5) while the rectangular equivalent of
+        # the same dataset was refused. That asymmetry is the exact failure the refusal below
+        # exists to prevent, and it was the fifth consumer of the vertical rule to learn it
+        # separately.
+        # Ragged depth is checked FIRST, because it has no single level to choose and so
+        # needs its own advice. Letting the generic check fire first told a ragged-depth
+        # caller to `isel(layer=[0])`, which that layout refuses by name -- the same
+        # recommend-a-broken-path mistake H1 and R2-M3 were both about.
+        if self._ragged_layers is not None:
+            raise ValueError(
+                f"this dataset's depth is ragged -- its locations carry "
+                f"{np.asarray(self._ragged_layers.counts).tolist()} layers respectively -- so "
+                f"collapsing to one value per location would mix a different number of depths "
+                f"per row. Read profiles with `profile_for(name, variable)` instead."
+            )
         deep = sorted(
             name
             for name, variable in self._variables.items()
             if variable.location == kind
-            and len(variable.shape) > 2
-            and int(variable.shape[2]) > 1
+            and self._has_depth(name)
+            and (self.n_layer is None or self.n_layer > 1)
         )
         if deep:
             raise ValueError(
@@ -2157,13 +2175,6 @@ class SamplingDataset:
                 f"one value per location. Choose a level first (`isel(layer=[0])`), or reduce the "
                 f"depths yourself -- the surface, the bed and a depth-average are all reasonable "
                 f"and this will not guess between them."
-            )
-        if self._ragged_layers is not None:
-            raise ValueError(
-                f"this dataset's depth is ragged -- its locations carry "
-                f"{np.asarray(self._ragged_layers.counts).tolist()} layers respectively -- so "
-                f"collapsing to one value per location would mix a different number of depths "
-                f"per row. Read profiles with `profile_for(name, variable)` instead."
             )
 
     def _reduce_ragged(
