@@ -1,0 +1,49 @@
+name: Live tests
+
+# The `live` and `vfs` markers (pyproject.toml) tag the 23 tests that hit a real external
+# service: OGC WCS/WFS/OGC API Features & Coverages, an ArcGIS VectorTileServer, geoBoundaries,
+# a public GOES granule and the NWM retrospective Zarr store on S3. Every per-PR and release
+# selector deselects both markers (`not vfs and not live`), and nothing else ever selected them
+# positively, so without this workflow they never ran anywhere (#1787). No credentials needed:
+# every endpoint above is public, and the S3 reads go anonymous via AWS_NO_SIGN_REQUEST.
+#
+# Deliberately scheduled, not per-PR or per-push: a provider outage or a renamed layer must never
+# block a contributor's PR or a release. The point is to attribute drift to drift, on a cadence
+# (see earthlens/catalog-drift.yml, which this mirrors).
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+# A half-finished sweep tells you nothing, so never cancel one in flight. Keyed on the workflow
+# alone (not the ref) so a manual dispatch cannot race the cron against the same services.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  live:
+    # No secrets are read here (every endpoint is public/anonymous), but this keeps the same
+    # shape as every other live-test workflow in the org so a future credentialed addition
+    # doesn't have to remember to add it.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Pixi
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
+        with:
+          environments: dev
+          activate-environment: dev
+          cache: true
+          version: v0.84.2
+
+      - name: Run live + vfs tests (real external services)
+        run: pixi run -e dev pytest -vvv -sv -m "live or vfs" tests/

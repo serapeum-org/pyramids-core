@@ -150,10 +150,15 @@ jobs:
         # tests/conftest.py's ``pytest_collection_modifyitems`` auto-applies the
         # corresponding ``requires_<extra>`` skip to those — so ``-m core`` here
         # selects only the bare-install tests and never collects an extras test.
-        # ``not vfs`` deselects the live-network (S3/HTTP) tests, which are marked
-        # ``vfs`` and must not run in CI.
+        # ``not vfs and not live`` deselects the live-network tests: ``vfs`` (S3/HTTP) is
+        # excluded by this selector directly, and ``live`` is additionally force-skipped,
+        # regardless of selector, by tests/conftest.py's own ``pytest_collection_modifyitems``
+        # (any ``live``-marked test is skipped unless ``-m`` names ``live`` as a whole word).
+        # Naming ``not live`` here too keeps this selector self-documenting instead of relying
+        # solely on that hook (#1787) — the 23 ``live``/``vfs`` tests this excludes run on a
+        # schedule instead, via live-tests.yml.
         run: |
-          pytest -vvv -sv -m "core and not vfs" tests/
+          pytest -vvv -sv -m "core and not vfs and not live" tests/
 
   # Per-extra wheel test: one job per optional extra. Each matrix cell
   # gets a freshly-provisioned conda env, installs the wheel with just
