@@ -5002,6 +5002,7 @@ class DatasetCollection(CFHistoryMixin):
                 ``zonal_stats`` accepts. A POLYGON set in another CRS also raises here, while
                 a point set in another CRS does not -- see below.
 
+        Notes:
             The two halves take different CRS policies, deliberately. Points given in another
             CRS are reprojected into the rasters'; polygons must already be in it, and
             ``zonal_stats`` refuses a mismatch. Reprojecting a zone boundary changes which pixels

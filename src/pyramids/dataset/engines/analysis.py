@@ -4515,6 +4515,7 @@ class _Analysis(_Engine["Dataset"]):
                 another CRS also raises here, while a point set in another CRS does not -- see
                 below.
 
+        Notes:
             The two halves take different CRS policies, deliberately. Points given in another
             CRS are reprojected into the raster's; polygons must already be in it, and
             :meth:`zonal_stats` refuses a mismatch. Reprojecting a zone boundary changes which
