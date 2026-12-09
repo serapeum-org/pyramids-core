@@ -102,9 +102,13 @@ class TestLiveTestsWorkflowExists:
         assert "workflow_dispatch" in triggers, (
             "live-tests.yml must support `workflow_dispatch`"
         )
-        assert "push" not in triggers and "pull_request" not in triggers, (
-            f"live-tests.yml triggers on {sorted(triggers)} -- it must not run on `push` or "
-            f"`pull_request`, or a provider outage could block a contributor's PR (#1787)"
+        assert "push" not in triggers, (
+            f"live-tests.yml triggers on {sorted(triggers)} -- it must not run on `push`, or a "
+            f"provider outage could block a contributor's PR (#1787)"
+        )
+        assert "pull_request" not in triggers, (
+            f"live-tests.yml triggers on {sorted(triggers)} -- it must not run on `pull_request`, "
+            f"or a provider outage could block a contributor's PR (#1787)"
         )
 
     def test_never_cancelled_mid_run(self):
