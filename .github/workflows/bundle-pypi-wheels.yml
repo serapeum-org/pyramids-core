@@ -957,7 +957,7 @@ jobs:
         timeout-minutes: 15
         run: >-
           pytest -q -o "pythonpath=" --timeout=60 --timeout-method=thread
-          -n auto --dist loadfile -m "core and not vfs and not slow" tests/
+          -n auto --dist loadfile -m "core and not vfs and not slow and not live" tests/
 
   # test-wheels' Alpine arm (#333 Definition of Done). A sibling job rather than
   # rows in the test-wheels matrix because that job runs natively on the runner
@@ -1032,7 +1032,7 @@ jobs:
               pip install pytest pytest-env pytest-mock pytest-timeout pytest-xdist --only-binary=:all:
               python ci/verify-wheel.py
               pytest -q -o "pythonpath=" --timeout=60 --timeout-method=thread \
-                -n auto --dist loadfile -m "core and not vfs and not slow" \
+                -n auto --dist loadfile -m "core and not vfs and not slow and not live" \
                 tests/base tests/netcdf tests/io tests/dataset tests/feature
             '
 
@@ -1082,7 +1082,9 @@ jobs:
         run: python ci/verify-wheel.py
 
       - name: Run hermetic core test suite
-        run: pytest -vvv -o "pythonpath=" --timeout=60 --timeout-method=thread -m "core and not vfs and not slow" tests/
+        run: |
+          pytest -vvv -o "pythonpath=" --timeout=60 --timeout-method=thread \
+            -m "core and not vfs and not slow and not live" tests/
 
   verify-rocky9:
     # Excluded from the pull-request arm: verify-debian12 already runs ci/verify-wheel.py against the same
@@ -1124,7 +1126,7 @@ jobs:
       - name: Run hermetic core test suite
         run: >-
           python3.12 -m pytest -vvv -o "pythonpath=" --timeout=60
-          --timeout-method=thread -m "core and not vfs and not slow" tests/
+          --timeout-method=thread -m "core and not vfs and not slow and not live" tests/
 
   # Same old-glibc reach check for the aarch64 wheel: without this, the
   # newly shipped manylinux_2_28_aarch64 wheel would only ever meet
@@ -1170,7 +1172,7 @@ jobs:
       - name: Run hermetic core test suite
         run: >-
           python3.12 -m pytest -vvv -o "pythonpath=" --timeout=60
-          --timeout-method=thread -m "core and not vfs and not slow" tests/
+          --timeout-method=thread -m "core and not vfs and not slow and not live" tests/
 
   # Alpine/musl verification (#333 — these wheels PUBLISH; this job gates the
   # release). The musl wheel is SELF-CONTAINED — it vendors
@@ -1229,7 +1231,7 @@ jobs:
               pip install pytest pytest-env pytest-mock pytest-timeout --only-binary=:all:
               python ci/verify-wheel.py
               pytest -vvv -o "pythonpath=" --timeout=60 --timeout-method=thread \
-                -m "core and not vfs and not slow" \
+                -m "core and not vfs and not slow and not live" \
                 tests/base tests/netcdf tests/io tests/dataset tests/feature
             '
 
@@ -1296,7 +1298,7 @@ jobs:
         timeout-minutes: 20
         run: >-
           pytest -q -o "pythonpath=" --timeout=60 --timeout-method=thread
-          -n auto --dist loadfile -m "core and not vfs and not slow" tests/
+          -n auto --dist loadfile -m "core and not vfs and not slow and not live" tests/
 
   # The macOS x86_64 wheel is cross-compiled on an arm64 macos-15 host, so
   # cibuildwheel can't run it, and GitHub's macos-13 Intel runners are unusable

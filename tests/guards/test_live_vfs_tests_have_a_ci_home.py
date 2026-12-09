@@ -1,10 +1,11 @@
-"""Guard: `live`/`vfs`-marked tests neither execute inside the release gate nor run nowhere.
+"""Guard: `live`/`vfs`-marked tests neither execute inside a release gate nor run nowhere.
 
-#1787 found the contract half-wired both ways. `pure-wheel-test.yml`'s release-gate selector
-named only `vfs`, so `live`-marked tests were *collected* there too (they turn out to be
-silently skipped by `tests/conftest.py`'s own `live` guard, but the selector shouldn't rely on
-that to be correct). And the 15 tests that are `live`/`vfs` but not also `core` had — and must
-keep having — no CI job selecting them at all; a scheduled `live-tests.yml` is their only home.
+#1787 found the contract half-wired both ways. Every `core`-selecting job's `-m` selector named
+only `vfs`, so `live`-marked tests were *collected* there too, in both `pure-wheel-test.yml` and
+the seven equivalent selectors in `bundle-pypi-wheels.yml` (they turn out to be silently skipped
+by `tests/conftest.py`'s own `live` guard, but a selector shouldn't rely on that to be correct).
+And the 23 `live`/`vfs`-marked tests had no CI job selecting them *positively* at all — a
+scheduled `live-tests.yml` is their only home.
 
 Pure text/YAML inspection of committed workflows, so this belongs in the `core` selection.
 """
@@ -19,14 +20,18 @@ import yaml
 
 pytestmark = pytest.mark.core
 
-_WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-_PURE_WHEEL = _WORKFLOWS / "pure-wheel-test.yml"
-_LIVE_WORKFLOW = _WORKFLOWS / "live-tests.yml"
+_WORKFLOWS_DIR = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+_LIVE_WORKFLOW = _WORKFLOWS_DIR / "live-tests.yml"
+_ALL_WORKFLOWS = sorted(_WORKFLOWS_DIR.glob("*.yml")) + sorted(_WORKFLOWS_DIR.glob("*.yaml"))
 
 # Mirrors tests/conftest.py's own `\blive\b` word-boundary match: a token embedded in a longer
 # word (e.g. a hypothetical `deliverable` marker) must not count as naming `live`/`vfs`.
 _NOT_VFS = re.compile(r"\bnot\s+vfs\b")
 _NOT_LIVE = re.compile(r"\bnot\s+live\b")
+
+# A pytest `-m "<expr>"` selector, as it appears in a workflow `run:` step (possibly wrapped
+# across a `\`-continued or `|`-block line, which `re.search` on the raw text handles either way).
+_MARKEXPR = re.compile(r'-m\s+"([^"]+)"')
 
 
 def _triggers(workflow: dict) -> dict:
@@ -34,36 +39,47 @@ def _triggers(workflow: dict) -> dict:
     return workflow.get("on") or workflow.get(True) or {}
 
 
-def _core_job_run(workflow_text: str) -> str:
-    """The `test-wheel-core` job's `pytest ... tests/` run line."""
-    match = re.search(
-        r"^  test-wheel-core:.*?run:\s*\|?\s*\n\s*(pytest[^\n]*tests/)",
-        workflow_text,
-        re.MULTILINE | re.DOTALL,
+def _markexpr_tokens(expr: str) -> set[str]:
+    """Marker names an `-m` expression mentions, with the boolean operators stripped out."""
+    return {tok for tok in re.findall(r"[a-z_]+", expr) if tok not in {"and", "or", "not"}}
+
+
+def _core_selectors() -> list[tuple[Path, str]]:
+    """Every `-m "<expr>"` pytest selector, in any workflow, that selects for `core`.
+
+    A `core`-selecting job runs the extras-free (bare-wheel) suite in some release- or
+    merge-gating context, so every one of them must also exclude `live` and `vfs` for the
+    same reason `pure-wheel-test.yml`'s own selector must (#1787) — there is nothing
+    `pure-wheel-test.yml`-specific about that requirement.
+    """
+    found: list[tuple[Path, str]] = []
+    for workflow in _ALL_WORKFLOWS:
+        for match in _MARKEXPR.finditer(workflow.read_text(encoding="utf-8")):
+            if "core" in _markexpr_tokens(match.group(1)):
+                found.append((workflow, match.group(1)))
+    return found
+
+
+def test_every_core_selector_excludes_both_live_and_vfs():
+    """No `core`-selecting job, in any workflow, may collect a `live`- or `vfs`-marked test."""
+    selectors = _core_selectors()
+    assert selectors, (
+        "no `-m \"core ...\"` selector found in any workflow -- this guard lost its target"
     )
-    assert match, "could not find test-wheel-core's pytest run line in pure-wheel-test.yml"
-    return match.group(1)
 
-
-def test_release_gate_selector_excludes_both_live_and_vfs():
-    """The release gate must not collect a single `live`- or `vfs`-marked test."""
-    run_line = _core_job_run(_PURE_WHEEL.read_text(encoding="utf-8"))
-    markexpr = re.search(r'-m\s+"([^"]+)"', run_line)
-    assert markexpr, f"no -m \"...\" selector found in: {run_line!r}"
-
-    assert _NOT_VFS.search(markexpr.group(1)), (
-        f"pure-wheel-test.yml's release-gate selector {markexpr.group(1)!r} no longer excludes "
-        f"`vfs` -- the live-network test suite would collect into the release gate"
-    )
-    assert _NOT_LIVE.search(markexpr.group(1)), (
-        f"pure-wheel-test.yml's release-gate selector {markexpr.group(1)!r} does not exclude "
-        f"`live` -- it relies on tests/conftest.py's skip-hook alone to keep those tests from "
-        f"actually running, instead of saying so itself (#1787)"
+    offenders = [
+        f"{workflow.name}: {expr!r}"
+        for workflow, expr in selectors
+        if not (_NOT_VFS.search(expr) and _NOT_LIVE.search(expr))
+    ]
+    assert not offenders, (
+        f"these core-suite selectors do not exclude both `vfs` and `live`: {offenders} -- a "
+        f"`live`/`vfs`-marked test would be collected into a release- or merge-gating job (#1787)"
     )
 
 
 class TestLiveTestsWorkflowExists:
-    """`live-tests.yml` is the only home for the 15 tests no other job ever selects."""
+    """`live-tests.yml` is the only home for the 23 `live`/`vfs` tests; nothing else selects them."""
 
     @staticmethod
     def _workflow() -> dict:
