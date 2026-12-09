@@ -12,6 +12,12 @@ configuration with no importable unit, and resolving a tag to a SHA needs the in
 network, which a unit test must not do. So each assertion encodes a consequence that *is* readable
 offline -- the one namespace `e65132ca` is legitimately tagged in, the shape every ref must have,
 an input the newer action no longer accepts, and an input it newly offers.
+
+`.github/dependabot.yml` is guarded here too, because it is what rewrote these pins wrongly in the
+first place: Dependabot resolves a monorepo bump per repository, not per namespaced action, so it
+stamps one release's version number into every namespace's comment. #1707 did that, and the state
+it replaced was wrong the same way -- so the config has to keep those bumps in their own pull
+request, where the comments can be checked by namespace before merging.
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 # Pure text inspection of committed workflows -- no osgeo, no built wheel -- so this belongs in the
 # `core` selection alongside the other CI-wiring guards.
@@ -47,6 +54,8 @@ _PIN = re.compile(
 )
 
 _SHA = re.compile(r"^[0-9a-f]{40}$")
+
+_DEPENDABOT = Path(__file__).resolve().parents[2] / ".github" / "dependabot.yml"
 
 # The pixi version pin is spelled `version:` by the setup action itself and
 # `package-manager-version:` by the three actions that call it internally.
@@ -204,4 +213,71 @@ class TestSharedActionPinsNameATagThatExists:
         assert not split, (
             f"these actions are pinned to more than one ref: {split}. A partially-applied bump "
             f"leaves two versions of one action running in the same repo"
+        )
+
+
+class TestDependabotKeepsTheMonorepoBumpsReviewable:
+    """The config must not let a `serapeum-org/github-actions` bump ride in with ordinary ones.
+
+    Dependabot is not merely the thing that has to be corrected after #1784 -- it is what caused
+    it, twice. The only defence expressible in `dependabot.yml` is to keep those bumps in their own
+    pull request, so the trailing comments get resolved per namespace instead of being skimmed
+    inside a batch of unrelated action updates.
+    """
+
+    @staticmethod
+    def _actions_entry() -> dict:
+        """Return the `github-actions` entry of `.github/dependabot.yml`."""
+        config = yaml.safe_load(_DEPENDABOT.read_text(encoding="utf-8"))
+        entries = [
+            update
+            for update in config["updates"]
+            if update["package-ecosystem"] == "github-actions"
+        ]
+        assert len(entries) == 1, (
+            f"expected exactly one github-actions entry in .github/dependabot.yml, found "
+            f"{len(entries)} -- this guard reads the single entry"
+        )
+        return entries[0]
+
+    def test_the_shared_action_monorepo_has_its_own_group(self):
+        """A group matching the monorepo, and it must not be the catch-all."""
+        groups = self._actions_entry().get("groups") or {}
+        owned = {
+            name: group
+            for name, group in groups.items()
+            if any(
+                p.startswith("serapeum-org/github-actions")
+                for p in group.get("patterns", [])
+            )
+        }
+
+        assert owned, (
+            "no group in .github/dependabot.yml matches `serapeum-org/github-actions*`, so a "
+            "monorepo bump lands batched with unrelated action updates and its invented tag "
+            "comments get merged unread (#1784, caused by #1707)"
+        )
+        for name, group in owned.items():
+            assert "*" not in group.get("patterns", []), (
+                f"group `{name}` matches the monorepo via a bare `*` catch-all, which defeats the "
+                f"point -- it must match `serapeum-org/github-actions*` specifically"
+            )
+
+    def test_no_other_group_sweeps_the_monorepo_back_in(self):
+        """A catch-all group has to exclude the monorepo, or the split is cosmetic."""
+        groups = self._actions_entry().get("groups") or {}
+        leaks = [
+            name
+            for name, group in groups.items()
+            if "*" in group.get("patterns", [])
+            and not any(
+                p.startswith("serapeum-org/github-actions")
+                for p in group.get("exclude-patterns", [])
+            )
+        ]
+
+        assert not leaks, (
+            f"these catch-all groups do not exclude `serapeum-org/github-actions*`: {leaks}. "
+            f"Dependabot puts a dependency in the first matching group, so an unexcluded `*` can "
+            f"swallow the monorepo bump and undo the separation (#1784)"
         )

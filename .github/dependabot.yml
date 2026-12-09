@@ -1,12 +1,44 @@
 version: 2
 updates:
-  # Keep SHA-pinned action references current: Dependabot understands the
-  # `uses: owner/repo@<sha>  # <tag>` convention and updates both the pin and
-  # the tag comment when a new release appears.
+  # Keep SHA-pinned action references current. Dependabot understands the
+  # `uses: owner/repo@<sha>  # <tag>` convention and rewrites both the pin and
+  # the trailing tag comment when a new release appears.
+  #
+  # IT GETS THAT COMMENT WRONG FOR `serapeum-org/github-actions`, WHICH IS A
+  # MONOREPO. One commit there carries several namespaced tags at once
+  # (`71653ea9` is `mkdocs/v2.0.0`, `pixi/v1.3.0` and `pip/v1.2.0`
+  # simultaneously). Dependabot resolves a bump per *repository*, not per
+  # namespaced action, so it moves every pin to one SHA and stamps that
+  # release's version number into each namespace's comment -- naming tags that
+  # were never cut. #1707 wrote `pixi/v1.6.0`, `mkdocs/v1.6.0` and
+  # `pypi-release/v1.6.0`, none of which exist; the state it replaced was wrong
+  # the same way (`pixi/v1.5.1`, `mkdocs/v1.5.1`, `pypi-release/v1.5.1`). That
+  # is #1784, and it has recurred on every bump of that repo so far.
+  #
+  # So those bumps are grouped into their own pull request, apart from ordinary
+  # third-party action bumps: before merging it, resolve each trailing comment
+  # BY NAMESPACE (`git tag --points-at <sha>` in the infra repo) rather than
+  # trusting what Dependabot wrote. `tests/guards/test_shared_action_pins.py`
+  # catches the #1784 SHA and any mutable ref, but it cannot verify a tag
+  # exists -- that needs the network, so it stays a manual step.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci(deps)
     labels:
       - dependencies
       - dev
+    groups:
+      # Needs the by-namespace comment check above before merging.
+      shared-actions:
+        patterns:
+          - "serapeum-org/github-actions*"
+      # Single-action repos: the tag comment Dependabot writes is reliable.
+      third-party-actions:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "serapeum-org/github-actions*"
