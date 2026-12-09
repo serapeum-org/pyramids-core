@@ -21,7 +21,7 @@ from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 
 
-@pytest.fixture()
+@pytest.fixture
 def crs_less_raster(tmp_path) -> str:
     """A 4x4 GeoTIFF with a geotransform and no projection.
 
@@ -47,21 +47,27 @@ class TestACrsLessRasterStillReads:
         """
         dataset = Dataset.read_file(crs_less_raster)
         features = gpd.GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
-        values = np.asarray(dataset.analysis.sample(FeatureCollection(features), bands=0))
+        values = np.asarray(
+            dataset.analysis.sample(FeatureCollection(features), bands=0)
+        )
         assert np.isfinite(values).all(), values
 
     def test_the_value_is_the_rasters_own_coordinate_read(self, crs_less_raster):
-        """"Reads in the raster's own coordinates" -- so (0.5, -0.5) is row 0, col 0."""
+        """ "Reads in the raster's own coordinates" -- so (0.5, -0.5) is row 0, col 0."""
         dataset = Dataset.read_file(crs_less_raster)
         features = gpd.GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
-        values = np.asarray(dataset.analysis.sample(FeatureCollection(features), bands=0))
+        values = np.asarray(
+            dataset.analysis.sample(FeatureCollection(features), bands=0)
+        )
         np.testing.assert_allclose(values.ravel(), [0.0])
 
     def test_a_crs_less_feature_set_is_unaffected(self, crs_less_raster):
         """The path that never involved a CRS at all must keep working."""
         dataset = Dataset.read_file(crs_less_raster)
         features = gpd.GeoDataFrame(geometry=[Point(2.5, -2.5)], crs=None)
-        values = np.asarray(dataset.analysis.sample(FeatureCollection(features), bands=0))
+        values = np.asarray(
+            dataset.analysis.sample(FeatureCollection(features), bands=0)
+        )
         np.testing.assert_allclose(values.ravel(), [10.0])
 
     def test_an_explicit_points_crs_still_raises(self, crs_less_raster):
@@ -73,7 +79,9 @@ class TestACrsLessRasterStillReads:
         dataset = Dataset.read_file(crs_less_raster)
         features = gpd.GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
         with pytest.raises(Exception, match="(?i)crs"):
-            dataset.analysis.sample(FeatureCollection(features), points_crs=4326, bands=0)
+            dataset.analysis.sample(
+                FeatureCollection(features), points_crs=4326, bands=0
+            )
 
     def test_as_series_also_works_on_a_crs_less_raster(self, crs_less_raster):
         """`as_series=True` routes through the same code, so it inherits the regression."""

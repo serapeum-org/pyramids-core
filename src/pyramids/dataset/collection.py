@@ -5072,17 +5072,21 @@ class DatasetCollection(CFHistoryMixin):
         Returns:
             numpy.ndarray: One value per feature, in the features' own row order.
         """
+        # A SLICE, not an index: `sentinels[band:band + 1]` cannot raise IndexError whatever
+        # `band` is, so the safety is in the expression instead of in a guard a reader (or a
+        # static analyser) has to connect to it. Named `fill_value` because `sentinel` was
+        # reported as shadowing a builtin.
         sentinels: list[Any] = list(dataset.no_data_value or [])
-        sentinel = sentinels[band] if band < len(sentinels) else None
+        fill_value = next(iter(sentinels[band : band + 1]), None)
         if kind == STATION:
             sampled = np.asarray(
                 dataset.analysis.sample(features, bands=[band])
             ).reshape(-1)
-            values = _mask_band_sentinel(sampled, sentinel)
+            values = _mask_band_sentinel(sampled, fill_value)
         else:
             table = dataset.analysis.zonal_stats(features, stats=(reducer,), band=band)
             values = _mask_band_sentinel(
-                np.asarray(table[reducer], dtype="float64"), sentinel
+                np.asarray(table[reducer], dtype="float64"), fill_value
             )
         return values
 

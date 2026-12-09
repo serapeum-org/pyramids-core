@@ -4416,16 +4416,7 @@ class _Analysis(_Engine["Dataset"]):
         # read gave 283.0 -- and `as_series=True` then stamped the result with the points' CRS,
         # so the dataset claimed a georeference its values did not belong to (H2). An explicit
         # `points_crs=` still wins, and a CRS-less feature set still behaves exactly as before.
-        if points_crs is None and (self._ds.epsg or self._ds.crs):
-            # Adopt the features' declared CRS only when THIS raster has one to reproject into.
-            # Doing it unconditionally reached `require_crs_spec` and turned a CRS-less raster's
-            # read into a CRSError -- a regression against the contract the repo pins for the
-            # sibling COG methods ("omitting the CRS reads in the raster's own coordinates, and
-            # works"). With no CRS here there is nothing to reproject to, so the coordinates are
-            # taken as the raster's own, which is what they were before. An EXPLICIT
-            # `points_crs=` is a request to reproject and still raises, because that request
-            # genuinely cannot be satisfied.
-            points_crs = getattr(getattr(points, "crs", None), "to_wkt", lambda: None)()
+        points_crs = self._resolve_points_crs(points, points_crs)
         if points_crs is not None:
             # Reproject the points into the raster CRS before locating pixels -- the same
             # always_xy transform COG.point uses (reproject_coordinates and _cached_transformer
@@ -4621,6 +4612,36 @@ class _Analysis(_Engine["Dataset"]):
                 candidates.append(name)
         return candidates
 
+    def _resolve_points_crs(
+        self,
+        points: FeatureCollection | GeoDataFrame | DataFrame,
+        points_crs: Any,
+    ) -> Any:
+        """The CRS to read ``points`` in: the caller's, else the features' own, else none.
+
+        Adopting the features' declared CRS (H2) is only meaningful when THIS raster has one to
+        reproject INTO. Doing it unconditionally reached `require_crs_spec` and turned a
+        CRS-less raster's read into a `CRSError` -- a regression against the contract the repo
+        pins for the sibling COG methods ("omitting the CRS reads in the raster's own
+        coordinates, and works"). With no CRS here there is nothing to reproject to, so the
+        coordinates are taken as the raster's own, which is what they were before.
+
+        An EXPLICIT ``points_crs`` is a request to reproject and is returned untouched, so it
+        still raises downstream on a CRS-less raster -- that request genuinely cannot be
+        satisfied, and failing is the honest answer.
+
+        Args:
+            points: The features, which may carry their own CRS.
+            points_crs: What the caller passed, possibly ``None``.
+
+        Returns:
+            Any: The CRS to use, or ``None`` to read in the raster's own coordinates.
+        """
+        resolved = points_crs
+        if points_crs is None and (self._ds.epsg or self._ds.crs):
+            resolved = getattr(getattr(points, "crs", None), "to_wkt", lambda: None)()
+        return resolved
+
     def _extract_band(
         self,
         features: FeatureCollection | GeoDataFrame,
@@ -4639,15 +4660,19 @@ class _Analysis(_Engine["Dataset"]):
         Returns:
             numpy.ndarray: One value per feature, in the features' own row order.
         """
+        # A SLICE, not an index: `sentinels[band:band + 1]` cannot raise IndexError whatever
+        # `band` is, so the safety is in the expression instead of in a guard a reader (or a
+        # static analyser) has to connect to it. Named `fill_value` because `sentinel` was
+        # reported as shadowing a builtin.
         sentinels: list[Any] = list(self._ds.no_data_value or [])
-        sentinel = sentinels[band] if band < len(sentinels) else None
+        fill_value = next(iter(sentinels[band : band + 1]), None)
         if kind == STATION:
             sampled = np.asarray(self.sample(features, bands=[band])).reshape(-1)
-            values = _mask_band_sentinel(sampled, sentinel)
+            values = _mask_band_sentinel(sampled, fill_value)
         else:
             table = self.zonal_stats(features, stats=(reducer,), band=band)
             values = _mask_band_sentinel(
-                np.asarray(table[reducer], dtype="float64"), sentinel
+                np.asarray(table[reducer], dtype="float64"), fill_value
             )
         return values
 

@@ -26,7 +26,7 @@ DATES = ["1979-01-01", "1979-01-02", "1979-01-03"]
 EPOCH_SECONDS = [283996800.0, 284083200.0, 284169600.0]
 
 
-@pytest.fixture()
+@pytest.fixture
 def dated_series(tmp_path):
     """A one-gauge series extracted from a cube whose `time` is real dates."""
     cube = DatasetCollection.from_files(STACK)

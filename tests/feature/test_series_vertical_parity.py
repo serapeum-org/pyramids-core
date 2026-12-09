@@ -74,13 +74,15 @@ class TestBothLayoutsRefuseADepthAverage:
         Those are means over time *and* depth -- the collapse the message says it will not guess
         at.
         """
+        dataset = _ragged_with_layers()
         with pytest.raises(ValueError, match="still have a vertical dimension"):
-            _ragged_with_layers().reduce(how=np.mean)
+            dataset.reduce(how=np.mean)
 
     def test_the_rectangular_layout_is_still_refused(self):
         """It always was; this pins that the fix did not loosen it."""
+        dataset = _rectangular_with_layers()
         with pytest.raises(ValueError, match="still have a vertical dimension"):
-            _rectangular_with_layers().reduce(how=np.mean)
+            dataset.reduce(how=np.mean)
 
     def test_both_refusals_name_the_variable(self):
         """Whichever layout a caller is in, they need to know which variable is layered."""
@@ -91,8 +93,9 @@ class TestBothLayoutsRefuseADepthAverage:
 
     def test_to_feature_collection_agrees_with_reduce(self):
         """`reduce` is a thin wrapper, so the guard must hold at the public method too."""
+        dataset = _ragged_with_layers()
         with pytest.raises(ValueError, match="still have a vertical dimension"):
-            _ragged_with_layers().to_feature_collection(STATION, reducer=np.mean)
+            dataset.to_feature_collection(STATION, reducer=np.mean)
 
 
 class TestTheLongFrameStillHandlesBoth:

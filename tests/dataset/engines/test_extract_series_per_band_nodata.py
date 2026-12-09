@@ -21,7 +21,7 @@ from pyramids.feature import FeatureCollection
 SENTINELS = (-1.0, -2.0, -3.0)
 
 
-@pytest.fixture()
+@pytest.fixture
 def banded_raster() -> Dataset:
     """A 3-band raster whose bands each declare a DIFFERENT fill value."""
     array = np.arange(3 * 4 * 4, dtype="float32").reshape(3, 4, 4)
@@ -33,7 +33,7 @@ def banded_raster() -> Dataset:
     return dataset
 
 
-@pytest.fixture()
+@pytest.fixture
 def outside_point() -> FeatureCollection:
     """A named point well outside the raster, so every band reads its fill value."""
     collection = FeatureCollection.from_xyz([100.0], [100.0], crs=4326)
