@@ -701,7 +701,13 @@ class MeshDataset(_MeshFacades):
 
     @property
     def variables(self) -> _MeshVariables:
-        """Variables engine: with_variable, attach_data, rename_variable, drop_variables (``mesh.variables``)."""
+        """Variables engine: a read-only ``{name: MeshVariable}`` mapping that also edits.
+
+        Read with ``mesh.variables[name]``, ``in``, ``len``, ``iter``, ``reversed``, ``get``,
+        ``keys``/``values``/``items``; edit with ``with_variable``, ``attach_data``,
+        ``rename_variable``, ``drop_variables``, each returning a new dataset. This is the
+        replacement the deprecated :attr:`data_vars` names.
+        """
         return _MeshVariables(self)
 
     @property
@@ -729,7 +735,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def variable_names(self) -> list[str]:
         """Names of all data variables, in insertion order.
 
-        The list counterpart of :attr:`data_vars` (the ``{name: variable}`` mapping), named
+        The list counterpart of :attr:`variables` (the ``{name: variable}`` mapping), named
         to match the sibling :attr:`pyramids.netcdf.NetCDFBase.variable_names`.
 
         Returns:
@@ -1078,8 +1084,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Deprecated. xarray's name for :attr:`variables`; use that instead.
 
         A fresh dict, so mutating it never changes the dataset — variable edits go through
-        :meth:`with_variable` / :meth:`drop_variables` / :meth:`rename_variable`, which each
-        return a new dataset.
+        ``mesh.variables.with_variable`` / ``.drop_variables`` / ``.rename_variable``, which each
+        return a new dataset. (The same-named methods on `MeshDataset` itself are deprecated
+        facades over those, so this does not send you from one deprecated member to another.)
 
         That mutability does NOT carry over to the replacement, and the difference bites on
         migration: :attr:`variables` is a read-only mapping, so ``d = mesh.data_vars; d["x"] = v``
