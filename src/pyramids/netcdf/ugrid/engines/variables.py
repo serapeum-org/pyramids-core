@@ -102,6 +102,8 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
             2
             >>> "depth" in mesh.variables
             True
+            >>> list(reversed(mesh.variables))
+            ['roughness', 'depth']
 
             ```
         - Edit and read through the same accessor -- editing returns a new dataset:
