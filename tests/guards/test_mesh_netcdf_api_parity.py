@@ -12,9 +12,16 @@ So they drifted silently, and the divergence was found by audit rather than by a
 root cause was mechanical -- the commit that deprecated the aliases added ten warnings to
 `netcdf.py` and none to `ugrid/dataset.py`, while still touching eighteen ugrid docs files.
 
-This guard is the mechanism that was missing. It asserts the SHARED members behave the same way;
-it deliberately does not demand that the two classes expose identical surfaces, because a mesh
-genuinely has members a rectangular NetCDF does not (and the reverse).
+This guard is the mechanism that was missing -- for a named list, not for the whole surface. It
+checks five members: the four xarray aliases in `XARRAY_ALIASES` and `.variables`. It is an
+allowlist, NOT a reflection sweep, so a member outside those five can still drift silently; the
+honest claim is that it closes the two gaps #1788 found and freezes the alias set against the
+next one. Widening it to every shared member would need a rule for the members that legitimately
+differ, which is a larger decision than this change.
+
+It deliberately does not demand that the two classes expose identical surfaces, because a mesh
+genuinely has members a rectangular NetCDF does not (and the reverse); members absent on one
+side skip rather than fail.
 """
 
 import warnings
@@ -123,10 +130,21 @@ class TestVariablesMeansTheSameThingOnBoth:
             assert hasattr(accessor, protocol), f"{label}.variables lacks {protocol}"
 
     def test_both_subscript_to_their_variable_type(self, netcdf_container, mesh):
+        """Each side hands back its own variable type, not merely something non-None.
+
+        The first version of this test asserted `is not None`, which its name did not earn: a
+        subscript returning `True` or `0` would have satisfied it. Round 1 caught that.
+        """
         nc_name = next(iter(netcdf_container.variables))
         mesh_name = next(iter(mesh.variables))
-        assert netcdf_container.variables[nc_name] is not None
-        assert mesh.variables[mesh_name] is not None
+        assert type(netcdf_container.variables[nc_name]).__name__ in {
+            "Variable",
+            "LabeledArray",
+            "NetCDFBase",
+        }, type(netcdf_container.variables[nc_name]).__name__
+        assert type(mesh.variables[mesh_name]).__name__ == "MeshVariable", type(
+            mesh.variables[mesh_name]
+        ).__name__
 
     def test_both_report_a_length_matching_their_names(self, netcdf_container, mesh):
         assert len(mesh.variables) == len(mesh.variable_names)
