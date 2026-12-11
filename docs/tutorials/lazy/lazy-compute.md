@@ -162,6 +162,12 @@ The vector path has two knobs worth centralising:
     configure_lazy_vector(target_bytes_per_partition=256 * 1024 * 1024)
     ```
 
+    The backend owns this knob, so it applies only when the installed
+    `pyramids-lazy` provides the `set_lazy_vector_partition_bytes`
+    capability. When it does not, the returned `applied` dict omits
+    `target_bytes_per_partition` and a warning is logged — the backend
+    keeps its 128 MiB default. Check the return value if you depend on it.
+
 The `client=` kwarg works the same way as `configure`: a worker
 plugin replays the settings on every worker.
 

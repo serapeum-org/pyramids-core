@@ -324,8 +324,12 @@ def _set_lazy_backend_partition_bytes(value: int) -> bool:
     Returns:
         ``True`` when a backend carrying the capability set the knob. ``False`` when no backend is
         installed, when the installed one predates the capability, and when the capability itself
-        cannot run because the backend's lazy-vector extra is absent -- it never raises, so the
-        caller can report the setting as unapplied rather than propagating out of a public API.
+        cannot run because the backend's lazy-vector extra is absent -- none of which propagate out
+        of the public API, so the caller can report the setting as unapplied instead.
+
+        A ``False`` is logged at warning level: the caller may discard the return value (the
+        tutorial snippet does), so the log is what keeps a dropped setting discoverable rather than
+        silently leaving the backend's default in place.
     """
     applied = False
     try:
@@ -334,6 +338,14 @@ def _set_lazy_backend_partition_bytes(value: int) -> bool:
         if callable(setter):
             setter(int(value))
             applied = True
+        else:
+            logger.warning(
+                "the installed pyramids-lazy backend provides no "
+                "`set_lazy_vector_partition_bytes`, so target_bytes_per_partition=%s was not "
+                "applied and the backend keeps its default; upgrade pyramids-lazy to a release "
+                "that carries the capability.",
+                int(value),
+            )
     except ImportError:
         # One clause covers both misses, because `OptionalPackageDoesNotExist` subclasses
         # `ImportError`: the seam raising it when no backend is installed, and the capability's
@@ -341,7 +353,11 @@ def _set_lazy_backend_partition_bytes(value: int) -> bool:
         # pyramids-lazy`, which is the install core's branded error prescribes). The call sits
         # inside the guard for that second case -- `getattr` finds the method on any plugin
         # build, extras or not, so its absence is not what protects us here.
-        applied = False
+        logger.warning(
+            "no usable pyramids-lazy backend, so target_bytes_per_partition=%s was not applied; "
+            "install pyramids-lazy[parquet] to set it.",
+            int(value),
+        )
     return applied
 
 

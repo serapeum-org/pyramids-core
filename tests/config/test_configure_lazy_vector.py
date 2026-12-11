@@ -9,6 +9,7 @@ backend injected into the seam's cache, so they need no plugin installed.
 from __future__ import annotations
 
 import ast
+import logging
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,8 @@ import pytest
 import pyramids.base._compute_backend as _cb
 from pyramids import configure_lazy_vector
 from pyramids.base._configure import _set_lazy_backend_partition_bytes
+
+pytestmark = pytest.mark.core
 
 
 class _RecordingBackend:
@@ -148,6 +151,31 @@ class TestConfigureLazyVectorAppliedDict:
         applied = configure_lazy_vector()
         assert applied == {}, applied
         assert recording_backend.calls == [], recording_backend.calls
+
+
+class TestADroppedSettingIsDiscoverable:
+    """A requested-but-unapplied knob must leave a trace (review R2-H1)."""
+
+    def test_a_missing_capability_is_logged(self, backend_without_setter, caplog):
+        """Dropping the knob warns, naming the capability and the remedy.
+
+        Test scenario:
+            No published pyramids-lazy carries the capability, so the knob silently stops
+            applying for the whole installed base. The tutorial snippet discards the return
+            value, so the absent dict key is no signal at all. A log line is the only thing
+            that makes the no-op discoverable, mirroring how the zarr routing capability
+            keeps its own misses visible.
+        """
+        with caplog.at_level(logging.WARNING, logger="pyramids.base._configure"):
+            assert _set_lazy_backend_partition_bytes(4096) is False
+        assert "set_lazy_vector_partition_bytes" in caplog.text, caplog.text
+        assert "pyramids-lazy" in caplog.text, caplog.text
+
+    def test_a_successful_apply_logs_no_warning(self, recording_backend, caplog):
+        """The diagnostic fires only on the miss, not on every successful call."""
+        with caplog.at_level(logging.WARNING, logger="pyramids.base._configure"):
+            assert _set_lazy_backend_partition_bytes(4096) is True
+        assert caplog.text == "", caplog.text
 
 
 class TestNoPrivatePyramidsLazyImports:
