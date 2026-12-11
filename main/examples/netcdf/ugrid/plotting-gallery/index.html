@@ -8948,10 +8948,10 @@ DATA = Path('../../../../examples/data')</div>
 </clipboard-copy>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="n">mesh</span> <span class="o">=</span> <span class="n">MeshDataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">DATA</span> <span class="o">/</span> <span class="s1">'river_channel_ugrid.nc'</span><span class="p">))</span>
-<span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">location</span><span class="p">,</span> <span class="n">v</span><span class="o">.</span><span class="n">has_time</span><span class="p">,</span> <span class="n">v</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">mesh</span><span class="o">.</span><span class="n">data_vars</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+<span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">location</span><span class="p">,</span> <span class="n">v</span><span class="o">.</span><span class="n">has_time</span><span class="p">,</span> <span class="n">v</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">mesh</span><span class="o">.</span><span class="n">variables</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-2">mesh = MeshDataset.read_file(str(DATA / 'river_channel_ugrid.nc'))
-{name: (v.location, v.has_time, v.shape) for name, v in mesh.data_vars.items()}</div>
+{name: (v.location, v.has_time, v.shape) for name, v in mesh.variables.items()}</div>
 </div>
 </div>
 </div>
@@ -9015,7 +9015,7 @@ DATA = Path('../../../../examples/data')</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[3]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7297f6eb4d70&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x76adba070d70&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9071,7 +9071,7 @@ DATA = Path('../../../../examples/data')</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[4]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7297f6835590&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x76adb97616d0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9135,7 +9135,7 @@ DATA = Path('../../../../examples/data')</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[5]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7297f67d1090&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x76adb96051d0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9191,7 +9191,7 @@ DATA = Path('../../../../examples/data')</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[6]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7297f668f390&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x76adb94bb4d0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9247,7 +9247,7 @@ DATA = Path('../../../../examples/data')</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[7]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7297f6590050&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x76adb93bc190&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9303,7 +9303,7 @@ DATA = Path('../../../../examples/data')</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[8]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7297f65ef750&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x76adb9227890&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9359,7 +9359,7 @@ DATA = Path('../../../../examples/data')</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[9]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7297f6321a90&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x76adb901dbd0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9602,36 +9602,36 @@ input[type=range].anim-slider {
 }
 </style>
 <div class="animation">
-<img alt="No description has been provided for this image" id="_anim_img6b78e19a8eb143e18e7e6bcda5ad745c"/>
+<img alt="No description has been provided for this image" id="_anim_imgeda999953227417f86b2e82b1367b88d"/>
 <div class="anim-controls">
-<input class="anim-slider" id="_anim_slider6b78e19a8eb143e18e7e6bcda5ad745c" max="1" min="0" name="points" oninput="anim6b78e19a8eb143e18e7e6bcda5ad745c.set_frame(parseInt(this.value));" step="1" type="range" value="0"/>
+<input class="anim-slider" id="_anim_slidereda999953227417f86b2e82b1367b88d" max="1" min="0" name="points" oninput="animeda999953227417f86b2e82b1367b88d.set_frame(parseInt(this.value));" step="1" type="range" value="0"/>
 <div class="anim-buttons">
-<button aria-label="Decrease speed" onclick="anim6b78e19a8eb143e18e7e6bcda5ad745c.slower()" title="Decrease speed">
+<button aria-label="Decrease speed" onclick="animeda999953227417f86b2e82b1367b88d.slower()" title="Decrease speed">
 <i class="fa fa-minus"></i></button>
-<button aria-label="First frame" onclick="anim6b78e19a8eb143e18e7e6bcda5ad745c.first_frame()" title="First frame">
+<button aria-label="First frame" onclick="animeda999953227417f86b2e82b1367b88d.first_frame()" title="First frame">
 <i class="fa fa-fast-backward"></i></button>
-<button aria-label="Previous frame" onclick="anim6b78e19a8eb143e18e7e6bcda5ad745c.previous_frame()" title="Previous frame">
+<button aria-label="Previous frame" onclick="animeda999953227417f86b2e82b1367b88d.previous_frame()" title="Previous frame">
 <i class="fa fa-step-backward"></i></button>
-<button aria-label="Play backwards" onclick="anim6b78e19a8eb143e18e7e6bcda5ad745c.reverse_animation()" title="Play backwards">
+<button aria-label="Play backwards" onclick="animeda999953227417f86b2e82b1367b88d.reverse_animation()" title="Play backwards">
 <i class="fa fa-play fa-flip-horizontal"></i></button>
-<button aria-label="Pause" onclick="anim6b78e19a8eb143e18e7e6bcda5ad745c.pause_animation()" title="Pause">
+<button aria-label="Pause" onclick="animeda999953227417f86b2e82b1367b88d.pause_animation()" title="Pause">
 <i class="fa fa-pause"></i></button>
-<button aria-label="Play" onclick="anim6b78e19a8eb143e18e7e6bcda5ad745c.play_animation()" title="Play">
+<button aria-label="Play" onclick="animeda999953227417f86b2e82b1367b88d.play_animation()" title="Play">
 <i class="fa fa-play"></i></button>
-<button aria-label="Next frame" onclick="anim6b78e19a8eb143e18e7e6bcda5ad745c.next_frame()" title="Next frame">
+<button aria-label="Next frame" onclick="animeda999953227417f86b2e82b1367b88d.next_frame()" title="Next frame">
 <i class="fa fa-step-forward"></i></button>
-<button aria-label="Last frame" onclick="anim6b78e19a8eb143e18e7e6bcda5ad745c.last_frame()" title="Last frame">
+<button aria-label="Last frame" onclick="animeda999953227417f86b2e82b1367b88d.last_frame()" title="Last frame">
 <i class="fa fa-fast-forward"></i></button>
-<button aria-label="Increase speed" onclick="anim6b78e19a8eb143e18e7e6bcda5ad745c.faster()" title="Increase speed">
+<button aria-label="Increase speed" onclick="animeda999953227417f86b2e82b1367b88d.faster()" title="Increase speed">
 <i class="fa fa-plus"></i></button>
 </div>
-<form action="#n" aria-label="Repetition mode" class="anim-state" name="_anim_loop_select6b78e19a8eb143e18e7e6bcda5ad745c" title="Repetition mode">
-<input id="_anim_radio1_6b78e19a8eb143e18e7e6bcda5ad745c" name="state" type="radio" value="once"/>
-<label for="_anim_radio1_6b78e19a8eb143e18e7e6bcda5ad745c">Once</label>
-<input checked="" id="_anim_radio2_6b78e19a8eb143e18e7e6bcda5ad745c" name="state" type="radio" value="loop"/>
-<label for="_anim_radio2_6b78e19a8eb143e18e7e6bcda5ad745c">Loop</label>
-<input id="_anim_radio3_6b78e19a8eb143e18e7e6bcda5ad745c" name="state" type="radio" value="reflect"/>
-<label for="_anim_radio3_6b78e19a8eb143e18e7e6bcda5ad745c">Reflect</label>
+<form action="#n" aria-label="Repetition mode" class="anim-state" name="_anim_loop_selecteda999953227417f86b2e82b1367b88d" title="Repetition mode">
+<input id="_anim_radio1_eda999953227417f86b2e82b1367b88d" name="state" type="radio" value="once"/>
+<label for="_anim_radio1_eda999953227417f86b2e82b1367b88d">Once</label>
+<input checked="" id="_anim_radio2_eda999953227417f86b2e82b1367b88d" name="state" type="radio" value="loop"/>
+<label for="_anim_radio2_eda999953227417f86b2e82b1367b88d">Loop</label>
+<input id="_anim_radio3_eda999953227417f86b2e82b1367b88d" name="state" type="radio" value="reflect"/>
+<label for="_anim_radio3_eda999953227417f86b2e82b1367b88d">Reflect</label>
 </form>
 </div>
 </div>
@@ -9639,9 +9639,9 @@ input[type=range].anim-slider {
   /* Instantiate the Animation class. */
   /* The IDs given should match those used in the template above. */
   (function() {
-    var img_id = "_anim_img6b78e19a8eb143e18e7e6bcda5ad745c";
-    var slider_id = "_anim_slider6b78e19a8eb143e18e7e6bcda5ad745c";
-    var loop_select_id = "_anim_loop_select6b78e19a8eb143e18e7e6bcda5ad745c";
+    var img_id = "_anim_imgeda999953227417f86b2e82b1367b88d";
+    var slider_id = "_anim_slidereda999953227417f86b2e82b1367b88d";
+    var loop_select_id = "_anim_loop_selecteda999953227417f86b2e82b1367b88d";
     var frames = new Array(6);
     
   frames[0] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAyAAAAMgCAYAAADbcAZoAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
@@ -12811,7 +12811,7 @@ fw9fD4AsWc2gAAAAAElFTkSuQmCC\
     /* set a timeout to make sure all the above elements are created before
        the object is initialized. */
     setTimeout(function() {
-        anim6b78e19a8eb143e18e7e6bcda5ad745c = new Animation(frames, img_id, slider_id, 250.0,
+        animeda999953227417f86b2e82b1367b88d = new Animation(frames, img_id, slider_id, 250.0,
                                  loop_select_id);
     }, 0);
   })()
@@ -12907,7 +12907,7 @@ any non-matplotlib renderer, so a bare install always plots through matplotlib.<
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[11]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7297f4051450&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x76adb8e81590&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">

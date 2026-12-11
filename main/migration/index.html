@@ -10045,8 +10045,48 @@ constructors, which were internal plumbing and are now private with <strong>no</
 <td><code>Connectivity._from_gdal_array</code></td>
 <td><strong>private, no alias</strong> — internal GDAL path</td>
 </tr>
+<tr>
+<td><code>MeshDataset.data_vars</code></td>
+<td><code>MeshDataset.variables</code> (or <code>mesh[name]</code>)</td>
+<td><code>variables</code> gained a read half</td>
+</tr>
 </tbody>
 </table>
+<p><strong><code>mesh.variables</code> became a mapping (<code>netcdf/ugrid/</code>).</strong> <code>MeshDataset.variables</code> used to be an edit-only
+engine, so <code>mesh.variables[name]</code> raised <code>TypeError</code>. It is now a read-only <code>Mapping</code> as well — subscript,
+<code>in</code>, <code>len</code>, <code>iter</code>, <code>reversed</code>, <code>get</code>, <code>keys</code>/<code>values</code>/<code>items</code> — matching <code>NetCDFBase.variables</code>, and the
+editing verbs are unchanged. <code>MeshDataset.data_vars</code> is deprecated in its favour and removed at 0.90.0.</p>
+<p>Three behaviours of the accessor object itself changed as a result. None is reachable from the mapping reads
+above; they matter only if you compared, hashed or truth-tested the accessor:</p>
+<table>
+<thead>
+<tr>
+<th>expression</th>
+<th>before</th>
+<th>now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bool(mesh.variables)</code></td>
+<td>always <code>True</code></td>
+<td><code>False</code> when the mesh has no data variables</td>
+</tr>
+<tr>
+<td><code>hash(mesh.variables)</code></td>
+<td>worked</td>
+<td><code>TypeError</code> — a handle, not a value; the twin is unhashable too</td>
+</tr>
+<tr>
+<td><code>mesh.variables == other</code></td>
+<td>accessor identity</td>
+<td>same names mapped to the same variable objects</td>
+</tr>
+</tbody>
+</table>
+<p>If you need the old truthiness, test <code>mesh.variables is not None</code>. Note <code>MeshDataset</code> itself has been a read
+mapping over the same objects all along (<code>mesh[name]</code>, <code>mesh.get</code>, <code>len(mesh)</code>, <code>name in mesh</code>), so that remains
+the shortest spelling for a single lookup.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="c1"># Before</span>
 <a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="n">var</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">get_data</span><span class="p">(</span><span class="s2">"salinity"</span><span class="p">)</span>
 <a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="n">axis</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">time_index</span>
