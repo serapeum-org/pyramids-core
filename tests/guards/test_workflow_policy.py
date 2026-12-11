@@ -274,9 +274,13 @@ class TestTheInstallTargetsExactlyWhatTheBundleProduced:
         ]
         assert pypi_installs, "no index install step found -- this guard must follow it"
         for script in pypi_installs:
-            assert "==" in script and "VERSION" in script, (
-                f"this index install does not pin a version, so it can resolve the previous "
-                f"release and pass while reporting on the new one:\n{script}"
+            assert "==" in script, (
+                f"this index install has no `==` pin, so it resolves whatever the index calls "
+                f"latest and can pass against the previous release:\n{script}"
+            )
+            assert "VERSION" in script, (
+                f"this index install pins a version but not the one resolved from the bundle's "
+                f"sdist, so the two modes can disagree about what was tested:\n{script}"
             )
 
     def test_the_artifact_install_cannot_reach_the_index(self):
