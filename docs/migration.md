@@ -1326,6 +1326,25 @@ constructors, which were internal plumbing and are now private with **no** alias
 | `MeshSpatialIndex.face_strtree` | `MeshSpatialIndex.face_rtree` | drops shapely's `STRtree` type name |
 | `Mesh2d.from_gdal_group` | `Mesh2d._from_gdal_group` | **private, no alias** — internal GDAL path |
 | `Connectivity.from_gdal_array` | `Connectivity._from_gdal_array` | **private, no alias** — internal GDAL path |
+| `MeshDataset.data_vars` | `MeshDataset.variables` (or `mesh[name]`) | `variables` gained a read half |
+
+**`mesh.variables` became a mapping (`netcdf/ugrid/`).** `MeshDataset.variables` used to be an edit-only
+engine, so `mesh.variables[name]` raised `TypeError`. It is now a read-only `Mapping` as well — subscript,
+`in`, `len`, `iter`, `reversed`, `get`, `keys`/`values`/`items` — matching `NetCDFBase.variables`, and the
+editing verbs are unchanged. `MeshDataset.data_vars` is deprecated in its favour and removed at 0.90.0.
+
+Three behaviours of the accessor object itself changed as a result. None is reachable from the mapping reads
+above; they matter only if you compared, hashed or truth-tested the accessor:
+
+| expression | before | now |
+|---|---|---|
+| `bool(mesh.variables)` | always `True` | `False` when the mesh has no data variables |
+| `hash(mesh.variables)` | worked | `TypeError` — a handle, not a value; the twin is unhashable too |
+| `mesh.variables == other` | accessor identity | same names mapped to the same variable objects |
+
+If you need the old truthiness, test `mesh.variables is not None`. Note `MeshDataset` itself has been a read
+mapping over the same objects all along (`mesh[name]`, `mesh.get`, `len(mesh)`, `name in mesh`), so that remains
+the shortest spelling for a single lookup.
 
 ```python
 # Before
