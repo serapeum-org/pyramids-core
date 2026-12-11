@@ -139,6 +139,22 @@ class TestWorkflowsStayStaticallyLinted:
             f"actionlint must be pinned to a vX.Y.Z tag so the hook's verdict is reproducible, "
             f"got {actionlint['rev']!r}"
         )
+        # The `-shellcheck=`/`-pyflakes=` form disables actionlint's external linters. They are
+        # deliberately ON: the inline `run:` shell in workflow YAML is a surface the repo's own
+        # shellcheck hook never sees (it is `types: [shell]`, so `.sh` files only), and it was
+        # unlinted until the findings behind this assertion were fixed. Turning them off again
+        # silently un-lints it.
+        disabled = [
+            arg
+            for hook in actionlint["hooks"]
+            for arg in hook.get("args", [])
+            if arg in {"-shellcheck=", "-pyflakes="}
+        ]
+        assert not disabled, (
+            f"the actionlint hook disables its external linters via {disabled}. That un-lints the "
+            f"inline `run:` shell in workflow YAML, which nothing else checks -- the repo's own "
+            f"shellcheck hook is `types: [shell]` and never reads a .yml (#1790)"
+        )
         ids = [hook["id"] for hook in actionlint["hooks"]]
         assert "actionlint" in ids, (
             f"the actionlint repo is wired with no actionlint hook: {ids}"

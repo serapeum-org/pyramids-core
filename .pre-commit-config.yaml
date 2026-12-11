@@ -133,21 +133,24 @@ repos:
   # pure-wheel-test.yml that no matrix row ever defined (#1790) -- a dead branch neither YAML
   # linting nor the test suite can see. Pinned to the rev pyramids-cuda and pyramids-lazy use.
   #
-  # Both external linters are switched OFF, and that is load-bearing rather than tidying.
-  # actionlint auto-enables them whenever the binary happens to be on PATH, which makes its
-  # verdict depend on the machine: locally it found nothing, while GitHub's ubuntu-24.04 image
-  # ships shellcheck as an apt package, so the same commit produced 10 findings there (7 SC2086,
-  # 2 SC2012, 1 SC2206 in bundle-pypi-wheels.yml and github-pages-mkdocs.yml) and failed the Lint
-  # gate. Worse, actionlint runs shellcheck with `--norc`, so it cannot honour the
-  # `--exclude=SC2218,SC2012,SC2001` this repo sets on its own shellcheck hook above -- 2 of those
-  # 10 were SC2012, a rule the repo has deliberately decided against. Shell lives with the
-  # shellcheck hook and its excludes; this hook does the one job #1790 adopted it for.
+  # The shellcheck integration is left ON, which is only safe because the shell it lints is now
+  # clean. actionlint auto-enables shellcheck and pyflakes whenever the binary is on PATH, so its
+  # verdict depends on the machine: this hook first landed with 10 findings that appeared only in
+  # CI, because GitHub's ubuntu-24.04 image ships shellcheck as an apt package and this dev
+  # machine does not. Those 10 were all inline `run:` shell in workflow YAML -- a surface the
+  # repo's own shellcheck hook above never sees, since it is `types: [shell]` and lints `.sh`
+  # files. They are fixed, so the integration reports nothing on any machine and the surface stays
+  # linted from here on.
+  #
+  # One caveat if a finding ever reappears: actionlint invokes shellcheck with `--norc`, so it
+  # cannot honour the `--exclude=SC2218,SC2012,SC2001` set on the hook above. A new SC2012 in
+  # workflow YAML would therefore fail here while the same code passes in a `.sh` file. Fix it in
+  # place rather than reaching for a global ignore.
   - repo: https://github.com/rhysd/actionlint
     rev: v1.7.12
     hooks:
       - id: actionlint
         name: "[actions -   lint] actionlint"
-        args: ["-shellcheck=", "-pyflakes="]
 
   # The local hooks below run inside the pixi `dev` environment. `--frozen` uses
   # pixi.lock as-is — without it pixi re-solves every platform on each hook run,
