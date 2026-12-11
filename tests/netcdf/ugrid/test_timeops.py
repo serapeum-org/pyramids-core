@@ -309,7 +309,15 @@ class TestMappingSurface:
         assert mesh.get("a").name == "a"
 
     def test_data_vars_is_a_copy(self, mesh):
-        dv = mesh.data_vars
+        """The deprecated alias returns a mutable copy; clearing it leaves the dataset alone.
+
+        Keeps using `data_vars` deliberately -- that mutability is what this test is about, and
+        the replacement `mesh.variables` is a read-only mapping with no `clear`. The
+        `pytest.warns` block both declares the intent and keeps the suite's warning output clean
+        now that the alias warns (#1788).
+        """
+        with pytest.warns(DeprecationWarning, match="`data_vars` is deprecated"):
+            dv = mesh.data_vars
         dv.clear()
         assert len(mesh) == 2  # dataset untouched
 

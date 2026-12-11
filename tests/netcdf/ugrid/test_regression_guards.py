@@ -159,7 +159,7 @@ class TestElementSubsetKeepsTheSubclass:
         """The dataset as a subclass instance, carrying a file name."""
         return _Derived(
             mesh=base.mesh,
-            data_variables=base.data_vars,
+            data_variables=dict(base.variables),
             global_attributes={},
             topology_info=None,
             crs_wkt=None,
@@ -175,9 +175,11 @@ class TestElementSubsetKeepsTheSubclass:
     def test_isel_time_still_keeps_the_class(self, base):
         temporal = _Derived(
             mesh=base.mesh,
-            data_variables=_with_dimensions(
-                np.array([[1.0, 2.0], [3.0, 4.0]]), ("time", "mesh2d_nFaces")
-            ).data_vars,
+            data_variables=dict(
+                _with_dimensions(
+                    np.array([[1.0, 2.0], [3.0, 4.0]]), ("time", "mesh2d_nFaces")
+                ).variables
+            ),
             global_attributes={},
             topology_info=None,
             crs_wkt=None,

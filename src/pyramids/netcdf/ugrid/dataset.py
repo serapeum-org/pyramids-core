@@ -701,7 +701,13 @@ class MeshDataset(_MeshFacades):
 
     @property
     def variables(self) -> _MeshVariables:
-        """Variables engine: with_variable, attach_data, rename_variable, drop_variables (``mesh.variables``)."""
+        """Variables engine: a read-only ``{name: MeshVariable}`` mapping that also edits.
+
+        Read with ``mesh.variables[name]``, ``in``, ``len``, ``iter``, ``reversed``, ``get``,
+        ``keys``/``values``/``items``; edit with ``with_variable``, ``attach_data``,
+        ``rename_variable``, ``drop_variables``, each returning a new dataset. This is the
+        replacement the deprecated :attr:`data_vars` names.
+        """
         return _MeshVariables(self)
 
     @property
@@ -729,7 +735,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def variable_names(self) -> list[str]:
         """Names of all data variables, in insertion order.
 
-        The list counterpart of :attr:`data_vars` (the ``{name: variable}`` mapping), named
+        The list counterpart of :attr:`variables` (the ``{name: variable}`` mapping), named
         to match the sibling :attr:`pyramids.netcdf.NetCDFBase.variable_names`.
 
         Returns:
@@ -1075,12 +1081,81 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     @property
     def data_vars(self) -> dict[str, MeshVariable]:
-        """A copy of the ``{name: variable}`` mapping.
+        """Deprecated. xarray's name for :attr:`variables`; use that instead.
 
         A fresh dict, so mutating it never changes the dataset — variable edits go through
-        :meth:`with_variable` / :meth:`drop_variables` / :meth:`rename_variable`, which each
-        return a new dataset.
+        ``mesh.variables.with_variable`` / ``.drop_variables`` / ``.rename_variable``, which each
+        return a new dataset. (The same-named methods on `MeshDataset` itself are deprecated
+        facades over those, so this does not send you from one deprecated member to another.)
+
+        That mutability does NOT carry over to the replacement, and the difference bites on
+        migration: :attr:`variables` is a read-only mapping, so ``d = mesh.data_vars; d["x"] = v``
+        -- legal here, because this returns a throwaway dict -- becomes ``TypeError`` as
+        ``mesh.variables["x"] = v``. Since mutating the copy never affected the dataset, such a
+        line was already a no-op; drop it rather than port it.
+
+        .. deprecated::
+            Use :attr:`variables`, which is a read-only mapping of the same
+            ``{name: variable}`` pairs and also carries the editing verbs. This alias warns on
+            every read and is removed at 0.90.0. It previously warned about nothing, because
+            :attr:`variables` had no read half to migrate to.
+
+        Returns:
+            dict[str, MeshVariable]: A fresh ``{name: variable}`` dict.
+
+        Warns:
+            DeprecationWarning: On every read, naming :attr:`variables` as the replacement. The
+                wording is identical to
+                :attr:`pyramids.netcdf.netcdf.NetCDFBase.data_vars`, so one deprecation window
+                is described one way on both classes.
+
+        Examples:
+            - Reading it warns, and :attr:`variables` is the replacement:
+                ```python
+                >>> import warnings
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"depth": np.array([2.0, 4.0])},
+                ... )
+                >>> with warnings.catch_warnings(record=True) as caught:
+                ...     warnings.simplefilter("always")
+                ...     names = sorted(mesh.data_vars)
+                >>> names
+                ['depth']
+                >>> caught[0].category.__name__
+                'DeprecationWarning'
+
+                ```
+            - The same names, read without a warning:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"depth": np.array([2.0, 4.0])},
+                ... )
+                >>> sorted(mesh.variables)
+                ['depth']
+                >>> mesh.variables["depth"].data.tolist()
+                [2.0, 4.0]
+
+                ```
+
+        See Also:
+            MeshDataset.variables: The replacement -- a read mapping that also edits.
         """
+        warnings.warn(
+            "`data_vars` is deprecated and will be removed in a future release; use "
+            "`variables`.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return dict(self._data_variables)
 
     def with_variable(
@@ -2141,7 +2216,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         wkt = crs.to_wkt()
         return cls(
             mesh=built.mesh,
-            data_variables=built.data_vars,
+            data_variables=dict(built.variables),
             global_attributes={"Conventions": UGRID_CONVENTIONS},
             topology_info=_topology_info_named(mesh_name, crs_wkt=wkt),
             crs_wkt=wkt,

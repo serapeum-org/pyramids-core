@@ -45,7 +45,10 @@ def dataset() -> MeshDataset:
 def _written(dataset: MeshDataset, path: Path, mesh_name: str) -> Path:
     """Export through xarray to a NetCDF file on disk."""
     exported = to_xarray(
-        dataset.mesh, dataset.data_vars, mesh_name=mesh_name, crs_wkt=dataset.crs_wkt
+        dataset.mesh,
+        dict(dataset.variables),
+        mesh_name=mesh_name,
+        crs_wkt=dataset.crs_wkt,
     )
     exported.to_netcdf(path)
     return path
@@ -61,7 +64,7 @@ def _two_topologies(path: Path) -> Path:
             face_node_connectivity=TRIANGLES,
             data={f"v_{name}": np.array([1.0, 2.0])},
         )
-        parts.append(to_xarray(dataset.mesh, dataset.data_vars, mesh_name=name))
+        parts.append(to_xarray(dataset.mesh, dict(dataset.variables), mesh_name=name))
     xr.merge(parts).to_netcdf(path)
     return path
 
@@ -97,7 +100,7 @@ class TestFileRoundTrip:
         assert back.n_face == 2
 
     def test_the_data_variable_names_the_written_topology(self, dataset, tmp_path):
-        exported = to_xarray(dataset.mesh, dataset.data_vars, mesh_name="mesh_a")
+        exported = to_xarray(dataset.mesh, dict(dataset.variables), mesh_name="mesh_a")
         assert exported["v"].attrs["mesh"] == "mesh_a"
 
 

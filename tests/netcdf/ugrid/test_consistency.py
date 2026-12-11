@@ -39,7 +39,7 @@ def derived(dataset) -> _Derived:
     """The same dataset as a subclass instance, carrying a file name."""
     return _Derived(
         mesh=dataset.mesh,
-        data_variables=dataset.data_vars,
+        data_variables=dict(dataset.variables),
         global_attributes={},
         topology_info=None,
         crs_wkt=None,
