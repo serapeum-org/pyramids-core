@@ -1,0 +1,92 @@
+name: PyPI Install Test
+
+# Installs the ALREADY-PUBLISHED pyramids-core straight from PyPI -- no local build -- exactly as
+# an end user does, across the OS/Python matrix. This is the only job that exercises the real
+# published artifact and its real published dependency closure as resolved by a plain
+# `pip install`; every other wheel job installs a locally built wheel
+# (`pure-wheel-test.yml` from `dist/`, `bundle-pypi-wheels.yml` from `wheelhouse/`), so none of
+# them can tell you whether what PyPI serves is installable.
+#
+# It runs AFTER the fact and is never a release gate, so it can never block a release. A failure
+# means the live package is broken for users right now.
+#
+# The gap it closes (#1789): at 0.86.0 the bump, the tag, the GitHub release and the merged release
+# PR all landed while PyPI had nothing, because bundle-pypi-wheels crashed downstream of
+# github-release. Every pre-publish wheel check was green. The wheels arrived 9h 47m after the tag
+# -- against 1h 30m for 0.85.0 and 1h 24m for 0.87.0 -- and only because a human noticed and re-ran
+# the failed jobs. Nothing reported the hole while it was open.
+#
+# `--only-binary=:all:` is load-bearing: it forbids pip from falling back to building the sdist, so
+# a missing wheel for some interpreter fails the leg instead of being silently compiled over.
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    # Weekly, Monday 06:00 UTC -- the same slot as pip-audit, which also re-checks an unchanged
+    # tree against a world that moved.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "pyramids-core version to install from PyPI (blank = latest)"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  install-from-pypi:
+    name: pip install pyramids-core ${{ matrix.os }} py${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    # The experimental legs report but never fail the workflow -- see the 3.15 row below.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      # One red interpreter must not hide the state of the others: the whole point is to learn
+      # which legs the published artifact is installable on.
+      fail-fast: false
+      matrix:
+        # Explicit rows rather than a cross-product: the non-Linux legs exist to prove a platform
+        # wheel resolves at all, not to re-run every Python on every OS (bundle-pypi-wheels.yml
+        # already covers the build matrix).
+        include:
+          - { os: ubuntu-latest, python-version: "3.11", experimental: false }
+          - { os: ubuntu-latest, python-version: "3.12", experimental: false }
+          - { os: ubuntu-latest, python-version: "3.13", experimental: false }
+          - { os: ubuntu-latest, python-version: "3.14", experimental: false }
+          # Non-gating tripwire for #1603. Core itself has shipped cp315 wheels since 0.84.0, so
+          # this leg turns on whether the DEPENDENCY closure has them -- it flips green on its own
+          # the week the last cp315 wheel lands upstream, with no change here.
+          - { os: ubuntu-latest, python-version: "3.15", experimental: true }
+          - { os: macos-15, python-version: "3.12", experimental: false }
+          - { os: windows-2022, python-version: "3.12", experimental: false }
+    steps:
+      # No checkout: the package under test comes from PyPI, and this workflow asserts nothing
+      # about the working tree. Not checking out is also what keeps a credential off the runner.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          # Accept a pre-release interpreter on the experimental leg only, so the 3.15 tripwire
+          # reaches the pip step instead of failing at setup while 3.15 is pre-release.
+          allow-prereleases: ${{ matrix.experimental }}
+
+      - name: pip install pyramids-core from PyPI
+        shell: bash
+        env:
+          # Through the environment, not inlined into the script: a dispatch input is attacker-
+          # controllable in principle, and `pip install "$SPEC"` cannot be turned into a second
+          # command the way an interpolated `${{ inputs.version }}` could.
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          SPEC="pyramids-core"
+          if [ -n "${VERSION}" ]; then SPEC="pyramids-core==${VERSION}"; fi
+          echo "installing ${SPEC}"
+          pip install "${SPEC}" --only-binary=:all:
+
+      - name: Verify the installed package imports
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -c "import pyramids; print('installed from PyPI:', pyramids.__version__)"
