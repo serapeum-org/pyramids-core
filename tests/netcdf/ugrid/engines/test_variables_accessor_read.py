@@ -287,6 +287,18 @@ class TestEveryBehaviourTheMappingBaseBrings:
         mesh.variables["mesh2d_node_z"].data
         assert (mesh.variables == dict(mesh.variables)) is True
 
+    def test_comparing_against_a_non_mapping_is_false_not_an_error(self, mesh):
+        """`__eq__` returns `NotImplemented` for a non-mapping, so Python falls back.
+
+        Covers the branch `/test` measurement flagged as the only uncovered line after `__eq__`
+        was added (97% -> 100%). Returning `NotImplemented` rather than `False` is what lets the
+        other operand's `__eq__` try, and lets `!=` stay consistent.
+        """
+        assert (mesh.variables == 42) is False
+        assert (mesh.variables != 42) is True
+        assert (mesh.variables == "not a mapping") is False
+        assert (mesh.variables == None) is False  # noqa: E711
+
     def test_the_twin_answers_the_same_way(self):
         """The point of #1788 -- both must give the same kind of answer."""
         import copy
