@@ -91,6 +91,40 @@ class TestSetLazyBackendPartitionBytes:
         assert _set_lazy_backend_partition_bytes(4096) is False
 
 
+class TestABareBackendInstallDoesNotRaise:
+    """A backend whose setter needs an absent extra must degrade, not raise (review H2)."""
+
+    def test_a_setter_that_raises_an_import_error_reports_not_applied(
+        self, monkeypatch
+    ):
+        """The capability exists but its body needs `[parquet]`; that must yield False.
+
+        Test scenario:
+            `getattr` finds the method on any plugin build, extras or not -- the method is a
+            plain attribute. Its upstream body imports the lazy vector subpackage, which at
+            module scope requires `dask-geopandas`, so on a bare `pip install pyramids-lazy`
+            it raises an `ImportError` subclass. `configure_lazy_vector` is public API, and the
+            same call runs inside the dask worker plugin's `setup`, so an uncaught raise there
+            fails worker startup. It must come back as "not applied" instead.
+        """
+
+        class _BareInstallBackend:
+            api_version = _cb.COMPUTE_BACKEND_API_VERSION
+
+            def set_lazy_vector_partition_bytes(self, value: int) -> None:
+                """Raise the way the real body does when `[parquet]` is absent."""
+                raise ModuleNotFoundError(
+                    "dask-geopandas is required; install pyramids-lazy[parquet]"
+                )
+
+        monkeypatch.setattr(_cb, "_CACHE", {"lazy": _BareInstallBackend()})
+        try:
+            assert _set_lazy_backend_partition_bytes(4096) is False
+            assert configure_lazy_vector(target_bytes_per_partition=4096) == {}
+        finally:
+            _cb.clear_compute_backend_cache()
+
+
 class TestConfigureLazyVectorAppliedDict:
     """What `configure_lazy_vector` reports as applied."""
 
