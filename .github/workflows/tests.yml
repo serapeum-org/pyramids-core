@@ -44,13 +44,17 @@ jobs:
         with:
           environments: ${{ matrix.environment }}
           activate-environment: ${{ matrix.environment }}
-          # Skip the cache on Windows. win-64 held 4.13 GiB of the 9.02 GiB of pixi-* entries
-          # (9 entries at 432-528 MiB, the largest per-entry of any platform), which left no room
-          # under the repository's 10 GB Actions budget for the srcbuild-*/vcpkg-* wheel download
-          # caches -- so every wheel build re-fetched its tarballs and any upstream 5xx killed the
-          # job (#1795). macOS stays cached: its entries are a third the size (265-320 MiB) and its
-          # runners bill at 10x. The cost here is a cold `pixi install` on the Windows legs.
-          cache: ${{ matrix.os != 'windows-latest' }}
+          # Skip the cache on Windows: win-64 held 4.130 GiB of the 9.020 GiB of pixi-* entries
+          # (9 entries averaging 470 MiB, the largest per-entry of any platform), leaving no room
+          # under the repo's 10 GB Actions budget for the srcbuild-*/vcpkg-* wheel download caches
+          # -- so every wheel build re-fetched its tarballs and an upstream 5xx killed the job
+          # (#1795). The Windows legs now pay a cold `pixi install`. macOS keeps its cache: it has
+          # fewer resident entries (5 against Windows' 9) and the scarcer hosted-runner pool (see
+          # the concurrency note at the top of this file). Per entry macOS is 0.61x Windows, not a
+          # third -- the family-total gap is an entry-count effect. `startsWith` rather than an
+          # equality test, so this keeps matching if the Windows label is ever version-pinned the
+          # way macos-15 already is.
+          cache: ${{ !startsWith(matrix.os, 'windows') }}
           version: v0.84.2
 
       - name: Run netcdf tests (xdist-isolated — the crash-prone subtree)
@@ -169,7 +173,7 @@ jobs:
           environments: ${{ matrix.target.env }}
           activate-environment: ${{ matrix.target.env }}
           # Skip the cache on Windows, for the same budget reason as main-package above (#1795).
-          cache: ${{ matrix.os != 'windows-latest' }}
+          cache: ${{ !startsWith(matrix.os, 'windows') }}
           version: v0.84.2
 
       - name: Run ${{ matrix.target.name }} tests
