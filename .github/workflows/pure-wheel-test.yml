@@ -187,7 +187,10 @@ jobs:
           # present before this row -- every marker expression either deselects `interop`, or
           # reaches them through `core` in the bare job below where xarray is absent and
           # `requires_interop` skips them (#1790).
-          - { name: interop, pip_extra: "",        marker: "interop", dir: "tests/",        peer: "xarray>=2023.1.0" }
+          # `not lazy` because a handful of interop tests also reach zarr, which is
+          # pyramids-lazy's dependency and not core's -- this row installs no plugin, so those
+          # belong to the envs that carry the backend.
+          - { name: interop, pip_extra: "",        marker: "interop and not lazy", dir: "tests/", peer: "xarray>=2023.1.0" }
           # No `lazy` row: the backend is a plugin, not a published extra, so there is nothing for
           # pip to resolve here. The plugin's own CI covers it; core only guarantees the absent case.
           # With NO backend installed, every lazy op must raise the branded "install
