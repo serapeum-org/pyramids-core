@@ -23,6 +23,14 @@ name: PyPI Install Test
 #   upstream event == workflow_run  -> the wheels are ON PyPI       -> install from the index
 #   anything else (dispatch, push)  -> the wheels are ARTIFACTS ONLY -> install from that run
 #
+# EITHER WAY THE VERSION IS PINNED, and that is the point of resolving it once up front. The
+# bundle uploads an `sdist` artifact (bundle-pypi-wheels.yml:153), whose filename carries the
+# version that run built, so both modes install exactly that version instead of whatever the index
+# happens to call latest. An unpinned `pip install pyramids-core` on the release path is a silent
+# false green: PyPI's index can lag the upload by up to a minute, so it would install the PREVIOUS
+# release and pass, which is the opposite of the signal this workflow exists for. A pre-release
+# version would fail the same way, since pip skips those by default.
+#
 # Installing from artifacts is deliberately index-free for the package itself:
 # `--no-index --find-links --no-deps` makes pip pick the one wheel matching this runner out of the
 # merged multi-platform directory using its own tag logic, with no chance of silently resolving the
@@ -95,6 +103,18 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # Downloaded for its FILENAME, not its contents: it is the authoritative record of which
+      # version that bundle run produced. One small file; the wheels themselves are fetched below
+      # only in artifact mode.
+      - name: Download the version marker from the bundle run
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdist
+          path: version-marker
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Decide where the wheels are
         id: mode
         shell: bash
@@ -114,6 +134,23 @@ jobs:
           else
             echo "source=artifacts" >> "$GITHUB_OUTPUT"
             echo "installing from run artifacts (upstream event: ${UPSTREAM_EVENT})"
+          fi
+          # On the chained path the version comes from the sdist the bundle built, never from the
+          # index. On a manual dispatch it comes from the input, and an empty input means "latest"
+          # -- an explicit human choice rather than an accident.
+          if [ "${UPSTREAM_EVENT:-}" != "" ]; then
+            SDISTS=(version-marker/pyramids_core-*.tar.gz)
+            SDIST="${SDISTS[0]}"
+            [ -e "$SDIST" ] || { echo "no sdist in the bundle run's artifacts" >&2; exit 1; }
+            VERSION="$(python -c "
+          import pathlib, re, sys
+          name = pathlib.Path(sys.argv[1]).name
+          m = re.match(r'pyramids_core-(.+)\\.tar\\.gz$', name)
+          if not m:
+              sys.exit(f'cannot read a version out of {name}')
+          print(m.group(1))
+          " "$SDIST")"
+            echo "resolved version from the bundle's sdist: ${VERSION}"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
@@ -139,25 +176,33 @@ jobs:
           SPEC="pyramids-core"
           if [ -n "${VERSION}" ]; then SPEC="pyramids-core==${VERSION}"; fi
           echo "installing ${SPEC}"
+          # Retried because the index can lag the upload: on the release path this runs within
+          # seconds of the publish, and a one-shot install would false-red on a release that is
+          # perfectly fine. The wait condition is the PINNED version resolving -- retrying an
+          # unpinned install would just succeed against the previous release and hide the lag.
           # `--only-binary=:all:` forbids an sdist fallback, so a release that published no wheel
           # for this interpreter fails here instead of being quietly compiled from source.
-          pip install "${SPEC}" --only-binary=:all:
+          for attempt in 1 2 3 4 5 6; do
+            if pip install "${SPEC}" --only-binary=:all:; then
+              exit 0
+            fi
+            echo "attempt ${attempt} failed; the index may not serve ${SPEC} yet"
+            sleep $(( attempt * 20 ))
+          done
+          echo "::error::${SPEC} did not become installable from PyPI" >&2
+          exit 1
 
       - name: Install from the run's wheels
         if: steps.mode.outputs.source == 'artifacts'
         shell: bash
+        env:
+          VERSION: ${{ steps.mode.outputs.version }}
         run: |
           set -euo pipefail
           ls -1 wheelhouse/*.whl
-          # The version is whatever that run built; read it off a filename rather than assuming it
-          # matches anything on PyPI.
-          VER="$(python -c "
-          import pathlib, re, sys
-          names = sorted(p.name for p in pathlib.Path('wheelhouse').glob('pyramids_core-*.whl'))
-          if not names:
-              sys.exit('no pyramids_core wheel in the downloaded artifacts')
-          print(re.match(r'pyramids_core-([^-]+)-', names[0]).group(1))
-          ")"
+          # Already resolved from the bundle's own sdist, so both modes pin the same version.
+          VER="${VERSION}"
+          [ -n "${VER}" ] || { echo "no version resolved for the artifact install" >&2; exit 1; }
           echo "artifact version: ${VER}"
           # Index-free and dependency-free on purpose: pip selects the one wheel whose tags match
           # this runner, and cannot reach PyPI for a same-version wheel instead.

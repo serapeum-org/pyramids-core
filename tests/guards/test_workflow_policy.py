@@ -238,8 +238,46 @@ class TestWorkflowsStayStaticallyLinted:
         )
 
 
-class TestThePyPIInstallMatrixTracksTheRepoPythonSet:
-    """The published artifact must be checked on exactly the interpreters the repo supports."""
+class TestTheInstallTargetsExactlyWhatTheBundleProduced:
+    """Both modes must install the version that bundle run built -- not whatever is newest."""
+
+    def test_the_version_is_resolved_from_the_bundle_run_and_pinned(self):
+        """An unpinned install on the release path is a silent false green, not a loud failure.
+
+        Test scenario:
+            PyPI's index can lag the upload by up to a minute, and this fires within seconds of the
+            publish. A bare `pip install pyramids-core` would then resolve the PREVIOUS release and
+            pass -- reporting the new release healthy without having touched it. A pre-release
+            version fails the same way, since pip skips those by default. So the version is read
+            off the `sdist` artifact the bundle run built (bundle-pypi-wheels.yml:153) and both
+            installs pin it.
+        """
+        parsed = yaml.safe_load(_PYPI_INSTALL_TEST.read_text(encoding="utf-8"))
+        steps = [step for job in parsed["jobs"].values() for step in job["steps"]]
+        marker = [
+            step
+            for step in steps
+            if "download-artifact" in step.get("uses", "")
+            and step.get("with", {}).get("name") == "sdist"
+        ]
+
+        assert marker, (
+            "no step downloads the `sdist` artifact, so there is nothing to resolve the released "
+            "version from and the install falls back to whatever the index calls latest (#1789)"
+        )
+        pypi_installs = [
+            _commands(step["run"])
+            for step in steps
+            if "run" in step
+            and "pip install" in _commands(step["run"])
+            and "--find-links" not in _commands(step["run"])
+        ]
+        assert pypi_installs, "no index install step found -- this guard must follow it"
+        for script in pypi_installs:
+            assert "==" in script and "VERSION" in script, (
+                f"this index install does not pin a version, so it can resolve the previous "
+                f"release and pass while reporting on the new one:\n{script}"
+            )
 
     def test_the_artifact_install_cannot_reach_the_index(self):
         """Artifact mode must not be able to resolve the same version off PyPI instead.
@@ -268,6 +306,10 @@ class TestThePyPIInstallMatrixTracksTheRepoPythonSet:
                 f"this `--find-links` install omits `--no-index`, so pip may resolve the same "
                 f"version from PyPI instead of the wheels the bundle run just built:\n{script}"
             )
+
+
+class TestThePyPIInstallMatrixTracksTheRepoPythonSet:
+    """The published artifact must be checked on exactly the interpreters the repo supports."""
 
     def test_its_python_set_equals_the_python_matrix_set(self):
         """Drift here is invisible: a dropped or added minor leaves this workflow behind.
