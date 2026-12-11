@@ -173,7 +173,7 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
         """
         return reversed(list(self._ds._data_variables))
 
-    def get(self, key: str, default: Any = None) -> MeshVariable | Any:
+    def get(self, key: str, default: Any = None) -> Any:
         """The variable called ``key``, or ``default`` when there is none.
 
         `Mapping` supplies this already; it is spelled out so the signature carries an ``Args:``
@@ -187,7 +187,9 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
                 this signature incompatible with the supertype (mypy `override`).
 
         Returns:
-            MeshVariable | Any: The variable, else ``default``.
+            Any: The variable, else ``default``. Annotated bare rather than
+                ``MeshVariable | Any``, which mypy collapses to ``Any`` anyway and which
+                reads as if it narrowed something.
 
         Examples:
             - Fetch a variable that exists, then one that does not:

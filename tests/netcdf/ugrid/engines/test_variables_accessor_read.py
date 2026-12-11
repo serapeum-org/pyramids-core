@@ -64,7 +64,13 @@ class TestTheReadHalfExists:
             mesh.variables["nope"]
 
     def test_the_values_are_the_same_objects_data_vars_returns(self, mesh):
-        """One mapping, two spellings -- they must not disagree about the data."""
+        """One mapping, two spellings -- the very same objects, not merely equal arrays.
+
+        The name says "the same objects" and the first version compared array values, which a
+        separate-but-equal copy would also have satisfied. `data_vars` builds a fresh dict around
+        the same values, so identity is the stronger claim and the one the name earns.
+        """
+        assert mesh.variables["mesh2d_node_z"] is mesh.data_vars["mesh2d_node_z"]
         np.testing.assert_array_equal(
             np.asarray(mesh.variables["mesh2d_node_z"].data),
             np.asarray(mesh.data_vars["mesh2d_node_z"].data),
