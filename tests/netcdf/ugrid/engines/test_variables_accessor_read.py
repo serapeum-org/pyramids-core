@@ -72,10 +72,12 @@ class TestTheReadHalfExists:
         separate-but-equal copy would also have satisfied. `data_vars` builds a fresh dict around
         the same values, so identity is the stronger claim and the one the name earns.
         """
-        assert mesh.variables["mesh2d_node_z"] is mesh.data_vars["mesh2d_node_z"]
+        with pytest.warns(DeprecationWarning, match="`data_vars` is deprecated"):
+            legacy = mesh.data_vars
+        assert mesh.variables["mesh2d_node_z"] is legacy["mesh2d_node_z"]
         np.testing.assert_array_equal(
             np.asarray(mesh.variables["mesh2d_node_z"].data),
-            np.asarray(mesh.data_vars["mesh2d_node_z"].data),
+            np.asarray(legacy["mesh2d_node_z"].data),
         )
 
 

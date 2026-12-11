@@ -247,7 +247,7 @@ class TestLayerCoordinateIsNotAnElementField:
         if not path.exists():
             pytest.skip(f"fixture {path} not present")
         md = MeshDataset.read_file(path)
-        assert "mesh2d_node_z" in md.data_vars, sorted(md.data_vars)
+        assert "mesh2d_node_z" in md.variables, sorted(md.variables)
         assert md.layer_coordinate is None, (
             f"a per-node field must not be read as the layer coordinate, got "
             f"{md.layer_coordinate}"
@@ -307,8 +307,8 @@ class TestUniformLayerContractUnchanged:
         _write_fm_map(out)
         md = MeshDataset.read_file(out)
         assert md.n_layer == 4, md.n_layer
-        assert md.data_vars["mesh2d_sa1"].data.shape == (3, 4, 2)
-        assert md.selection.isel_layer(1).data_vars["mesh2d_sa1"].data.shape == (3, 2)
+        assert md.variables["mesh2d_sa1"].data.shape == (3, 4, 2)
+        assert md.selection.isel_layer(1).variables["mesh2d_sa1"].data.shape == (3, 2)
 
 
 def _mem_layer_group(
@@ -700,7 +700,7 @@ class TestLayerCoordinateDerivations:
         picked = layered.selection.sel_layer(-0.625)
         expected = layered.selection.isel_layer(1)
         np.testing.assert_allclose(
-            picked.data_vars["mesh2d_sa1"].data, expected.data_vars["mesh2d_sa1"].data
+            picked.variables["mesh2d_sa1"].data, expected.variables["mesh2d_sa1"].data
         )
 
     def test_sel_layer_prefers_supplied_layer_values_over_the_file_coordinate(
@@ -713,7 +713,7 @@ class TestLayerCoordinateDerivations:
             ``layer_values`` attribute a caller attached to the layered variable. Resolution
             must use the attribute, so a sigma value is no longer selectable.
         """
-        layered.data_vars["mesh2d_sa1"].attributes["layer_values"] = [
+        layered.variables["mesh2d_sa1"].attributes["layer_values"] = [
             10.0,
             20.0,
             30.0,
@@ -725,7 +725,7 @@ class TestLayerCoordinateDerivations:
         picked = layered.selection.sel_layer(20.0)
         expected = layered.selection.isel_layer(1)
         np.testing.assert_allclose(
-            picked.data_vars["mesh2d_sa1"].data, expected.data_vars["mesh2d_sa1"].data
+            picked.variables["mesh2d_sa1"].data, expected.variables["mesh2d_sa1"].data
         )
         with pytest.raises(ValueError, match="20.0"):
             layered.selection.sel_layer(-0.625)
@@ -740,7 +740,7 @@ class TestLayerCoordinateDerivations:
         picked = layered.selection.sel_layer(1)
         expected = layered.selection.isel_layer(1)
         np.testing.assert_allclose(
-            picked.data_vars["mesh2d_sa1"].data, expected.data_vars["mesh2d_sa1"].data
+            picked.variables["mesh2d_sa1"].data, expected.variables["mesh2d_sa1"].data
         )
 
     def test_sel_layer_prefers_the_coordinate_over_the_position(self, layered):
@@ -748,8 +748,8 @@ class TestLayerCoordinateDerivations:
         assert layered.layer_coordinate.values[0] == -0.875
         by_value = layered.selection.sel_layer(-0.875)
         np.testing.assert_allclose(
-            by_value.data_vars["mesh2d_sa1"].data,
-            layered.selection.isel_layer(0).data_vars["mesh2d_sa1"].data,
+            by_value.variables["mesh2d_sa1"].data,
+            layered.selection.isel_layer(0).variables["mesh2d_sa1"].data,
         )
 
     def test_sel_layer_rejects_a_value_not_in_the_coordinate(self, layered):
@@ -814,7 +814,7 @@ class TestLayerCoordinateDerivations:
         picked = md.selection.sel_layer(1)
         expected = md.selection.isel_layer(1)
         np.testing.assert_allclose(
-            picked.data_vars["mesh2d_sa1"].data, expected.data_vars["mesh2d_sa1"].data
+            picked.variables["mesh2d_sa1"].data, expected.variables["mesh2d_sa1"].data
         )
 
     def test_isel_layer_slices_the_coordinate(self, layered):
@@ -1145,8 +1145,8 @@ class TestLayerCoordinateThroughTheCli:
         assert code == 0, f"the CLI must still accept a layer position, got {code}"
         expected = MeshDataset.read_file(src).selection.isel_layer(1)
         np.testing.assert_allclose(
-            MeshDataset.read_file(out).data_vars["mesh2d_sa1"].data,
-            expected.data_vars["mesh2d_sa1"].data,
+            MeshDataset.read_file(out).variables["mesh2d_sa1"].data,
+            expected.variables["mesh2d_sa1"].data,
         )
 
     def test_a_sigma_value_selects_through_the_cli(self, tmp_path):
@@ -1160,6 +1160,6 @@ class TestLayerCoordinateThroughTheCli:
         assert code == 0, f"the CLI must select by sigma value, got {code}"
         expected = MeshDataset.read_file(src).selection.isel_layer(1)
         np.testing.assert_allclose(
-            MeshDataset.read_file(out).data_vars["mesh2d_sa1"].data,
-            expected.data_vars["mesh2d_sa1"].data,
+            MeshDataset.read_file(out).variables["mesh2d_sa1"].data,
+            expected.variables["mesh2d_sa1"].data,
         )

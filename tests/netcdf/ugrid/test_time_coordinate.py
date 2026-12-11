@@ -52,7 +52,7 @@ class TestTimeCoordinateName:
     def test_taken_from_the_variable_dimensions(self):
         """The name comes from the variable's own dimensions at its time_index."""
         ds = _temporal_mesh()
-        assert _time_coordinate_name(ds.data_vars) == "time"
+        assert _time_coordinate_name(dict(ds.variables)) == "time"
 
     def test_none_when_nothing_is_temporal(self):
         """A static-only dataset has no time coordinate to look for."""
@@ -63,13 +63,13 @@ class TestTimeCoordinateName:
             data={"bed": np.array([1.0, 2.0])},
             data_locations={"bed": "face"},
         )
-        assert _time_coordinate_name(ds.data_vars) is None
+        assert _time_coordinate_name(dict(ds.variables)) is None
 
     def test_honours_a_non_default_axis_name(self):
         """A file naming its axis something other than `time` is followed, not assumed."""
         ds = _temporal_mesh()
         ds["depth"].dimensions = ("t", "mesh2d_nFaces")
-        assert _time_coordinate_name(ds.data_vars) == "t"
+        assert _time_coordinate_name(dict(ds.variables)) == "t"
 
 
 class TestRoundTrip:
