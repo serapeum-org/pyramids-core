@@ -130,6 +130,23 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
             ['depth']
 
             ```
+        - Compare two accessors -- names and the *same* variable objects:
+            ```python
+            >>> import copy
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid import MeshDataset
+            >>> mesh = MeshDataset.from_arrays(
+            ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            ...     data={"depth": np.array([2.0, 4.0])},
+            ... )
+            >>> mesh.variables == dict(mesh.variables)
+            True
+            >>> mesh.variables == {k: copy.deepcopy(v) for k, v in dict(mesh.variables).items()}
+            False
+
+            ```
 
     See Also:
         pyramids.netcdf.netcdf.NetCDFBase.variables: The rectangular twin this mirrors.
