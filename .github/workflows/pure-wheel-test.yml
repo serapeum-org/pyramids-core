@@ -228,10 +228,6 @@ jobs:
           else
             pip install "${WHEEL}" --only-binary=:all:
           fi
-          # Peer interop deps that are not pyramids extras, installed by name.
-          if [ -n "${{ matrix.extra.extra_pip }}" ]; then
-            pip install "${{ matrix.extra.extra_pip }}" --only-binary=:all:
-          fi
 
       - name: Verify package import
         shell: bash -el {0}

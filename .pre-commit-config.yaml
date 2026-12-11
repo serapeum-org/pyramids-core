@@ -128,6 +128,15 @@ repos:
     hooks:
       - id: checkov
 
+  # Static checker for `.github/workflows`. It type-checks `${{ }}` expressions against the
+  # objects they index, which is how it caught the `matrix.extra.extra_pip` read in
+  # pure-wheel-test.yml that no matrix row ever defined (#1790) -- a dead branch neither YAML
+  # linting nor the test suite can see. Pinned to the rev pyramids-cuda and pyramids-lazy use.
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
   # The local hooks below run inside the pixi `dev` environment. `--frozen` uses
   # pixi.lock as-is — without it pixi re-solves every platform on each hook run,
   # which is slow and can hang. `-p no:cacheprovider` stops pytest writing to
