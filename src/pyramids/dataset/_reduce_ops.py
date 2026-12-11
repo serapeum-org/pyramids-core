@@ -1,7 +1,7 @@
 """Validation and op tables for DatasetCollection time-axis reductions.
 
 The lazy reduction *builders* (the :mod:`dask.array` dispatch and the mode / trend numpy kernels) live
-in the pyramids-lazy backend (``pyramids_lazy._reduce``); this module keeps only the op tables and the
+in the pyramids-lazy backend (``pyramids_lazy.collection.reduce``); this module keeps only the op tables and the
 pure-Python validation :meth:`DatasetCollection.resample` uses to check an op / level before
 dispatching to the backend. The tables ``_SUPPORTED_OPS`` / ``_NAN_TABLE`` are re-exported to the
 backend through :mod:`pyramids.lazy_support`.
