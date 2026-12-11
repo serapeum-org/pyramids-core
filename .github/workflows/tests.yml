@@ -44,7 +44,13 @@ jobs:
         with:
           environments: ${{ matrix.environment }}
           activate-environment: ${{ matrix.environment }}
-          cache: true
+          # Skip the cache on Windows. win-64 held 4.13 GiB of the 9.02 GiB of pixi-* entries
+          # (9 entries at 432-528 MiB, the largest per-entry of any platform), which left no room
+          # under the repository's 10 GB Actions budget for the srcbuild-*/vcpkg-* wheel download
+          # caches -- so every wheel build re-fetched its tarballs and any upstream 5xx killed the
+          # job (#1795). macOS stays cached: its entries are a third the size (265-320 MiB) and its
+          # runners bill at 10x. The cost here is a cold `pixi install` on the Windows legs.
+          cache: ${{ matrix.os != 'windows-latest' }}
           version: v0.84.2
 
       - name: Run netcdf tests (xdist-isolated — the crash-prone subtree)
@@ -162,7 +168,8 @@ jobs:
         with:
           environments: ${{ matrix.target.env }}
           activate-environment: ${{ matrix.target.env }}
-          cache: true
+          # Skip the cache on Windows, for the same budget reason as main-package above (#1795).
+          cache: ${{ matrix.os != 'windows-latest' }}
           version: v0.84.2
 
       - name: Run ${{ matrix.target.name }} tests
