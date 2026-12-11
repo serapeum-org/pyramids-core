@@ -40,8 +40,6 @@ jobs:
     name: pip install pyramids-core ${{ matrix.os }} py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    # The experimental legs report but never fail the workflow -- see the 3.15 row below.
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       # One red interpreter must not hide the state of the others: the whole point is to learn
       # which legs the published artifact is installable on.
@@ -49,27 +47,29 @@ jobs:
       matrix:
         # Explicit rows rather than a cross-product: the non-Linux legs exist to prove a platform
         # wheel resolves at all, not to re-run every Python on every OS (bundle-pypi-wheels.yml
-        # already covers the build matrix).
+        # already covers the build matrix). Every row gates equally -- there is no
+        # `continue-on-error` leg, because a row that can never fail reports nothing. Nothing here
+        # needs one: measured against PyPI 0.87.0, the published closure resolves wheels-only on
+        # every minor including 3.15, and 3.15 is `stable: true` in actions/python-versions, so
+        # setup-python needs no `allow-prereleases` either. The whole workflow is scheduled-only,
+        # so a red leg blocks no PR and no release -- it is the signal, not a gate.
+        # Keep this Python set equal to the repo's `# python-matrix` set; the guard
+        # tests/guards/test_workflow_policy.py asserts it, since this `include:` form cannot carry
+        # the single-line marker that test_wheel_matrix_invariants.py scans for.
         include:
-          - { os: ubuntu-latest, python-version: "3.11", experimental: false }
-          - { os: ubuntu-latest, python-version: "3.12", experimental: false }
-          - { os: ubuntu-latest, python-version: "3.13", experimental: false }
-          - { os: ubuntu-latest, python-version: "3.14", experimental: false }
-          # Non-gating tripwire for #1603. Core itself has shipped cp315 wheels since 0.84.0, so
-          # this leg turns on whether the DEPENDENCY closure has them -- it flips green on its own
-          # the week the last cp315 wheel lands upstream, with no change here.
-          - { os: ubuntu-latest, python-version: "3.15", experimental: true }
-          - { os: macos-15, python-version: "3.12", experimental: false }
-          - { os: windows-2022, python-version: "3.12", experimental: false }
+          - { os: ubuntu-latest, python-version: "3.11" }
+          - { os: ubuntu-latest, python-version: "3.12" }
+          - { os: ubuntu-latest, python-version: "3.13" }
+          - { os: ubuntu-latest, python-version: "3.14" }
+          - { os: ubuntu-latest, python-version: "3.15" }
+          - { os: macos-15, python-version: "3.12" }
+          - { os: windows-2022, python-version: "3.12" }
     steps:
       # No checkout: the package under test comes from PyPI, and this workflow asserts nothing
       # about the working tree. Not checking out is also what keeps a credential off the runner.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-          # Accept a pre-release interpreter on the experimental leg only, so the 3.15 tripwire
-          # reaches the pip step instead of failing at setup while 3.15 is pre-release.
-          allow-prereleases: ${{ matrix.experimental }}
 
       - name: pip install pyramids-core from PyPI
         shell: bash
