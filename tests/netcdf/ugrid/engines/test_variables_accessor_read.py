@@ -131,3 +131,43 @@ class TestDataVarsIsDeprecated:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             assert sorted(mesh.data_vars) == sorted(NAMES)
+
+
+class TestTheReadHalfStaysLazy:
+    """Reading the mapping must not materialise data.
+
+    `ugrid.nc`'s variables are file-backed (`has_data_source` is `True`, `_data` is `None` until
+    something asks for it). The mapping is a *view*, so a `__getitem__` implemented by loading
+    would make `len(mesh.variables)` or a membership test quietly read the whole file. Delegating
+    to the existing dict keeps that cheap, and these tests keep it that way.
+    """
+
+    def test_the_fixture_really_is_file_backed(self, mesh):
+        """Guard the premise: without a lazy source the rest of this class proves nothing."""
+        variable = mesh.variables["mesh2d_node_z"]
+        assert variable.has_data_source is True
+        assert variable._data is None, (
+            "fixture already materialised; these tests are vacuous"
+        )
+
+    def test_subscripting_does_not_materialise(self, mesh):
+        """Handing back the variable is not the same as reading it."""
+        assert mesh.variables["mesh2d_node_z"]._data is None
+
+    def test_len_iter_and_membership_do_not_materialise(self, mesh):
+        """The three cheap operations must stay cheap."""
+        assert len(mesh.variables) == 2
+        assert list(mesh.variables) == NAMES
+        assert "mesh2d_node_z" in mesh.variables
+        assert mesh.variables["mesh2d_node_z"]._data is None
+
+    def test_values_yields_mesh_variables(self, mesh):
+        """`values()` comes free from `Mapping`; pin that it yields the variables themselves."""
+        assert [type(v).__name__ for v in mesh.variables.values()] == [
+            "MeshVariable",
+            "MeshVariable",
+        ]
+
+    def test_asking_for_data_still_works(self, mesh):
+        """Lazy must not mean unreadable -- the data is one attribute away."""
+        assert mesh.variables["mesh2d_node_z"].data is not None
