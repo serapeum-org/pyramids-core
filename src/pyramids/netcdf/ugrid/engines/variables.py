@@ -7,8 +7,11 @@ and the **editing** half -- ``with_variable`` / ``attach_data`` / ``rename_varia
 The read half exists so that ``mesh.variables`` means what ``nc.variables`` means. The two classes
 share no base class, but the mesh API is deliberately aligned with the NetCDF one, and this member
 had drifted: ``mesh.variables["x"]`` raised ``TypeError: not subscriptable`` while
-``nc.variables["x"]`` returned a variable, leaving ``data_vars`` as the mesh's only read mapping
-(#1788). A UGRID derivation is immutable, so each of these returns a *new* dataset
+``nc.variables["x"]`` returned a variable, leaving ``data_vars`` as the only
+``{name: MeshVariable}`` mapping reachable through an accessor (#1788). `MeshDataset` itself has
+always been a read mapping over the same objects -- ``mesh[name]``, ``mesh.get``, ``len(mesh)``,
+``name in mesh`` -- so a single lookup never needed ``data_vars``; what was missing was the
+accessor parity with ``nc.variables``. A UGRID derivation is immutable, so each of these returns a *new* dataset
 rather than mutating in place: this engine builds the replacement ``{name: variable}`` mapping and
 hands it to ``MeshDataset._rebuild``.
 
@@ -50,8 +53,11 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
     dataset derived by one of the editing verbs reports its own variables.
 
     Note:
-        Subclassing `Mapping` changes four public behaviours, not one. Measured against the twin
-        this mirrors, `NetCDFBase.variables`, to decide which are correct:
+        Subclassing `Mapping` changes several public behaviours, not just one. These are the ones
+        measured against the twin this mirrors, `NetCDFBase.variables`, to decide which are
+        correct. It also registers the class as a `collections.abc.Mapping`, so
+        ``isinstance(mesh.variables, Mapping)`` is now ``True`` and ``!=`` is derived from
+        ``__eq__``:
 
         - ``bool(mesh.variables)`` is now ``False`` for a mesh carrying no data variables, where
           it was unconditionally ``True``. Use ``mesh.variables is not None`` if you meant "does
@@ -214,7 +220,7 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
         Returns:
             Iterator[str]: The names in reverse insertion order.
         """
-        return reversed(list(self._ds._data_variables))
+        return reversed(self._ds._data_variables)
 
     def get(self, key: str, default: Any = None) -> Any:
         """The variable called ``key``, or ``default`` when there is none.

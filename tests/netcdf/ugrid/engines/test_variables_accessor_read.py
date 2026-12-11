@@ -9,8 +9,10 @@ so `mesh.variables["mesh2d_node_z"]` raised
 That divergence was load-bearing. #1644 tells downstream repos to rewrite `data_vars` ->
 `.variables`, naming three Digital-Earth mesh sites where that rewrite raised; and #1645 deletes
 `data_vars` at 0.90.0 on the stated grounds that the aliases "get a `DeprecationWarning` now",
-which was false on the mesh side -- `data_vars` was the mesh's ONLY read mapping and warned about
-nothing.
+which was false on the mesh side -- `data_vars` was the only `{name: MeshVariable}` mapping
+reachable through an accessor, and it warned about nothing. (`MeshDataset` itself has always been
+a read mapping over the same objects, so a single lookup never needed `data_vars`; the gap was
+accessor parity with `nc.variables`.)
 """
 
 import warnings
