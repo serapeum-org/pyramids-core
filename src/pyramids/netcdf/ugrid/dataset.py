@@ -1081,6 +1081,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         :meth:`with_variable` / :meth:`drop_variables` / :meth:`rename_variable`, which each
         return a new dataset.
 
+        That mutability does NOT carry over to the replacement, and the difference bites on
+        migration: :attr:`variables` is a read-only mapping, so ``d = mesh.data_vars; d["x"] = v``
+        -- legal here, because this returns a throwaway dict -- becomes ``TypeError`` as
+        ``mesh.variables["x"] = v``. Since mutating the copy never affected the dataset, such a
+        line was already a no-op; drop it rather than port it.
+
         .. deprecated::
             Use :attr:`variables`, which is a read-only mapping of the same
             ``{name: variable}`` pairs and also carries the editing verbs. This alias warns on

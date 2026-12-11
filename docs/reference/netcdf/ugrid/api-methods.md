@@ -28,7 +28,7 @@ grouped by category.
 | `n_node` | **(D)** | Number of mesh nodes |
 | `n_face` | **(D)** | Number of mesh faces |
 | `n_edge` | **(D)** | Number of mesh edges |
-| `data_vars` | **(D)** | Copy of the `{name: MeshVariable}` mapping |
+| `data_vars` | **(D)** | *Deprecated* — copy of the `{name: MeshVariable}` mapping; use `variables` |
 | `metadata` | **(D)** | Full metadata summary (`MeshMetadata`) |
 | `time_values` | **(D)** | Parsed time coordinate values, or `None` |
 | `volume_topology` | **(D)** | Ragged vertical layering, or `None` |
