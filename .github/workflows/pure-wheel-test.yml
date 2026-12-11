@@ -173,16 +173,28 @@ jobs:
         # dimension. The point of this job is extras × pip semantics.
         os: [ubuntu-latest]
         python-version: ["3.13"]
+        # `peer` is for a test dep that is NOT a published extra, so pip cannot resolve it from the
+        # wheel: it is installed by name after the wheel. Every row sets it -- an absent key is an
+        # undefined-property read that actionlint rejects, which is how the previous, never-wired
+        # version of this mechanism was found dead (#1790).
         extra:
-          - { name: viz,          pip_extra: "viz",          marker: "plot",         dir: "tests/" }
-          - { name: parquet,      pip_extra: "parquet",      marker: "parquet",      dir: "tests/feature" }
+          - { name: viz,     pip_extra: "viz",     marker: "plot",    dir: "tests/",        peer: "" }
+          - { name: parquet, pip_extra: "parquet", marker: "parquet", dir: "tests/feature", peer: "" }
+          # interop is a [dependency-groups] entry, not an extra ("deliberately not a published
+          # extra" -- pyproject.toml:73), so there is no `[interop]` for pip to resolve: install
+          # bare core and add xarray by name. These 735 tests cover to_xarray / from_xarray, the
+          # only sanctioned xarray surface in the package, and no CI job ran them with xarray
+          # present before this row -- every marker expression either deselects `interop`, or
+          # reaches them through `core` in the bare job below where xarray is absent and
+          # `requires_interop` skips them (#1790).
+          - { name: interop, pip_extra: "",        marker: "interop", dir: "tests/",        peer: "xarray>=2023.1.0" }
           # No `lazy` row: the backend is a plugin, not a published extra, so there is nothing for
           # pip to resolve here. The plugin's own CI covers it; core only guarantees the absent case.
           # With NO backend installed, every lazy op must raise the branded "install
           # pyramids-lazy" error. The suite forces the absent state via monkeypatch and runs by path
           # (no marker), so this row installs bare core (empty pip_extra) -- `[lazy]` would install the
           # very backend the row asserts is missing.
-          - { name: lazy_absent, pip_extra: "", marker: "", dir: "tests/base/test_lazy_backend_absent.py" }
+          - { name: lazy_absent, pip_extra: "", marker: "", dir: "tests/base/test_lazy_backend_absent.py", peer: "" }
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -227,6 +239,10 @@ jobs:
             pip install "${WHEEL}[${{ matrix.extra.pip_extra }}]" --only-binary=:all:
           else
             pip install "${WHEEL}" --only-binary=:all:
+          fi
+          # A test dep that is not a published extra (see `peer` on the matrix above).
+          if [ -n "${{ matrix.extra.peer }}" ]; then
+            pip install "${{ matrix.extra.peer }}" --only-binary=:all:
           fi
 
       - name: Verify package import
