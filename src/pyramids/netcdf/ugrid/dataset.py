@@ -1081,6 +1081,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         :meth:`with_variable` / :meth:`drop_variables` / :meth:`rename_variable`, which each
         return a new dataset.
         """
+        warnings.warn(
+            "`data_vars` is deprecated and will be removed in a future release; use "
+            "`variables`.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return dict(self._data_variables)
 
     def with_variable(
@@ -2141,7 +2147,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         wkt = crs.to_wkt()
         return cls(
             mesh=built.mesh,
-            data_variables=built.data_vars,
+            data_variables=dict(built.variables),
             global_attributes={"Conventions": UGRID_CONVENTIONS},
             topology_info=_topology_info_named(mesh_name, crs_wkt=wkt),
             crs_wkt=wkt,
