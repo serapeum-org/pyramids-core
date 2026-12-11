@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -53,6 +53,63 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
         Because this is now sized, ``bool(mesh.variables)`` is ``False`` for a mesh with no data
         variables, where before the read half existed it was unconditionally ``True``. Use
         ``mesh.variables is not None`` if you meant "does this mesh have the accessor".
+
+    Examples:
+        - Read a variable by name, the way ``nc.variables`` reads:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid import MeshDataset
+            >>> mesh = MeshDataset.from_arrays(
+            ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            ...     data={"depth": np.array([2.0, 4.0])},
+            ... )
+            >>> mesh.variables["depth"].data.tolist()
+            [2.0, 4.0]
+            >>> mesh.variables["depth"].location
+            'face'
+
+            ```
+        - Iterate, size and test membership without touching the data:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid import MeshDataset
+            >>> mesh = MeshDataset.from_arrays(
+            ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            ...     data={"depth": np.array([2.0, 4.0]), "roughness": np.array([0.02, 0.03])},
+            ... )
+            >>> sorted(mesh.variables)
+            ['depth', 'roughness']
+            >>> len(mesh.variables)
+            2
+            >>> "depth" in mesh.variables
+            True
+
+            ```
+        - Edit and read through the same accessor -- editing returns a new dataset:
+            ```python
+            >>> import numpy as np
+            >>> from pyramids.netcdf.ugrid import MeshDataset
+            >>> mesh = MeshDataset.from_arrays(
+            ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            ...     data={"depth": np.array([2.0, 4.0])},
+            ... )
+            >>> wider = mesh.variables.with_variable("silt", np.array([0.1, 0.2]))
+            >>> sorted(wider.variables)
+            ['depth', 'silt']
+            >>> sorted(mesh.variables)
+            ['depth']
+
+            ```
+
+    See Also:
+        pyramids.netcdf.netcdf.NetCDFBase.variables: The rectangular twin this mirrors.
+        pyramids.netcdf.ugrid.dataset.MeshDataset.data_vars: The deprecated xarray spelling.
     """
 
     __slots__ = ()
@@ -88,7 +145,7 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
         """
         return len(self._ds._data_variables)
 
-    def get(self, key: str, default: MeshVariable | None = None) -> MeshVariable | None:
+    def get(self, key: str, default: Any = None) -> MeshVariable | Any:
         """The variable called ``key``, or ``default`` when there is none.
 
         `Mapping` supplies this already; it is spelled out so the signature carries an ``Args:``
@@ -97,10 +154,44 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
 
         Args:
             key: The variable name.
-            default: What to return when no variable has that name.
+            default: What to return when no variable has that name. Any type -- `Mapping`
+                places no constraint on it, and narrowing it to `MeshVariable | None` made
+                this signature incompatible with the supertype (mypy `override`).
 
         Returns:
-            MeshVariable | None: The variable, else ``default``.
+            MeshVariable | Any: The variable, else ``default``.
+
+        Examples:
+            - Fetch a variable that exists, then one that does not:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"depth": np.array([2.0, 4.0])},
+                ... )
+                >>> mesh.variables.get("depth").data.tolist()
+                [2.0, 4.0]
+                >>> mesh.variables.get("missing") is None
+                True
+
+                ```
+            - Supply a fallback instead of ``None``:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"depth": np.array([2.0, 4.0])},
+                ... )
+                >>> mesh.variables.get("missing", "absent")
+                'absent'
+
+                ```
         """
         return self._ds._data_variables.get(key, default)
 

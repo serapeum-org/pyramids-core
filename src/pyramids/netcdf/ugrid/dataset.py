@@ -1075,11 +1075,67 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     @property
     def data_vars(self) -> dict[str, MeshVariable]:
-        """A copy of the ``{name: variable}`` mapping.
+        """Deprecated. xarray's name for :attr:`variables`; use that instead.
 
         A fresh dict, so mutating it never changes the dataset — variable edits go through
         :meth:`with_variable` / :meth:`drop_variables` / :meth:`rename_variable`, which each
         return a new dataset.
+
+        .. deprecated::
+            Use :attr:`variables`, which is a read-only mapping of the same
+            ``{name: variable}`` pairs and also carries the editing verbs. This alias warns on
+            every read and is removed at 0.90.0. It previously warned about nothing, because
+            :attr:`variables` had no read half to migrate to.
+
+        Returns:
+            dict[str, MeshVariable]: A fresh ``{name: variable}`` dict.
+
+        Warns:
+            DeprecationWarning: On every read, naming :attr:`variables` as the replacement. The
+                wording is identical to
+                :attr:`pyramids.netcdf.netcdf.NetCDFBase.data_vars`, so one deprecation window
+                is described one way on both classes.
+
+        Examples:
+            - Reading it warns, and :attr:`variables` is the replacement:
+                ```python
+                >>> import warnings
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"depth": np.array([2.0, 4.0])},
+                ... )
+                >>> with warnings.catch_warnings(record=True) as caught:
+                ...     warnings.simplefilter("always")
+                ...     names = sorted(mesh.data_vars)
+                >>> names
+                ['depth']
+                >>> caught[0].category.__name__
+                'DeprecationWarning'
+
+                ```
+            - The same names, read without a warning:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"depth": np.array([2.0, 4.0])},
+                ... )
+                >>> sorted(mesh.variables)
+                ['depth']
+                >>> mesh.variables["depth"].data.tolist()
+                [2.0, 4.0]
+
+                ```
+
+        See Also:
+            MeshDataset.variables: The replacement -- a read mapping that also edits.
         """
         warnings.warn(
             "`data_vars` is deprecated and will be removed in a future release; use "
