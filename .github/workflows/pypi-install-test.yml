@@ -53,9 +53,14 @@ jobs:
         # every minor including 3.15, and 3.15 is `stable: true` in actions/python-versions, so
         # setup-python needs no `allow-prereleases` either. The whole workflow is scheduled-only,
         # so a red leg blocks no PR and no release -- it is the signal, not a gate.
-        # Keep this Python set equal to the repo's `# python-matrix` set; the guard
-        # tests/guards/test_workflow_policy.py asserts it, since this `include:` form cannot carry
-        # the single-line marker that test_wheel_matrix_invariants.py scans for.
+        # Keep this Python set equal to the repo's supported set, which the sibling workflows
+        # declare with the python-matrix marker comment; tests/guards/test_workflow_policy.py
+        # asserts the two stay equal. This `include:` form cannot carry that marker itself -- the
+        # scanner in test_wheel_matrix_invariants.py reads the minors from the text preceding it on
+        # the same line, and there is no single line here that lists them. The marker string is
+        # deliberately not written out above either: that scanner matches it as a plain substring
+        # anywhere in a line, so quoting it in prose registers a tagged matrix with no minors in
+        # front of it and fails that guard.
         include:
           - { os: ubuntu-latest, python-version: "3.11" }
           - { os: ubuntu-latest, python-version: "3.12" }
