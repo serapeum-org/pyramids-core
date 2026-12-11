@@ -28,7 +28,6 @@ from typing import Any
 from osgeo import gdal
 
 from pyramids.base._compute_backend import require_compute_backend
-from pyramids.base._errors import OptionalPackageDoesNotExist
 
 logger = logging.getLogger(__name__)
 
