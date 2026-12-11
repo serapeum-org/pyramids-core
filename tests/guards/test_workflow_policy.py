@@ -60,16 +60,41 @@ def _triggers(workflow: Path) -> dict:
     return block
 
 
+def _commands(script: str) -> str:
+    """Return a `run:` script's executable lines, comment-only lines dropped.
+
+    These scripts explain the flags they pass -- "`--only-binary=:all:` forbids an sdist
+    fallback ..." sits directly above the install -- so a substring check over the raw script
+    matches the comment and passes even when the flag has been deleted from the command. That is
+    a real escape this guard let through once; strip the prose before asserting.
+
+    Args:
+        script: The step's `run:` block.
+
+    Returns:
+        The executable lines, newline-joined.
+    """
+    return "\n".join(
+        line for line in script.splitlines() if not line.lstrip().startswith("#")
+    )
+
+
 class TestThePyPIInstallTestIsNeverAReleaseGate:
     """#1789's central constraint: it runs after the fact, so it can never block anything."""
 
-    def test_it_runs_only_on_a_schedule_or_a_manual_dispatch(self):
-        """`push` or `pull_request` here would gate a PR on the state of a published artifact."""
+    def test_it_runs_only_after_the_bundle_or_on_a_manual_dispatch(self):
+        """`push` or `pull_request` here would gate a PR on the state of a published artifact.
+
+        Test scenario:
+            It is chained to the bundle (`workflow_run`), which fires only after that workflow has
+            already finished, so it can report on a publish without ever being able to block one.
+        """
         triggers = set(_triggers(_PYPI_INSTALL_TEST))
 
-        assert {"schedule", "workflow_dispatch"} <= triggers, (
-            f"pypi-install-test.yml must declare both `schedule` and `workflow_dispatch`; it "
-            f"declares {sorted(triggers)}"
+        assert {"workflow_run", "workflow_dispatch"} <= triggers, (
+            f"pypi-install-test.yml must declare both `workflow_run` (so it fires when the bundle "
+            f"finishes) and `workflow_dispatch` (so it can be run by hand); it declares "
+            f"{sorted(triggers)}"
         )
         gating = triggers & {
             "push",
@@ -87,6 +112,30 @@ class TestThePyPIInstallTestIsNeverAReleaseGate:
             f"release (#1789)"
         )
 
+    def test_it_skips_a_bundle_run_that_failed(self):
+        """A failed bundle published nothing, so testing it reports a red that is already known.
+
+        Test scenario:
+            `workflow_run` fires on `completed` regardless of outcome, and 0.86.0's bundle run is
+            the exact case: it failed, so there was nothing on PyPI to install. Without this gate
+            the job would fail on every failed bundle and bury the real signal.
+        """
+        parsed = yaml.safe_load(_PYPI_INSTALL_TEST.read_text(encoding="utf-8"))
+        guards = [
+            " ".join(str(job["if"]).split())
+            for job in parsed["jobs"].values()
+            if "if" in job
+        ]
+
+        assert guards, (
+            "no job-level `if:` in pypi-install-test.yml -- nothing gates the trigger"
+        )
+        for guard in guards:
+            assert "workflow_run.conclusion == 'success'" in guard, (
+                f"this job does not require the upstream bundle run to have succeeded, so it will "
+                f"try to install a release that was never published (#1789): {guard}"
+            )
+
     def test_the_install_forbids_an_sdist_fallback(self):
         """Without `--only-binary=:all:` pip builds the sdist, hiding the missing wheel.
 
@@ -98,10 +147,10 @@ class TestThePyPIInstallTestIsNeverAReleaseGate:
         """
         parsed = yaml.safe_load(_PYPI_INSTALL_TEST.read_text(encoding="utf-8"))
         scripts = [
-            step["run"]
+            _commands(step["run"])
             for job in parsed["jobs"].values()
             for step in job["steps"]
-            if "run" in step and "pip install" in step["run"]
+            if "run" in step and "pip install" in _commands(step["run"])
         ]
 
         assert scripts, (
@@ -192,6 +241,34 @@ class TestWorkflowsStayStaticallyLinted:
 class TestThePyPIInstallMatrixTracksTheRepoPythonSet:
     """The published artifact must be checked on exactly the interpreters the repo supports."""
 
+    def test_the_artifact_install_cannot_reach_the_index(self):
+        """Artifact mode must not be able to resolve the same version off PyPI instead.
+
+        Test scenario:
+            When the bundle was not triggered by `workflow_run` it publishes nothing and leaves the
+            wheels as run artifacts, so this workflow installs from those. Without `--no-index`,
+            pip sees both the downloaded directory and PyPI as candidate sources for the same
+            version -- and if it picks PyPI, the mode silently tests the previous release instead
+            of the wheels that run just built, which is the opposite of what it exists for.
+        """
+        parsed = yaml.safe_load(_PYPI_INSTALL_TEST.read_text(encoding="utf-8"))
+        artifact_installs = [
+            _commands(step["run"])
+            for job in parsed["jobs"].values()
+            for step in job["steps"]
+            if "run" in step and "--find-links" in _commands(step["run"])
+        ]
+
+        assert artifact_installs, (
+            "no step installs with `--find-links`, so nothing installs the bundle run's own "
+            "wheels -- the artifact mode is gone (#1789)"
+        )
+        for script in artifact_installs:
+            assert "--no-index" in script, (
+                f"this `--find-links` install omits `--no-index`, so pip may resolve the same "
+                f"version from PyPI instead of the wheels the bundle run just built:\n{script}"
+            )
+
     def test_its_python_set_equals_the_python_matrix_set(self):
         """Drift here is invisible: a dropped or added minor leaves this workflow behind.
 
@@ -203,7 +280,12 @@ class TestThePyPIInstallMatrixTracksTheRepoPythonSet:
             guard. This asserts the same invariant in the shape this workflow actually has.
         """
         parsed = yaml.safe_load(_PYPI_INSTALL_TEST.read_text(encoding="utf-8"))
-        rows = parsed["jobs"]["install-from-pypi"]["strategy"]["matrix"]["include"]
+        jobs = list(parsed["jobs"].values())
+        assert len(jobs) == 1, (
+            f"pypi-install-test.yml has {len(jobs)} jobs; this guard reads the matrix off the "
+            f"single one and needs teaching which to use"
+        )
+        rows = jobs[0]["strategy"]["matrix"]["include"]
         ours = {str(row["python-version"]) for row in rows}
 
         marked = re.findall(r"^.*#\s*python-matrix\s*$", _MARKER_SOURCE, re.M)
