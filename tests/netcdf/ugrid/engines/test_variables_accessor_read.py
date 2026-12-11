@@ -240,19 +240,62 @@ class TestEveryBehaviourTheMappingBaseBrings:
         assert list(reversed(mesh.variables))[0] == NAMES[-1]
         assert mesh.variables["mesh2d_node_z"]._data is None
 
-    def test_equality_against_an_equal_mapping_answers_rather_than_raises(self, mesh):
-        """`Mapping.__eq__` compares `dict(self) == dict(other)`; it must not blow up.
+    def test_equality_answers_on_a_lazy_mesh(self, mesh):
+        """A deep copy of an unread mesh: both sides hold `None` data, so this answers."""
+        import copy
 
-        The round-1 review measured a numpy-ambiguity `ValueError` here. It does not reproduce
-        on a deep copy, because `MeshVariable`'s dataclass `__eq__` compares equal arrays
-        successfully; the comparison answers `True`.
+        distinct = {name: copy.deepcopy(v) for name, v in dict(mesh.variables).items()}
+        assert (mesh.variables == distinct) is False
+
+    def test_equality_answers_on_a_materialised_mesh(self, mesh):
+        """Round 2, R2-M1 -- where round 1's fix was wrong, and why it looked right.
+
+        Round 1 asserted `==` "answers rather than raises" using the lazy fixture, where every
+        `_data` is `None`, so `MeshVariable`'s dataclass `__eq__` compared `None` with `None` and
+        answered. That test was green by accident of fixture state. One ordinary `.data` read
+        puts real ndarrays in those fields, and `dict(self) == dict(other)` then evaluates
+        `array == array` in a boolean context:
+
+            ValueError: The truth value of an array with more than one element is ambiguous
+
+        from a public accessor, for an ordinary `==`. The twin, `NetCDFBase.variables`, answers
+        `False` and never raises.
         """
         import copy
 
-        distinct = {
-            name: copy.deepcopy(var) for name, var in dict(mesh.variables).items()
-        }
-        assert (mesh.variables == distinct) is True
+        mesh.variables["mesh2d_node_z"].data
+        distinct = {name: copy.deepcopy(v) for name, v in dict(mesh.variables).items()}
+        assert (mesh.variables == distinct) is False
+
+    def test_equality_answers_on_a_from_arrays_mesh(self):
+        """The constructor this module's own doctests use builds materialised variables."""
+        import copy
+
+        built = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            data={"depth": np.array([2.0, 4.0])},
+        )
+        distinct = {name: copy.deepcopy(v) for name, v in dict(built.variables).items()}
+        assert (built.variables == distinct) is False
+
+    def test_the_same_objects_still_compare_equal(self, mesh):
+        """Equality must stay useful, not merely non-raising."""
+        mesh.variables["mesh2d_node_z"].data
+        assert (mesh.variables == dict(mesh.variables)) is True
+
+    def test_the_twin_answers_the_same_way(self):
+        """The point of #1788 -- both must give the same kind of answer."""
+        import copy
+
+        from pyramids.netcdf import NetCDFBase
+
+        container = NetCDFBase.read_file(
+            "tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"
+        )
+        distinct = {n: copy.deepcopy(v) for n, v in dict(container.variables).items()}
+        assert (container.variables == distinct) is False
 
     def test_equality_against_a_different_mapping_is_false(self, mesh):
         """The ordinary negative case still answers."""

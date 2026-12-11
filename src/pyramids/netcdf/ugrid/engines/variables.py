@@ -61,13 +61,14 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
         - ``reversed(mesh.variables)`` works. `Mapping` sets ``__reversed__ = None``, which would
           have made it raise while the twin reversed fine, so `__reversed__` is defined below to
           close that divergence.
-        - ``==`` compares the mapping's contents instead of object identity. Two accessors onto
-          equal contents now compare equal where they previously did not.
+        - ``==`` compares names and value IDENTITY, where it previously compared accessor
+          identity. ``mesh.variables == dict(mesh.variables)`` is ``True``; an equal-but-distinct
+          mapping is ``False``.
 
-        The last one answers differently on the two classes, legitimately: `NetCDFBase`'s values
-        are `Variable` (identity equality) and the mesh's are `MeshVariable` (a dataclass, field
-        equality), so comparing against an equal-but-distinct mapping gives ``False`` there and
-        ``True`` here. That difference belongs to the value types, not to this accessor.
+        The equality is implemented rather than inherited. `Mapping.__eq__` compares the
+        `MeshVariable`s themselves, and those are dataclasses over ndarrays, so an ordinary
+        ``==`` raised ``ValueError: The truth value of an array ... is ambiguous`` on any
+        materialised mesh. `__eq__` below gives the twin's answers without that hazard.
 
     Examples:
         - Read a variable by name, the way ``nc.variables`` reads:
@@ -161,6 +162,46 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
             int: The count.
         """
         return len(self._ds._data_variables)
+
+    def __eq__(self, other: object) -> bool:
+        """Whether ``other`` is a mapping of the same names onto the same variable objects.
+
+        `Mapping.__eq__` would do ``dict(self) == dict(other)``, which compares `MeshVariable`s.
+        `MeshVariable` is a plain ``@dataclass`` holding ndarray fields, so its generated
+        ``__eq__`` tuple-compares them and numpy raises in a boolean context:
+
+            ValueError: The truth value of an array with more than one element is ambiguous
+
+        from an ordinary ``==`` on a public accessor. That fires on any mesh whose variables have
+        been materialised -- a single ``.data`` read is enough -- and on every mesh built by
+        `from_arrays`. Round 1 of the review concluded it did not reproduce, having measured only
+        the lazy fixture where every ``_data`` is still ``None`` and the dataclass compares
+        ``None`` with ``None``.
+
+        Values are therefore compared by IDENTITY, which is both safe and what the twin already
+        does: `NetCDFBase.variables` holds `Variable`s, whose equality is identity, so it answers
+        ``False`` for an equal-but-distinct mapping and ``True`` only for the same objects. This
+        reproduces those answers without ever evaluating an array's truth value.
+
+        Args:
+            other: Any object; a non-mapping gives ``NotImplemented`` so Python can fall back.
+
+        Returns:
+            bool: ``True`` when the names match and each name maps to the identical object.
+        """
+        if not isinstance(other, Mapping):
+            return NotImplemented
+        mine = self._ds._data_variables
+        if set(mine) != set(other):
+            result = False
+        else:
+            result = all(mine[name] is other[name] for name in mine)
+        return result
+
+    # Defining `__eq__` sets `__hash__` to None, which keeps this accessor unhashable -- the
+    # state `Mapping` already gave it, and the state the twin is in. Spelled out so a later
+    # reader does not restore hashability by accident.
+    __hash__ = None  # type: ignore[assignment]
 
     def __reversed__(self) -> Iterator[str]:
         """The variable names, last first.
