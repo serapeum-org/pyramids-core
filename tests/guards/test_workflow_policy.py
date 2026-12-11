@@ -17,6 +17,7 @@ module -- each one fails if the change that introduced it is reverted.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,14 @@ pytestmark = pytest.mark.core
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PYPI_INSTALL_TEST = _REPO_ROOT / ".github" / "workflows" / "pypi-install-test.yml"
 _PRE_COMMIT = _REPO_ROOT / ".pre-commit-config.yaml"
+_LINT_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "lint.yml"
+_TAGGED_REV = re.compile(r"^v\d+\.\d+\.\d+$")
+
+# pure-wheel-test.yml carries the `# python-matrix` marker on a `python-version: [...]` line, so
+# its set is directly comparable to this workflow's rows. tests.yml and pip-audit.yml tag pixi
+# env names (py311...) instead, which would need translating.
+_MARKER_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "pure-wheel-test.yml"
+_MARKER_SOURCE = _MARKER_WORKFLOW.read_text(encoding="utf-8")
 
 
 def _triggers(workflow: Path) -> dict:
@@ -67,6 +76,9 @@ class TestThePyPIInstallTestIsNeverAReleaseGate:
             "pull_request",
             "pull_request_target",
             "merge_group",
+            # `workflow_call` is gating by proxy: it lets a caller -- github-release.yml already
+            # calls pure-wheel-test.yml this way -- put this job on a release path.
+            "workflow_call",
         }
         assert not gating, (
             f"pypi-install-test.yml declares {sorted(gating)}, which makes it a gate on work that "
@@ -109,18 +121,84 @@ class TestWorkflowsStayStaticallyLinted:
     def test_the_actionlint_hook_is_wired_at_a_pinned_rev(self):
         """A floating or absent `actionlint` restores the blind spot that hid `extra_pip`."""
         config = yaml.safe_load(_PRE_COMMIT.read_text(encoding="utf-8"))
-        repos = {repo["repo"]: repo for repo in config["repos"]}
-        actionlint = repos.get("https://github.com/rhysd/actionlint")
+        # Scanned as a list, not keyed into a dict: this config has several `- repo: local`
+        # blocks, and a dict keyed on `repo` would silently keep only the last of them.
+        matching = [
+            repo
+            for repo in config["repos"]
+            if repo["repo"] == "https://github.com/rhysd/actionlint"
+        ]
+        actionlint = matching[0] if matching else None
 
         assert actionlint is not None, (
             "the actionlint hook is gone from .pre-commit-config.yaml. Nothing else type-checks "
             "`${{ }}` expressions in .github/workflows -- that is how the dead "
             "`matrix.extra.extra_pip` read was found (#1790)"
         )
-        assert actionlint["rev"].startswith("v"), (
-            f"actionlint must be pinned to a tagged rev, got {actionlint['rev']!r}"
+        assert _TAGGED_REV.match(actionlint["rev"]), (
+            f"actionlint must be pinned to a vX.Y.Z tag so the hook's verdict is reproducible, "
+            f"got {actionlint['rev']!r}"
         )
         ids = [hook["id"] for hook in actionlint["hooks"]]
         assert "actionlint" in ids, (
             f"the actionlint repo is wired with no actionlint hook: {ids}"
+        )
+
+    def test_ci_is_not_told_to_skip_the_actionlint_hook(self):
+        """A hook in the config that CI skips is a hook that enforces nothing.
+
+        Test scenario:
+            `lint.yml` passes `SKIP` to `pre-commit run --all-files`, and it already neuters six
+            hooks there for legitimate reasons. Appending `actionlint` to that list is the cheapest
+            way to make a red workflow-lint gate go green, and it would leave the assertion above
+            passing -- the hook would still be configured, just never run. So the two have to be
+            checked separately.
+        """
+        text = _LINT_WORKFLOW.read_text(encoding="utf-8")
+        skipped: set[str] = set()
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("SKIP:"):
+                skipped |= {
+                    name.strip() for name in stripped.split(":", 1)[1].split(",")
+                }
+
+        assert skipped, (
+            "no SKIP: line found in lint.yml -- this guard needs to follow it"
+        )
+        assert "actionlint" not in skipped, (
+            f"lint.yml's SKIP list disables the actionlint hook: {sorted(skipped)}. The hook is "
+            f"then configured but never runs, so nothing checks `${{{{ }}}}` expressions in CI "
+            f"(#1790)"
+        )
+
+
+class TestThePyPIInstallMatrixTracksTheRepoPythonSet:
+    """The published artifact must be checked on exactly the interpreters the repo supports."""
+
+    def test_its_python_set_equals_the_python_matrix_set(self):
+        """Drift here is invisible: a dropped or added minor leaves this workflow behind.
+
+        Test scenario:
+            `test_wheel_matrix_invariants.py` pins every CI matrix tagged `# python-matrix` to the
+            set the wheels build for, but it scans for that marker on a single line listing the
+            minors. `pypi-install-test.yml` uses an `include:` matrix -- one row per OS/Python, to
+            avoid a 15-row cross-product -- which cannot carry that marker, so it sits outside that
+            guard. This asserts the same invariant in the shape this workflow actually has.
+        """
+        parsed = yaml.safe_load(_PYPI_INSTALL_TEST.read_text(encoding="utf-8"))
+        rows = parsed["jobs"]["install-from-pypi"]["strategy"]["matrix"]["include"]
+        ours = {str(row["python-version"]) for row in rows}
+
+        marked = re.findall(r"^.*#\s*python-matrix\s*$", _MARKER_SOURCE, re.M)
+        assert marked, (
+            f"no `# python-matrix` line found in {_MARKER_WORKFLOW.name} -- this guard reads the "
+            f"repo's supported set from there"
+        )
+        expected = set(re.findall(r"3\.\d+", marked[0]))
+
+        assert ours == expected, (
+            f"pypi-install-test.yml installs on {sorted(ours)} but {_MARKER_WORKFLOW.name}'s "
+            f"`# python-matrix` set is {sorted(expected)}. The published artifact must be checked "
+            f"on exactly the interpreters this repo supports"
         )
