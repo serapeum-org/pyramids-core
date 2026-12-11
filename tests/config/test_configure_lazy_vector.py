@@ -107,6 +107,14 @@ class TestConfigureLazyVectorAppliedDict:
         applied = configure_lazy_vector(target_bytes_per_partition=64 * 1024 * 1024)
         assert "target_bytes_per_partition" not in applied, applied
 
+    def test_the_backend_is_untouched_when_the_knob_is_not_requested(
+        self, recording_backend
+    ):
+        """Omitting `target_bytes_per_partition` never reaches the backend at all."""
+        applied = configure_lazy_vector()
+        assert applied == {}, applied
+        assert recording_backend.calls == [], recording_backend.calls
+
 
 class TestNoPrivatePyramidsLazyImports:
     """Core must not import a private pyramids-lazy module anywhere (issue #1786, DoD 1)."""
