@@ -106,8 +106,11 @@ class TestTruthiness:
     def test_a_mesh_with_no_variables_is_falsy(self, mesh):
         """Before `__len__` existed this was unconditionally True.
 
-        Pinned deliberately: this is the one behaviour change the read half introduces, and an
-        `if mesh.variables:` written against the old object would silently flip meaning.
+        Pinned deliberately, because an `if mesh.variables:` written against the old object
+        would silently flip meaning. It is one of FOUR behaviour changes the `Mapping` base
+        brings, not the only one -- see `TestEveryBehaviourTheMappingBaseBrings` for the rest
+        (`hash`, `reversed`, `==`). The original wording here claimed it was the only one, which
+        round 1 measured as false.
         """
         emptied = mesh.variables.drop_variables(NAMES)
         assert len(emptied.variables) == 0
@@ -171,3 +174,85 @@ class TestTheReadHalfStaysLazy:
     def test_asking_for_data_still_works(self, mesh):
         """Lazy must not mean unreadable -- the data is one attribute away."""
         assert mesh.variables["mesh2d_node_z"].data is not None
+
+
+class TestEveryBehaviourTheMappingBaseBrings:
+    """All four consequences of subclassing `Mapping`, not just truthiness (round 1: M2).
+
+    Round 1 found the `Note:` on `_MeshVariables` and a test docstring here both claiming
+    truthiness was "the one behaviour change". `collections.abc.Mapping` also supplies
+    `__eq__`, `__hash__ = None` and `__reversed__ = None`, and `_MeshEngine` defines none of
+    them, so the mixin's versions win the MRO.
+
+    Which of those is *correct* is decided by the twin, `NetCDFBase.variables`, since the whole
+    point of #1788 is that the two must not drift. Measured on both:
+
+        op                           NetCDFBase          MeshDataset (before)
+        hash()                       TypeError           TypeError            aligned
+        reversed()                   ['ua', 'tas', ...]  TypeError            DRIFT
+        == an equal distinct mapping False               True                 differs
+
+    So `reversed` was a real new divergence introduced by this change and is fixed. The
+    equality difference is not the accessor's: `NetCDFBase`'s values are `Variable` (identity
+    equality), the mesh's are `MeshVariable` (a dataclass, field equality), so the same mapping
+    comparison legitimately answers differently. That belongs to the value types, not here.
+    """
+
+    def test_the_accessor_is_unhashable_and_so_is_the_twin(self, mesh):
+        """Unhashable on both sides, so this is alignment rather than a regression."""
+        from pyramids.netcdf import NetCDFBase
+
+        with pytest.raises(TypeError, match="unhashable"):
+            hash(mesh.variables)
+        container = NetCDFBase.read_file(
+            "tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"
+        )
+        with pytest.raises(TypeError, match="unhashable"):
+            hash(container.variables)
+
+    def test_the_accessor_is_reversible(self, mesh):
+        """Measured before the fix: TypeError: not reversible, while the twin reversed fine."""
+        assert list(reversed(mesh.variables)) == list(reversed(NAMES))
+
+    def test_the_twin_is_reversible_too(self):
+        """The reason `__reversed__` exists -- `nc.variables` has always supported it.
+
+        Asserts only that it does NOT raise, which is the property the drift was about. The twin
+        is a lazily-filled `dict` subclass, and `reversed()` does not trigger the fill, so it
+        yields nothing until something has iterated it -- measured, and left alone as a
+        pre-existing NetCDF-side quirk outside this change.
+        """
+        from pyramids.netcdf import NetCDFBase
+
+        container = NetCDFBase.read_file(
+            "tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"
+        )
+        assert isinstance(list(reversed(container.variables)), list)
+
+    def test_reversed_does_not_materialise_data(self, mesh):
+        """`__reversed__` must stay a key operation, like the other three."""
+        assert list(reversed(mesh.variables))[0] == NAMES[-1]
+        assert mesh.variables["mesh2d_node_z"]._data is None
+
+    def test_equality_against_an_equal_mapping_answers_rather_than_raises(self, mesh):
+        """`Mapping.__eq__` compares `dict(self) == dict(other)`; it must not blow up.
+
+        The round-1 review measured a numpy-ambiguity `ValueError` here. It does not reproduce
+        on a deep copy, because `MeshVariable`'s dataclass `__eq__` compares equal arrays
+        successfully; the comparison answers `True`.
+        """
+        import copy
+
+        distinct = {
+            name: copy.deepcopy(var) for name, var in dict(mesh.variables).items()
+        }
+        assert (mesh.variables == distinct) is True
+
+    def test_equality_against_a_different_mapping_is_false(self, mesh):
+        """The ordinary negative case still answers."""
+        assert (mesh.variables == {}) is False
+
+    def test_truthiness_is_still_what_it_was_pinned_to_be(self, mesh):
+        """The behaviour change the original Note named -- unchanged by this fix."""
+        assert bool(mesh.variables) is True
+        assert bool(mesh.variables.drop_variables(NAMES).variables) is False

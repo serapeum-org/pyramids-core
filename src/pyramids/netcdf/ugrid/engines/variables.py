@@ -50,9 +50,24 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
     dataset derived by one of the editing verbs reports its own variables.
 
     Note:
-        Because this is now sized, ``bool(mesh.variables)`` is ``False`` for a mesh with no data
-        variables, where before the read half existed it was unconditionally ``True``. Use
-        ``mesh.variables is not None`` if you meant "does this mesh have the accessor".
+        Subclassing `Mapping` changes four public behaviours, not one. Measured against the twin
+        this mirrors, `NetCDFBase.variables`, to decide which are correct:
+
+        - ``bool(mesh.variables)`` is now ``False`` for a mesh carrying no data variables, where
+          it was unconditionally ``True``. Use ``mesh.variables is not None`` if you meant "does
+          this mesh have the accessor".
+        - ``hash(mesh.variables)`` now raises ``TypeError``. The twin is unhashable too, so this
+          is alignment: an accessor is a handle onto a dataset, not a value to key a dict by.
+        - ``reversed(mesh.variables)`` works. `Mapping` sets ``__reversed__ = None``, which would
+          have made it raise while the twin reversed fine, so `__reversed__` is defined below to
+          close that divergence.
+        - ``==`` compares the mapping's contents instead of object identity. Two accessors onto
+          equal contents now compare equal where they previously did not.
+
+        The last one answers differently on the two classes, legitimately: `NetCDFBase`'s values
+        are `Variable` (identity equality) and the mesh's are `MeshVariable` (a dataclass, field
+        equality), so comparing against an equal-but-distinct mapping gives ``False`` there and
+        ``True`` here. That difference belongs to the value types, not to this accessor.
 
     Examples:
         - Read a variable by name, the way ``nc.variables`` reads:
@@ -144,6 +159,19 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
             int: The count.
         """
         return len(self._ds._data_variables)
+
+    def __reversed__(self) -> Iterator[str]:
+        """The variable names, last first.
+
+        `Mapping` sets ``__reversed__ = None``, which made this accessor non-reversible while
+        the twin it mirrors, `NetCDFBase.variables`, reversed fine -- it is a `dict` subclass and
+        `dict` has been reversible since Python 3.8. That was a divergence introduced by adopting
+        the mixin, so it is closed here rather than inherited.
+
+        Returns:
+            Iterator[str]: The names in reverse insertion order.
+        """
+        return reversed(list(self._ds._data_variables))
 
     def get(self, key: str, default: Any = None) -> MeshVariable | Any:
         """The variable called ``key``, or ``default`` when there is none.
