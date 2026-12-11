@@ -1,7 +1,14 @@
 """Variables engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.variables``).
 
-Owns the data-variable editing family -- ``with_variable`` / ``attach_data`` / ``rename_variable``
-/ ``drop_variables``. A UGRID derivation is immutable, so each of these returns a *new* dataset
+Owns the data-variable family: the **read** half (a read-only mapping of ``{name: MeshVariable}``)
+and the **editing** half -- ``with_variable`` / ``attach_data`` / ``rename_variable`` /
+``drop_variables``.
+
+The read half exists so that ``mesh.variables`` means what ``nc.variables`` means. The two classes
+share no base class, but the mesh API is deliberately aligned with the NetCDF one, and this member
+had drifted: ``mesh.variables["x"]`` raised ``TypeError: not subscriptable`` while
+``nc.variables["x"]`` returned a variable, leaving ``data_vars`` as the mesh's only read mapping
+(#1788). A UGRID derivation is immutable, so each of these returns a *new* dataset
 rather than mutating in place: this engine builds the replacement ``{name: variable}`` mapping and
 hands it to ``MeshDataset._rebuild``.
 
@@ -15,6 +22,7 @@ accessor). The engine method delegates to it, exactly as ``mesh.glyph.animate`` 
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -29,10 +37,72 @@ if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
 
 
-class _MeshVariables(_MeshEngine):
-    """Data-variable editing for a mesh: add, attach, rename, drop (``mesh.variables``)."""
+class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
+    """Data-variable read + edit for a mesh (``mesh.variables``).
+
+    A read-only :class:`~collections.abc.Mapping` of ``{name: MeshVariable}`` that also carries
+    the editing verbs: ``with_variable``, ``attach_data``, ``rename_variable``,
+    ``drop_variables``. Reading never mutates, and each editing verb returns a *new* dataset.
+
+    Subclassing `Mapping` rather than hand-writing the protocol means ``get``, ``keys``,
+    ``items``, ``values`` and ``__contains__`` all derive from the three methods below, so they
+    cannot drift from each other. The mapping reads **through** to the owning dataset, so a
+    dataset derived by one of the editing verbs reports its own variables.
+
+    Note:
+        Because this is now sized, ``bool(mesh.variables)`` is ``False`` for a mesh with no data
+        variables, where before the read half existed it was unconditionally ``True``. Use
+        ``mesh.variables is not None`` if you meant "does this mesh have the accessor".
+    """
 
     __slots__ = ()
+
+    def __getitem__(self, name: str) -> MeshVariable:
+        """The variable called ``name``.
+
+        Args:
+            name: The variable name, as :attr:`MeshDataset.variable_names` spells it.
+
+        Returns:
+            MeshVariable: The variable.
+
+        Raises:
+            KeyError: No variable of that name -- a mapping's error, where this accessor
+                previously raised ``TypeError`` for every subscript.
+        """
+        return self._ds._data_variables[name]
+
+    def __iter__(self) -> Iterator[str]:
+        """The variable names, in the order the dataset holds them.
+
+        Returns:
+            Iterator[str]: The names.
+        """
+        return iter(self._ds._data_variables)
+
+    def __len__(self) -> int:
+        """How many data variables the mesh carries.
+
+        Returns:
+            int: The count.
+        """
+        return len(self._ds._data_variables)
+
+    def get(self, key: str, default: MeshVariable | None = None) -> MeshVariable | None:
+        """The variable called ``key``, or ``default`` when there is none.
+
+        `Mapping` supplies this already; it is spelled out so the signature carries an ``Args:``
+        block of its own, which the ugrid docstring-surface guard requires of every public
+        callable on an engine.
+
+        Args:
+            key: The variable name.
+            default: What to return when no variable has that name.
+
+        Returns:
+            MeshVariable | None: The variable, else ``default``.
+        """
+        return self._ds._data_variables.get(key, default)
 
     def with_variable(
         self,
