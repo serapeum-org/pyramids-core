@@ -169,3 +169,36 @@ def test_main_package_marker_allowlist_is_not_stale():
         assert "lazy" in features, (
             f"env {name} no longer carries the `lazy` feature; `lazy` main-matrix coverage is stale"
         )
+
+
+# The gate that keeps the win-64 `pixi-*` caches unwritten. Asserted as a substring rather than an
+# exact line so the expression may be reformatted, but not weakened to cache on every runner.
+_WINDOWS_CACHE_GATE = "startsWith(matrix.os, 'windows')"
+
+
+def _job_block(job: str) -> str:
+    """The ``tests.yml`` block for `job`, from its key to the next top-level job key."""
+    text = _workflow_text()
+    start = re.search(rf"^  {re.escape(job)}:$", text, re.M)
+    assert start, f"job `{job}` not found in .github/workflows/tests.yml"
+    rest = text[start.end() :]
+    nxt = re.search(r"^  [A-Za-z0-9_-]+:$", rest, re.M)
+    return rest[: nxt.start()] if nxt else rest
+
+
+def test_matrix_jobs_do_not_cache_pixi_envs_on_windows():
+    """The matrix jobs must not cache pixi envs on Windows, so the wheel caches fit (#1795)."""
+    for job in ("main-package", "extras-package"):
+        block = _job_block(job)
+        assert _WINDOWS_CACHE_GATE in block, (
+            f"the {job} job must gate its pixi cache on the runner (`{_WINDOWS_CACHE_GATE}`). "
+            f"Caching pixi envs on Windows refills the win-64 family — 9 entries, 4.130 GiB of a "
+            f"10 GB repository quota — which evicts every srcbuild-*/vcpkg-* wheel download cache, "
+            f"so each wheel build re-fetches its pinned tarballs and one upstream 5xx breaks the "
+            f"release (#1795). Gate it, do not drop other cache sites: entries are keyed on "
+            f"(lock digest, arch, environments digest), so a site sharing an env+arch frees nothing."
+        )
+        assert not re.search(r"^\s*cache: true\s*$", block, re.M), (
+            f"the {job} job has a bare `cache: true`, which caches pixi envs on every runner "
+            f"including Windows and reopens #1795. Gate it on the runner instead."
+        )
