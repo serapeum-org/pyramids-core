@@ -151,12 +151,13 @@ class TestVariablesMeansTheSameThingOnBoth:
         assert len(netcdf_container.variables) == len(netcdf_container.variable_names)
 
     def test_neither_raises_type_error_on_subscript(self, netcdf_container, mesh):
-        """The literal symptom from #1788, pinned on both sides."""
+        """The literal symptom from #1788, pinned on both sides.
+
+        Subscripts directly rather than wrapping in `try`/`except TypeError`: the regression
+        this guards against *is* a `TypeError`, so letting it propagate fails the test with the
+        real traceback, which is strictly more informative than a `pytest.fail` message
+        (SonarCloud `python:S8714`).
+        """
         for instance in (netcdf_container, mesh):
             name = next(iter(instance.variables))
-            try:
-                instance.variables[name]
-            except TypeError as error:  # pragma: no cover - the regression this guards
-                pytest.fail(
-                    f"{type(instance).__name__}.variables not subscriptable: {error}"
-                )
+            assert instance.variables[name] is not None
