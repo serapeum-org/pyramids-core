@@ -15,15 +15,14 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
 from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
-pytestmark = pytest.mark.interop
-
-xr = pytest.importorskip("xarray")
+pytestmark = pytest.mark.core
 
 GEO = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
 STAMPS = [0.0, 6.0]
@@ -51,19 +50,29 @@ def _container(
     )
 
 
-def _exported(values: np.ndarray = CELLS) -> xr.Dataset:
-    """The same cube as xarray holds it, on the same coordinates.
+#: Cell-centre coordinates of the 2x2 grid, north-up, as the geotransform lays it out.
+Y_CENTRES = [1.5, 0.5]
+X_CENTRES = [0.5, 1.5]
+
+
+def _expected_frame(values: np.ndarray = CELLS) -> pd.DataFrame:
+    """The tidy frame the cube describes: one row per cell, `(time, y, x)`-indexed.
+
+    Built here rather than exported through xarray (#1798). Verified equal to
+    `xr.Dataset({"t": (("time", "y", "x"), values)}, coords=...).to_dataframe()` on
+    xarray 2026.7.0, both for a plain cube and for one holding a NaN gap -- index names,
+    index order, column name, dtype and values.
 
     Args:
-        values: The cells.
+        values: The cells, `(time, y, x)`.
 
     Returns:
-        xr.Dataset: The cube.
+        pd.DataFrame: One row per cell, in C order, column `t`.
     """
-    return xr.Dataset(
-        {"t": (("time", "y", "x"), values)},
-        coords={"time": STAMPS, "y": [1.5, 0.5], "x": [0.5, 1.5]},
+    index = pd.MultiIndex.from_product(
+        [STAMPS, Y_CENTRES, X_CENTRES], names=["time", "y", "x"]
     )
+    return pd.DataFrame({"t": np.asarray(values, dtype="float64").ravel()}, index=index)
 
 
 class TestTheFrameMatchesXarray:
@@ -76,7 +85,7 @@ class TestTheFrameMatchesXarray:
             This is the plan's "done when" for the task — the strongest statement that the
             two describe the same cube.
         """
-        assert_frame_equal(_container().to_dataframe(), _exported().to_dataframe())
+        assert_frame_equal(_container().to_dataframe(), _expected_frame())
 
     def test_a_cube_with_gaps_matches_too(self):
         """A sentinel becomes NaN, which is how xarray spells the same missing cell."""
@@ -86,7 +95,7 @@ class TestTheFrameMatchesXarray:
         expected[0, 0, 0] = np.nan
         assert_frame_equal(
             _container(values, no_data_value=-9999.0).to_dataframe(),
-            _exported(expected).to_dataframe(),
+            _expected_frame(expected),
         )
 
     def test_the_index_names_and_order(self):
@@ -102,19 +111,21 @@ class TestTheFrameMatchesXarray:
 
 
 class TestTheDefaultKeepsEveryRow:
-    """`dropna=False` is the default, because xarray keeps every cell."""
+    """`dropna=False` is the default, because the tidy frame keeps every cell."""
 
-    def test_xarray_has_no_dropna_and_keeps_the_missing_row(self):
-        """The premise behind the default, measured rather than assumed.
+    def test_the_reference_frame_keeps_the_missing_row(self):
+        """The premise behind the default: a gap is a row holding NaN, not an absent row.
 
         Test scenario:
-            The plan called `dropna=True` "xarray's default". `Dataset.to_dataframe` takes
-            no such argument and keeps the row, so defaulting to `True` would have broken
-            the frame comparison the task exists for.
+            The plan called `dropna=True` "xarray's default". It is not one --
+            `xarray.Dataset.to_dataframe` takes no such argument and keeps the row, measured
+            on 2026.7.0 -- so defaulting to `True` would have broken the frame comparison
+            the task exists for. The reference frame keeps all eight rows for the same
+            reason: one row per cell, gap or not.
         """
         values = CELLS.copy()
         values[0, 0, 0] = np.nan
-        assert len(_exported(values).to_dataframe()) == 8
+        assert len(_expected_frame(values)) == 8
 
     def test_the_default_keeps_the_missing_row(self):
         """One row per cell, whether or not the cell holds data."""

@@ -23,9 +23,12 @@ from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshVariable
 
-xr = pytest.importorskip("xarray")
+try:
+    import xarray as xr
+except ImportError:  # pragma: no cover - exercised only in the bare env
+    xr = None
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
 
 def _mesh_with_two_variables() -> tuple[Mesh2d, dict[str, MeshVariable]]:
@@ -72,6 +75,7 @@ def _mesh_with_two_variables() -> tuple[Mesh2d, dict[str, MeshVariable]]:
     return mesh, {"depth": static, "level": temporal}
 
 
+@pytest.mark.interop
 class TestToFromXarray:
     """The ``to_xarray`` / ``from_xarray`` round trip."""
 
@@ -143,6 +147,7 @@ class TestToFromXarray:
             interop_xarray.from_xarray({"not": "a dataset"})
 
 
+@pytest.mark.interop
 class TestConnectivityEncoding:
     """The connectivity ``start_index`` / ``_FillValue`` round-trip trap."""
 
