@@ -190,19 +190,33 @@ jobs:
           # py3XX conda envs. None of those installs a built wheel, so this row is the only place
           # the xarray surface is exercised against the artifact a user receives.
           #
-          # Scoped to the interop surface itself (214 tests) rather than all of `tests/` (731).
-          # The difference is almost entirely `tests/netcdf/parity`, which asserts agreement with
-          # whatever xarray version got resolved -- and this workflow is a RELEASE GATE
-          # (github-release.yml:172 has `needs: [prepare, pure-wheel-test]`) installing xarray
-          # unpinned from PyPI. A parity assertion broke exactly that way on this branch when PyPI
-          # served 2026.12.0 against conda's 2026.7.0, so those tests stay with the non-gating
-          # `interop-tests` step and out of the release path. See #1798.
+          # `tests/netcdf/parity` is excluded, and ONLY that: measured, `-m "interop and not zarr"`
+          # collects 731 over all of `tests/` and 382 with parity ignored, so parity is 349 of them
+          # and 382 non-parity interop tests stay in scope. An earlier version of this row scoped
+          # to `tests/netcdf/interop tests/netcdf/ugrid` instead, which was 214 and silently
+          # dropped 168 interop tests that have nothing to do with xarray's own semantics.
           #
-          # `not zarr` because four interop tests also reach zarr through xarray's `.to_zarr`,
-          # and this row installs only the wheel plus xarray. They still run in every env that
-          # carries zarr; see the `zarr` marker in pyproject.toml.
+          # Parity is excluded because it asserts agreement with whatever xarray got resolved, and
+          # this workflow is a RELEASE GATE (github-release.yml:172 has
+          # `needs: [prepare, pure-wheel-test]`). A parity assertion broke exactly that way on this
+          # branch when PyPI served xarray 2026.12.0 against conda's 2026.7.0. Those tests stay
+          # with the non-gating `interop-tests` step; #1798 tracks removing the xarray-as-oracle
+          # pattern altogether.
+          #
+          # The peer is UPPER-BOUNDED for the same reason. Excluding parity by path removes the
+          # assertions that bit, not the class: the retained scope still checks xarray-produced
+          # output (e.g. test_to_xarray_time_decoding.py asserts `datetime64[ns]`), so an unpinned
+          # resolve would still let an upstream xarray release block a pyramids release with no
+          # change in this repo. `<2026.8` tracks the 2026.7 line the conda envs resolve, so the
+          # wheel leg and the conda legs agree; bumping it is a deliberate act alongside the env.
+          #
+          # `not zarr` because four interop tests in tests/netcdf/selection also reach zarr through
+          # xarray's `.to_zarr`, and this row installs only the wheel plus xarray. They run in the
+          # `zarr` row in tests.yml instead. It is load-bearing here: with parity ignored the row
+          # collects 386 without it and 382 with it.
           - { name: interop, pip_extra: "", marker: "interop and not zarr",
-              dir: "tests/netcdf/interop tests/netcdf/ugrid", peer: "xarray>=2023.1.0" }
+              dir: "tests/ --ignore=tests/netcdf/parity",
+              peer: "xarray>=2023.1.0,<2026.8" }
           # No `lazy` row: the backend is a plugin, not a published extra, so there is nothing for
           # pip to resolve here. The plugin's own CI covers it; core only guarantees the absent case.
           # With NO backend installed, every lazy op must raise the branded "install

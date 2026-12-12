@@ -155,11 +155,14 @@ jobs:
           # zarr: the four Zarr-store reads in netcdf/selection/test_labeled.py reach zarr through
           # their xarray `.to_zarr` fixture scaffolding, but NOT the compute backend -- so `lazy` is
           # the wrong marker for them (it gates on dask as well, which no core env carries, so a
-          # `lazy` mark skips them everywhere instead of narrowing where they run). Like `parquet`
-          # above, they ran in NO CI job: the main matrix deselects `interop`, and pure-wheel-test's
-          # interop row deselects `zarr` because that row installs only the wheel plus xarray. The
-          # dev env carries zarr (via the `lazy` pixi feature) and xarray, so --strict-extra-skips
-          # is safe here.
+          # `lazy` mark skips them everywhere instead of narrowing where they run).
+          #
+          # These four DO already execute: the `Run interop tests` step above calls the
+          # `interop-tests` pixi task (`pytest ... -m 'interop'`) in every py3XX env, and those envs
+          # carry both zarr (via the `lazy` feature) and xarray. What this row adds is
+          # `--strict-extra-skips`, which that step does not pass -- so here a silent
+          # missing-dependency skip becomes a failure instead of a quiet pass. The dev env carries
+          # zarr and xarray, so the strict flag is safe.
           - name: zarr
             env: dev
             paths: "tests/netcdf/selection/test_labeled.py"
