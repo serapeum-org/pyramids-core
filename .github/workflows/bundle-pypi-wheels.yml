@@ -928,7 +928,9 @@ jobs:
         shell: bash
         run: |
           PYTAG=$(python -c "import sys; print(f'cp{sys.version_info.major}{sys.version_info.minor}')")
-          WHEEL=$(ls dist/pyramids_core-*-${PYTAG}-${PYTAG}-*${{ matrix.wheel-tag }}*.whl | head -1)
+          WHEELS=(dist/pyramids_core-*-"${PYTAG}"-"${PYTAG}"-*"${{ matrix.wheel-tag }}"*.whl)
+          WHEEL="${WHEELS[0]}"
+          [ -e "$WHEEL" ] || { echo "no ${PYTAG} wheel matched in dist/" >&2; exit 1; }
           echo "Installing: $WHEEL"
           # PyYAML ships no cp315 wheel yet (6.0.3 covers cp310-cp314), so on 3.15
           # alone allow a source build -- its C extension is optional and falls
@@ -1269,7 +1271,7 @@ jobs:
         shell: bash
         run: |
           PYTAG="cp$(echo '${{ matrix.python-version }}' | tr -d .)"
-          WHEEL=$(ls wheelhouse/pyramids_core-*${PYTAG}*win_arm64.whl)
+          WHEEL=$(ls wheelhouse/pyramids_core-*"${PYTAG}"*win_arm64.whl)
           # PyYAML ships no cp315 wheel yet (6.0.3 covers cp310-cp314), so on 3.15
           # alone allow a source build -- its C extension is optional and falls
           # back to pure Python; other versions stay strictly wheels-only. Remove
@@ -1368,7 +1370,9 @@ jobs:
           arch -x86_64 "$UVX86" venv --managed-python \
             --python ${{ matrix.python-version }} .venv-x86
           PYTAG="cp$(echo '${{ matrix.python-version }}' | tr -d .)"
-          WHEEL=$(ls dist/pyramids_core-*-${PYTAG}-${PYTAG}-*macosx*x86_64.whl | head -1)
+          WHEELS=(dist/pyramids_core-*-"${PYTAG}"-"${PYTAG}"-*macosx*x86_64.whl)
+          WHEEL="${WHEELS[0]}"
+          [ -e "$WHEEL" ] || { echo "no ${PYTAG} macosx x86_64 wheel in dist/" >&2; exit 1; }
           echo "Installing: $WHEEL"
           # PyYAML ships no cp315 wheel yet (6.0.3 covers cp310-cp314), so on 3.15
           # alone allow a source build -- its C extension is optional and falls
@@ -1503,6 +1507,9 @@ jobs:
                      "macosx*x86_64" "macosx*arm64" win_amd64)
           for tag in "${platforms[@]}"; do
             # win_arm64 is asserted separately above (pyvers - 1 wheels).
+            # shellcheck disable=SC2206  # $tag intentionally carries a glob
+            # ("macosx*x86_64" / "macosx*arm64" above), so it must stay unquoted
+            # here; quoting it would match a literal asterisk and find nothing.
             plat=(dist/*${tag}.whl)
             if [ "${#plat[@]}" -ne "${pyvers}" ]; then
               echo "ERROR: expected ${pyvers} ${tag} wheels (one per CPython tag), found ${#plat[@]}" >&2

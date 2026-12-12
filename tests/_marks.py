@@ -92,6 +92,13 @@ requires_stac = pytest.mark.skipif(
 )
 
 
+# Precise zarr-only gate, the mirror of `requires_dask_array` below: for a test that reads or
+# writes a Zarr store without needing the compute backend. `requires_lazy` is wrong for those --
+# it gates on dask AND zarr, and core's test envs carry zarr (the `lazy` pixi feature ships it)
+# but never dask, so a `lazy` mark skips them everywhere instead of narrowing where they run.
+requires_zarr = pytest.mark.skipif(not HAS_ZARR, reason="zarr not installed")
+
+
 # Precise dask.array-only gate for tests that exercise the array backend
 # without needing zarr (e.g. the ArrayLike protocol tests). Distinct from
 # `requires_lazy`, which also requires zarr.
@@ -115,6 +122,7 @@ EXTRA_MARKERS: dict[str, pytest.MarkDecorator] = {
     "plot": requires_plot,
     "lazy": requires_lazy,
     "interop": requires_interop,
+    "zarr": requires_zarr,
     # `netcdf_lazy` is no longer here: every netcdf_lazy test moved to the pyramids-lazy repo with
     # the decouple, so core has none to auto-skip or run in CI. The marker stays registered (and
     # `requires_netcdf_lazy` defined) for the branded-absent contract tests, but it is not an active

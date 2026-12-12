@@ -153,7 +153,7 @@ jobs:
       id: version
       run: |
         VERSION=$(grep -m1 '^version' pyproject.toml | sed 's/.*"\(.*\)"/\1/')
-        echo "tag=$VERSION" >> $GITHUB_OUTPUT
+        echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
 
     - uses: serapeum-org/github-actions/actions/mkdocs-deploy@71653ea9fc52dff9166b270614a41d7e42b3453a  # mkdocs/v2.0.0
       with:
@@ -219,15 +219,17 @@ jobs:
           # RETAIN_RELEASES.
           { echo main; echo "$KEEP_VERSION"; cat /tmp/mike-keep-releases; } \
             | grep -v '^$' | sort -u > /tmp/mike-keep
-          stale=$(comm -23 /tmp/mike-all /tmp/mike-keep | tr '\n' ' ')
+          # An array, not a space-joined string: `mike delete` takes one argument per
+          # version, which the old `$stale` supplied by relying on word splitting.
+          mapfile -t stale < <(comm -23 /tmp/mike-all /tmp/mike-keep)
 
-          if [ -z "$stale" ]; then
+          if [ "${#stale[@]}" -eq 0 ]; then
             echo "nothing to prune; retaining $(tr '\n' ' ' < /tmp/mike-keep)"
             exit 0
           fi
           echo "retaining $(tr '\n' ' ' < /tmp/mike-keep)"
-          echo "deleting: $stale"
-          if mike delete --push $stale; then
+          echo "deleting: ${stale[*]}"
+          if mike delete --push "${stale[@]}"; then
             exit 0
           fi
           echo "::warning::prune lost a gh-pages push race (attempt ${attempt}/5); retrying"

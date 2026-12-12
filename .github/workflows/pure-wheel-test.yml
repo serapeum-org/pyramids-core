@@ -178,16 +178,57 @@ jobs:
         # dimension. The point of this job is extras × pip semantics.
         os: [ubuntu-latest]
         python-version: ["3.13"]
+        # `peer` is for a test dep that is NOT a published extra, so pip cannot resolve it from the
+        # wheel: it is installed by name after the wheel. Every row sets it -- an absent key is an
+        # undefined-property read that actionlint rejects, which is how the previous, never-wired
+        # version of this mechanism was found dead (#1790).
         extra:
-          - { name: viz,          pip_extra: "viz",          marker: "plot",         dir: "tests/" }
-          - { name: parquet,      pip_extra: "parquet",      marker: "parquet",      dir: "tests/feature" }
+          - { name: viz,     pip_extra: "viz",     marker: "plot",    dir: "tests/",        peer: "" }
+          - { name: parquet, pip_extra: "parquet", marker: "parquet", dir: "tests/feature", peer: "" }
+          # interop is a [dependency-groups] entry, not an extra ("deliberately not a published
+          # extra" -- pyproject.toml:73), so there is no `[interop]` for pip to resolve: install
+          # bare core and add xarray by name.
+          #
+          # What this row adds that CI did not already have is the WHEEL, not the tests: the
+          # interop suite already runs on five interpreters via `tests.yml:77`, which calls the
+          # `interop-tests` pixi task (`pytest ... -m 'interop'`, pyproject.toml:367) in the
+          # py3XX conda envs. None of those installs a built wheel, so this row is the only place
+          # the xarray surface is exercised against the artifact a user receives.
+          #
+          # `tests/netcdf/parity` is excluded, and ONLY that: measured, `-m "interop and not zarr"`
+          # collects 731 over all of `tests/` and 382 with parity ignored, so parity is 349 of them
+          # and 382 non-parity interop tests stay in scope. An earlier version of this row scoped
+          # to `tests/netcdf/interop tests/netcdf/ugrid` instead, which was 214 and silently
+          # dropped 168 interop tests that have nothing to do with xarray's own semantics.
+          #
+          # Parity is excluded because it asserts agreement with whatever xarray got resolved, and
+          # this workflow is a RELEASE GATE (github-release.yml:172 has
+          # `needs: [prepare, pure-wheel-test]`). A parity assertion broke exactly that way on this
+          # branch when PyPI served xarray 2026.12.0 against conda's 2026.7.0. Those tests stay
+          # with the non-gating `interop-tests` step; #1798 tracks removing the xarray-as-oracle
+          # pattern altogether.
+          #
+          # The peer is UPPER-BOUNDED for the same reason. Excluding parity by path removes the
+          # assertions that bit, not the class: the retained scope still checks xarray-produced
+          # output (e.g. test_to_xarray_time_decoding.py asserts `datetime64[ns]`), so an unpinned
+          # resolve would still let an upstream xarray release block a pyramids release with no
+          # change in this repo. `<2026.8` tracks the 2026.7 line the conda envs resolve, so the
+          # wheel leg and the conda legs agree; bumping it is a deliberate act alongside the env.
+          #
+          # `not zarr` because four interop tests in tests/netcdf/selection also reach zarr through
+          # xarray's `.to_zarr`, and this row installs only the wheel plus xarray. They run in the
+          # `zarr` row in tests.yml instead. It is load-bearing here: with parity ignored the row
+          # collects 386 without it and 382 with it.
+          - { name: interop, pip_extra: "", marker: "interop and not zarr",
+              dir: "tests/ --ignore=tests/netcdf/parity",
+              peer: "xarray>=2023.1.0,<2026.8" }
           # No `lazy` row: the backend is a plugin, not a published extra, so there is nothing for
           # pip to resolve here. The plugin's own CI covers it; core only guarantees the absent case.
           # With NO backend installed, every lazy op must raise the branded "install
           # pyramids-lazy" error. The suite forces the absent state via monkeypatch and runs by path
           # (no marker), so this row installs bare core (empty pip_extra) -- `[lazy]` would install the
           # very backend the row asserts is missing.
-          - { name: lazy_absent, pip_extra: "", marker: "", dir: "tests/base/test_lazy_backend_absent.py" }
+          - { name: lazy_absent, pip_extra: "", marker: "", dir: "tests/base/test_lazy_backend_absent.py", peer: "" }
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -233,9 +274,9 @@ jobs:
           else
             pip install "${WHEEL}" --only-binary=:all:
           fi
-          # Peer interop deps that are not pyramids extras, installed by name.
-          if [ -n "${{ matrix.extra.extra_pip }}" ]; then
-            pip install "${{ matrix.extra.extra_pip }}" --only-binary=:all:
+          # A test dep that is not a published extra (see `peer` on the matrix above).
+          if [ -n "${{ matrix.extra.peer }}" ]; then
+            pip install "${{ matrix.extra.peer }}" --only-binary=:all:
           fi
 
       - name: Verify package import

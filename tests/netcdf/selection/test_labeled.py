@@ -86,6 +86,7 @@ class TestLabeledDatasetRead:
         assert "gage_id" in store.coordinate_names
         assert store.variable_names == ["streamflow"]
 
+    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_zarr_exposes_dims_coords_variables(self, zarr_store: Path):
         store = LabeledDataset.read_file(zarr_store)
         assert store.sizes == {"time": N_TIME, "feature_id": N_FEAT}
@@ -152,10 +153,12 @@ class TestLabeledDatasetRead:
                 aliased = getattr(store, old)
             assert aliased == getattr(store, new), old
 
+    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_engine_override_opens_zarr(self, zarr_store: Path):
         store = LabeledDataset.read_file(zarr_store, engine="zarr")
         assert store.variable_names == ["streamflow"]
 
+    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_zarr_v3_string_coord_is_read(self, tmp_path: Path):
         """A Zarr v3 string coord is read as a normal coordinate (GDAL >= 3.13).
 
@@ -184,6 +187,7 @@ class TestLabeledDatasetRead:
             np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT),
         )
 
+    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_unreadable_array_skipped_with_warning(self, tmp_path: Path, monkeypatch):
         """An array GDAL cannot read is dropped with a warning; numeric data stays.
 
