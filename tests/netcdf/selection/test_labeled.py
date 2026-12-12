@@ -37,34 +37,153 @@ pytestmark = pytest.mark.core
 N_TIME, N_FEAT = 4, 3
 
 
-def _streamflow_dataset(**extra_coords) -> xr.Dataset:
-    """A ``(time, feature_id)`` streamflow store with NWM-like coordinates."""
-    feature_id = np.array([101, 202, 303], dtype="int64")
-    time = np.array(
-        ["2010-06-01", "2010-06-02", "2010-06-03", "2010-06-04"], dtype="datetime64[ns]"
+FEATURE_ID = np.array([101, 202, 303], dtype="int64")
+GAGE_ID = ["01010000", "01010500", "01011000"]
+LATITUDE = np.array([40.0, 41.0, 42.0], "f8")
+LONGITUDE = np.array([-75.0, -76.0, -77.0], "f8")
+STREAMFLOW = np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT)
+#: The `time` encoding the fixture writes, decoded back by `LabeledDataset` to the four
+#: consecutive days the selection tests slice on.
+TIME_UNITS = "days since 2010-06-01"
+
+
+def _write_streamflow(
+    path: Path,
+    *,
+    extra_coords: dict[str, tuple[tuple[str, ...], np.ndarray]] | None = None,
+    lat_name: str = "latitude",
+    lon_name: str = "longitude",
+    calendar: str = "standard",
+    time_values: np.ndarray | None = None,
+    n_feat: int = N_FEAT,
+    variable: str = "streamflow",
+    values: np.ndarray | None = None,
+) -> Path:
+    """Write the `(time, feature_id)` streamflow store with GDAL's multidimensional API.
+
+    Written through GDAL rather than the optional interop engine (#1798) so the tests of
+    this GDAL reader no longer need xarray installed to produce their own input. Verified
+    indistinguishable from the xarray-written file as `LabeledDataset` reads it:
+    `to_dataframe()` compares equal with `assert_frame_equal` -- same column order, same
+    dtypes, same values -- which needs two details that are easy to get wrong:
+
+    * `gage_id` is declared immediately after `time`, because the reader surfaces
+      coordinates in declaration order and xarray happened to write it there;
+    * `feature_id` is written `Int32`, because xarray's netCDF writer narrows an `int64`
+      coordinate that fits, and a test reading its dtype would otherwise see `int64`.
+
+    Handles are released innermost-first before `Close()`; skip that and the file does not
+    reopen ("not recognized as being in a supported file format").
+
+    Args:
+        path: Where to write the `.nc` file.
+        extra_coords: Extra coordinates as `{name: (dimension_names, values)}`, added to the
+            variable's `coordinates` attribute so the reader claims them.
+        lat_name: Name to write the latitude coordinate under.
+        lon_name: Name to write the longitude coordinate under.
+        calendar: The CF calendar attribute on `time`.
+        time_values: Offsets for `time`. Defaults to one per day.
+        n_feat: How many features to write.
+        variable: The data variable's name.
+        values: The data variable's cells. Defaults to `STREAMFLOW`.
+
+    Returns:
+        Path: `path`, for convenience.
+    """
+    cells = STREAMFLOW if values is None else values
+    n_time = cells.shape[0]
+    offsets = np.arange(n_time, dtype="f8") if time_values is None else time_values
+
+    dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = dataset.GetRootGroup()
+    time_dim = root.CreateDimension("time", None, None, n_time)
+    feature_dim = root.CreateDimension("feature_id", None, None, n_feat)
+    f64 = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    text = gdal.ExtendedDataType.CreateString()
+    dims = {"time": time_dim, "feature_id": feature_dim}
+
+    handles = []
+    time_array = root.CreateMDArray("time", [time_dim], f64)
+    time_array.Write(np.asarray(offsets, dtype="f8"))
+    for key, value in (("units", TIME_UNITS), ("calendar", calendar)):
+        attribute = time_array.CreateAttribute(key, [], text)
+        attribute.Write(value)
+        del attribute
+    handles.append(time_array)
+
+    gage = root.CreateMDArray("gage_id", [feature_dim], text)
+    gage.Write(GAGE_ID[:n_feat])
+    handles.append(gage)
+
+    feature = root.CreateMDArray(
+        "feature_id", [feature_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
     )
-    streamflow = np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT)
-    coords = {
-        "time": ("time", time),
-        "feature_id": ("feature_id", feature_id),
-        "latitude": ("feature_id", np.array([40.0, 41.0, 42.0], "f8")),
-        "longitude": ("feature_id", np.array([-75.0, -76.0, -77.0], "f8")),
-        "gage_id": ("feature_id", np.array(["01010000", "01010500", "01011000"])),
-    }
-    coords.update(extra_coords)
-    return xr.Dataset(
-        {"streamflow": (("time", "feature_id"), streamflow)}, coords=coords
+    feature.Write(FEATURE_ID[:n_feat].astype("int32"))
+    handles.append(feature)
+
+    named = [lat_name, lon_name, "gage_id"]
+    for name, source in ((lat_name, LATITUDE), (lon_name, LONGITUDE)):
+        array = root.CreateMDArray(name, [feature_dim], f64)
+        array.Write(source[:n_feat])
+        handles.append(array)
+
+    for name, (dim_names, source) in (extra_coords or {}).items():
+        array = root.CreateMDArray(name, [dims[d] for d in dim_names], f64)
+        array.Write(np.asarray(source, dtype="f8"))
+        handles.append(array)
+        named.append(name)
+
+    data = root.CreateMDArray(
+        variable,
+        [time_dim, feature_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Float32),
     )
+    data.Write(np.asarray(cells, dtype="f4"))
+    attribute = data.CreateAttribute("coordinates", [], text)
+    attribute.Write(" ".join(named))
+    del attribute
+    handles.append(data)
+
+    for handle in reversed(handles):
+        del handle
+    del feature_dim, time_dim, root
+    dataset.Close()
+    return path
 
 
 @pytest.fixture
 def nc_store(tmp_path: Path) -> Path:
     """Write the streamflow store to a NetCDF file."""
-    path = tmp_path / "channel_rt.nc"
-    ds = _streamflow_dataset()
-    ds.to_netcdf(path)
-    ds.close()
-    return path
+    return _write_streamflow(tmp_path / "channel_rt.nc")
+
+
+def _streamflow_dataset() -> "xr.Dataset":
+    """The same store as an `xarray.Dataset`, for the Zarr fixtures only.
+
+    The NetCDF fixtures write through GDAL (see `_write_streamflow`), but the Zarr ones cannot
+    follow: GDAL's Zarr *writer* refuses the string coordinate these tests need
+    ("String arrays of unlimited size are not supported"), so the store has to be written by a
+    library that can. That means xarray (or `zarr` directly) -- and `zarr` is no help for the
+    marker, because core declares it in neither `[project.dependencies]` nor any published
+    extra; it is pyramids-lazy's dependency. So the eight Zarr-reaching tests stay `interop`
+    whichever library writes them, and only the NetCDF ones became extras-free (#1798).
+
+    Returns:
+        xr.Dataset: The `(time, feature_id)` store.
+    """
+    time = np.array(
+        ["2010-06-01", "2010-06-02", "2010-06-03", "2010-06-04"], dtype="datetime64[ns]"
+    )
+    return xr.Dataset(
+        {"streamflow": (("time", "feature_id"), STREAMFLOW)},
+        coords={
+            "time": ("time", time),
+            "feature_id": ("feature_id", FEATURE_ID),
+            "latitude": ("feature_id", LATITUDE),
+            "longitude": ("feature_id", LONGITUDE),
+            "gage_id": ("feature_id", np.array(GAGE_ID)),
+        },
+    )
 
 
 @pytest.fixture
@@ -82,7 +201,6 @@ def zarr_store(tmp_path: Path) -> Path:
 class TestLabeledDatasetRead:
     """Open a label-indexed store and expose its structure."""
 
-    @pytest.mark.interop
     def test_netcdf_exposes_dims_coords_variables(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         assert store.sizes == {"time": N_TIME, "feature_id": N_FEAT}
@@ -97,7 +215,6 @@ class TestLabeledDatasetRead:
         assert "feature_id" in store.coordinate_names
         assert store.variable_names == ["streamflow"]
 
-    @pytest.mark.interop
     def test_isel_positional_slice_keeps_dim(self, nc_store: Path):
         """`isel` selects by integer position; a slice keeps the dimension."""
         store = LabeledDataset.read_file(nc_store)
@@ -105,35 +222,30 @@ class TestLabeledDatasetRead:
         assert sub.sizes["time"] == 2
         assert sub.sizes["feature_id"] == N_FEAT
 
-    @pytest.mark.interop
     def test_isel_scalar_drops_dim(self, nc_store: Path):
         """A scalar `isel` keeps one step and drops the dimension, like `sel` with a scalar."""
         store = LabeledDataset.read_file(nc_store)
         sub = store.isel(time=0)
         assert "time" not in sub.sizes
 
-    @pytest.mark.interop
     def test_isel_unknown_dim_raises(self, nc_store: Path):
         """`isel` refuses a name that is not a dimension."""
         store = LabeledDataset.read_file(nc_store)
         with pytest.raises(KeyError, match="not a dimension"):
             store.isel(nope=0)
 
-    @pytest.mark.interop
     def test_sel_slice_is_the_label_range(self, nc_store: Path):
         """`sel(time=slice(a, b))` is the CF-aware label window the old `select_time` gave."""
         store = LabeledDataset.read_file(nc_store)
         a = store.sel(time=slice("2010-06-02", "2010-06-03"))
         assert a.sizes["time"] == 2
 
-    @pytest.mark.interop
     def test_sel_slice_rejects_a_step(self, nc_store: Path):
         """A label range takes no step -- a positional stride is `isel`'s job."""
         store = LabeledDataset.read_file(nc_store)
         with pytest.raises(ValueError, match="takes no step"):
             store.sel(time=slice("2010-06-01", "2010-06-30", 2))
 
-    @pytest.mark.interop
     def test_deprecated_selection_aliases_still_work_and_warn(self, nc_store: Path):
         """`select*` forward to `sel*`, and `select_time` to `sel(time=slice(...))`, with a warning."""
         store = LabeledDataset.read_file(nc_store)
@@ -146,7 +258,6 @@ class TestLabeledDatasetRead:
             b = store.select_time("2010-06-02", "2010-06-03")
         assert b.sizes["time"] == 2
 
-    @pytest.mark.interop
     def test_deprecated_name_accessors_still_work_and_warn(self, nc_store: Path):
         """The old `variables`/`coordinates`/`dimensions` names alias the `*_names` ones.
 
@@ -239,12 +350,10 @@ class TestLabeledDatasetRead:
             np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT),
         )
 
-    @pytest.mark.interop
     def test_variables_subset(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store, variables=["streamflow"])
         assert store.variable_names == ["streamflow"]
 
-    @pytest.mark.interop
     def test_variables_unknown_name_raises(self, nc_store: Path):
         """An unknown name in ``variables=`` raises KeyError and releases the handle.
 
@@ -256,7 +365,6 @@ class TestLabeledDatasetRead:
         nc_store.unlink()  # raises PermissionError on Windows if the handle leaked
         assert not nc_store.exists()
 
-    @pytest.mark.interop
     def test_getitem_and_contains(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         assert "streamflow" in store
@@ -265,12 +373,10 @@ class TestLabeledDatasetRead:
         assert arr.dims == ("time", "feature_id")
         assert arr.shape == (N_TIME, N_FEAT)
 
-    @pytest.mark.interop
     def test_feature_id_coord_values(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         assert list(store["feature_id"].values) == [101, 202, 303]
 
-    @pytest.mark.interop
     def test_time_coord_decoded_to_datetime(self, nc_store: Path):
         """A CF time coordinate is decoded to datetime64, not raw numbers."""
         store = LabeledDataset.read_file(nc_store)
@@ -278,7 +384,6 @@ class TestLabeledDatasetRead:
         assert np.issubdtype(times.dtype, np.datetime64), f"got {times.dtype}"
         assert str(times[0]).startswith("2010-06-01")
 
-    @pytest.mark.interop
     def test_repr_is_structure_only(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         text = repr(store)
@@ -286,7 +391,6 @@ class TestLabeledDatasetRead:
         assert "streamflow" in text
         assert "feature_id" in text
 
-    @pytest.mark.interop
     def test_dimensions_property(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         assert store.dimension_names == ["time", "feature_id"]
@@ -295,7 +399,6 @@ class TestLabeledDatasetRead:
         with pytest.raises(ValueError, match="could not open"):
             LabeledDataset.read_file(tmp_path / "does-not-exist.nc")
 
-    @pytest.mark.interop
     def test_missing_group_raises_and_releases_handle(self, nc_store: Path):
         """A bad ``group`` name raises and does not leak the GDAL handle.
 
@@ -310,7 +413,6 @@ class TestLabeledDatasetRead:
         assert not nc_store.exists()
 
 
-@pytest.mark.interop
 class TestLabeledDatasetSelect:
     """Select by label dimension and by a secondary 1-D coord."""
 
@@ -407,12 +509,10 @@ class TestLabeledDatasetSelect:
             store.sel_by_coord("nope", ["x"])
 
     def test_select_by_coord_requires_1d(self, tmp_path: Path):
-        ds = _streamflow_dataset(
-            grid=(("time", "feature_id"), np.zeros((N_TIME, N_FEAT)))
+        path = _write_streamflow(
+            tmp_path / "grid.nc",
+            extra_coords={"grid": (("time", "feature_id"), np.zeros((N_TIME, N_FEAT)))},
         )
-        path = tmp_path / "grid.nc"
-        ds.to_netcdf(path)
-        ds.close()
         store = LabeledDataset.read_file(path)
         with pytest.raises(KeyError, match="must be 1-D"):
             store.sel_by_coord("grid", [0.0])
@@ -440,7 +540,6 @@ class TestLabeledDatasetSelect:
         assert list(sub["feature_id"].values) == [303, 101]
 
 
-@pytest.mark.interop
 class TestLabeledDatasetTimeSlice:
     """Slice the time axis, composing with label selection."""
 
@@ -482,6 +581,7 @@ class TestLabeledDatasetTimeSlice:
         with pytest.raises(KeyError, match="not a coordinate"):
             store.sel(when=slice("2010-06-01", None))
 
+    @pytest.mark.interop
     def test_cftime_axis(self, tmp_path: Path):
         times = [cftime.DatetimeNoLeap(2010, 6, d) for d in (1, 2, 3, 4)]
         ds = xr.Dataset(
@@ -499,7 +599,6 @@ class TestLabeledDatasetTimeSlice:
         assert isinstance(decoded[0], cftime.DatetimeNoLeap), f"got {type(decoded[0])}"
 
 
-@pytest.mark.interop
 class TestLabeledDatasetClose:
     """close() / context manager release the GDAL store handle."""
 
@@ -519,7 +618,6 @@ class TestLabeledDatasetClose:
         assert not nc_store.exists(), "file must be removable after the with-block"
 
 
-@pytest.mark.interop
 class TestLabeledDatasetBbox:
     """Bbox subset via the in-file 1-D lat/lon coords."""
 
@@ -551,36 +649,30 @@ class TestLabeledDatasetBbox:
             store.sel_bbox((-77, 40, -75, 42), lon="x")
 
     def test_non_1d_coord_raises(self, tmp_path: Path):
-        ds = _streamflow_dataset(
-            grid=(("time", "feature_id"), np.zeros((N_TIME, N_FEAT)))
+        path = _write_streamflow(
+            tmp_path / "grid.nc",
+            extra_coords={"grid": (("time", "feature_id"), np.zeros((N_TIME, N_FEAT)))},
         )
-        path = tmp_path / "grid.nc"
-        ds.to_netcdf(path)
-        ds.close()
         store = LabeledDataset.read_file(path)
         with pytest.raises(KeyError, match="must be 1-D"):
             store.sel_bbox((-77, 40, -75, 42), lon="grid")
 
     def test_mismatched_dims_raises(self, tmp_path: Path):
-        ds = _streamflow_dataset(t_lon=(("time",), np.zeros(N_TIME)))
-        path = tmp_path / "mismatch.nc"
-        ds.to_netcdf(path)
-        ds.close()
+        path = _write_streamflow(
+            tmp_path / "mismatch.nc",
+            extra_coords={"t_lon": (("time",), np.zeros(N_TIME))},
+        )
         store = LabeledDataset.read_file(path)
         with pytest.raises(KeyError, match="same dimension"):
             store.sel_bbox((-77, 40, -75, 42), lon="t_lon")
 
     def test_bbox_custom_lon_lat_names(self, tmp_path: Path):
-        ds = _streamflow_dataset().rename({"longitude": "x", "latitude": "y"})
-        path = tmp_path / "xy.nc"
-        ds.to_netcdf(path)
-        ds.close()
+        path = _write_streamflow(tmp_path / "xy.nc", lat_name="y", lon_name="x")
         store = LabeledDataset.read_file(path)
         sub = store.sel_bbox((-76.5, 40.5, -74.5, 41.5), lon="x", lat="y")
         assert list(sub["feature_id"].values) == [202]
 
 
-@pytest.mark.interop
 class TestLabeledDatasetWrite:
     """Typed tabular write-out (DataFrame / Parquet / CSV)."""
 
