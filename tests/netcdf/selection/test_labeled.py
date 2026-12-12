@@ -5,9 +5,11 @@ Builds a tiny ``feature_id x time`` streamflow store — the shape of an NWM
 multidimensional API (no third-party array engine) and exposes its dims, coords,
 and variables without forcing a raster interpretation.
 
-Fixtures are written with the optional interop engine purely as test scaffolding
-(the production class reads them via GDAL); they are gated on that optional
-dependency.
+The NetCDF fixtures are written with GDAL's own multidimensional API (see
+`_write_streamflow`), so the tests of this GDAL reader need no third-party array
+engine to produce their input and the module is marked `core` (#1798). Only the
+Zarr fixtures still go through xarray -- GDAL's Zarr writer refuses the string
+coordinate they need -- and those few tests carry the markers for it.
 """
 
 from __future__ import annotations
@@ -136,10 +138,9 @@ def _streamflow_dataset() -> "xr.Dataset":
     The NetCDF fixtures write through GDAL (see `_write_streamflow`), but the Zarr ones cannot
     follow: GDAL's Zarr *writer* refuses the string coordinate these tests need
     ("String arrays of unlimited size are not supported"), so the store has to be written by a
-    library that can. That means xarray (or `zarr` directly) -- and `zarr` is no help for the
-    marker, because core declares it in neither `[project.dependencies]` nor any published
-    extra; it is pyramids-lazy's dependency. So the eight Zarr-reaching tests stay `interop`
-    whichever library writes them, and only the NetCDF ones became extras-free (#1798).
+    library that can -- which here means xarray. Its `.to_zarr` then needs zarr as well, so the
+    four tests that build a store carry both markers: `interop` for the writer and `zarr` for
+    the store. Only the NetCDF fixtures became extras-free (#1798).
 
     Returns:
         xr.Dataset: The `(time, feature_id)` store.

@@ -111,21 +111,14 @@ class TestTheFrameMatchesXarray:
 
 
 class TestTheDefaultKeepsEveryRow:
-    """`dropna=False` is the default, because the tidy frame keeps every cell."""
+    """`dropna=False` is the default, because the tidy frame keeps every cell.
 
-    def test_the_reference_frame_keeps_the_missing_row(self):
-        """The premise behind the default: a gap is a row holding NaN, not an absent row.
-
-        Test scenario:
-            The plan called `dropna=True` "xarray's default". It is not one --
-            `xarray.Dataset.to_dataframe` takes no such argument and keeps the row, measured
-            on 2026.7.0 -- so defaulting to `True` would have broken the frame comparison
-            the task exists for. The reference frame keeps all eight rows for the same
-            reason: one row per cell, gap or not.
-        """
-        values = CELLS.copy()
-        values[0, 0, 0] = np.nan
-        assert len(_expected_frame(values)) == 8
+    The plan called `dropna=True` "xarray's default". It is not one:
+    `xarray.Dataset.to_dataframe` takes no such argument and keeps the row, measured on
+    2026.7.0. Defaulting to `True` would therefore have broken the frame comparison this
+    module exists for. That is the reasoning, not an assertion -- what pyramids does with a
+    gap is pinned by `test_the_default_keeps_the_missing_row` below.
+    """
 
     def test_the_default_keeps_the_missing_row(self):
         """One row per cell, whether or not the cell holds data."""

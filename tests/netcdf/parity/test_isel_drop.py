@@ -2,8 +2,11 @@
 
 pyramids and xarray model a scalar `isel` differently -- xarray drops the dimension and keeps a
 scalar coordinate, pyramids keeps a length-one dimension -- but `drop=True` must agree on the
-outcome that matters: the selected axis is gone entirely, from neither a dimension nor a
-coordinate does `time` survive.
+outcome that matters: the selected axis is gone. What is pinned below is the *dimension* half,
+because that is all pyramids exposes here -- measured on this fixture, a variable subset carries
+no coordinate surface at all (neither `coordinate_names` nor `coordinates` exists on it) and its
+`dimension_names` is `None` both with and without `drop`. Only `_band_dim_names` moves, and it
+is what the assertions read.
 
 That xarray half used to be *asserted* here, by calling `da.isel(..., drop=True)` on an export
 and checking xarray's own `dims` / `coords`. It is recorded as prose instead (#1798), because
