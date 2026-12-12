@@ -518,8 +518,9 @@ def _odim_h5_no_data_value(
     **every** subdataset's metadata carries **all** of them, so the keys alone cannot say
     which belongs to the open band. `description` resolves that: GDAL's subdataset
     description ends in the group path (`HDF5:"f.hdf5"://dataset1/data1/data`), whose
-    leading groups map onto the `dataset1_data1_` key prefix. A whole-file open names no
-    group, so several keys stay ambiguous there and nothing is used.
+    leading groups map onto the `dataset1_data1_` key prefix. A description that names no
+    group -- a whole-file open, or a path whose only segment is the array itself -- leaves
+    several keys ambiguous, and nothing is used.
 
     `what/undetect` is deliberately not consulted. ODIM_H5 separates "outside the measured
     area" (`nodata`) from "measured, no echo" (`undetect`); the latter is a real zero
