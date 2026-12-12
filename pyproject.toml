@@ -335,6 +335,11 @@ markers = [
     # kerchunk/h5py are the missing piece. Kept distinct so the skip is precise; see
     # tests/_marks.py. (parquet_lazy left with the lazy vector tests for pyramids-lazy.)
     "netcdf_lazy: tests needing kerchunk + h5py on top of the [lazy] stack (zarr/dask); stricter than `lazy`",
+    # Precise zarr-only gate, the mirror of `requires_dask_array` in tests/_marks.py. `lazy` is
+    # wrong for these: it gates on dask AND zarr, and core's envs carry zarr (the `lazy` pixi
+    # feature ships it) but never dask, which arrives only with the plugin -- so a `lazy` mark
+    # skips them in every core leg rather than merely narrowing where they run.
+    "zarr: tests needing zarr alone, not the whole [lazy] stack; narrower than `lazy`",
     "parquet: tests requiring the [parquet] extra (pyarrow)",
     "stac: tests requiring the [stac] extra (pystac-client)",
     "live: live network test against a real external service (deselect with '-m \"not live\"', run with '-m live')",

@@ -152,6 +152,19 @@ jobs:
             paths: "tests/netcdf/plot/test_plot_lazy.py"
             markexpr: "plot and lazy and not live"
             strict: ""
+          # zarr: the four Zarr-store reads in netcdf/selection/test_labeled.py reach zarr through
+          # their xarray `.to_zarr` fixture scaffolding, but NOT the compute backend -- so `lazy` is
+          # the wrong marker for them (it gates on dask as well, which no core env carries, so a
+          # `lazy` mark skips them everywhere instead of narrowing where they run). Like `parquet`
+          # above, they ran in NO CI job: the main matrix deselects `interop`, and pure-wheel-test's
+          # interop row deselects `zarr` because that row installs only the wheel plus xarray. The
+          # dev env carries zarr (via the `lazy` pixi feature) and xarray, so --strict-extra-skips
+          # is safe here.
+          - name: zarr
+            env: dev
+            paths: "tests/netcdf/selection/test_labeled.py"
+            markexpr: "zarr and not live"
+            strict: "--strict-extra-skips"
 
     steps:
       # No fetch-depth: the test suite reads the working tree, not git history.
