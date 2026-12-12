@@ -72,7 +72,18 @@ stac = ["pystac-client>=0.8.4", "stac-asset>=0.4.7"]
 [dependency-groups]
 # Test-only peer dep for the to_xarray / from_xarray methods; deliberately not a published
 # extra. The same-named `interop` pixi feature maps to this group.
-interop = ["xarray>=2023.1.0"]
+#
+# The CEILING is load-bearing, not hygiene. ~160 parity assertions in tests/netcdf/parity/ take
+# xarray as the expected value for an operation pyramids implements itself, so an xarray release
+# can change what pyramids is asserted to do. #1793 is that happening: xarray fixed a
+# `diff(n=2, label="lower")` labelling quirk, and the assertion that pinned the quirk failed on
+# the wheel job -- which pip-resolves this spec and had reached 2026.12.0 -- while the pixi envs
+# were still on 2026.7.0 and stayed green. The lock already carries TWO versions (2026.7.0 for
+# dev/docs/parquet/py311-py314, 2026.9.0 for e2e/py315), so the spec varies by job even inside
+# the matrix. The ceiling admits exactly those two and keeps the untested one out, making an
+# xarray bump a deliberate commit that reruns the parity suite rather than a silent change of
+# specification. Safe to hold back: this group is test-only and ships to no user (#1798).
+interop = ["xarray>=2023.1.0,<2026.10"]
 # The ONLY core group that installs the plugin. pyramids-lazy is a backend plugin (discovered via
 # the `pyramids.compute_backend` entry point) exactly like pyramids-eo / pyramids-mesh — core's main
 # test envs install NO plugin and all heavy lazy testing lives in the pyramids-lazy repo. This small
