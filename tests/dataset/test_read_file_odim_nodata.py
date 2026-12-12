@@ -38,6 +38,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids.dataset.dataset import Dataset, _odim_h5_no_data_value
 
@@ -88,6 +89,72 @@ class TestReadFileSurfacesTheDeclaredSentinel:
         ds = Dataset.read_file(ODIM_GRANULE)
 
         assert ds.dtype == ["uint16"]
+
+
+def _mem_raster(
+    band_nodata: list[float | None], metadata: dict[str, str]
+) -> gdal.Dataset:
+    """An in-memory raster with per-band sentinels and dataset-level metadata.
+
+    Args:
+        band_nodata: One entry per band -- a sentinel to declare, or `None` to leave the
+            band's `NoDataValue` unset the way GDAL's HDF5 driver leaves an ODIM band.
+        metadata: Dataset-level metadata to stamp on, standing in for the flattened
+            ODIM_H5 attributes.
+
+    Returns:
+        gdal.Dataset: The open MEM dataset, ready to wrap in a `Dataset`.
+    """
+    src = gdal.GetDriverByName("MEM").Create(
+        "", 2, 2, len(band_nodata), gdal.GDT_UInt16
+    )
+    for index, sentinel in enumerate(band_nodata, start=1):
+        if sentinel is not None:
+            src.GetRasterBand(index).SetNoDataValue(sentinel)
+    src.SetMetadata(metadata)
+    return src
+
+
+class TestTheFallbackIsPerBandAndOnlyFillsGaps:
+    """The fallback fills the bands GDAL left unset and leaves the others as they are."""
+
+    def test_only_the_bands_without_a_sentinel_are_filled(self):
+        """A band that declares its own sentinel keeps it; the unset ones take the ODIM value."""
+        src = _mem_raster(
+            [None, 7.0, None],
+            {"Conventions": "ODIM_H5/V2_3", "dataset1_data1_what_nodata": "65535"},
+        )
+
+        no_data_value = Dataset(src).no_data_value
+
+        assert no_data_value == (SENTINEL, 7.0, SENTINEL), no_data_value
+
+    def test_a_fully_declared_raster_is_left_untouched(self):
+        """Every band already having a sentinel short-circuits the lookup, ODIM keys or not."""
+        src = _mem_raster(
+            [1.0, 2.0],
+            {"Conventions": "ODIM_H5/V2_3", "dataset1_data1_what_nodata": "65535"},
+        )
+
+        no_data_value = Dataset(src).no_data_value
+
+        assert no_data_value == (1.0, 2.0), no_data_value
+
+    def test_a_non_odim_raster_with_a_gap_keeps_the_gap(self):
+        """A band with no sentinel stays `None` when the file is not an ODIM_H5 granule."""
+        src = _mem_raster([None], {"Conventions": "CF-1.8"})
+
+        no_data_value = Dataset(src).no_data_value
+
+        assert no_data_value == (None,), no_data_value
+
+    def test_a_raster_with_no_metadata_at_all_keeps_the_gap(self):
+        """The common case -- a plain raster with neither sentinel nor metadata -- is unchanged."""
+        src = _mem_raster([None], {})
+
+        no_data_value = Dataset(src).no_data_value
+
+        assert no_data_value == (None,), no_data_value
 
 
 class TestOdimNoDataValueHelper:
@@ -144,5 +211,17 @@ class TestOdimNoDataValueHelper:
     def test_undetect_is_not_treated_as_nodata(self):
         """``what/undetect`` is measured-zero, a different concept -- out of scope for #1801."""
         metadata = {"Conventions": "ODIM_H5/V2_3", "dataset1_data1_what_undetect": "0"}
+
+        assert _odim_h5_no_data_value(metadata) is None
+
+    def test_an_empty_conventions_value_is_left_alone(self):
+        """An empty `Conventions` fails the prefix gate rather than matching everything."""
+        metadata = {"Conventions": "", "dataset1_data1_what_nodata": "65535"}
+
+        assert _odim_h5_no_data_value(metadata) is None
+
+    def test_a_non_string_conventions_value_does_not_raise(self):
+        """A non-string `Conventions` is coerced for the prefix test, never raised through."""
+        metadata = {"Conventions": 123, "dataset1_data1_what_nodata": "65535"}
 
         assert _odim_h5_no_data_value(metadata) is None
