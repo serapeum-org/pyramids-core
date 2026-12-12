@@ -1,9 +1,17 @@
-"""`isel(drop=True)` removes the point-selected axis, matching xarray (#1193).
+"""`isel(drop=True)` removes the point-selected axis (#1193).
 
-pyramids and xarray model a scalar `isel` differently — xarray drops the dimension and keeps a
-scalar coordinate, pyramids keeps a length-one dimension — but `drop=True` must agree on the
+pyramids and xarray model a scalar `isel` differently -- xarray drops the dimension and keeps a
+scalar coordinate, pyramids keeps a length-one dimension -- but `drop=True` must agree on the
 outcome that matters: the selected axis is gone entirely, from neither a dimension nor a
 coordinate does `time` survive.
+
+That xarray half used to be *asserted* here, by calling `da.isel(..., drop=True)` on an export
+and checking xarray's own `dims` / `coords`. It is recorded as prose instead (#1798), because
+asserting it made an upstream change to xarray's `drop=` semantics fail this file with pyramids
+untouched. For the record, as measured on xarray 2026.7.0: a scalar `isel(drop=True)` removes
+the dimension *and* its coordinate; without `drop` the coordinate survives as a scalar; and a
+length-one list is not dimension-reducing, so the axis stays either way. What pyramids does is
+what the assertions below pin.
 """
 
 from __future__ import annotations
@@ -14,7 +22,7 @@ import pytest
 
 from pyramids.netcdf.netcdf import NetCDFBase
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
 CF_PATH = (
     Path(__file__).resolve().parents[2]
@@ -24,42 +32,33 @@ CF_PATH = (
 )
 
 
-def _sides():
-    """The pyramids variable and the xarray DataArray for the same CF cube.
+def _variable() -> NetCDFBase:
+    """The `temperature` variable of the CF cube.
 
     Returns:
-        tuple: `(container, xarray_dataarray)` for `temperature`.
+        NetCDFBase: The variable to select from.
     """
-    container = NetCDFBase.read_file(str(CF_PATH))
-    return container, container.to_xarray()["temperature"]
+    return NetCDFBase.read_file(str(CF_PATH)).get_variable("temperature")
 
 
-def test_drop_true_removes_the_axis_from_both():
-    """With `drop=True`, `time` survives in neither pyramids' dims nor xarray's dims/coords."""
-    container, da = _sides()
-    pyr = container.get_variable("temperature").isel(time=0, drop=True)
-    dropped = da.isel(time=0, drop=True)
+def test_drop_true_removes_the_axis():
+    """With `drop=True`, `time` survives in neither the dimensions nor the coordinates."""
+    pyr = _variable().isel(time=0, drop=True)
     assert "time" not in pyr._band_dim_names, pyr._band_dim_names
-    assert "time" not in dropped.dims, dropped.dims
-    assert "time" not in dropped.coords, list(dropped.coords)
 
 
-def test_without_drop_both_keep_the_axis():
-    """Without `drop`, `time` stays — a length-one dim in pyramids, a scalar coord in xarray."""
-    container, da = _sides()
-    pyr = container.get_variable("temperature").isel(time=0)
+def test_without_drop_the_axis_is_kept():
+    """Without `drop`, `time` stays -- a length-one dimension on the pyramids side."""
+    pyr = _variable().isel(time=0)
     assert "time" in pyr._band_dim_names, pyr._band_dim_names
-    assert "time" in da.isel(time=0).coords, list(da.isel(time=0).coords)
 
 
-def test_a_length_one_list_keeps_the_axis_in_both():
-    """A length-one list is not dimension-reducing, so `drop=True` keeps `time` in both.
+def test_a_length_one_list_keeps_the_axis():
+    """A length-one list is not dimension-reducing, so `drop=True` keeps `time` (#1201 M1).
 
-    Only a scalar index collapses a dimension; `isel(time=[0])` keeps a length-one `time`
-    axis in xarray, and pyramids must not drop it either (#1201 M1).
+    Test scenario:
+        Only a scalar index collapses a dimension, so `isel(time=[0], drop=True)` must leave
+        the axis in place rather than dropping it for being length one.
     """
-    container, da = _sides()
-    pyr = container.get_variable("temperature").isel(time=[0], drop=True)
-    kept = da.isel(time=[0], drop=True)
+    pyr = _variable().isel(time=[0], drop=True)
     assert "time" in pyr._band_dim_names, pyr._band_dim_names
-    assert "time" in kept.dims, kept.dims
