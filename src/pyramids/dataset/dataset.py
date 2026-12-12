@@ -500,6 +500,93 @@ def _route_zarr_store(
     return None
 
 
+def _odim_h5_no_data_value(
+    metadata: dict[str, str], description: str = ""
+) -> float | None:
+    """The no-data sentinel an ODIM_H5 granule declares in its own metadata.
+
+    GDAL's generic HDF5 driver has no ODIM_H5 reader, so it never promotes
+    `/datasetN/dataM/what`'s `nodata` attribute to the band's `NoDataValue`. It does
+    flatten the attribute into dataset metadata as `datasetN_dataM_what_nodata`, which is
+    what this reads, so a granule that declares a sentinel reports one (#1801).
+
+    `Conventions` gates the lookup: ODIM_H5 (the EUMETNET OPERA radar interchange format)
+    is the only convention that gives `what_nodata` this meaning, and a key of that shape
+    in some other HDF5 product is none of our business.
+
+    A multi-quantity or multi-elevation granule declares one sentinel per `datasetN`, and
+    **every** subdataset's metadata carries **all** of them, so the keys alone cannot say
+    which belongs to the open band. `description` resolves that: GDAL's subdataset
+    description ends in the group path (`HDF5:"f.hdf5"://dataset1/data1/data`), whose
+    leading groups map onto the `dataset1_data1_` key prefix. A whole-file open names no
+    group, so several keys stay ambiguous there and nothing is used.
+
+    `what/undetect` is deliberately not consulted. ODIM_H5 separates "outside the measured
+    area" (`nodata`) from "measured, no echo" (`undetect`); the latter is a real zero
+    observation, not a gap, so folding it into `no_data_value` would discard data.
+
+    Args:
+        metadata: A GDAL dataset's metadata dictionary, as `GetMetadata()` returns it.
+        description: The dataset's `GetDescription()`, used to pair one of several
+            declared sentinels with the open subdataset. Defaults to `""`, which pairs
+            nothing and so leaves several keys ambiguous.
+
+    Returns:
+        float | None: The declared sentinel, or `None` when the granule is not ODIM_H5,
+            declares no `what_nodata`, declares several that `description` cannot
+            disambiguate, or declares one that does not parse as a number.
+
+    Examples:
+        - A granule that declares one needs no description:
+
+          ```python
+          >>> from pyramids.dataset.dataset import _odim_h5_no_data_value
+          >>> _odim_h5_no_data_value(
+          ...     {"Conventions": "ODIM_H5/V2_3", "dataset1_data1_what_nodata": "65535"}
+          ... )
+          65535.0
+
+          ```
+        - Several sentinels are paired by the open subdataset's group path:
+
+          ```python
+          >>> metadata = {
+          ...     "Conventions": "ODIM_H5/V2_3",
+          ...     "dataset1_data1_what_nodata": "65535",
+          ...     "dataset2_data1_what_nodata": "255",
+          ... }
+          >>> _odim_h5_no_data_value(metadata, 'HDF5:"f.hdf5"://dataset2/data1/data')
+          255.0
+
+          ```
+        - A non-ODIM file is left alone, matching key or not:
+
+          ```python
+          >>> _odim_h5_no_data_value(
+          ...     {"Conventions": "CF-1.8", "dataset1_data1_what_nodata": "65535"}
+          ... ) is None
+          True
+
+          ```
+    """
+    sentinel: float | None = None
+    if str(metadata.get("Conventions", "")).startswith("ODIM_H5"):
+        declared = {k: v for k, v in metadata.items() if k.endswith("_what_nodata")}
+        raw: str | None = None
+        if len(declared) == 1:
+            raw = next(iter(declared.values()))
+        elif declared and "://" in description:
+            groups = description.rsplit("://", 1)[1].strip("/").split("/")[:-1]
+            if groups:
+                raw = declared.get(f"{'_'.join(groups)}_what_nodata")
+        if raw is not None:
+            try:
+                sentinel = float(raw)
+            except (TypeError, ValueError):
+                sentinel = None
+    return sentinel
+
+
 def _derive_band_names(paths: list[str]) -> list[str]:
     """Derive band names from a list of single-band raster paths.
 
@@ -876,6 +963,14 @@ class Dataset(RasterBase):
                 nothing.
             open_options: GDAL open options captured for reopen paths; ``None``
                 captures nothing (#1025).
+
+        Notes:
+            One band property is not taken from GDAL alone. For an ODIM_H5 granule
+            -- the EUMETNET OPERA radar format -- the no-data sentinel lives in file
+            metadata that GDAL's generic HDF5 driver never promotes to the band, so
+            :attr:`no_data_value` is filled from there for any band GDAL left unset
+            (#1801). See :func:`_odim_h5_no_data_value` for the gate; every other
+            raster is untouched.
         """
         self.logger = logging.getLogger(__name__)
         super().__init__(
@@ -885,6 +980,30 @@ class Dataset(RasterBase):
         self._no_data_value = [
             src.GetRasterBand(i).GetNoDataValue() for i in range(1, self.band_count + 1)
         ]
+        if any(value is None for value in self._no_data_value):
+            # An ODIM_H5 granule declares its sentinel in metadata and GDAL's generic HDF5
+            # driver never promotes it to the band, so the band answers None for a gap the
+            # file names explicitly (#1801). Fill only the bands GDAL left unset, and only
+            # the attribute -- NOT the band.
+            #
+            # Writing the band would buy something real: `SetNoDataValue` succeeds even on a
+            # read-only `HDF5Image` handle (rc 0), and `GetStatistics` then excludes the
+            # sentinel. It is declined for its side effects, not for futility. GDAL persists
+            # a band sentinel through a PAM sidecar, so a bare read of someone's radar
+            # archive would start writing `<granule>.hdf5.aux.xml` next to it; and `src` may
+            # be a shared handle (`_io.read_file` uses `OpenShared`), so the value would
+            # reach every other holder of it.
+            #
+            # The consequence is deliberate and documented on `no_data_value`: paths that ask
+            # GDAL about the band (`analysis.stats`, the `CreateCopy` in `io.to_file`) do not
+            # see this sentinel, while paths that read the attribute (`io.read_array
+            # (masked=True)`, `plot` via `analysis._physical_no_data`) do.
+            declared = _odim_h5_no_data_value(src.GetMetadata(), src.GetDescription())
+            if declared is not None:
+                self._no_data_value = [
+                    declared if value is None else value
+                    for value in self._no_data_value
+                ]
         self._band_names = self._get_band_names()
         self._band_units = [
             src.GetRasterBand(i).GetUnitType() for i in range(1, self.band_count + 1)
@@ -4831,6 +4950,22 @@ class Dataset(RasterBase):
         that stays a numpy *integer*, since its maximum has no exact float64:
         it reports `np.uint64(2**64 - 1)`. See `docs/migration.md`,
         dataset / unreleased.
+
+        **One source other than the band.** An entry is normally whatever
+        `GetNoDataValue` reports, so a band GDAL leaves unset reads back `None`.
+        The exception is an ODIM_H5 granule, which declares its sentinel in file
+        metadata that GDAL's generic HDF5 driver never promotes to the band: there
+        the entry is the declared value and the band still reports nothing (#1801).
+        Nothing is fabricated either way -- the value is one the file states.
+
+        For that one case the entry is **ahead of the band**, which splits what the
+        rest of the package sees. Reading this attribute honours it, so
+        `io.read_array(masked=True)` masks the sentinel and `plot` excludes it from
+        the colour scale. Asking GDAL about the band does not: on the ODIM fixture
+        `analysis.stats()` reports the sentinel as data, and the `CreateCopy` behind
+        `io.to_file` writes a destination band with no sentinel at all. Pass the value
+        explicitly, or call `change_no_data_value`, when a band-level consumer needs
+        it; see `_odim_h5_no_data_value` for why the band is left alone.
 
         Returns:
             tuple: One entry per band, in band order -- a number, or `None` for
