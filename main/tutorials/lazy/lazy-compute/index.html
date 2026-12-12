@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8273,6 +8273,11 @@ consistent without manual wiring.</p>
    default). Raise it for bigger workers:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">configure_lazy_vector</span><span class="p">(</span><span class="n">target_bytes_per_partition</span><span class="o">=</span><span class="mi">256</span> <span class="o">*</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span><span class="p">)</span>
 </code></pre></div>
+<p>The backend owns this knob, so it applies only when the installed
+<code>pyramids-lazy</code> provides the <code>set_lazy_vector_partition_bytes</code>
+capability. When it does not, the returned <code>applied</code> dict omits
+<code>target_bytes_per_partition</code> and a warning is logged — the backend
+keeps its 128 MiB default. Check the return value if you depend on it.</p>
 </li>
 </ol>
 <p>The <code>client=</code> kwarg works the same way as <code>configure</code>: a worker
