@@ -206,6 +206,25 @@ jobs:
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
+      # ACCEPTED SCAN FINDING -- CodeQL `actions/cache-poisoning/poisonable-step` (high), reported on
+      # this step. It is a true positive, not noise: this job runs in a `workflow_run` context,
+      # which carries default-branch privileges, and it installs a wheel built by another run --
+      # and a wheel executes arbitrary code at install and import time. Accepted on three grounds,
+      # recorded here so the decision is not re-litigated from the alert alone:
+      #
+      #   1. Reachability. The rule names `workflow_dispatch` as the trigger, and dispatching the
+      #      bundle requires write access to this repository. The `pull_request` arm, which WAS
+      #      fork-reachable, is excluded by the job `if:` above -- that was review finding H2.
+      #      The residual actor is a collaborator who could equally push a branch.
+      #   2. The poisoning chain is incomplete. The rule is job-shaped: it does not read step `if:`
+      #      conditions, and this job writes no cache at all, so the "poison a cache the default
+      #      branch later consumes" step it describes has nowhere to land here.
+      #   3. The behaviour is the feature. Installing the bundle run's own wheels is the point of
+      #      artifact mode; there is no version of this check that verifies an unpublished build
+      #      without installing it.
+      #
+      # Eliminating it would mean dropping artifact mode and testing PyPI only. If that trade is
+      # ever wanted, remove this step and the ladder's `workflow_dispatch` arm together.
       - name: Download the wheels built by the bundle run
         if: steps.mode.outputs.source == 'artifacts'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -267,6 +286,15 @@ jobs:
           pathlib.Path('reqs.txt').write_text('\n'.join(reqs), encoding='utf-8')
           print(f'{len(reqs)} runtime requirements')
           "
+          # ACCEPTED SCAN FINDING -- SonarCloud `githubactions:S8544` (MAJOR), "Using dependencies
+          # without locking resolved versions is security-sensitive", reported on the line below.
+          # `reqs.txt` is generated immediately above from the INSTALLED package's own metadata, so
+          # it holds the published ranges (`geopandas>=1.0.0`, `certifi`, ...) rather than pins --
+          # deliberately. This workflow exists to resolve the dependency closure exactly as a
+          # user's `pip install` resolves it; a pinned or hash-locked install would exercise a
+          # frozen graph nobody receives and could never catch the failure class #1789 is about,
+          # such as a dependency that stops shipping a wheel for one interpreter. Pinning here
+          # would not harden the check, it would delete it. No code fix is available or wanted.
           pip install --only-binary=:all: -r reqs.txt
 
       - name: Verify the installed package imports
