@@ -1,5 +1,33 @@
 ﻿# Change log
 
+## 0.88.0 (2026-12-12)
+
+### BREAKING CHANGE
+
+- `MeshDataset.data_vars` now emits a DeprecationWarning
+on every read and is removed at 0.90.0; use `MeshDataset.variables` or
+`mesh[name]`. Three behaviours of the accessor object itself also change:
+`bool(mesh.variables)` is now length-based rather than always true,
+`hash(mesh.variables)` raises TypeError, and `==` compares names and
+value identity instead of accessor identity. None is reachable from the
+mapping reads themselves.
+
+### Feat
+
+- **dataset**: extract a SamplingDataset from a raster, a cube or a NetCDF (#1783)
+- **feature**: add SamplingDataset for named sampling geometries (#1777)
+- **io**: add a window-addressable write target so dask can write blocks into a raster (#1779)
+
+### Fix
+
+- **ci**: close the live-network test selector gap across every release gate (#1791)
+- **ci**: survive a transient upstream 5xx in the wheel build (#1782)
+
+### Refactor
+
+- **configure**: set the lazy-vector partition knob through the backend (#1796)
+- **ugrid**: give mesh.variables the read half nc.variables has (#1792)
+
 ## 0.87.0 (2026-12-06)
 
 ### Feat
