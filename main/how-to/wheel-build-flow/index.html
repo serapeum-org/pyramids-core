@@ -9205,7 +9205,11 @@ so the next person doesn't have to rediscover them):</p>
   had already been evicted. LRU picks them because every <code>tests.yml</code> run keeps
   touching the <code>pixi-*</code> entries and only a release touches the <code>srcbuild-*</code>
   ones. Keeping both resident needs <em>less to be cached</em> or a larger quota;
-  pruning cannot create room that live entries are occupying. The counts above
+  pruning cannot create room that live entries are occupying. <code>tests.yml</code> now
+  takes the first route for the largest family: since #1795 its two matrix jobs
+  skip the pixi cache on Windows, so the nine <code>win-64</code> entries — 4.130 GiB, the
+  largest per-entry of any platform — are no longer written or refreshed and age
+  out, which makes <em>them</em> the LRU victims rather than <code>srcbuild-*</code>. The counts above
   climb as the matrix fills in — re-measure with
   <code>gh api repos/serapeum-org/pyramids-core/actions/caches?per_page=100</code> rather
   than trusting them.</p>
