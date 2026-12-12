@@ -39,6 +39,8 @@ jobs:
       # which would fetch every branch incl. the large gh-pages docs branch (see #1417).
       # See the analogous note on tests.yml's checkout step.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a  # pixi/v1.3.0
