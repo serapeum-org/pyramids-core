@@ -932,6 +932,14 @@ class Dataset(RasterBase):
                 nothing.
             open_options: GDAL open options captured for reopen paths; ``None``
                 captures nothing (#1025).
+
+        Notes:
+            One band property is not taken from GDAL alone. For an ODIM_H5 granule
+            -- the EUMETNET OPERA radar format -- the no-data sentinel lives in file
+            metadata that GDAL's generic HDF5 driver never promotes to the band, so
+            :attr:`no_data_value` is filled from there for any band GDAL left unset
+            (#1801). See :func:`_odim_h5_no_data_value` for the gate; every other
+            raster is untouched.
         """
         self.logger = logging.getLogger(__name__)
         super().__init__(
@@ -4900,6 +4908,13 @@ class Dataset(RasterBase):
         that stays a numpy *integer*, since its maximum has no exact float64:
         it reports `np.uint64(2**64 - 1)`. See `docs/migration.md`,
         dataset / unreleased.
+
+        **One source other than the band.** An entry is normally whatever
+        `GetNoDataValue` reports, so a band GDAL leaves unset reads back `None`.
+        The exception is an ODIM_H5 granule, which declares its sentinel in file
+        metadata that GDAL's generic HDF5 driver never promotes to the band: there
+        the entry is the declared value and the band still reports nothing (#1801).
+        Nothing is fabricated either way -- the value is one the file states.
 
         Returns:
             tuple: One entry per band, in band order -- a number, or `None` for
