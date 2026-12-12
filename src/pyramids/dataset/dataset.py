@@ -500,7 +500,9 @@ def _route_zarr_store(
     return None
 
 
-def _odim_h5_no_data_value(metadata: dict[str, str]) -> float | None:
+def _odim_h5_no_data_value(
+    metadata: dict[str, str], description: str = ""
+) -> float | None:
     """The no-data sentinel an ODIM_H5 granule declares in its own metadata.
 
     GDAL's generic HDF5 driver has no ODIM_H5 reader, so it never promotes
@@ -512,20 +514,30 @@ def _odim_h5_no_data_value(metadata: dict[str, str]) -> float | None:
     is the only convention that gives `what_nodata` this meaning, and a key of that shape
     in some other HDF5 product is none of our business.
 
+    A multi-quantity or multi-elevation granule declares one sentinel per `datasetN`, and
+    **every** subdataset's metadata carries **all** of them, so the keys alone cannot say
+    which belongs to the open band. `description` resolves that: GDAL's subdataset
+    description ends in the group path (`HDF5:"f.hdf5"://dataset1/data1/data`), whose
+    leading groups map onto the `dataset1_data1_` key prefix. A whole-file open names no
+    group, so several keys stay ambiguous there and nothing is used.
+
     `what/undetect` is deliberately not consulted. ODIM_H5 separates "outside the measured
     area" (`nodata`) from "measured, no echo" (`undetect`); the latter is a real zero
     observation, not a gap, so folding it into `no_data_value` would discard data.
 
     Args:
         metadata: A GDAL dataset's metadata dictionary, as `GetMetadata()` returns it.
+        description: The dataset's `GetDescription()`, used to pair one of several
+            declared sentinels with the open subdataset. Defaults to `""`, which pairs
+            nothing and so leaves several keys ambiguous.
 
     Returns:
         float | None: The declared sentinel, or `None` when the granule is not ODIM_H5,
-            declares no `what_nodata`, declares several (nothing pairs one to a band), or
-            declares one that does not parse as a number.
+            declares no `what_nodata`, declares several that `description` cannot
+            disambiguate, or declares one that does not parse as a number.
 
     Examples:
-        - A granule that declares one:
+        - A granule that declares one needs no description:
 
           ```python
           >>> from pyramids.dataset.dataset import _odim_h5_no_data_value
@@ -533,6 +545,18 @@ def _odim_h5_no_data_value(metadata: dict[str, str]) -> float | None:
           ...     {"Conventions": "ODIM_H5/V2_3", "dataset1_data1_what_nodata": "65535"}
           ... )
           65535.0
+
+          ```
+        - Several sentinels are paired by the open subdataset's group path:
+
+          ```python
+          >>> metadata = {
+          ...     "Conventions": "ODIM_H5/V2_3",
+          ...     "dataset1_data1_what_nodata": "65535",
+          ...     "dataset2_data1_what_nodata": "255",
+          ... }
+          >>> _odim_h5_no_data_value(metadata, 'HDF5:"f.hdf5"://dataset2/data1/data')
+          255.0
 
           ```
         - A non-ODIM file is left alone, matching key or not:
@@ -547,10 +571,17 @@ def _odim_h5_no_data_value(metadata: dict[str, str]) -> float | None:
     """
     sentinel: float | None = None
     if str(metadata.get("Conventions", "")).startswith("ODIM_H5"):
-        declared = [v for k, v in metadata.items() if k.endswith("_what_nodata")]
+        declared = {k: v for k, v in metadata.items() if k.endswith("_what_nodata")}
+        raw: str | None = None
         if len(declared) == 1:
+            raw = next(iter(declared.values()))
+        elif declared and "://" in description:
+            groups = description.rsplit("://", 1)[1].strip("/").split("/")[:-1]
+            if groups:
+                raw = declared.get(f"{'_'.join(groups)}_what_nodata")
+        if raw is not None:
             try:
-                sentinel = float(declared[0])
+                sentinel = float(raw)
             except (TypeError, ValueError):
                 sentinel = None
     return sentinel
@@ -956,7 +987,7 @@ class Dataset(RasterBase):
             # the attribute -- `src` may be a shared handle (`OpenShared`), and the masking
             # path reads `no_data_value` (engines/io.py), not the band, so writing through
             # to GDAL would buy nothing and leak into every other holder of that handle.
-            declared = _odim_h5_no_data_value(src.GetMetadata())
+            declared = _odim_h5_no_data_value(src.GetMetadata(), src.GetDescription())
             if declared is not None:
                 self._no_data_value = [
                     declared if value is None else value

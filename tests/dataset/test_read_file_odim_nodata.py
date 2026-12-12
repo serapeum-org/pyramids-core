@@ -47,6 +47,9 @@ pytestmark = pytest.mark.core
 ODIM_GRANULE = str(
     Path(__file__).parents[1] / "data" / "odim" / "odim_h5_what_nodata.hdf5"
 )
+ODIM_MULTI = str(
+    Path(__file__).parents[1] / "data" / "odim" / "odim_h5_multi_dataset.hdf5"
+)
 SENTINEL = 65535.0
 
 
@@ -189,15 +192,50 @@ class TestOdimNoDataValueHelper:
         """`what/nodata` is optional in ODIM_H5; absent means no sentinel to surface."""
         assert _odim_h5_no_data_value({"Conventions": "ODIM_H5/V2_3"}) is None
 
-    def test_several_declared_sentinels_are_ambiguous(self):
-        """Multiple ``what_nodata`` keys give no basis to pair one with a band, so none is used."""
+    def test_several_sentinels_are_paired_by_the_subdataset_path(self):
+        """With several keys, the open subdataset's own group path selects its sentinel (#1801, M2)."""
         metadata = {
             "Conventions": "ODIM_H5/V2_3",
             "dataset1_data1_what_nodata": "65535",
             "dataset2_data1_what_nodata": "255",
         }
 
-        assert _odim_h5_no_data_value(metadata) is None
+        first = _odim_h5_no_data_value(metadata, 'HDF5:"x.hdf5"://dataset1/data1/data')
+        second = _odim_h5_no_data_value(metadata, 'HDF5:"x.hdf5"://dataset2/data1/data')
+
+        assert (first, second) == (SENTINEL, 255.0), (first, second)
+
+    def test_several_sentinels_without_a_subdataset_path_stay_ambiguous(self):
+        """A whole-file open names no group, so several keys genuinely cannot be paired."""
+        metadata = {
+            "Conventions": "ODIM_H5/V2_3",
+            "dataset1_data1_what_nodata": "65535",
+            "dataset2_data1_what_nodata": "255",
+        }
+
+        assert _odim_h5_no_data_value(metadata, "") is None
+
+    def test_several_sentinels_none_matching_the_path_stay_ambiguous(self):
+        """A path that matches no declared key yields nothing rather than an arbitrary pick."""
+        metadata = {
+            "Conventions": "ODIM_H5/V2_3",
+            "dataset1_data1_what_nodata": "65535",
+            "dataset2_data1_what_nodata": "255",
+        }
+
+        assert (
+            _odim_h5_no_data_value(metadata, 'HDF5:"x.hdf5"://dataset9/data1/data')
+            is None
+        )
+
+    def test_a_single_sentinel_needs_no_path(self):
+        """One declared key is unambiguous on its own, as the single-composite granule shows."""
+        metadata = {
+            "Conventions": "ODIM_H5/V2_3",
+            "dataset1_data1_what_nodata": "65535",
+        }
+
+        assert _odim_h5_no_data_value(metadata, "") == SENTINEL
 
     def test_an_unparseable_sentinel_is_ignored(self):
         """A non-numeric ``what_nodata`` is ignored rather than raised out of the constructor."""
@@ -225,3 +263,38 @@ class TestOdimNoDataValueHelper:
         metadata = {"Conventions": 123, "dataset1_data1_what_nodata": "65535"}
 
         assert _odim_h5_no_data_value(metadata) is None
+
+
+class TestAMultiDatasetGranuleResolvesPerSubdataset:
+    """Each subdataset of a multi-quantity ODIM granule gets its own declared sentinel."""
+
+    @pytest.mark.parametrize(
+        "subdataset, expected",
+        [("dataset1", SENTINEL), ("dataset2", 255.0)],
+    )
+    def test_each_subdataset_reports_its_own_sentinel(self, subdataset, expected):
+        """Both subdatasets see both keys in metadata; the group path picks the right one."""
+        path = f'HDF5:"{ODIM_MULTI}"://{subdataset}/data1/data'
+
+        assert Dataset.read_file(path).no_data_value == (expected,), subdataset
+
+    def test_both_subdatasets_really_do_see_both_keys(self):
+        """Pins the reason the single-key shortcut was not enough on this shape."""
+        path = f'HDF5:"{ODIM_MULTI}"://dataset1/data1/data'
+
+        metadata = Dataset.read_file(path).raster.GetMetadata()
+        declared = sorted(k for k in metadata if k.endswith("_what_nodata"))
+
+        assert declared == [
+            "dataset1_data1_what_nodata",
+            "dataset2_data1_what_nodata",
+        ], declared
+
+    def test_the_masked_read_uses_the_subdataset_sentinel(self):
+        """`dataset2` masks its own 255 cells, not `dataset1`'s 65535."""
+        path = f'HDF5:"{ODIM_MULTI}"://dataset2/data1/data'
+
+        array = Dataset.read_file(path).io.read_array(masked=True)
+
+        assert int(np.ma.getmaskarray(array).sum()) == 17
+        assert array.compressed().tolist() == [20, 20, 20]
