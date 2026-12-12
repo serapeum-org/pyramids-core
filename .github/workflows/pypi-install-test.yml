@@ -1,0 +1,304 @@
+name: PyPI Install Test
+
+# Installs pyramids-core the way an end user does -- a plain `pip install`, no local build, no
+# checkout -- across the OS/Python matrix, and imports it. Every other wheel job installs a locally
+# built artifact (`pure-wheel-test.yml` from `dist/`, `bundle-pypi-wheels.yml` from `wheelhouse/`),
+# so none of them can tell you whether what a user receives is installable.
+#
+# The gap it closes (#1789): at 0.86.0 the bump, the tag, the GitHub release and the merged release
+# PR all landed while PyPI had nothing, because bundle-pypi-wheels crashed downstream of
+# github-release. Every pre-publish wheel check was green. The wheels arrived 9h 47m after the tag
+# -- against 1h 30m for 0.85.0 and 1h 24m for 0.87.0 -- and only because a human noticed and re-ran
+# the failed jobs. Nothing reported the hole while it was open.
+#
+# It is chained to the bundle rather than put on a cron: the failure it looks for happens AT
+# publish, so the signal belongs at publish. A weekly cron would have reported 0.86.0 up to seven
+# days late, which is no better than the human who found it.
+#
+# TWO MODES, because the bundle only publishes on one of its own triggers. Its publish step is
+# `if: github.event_name == 'workflow_run'` (bundle-pypi-wheels.yml:1551), i.e. it uploads to PyPI
+# only on the release path, when github-release triggered it. On any other trigger it builds the
+# wheels and leaves them as run artifacts. So:
+#
+#   upstream event == workflow_run  -> the wheels are ON PyPI       -> install from the index
+#   anything else (dispatch, push)  -> the wheels are ARTIFACTS ONLY -> install from that run
+#
+# EITHER WAY THE VERSION IS PINNED, and that is the point of resolving it once up front. The
+# bundle uploads an `sdist` artifact (bundle-pypi-wheels.yml:153), whose filename carries the
+# version that run built, so both modes install exactly that version instead of whatever the index
+# happens to call latest. An unpinned `pip install pyramids-core` on the release path is a silent
+# false green: PyPI's index can lag the upload by up to a minute, so it would install the PREVIOUS
+# release and pass, which is the opposite of the signal this workflow exists for. A pre-release
+# version would fail the same way, since pip skips those by default.
+#
+# Installing from artifacts is deliberately index-free for the package itself:
+# `--no-index --find-links --no-deps` makes pip pick the one wheel matching this runner out of the
+# merged multi-platform directory using its own tag logic, with no chance of silently resolving the
+# same version off PyPI instead. The runtime dependencies then come from PyPI, read back out of the
+# installed metadata, which is what a user's resolve does anyway.
+
+permissions:
+  contents: read
+
+on:
+  workflow_run:
+    workflows: ["Bundle PyPI Wheels"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "pyramids-core version to install from PyPI (blank = latest)"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  install:
+    # Two gates, both load-bearing.
+    #
+    # 1. A bundle run that FAILED published nothing and built nothing worth testing -- 0.86.0's did
+    #    exactly that -- so testing it would report a red that is already known. `workflow_run`
+    #    fires on completion regardless of outcome, so the conclusion has to be checked here.
+    #
+    # 2. Only the bundle's own `workflow_run` and `workflow_dispatch` arms are chained. The bundle
+    #    also runs on `push: main` and `pull_request` (bundle-pypi-wheels.yml:4-23), and chaining
+    #    those is actively harmful: its `build-macos-wheels` / `build-windows-wheels` jobs carry
+    #    `github.event_name != 'pull_request'`, so a PR-triggered run uploads Linux wheels only --
+    #    measured on run 48881926529: wheels-linux-x86_64, wheels-linux-aarch64, sdist, shim and
+    #    nothing else. The macos-15 and windows-2022 rows would then find no wheel for their
+    #    platform and fail on every PR touching pyproject.toml / setup.py / ci/** / this bundle,
+    #    turning the one channel that is supposed to report a broken release into noise nobody
+    #    reads. The push arm is no better value: it would download ~1.57 GB of wheels per job for
+    #    a locally-built-wheel install that the bundle's own test-wheels and verify-* jobs already
+    #    do. Excluding `pull_request` also keeps fork-built artifacts out of this privileged
+    #    context entirely.
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+          || (github.event.workflow_run.conclusion == 'success'
+              && (github.event.workflow_run.event == 'workflow_run'
+                  || github.event.workflow_run.event == 'workflow_dispatch')) }}
+    name: pip install pyramids-core ${{ matrix.os }} py${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Reading another workflow run's artifacts, for the artifact mode below.
+      actions: read
+    strategy:
+      # One red interpreter must not hide the state of the others: the whole point is to learn
+      # which legs the artifact is installable on.
+      fail-fast: false
+      matrix:
+        # Explicit rows rather than a cross-product: the non-Linux legs exist to prove a platform
+        # wheel resolves at all, not to re-run every Python on every OS (bundle-pypi-wheels.yml
+        # already covers the build matrix). Every row gates equally -- there is no
+        # `continue-on-error` leg, because a row that can never fail reports nothing. Nothing needs
+        # one: measured against 0.87.0, the published closure resolves wheels-only on every minor
+        # including 3.15, and 3.15 is `stable: true` in actions/python-versions, so setup-python
+        # needs no `allow-prereleases` either.
+        # Keep this Python set equal to the repo's supported set, which the sibling workflows
+        # declare with the python-matrix marker comment; tests/guards/test_workflow_policy.py
+        # asserts the two stay equal. This `include:` form cannot carry that marker itself -- the
+        # scanner in test_wheel_matrix_invariants.py reads the minors from the text preceding it on
+        # the same line, and there is no single line here that lists them. The marker string is
+        # deliberately not written out above either: that scanner matches it as a plain substring
+        # anywhere in a line, so quoting it in prose registers a tagged matrix with no minors in
+        # front of it and fails that guard.
+        include:
+          # `artifact` names the ONE wheels-* artifact this runner can install from. Downloading
+          # `wheels-*` instead pulled every platform's wheels -- measured 1.47 GB on bundle run
+          # 48862053746, times seven rows, to install one file. It also makes a missing platform
+          # wheel fail at the download with a name, rather than later at `ls wheelhouse/*.whl`.
+          - { os: ubuntu-latest, python-version: "3.11", artifact: wheels-linux-x86_64 }
+          - { os: ubuntu-latest, python-version: "3.12", artifact: wheels-linux-x86_64 }
+          - { os: ubuntu-latest, python-version: "3.13", artifact: wheels-linux-x86_64 }
+          - { os: ubuntu-latest, python-version: "3.14", artifact: wheels-linux-x86_64 }
+          - { os: ubuntu-latest, python-version: "3.15", artifact: wheels-linux-x86_64 }
+          - { os: macos-15, python-version: "3.12", artifact: wheels-macos-arm64 }
+          - { os: windows-2022, python-version: "3.12", artifact: wheels-windows-AMD64 }
+    steps:
+      # No checkout: the package under test comes from PyPI or from the upstream run's artifacts,
+      # and this workflow asserts nothing about the working tree. Not checking out also keeps a
+      # credential off the runner.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # Downloaded for its FILENAME, not its contents: it is the authoritative record of which
+      # version that bundle run produced. One small file; the wheels themselves are fetched below
+      # only in artifact mode.
+      - name: Download the version marker from the bundle run
+        id: marker
+        # `continue-on-error` because that artifact carries `retention-days: 3`
+        # (bundle-pypi-wheels.yml:157). Re-running a bundle older than that -- which is exactly the
+        # recovery path 0.86.0 needed and this workflow exists to watch -- would otherwise hard-fail
+        # here. The step below falls back to the release tag, which does not expire.
+        continue-on-error: true
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdist
+          path: version-marker
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Decide where the wheels are
+        id: mode
+        shell: bash
+        env:
+          # Through the environment, not interpolated into the script: a dispatch input is
+          # attacker-controllable in principle, and `pip install "$SPEC"` cannot be turned into a
+          # second command the way an inlined `${{ inputs.version }}` could.
+          UPSTREAM_EVENT: ${{ github.event.workflow_run.event }}
+          VERSION: ${{ inputs.version }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Only the bundle's own `workflow_run` trigger reaches its publish step, so that is the
+          # one case where PyPI already serves these wheels. A manual dispatch of THIS workflow
+          # (empty upstream event) also targets the index. Artifact mode is for one upstream event
+          # only -- `workflow_dispatch` -- which builds the full platform matrix but publishes
+          # nothing. Anything else is a bug rather than a mode: the job `if:` above already refuses
+          # push and pull_request, so reaching this branch means the gate was widened without
+          # updating the ladder.
+          case "${UPSTREAM_EVENT:-}" in
+            workflow_run | "")
+              echo "source=pypi" >> "$GITHUB_OUTPUT"
+              echo "installing from PyPI (upstream event: ${UPSTREAM_EVENT:-manual dispatch})"
+              ;;
+            workflow_dispatch)
+              echo "source=artifacts" >> "$GITHUB_OUTPUT"
+              echo "installing from the bundle run's artifacts (upstream event: dispatch)"
+              ;;
+            *)
+              echo "::error::unexpected upstream event '${UPSTREAM_EVENT}'; the job gate and this" \
+                   "ladder disagree about which bundle runs are chained" >&2
+              exit 1
+              ;;
+          esac
+          # On the chained path the version comes from the sdist the bundle built, never from the
+          # index. On a manual dispatch it comes from the input, and an empty input means "latest"
+          # -- an explicit human choice rather than an accident.
+          if [ "${UPSTREAM_EVENT:-}" != "" ]; then
+            SDISTS=(version-marker/pyramids_core-*.tar.gz)
+            SDIST="${SDISTS[0]}"
+            if [ ! -e "$SDIST" ]; then
+              # The marker artifact expired (3-day retention) or the download failed. The release
+              # tag is the same version and never expires; the bundle reads it the same way
+              # (bundle-pypi-wheels.yml:1534). Artifact mode has no such fallback by design -- if
+              # the wheels are gone there is nothing to install either.
+              echo "no sdist marker; falling back to the latest release tag"
+              VERSION="$(gh release view --json tagName --jq .tagName --repo "${GH_REPO}")"
+              echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+              echo "resolved version from the release tag: ${VERSION}"
+              exit 0
+            fi
+            VERSION="$(python -c "
+          import pathlib, re, sys
+          name = pathlib.Path(sys.argv[1]).name
+          m = re.match(r'pyramids_core-(.+)\\.tar\\.gz$', name)
+          if not m:
+              sys.exit(f'cannot read a version out of {name}')
+          print(m.group(1))
+          " "$SDIST")"
+            echo "resolved version from the bundle's sdist: ${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      # ACCEPTED SCAN FINDING -- CodeQL `actions/cache-poisoning/poisonable-step` (high), reported on
+      # this step. It is a true positive, not noise: this job runs in a `workflow_run` context,
+      # which carries default-branch privileges, and it installs a wheel built by another run --
+      # and a wheel executes arbitrary code at install and import time. Accepted on three grounds,
+      # recorded here so the decision is not re-litigated from the alert alone:
+      #
+      #   1. Reachability. The rule names `workflow_dispatch` as the trigger, and dispatching the
+      #      bundle requires write access to this repository. The `pull_request` arm, which WAS
+      #      fork-reachable, is excluded by the job `if:` above -- that was review finding H2.
+      #      The residual actor is a collaborator who could equally push a branch.
+      #   2. The poisoning chain is incomplete. The rule is job-shaped: it does not read step `if:`
+      #      conditions, and this job writes no cache at all, so the "poison a cache the default
+      #      branch later consumes" step it describes has nowhere to land here.
+      #   3. The behaviour is the feature. Installing the bundle run's own wheels is the point of
+      #      artifact mode; there is no version of this check that verifies an unpublished build
+      #      without installing it.
+      #
+      # Eliminating it would mean dropping artifact mode and testing PyPI only. If that trade is
+      # ever wanted, remove this step and the ladder's `workflow_dispatch` arm together.
+      - name: Download the wheels built by the bundle run
+        if: steps.mode.outputs.source == 'artifacts'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: wheelhouse
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install from PyPI
+        if: steps.mode.outputs.source == 'pypi'
+        shell: bash
+        env:
+          VERSION: ${{ steps.mode.outputs.version }}
+        run: |
+          set -euo pipefail
+          SPEC="pyramids-core"
+          if [ -n "${VERSION}" ]; then SPEC="pyramids-core==${VERSION}"; fi
+          echo "installing ${SPEC}"
+          # Retried because the index can lag the upload: on the release path this runs within
+          # seconds of the publish, and a one-shot install would false-red on a release that is
+          # perfectly fine. The wait condition is the PINNED version resolving -- retrying an
+          # unpinned install would just succeed against the previous release and hide the lag.
+          # `--only-binary=:all:` forbids an sdist fallback, so a release that published no wheel
+          # for this interpreter fails here instead of being quietly compiled from source.
+          for attempt in 1 2 3 4 5 6; do
+            if pip install "${SPEC}" --only-binary=:all:; then
+              exit 0
+            fi
+            echo "attempt ${attempt} failed; the index may not serve ${SPEC} yet"
+            # No backoff after the final attempt -- a release that genuinely published no wheel for
+            # this interpreter should fail now, not 120s from now.
+            [ "${attempt}" -lt 6 ] && sleep $(( attempt * 20 ))
+          done
+          echo "::error::${SPEC} did not become installable from PyPI" >&2
+          exit 1
+
+      - name: Install from the run's wheels
+        if: steps.mode.outputs.source == 'artifacts'
+        shell: bash
+        env:
+          VERSION: ${{ steps.mode.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -1 wheelhouse/*.whl
+          # Already resolved from the bundle's own sdist, so both modes pin the same version.
+          VER="${VERSION}"
+          [ -n "${VER}" ] || { echo "no version resolved for the artifact install" >&2; exit 1; }
+          echo "artifact version: ${VER}"
+          # Index-free and dependency-free on purpose: pip selects the one wheel whose tags match
+          # this runner, and cannot reach PyPI for a same-version wheel instead.
+          pip install --no-index --find-links wheelhouse --no-deps --only-binary=:all: "pyramids-core==${VER}"
+          # Then the runtime dependencies from PyPI, read back out of the installed metadata --
+          # the same closure a user's resolve would pull. Extras-gated requirements are skipped:
+          # this is the bare install.
+          python -c "
+          import importlib.metadata as md, pathlib
+          reqs = [r for r in (md.requires('pyramids-core') or []) if 'extra ==' not in r]
+          pathlib.Path('reqs.txt').write_text('\n'.join(reqs), encoding='utf-8')
+          print(f'{len(reqs)} runtime requirements')
+          "
+          # ACCEPTED SCAN FINDING -- SonarCloud `githubactions:S8544` (MAJOR), "Using dependencies
+          # without locking resolved versions is security-sensitive", reported on the line below.
+          # `reqs.txt` is generated immediately above from the INSTALLED package's own metadata, so
+          # it holds the published ranges (`geopandas>=1.0.0`, `certifi`, ...) rather than pins --
+          # deliberately. This workflow exists to resolve the dependency closure exactly as a
+          # user's `pip install` resolves it; a pinned or hash-locked install would exercise a
+          # frozen graph nobody receives and could never catch the failure class #1789 is about,
+          # such as a dependency that stops shipping a wheel for one interpreter. Pinning here
+          # would not harden the check, it would delete it. No code fix is available or wanted.
+          pip install --only-binary=:all: -r reqs.txt
+
+      - name: Verify the installed package imports
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -c "import pyramids; print('installed:', pyramids.__version__)"

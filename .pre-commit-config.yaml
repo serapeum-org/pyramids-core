@@ -128,6 +128,30 @@ repos:
     hooks:
       - id: checkov
 
+  # Static checker for `.github/workflows`. It type-checks `${{ }}` expressions against the
+  # objects they index, which is how it caught the `matrix.extra.extra_pip` read in
+  # pure-wheel-test.yml that no matrix row ever defined (#1790) -- a dead branch neither YAML
+  # linting nor the test suite can see. Pinned to the rev pyramids-cuda and pyramids-lazy use.
+  #
+  # The shellcheck integration is left ON, which is only safe because the shell it lints is now
+  # clean. actionlint auto-enables shellcheck and pyflakes whenever the binary is on PATH, so its
+  # verdict depends on the machine: this hook first landed with 10 findings that appeared only in
+  # CI, because GitHub's ubuntu-24.04 image ships shellcheck as an apt package and this dev
+  # machine does not. Those 10 were all inline `run:` shell in workflow YAML -- a surface the
+  # repo's own shellcheck hook above never sees, since it is `types: [shell]` and lints `.sh`
+  # files. They are fixed, so the integration reports nothing on any machine and the surface stays
+  # linted from here on.
+  #
+  # One caveat if a finding ever reappears: actionlint invokes shellcheck with `--norc`, so it
+  # cannot honour the `--exclude=SC2218,SC2012,SC2001` set on the hook above. A new SC2012 in
+  # workflow YAML would therefore fail here while the same code passes in a `.sh` file. Fix it in
+  # place rather than reaching for a global ignore.
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+        name: "[actions -   lint] actionlint"
+
   # The local hooks below run inside the pixi `dev` environment. `--frozen` uses
   # pixi.lock as-is — without it pixi re-solves every platform on each hook run,
   # which is slow and can hang. `-p no:cacheprovider` stops pytest writing to

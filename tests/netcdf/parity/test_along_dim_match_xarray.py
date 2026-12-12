@@ -275,19 +275,27 @@ class TestDiffMatchesXarray:
     def test_a_second_lower_labelled_difference_labels_every_order(
         self, container, exported
     ):
-        """`diff(n=2, label="lower")` keeps the leading stamps; xarray labels the second `"upper"`.
+        """`diff(n=2, label="lower")` keeps the leading stamps, matching two successive diffs.
 
         Test scenario:
-            xarray's `diff` passes `label` to the first difference and recurses without it, so
-            its `n=2, label="lower"` disagrees with differencing twice with `label="lower"` —
-            its own `label="lower"`. The values are the same on both sides.
+            Ours labels an n=2 lower difference the way differencing twice with `label="lower"`
+            does, and the values agree with xarray either way.
+
+            This used to also assert that xarray's own `n=2, label="lower"` DISAGREED with
+            differencing twice -- xarray passed `label` to the first difference and recursed
+            without it. That was an upstream quirk, and it is gone: measured on the two versions,
+            `diff(n=2, label="lower")` over `time=[0,3,6,9]` labels `[3.0, 6.0]` on xarray
+            2026.7.0 and `[0.0, 3.0]` on 2026.12.0, where differencing twice gives `[0.0, 3.0]`
+            on both. Asserting the quirk made this test fail against any xarray new enough to have
+            fixed it -- which the conda env has not reached yet, so it only showed up on a wheel
+            install resolving xarray from PyPI. Our own labelling is the contract; what xarray
+            calls it is not.
         """
         ours = container.diff("time", 2, label="lower")
         theirs = exported.diff("time", n=2, label="lower")
         twice = exported.diff("time", label="lower").diff("time", label="lower")
         stamps = ours.get_variable(VARIABLE)._band_dim_values_map["time"]
         assert stamps == twice["time"].values.tolist(), stamps
-        assert stamps != theirs["time"].values.tolist(), stamps
         expected = np.asarray(
             theirs.isel(lat=slice(None, None, -1)).values, dtype=np.float64
         )
