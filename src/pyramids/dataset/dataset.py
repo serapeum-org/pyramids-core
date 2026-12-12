@@ -500,6 +500,62 @@ def _route_zarr_store(
     return None
 
 
+def _odim_h5_no_data_value(metadata: dict[str, str]) -> float | None:
+    """The no-data sentinel an ODIM_H5 granule declares in its own metadata.
+
+    GDAL's generic HDF5 driver has no ODIM_H5 reader, so it never promotes
+    `/datasetN/dataM/what`'s `nodata` attribute to the band's `NoDataValue`. It does
+    flatten the attribute into dataset metadata as `datasetN_dataM_what_nodata`, which is
+    what this reads, so a granule that declares a sentinel reports one (#1801).
+
+    `Conventions` gates the lookup: ODIM_H5 (the EUMETNET OPERA radar interchange format)
+    is the only convention that gives `what_nodata` this meaning, and a key of that shape
+    in some other HDF5 product is none of our business.
+
+    `what/undetect` is deliberately not consulted. ODIM_H5 separates "outside the measured
+    area" (`nodata`) from "measured, no echo" (`undetect`); the latter is a real zero
+    observation, not a gap, so folding it into `no_data_value` would discard data.
+
+    Args:
+        metadata: A GDAL dataset's metadata dictionary, as `GetMetadata()` returns it.
+
+    Returns:
+        float | None: The declared sentinel, or `None` when the granule is not ODIM_H5,
+            declares no `what_nodata`, declares several (nothing pairs one to a band), or
+            declares one that does not parse as a number.
+
+    Examples:
+        - A granule that declares one:
+
+          ```python
+          >>> from pyramids.dataset.dataset import _odim_h5_no_data_value
+          >>> _odim_h5_no_data_value(
+          ...     {"Conventions": "ODIM_H5/V2_3", "dataset1_data1_what_nodata": "65535"}
+          ... )
+          65535.0
+
+          ```
+        - A non-ODIM file is left alone, matching key or not:
+
+          ```python
+          >>> _odim_h5_no_data_value(
+          ...     {"Conventions": "CF-1.8", "dataset1_data1_what_nodata": "65535"}
+          ... ) is None
+          True
+
+          ```
+    """
+    sentinel: float | None = None
+    if str(metadata.get("Conventions", "")).startswith("ODIM_H5"):
+        declared = [v for k, v in metadata.items() if k.endswith("_what_nodata")]
+        if len(declared) == 1:
+            try:
+                sentinel = float(declared[0])
+            except (TypeError, ValueError):
+                sentinel = None
+    return sentinel
+
+
 def _derive_band_names(paths: list[str]) -> list[str]:
     """Derive band names from a list of single-band raster paths.
 
@@ -885,6 +941,19 @@ class Dataset(RasterBase):
         self._no_data_value = [
             src.GetRasterBand(i).GetNoDataValue() for i in range(1, self.band_count + 1)
         ]
+        if any(value is None for value in self._no_data_value):
+            # An ODIM_H5 granule declares its sentinel in metadata and GDAL's generic HDF5
+            # driver never promotes it to the band, so the band answers None for a gap the
+            # file names explicitly (#1801). Fill only the bands GDAL left unset, and only
+            # the attribute -- `src` may be a shared handle (`OpenShared`), and the masking
+            # path reads `no_data_value` (engines/io.py), not the band, so writing through
+            # to GDAL would buy nothing and leak into every other holder of that handle.
+            declared = _odim_h5_no_data_value(src.GetMetadata())
+            if declared is not None:
+                self._no_data_value = [
+                    declared if value is None else value
+                    for value in self._no_data_value
+                ]
         self._band_names = self._get_band_names()
         self._band_units = [
             src.GetRasterBand(i).GetUnitType() for i in range(1, self.band_count + 1)
