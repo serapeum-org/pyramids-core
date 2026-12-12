@@ -53,27 +53,19 @@ def _write_streamflow(
     extra_coords: dict[str, tuple[tuple[str, ...], np.ndarray]] | None = None,
     lat_name: str = "latitude",
     lon_name: str = "longitude",
-    calendar: str = "standard",
-    time_values: np.ndarray | None = None,
-    n_feat: int = N_FEAT,
-    variable: str = "streamflow",
-    values: np.ndarray | None = None,
 ) -> Path:
     """Write the `(time, feature_id)` streamflow store with GDAL's multidimensional API.
 
-    Written through GDAL rather than the optional interop engine (#1798) so the tests of
-    this GDAL reader no longer need xarray installed to produce their own input. Verified
+    Written through GDAL rather than the optional interop engine (#1798) so the tests of this
+    GDAL reader no longer need xarray installed to produce their own input. Verified
     indistinguishable from the xarray-written file as `LabeledDataset` reads it:
     `to_dataframe()` compares equal with `assert_frame_equal` -- same column order, same
     dtypes, same values -- which needs two details that are easy to get wrong:
 
-    * `gage_id` is declared immediately after `time`, because the reader surfaces
-      coordinates in declaration order and xarray happened to write it there;
+    * `gage_id` is declared immediately after `time`, because the reader surfaces coordinates
+      in declaration order and xarray happened to write it there;
     * `feature_id` is written `Int32`, because xarray's netCDF writer narrows an `int64`
       coordinate that fits, and a test reading its dtype would otherwise see `int64`.
-
-    Handles are released innermost-first before `Close()`; skip that and the file does not
-    reopen ("not recognized as being in a supported file format").
 
     Args:
         path: Where to write the `.nc` file.
@@ -81,72 +73,53 @@ def _write_streamflow(
             variable's `coordinates` attribute so the reader claims them.
         lat_name: Name to write the latitude coordinate under.
         lon_name: Name to write the longitude coordinate under.
-        calendar: The CF calendar attribute on `time`.
-        time_values: Offsets for `time`. Defaults to one per day.
-        n_feat: How many features to write.
-        variable: The data variable's name.
-        values: The data variable's cells. Defaults to `STREAMFLOW`.
 
     Returns:
         Path: `path`, for convenience.
     """
-    cells = STREAMFLOW if values is None else values
-    n_time = cells.shape[0]
-    offsets = np.arange(n_time, dtype="f8") if time_values is None else time_values
-
     dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     root = dataset.GetRootGroup()
-    time_dim = root.CreateDimension("time", None, None, n_time)
-    feature_dim = root.CreateDimension("feature_id", None, None, n_feat)
+    time_dim = root.CreateDimension("time", None, None, N_TIME)
+    feature_dim = root.CreateDimension("feature_id", None, None, N_FEAT)
     f64 = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
     text = gdal.ExtendedDataType.CreateString()
     dims = {"time": time_dim, "feature_id": feature_dim}
 
-    handles = []
     time_array = root.CreateMDArray("time", [time_dim], f64)
-    time_array.Write(np.asarray(offsets, dtype="f8"))
-    for key, value in (("units", TIME_UNITS), ("calendar", calendar)):
+    time_array.Write(np.arange(N_TIME, dtype="f8"))
+    for key, value in (("units", TIME_UNITS), ("calendar", "standard")):
         attribute = time_array.CreateAttribute(key, [], text)
         attribute.Write(value)
         del attribute
-    handles.append(time_array)
 
     gage = root.CreateMDArray("gage_id", [feature_dim], text)
-    gage.Write(GAGE_ID[:n_feat])
-    handles.append(gage)
+    gage.Write(GAGE_ID)
 
     feature = root.CreateMDArray(
         "feature_id", [feature_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
     )
-    feature.Write(FEATURE_ID[:n_feat].astype("int32"))
-    handles.append(feature)
+    feature.Write(FEATURE_ID.astype("int32"))
 
     named = [lat_name, lon_name, "gage_id"]
     for name, source in ((lat_name, LATITUDE), (lon_name, LONGITUDE)):
-        array = root.CreateMDArray(name, [feature_dim], f64)
-        array.Write(source[:n_feat])
-        handles.append(array)
+        root.CreateMDArray(name, [feature_dim], f64).Write(source)
 
     for name, (dim_names, source) in (extra_coords or {}).items():
-        array = root.CreateMDArray(name, [dims[d] for d in dim_names], f64)
-        array.Write(np.asarray(source, dtype="f8"))
-        handles.append(array)
+        root.CreateMDArray(name, [dims[d] for d in dim_names], f64).Write(
+            np.asarray(source, dtype="f8")
+        )
         named.append(name)
 
     data = root.CreateMDArray(
-        variable,
+        "streamflow",
         [time_dim, feature_dim],
         gdal.ExtendedDataType.Create(gdal.GDT_Float32),
     )
-    data.Write(np.asarray(cells, dtype="f4"))
+    data.Write(STREAMFLOW)
     attribute = data.CreateAttribute("coordinates", [], text)
     attribute.Write(" ".join(named))
     del attribute
-    handles.append(data)
 
-    for handle in reversed(handles):
-        del handle
-    del feature_dim, time_dim, root
     dataset.Close()
     return path
 
