@@ -1,6 +1,6 @@
-"""Guard two workflow policies that nothing else can enforce from inside the test suite.
+"""Guard three workflow policies that nothing else can enforce from inside the test suite.
 
-Both are CI configuration with no importable unit, so these are assertions rather than a test
+All three are CI configuration with no importable unit, so these are assertions rather than a test
 module -- each one fails if the change that introduced it is reverted.
 
 1. `pypi-install-test.yml` must never become a release gate. It installs the ALREADY-PUBLISHED
@@ -13,6 +13,10 @@ module -- each one fails if the change that introduced it is reverted.
    against the objects they index, which is how the dead `matrix.extra.extra_pip` branch in
    `pure-wheel-test.yml` was found -- a read of a property no matrix row defined, invisible to YAML
    linting and to every test here (#1790). Dropping the hook silently restores that blind spot.
+
+3. Every `actions/checkout` must set `persist-credentials: false`, so the job token is not written
+   to `.git/config` where a later step could read it (zizmor `artipacked`, #1794). The only
+   exception is the two gh-pages deploy jobs, which push with that credential.
 """
 
 from __future__ import annotations
@@ -350,4 +354,77 @@ class TestThePyPIInstallMatrixTracksTheRepoPythonSet:
             f"pypi-install-test.yml installs on {sorted(ours)} but {_MARKER_WORKFLOW.name}'s "
             f"`# python-matrix` set is {sorted(expected)}. The published artifact must be checked "
             f"on exactly the interpreters this repo supports"
+        )
+
+
+class TestEveryCheckoutDropsItsCredential:
+    """`actions/checkout` persists the job token in `.git/config` by default (zizmor `artipacked`).
+
+    Every checkout sets `persist-credentials: false` so the token cannot leak to later steps -- the
+    one exception is the two gh-pages deploy jobs, which push the `gh-pages` branch with exactly
+    that credential (#1794). This is CI config with no importable unit, so these are assertions that
+    fail if the hardening is reverted.
+    """
+
+    # The only checkouts allowed to keep the credential: both mkdocs deploy jobs push gh-pages with
+    # it, so `persist-credentials: false` would break the deploy. Keyed by (workflow name, job id).
+    _CREDENTIALED = {
+        ("github-pages-mkdocs.yml", "deploy-main"),
+        ("github-pages-mkdocs.yml", "deploy-release"),
+    }
+
+    @staticmethod
+    def _checkout_steps() -> list[tuple[str, str, dict]]:
+        """Return `(workflow_name, job_id, with_block)` for every actions/checkout step on disk."""
+        found: list[tuple[str, str, dict]] = []
+        for workflow in sorted((_REPO_ROOT / ".github" / "workflows").glob("*.yml")):
+            parsed = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+            for job_id, job in (parsed.get("jobs") or {}).items():
+                for step in job.get("steps") or []:
+                    uses = step.get("uses") or "" if isinstance(step, dict) else ""
+                    if uses.startswith("actions/checkout@"):
+                        found.append((workflow.name, job_id, step.get("with") or {}))
+        return found
+
+    def test_every_checkout_sets_persist_credentials_false(self):
+        """A checkout that leaves the credential persisted is an artipacked finding.
+
+        Test scenario:
+            Walk every workflow's checkout steps and require `persist-credentials: false` on each,
+            skipping only the deploy allow-list. Reverting the hardening on any step, or adding a
+            new credential-persisting checkout, fails here.
+        """
+        steps = self._checkout_steps()
+        assert len(steps) >= 30, (
+            f"expected the repo's full set of checkout steps, found only {len(steps)} -- the walk "
+            f"is broken and would pass vacuously"
+        )
+        offenders = [
+            f"{name}:{job}"
+            for name, job, with_block in steps
+            if (name, job) not in self._CREDENTIALED
+            and with_block.get("persist-credentials") is not False
+        ]
+        assert not offenders, (
+            f"these actions/checkout steps do not set `persist-credentials: false` (zizmor "
+            f"artipacked): {offenders}. Add it, or -- if the job pushes with the credential -- add "
+            f"the job to the deploy allow-list in this guard"
+        )
+
+    def test_the_deploy_jobs_keep_their_credential(self):
+        """The allow-list must stay honest: a deploy checkout must NOT drop the credential.
+
+        Test scenario:
+            The two gh-pages deploy jobs push with the persisted credential, so `persist-credentials:
+            false` on them breaks the deploy. Assert neither sets it, so the exception documents a
+            real need rather than hiding a mistake.
+        """
+        credentialed = {
+            (name, job)
+            for name, job, with_block in self._checkout_steps()
+            if with_block.get("persist-credentials") is not False
+        }
+        assert self._CREDENTIALED <= credentialed, (
+            f"a deploy job on the allow-list now drops its credential: expected "
+            f"{sorted(self._CREDENTIALED)} to keep it, present set is {sorted(credentialed)}"
         )
