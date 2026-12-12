@@ -19,7 +19,7 @@ from pyramids.dataset.cog.facade import (
     _normalize_to_dataset,
 )
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
 
 class _Coord:
@@ -67,6 +67,7 @@ class TestDataArrayToDataset:
             attrs=attrs or {},
         )
 
+    @pytest.mark.interop
     def test_explicit_crs(self):
         """An explicit `crs` builds a Dataset from coordinate geometry.
 
@@ -78,6 +79,7 @@ class TestDataArrayToDataset:
         assert (ds.rows, ds.columns) == (4, 5), f"Unexpected shape {ds.shape}"
         assert ds.epsg == 4326, f"Expected EPSG 4326, got {ds.epsg}"
 
+    @pytest.mark.interop
     def test_crs_from_attrs(self):
         """CRS is read from `da.attrs['crs']` when not passed explicitly.
 
@@ -104,6 +106,7 @@ class TestDataArrayToDataset:
         ds = _dataarray_to_dataset(fake, None, None)
         assert ds.epsg == 4326, f"CRS from rio accessor not honored, got {ds.epsg}"
 
+    @pytest.mark.interop
     def test_missing_coords_raises(self):
         """A DataArray lacking spatial coords raises ValueError.
 
@@ -131,6 +134,7 @@ class TestDataArrayToDataset:
         with pytest.raises(ValueError, match="at least 2 cells"):
             _dataarray_to_dataset(fake, 4326, None)
 
+    @pytest.mark.interop
     def test_missing_crs_raises(self):
         """No explicit/embedded CRS raises ValueError.
 
@@ -142,6 +146,7 @@ class TestDataArrayToDataset:
             _dataarray_to_dataset(da, None, None)
 
 
+@pytest.mark.interop
 class TestNormalizeToDatasetDataArray:
     """The DataArray dispatch branch of _normalize_to_dataset."""
 
