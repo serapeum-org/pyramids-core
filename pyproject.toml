@@ -333,7 +333,14 @@ markers = [
     "slow: mark test as slow (deselect with '-m \"not slow\"')",
     "fast: mark test as fast (deselect with '-m \"not fast\"')",
     "e2e: end-to-end test (full read/write/compute path); select '-m e2e', deselect '-m \"not e2e\"'",
-    "core: extras-free test (auto-applied when no extras marker is present)",
+    # NOT auto-applied, despite what this line used to claim: nothing in the repo adds it.
+    # The only `add_marker` calls are tests/conftest.py's two skips (the extras skipif and the
+    # `live` guard), there is no plugin and no `addopts`, and 537 test modules declare
+    # `pytestmark = pytest.mark.core` by hand. It matters because the bare-wheel job selects it
+    # POSITIVELY (`-m "core and not vfs and not live"`), so an unmarked module runs in the main
+    # matrix and silently nowhere else -- which is what happens if you drop a module's extras
+    # marker without adding this one (#1798).
+    "core: extras-free test (declare it explicitly: `pytestmark = pytest.mark.core`)",
     "plot: tests requiring the [viz] extra (cleopatra) — plotting tests (deselect with '-m \"not plot\"')",
     # One marker per [project.optional-dependencies] group. Each marker
     # auto-skips when the extra's headline dep isn't importable — see
