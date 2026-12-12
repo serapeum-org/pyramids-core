@@ -44,16 +44,17 @@ jobs:
         with:
           environments: ${{ matrix.environment }}
           activate-environment: ${{ matrix.environment }}
-          # Skip the cache on Windows: win-64 held 4.130 GiB of the 9.020 GiB of pixi-* entries
+          # Skip the cache on Windows: win-64 held 4.130 GiB of the 10.056 GiB of pixi-* entries
           # (9 entries averaging 470 MiB, the largest per-entry of any platform), leaving no room
           # under the repo's 10 GB Actions budget for the srcbuild-*/vcpkg-* wheel download caches
           # -- so every wheel build re-fetched its tarballs and an upstream 5xx killed the job
-          # (#1795). The Windows legs now pay a cold `pixi install`. macOS keeps its cache: it has
-          # fewer resident entries (5 against Windows' 9) and the scarcer hosted-runner pool (see
-          # the concurrency note at the top of this file). Per entry macOS is 0.61x Windows, not a
-          # third -- the family-total gap is an entry-count effect. `startsWith` rather than an
-          # equality test, so this keeps matching if the Windows label is ever version-pinned the
-          # way macos-15 already is.
+          # (#1795). The Windows legs now pay a cold `pixi install`. macOS keeps its cache because
+          # its entries are the small ones -- 279 MiB against Windows' 470, a 0.59x per-entry ratio
+          # -- and because the hosted macOS runner pool is the scarcer one (see the concurrency note
+          # at the top of this file). Entry COUNT is not the reason: macOS runs 8 to Windows' 9, so
+          # the 0.53x family-total gap is almost entirely per-entry size, not fewer entries.
+          # `startsWith` rather than an equality test, so this keeps matching if the Windows label
+          # is ever version-pinned the way macos-15 already is.
           cache: ${{ !startsWith(matrix.os, 'windows') }}
           version: v0.84.2
 
