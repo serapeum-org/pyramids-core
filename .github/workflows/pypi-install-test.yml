@@ -54,12 +54,29 @@ on:
 
 jobs:
   install:
-    # A bundle run that failed published nothing and built nothing worth testing -- 0.86.0's did
-    # exactly that -- so testing it would report a red that is already known. `workflow_run` fires
-    # on completion regardless of outcome, so the conclusion has to be checked here.
+    # Two gates, both load-bearing.
+    #
+    # 1. A bundle run that FAILED published nothing and built nothing worth testing -- 0.86.0's did
+    #    exactly that -- so testing it would report a red that is already known. `workflow_run`
+    #    fires on completion regardless of outcome, so the conclusion has to be checked here.
+    #
+    # 2. Only the bundle's own `workflow_run` and `workflow_dispatch` arms are chained. The bundle
+    #    also runs on `push: main` and `pull_request` (bundle-pypi-wheels.yml:4-23), and chaining
+    #    those is actively harmful: its `build-macos-wheels` / `build-windows-wheels` jobs carry
+    #    `github.event_name != 'pull_request'`, so a PR-triggered run uploads Linux wheels only --
+    #    measured on run 48881926529: wheels-linux-x86_64, wheels-linux-aarch64, sdist, shim and
+    #    nothing else. The macos-15 and windows-2022 rows would then find no wheel for their
+    #    platform and fail on every PR touching pyproject.toml / setup.py / ci/** / this bundle,
+    #    turning the one channel that is supposed to report a broken release into noise nobody
+    #    reads. The push arm is no better value: it would download ~1.57 GB of wheels per job for
+    #    a locally-built-wheel install that the bundle's own test-wheels and verify-* jobs already
+    #    do. Excluding `pull_request` also keeps fork-built artifacts out of this privileged
+    #    context entirely.
     if: >-
       ${{ github.event_name == 'workflow_dispatch'
-          || github.event.workflow_run.conclusion == 'success' }}
+          || (github.event.workflow_run.conclusion == 'success'
+              && (github.event.workflow_run.event == 'workflow_run'
+                  || github.event.workflow_run.event == 'workflow_dispatch')) }}
     name: pip install pyramids-core ${{ matrix.os }} py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -127,14 +144,27 @@ jobs:
         run: |
           set -euo pipefail
           # Only the bundle's own `workflow_run` trigger reaches its publish step, so that is the
-          # one case where PyPI already serves these wheels.
-          if [ "${UPSTREAM_EVENT:-}" = "workflow_run" ] || [ -z "${UPSTREAM_EVENT:-}" ]; then
-            echo "source=pypi" >> "$GITHUB_OUTPUT"
-            echo "installing from PyPI (upstream event: ${UPSTREAM_EVENT:-manual dispatch})"
-          else
-            echo "source=artifacts" >> "$GITHUB_OUTPUT"
-            echo "installing from run artifacts (upstream event: ${UPSTREAM_EVENT})"
-          fi
+          # one case where PyPI already serves these wheels. A manual dispatch of THIS workflow
+          # (empty upstream event) also targets the index. Artifact mode is for one upstream event
+          # only -- `workflow_dispatch` -- which builds the full platform matrix but publishes
+          # nothing. Anything else is a bug rather than a mode: the job `if:` above already refuses
+          # push and pull_request, so reaching this branch means the gate was widened without
+          # updating the ladder.
+          case "${UPSTREAM_EVENT:-}" in
+            workflow_run | "")
+              echo "source=pypi" >> "$GITHUB_OUTPUT"
+              echo "installing from PyPI (upstream event: ${UPSTREAM_EVENT:-manual dispatch})"
+              ;;
+            workflow_dispatch)
+              echo "source=artifacts" >> "$GITHUB_OUTPUT"
+              echo "installing from the bundle run's artifacts (upstream event: dispatch)"
+              ;;
+            *)
+              echo "::error::unexpected upstream event '${UPSTREAM_EVENT}'; the job gate and this" \
+                   "ladder disagree about which bundle runs are chained" >&2
+              exit 1
+              ;;
+          esac
           # On the chained path the version comes from the sdist the bundle built, never from the
           # index. On a manual dispatch it comes from the input, and an empty input means "latest"
           # -- an explicit human choice rather than an accident.
@@ -187,7 +217,9 @@ jobs:
               exit 0
             fi
             echo "attempt ${attempt} failed; the index may not serve ${SPEC} yet"
-            sleep $(( attempt * 20 ))
+            # No backoff after the final attempt -- a release that genuinely published no wheel for
+            # this interpreter should fail now, not 120s from now.
+            [ "${attempt}" -lt 6 ] && sleep $(( attempt * 20 ))
           done
           echo "::error::${SPEC} did not become installable from PyPI" >&2
           exit 1

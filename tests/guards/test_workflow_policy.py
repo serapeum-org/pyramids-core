@@ -193,11 +193,16 @@ class TestWorkflowsStayStaticallyLinted:
         # shellcheck hook never sees (it is `types: [shell]`, so `.sh` files only), and it was
         # unlinted until the findings behind this assertion were fixed. Turning them off again
         # silently un-lints it.
+        # Matched on the flag NAME, with leading dashes stripped: actionlint is a Go binary and
+        # Go's `flag` package treats `-shellcheck=` and `--shellcheck=` identically, so checking
+        # only the single-dash spelling would miss the double-dash one that disables it just as
+        # effectively.
         disabled = [
             arg
             for hook in actionlint["hooks"]
             for arg in hook.get("args", [])
-            if arg in {"-shellcheck=", "-pyflakes="}
+            if arg.lstrip("-").split("=")[0] in {"shellcheck", "pyflakes"}
+            and arg.endswith("=")
         ]
         assert not disabled, (
             f"the actionlint hook disables its external linters via {disabled}. That un-lints the "

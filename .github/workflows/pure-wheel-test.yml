@@ -182,15 +182,27 @@ jobs:
           - { name: parquet, pip_extra: "parquet", marker: "parquet", dir: "tests/feature", peer: "" }
           # interop is a [dependency-groups] entry, not an extra ("deliberately not a published
           # extra" -- pyproject.toml:73), so there is no `[interop]` for pip to resolve: install
-          # bare core and add xarray by name. These 735 tests cover to_xarray / from_xarray, the
-          # only sanctioned xarray surface in the package, and no CI job ran them with xarray
-          # present before this row -- every marker expression either deselects `interop`, or
-          # reaches them through `core` in the bare job below where xarray is absent and
-          # `requires_interop` skips them (#1790).
+          # bare core and add xarray by name.
+          #
+          # What this row adds that CI did not already have is the WHEEL, not the tests: the
+          # interop suite already runs on five interpreters via `tests.yml:77`, which calls the
+          # `interop-tests` pixi task (`pytest ... -m 'interop'`, pyproject.toml:367) in the
+          # py3XX conda envs. None of those installs a built wheel, so this row is the only place
+          # the xarray surface is exercised against the artifact a user receives.
+          #
+          # Scoped to the interop surface itself (214 tests) rather than all of `tests/` (731).
+          # The difference is almost entirely `tests/netcdf/parity`, which asserts agreement with
+          # whatever xarray version got resolved -- and this workflow is a RELEASE GATE
+          # (github-release.yml:172 has `needs: [prepare, pure-wheel-test]`) installing xarray
+          # unpinned from PyPI. A parity assertion broke exactly that way on this branch when PyPI
+          # served 2026.12.0 against conda's 2026.7.0, so those tests stay with the non-gating
+          # `interop-tests` step and out of the release path. See #1798.
+          #
           # `not zarr` because four interop tests also reach zarr through xarray's `.to_zarr`,
           # and this row installs only the wheel plus xarray. They still run in every env that
           # carries zarr; see the `zarr` marker in pyproject.toml.
-          - { name: interop, pip_extra: "",        marker: "interop and not zarr", dir: "tests/", peer: "xarray>=2023.1.0" }
+          - { name: interop, pip_extra: "", marker: "interop and not zarr",
+              dir: "tests/netcdf/interop tests/netcdf/ugrid", peer: "xarray>=2023.1.0" }
           # No `lazy` row: the backend is a plugin, not a published extra, so there is nothing for
           # pip to resolve here. The plugin's own CI covers it; core only guarantees the absent case.
           # With NO backend installed, every lazy op must raise the branded "install
