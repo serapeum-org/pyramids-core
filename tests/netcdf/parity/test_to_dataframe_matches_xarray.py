@@ -21,9 +21,12 @@ from pandas.testing import assert_frame_equal
 from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
-xr = pytest.importorskip("xarray")
+try:
+    import xarray as xr
+except ImportError:  # pragma: no cover - exercised only in the bare env
+    xr = None
 
 GEO = GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326)
 STAMPS = [0.0, 6.0]
@@ -69,6 +72,7 @@ def _exported(values: np.ndarray = CELLS) -> xr.Dataset:
 class TestTheFrameMatchesXarray:
     """The whole frame, compared with `assert_frame_equal`."""
 
+    @pytest.mark.interop
     def test_the_frames_are_equal(self):
         """Index names, index order, columns and values all agree.
 
@@ -78,6 +82,7 @@ class TestTheFrameMatchesXarray:
         """
         assert_frame_equal(_container().to_dataframe(), _exported().to_dataframe())
 
+    @pytest.mark.interop
     def test_a_cube_with_gaps_matches_too(self):
         """A sentinel becomes NaN, which is how xarray spells the same missing cell."""
         values = CELLS.copy()
@@ -104,6 +109,7 @@ class TestTheFrameMatchesXarray:
 class TestTheDefaultKeepsEveryRow:
     """`dropna=False` is the default, because xarray keeps every cell."""
 
+    @pytest.mark.interop
     def test_xarray_has_no_dropna_and_keeps_the_missing_row(self):
         """The premise behind the default, measured rather than assumed.
 

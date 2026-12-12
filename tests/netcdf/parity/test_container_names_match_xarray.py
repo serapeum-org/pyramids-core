@@ -25,7 +25,7 @@ import pytest
 
 from tests.netcdf.parity._catalogue import DATA, open_fixture
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
 #: The stores where the container's names and the export's disagree, each with its own test
 #: below. Kept as a set so the sweep can exclude exactly these and nothing else.
@@ -49,6 +49,7 @@ AGREEING = tuple(
 class TestTheNamesAgree:
     """The claim, on every store where it holds."""
 
+    @pytest.mark.interop
     @pytest.mark.parametrize("name", AGREEING, ids=lambda name: name[:-3])
     def test_iterating_the_container_yields_what_the_export_holds(self, name: str):
         """`list(nc)` and `list(nc.to_xarray())` name the same variables.
@@ -84,6 +85,7 @@ class TestTheNamesAgree:
         assert set(AGREEING).isdisjoint(DIVERGENT)
 
 
+@pytest.mark.interop
 class TestWhereTheNamesDisagree:
     """One test per store, each naming what the disagreement is."""
 

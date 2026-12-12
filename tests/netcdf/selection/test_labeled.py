@@ -27,9 +27,12 @@ from pyramids.netcdf import LabeledDataset
 from pyramids.netcdf import labeled as labeled_mod
 from pyramids.netcdf.labeled import _is_remote_url, _is_zarr_store
 
-xr = pytest.importorskip("xarray")
+try:
+    import xarray as xr
+except ImportError:  # pragma: no cover - exercised only in the bare env
+    xr = None
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
 N_TIME, N_FEAT = 4, 3
 
@@ -79,6 +82,7 @@ def zarr_store(tmp_path: Path) -> Path:
 class TestLabeledDatasetRead:
     """Open a label-indexed store and expose its structure."""
 
+    @pytest.mark.interop
     def test_netcdf_exposes_dims_coords_variables(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         assert store.sizes == {"time": N_TIME, "feature_id": N_FEAT}
@@ -86,12 +90,14 @@ class TestLabeledDatasetRead:
         assert "gage_id" in store.coordinate_names
         assert store.variable_names == ["streamflow"]
 
+    @pytest.mark.interop
     def test_zarr_exposes_dims_coords_variables(self, zarr_store: Path):
         store = LabeledDataset.read_file(zarr_store)
         assert store.sizes == {"time": N_TIME, "feature_id": N_FEAT}
         assert "feature_id" in store.coordinate_names
         assert store.variable_names == ["streamflow"]
 
+    @pytest.mark.interop
     def test_isel_positional_slice_keeps_dim(self, nc_store: Path):
         """`isel` selects by integer position; a slice keeps the dimension."""
         store = LabeledDataset.read_file(nc_store)
@@ -99,30 +105,35 @@ class TestLabeledDatasetRead:
         assert sub.sizes["time"] == 2
         assert sub.sizes["feature_id"] == N_FEAT
 
+    @pytest.mark.interop
     def test_isel_scalar_drops_dim(self, nc_store: Path):
         """A scalar `isel` keeps one step and drops the dimension, like `sel` with a scalar."""
         store = LabeledDataset.read_file(nc_store)
         sub = store.isel(time=0)
         assert "time" not in sub.sizes
 
+    @pytest.mark.interop
     def test_isel_unknown_dim_raises(self, nc_store: Path):
         """`isel` refuses a name that is not a dimension."""
         store = LabeledDataset.read_file(nc_store)
         with pytest.raises(KeyError, match="not a dimension"):
             store.isel(nope=0)
 
+    @pytest.mark.interop
     def test_sel_slice_is_the_label_range(self, nc_store: Path):
         """`sel(time=slice(a, b))` is the CF-aware label window the old `select_time` gave."""
         store = LabeledDataset.read_file(nc_store)
         a = store.sel(time=slice("2010-06-02", "2010-06-03"))
         assert a.sizes["time"] == 2
 
+    @pytest.mark.interop
     def test_sel_slice_rejects_a_step(self, nc_store: Path):
         """A label range takes no step -- a positional stride is `isel`'s job."""
         store = LabeledDataset.read_file(nc_store)
         with pytest.raises(ValueError, match="takes no step"):
             store.sel(time=slice("2010-06-01", "2010-06-30", 2))
 
+    @pytest.mark.interop
     def test_deprecated_selection_aliases_still_work_and_warn(self, nc_store: Path):
         """`select*` forward to `sel*`, and `select_time` to `sel(time=slice(...))`, with a warning."""
         store = LabeledDataset.read_file(nc_store)
@@ -135,6 +146,7 @@ class TestLabeledDatasetRead:
             b = store.select_time("2010-06-02", "2010-06-03")
         assert b.sizes["time"] == 2
 
+    @pytest.mark.interop
     def test_deprecated_name_accessors_still_work_and_warn(self, nc_store: Path):
         """The old `variables`/`coordinates`/`dimensions` names alias the `*_names` ones.
 
@@ -152,10 +164,12 @@ class TestLabeledDatasetRead:
                 aliased = getattr(store, old)
             assert aliased == getattr(store, new), old
 
+    @pytest.mark.interop
     def test_engine_override_opens_zarr(self, zarr_store: Path):
         store = LabeledDataset.read_file(zarr_store, engine="zarr")
         assert store.variable_names == ["streamflow"]
 
+    @pytest.mark.interop
     def test_zarr_v3_string_coord_is_read(self, tmp_path: Path):
         """A Zarr v3 string coord is read as a normal coordinate (GDAL >= 3.13).
 
@@ -184,6 +198,7 @@ class TestLabeledDatasetRead:
             np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT),
         )
 
+    @pytest.mark.interop
     def test_unreadable_array_skipped_with_warning(self, tmp_path: Path, monkeypatch):
         """An array GDAL cannot read is dropped with a warning; numeric data stays.
 
@@ -224,10 +239,12 @@ class TestLabeledDatasetRead:
             np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT),
         )
 
+    @pytest.mark.interop
     def test_variables_subset(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store, variables=["streamflow"])
         assert store.variable_names == ["streamflow"]
 
+    @pytest.mark.interop
     def test_variables_unknown_name_raises(self, nc_store: Path):
         """An unknown name in ``variables=`` raises KeyError and releases the handle.
 
@@ -239,6 +256,7 @@ class TestLabeledDatasetRead:
         nc_store.unlink()  # raises PermissionError on Windows if the handle leaked
         assert not nc_store.exists()
 
+    @pytest.mark.interop
     def test_getitem_and_contains(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         assert "streamflow" in store
@@ -247,10 +265,12 @@ class TestLabeledDatasetRead:
         assert arr.dims == ("time", "feature_id")
         assert arr.shape == (N_TIME, N_FEAT)
 
+    @pytest.mark.interop
     def test_feature_id_coord_values(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         assert list(store["feature_id"].values) == [101, 202, 303]
 
+    @pytest.mark.interop
     def test_time_coord_decoded_to_datetime(self, nc_store: Path):
         """A CF time coordinate is decoded to datetime64, not raw numbers."""
         store = LabeledDataset.read_file(nc_store)
@@ -258,6 +278,7 @@ class TestLabeledDatasetRead:
         assert np.issubdtype(times.dtype, np.datetime64), f"got {times.dtype}"
         assert str(times[0]).startswith("2010-06-01")
 
+    @pytest.mark.interop
     def test_repr_is_structure_only(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         text = repr(store)
@@ -265,6 +286,7 @@ class TestLabeledDatasetRead:
         assert "streamflow" in text
         assert "feature_id" in text
 
+    @pytest.mark.interop
     def test_dimensions_property(self, nc_store: Path):
         store = LabeledDataset.read_file(nc_store)
         assert store.dimension_names == ["time", "feature_id"]
@@ -273,6 +295,7 @@ class TestLabeledDatasetRead:
         with pytest.raises(ValueError, match="could not open"):
             LabeledDataset.read_file(tmp_path / "does-not-exist.nc")
 
+    @pytest.mark.interop
     def test_missing_group_raises_and_releases_handle(self, nc_store: Path):
         """A bad ``group`` name raises and does not leak the GDAL handle.
 
@@ -287,6 +310,7 @@ class TestLabeledDatasetRead:
         assert not nc_store.exists()
 
 
+@pytest.mark.interop
 class TestLabeledDatasetSelect:
     """Select by label dimension and by a secondary 1-D coord."""
 
@@ -416,6 +440,7 @@ class TestLabeledDatasetSelect:
         assert list(sub["feature_id"].values) == [303, 101]
 
 
+@pytest.mark.interop
 class TestLabeledDatasetTimeSlice:
     """Slice the time axis, composing with label selection."""
 
@@ -474,6 +499,7 @@ class TestLabeledDatasetTimeSlice:
         assert isinstance(decoded[0], cftime.DatetimeNoLeap), f"got {type(decoded[0])}"
 
 
+@pytest.mark.interop
 class TestLabeledDatasetClose:
     """close() / context manager release the GDAL store handle."""
 
@@ -493,6 +519,7 @@ class TestLabeledDatasetClose:
         assert not nc_store.exists(), "file must be removable after the with-block"
 
 
+@pytest.mark.interop
 class TestLabeledDatasetBbox:
     """Bbox subset via the in-file 1-D lat/lon coords."""
 
@@ -553,6 +580,7 @@ class TestLabeledDatasetBbox:
         assert list(sub["feature_id"].values) == [202]
 
 
+@pytest.mark.interop
 class TestLabeledDatasetWrite:
     """Typed tabular write-out (DataFrame / Parquet / CSV)."""
 

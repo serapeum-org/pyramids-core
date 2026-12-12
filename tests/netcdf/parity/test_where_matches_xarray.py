@@ -21,9 +21,12 @@ from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, NetCDFBase
 from pyramids.netcdf import GeoReference as NCGeoReference
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
-xr = pytest.importorskip("xarray")
+try:
+    import xarray as xr
+except ImportError:  # pragma: no cover - exercised only in the bare env
+    xr = None
 
 GEO_REF = GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326)
 NDV = -9999.0
@@ -69,6 +72,7 @@ def _read(raster: Dataset) -> np.ndarray:
     return values
 
 
+@pytest.mark.interop
 class TestWhereMatchesXarray:
     """Each condition form answers what xarray answers for the same mask."""
 
@@ -133,6 +137,7 @@ class TestWhereMatchesXarray:
         assert np.isnan(theirs[1, 1])
 
 
+@pytest.mark.interop
 class TestDropMatchesXarray:
     """`drop=True` keeps the same block of cells xarray keeps."""
 
