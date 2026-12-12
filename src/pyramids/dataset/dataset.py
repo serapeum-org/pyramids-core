@@ -576,9 +576,12 @@ def _odim_h5_no_data_value(
         if len(declared) == 1:
             raw = next(iter(declared.values()))
         elif declared and "://" in description:
+            # The group path minus the trailing array name: `://dataset1/data1/data` keys on
+            # `dataset1_data1_`. A path with no group segment joins to the unmatchable
+            # `_what_nodata` (the filter above requires a leading underscore, so even a
+            # root-level `what_nodata` is never collected), so it needs no separate guard.
             groups = description.rsplit("://", 1)[1].strip("/").split("/")[:-1]
-            if groups:
-                raw = declared.get(f"{'_'.join(groups)}_what_nodata")
+            raw = declared.get(f"{'_'.join(groups)}_what_nodata")
         if raw is not None:
             try:
                 sentinel = float(raw)

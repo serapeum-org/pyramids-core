@@ -228,6 +228,30 @@ class TestOdimNoDataValueHelper:
             is None
         )
 
+    def test_a_path_with_no_group_segment_stays_ambiguous(self):
+        """A description whose path is only the array name yields no prefix to match on."""
+        metadata = {
+            "Conventions": "ODIM_H5/V2_3",
+            "dataset1_data1_what_nodata": "65535",
+            "dataset2_data1_what_nodata": "255",
+        }
+
+        assert _odim_h5_no_data_value(metadata, 'HDF5:"f.hdf5"://data') is None
+
+    def test_a_trailing_slash_in_the_path_still_pairs(self):
+        """`strip("/")` absorbs a trailing separator, so the group prefix is unchanged."""
+        metadata = {
+            "Conventions": "ODIM_H5/V2_3",
+            "dataset1_data1_what_nodata": "65535",
+            "dataset2_data1_what_nodata": "255",
+        }
+
+        paired = _odim_h5_no_data_value(
+            metadata, 'HDF5:"f.hdf5"://dataset1/data1/data/'
+        )
+
+        assert paired == SENTINEL, paired
+
     def test_a_single_sentinel_needs_no_path(self):
         """One declared key is unambiguous on its own, as the single-composite granule shows."""
         metadata = {
