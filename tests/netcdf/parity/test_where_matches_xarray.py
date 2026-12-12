@@ -40,9 +40,6 @@ def _raster() -> Dataset:
 #: `VALUES` under NaN-gap semantics: the no-data cell reads as NaN, which is what a
 #: comparison has to see for `NDV > t` not to select the gap as an ordinary number.
 MASKED = np.where(VALUES == NDV, np.nan, VALUES)
-#: Cell-centre coordinates of the 3x4 grid, north-up, as the geotransform lays it out.
-Y_CENTRES = [2.5, 1.5, 0.5]
-X_CENTRES = [0.5, 1.5, 2.5, 3.5]
 
 
 def _expected(threshold: float, other: float = np.nan) -> np.ndarray:
@@ -62,36 +59,21 @@ def _expected(threshold: float, other: float = np.nan) -> np.ndarray:
     return np.where(MASKED > threshold, MASKED, other)
 
 
-def _surviving_block(threshold: float) -> tuple[slice, slice]:
-    """Row and column slices of the bounding box `drop=True` keeps.
-
-    xarray trims a dropped result to the smallest rectangle containing every surviving cell,
-    so the box is the span of rows and of columns that hold at least one.
-
-    Args:
-        threshold: The comparison threshold.
-
-    Returns:
-        tuple[slice, slice]: The `(rows, columns)` slices to keep.
-    """
-    keep = MASKED > threshold
-    rows = np.flatnonzero(keep.any(axis=1))
-    cols = np.flatnonzero(keep.any(axis=0))
-    return slice(rows.min(), rows.max() + 1), slice(cols.min(), cols.max() + 1)
-
-
-def _expected_dropped(threshold: float) -> np.ndarray:
-    """`where(values > threshold, drop=True)` on the NaN-masked grid.
-
-    Args:
-        threshold: The comparison threshold.
-
-    Returns:
-        np.ndarray: The trimmed block, unselected cells NaN.
-    """
-    rows, cols = _surviving_block(threshold)
-    block = MASKED[rows, cols]
-    return np.where(block > threshold, block, np.nan)
+#: `where(..., drop=True)` per threshold: the trimmed block, then the cell-centre coordinates
+#: that survive with it. Written out rather than recomputed, because deriving the kept block in
+#: the test would transcribe `_where_trimmed`'s own bounding-box rule and check the
+#: implementation against a copy of itself. Read them off `VALUES` by hand: `>5` keeps the two
+#: bottom rows (the gap and the 5 fail, so they read NaN), `>9` keeps `10, 11, 12` on the bottom
+#: row, `>10` keeps `11, 12`. Verified equal to `xds.where(xds > t, drop=True)` on 2026.7.0.
+DROPPED = {
+    5.0: (
+        [[np.nan, np.nan, 7.0, 8.0], [9.0, 10.0, 11.0, 12.0]],
+        [1.5, 0.5],
+        [0.5, 1.5, 2.5, 3.5],
+    ),
+    9.0: ([[10.0, 11.0, 12.0]], [0.5], [1.5, 2.5, 3.5]),
+    10.0: ([[11.0, 12.0]], [0.5], [2.5, 3.5]),
+}
 
 
 def _read(raster: Dataset) -> np.ndarray:
@@ -180,7 +162,7 @@ class TestDropMatchesXarray:
         Args:
             threshold: The comparison threshold.
         """
-        expected = _expected_dropped(threshold)
+        expected = np.array(DROPPED[threshold][0], dtype="float64")
         ours = _raster().analysis.where(VALUES > threshold, drop=True)
         assert ours.rows == expected.shape[0], (ours.rows, expected.shape)
         assert ours.columns == expected.shape[1], (ours.columns, expected.shape)
@@ -188,13 +170,13 @@ class TestDropMatchesXarray:
 
     def test_the_trimmed_grid_holds_the_same_coordinates(self):
         """The kept rows and columns are the ones xarray kept, read off the geotransform."""
-        rows, cols = _surviving_block(9)
+        _, expected_y, expected_x = DROPPED[9.0]
         ours = _raster().analysis.where(VALUES > 9, drop=True)
         geo = ours.geotransform
         centres_x = [geo[0] + (i + 0.5) * geo[1] for i in range(ours.columns)]
         centres_y = [geo[3] + (i + 0.5) * geo[5] for i in range(ours.rows)]
-        np.testing.assert_allclose(centres_x, X_CENTRES[cols])
-        np.testing.assert_allclose(centres_y, Y_CENTRES[rows])
+        np.testing.assert_allclose(centres_x, expected_x)
+        np.testing.assert_allclose(centres_y, expected_y)
 
 
 class TestTheReceivers:
