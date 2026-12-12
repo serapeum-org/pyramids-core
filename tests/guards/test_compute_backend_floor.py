@@ -46,6 +46,16 @@ FIRST_PLUGIN_RELEASE: dict[int, str] = {2: "0.1.0"}
 FIRST_HINT_FREE_PLUGIN_RELEASE: str | None = "0.1.1"
 
 
+# The first pyramids-lazy release whose backend provides `set_lazy_vector_partition_bytes`
+# (serapeum-org/pyramids-lazy#90 / PR #91 -- merged upstream, unreleased when this was recorded).
+# `pyramids.base._configure._set_lazy_backend_partition_bytes` reaches that capability by name, so
+# until a release carries it `configure_lazy_vector(target_bytes_per_partition=...)` reports the
+# knob as not applied for the whole installed base. Verified against the published 0.4.1: it still
+# ships `_vector_read.py` and defines no such method, so every release 0.1.0-0.4.1 lacks it. Set
+# this to the release that first ships it and raise the lazy group's floor in the same change.
+FIRST_PARTITION_SETTER_PLUGIN_RELEASE: str | None = None
+
+
 def _lazy_group_floor() -> str:
     """The `>=` floor of the `pyramids-lazy` requirement in the `e2e` group.
 
@@ -145,4 +155,49 @@ def test_the_deprecated_hint_shim_tracks_the_floor():
             "the floor now excludes every plugin that imports lazy_extra_hint, so the "
             "deprecated shim should be deleted from pyramids.base._utils and dropped "
             "from pyramids.lazy_support"
+        )
+
+
+def test_the_partition_setter_capability_tracks_the_floor():
+    """The partition knob may only be assumed present once the floor guarantees it.
+
+    Test scenario:
+        While FIRST_PARTITION_SETTER_PLUGIN_RELEASE is unset, every published pyramids-lazy
+        lacks `set_lazy_vector_partition_bytes`, so core must degrade -- the helper returns
+        False rather than raising or assuming. Once it is set, the floor must have been raised
+        to that release so the capability is guaranteed and the knob stops being a silent
+        no-op. Doing either half alone is the failure this pins.
+    """
+    import pyramids.base._compute_backend as cb
+    from pyramids.base._configure import _set_lazy_backend_partition_bytes
+
+    if FIRST_PARTITION_SETTER_PLUGIN_RELEASE is None:
+
+        class _BackendWithoutTheCapability:
+            """A published-plugin shape: current seam version, no partition setter."""
+
+            api_version = cb.COMPUTE_BACKEND_API_VERSION
+
+        original = cb._CACHE
+        cb._CACHE = {"lazy": _BackendWithoutTheCapability()}
+        try:
+            degrades = _set_lazy_backend_partition_bytes(1024) is False
+        finally:
+            cb._CACHE = original
+            cb.clear_compute_backend_cache()
+
+        assert degrades, (
+            "core stopped tolerating a backend without set_lazy_vector_partition_bytes while "
+            "FIRST_PARTITION_SETTER_PLUGIN_RELEASE is still unset. Every published "
+            "pyramids-lazy lacks that capability, so core must report the knob as not applied "
+            "instead of raising or assuming. Release the plugin that provides it, record its "
+            "version here, and raise the lazy dependency-group floor in the same change."
+        )
+    else:
+        floor = _lazy_group_floor()
+        assert _as_tuple(floor) >= _as_tuple(FIRST_PARTITION_SETTER_PLUGIN_RELEASE), (
+            f"the lazy group floors pyramids-lazy at {floor}, which still permits a plugin "
+            f"without set_lazy_vector_partition_bytes, so configure_lazy_vector's "
+            f"target_bytes_per_partition would silently not apply; raise it to "
+            f">= {FIRST_PARTITION_SETTER_PLUGIN_RELEASE}"
         )

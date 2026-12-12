@@ -27,6 +27,8 @@ from typing import Any
 
 from osgeo import gdal
 
+from pyramids.base._compute_backend import require_compute_backend
+
 logger = logging.getLogger(__name__)
 
 
@@ -238,10 +240,10 @@ def configure_lazy_vector(
        (or `synchronous` for debugging) via :func:`dask.config.set`
        so subsequent `.compute()` calls use the right backend without
        every caller remembering to pass `scheduler=...`.
-    2. **Target bytes-per-partition.** Patches the module-level
-       `_LAZY_TARGET_BYTES_PER_PARTITION` constant the backend's
-       lazy vector reader uses to pick a default `npartitions` from
-       file size. Takes effect only when the backend is installed.
+    2. **Target bytes-per-partition.** Asks the backend to set the
+       partition-size target its lazy vector reader uses to pick a
+       default `npartitions` from file size. Takes effect only when a
+       backend carrying that capability is installed.
        Users running on
        machines with more RAM per worker can raise it; users on
        memory-constrained workers should lower it.
@@ -279,10 +281,12 @@ def configure_lazy_vector(
             ... )
             >>> applied["scheduler"]
             'processes'
-            >>> applied["target_bytes_per_partition"]
-            268435456
 
             ```
+          `target_bytes_per_partition` appears in `applied` only when the installed backend
+          carries `set_lazy_vector_partition_bytes`, so the example does not assert it: with no
+          backend, a bare one, or one predating that capability the key is absent by design and
+          the value is reported as not applied rather than silently claimed.
     """
     applied: dict[str, Any] = {}
     if scheduler is not None:
@@ -310,24 +314,51 @@ def configure_lazy_vector(
 def _set_lazy_backend_partition_bytes(value: int) -> bool:
     """Set the backend's lazy-vector partition-size knob; report whether it took effect.
 
-    The live partitioning runs in ``pyramids_lazy._vector_read`` (the lazy vector bodies moved to
-    the backend), so the value is mirrored there. Importing that module needs the backend and its
-    ``[parquet]`` dependency; when either is absent the import raises and nothing is set.
+    Goes through the ``backend`` seam -- ``set_lazy_vector_partition_bytes``, an additive
+    duck-typed capability reached by ``getattr`` like ``classify_zarr_store`` / ``focal_lazy``
+    -- so core never names a private backend module. The backend owns where the constant lives.
 
     Args:
         value: Target bytes per dask partition.
 
     Returns:
-        ``True`` when the backend was present and the knob was set, ``False`` otherwise. The caller
-        uses this so it never reports an unapplied setting as applied.
+        ``True`` when a backend carrying the capability set the knob. ``False`` when no backend is
+        installed, when the installed one predates the capability, and when the capability itself
+        cannot run because the backend's lazy-vector extra is absent -- none of which propagate out
+        of the public API, so the caller can report the setting as unapplied instead.
+
+        A ``False`` is logged at warning level: the caller may discard the return value (the
+        tutorial snippet does), so the log is what keeps a dropped setting discoverable rather than
+        silently leaving the backend's default in place.
     """
+    applied = False
     try:
-        from pyramids_lazy import _vector_read as _lazy_fc_mod
+        backend: Any = require_compute_backend()
+        setter = getattr(backend, "set_lazy_vector_partition_bytes", None)
+        if callable(setter):
+            setter(int(value))
+            applied = True
+        else:
+            logger.warning(
+                "the installed pyramids-lazy backend provides no "
+                "`set_lazy_vector_partition_bytes`, so target_bytes_per_partition=%s was not "
+                "applied and the backend keeps its default; upgrade pyramids-lazy to a release "
+                "that carries the capability.",
+                int(value),
+            )
     except ImportError:
-        # No backend, or the backend without its [parquet] extra. Either way the knob cannot be set.
-        return False
-    _lazy_fc_mod._LAZY_TARGET_BYTES_PER_PARTITION = int(value)
-    return True
+        # One clause covers both misses, because `OptionalPackageDoesNotExist` subclasses
+        # `ImportError`: the seam raising it when no backend is installed, and the capability's
+        # own raise when the backend lacks its lazy-vector extra (a bare `pip install
+        # pyramids-lazy`, which is the install core's branded error prescribes). The call sits
+        # inside the guard for that second case -- `getattr` finds the method on any plugin
+        # build, extras or not, so its absence is not what protects us here.
+        logger.warning(
+            "no usable pyramids-lazy backend, so target_bytes_per_partition=%s was not applied; "
+            "install pyramids-lazy[parquet] to set it.",
+            int(value),
+        )
+    return applied
 
 
 def _register_lazy_vector_worker_plugin(
