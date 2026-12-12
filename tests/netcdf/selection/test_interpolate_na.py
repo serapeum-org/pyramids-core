@@ -1,9 +1,11 @@
 """`interpolate_na` — fill the interior gaps along a dimension from the cells around them.
 
-Every expectation is xarray's, computed by xarray in the test: `xds.interpolate_na(dim,
-method=..., limit=..., use_coordinate=...)`. The case that proves `use_coordinate` works is
-the uneven axis, where measuring by coordinate and measuring by position give different
-answers.
+The expected values are frozen literals (#1798), committed once instead of recomputed by
+xarray on every run. Each is checkable by hand: on the even axis `[0, 1, 2, 3]` the two gaps
+sit between 1.0 and 7.0 and take the equal steps `3.0, 5.0`; on the uneven `[0, 1, 5, 6]` the
+fill is `1 + t`, so the gaps at `t=1` and `t=5` become 2.0 and 6.0. That uneven axis is the
+case that proves `use_coordinate` really measures distance, because measuring by position
+instead gives `[1, 3, 5, 7]`.
 """
 
 from __future__ import annotations
@@ -14,14 +16,30 @@ from numpy.testing import assert_allclose
 
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
-pytestmark = pytest.mark.interop
-
-xr = pytest.importorskip("xarray")
+# Extras-free since #1798 froze the expectations: `core` is what the bare-wheel job selects
+# positively, so dropping `interop` without adding this would run these nowhere but the main
+# matrix.
+pytestmark = pytest.mark.core
 
 GEO = GeoReference(geo=(0.0, 1.0, 0.0, 1.0, 0.0, -1.0), epsg=4326)
 EVEN = [0.0, 1.0, 2.0, 3.0]
 UNEVEN = [0.0, 1.0, 5.0, 6.0]
 GAPPED = [1.0, np.nan, np.nan, 7.0]
+
+#: Linear fill by coordinate distance. On `EVEN` the gaps between 1.0 and 7.0 take equal
+#: steps; on `UNEVEN` the fill is `1 + t`, so `t=1` is 2.0 and `t=5` is 6.0.
+LINEAR_EVEN = [1.0, 3.0, 5.0, 7.0]
+LINEAR_UNEVEN = [1.0, 2.0, 6.0, 7.0]
+#: Measuring by position ignores the coordinate, so `UNEVEN` fills the way `EVEN` does.
+LINEAR_BY_POSITION = [1.0, 3.0, 5.0, 7.0]
+#: `limit` caps how many consecutive gaps a run may fill, counted forward from the left, so a
+#: limit of 1 fills the first gap of the two-gap run and leaves the second.
+LIMIT_ONE = [1.0, 3.0, np.nan, 7.0]
+LIMIT_TWO_OR_MORE = [1.0, 3.0, 5.0, 7.0]
+#: `"nearest"` takes the closer neighbour: `t=1` is nearer `t=0` (1.0), `t=2` nearer `t=3` (7.0).
+NEAREST_EVEN = [1.0, 1.0, 7.0, 7.0]
+#: Only an interior gap has two sides to be placed between, so the edges keep their NaN.
+LEADING_AND_TRAILING = [np.nan, 2.0, 3.0, 4.0, np.nan]
 
 
 def _variable(values: list[float], stamps: list[float]) -> NetCDFBase:
@@ -43,21 +61,6 @@ def _variable(values: list[float], stamps: list[float]) -> NetCDFBase:
     ).get_variable("t")
 
 
-def _exported(values: list[float], stamps: list[float]) -> xr.DataArray:
-    """The same column as xarray sees it.
-
-    Args:
-        values: One value per step.
-        stamps: The `time` coordinate values.
-
-    Returns:
-        xr.DataArray: The column.
-    """
-    return xr.DataArray(
-        np.array(values, dtype="float64"), dims=("time",), coords={"time": stamps}
-    )
-
-
 def _read(result: NetCDFBase) -> list[float]:
     """A one-cell result's values as a flat list, its gaps as NaN.
 
@@ -74,63 +77,68 @@ def _read(result: NetCDFBase) -> list[float]:
     return values.tolist()
 
 
-class TestAgainstXarray:
-    """Each case answers what `xds.interpolate_na` answers for the same column."""
+class TestTheFilledValues:
+    """Each case fills the gaps with the values frozen at the top of this module."""
 
-    @pytest.mark.parametrize("stamps", [EVEN, UNEVEN])
-    def test_the_default_linear_fill(self, stamps):
-        """An evenly and an unevenly spaced axis both match.
+    @pytest.mark.parametrize(
+        ("stamps", "expected"),
+        [(EVEN, LINEAR_EVEN), (UNEVEN, LINEAR_UNEVEN)],
+        ids=["even", "uneven"],
+    )
+    def test_the_default_linear_fill(self, stamps, expected):
+        """An evenly and an unevenly spaced axis each fill by coordinate distance.
 
         Args:
             stamps: The `time` coordinates.
+            expected: The frozen fill for those coordinates.
         """
         assert_allclose(
             _read(_variable(GAPPED, stamps).interpolate_na("time")),
-            _exported(GAPPED, stamps).interpolate_na("time").values,
+            expected,
             equal_nan=True,
         )
 
     def test_the_uneven_axis_is_the_case_that_proves_the_coordinate_is_used(self):
-        """Measuring by coordinate and by position give different answers, and both match.
+        """Measuring by coordinate and by position give different answers, and both are pinned.
 
         Test scenario:
             On `[0, 1, 5, 6]` the two gaps sit right after the first value and right before
             the last, so the coordinate answer `[1, 2, 6, 7]` is nothing like the positional
-            `[1, 3, 5, 7]`. Matching both is what shows the distance is really measured.
+            `[1, 3, 5, 7]`. Pinning both is what shows the distance is really measured.
         """
-        exported = _exported(GAPPED, UNEVEN)
         by_coordinate = _read(_variable(GAPPED, UNEVEN).interpolate_na("time"))
         by_position = _read(
             _variable(GAPPED, UNEVEN).interpolate_na("time", use_coordinate=False)
         )
-        assert by_coordinate != by_position
-        assert_allclose(
-            by_coordinate, exported.interpolate_na("time").values, equal_nan=True
+        assert by_coordinate != by_position, (
+            f"the coordinate and positional fills must differ on an uneven axis, "
+            f"both gave {by_coordinate}"
         )
-        assert_allclose(
-            by_position,
-            exported.interpolate_na("time", use_coordinate=False).values,
-            equal_nan=True,
-        )
+        assert_allclose(by_coordinate, LINEAR_UNEVEN, equal_nan=True)
+        assert_allclose(by_position, LINEAR_BY_POSITION, equal_nan=True)
 
-    @pytest.mark.parametrize("limit", [1, 2, 3])
-    def test_the_limit(self, limit):
-        """A run longer than the limit keeps the gaps beyond it, as xarray keeps them.
+    @pytest.mark.parametrize(
+        ("limit", "expected"),
+        [(1, LIMIT_ONE), (2, LIMIT_TWO_OR_MORE), (3, LIMIT_TWO_OR_MORE)],
+    )
+    def test_the_limit(self, limit, expected):
+        """A run longer than the limit keeps the gaps beyond it.
 
         Args:
             limit: How many consecutive gaps a run may fill.
+            expected: The frozen fill for that limit.
         """
         assert_allclose(
             _read(_variable(GAPPED, EVEN).interpolate_na("time", limit=limit)),
-            _exported(GAPPED, EVEN).interpolate_na("time", limit=limit).values,
+            expected,
             equal_nan=True,
         )
 
     def test_the_nearest_method(self):
-        """`"nearest"` takes the closer neighbour, and agrees with xarray's."""
+        """`"nearest"` takes the closer neighbour."""
         assert_allclose(
             _read(_variable(GAPPED, EVEN).interpolate_na("time", "nearest")),
-            _exported(GAPPED, EVEN).interpolate_na("time", method="nearest").values,
+            NEAREST_EVEN,
             equal_nan=True,
         )
 
@@ -140,7 +148,7 @@ class TestAgainstXarray:
         stamps = [0.0, 1.0, 2.0, 3.0, 4.0]
         assert_allclose(
             _read(_variable(values, stamps).interpolate_na("time")),
-            _exported(values, stamps).interpolate_na("time").values,
+            LEADING_AND_TRAILING,
             equal_nan=True,
         )
 
