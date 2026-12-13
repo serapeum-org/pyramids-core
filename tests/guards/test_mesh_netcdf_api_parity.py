@@ -523,7 +523,8 @@ class TestTheDivergenceSetIsNotStale:
             the guard a rubber stamp.
         """
         reason = DIVERGENT[name]
-        assert len(reason) >= 20 and "TODO" not in reason, f"{name}: {reason!r}"
+        assert len(reason) >= 20, f"{name}: reason too short to be one: {reason!r}"
+        assert "TODO" not in reason, f"{name}: reason is a placeholder: {reason!r}"
 
 
 class TestMembersAbsentOnTheMeshAreDeclared:
@@ -600,7 +601,10 @@ class TestTheMeshRefusesTheRectangularPositionalCall:
             for p in mesh_parameters.values()
             if p.name not in ("self", "cls") and p.kind in positional
         ]
-        assert netcdf_positional and netcdf_positional[0] == "dim", (
+        assert netcdf_positional, (
+            f"NetCDFBase.{name} takes no positional parameter at all: {netcdf_positional}"
+        )
+        assert netcdf_positional[0] == "dim", (
             f"NetCDFBase.{name} no longer takes `dim` positionally: {netcdf_positional}"
         )
         assert "dim" not in mesh_positional, (
