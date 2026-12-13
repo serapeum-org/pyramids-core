@@ -13,6 +13,7 @@ Zarr fixtures still go through xarray, and those few tests carry the markers for
 
 from __future__ import annotations
 
+import json
 import warnings
 from pathlib import Path
 
@@ -27,11 +28,6 @@ from pyramids.base.remote import _strip_container_prefix
 from pyramids.netcdf import LabeledDataset
 from pyramids.netcdf import labeled as labeled_mod
 from pyramids.netcdf.labeled import _is_remote_url, _is_zarr_store
-
-try:
-    import xarray as xr
-except ImportError:  # pragma: no cover - exercised only in the bare env
-    xr = None
 
 pytestmark = pytest.mark.core
 
@@ -131,34 +127,85 @@ def nc_store(tmp_path: Path) -> Path:
     return _write_streamflow(tmp_path / "channel_rt.nc")
 
 
-def _streamflow_dataset() -> "xr.Dataset":
-    """The same store as an `xarray.Dataset`, for the Zarr fixtures only.
+def _write_zarr_v3(path: Path) -> Path:
+    """Hand-build the streamflow store as Zarr v3, with `json` and `numpy` alone.
 
-    The NetCDF fixtures write through GDAL (see `_write_streamflow`), but the Zarr ones cannot
-    follow: GDAL's Zarr *writer* refuses the string coordinate these tests need
-    ("String arrays of unlimited size are not supported"), so the store has to be written by a
-    library that can -- which here means xarray. Its `.to_zarr` then needs zarr as well, so the
-    four tests that build a store carry both markers: `interop` for the writer and `zarr` for
-    the store. Every NetCDF fixture in this file became extras-free, the NoLeap calendar one
-    included -- `cftime` is a hard dependency, so GDAL plus `cftime.date2num` encodes that axis
-    without any optional engine (#1798).
+    A Zarr v3 store is metadata plus chunk bytes on disk, so it needs no Zarr library to
+    produce (#1798). That matters here because this fixture's POINT is the string encoding:
+    `gage_id` is written `fixed_length_utf32` with `length_bytes: 32`, which is exactly the
+    data type GDAL gained support for in 3.13 (OSGeo/gdal#13782) and what the tests below
+    exist to pin.
+
+    One deliberate difference from what `.to_zarr` emits: the codec chain is `bytes` only,
+    where xarray adds `zstd`. The compressor is not the subject -- the data type is -- and a
+    `zstd` chunk could not be written without a compressor that the whole 3.11-3.15 matrix
+    has (`compression.zstd` is 3.14+). Verified that GDAL reads this store with no warning
+    and returns the strings verbatim.
+
+    Args:
+        path: Destination `.zarr` directory.
 
     Returns:
-        xr.Dataset: The `(time, feature_id)` store.
+        Path: `path`.
     """
-    time = np.array(
-        ["2010-06-01", "2010-06-02", "2010-06-03", "2010-06-04"], dtype="datetime64[ns]"
+    codecs = [{"name": "bytes", "configuration": {"endian": "little"}}]
+
+    def write_array(
+        name, values, data_type, dimension_names, fill_value, attributes=None
+    ):
+        """Write one v3 array: its `zarr.json` and its single chunk."""
+        directory = path / name
+        (directory / "c").mkdir(parents=True, exist_ok=True)
+        (directory / "zarr.json").write_text(
+            json.dumps(
+                {
+                    "zarr_format": 3,
+                    "node_type": "array",
+                    "shape": list(values.shape),
+                    "data_type": data_type,
+                    "chunk_grid": {
+                        "name": "regular",
+                        "configuration": {"chunk_shape": list(values.shape)},
+                    },
+                    "chunk_key_encoding": {
+                        "name": "default",
+                        "configuration": {"separator": "/"},
+                    },
+                    "fill_value": fill_value,
+                    "codecs": codecs,
+                    "attributes": attributes or {},
+                    "dimension_names": list(dimension_names),
+                }
+            ),
+            encoding="utf-8",
+        )
+        chunk = directory / "c" / "/".join("0" for _ in values.shape)
+        chunk.parent.mkdir(parents=True, exist_ok=True)
+        chunk.write_bytes(values.tobytes())
+
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "zarr.json").write_text(
+        json.dumps({"zarr_format": 3, "node_type": "group", "attributes": {}}),
+        encoding="utf-8",
     )
-    return xr.Dataset(
-        {"streamflow": (("time", "feature_id"), STREAMFLOW)},
-        coords={
-            "time": ("time", time),
-            "feature_id": ("feature_id", FEATURE_ID),
-            "latitude": ("feature_id", LATITUDE),
-            "longitude": ("feature_id", LONGITUDE),
-            "gage_id": ("feature_id", np.array(GAGE_ID)),
-        },
+    write_array(
+        "gage_id",
+        np.array(GAGE_ID, dtype="<U8"),
+        {"name": "fixed_length_utf32", "configuration": {"length_bytes": 32}},
+        ["feature_id"],
+        "",
     )
+    write_array("feature_id", FEATURE_ID.astype("<i8"), "int64", ["feature_id"], 0)
+    write_array("time", np.arange(N_TIME, dtype="<f8"), "float64", ["time"], 0.0)
+    write_array(
+        "streamflow",
+        STREAMFLOW.astype("<f4"),
+        "float32",
+        ["time", "feature_id"],
+        0.0,
+        {"coordinates": "gage_id"},
+    )
+    return path
 
 
 @pytest.fixture
@@ -293,8 +340,6 @@ class TestLabeledDatasetRead:
         store = LabeledDataset.read_file(zarr_store, engine="zarr")
         assert store.variable_names == ["streamflow"]
 
-    @pytest.mark.interop  # xarray writes the store
-    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_zarr_v3_string_coord_is_read(self, tmp_path: Path):
         """A Zarr v3 string coord is read as a normal coordinate (GDAL >= 3.13).
 
@@ -307,8 +352,7 @@ class TestLabeledDatasetRead:
             that degradation path is covered version-independently by
             ``test_unreadable_array_skipped_with_warning``.)
         """
-        path = tmp_path / "v3.zarr"
-        _streamflow_dataset().to_zarr(path, mode="w", zarr_format=3)
+        path = _write_zarr_v3(tmp_path / "v3.zarr")
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             store = LabeledDataset.read_file(path)
@@ -323,8 +367,6 @@ class TestLabeledDatasetRead:
             np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT),
         )
 
-    @pytest.mark.interop  # xarray writes the store
-    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_unreadable_array_skipped_with_warning(self, tmp_path: Path, monkeypatch):
         """An array GDAL cannot read is dropped with a warning; numeric data stays.
 
@@ -337,8 +379,7 @@ class TestLabeledDatasetRead:
             ``GDAL < 3.13`` fallback covered now that 3.13 reads such arrays
             natively (see ``test_zarr_v3_string_coord_is_read``).
         """
-        path = tmp_path / "v3.zarr"
-        _streamflow_dataset().to_zarr(path, mode="w", zarr_format=3)
+        path = _write_zarr_v3(tmp_path / "v3.zarr")
         real_readable_arrays = (
             LabeledDataset._readable_arrays
         )  # @staticmethod -> plain fn
