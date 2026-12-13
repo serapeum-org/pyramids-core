@@ -26,7 +26,11 @@ Deliberately NOT a sweep over ``session.items``: that set is what the run *selec
 writing it — the first draft went green under ``-k`` with all 1171 offenders still present). It
 checks the decision function directly instead, plus the source of the hook that calls it.
 
-Dependency-free (``ast`` + ``pathlib``) so it runs in the bare-wheel ``-m core`` job too.
+Dependency-free (``ast`` + ``pathlib``), and declared ``core`` below so the bare-wheel job
+actually collects it -- that job selects ``-m "core and not vfs and not live"`` POSITIVELY, so an
+unmarked module is deselected. The first draft of this file claimed it "runs in the bare-wheel
+``-m core`` job too" while carrying no marker at all, which is the very omission the diff fixes in
+eight other modules.
 """
 
 from __future__ import annotations
@@ -37,6 +41,8 @@ from pathlib import Path
 import pytest
 
 from tests._marks import EXTRA_MARKERS, extras_skip_marks, requires_interop
+
+pytestmark = pytest.mark.core
 
 CONFTEST = Path(__file__).resolve().parents[1] / "conftest.py"
 

@@ -52,6 +52,8 @@ XARRAY_ALIASES = ("attrs", "data_vars", "dims", "sizes")
 #: The message both classes must use, so one deprecation window is described one way.
 EXPECTED_MESSAGE = "`data_vars` is deprecated and will be removed in a future release; use `variables`."
 
+pytestmark = pytest.mark.core
+
 #: A rectangular CF file with several variables.
 NETCDF = "tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"
 #: The committed UGRID fixture.
