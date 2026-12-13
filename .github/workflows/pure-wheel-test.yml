@@ -215,11 +215,13 @@ jobs:
           # change in this repo. `<2026.8` tracks the 2026.7 line the conda envs resolve, so the
           # wheel leg and the conda legs agree; bumping it is a deliberate act alongside the env.
           #
-          # `not zarr` because four interop tests in tests/netcdf/selection also reach zarr through
-          # xarray's `.to_zarr`, and this row installs only the wheel plus xarray. They run in the
-          # `zarr` row in tests.yml instead. It is load-bearing here: with parity ignored the row
-          # collects 386 without it and 382 with it.
-          - { name: interop, pip_extra: "", marker: "interop and not zarr",
+          # No `not zarr` clause any more. It excluded four interop tests in
+          # tests/netcdf/selection that reached zarr through xarray's `.to_zarr`, which this row
+          # could not satisfy (it installs only the wheel plus xarray). #1798 rewrote those
+          # fixtures to use GDAL and plain `json` + `numpy`, so they need neither library and
+          # carry neither marker. Measured after that change: with parity ignored this row
+          # collects 239 either way, so the clause had become inert.
+          - { name: interop, pip_extra: "", marker: "interop",
               dir: "tests/ --ignore=tests/netcdf/parity",
               peer: "xarray>=2023.1.0,<2026.8" }
           # No `lazy` row: the backend is a plugin, not a published extra, so there is nothing for
