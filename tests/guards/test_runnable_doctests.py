@@ -22,6 +22,10 @@ DOCTEST_MODULES = [
     "pyramids._resource",
     "pyramids.lazy_support",
     "pyramids.base._compute_backend",
+    # Not a `pyramids.*` module: both repo doctest sweeps are scoped to `src`
+    # (lint.yml and .pre-commit-config.yaml both hardcode `--doctest-modules src`), so
+    # without this line the examples on `extras_skip_marks` would run nowhere and rot.
+    "tests._marks",
 ]
 
 
@@ -47,8 +51,9 @@ def _restore_path():
     "module_name",
     [
         # Only this module needs the downgrade: `_Spatial.warped_view` is a deprecated feature,
-        # so its own examples cannot run without the notice. Blanketing all eight would stop the
-        # rule catching a leak in the other seven's examples.
+        # so its own examples cannot run without the notice. Blanketing every module would stop
+        # the rule catching a leak in the others' examples. (Phrased without a count so it does
+        # not go stale each time DOCTEST_MODULES grows.)
         pytest.param(
             name,
             marks=pytest.mark.filterwarnings("default::DeprecationWarning")

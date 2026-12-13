@@ -10,10 +10,17 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
+
 import pyramids.netcdf
 from pyramids.netcdf import NetCDFBase
 from pyramids.netcdf._plot import NetCDFPlot
 from tests.netcdf.conftest import make_plot_3d_nc
+
+# Declared explicitly: these tests need no extra, and `core` is NOT auto-applied -- the
+# bare-wheel job selects it POSITIVELY, so an unmarked module runs in the main matrix and
+# nowhere else. Until #1803 these were gated by the parent directory's name instead.
+pytestmark = pytest.mark.core
 
 
 def test_netcdf_plot_engine_importable():

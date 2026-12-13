@@ -32,7 +32,7 @@ from geopandas import GeoDataFrame
 
 # isort: on
 from pyramids.base._gdal_plugins import clear_companion_plugin_dir_cache
-from tests._marks import EXTRA_MARKERS
+from tests._marks import extras_skip_marks
 from tests._skip_guard import is_unexpected_dependency_skip, skip_reason
 
 
@@ -99,9 +99,8 @@ def pytest_collection_modifyitems(config, items):
     the same test are preserved — this hook only *adds*, never removes.
     """
     for item in items:
-        for marker_name, skip_marker in EXTRA_MARKERS.items():
-            if marker_name in item.keywords:
-                item.add_marker(skip_marker)
+        for skip_marker in extras_skip_marks(item):
+            item.add_marker(skip_marker)
 
     # `live` tests hit real external services; they are opt-in, never run by a
     # bare `pytest` / `pixi run main`. Skip them unless `live` is named as a whole
