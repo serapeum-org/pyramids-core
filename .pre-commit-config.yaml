@@ -162,6 +162,16 @@ repos:
         name: "[actions -   sec ] zizmor"
         args: ["--offline"]
 
+  # Validate the workflow YAML against GitHub's workflow schema (SchemaStore). actionlint type-checks
+  # expressions and zizmor audits security; neither validates the file's structure, so a misspelled or
+  # misplaced key (a typo'd `jobs:`/`steps:`/`needs:`) slips past both and the test suite. The vendored
+  # schema means no network at hook time. Replaces the hand-rolled structural guards (#1806).
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: 0.40.0
+    hooks:
+      - id: check-github-workflows
+        name: "[actions - schema] check-github-workflows"
+
   # The local hooks below run inside the pixi `dev` environment. `--frozen` uses
   # pixi.lock as-is — without it pixi re-solves every platform on each hook run,
   # which is slow and can hang. `-p no:cacheprovider` stops pytest writing to
