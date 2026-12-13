@@ -80,8 +80,9 @@ def gdal_env_is_host_managed() -> bool:
 
     When `True`, pyramids does not set or overwrite `GDAL_DRIVER_PATH`, `GDAL_DATA`,
     `PROJ_LIB` / `PROJ_DATA` or `PATH` and does not activate its vendored GDAL tree -- it leaves
-    those environment variables to whatever host already set them (#1588). Resolution, highest
-    precedence first:
+    those environment variables to whatever host already set them (#1588). On Linux it also
+    declines the global-symbol promotion and its pre-import (see `promotion_is_wanted`), both of
+    which are process-global GDAL changes of the same kind. Resolution, highest precedence first:
 
     - `PYRAMIDS_MANAGE_GDAL_ENV` -- `0` / `false` / `no` / `off` forces host-managed; `1` / `true`
       / `yes` / `on` forces pyramids-managed; any other value (empty, whitespace, a typo) is
@@ -207,8 +208,9 @@ def _dlopen_with_global_symbols() -> Iterator[bool]:
     Yields:
         bool: `True` when the flags were widened, `False` when the platform exposes no dlopen
             flags to set, so callers can report whether promotion happened. The sole caller,
-            `import_osgeo_with_global_symbols`, gates on Linux before opening the block, so in
-            pyramids the `False` arm is only reached with the accessors faked away.
+            `import_osgeo_with_global_symbols`, opens the block only once `promotion_is_wanted`
+            has confirmed Linux, so in pyramids the `False` arm is only reached with the accessors
+            faked away.
     """
     getter = getattr(sys, "getdlopenflags", None)
     setter = getattr(sys, "setdlopenflags", None)
@@ -235,8 +237,9 @@ def promotion_is_wanted() -> bool:
       to promote and a host that loaded GDAL first keeps the visibility it chose.
     - the GDAL environment is host-managed -- widening the scope is a process-global GDAL
       change, which is precisely what `gdal_env_is_host_managed` says to leave alone (#1588).
-      `PYRAMIDS_MANAGE_GDAL_ENV=0` is therefore also the documented way to opt a process out of
-      the interposition described in `_bind_bundled_native_consumers`.
+      Because this gate sits in front of both steps, `PYRAMIDS_MANAGE_GDAL_ENV=0` is also the
+      documented way to switch off the promotion and the `_bind_bundled_native_consumers`
+      pre-import together, and with them the interposition that pair creates.
     - the platform is not Linux -- the rationale is an ELF one; macOS host-resolves through its
       two-level namespace and Windows PE binds imports by DLL name.
 
@@ -252,6 +255,25 @@ def promotion_is_wanted() -> bool:
             False
 
             ```
+        - `import_osgeo_with_global_symbols` reports exactly what this decides, so the two always
+          agree -- a declined promotion means nothing was imported or pre-bound:
+            ```python
+            >>> from pyramids.base._bootstrap import (
+            ...     import_osgeo_with_global_symbols,
+            ...     promotion_is_wanted,
+            ... )
+            >>> promotion_is_wanted()
+            False
+            >>> import_osgeo_with_global_symbols()
+            False
+
+            ```
+
+    See Also:
+        import_osgeo_with_global_symbols: the sole caller, which performs the promotion when this
+            returns `True`.
+        gdal_env_is_host_managed: the host-managed check this consults, and its
+            `PYRAMIDS_MANAGE_GDAL_ENV` override.
     """
     if "osgeo" in sys.modules:
         wanted = False
@@ -291,9 +313,11 @@ def _bind_bundled_native_consumers() -> None:
     This list covers the native-bundling packages core brings in itself. A package the *user*
     installs that vendors a library in libgdal's closure -- rasterio and fiona being the obvious
     ones -- and imports it after pyramids is still exposed, because the widened scope outlives
-    this hook even though the flag window does not. That exposure is created here, not inherited:
-    without the promotion each wheel resolves against its own natives. `PYRAMIDS_MANAGE_GDAL_ENV=0`
-    opts a process out of both (see `promotion_is_wanted`).
+    this hook even though the flag window does not. That exposure is created by the promotion, not
+    inherited: without it each wheel resolves against its own natives. `PYRAMIDS_MANAGE_GDAL_ENV=0`
+    switches off the promotion and this pre-import together (see `promotion_is_wanted`), and
+    importing such a package before pyramids avoids the exposure as well, since bindings already
+    resolved are never revisited.
     """
     import pyogrio  # noqa: F401
     import pyproj  # noqa: F401
@@ -310,24 +334,30 @@ def import_osgeo_with_global_symbols() -> bool:
     global namespace; without this it fails with `undefined symbol: _ZTI8OGRLayer`.
 
     Call this once from `pyramids/__init__.py`, after `activate_vendored_osgeo` has put
-    `_vendor/` on `sys.path` and before anything else imports osgeo. It is deliberately NOT part
-    of `activate_vendored_osgeo`: that function returns early when there is no `_vendor/osgeo/`,
-    which is precisely the conda layout this promotion exists for. Importing any pyramids
-    submodule runs that `__init__`, so the bootstrap's own call is the only one that can return
-    `True`; every later call finds `osgeo` in `sys.modules` already and reports `False`.
+    `_vendor/` on `sys.path` and before anything else imports osgeo. It is a separate call rather
+    than part of `activate_vendored_osgeo`, and is made unconditionally rather than off that
+    function's result: the promotion is needed in EVERY Linux layout, while
+    `activate_vendored_osgeo` returns `False` whenever there is no `_vendor/osgeo/` -- the conda
+    layout among them. Conda is therefore why the promotion cannot hang off that return value, not
+    the only layout it exists for. Importing any pyramids submodule runs that `__init__`, so the
+    bootstrap's own call is the only one that can return `True`; every later call finds `osgeo` in
+    `sys.modules` already and reports `False`.
 
     Scoped to Linux. The rationale above is an ELF one: macOS resolves a plugin built with
     `-undefined dynamic_lookup` against the host through its two-level namespace and needs no
     promotion, and Windows PE binds imports by DLL name, where `RTLD_*` does not exist at all.
     Widening the scope on either would buy nothing and import the interposition risk described in
-    `_bind_bundled_native_consumers` for free, so both return early and leave the osgeo import to
-    the normal `pyramids.base._configure` one.
+    `_bind_bundled_native_consumers` for free, so `promotion_is_wanted` declines on both and the
+    osgeo import is left to the normal `pyramids.base._configure` one.
 
     Returns:
-        bool: `True` when this call performed the import with the flags widened. `False` when
-            `osgeo` was already imported (dlopen flags cannot be applied retroactively, so a
-            host that loaded GDAL first keeps whatever visibility it chose -- see #1588) or when
-            the platform is not Linux, in which case nothing is imported or pre-bound here.
+        bool: `True` when this call performed the import with the flags widened. `False` whenever
+            `promotion_is_wanted` declines, which it does for any of its three reasons: `osgeo`
+            was already imported (dlopen flags cannot be applied retroactively, so a host that
+            loaded GDAL first keeps whatever visibility it chose -- see #1588), the GDAL
+            environment is host-managed (`gdal_env_is_host_managed` -- an embedding host, or
+            `PYRAMIDS_MANAGE_GDAL_ENV=0`), or the platform is not Linux. In each of those cases
+            nothing is imported or pre-bound here.
 
     Examples:
         - Once `osgeo` is in `sys.modules` the call is a no-op and reports no promotion -- dlopen
@@ -353,8 +383,9 @@ def import_osgeo_with_global_symbols() -> bool:
             ```
 
     See Also:
+        promotion_is_wanted: the whole decision this delegates to, and its three decline reasons.
         activate_vendored_osgeo: puts `_vendor/` on `sys.path`; must run before this.
-        host_gdal_preloaded: whether a host imported `osgeo` first, the case that returns `False`.
+        host_gdal_preloaded: whether a host imported `osgeo` first, one case that returns `False`.
     """
     if not promotion_is_wanted():
         return False
