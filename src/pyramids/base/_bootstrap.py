@@ -28,6 +28,8 @@ import os
 import sys
 import sysconfig
 import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 # Captured at import time, BEFORE pyramids puts its vendored osgeo on sys.path and before
@@ -196,6 +198,61 @@ def _register_windows_dll_dirs(pkg_dir: Path) -> None:  # pragma: no cover
             if candidate_str not in path.split(os.pathsep):
                 os.environ["PATH"] = candidate_str + os.pathsep + path
             break
+
+
+@contextmanager
+def _dlopen_with_global_symbols() -> Iterator[bool]:
+    """Add `RTLD_GLOBAL` to the interpreter's dlopen flags for the duration of the block.
+
+    Yields:
+        bool: `True` when the flags were widened (POSIX), `False` when the platform has no
+            dlopen flags to set (Windows), so callers can report whether promotion happened.
+    """
+    getter = getattr(sys, "getdlopenflags", None)
+    setter = getattr(sys, "setdlopenflags", None)
+    rtld_global = getattr(os, "RTLD_GLOBAL", None)
+    if getter is None or setter is None or rtld_global is None:
+        yield False
+        return
+    previous = getter()
+    setter(previous | rtld_global)
+    try:
+        yield True
+    finally:
+        # Restore rather than leave the process widened: every later C-extension import would
+        # otherwise publish its symbols globally too.
+        setter(previous)
+
+
+def import_osgeo_with_global_symbols() -> bool:
+    """Import `osgeo` so libgdal's symbols land in the process-global namespace (#1813).
+
+    ELF has no flat-namespace fallback and CPython loads `osgeo._gdal` with `RTLD_LOCAL`, so
+    libgdal's symbols stay private to that extension. A GDAL driver plugin that drops its
+    core-private libgdal `DT_NEEDED` -- which it must, to load in both a pip-wheel and a conda
+    layout -- is dlopened *by* libgdal and has to resolve `GDALAllRegister` and friends from the
+    global namespace; without this it fails with `undefined symbol: _ZTI8OGRLayer`.
+
+    Call this once from `pyramids/__init__.py`, after `activate_vendored_osgeo` has put
+    `_vendor/` on `sys.path` and before anything else imports osgeo. It is deliberately NOT part
+    of `activate_vendored_osgeo`: that function returns early when there is no `_vendor/osgeo/`,
+    which is precisely the conda layout this promotion exists for.
+
+    Returns:
+        bool: `True` when this call performed the import with the flags widened. `False` when
+            `osgeo` was already imported (dlopen flags cannot be applied retroactively, so a
+            host that loaded GDAL first keeps whatever visibility it chose -- see #1588) or when
+            the platform has no dlopen flags (Windows, where PE binds imports by DLL name).
+    """
+    if "osgeo" in sys.modules:
+        return False
+    with _dlopen_with_global_symbols() as promoted:
+        # Imported here, not at module scope, for two reasons that are specific to the
+        # bootstrap: the import must happen INSIDE the RTLD_GLOBAL window to have any effect,
+        # and osgeo is not importable until activate_vendored_osgeo has put `_vendor/` on
+        # sys.path -- a module-scope import would break the bootstrap it belongs to.
+        from osgeo import gdal  # noqa: F401
+    return promoted
 
 
 def activate_vendored_osgeo(pkg_dir: Path) -> bool:

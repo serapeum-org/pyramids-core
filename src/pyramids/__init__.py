@@ -12,9 +12,19 @@ from pathlib import Path
 # module load (line below), and `_configure` would fail to import the
 # SWIG ext unless `_vendor/` is on sys.path. Bootstrap mechanism +
 # rationale live in `pyramids.base._bootstrap`.
-from pyramids.base._bootstrap import activate_vendored_osgeo
+from pyramids.base._bootstrap import (
+    activate_vendored_osgeo,
+    import_osgeo_with_global_symbols,
+)
 
 activate_vendored_osgeo(Path(__path__[0]))
+
+# Must run after the vendor path is set and before ANY other `from osgeo import …`: it performs
+# the process's first osgeo import with RTLD_GLOBAL so libgdal's symbols are resolvable to the
+# driver plugins GDAL dlopens later (#1813). Unconditional on purpose — the conda layout has no
+# `_vendor/osgeo/`, so activate_vendored_osgeo returns early there, and that is the layout the
+# promotion exists for. No-op on Windows and when a host already imported osgeo.
+import_osgeo_with_global_symbols()
 
 # These import `from osgeo import …` transitively, so they must run *after*
 # activate_vendored_osgeo() puts `_vendor/` on sys.path — hence E402 is expected.
