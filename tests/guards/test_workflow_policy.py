@@ -15,8 +15,9 @@ module -- each one fails if the change that introduced it is reverted.
    linting and to every test here (#1790). Dropping the hook silently restores that blind spot.
 
 3. Every `actions/checkout` must set `persist-credentials: false`, so the job token is not written
-   to `.git/config` where a later step could read it (zizmor `artipacked`, #1794). The only
-   exception is the two gh-pages deploy jobs, which push with that credential.
+   to `.git/config` where a later step could read it (zizmor `artipacked`, #1794). The exceptions are
+   the jobs that push with that credential: the two gh-pages deploy jobs, and `github-release.yml`'s
+   `prepare` (pushes the new branch) and `release` (pushes the bump/tag).
 """
 
 from __future__ import annotations
@@ -361,23 +362,27 @@ class TestEveryCheckoutDropsItsCredential:
     """`actions/checkout` persists the job token in `.git/config` by default (zizmor `artipacked`).
 
     Every checkout sets `persist-credentials: false` so the token cannot leak to later steps -- the
-    one exception is the two gh-pages deploy jobs, which push the `gh-pages` branch with exactly
-    that credential (#1794). This is CI config with no importable unit, so these are assertions that
+    exceptions are the jobs that push with that credential (#1794); `persist-credentials: false`
+    would break their push. This is CI config with no importable unit, so these are assertions that
     fail if the hardening is reverted.
     """
 
-    # The only checkouts allowed to keep the credential: both mkdocs deploy jobs push gh-pages with
-    # it, so `persist-credentials: false` would break the deploy. Keyed by (workflow name, job id).
+    # The only checkouts allowed to keep the credential: the two mkdocs deploy jobs push `gh-pages`
+    # with it, and github-release's `prepare` / `release` push the new branch and the bump/tag with
+    # it. `persist-credentials: false` on any of them breaks the push. Keyed by (workflow name, job id).
     _CREDENTIALED = {
         ("github-pages-mkdocs.yml", "deploy-main"),
         ("github-pages-mkdocs.yml", "deploy-release"),
+        ("github-release.yml", "prepare"),
+        ("github-release.yml", "release"),
     }
 
     @staticmethod
     def _checkout_steps() -> list[tuple[str, str, dict]]:
         """Return `(workflow_name, job_id, with_block)` for every actions/checkout step on disk."""
         found: list[tuple[str, str, dict]] = []
-        for workflow in sorted((_REPO_ROOT / ".github" / "workflows").glob("*.yml")):
+        workflows_dir = _REPO_ROOT / ".github" / "workflows"
+        for workflow in sorted([*workflows_dir.glob("*.yml"), *workflows_dir.glob("*.yaml")]):
             parsed = yaml.safe_load(workflow.read_text(encoding="utf-8"))
             for job_id, job in (parsed.get("jobs") or {}).items():
                 for step in job.get("steps") or []:
