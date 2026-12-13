@@ -30,7 +30,7 @@ floor test asserts the COMPARED count, not the shared count: turning methods int
 what is guarded, and the shared total would not notice.
 
 The rule for "legitimately differ" is `DIVERGENT` below, and writing it is where the real work
-went -- each of the 40 differing members needed a judgement, in one of four kinds:
+went -- each differing member needed a judgement, in one of five kinds:
 
 - a **model difference** a mesh forces (it indexes by element and time, not by arbitrary
   dimension name), which is permanent;
@@ -41,7 +41,14 @@ went -- each of the 40 differing members needed a judgement, in one of four kind
   done;
 - one **semantic collision**, marked `COLLISION:` -- `resample` is spatial on `NetCDFBase`
   (`cell_size=`) and temporal on `MeshDataset` (`freq=`). No signature rule can catch that, which
-  is why it is written down.
+  is why it is written down;
+- one **deprecation hazard**, marked `HAZARD:` -- `MeshDataset.to_crs`'s only parameter is
+  `to_epsg`, which on `NetCDFBase` is the deprecated alias of `crs` and is removed at 0.90.0.
+
+Reasons are prose, and the guard only checks they are present and non-placeholder. It deliberately
+does not pattern-match a reason against the measured parameter names: that would push the reasons
+toward satisfying a matcher rather than informing a reader. Keeping them accurate is review work,
+and review has already caught two rounds of it (`1a8202474`, and the four reasons L2 found).
 
 Members absent on one side are now explicit entries in `ABSENT_ON_MESH` rather than the
 `pytest.skip` the first version emitted, so "is that intentional or a gap" has a recorded answer.
@@ -155,16 +162,26 @@ DIVERGENT: dict[str, str] = {
     "aspect": "`band=`/`chunks=` are raster concepts; a mesh selects by `variable_name=`",
     "convert_units": "vocabulary: `band=` versus `variable_name=` for the same concept",
     "cumulative_integrate": "NetCDF integrates along `dim`; a mesh integrates its one time axis",
-    "curvefit": "the mesh fits over its time axis, so it selects a variable instead of a `dim`",
+    "curvefit": (
+        "the mesh fits over its time axis, so it selects a variable instead of a `dim`; it "
+        "also lacks `bounds` and `full`, which are axis-agnostic -- see #1816"
+    ),
     "differentiate": "NetCDF differentiates along `dim`; a mesh has only its time axis",
     "focal_apply": "a mesh neighbourhood is `rings`/`reach` over topology, not a raster `radius`",
     "focal_mean": "a mesh neighbourhood is `rings`/`reach` over topology, not a raster `radius`",
     "focal_std": "a mesh neighbourhood is `rings`/`reach` over topology, not a raster `radius`",
     "integrate": "NetCDF integrates along `dim`; a mesh integrates its one time axis",
-    "plot": "a mesh draws cells/edges; the raster-only options (facet, axes, exclude_value) do not apply",
+    "plot": (
+        "a mesh draws cells and edges, so the raster-only options do not apply: it lacks "
+        "`animate`, `axes`, `cells`, `chunks`, `exclude_value`, `facet`, `fig`, `selectors` "
+        "and `variable`, and adds `cmap`. (`cells` is NetCDF-side: a mesh is cells already.)"
+    ),
     "polyfit": "the mesh fits over its time axis, so it selects a variable instead of a `dim`",
     "rank": "NetCDF ranks along `dim`; a mesh ranks a named variable over time",
-    "weighted": "a mesh weights by `time_index`; `weights=`/`dims=` are the rectangular form",
+    "weighted": (
+        "a mesh weights by `time_index`; `weights=`/`dims=` are the rectangular form. It "
+        "also lacks `skipna`, which is axis-agnostic -- see #1816"
+    ),
     # --- constructors and readers. Recovered by the `__func__` unwrap above; the first version
     # of this sweep never compared them, because `inspect.signature` refuses a raw classmethod.
     "from_bytes": (
@@ -184,6 +201,17 @@ DIVERGENT: dict[str, str] = {
         "a mesh reads UGRID by `mesh_name`/`driver`/`lazy`; the NetCDF reader takes the MDIM "
         "options `open_as_multi_dimensional`/`vsi`/`file_i`"
     ),
+    # --- the mesh's own form of the same operation: an axis it need not name, a superset, or
+    # a vocabulary difference. None of these is a missing feature.
+    "convert_calendar": "the mesh has one time axis, so it needs no `dim` to name",
+    "interp_calendar": "the mesh has one time axis, so it needs no `dim` to name",
+    "info": "the mesh also reports `drivers`; a superset, not a conflict",
+    "to_dask_dataframe": "vocabulary: `chunks=` versus `npartitions=` for the same partitioning",
+    "to_file": "a mesh writes UGRID through `driver`/`options`; the NetCDF form is `**kwargs`",
+    "to_zarr": (
+        "the mesh forwards `**kwargs` to xarray's `Dataset.to_zarr`, so `mode`/`compute`/"
+        "`storage_options` are reachable undeclared; `overview_*` are raster-only"
+    ),
     # --- same parameter names, different ORDER: the mesh makes `dim` keyword-only and optional
     # because its dimension vocabulary is fixed. The consequence is a silent positional foot-gun,
     # pinned by TestTheMeshRefusesTheRectangularPositionalCall below.
@@ -191,36 +219,31 @@ DIVERGENT: dict[str, str] = {
     "dropna": "`dim` is keyword-only and optional on a mesh: its vocabulary is fixed",
     "ffill": "`dim` is keyword-only and optional on a mesh: its vocabulary is fixed",
     "interpolate_na": "`dim` is keyword-only and optional on a mesh: its vocabulary is fixed",
-    "reduce": "`dim` is absent and `groupby` moves; a mesh reduces over time or elements",
     "rolling": "`dim` is keyword-only and optional on a mesh: its vocabulary is fixed",
+    "reduce": "`dim` is absent entirely: a mesh reduces over time or elements, and `groupby` moves",
     # --- a different data model: a mesh indexes by element and time, not by arbitrary dimension
     "drop_isel": "a mesh drops by `indices` along one axis, not by `**indexers`",
     "drop_sel": "a mesh drops by `values`; `errors=`/`labels=` are the xarray-shaped form",
     "get": "parameter name only (`name=` versus `key=`); both take one lookup and a default",
     "head": "a mesh takes `n` along its one axis, not per-dimension `**indexers`",
-    "isel": "a mesh indexes by `time`/`element`, not by arbitrary dimension name",
+    "isel": (
+        "a mesh indexes by `time`/`element`, not by `**indexers`; it also lacks `drop`, "
+        "which only means anything for a dropped scalar coordinate"
+    ),
     "sel": "a mesh selects on `time`; a rectangular container selects on any coordinate",
     "tail": "a mesh takes `n` along its one axis, not per-dimension `**indexers`",
     "thin": "a mesh thins by `step` along its one axis, not per-dimension `**indexers`",
     # --- capability gaps on the mesh side. Visible here on purpose: each is a missing feature
     # that applies just as well to a mesh's time axis, not a difference the model forces.
     "coarsen": "GAP: the mesh lacks `boundary`, `skipna` and `q`",
-    "convert_calendar": "the mesh has one time axis, so it needs no `dim` to name",
     "diff": "GAP: the mesh lacks `label`, so a differenced axis cannot be labelled `lower`",
-    "interp_calendar": "the mesh has one time axis, so it needs no `dim` to name",
     "interp_like": "GAP: the mesh lacks `method`",
     "shift": "GAP: the mesh lacks `fill_value`, so shifted-in cells cannot be filled",
+    # --- a deprecation hazard rather than a gap.
     "to_crs": (
         "HAZARD: the mesh's only parameter is `to_epsg`, which on NetCDFBase is the "
         "DEPRECATED alias of `crs` and is removed at 0.90.0 -- see #1816"
     ),
-    "to_dask_dataframe": "vocabulary: `chunks=` versus `npartitions=` for the same partitioning",
-    "to_file": "a mesh writes UGRID through `driver`/`options`; the NetCDF form is `**kwargs`",
-    "to_zarr": (
-        "the mesh forwards `**kwargs` to xarray's `Dataset.to_zarr`, so `mode`/`compute`/"
-        "`storage_options` are reachable undeclared; `overview_*` are raster-only"
-    ),
-    "info": "the mesh also reports `drivers`; a superset, not a conflict",
     # --- one name, two different operations. The sharpest entry here: this is not a signature
     # difference but a semantic collision, and no signature rule can catch it.
     "resample": (
