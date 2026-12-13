@@ -205,8 +205,10 @@ def _dlopen_with_global_symbols() -> Iterator[bool]:
     """Add `RTLD_GLOBAL` to the interpreter's dlopen flags for the duration of the block.
 
     Yields:
-        bool: `True` when the flags were widened (POSIX), `False` when the platform has no
-            dlopen flags to set (Windows), so callers can report whether promotion happened.
+        bool: `True` when the flags were widened, `False` when the platform exposes no dlopen
+            flags to set, so callers can report whether promotion happened. The sole caller,
+            `import_osgeo_with_global_symbols`, gates on Linux before opening the block, so in
+            pyramids the `False` arm is only reached with the accessors faked away.
     """
     getter = getattr(sys, "getdlopenflags", None)
     setter = getattr(sys, "setdlopenflags", None)
@@ -227,11 +229,13 @@ def _dlopen_with_global_symbols() -> Iterator[bool]:
 def _bind_bundled_native_consumers() -> None:
     """Load the deps that bundle their own copy of a library libgdal also links.
 
-    `pyproj`, `shapely` and `pyogrio` install as PyPI manylinux wheels that vendor their own
-    natives -- libproj (plus pyproj's own `proj.db`), libgeos, and in pyogrio's case a whole
-    second `libgdal` (`pyogrio.libs/libgdal-*.so.38.3.12.4`, GDAL 3.12 against core's 3.13).
-    That puts two copies of each in one process, which is fine while every extension resolves
-    against the copy its own `DT_NEEDED` names.
+    Installed from PyPI, `pyproj`, `shapely` and `pyogrio` ship manylinux wheels that vendor
+    their own natives -- libproj (plus pyproj's own `proj.db`), libgeos, and in pyogrio's case a
+    whole second `libgdal` (`pyogrio.libs/libgdal-*.so.38.3.12.4`, GDAL 3.12 against core's
+    3.13). Alongside a conda-forge libgdal that links conda's copies, that puts two copies of
+    each in one process, which is fine while every extension resolves against the copy its own
+    `DT_NEEDED` names. (In an all-conda environment they share one copy and there is nothing to
+    interpose; the hook is then merely an early import.)
 
     Widening libgdal's scope breaks that: anything loaded *after* the promotion resolves
     `proj_*` / `GEOS*` / `GDAL*` against libgdal's copies instead of its own bundled ones, and
@@ -241,8 +245,12 @@ def _bind_bundled_native_consumers() -> None:
     mismatched ABI rather than a merely different instance. Importing them first makes each bind
     its own library before the global scope widens; already-resolved bindings are not revisited.
 
-    All three are hard dependencies, so an `ImportError` here is a broken install and is left to
-    surface from the normal import that follows rather than being masked.
+    All three resolve on Linux, the only platform this runs on: `pyproj` and `shapely` are
+    declared dependencies and `pyogrio` arrives as geopandas' own hard requirement (the conda
+    environment declares it directly), while the musllinux wheel vendors shapely + geopandas +
+    pyogrio under `_vendor/`, already on `sys.path` from `activate_vendored_osgeo`. An
+    `ImportError` here is therefore a broken install, and is left to surface from the normal
+    import that follows rather than being masked.
 
     This list covers the native-bundling dependencies core declares. A package the *user*
     installs that vendors a library in libgdal's closure and is imported after pyramids is still
@@ -265,7 +273,9 @@ def import_osgeo_with_global_symbols() -> bool:
     Call this once from `pyramids/__init__.py`, after `activate_vendored_osgeo` has put
     `_vendor/` on `sys.path` and before anything else imports osgeo. It is deliberately NOT part
     of `activate_vendored_osgeo`: that function returns early when there is no `_vendor/osgeo/`,
-    which is precisely the conda layout this promotion exists for.
+    which is precisely the conda layout this promotion exists for. Importing any pyramids
+    submodule runs that `__init__`, so the bootstrap's own call is the only one that can return
+    `True`; every later call finds `osgeo` in `sys.modules` already and reports `False`.
 
     Scoped to Linux. The rationale above is an ELF one: macOS resolves a plugin built with
     `-undefined dynamic_lookup` against the host through its two-level namespace and needs no
@@ -292,11 +302,13 @@ def import_osgeo_with_global_symbols() -> bool:
             False
 
             ```
-        - On Linux, the bootstrap's own call -- made in a fresh process before anything has
-          imported osgeo -- performs the import inside the widened window and reports it:
+        - On Linux the effect of the bootstrap's own call is visible after `import pyramids`:
+          libgdal's symbols resolve through the process-global handle, which is exactly what a
+          plugin dlopened by libgdal has to bind against:
             ```python
-            >>> from pyramids.base._bootstrap import import_osgeo_with_global_symbols
-            >>> import_osgeo_with_global_symbols()  # doctest: +SKIP
+            >>> import ctypes
+            >>> import pyramids
+            >>> hasattr(ctypes.CDLL(None), "GDALAllRegister")  # doctest: +SKIP
             True
 
             ```
