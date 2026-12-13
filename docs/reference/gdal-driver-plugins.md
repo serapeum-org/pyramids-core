@@ -66,6 +66,27 @@ hands-off entirely. `PYRAMIDS_MANAGE_GDAL_ENV=1` forces the opposite — always 
 `Config(manage_gdal_env=False)` is the programmatic equivalent for a single `Config`, though it governs only the
 four env vars (not `gdal.UseExceptions()` or the YAML config options, which always apply).
 
+### Global symbol visibility on Linux
+
+On **Linux only**, `import pyramids` loads GDAL with `RTLD_GLOBAL`, so libgdal's symbols enter the process-global
+namespace. A GDAL driver plugin is `dlopen`-ed *by* libgdal, and ELF has no flat-namespace fallback, so a plugin
+that does not hard-link a specific libgdal can only resolve `GDALAllRegister` and friends from that global scope —
+without this it fails with `undefined symbol: _ZTI8OGRLayer`. macOS needs no equivalent (it host-resolves through
+its two-level namespace) and Windows PE binds imports by DLL name, so neither is affected.
+
+This has a cost worth knowing about. Many PyPI wheels vendor their **own** copy of a library libgdal also links —
+`pyproj` its libproj and `proj.db`, `shapely` its libgeos, `pyogrio` an entire second libgdal (often a different
+GDAL minor than the one pyramids uses). Once libgdal's symbols are global, anything imported **afterwards**
+resolves against *pyramids'* copy instead of its own bundled one. pyramids pre-imports the packages it brings in
+itself (`pyproj`, `shapely`, `pyogrio`) before widening the scope, so each binds its own natives first — this is
+why `import pyramids` pulls the vector stack in eagerly on Linux.
+
+A package **you** install that vendors such a library and is first imported after pyramids is still exposed;
+`rasterio` and `fiona` are the common cases. If that applies to your process, set `PYRAMIDS_MANAGE_GDAL_ENV=0`
+before importing pyramids: it disables the promotion and the pre-importing together, at the price of the
+host-only caveat above. Importing those packages *before* pyramids also avoids it, since bindings already
+resolved are never revisited.
+
 ## Registering a plugin directory
 
 Declare the entry point in your distribution's `pyproject.toml`. The **value is a module name**, optionally
