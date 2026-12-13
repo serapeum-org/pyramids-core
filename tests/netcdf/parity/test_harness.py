@@ -47,7 +47,7 @@ from tests.netcdf.parity._harness import (
     y_dimension,
 )
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
 # Flattened from the shared catalogue rather than restated: `conftest` records which stores the
 # parity suite uses and why, and every later task parametrizes over the same table.
@@ -172,6 +172,7 @@ class WithoutStoredYCoordinate:
         return exported
 
 
+@pytest.mark.interop
 class TestTheNoOpParity:
     """`read_array` must match `to_xarray()` on every fixture — the harness's reason to exist."""
 
@@ -255,6 +256,7 @@ class TestTheOrientationRule:
         """
         assert stored_y_ascends(_read(name)) is ascending
 
+    @pytest.mark.interop
     @pytest.mark.parametrize(
         ("name", "variable", "ascending", "_packed"), FIXTURES, ids=FIXTURE_IDS
     )
@@ -319,6 +321,7 @@ class TestTheOrientationRule:
         with pytest.raises(ParityUnsupported, match=reason):
             from_pyramids(nc, variable)
 
+    @pytest.mark.interop
     @pytest.mark.parametrize(
         ("name", "variable", "reason"), UNSUPPORTED, ids=UNSUPPORTED_IDS
     )
@@ -390,6 +393,7 @@ class TestTheOrientationRule:
 class TestTheGapRule:
     """Normalisation 2 — the masks must agree, and be taken before unpacking."""
 
+    @pytest.mark.interop
     def test_a_fixture_with_real_gaps_agrees_on_where_they_are(self):
         """Half of `tcw`'s cells are fill, and both sides must mark the same ones.
 
@@ -436,6 +440,7 @@ class TestTheGapRule:
         sentinel = nc.get_variable("tcw").no_data_value[0]
         assert np.array_equal(from_pyramids(nc, "tcw").gaps, stored == sentinel)
 
+    @pytest.mark.interop
     def test_a_disagreement_about_the_gaps_fails(self):
         """A side that marks cells the other calls data is caught, not averaged away.
 
@@ -498,6 +503,7 @@ class TestTheGapRule:
         )
         assert not mask.any(), "nothing is declared as fill, so no cell can be a gap"
 
+    @pytest.mark.interop
     def test_a_variable_whose_declared_fill_is_nan_reaches_parity(self):
         """The `NaN` sentinel is exercised end to end, not only as a unit.
 
@@ -521,6 +527,7 @@ class TestTheGapRule:
 class TestThePackingRule:
     """Normalisation 4 — both sides end in physical units."""
 
+    @pytest.mark.interop
     def test_the_xarray_side_is_unpacked(self):
         """`rhum` is a percentage: stored as `int16`, physical in 0-100.
 
@@ -556,6 +563,7 @@ class TestThePackingRule:
         )
 
 
+@pytest.mark.interop
 class TestTheHarnessFailsWhenItShould:
     """A harness that cannot fail proves nothing."""
 
@@ -619,6 +627,7 @@ class TestTheParityView:
         with pytest.raises(dataclasses.FrozenInstanceError):
             view.values = np.zeros(1)
 
+    @pytest.mark.interop
     def test_the_coordinates_are_normalised_with_the_values(self):
         """A flipped y axis must carry its coordinate with it, or `sel` parity would be wrong.
 
@@ -644,11 +653,13 @@ class TestTheParityView:
         assert view.values.dtype == np.dtype("float64")
         assert view.dtype == np.dtype("int16")
 
+    @pytest.mark.interop
     def test_the_two_sides_report_the_same_source_dtype(self):
         """Both derive it from the stored values, so they must agree."""
         nc = _read("coards__5v__1d4-4d1__y-desc.nc")
         assert from_pyramids(nc, "rhum").dtype == to_xr(nc, "rhum").dtype
 
+    @pytest.mark.interop
     def test_a_precomputed_result_can_be_normalised(self):
         """`from_pyramids(values=…)` is how a later task will feed an operation's output in.
 
@@ -662,6 +673,7 @@ class TestTheParityView:
             from_pyramids(nc, "temperature", values=read), to_xr(nc, "temperature")
         )
 
+    @pytest.mark.interop
     def test_a_flipped_axis_the_stored_export_omits_is_still_flipped(self):
         """The flip reverses a coordinate only where there is one, and the values regardless.
 
@@ -704,6 +716,7 @@ class TestAViewIsItsOwnParity:
 class TestTheLabelChecks:
     """`assert_parity` compares the names and the coordinates, not only the numbers (C1)."""
 
+    @pytest.mark.interop
     def test_wrong_dimension_names_fail(self):
         """A mislabelled result is caught even when every cell matches.
 
@@ -718,6 +731,7 @@ class TestTheLabelChecks:
         with pytest.raises(AssertionError, match="dimension names differ"):
             assert_parity(mislabelled, exported)
 
+    @pytest.mark.interop
     def test_a_transposed_result_fails(self):
         """A swapped axis order is caught on a grid the value check cannot see it on.
 
@@ -738,6 +752,7 @@ class TestTheLabelChecks:
         with pytest.raises(AssertionError, match="dimension names differ"):
             assert_parity(transposed, exported)
 
+    @pytest.mark.interop
     def test_a_shifted_coordinate_fails(self):
         """A result on the right grid but the wrong coordinates is not parity."""
         nc = _read("cf__5v__1d4-4d1__y-asc.nc")
@@ -749,6 +764,7 @@ class TestTheLabelChecks:
         with pytest.raises(AssertionError, match="'lat' coordinate differs"):
             assert_parity(shifted, exported)
 
+    @pytest.mark.interop
     def test_the_coordinate_check_can_be_waived(self):
         """`coords=False` is for an operation that deliberately changes them."""
         nc = _read("cf__5v__1d4-4d1__y-asc.nc")
@@ -761,6 +777,7 @@ class TestTheLabelChecks:
             coords=False,
         )
 
+    @pytest.mark.interop
     def test_a_missing_coordinate_fails(self):
         """Dropping a coordinate is a difference, not an omission to tolerate."""
         nc = _read("cf__5v__1d4-4d1__y-asc.nc")
@@ -771,6 +788,7 @@ class TestTheLabelChecks:
         with pytest.raises(AssertionError, match="coordinate names differ"):
             assert_parity(incomplete, exported)
 
+    @pytest.mark.interop
     def test_the_time_instants_are_cross_checked(self):
         """Where both sides decode the axis, the instants must agree.
 
@@ -909,6 +927,7 @@ class TestAnOperationsResult:
             "the stored dtype is kept too"
         )
 
+    @pytest.mark.interop
     def test_the_flat_read_shape_is_accepted(self):
         """A caller holding a plain `read_array` result does not have to reshape it first."""
         nc = _read("cf__5v__1d4-4d1__y-asc.nc")
@@ -921,6 +940,7 @@ class TestAnOperationsResult:
         assert_parity(view, to_xr(nc, "temperature"))
 
 
+@pytest.mark.interop
 class TestTheDocumentedExamples:
     """The harness's doctests are its primary documentation, so something must run them."""
 
@@ -990,6 +1010,7 @@ class TestTheFlipAndTheGapMask:
 class TestTheExportIsStored:
     """The harness unpacks the xarray side itself, so pin that it has to (M7)."""
 
+    @pytest.mark.interop
     def test_to_xarray_hands_over_stored_values(self):
         """`to_xarray()` does not apply CF packing, which is why `to_xr` does.
 
@@ -1019,6 +1040,7 @@ class TestTheExportIsStored:
         assert not np.allclose(stored.reshape(physical.shape), physical)
 
 
+@pytest.mark.interop
 class TestTheWarningsTheCatalogueMentions:
     """Two catalogued stores emit a `TimeDecodingWarning`; pin it rather than let it drift."""
 
@@ -1187,6 +1209,7 @@ class TestCoordinatesTheRuleCannotRead:
         with pytest.raises(ParityUnsupported, match="U19 coordinate"):
             from_pyramids(nc, "ITIMESTEP")
 
+    @pytest.mark.interop
     def test_a_sub_second_axis_reaches_parity(self):
         """An axis with fractional seconds is not failed by the harness's own rounding.
 

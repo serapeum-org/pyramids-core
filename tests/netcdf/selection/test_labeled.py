@@ -5,13 +5,15 @@ Builds a tiny ``feature_id x time`` streamflow store — the shape of an NWM
 multidimensional API (no third-party array engine) and exposes its dims, coords,
 and variables without forcing a raster interpretation.
 
-Fixtures are written with the optional interop engine purely as test scaffolding
-(the production class reads them via GDAL); they are gated on that optional
-dependency.
+The NetCDF fixtures are written with GDAL's own multidimensional API (see
+`_write_streamflow`), so the tests of this GDAL reader need no third-party array
+engine to produce their input and the module is marked `core` (#1798). Only the
+Zarr fixtures still go through xarray, and those few tests carry the markers for it.
 """
 
 from __future__ import annotations
 
+import json
 import warnings
 from pathlib import Path
 
@@ -27,52 +29,234 @@ from pyramids.netcdf import LabeledDataset
 from pyramids.netcdf import labeled as labeled_mod
 from pyramids.netcdf.labeled import _is_remote_url, _is_zarr_store
 
-xr = pytest.importorskip("xarray")
-
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
 N_TIME, N_FEAT = 4, 3
 
 
-def _streamflow_dataset(**extra_coords) -> xr.Dataset:
-    """A ``(time, feature_id)`` streamflow store with NWM-like coordinates."""
-    feature_id = np.array([101, 202, 303], dtype="int64")
-    time = np.array(
-        ["2010-06-01", "2010-06-02", "2010-06-03", "2010-06-04"], dtype="datetime64[ns]"
+FEATURE_ID = np.array([101, 202, 303], dtype="int64")
+GAGE_ID = ["01010000", "01010500", "01011000"]
+LATITUDE = np.array([40.0, 41.0, 42.0], "f8")
+LONGITUDE = np.array([-75.0, -76.0, -77.0], "f8")
+STREAMFLOW = np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT)
+#: The `time` encoding the fixture writes, decoded back by `LabeledDataset` to the four
+#: consecutive days the selection tests slice on.
+TIME_UNITS = "days since 2010-06-01"
+
+
+def _write_streamflow(
+    path: Path,
+    *,
+    extra_coords: dict[str, tuple[tuple[str, ...], np.ndarray]] | None = None,
+    lat_name: str = "latitude",
+    lon_name: str = "longitude",
+) -> Path:
+    """Write the `(time, feature_id)` streamflow store with GDAL's multidimensional API.
+
+    Written through GDAL rather than the optional interop engine (#1798) so the tests of this
+    GDAL reader no longer need xarray installed to produce their own input. Verified
+    indistinguishable from the xarray-written file as `LabeledDataset` reads it:
+    `to_dataframe()` compares equal with `assert_frame_equal` -- same column order, same
+    dtypes, same values -- which needs two details that are easy to get wrong:
+
+    * `gage_id` is declared immediately after `time`, because the reader surfaces coordinates
+      in declaration order and xarray happened to write it there;
+    * `feature_id` is written `Int32`, because xarray's netCDF writer narrows an `int64`
+      coordinate that fits, and a test reading its dtype would otherwise see `int64`.
+
+    Args:
+        path: Where to write the `.nc` file.
+        extra_coords: Extra coordinates as `{name: (dimension_names, values)}`, added to the
+            variable's `coordinates` attribute so the reader claims them.
+        lat_name: Name to write the latitude coordinate under.
+        lon_name: Name to write the longitude coordinate under.
+
+    Returns:
+        Path: `path`, for convenience.
+    """
+    dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = dataset.GetRootGroup()
+    time_dim = root.CreateDimension("time", None, None, N_TIME)
+    feature_dim = root.CreateDimension("feature_id", None, None, N_FEAT)
+    f64 = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    text = gdal.ExtendedDataType.CreateString()
+    dims = {"time": time_dim, "feature_id": feature_dim}
+
+    time_array = root.CreateMDArray("time", [time_dim], f64)
+    time_array.Write(np.arange(N_TIME, dtype="f8"))
+    for key, value in (("units", TIME_UNITS), ("calendar", "standard")):
+        attribute = time_array.CreateAttribute(key, [], text)
+        attribute.Write(value)
+        del attribute
+
+    gage = root.CreateMDArray("gage_id", [feature_dim], text)
+    gage.Write(GAGE_ID)
+
+    feature = root.CreateMDArray(
+        "feature_id", [feature_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
     )
-    streamflow = np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT)
-    coords = {
-        "time": ("time", time),
-        "feature_id": ("feature_id", feature_id),
-        "latitude": ("feature_id", np.array([40.0, 41.0, 42.0], "f8")),
-        "longitude": ("feature_id", np.array([-75.0, -76.0, -77.0], "f8")),
-        "gage_id": ("feature_id", np.array(["01010000", "01010500", "01011000"])),
-    }
-    coords.update(extra_coords)
-    return xr.Dataset(
-        {"streamflow": (("time", "feature_id"), streamflow)}, coords=coords
+    feature.Write(FEATURE_ID.astype("int32"))
+
+    named = [lat_name, lon_name, "gage_id"]
+    for name, source in ((lat_name, LATITUDE), (lon_name, LONGITUDE)):
+        root.CreateMDArray(name, [feature_dim], f64).Write(source)
+
+    for name, (dim_names, source) in (extra_coords or {}).items():
+        root.CreateMDArray(name, [dims[d] for d in dim_names], f64).Write(
+            np.asarray(source, dtype="f8")
+        )
+        named.append(name)
+
+    data = root.CreateMDArray(
+        "streamflow",
+        [time_dim, feature_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Float32),
     )
+    data.Write(STREAMFLOW)
+    attribute = data.CreateAttribute("coordinates", [], text)
+    attribute.Write(" ".join(named))
+    del attribute
+
+    dataset.Close()
+    return path
 
 
 @pytest.fixture
 def nc_store(tmp_path: Path) -> Path:
     """Write the streamflow store to a NetCDF file."""
-    path = tmp_path / "channel_rt.nc"
-    ds = _streamflow_dataset()
-    ds.to_netcdf(path)
-    ds.close()
+    return _write_streamflow(tmp_path / "channel_rt.nc")
+
+
+def _write_zarr_v3(path: Path) -> Path:
+    """Hand-build the streamflow store as Zarr v3, with `json` and `numpy` alone.
+
+    A Zarr v3 store is metadata plus chunk bytes on disk, so it needs no Zarr library to
+    produce (#1798). That matters here because this fixture's POINT is the string encoding:
+    `gage_id` is written `fixed_length_utf32` with `length_bytes: 32`, which is exactly the
+    data type GDAL gained support for in 3.13 (OSGeo/gdal#13782) and what the tests below
+    exist to pin.
+
+    One deliberate difference from what `.to_zarr` emits: the codec chain is `bytes` only,
+    where xarray adds `zstd`. The compressor is not the subject -- the data type is -- and a
+    `zstd` chunk could not be written without a compressor that the whole 3.11-3.15 matrix
+    has (`compression.zstd` is 3.14+). Verified that GDAL reads this store with no warning
+    and returns the strings verbatim.
+
+    Args:
+        path: Destination `.zarr` directory.
+
+    Returns:
+        Path: `path`.
+    """
+    codecs = [{"name": "bytes", "configuration": {"endian": "little"}}]
+
+    def write_array(
+        name, values, data_type, dimension_names, fill_value, attributes=None
+    ):
+        """Write one v3 array: its `zarr.json` and its single chunk."""
+        directory = path / name
+        (directory / "c").mkdir(parents=True, exist_ok=True)
+        (directory / "zarr.json").write_text(
+            json.dumps(
+                {
+                    "zarr_format": 3,
+                    "node_type": "array",
+                    "shape": list(values.shape),
+                    "data_type": data_type,
+                    "chunk_grid": {
+                        "name": "regular",
+                        "configuration": {"chunk_shape": list(values.shape)},
+                    },
+                    "chunk_key_encoding": {
+                        "name": "default",
+                        "configuration": {"separator": "/"},
+                    },
+                    "fill_value": fill_value,
+                    "codecs": codecs,
+                    "attributes": attributes or {},
+                    "dimension_names": list(dimension_names),
+                }
+            ),
+            encoding="utf-8",
+        )
+        chunk = directory / "c" / "/".join("0" for _ in values.shape)
+        chunk.parent.mkdir(parents=True, exist_ok=True)
+        chunk.write_bytes(values.tobytes())
+
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "zarr.json").write_text(
+        json.dumps({"zarr_format": 3, "node_type": "group", "attributes": {}}),
+        encoding="utf-8",
+    )
+    write_array(
+        "gage_id",
+        np.array(GAGE_ID, dtype="<U8"),
+        {"name": "fixed_length_utf32", "configuration": {"length_bytes": 32}},
+        ["feature_id"],
+        "",
+    )
+    write_array("feature_id", FEATURE_ID.astype("<i8"), "int64", ["feature_id"], 0)
+    write_array("time", np.arange(N_TIME, dtype="<f8"), "float64", ["time"], 0.0)
+    write_array(
+        "streamflow",
+        STREAMFLOW.astype("<f4"),
+        "float32",
+        ["time", "feature_id"],
+        0.0,
+        {"coordinates": "gage_id"},
+    )
     return path
 
 
 @pytest.fixture
 def zarr_store(tmp_path: Path) -> Path:
-    """Write the streamflow store to a Zarr v2 store.
+    """Write the streamflow store to a Zarr v2 store, through GDAL.
 
-    GDAL 3.12's Zarr driver cannot read the ``fixed_length_utf32`` string encoding
-    Zarr v3 uses, so the fixture is written as v2 (which GDAL reads natively).
+    Written with GDAL rather than `.to_zarr` (#1798), which needs neither xarray nor the `zarr`
+    library -- GDAL has its own Zarr driver both ways. The one detail that makes it possible is
+    the string type: `CreateString()` is refused ("String arrays of unlimited size are not
+    supported"), while the fixed-width `CreateString(8)` writes `gage_id` and reads it back
+    verbatim. v2 because that is what the readers under test expect; the v3 encoding xarray
+    emits is a separate subject, pinned by `test_zarr_v3_string_coord_is_read`.
     """
     path = tmp_path / "channel_rt.zarr"
-    _streamflow_dataset().to_zarr(path, mode="w", zarr_format=2)
+    dataset = gdal.GetDriverByName("Zarr").CreateMultiDimensional(
+        str(path), options=["FORMAT=ZARR_V2"]
+    )
+    root = dataset.GetRootGroup()
+    f64 = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    text = gdal.ExtendedDataType.CreateString()
+    time_dim = root.CreateDimension("time", None, None, N_TIME)
+    feature_dim = root.CreateDimension("feature_id", None, None, N_FEAT)
+
+    time_array = root.CreateMDArray("time", [time_dim], f64)
+    time_array.Write(np.arange(N_TIME, dtype="f8"))
+    for key, value in (("units", TIME_UNITS), ("calendar", "standard")):
+        attribute = time_array.CreateAttribute(key, [], text)
+        attribute.Write(value)
+        del attribute
+
+    root.CreateMDArray(
+        "gage_id", [feature_dim], gdal.ExtendedDataType.CreateString(8)
+    ).Write(GAGE_ID)
+    root.CreateMDArray(
+        "feature_id", [feature_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+    ).Write(FEATURE_ID.astype("int32"))
+    root.CreateMDArray("latitude", [feature_dim], f64).Write(LATITUDE)
+    root.CreateMDArray("longitude", [feature_dim], f64).Write(LONGITUDE)
+
+    data = root.CreateMDArray(
+        "streamflow",
+        [time_dim, feature_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Float32),
+    )
+    data.Write(STREAMFLOW)
+    attribute = data.CreateAttribute("coordinates", [], text)
+    attribute.Write("latitude longitude gage_id")
+    del attribute
+
+    del data, time_array, feature_dim, time_dim, root
+    dataset.Close()
     return path
 
 
@@ -86,7 +270,6 @@ class TestLabeledDatasetRead:
         assert "gage_id" in store.coordinate_names
         assert store.variable_names == ["streamflow"]
 
-    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_zarr_exposes_dims_coords_variables(self, zarr_store: Path):
         store = LabeledDataset.read_file(zarr_store)
         assert store.sizes == {"time": N_TIME, "feature_id": N_FEAT}
@@ -153,12 +336,10 @@ class TestLabeledDatasetRead:
                 aliased = getattr(store, old)
             assert aliased == getattr(store, new), old
 
-    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_engine_override_opens_zarr(self, zarr_store: Path):
         store = LabeledDataset.read_file(zarr_store, engine="zarr")
         assert store.variable_names == ["streamflow"]
 
-    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_zarr_v3_string_coord_is_read(self, tmp_path: Path):
         """A Zarr v3 string coord is read as a normal coordinate (GDAL >= 3.13).
 
@@ -171,8 +352,7 @@ class TestLabeledDatasetRead:
             that degradation path is covered version-independently by
             ``test_unreadable_array_skipped_with_warning``.)
         """
-        path = tmp_path / "v3.zarr"
-        _streamflow_dataset().to_zarr(path, mode="w", zarr_format=3)
+        path = _write_zarr_v3(tmp_path / "v3.zarr")
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             store = LabeledDataset.read_file(path)
@@ -187,7 +367,6 @@ class TestLabeledDatasetRead:
             np.arange(N_TIME * N_FEAT, dtype="f4").reshape(N_TIME, N_FEAT),
         )
 
-    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_unreadable_array_skipped_with_warning(self, tmp_path: Path, monkeypatch):
         """An array GDAL cannot read is dropped with a warning; numeric data stays.
 
@@ -200,8 +379,7 @@ class TestLabeledDatasetRead:
             ``GDAL < 3.13`` fallback covered now that 3.13 reads such arrays
             natively (see ``test_zarr_v3_string_coord_is_read``).
         """
-        path = tmp_path / "v3.zarr"
-        _streamflow_dataset().to_zarr(path, mode="w", zarr_format=3)
+        path = _write_zarr_v3(tmp_path / "v3.zarr")
         real_readable_arrays = (
             LabeledDataset._readable_arrays
         )  # @staticmethod -> plain fn
@@ -387,12 +565,10 @@ class TestLabeledDatasetSelect:
             store.sel_by_coord("nope", ["x"])
 
     def test_select_by_coord_requires_1d(self, tmp_path: Path):
-        ds = _streamflow_dataset(
-            grid=(("time", "feature_id"), np.zeros((N_TIME, N_FEAT)))
+        path = _write_streamflow(
+            tmp_path / "grid.nc",
+            extra_coords={"grid": (("time", "feature_id"), np.zeros((N_TIME, N_FEAT)))},
         )
-        path = tmp_path / "grid.nc"
-        ds.to_netcdf(path)
-        ds.close()
         store = LabeledDataset.read_file(path)
         with pytest.raises(KeyError, match="must be 1-D"):
             store.sel_by_coord("grid", [0.0])
@@ -462,14 +638,44 @@ class TestLabeledDatasetTimeSlice:
             store.sel(when=slice("2010-06-01", None))
 
     def test_cftime_axis(self, tmp_path: Path):
+        """A non-standard calendar decodes to cftime objects and still slices by label.
+
+        Args:
+            tmp_path: Destination for the store.
+
+        Test scenario:
+            Written with GDAL and `cftime.date2num` (#1798). `cftime` is a hard dependency --
+            `pyramids.netcdf.utils` imports it unguarded -- so encoding a NoLeap axis needs no
+            optional engine; only the CF `units` / `calendar` attribute pair, which GDAL writes
+            as readily as xarray does.
+        """
         times = [cftime.DatetimeNoLeap(2010, 6, d) for d in (1, 2, 3, 4)]
-        ds = xr.Dataset(
-            {"q": (("time", "feature_id"), np.zeros((4, 2), "f4"))},
-            coords={"time": ("time", times), "feature_id": ("feature_id", [1, 2])},
-        )
+        units = "days since 2010-06-01"
         path = tmp_path / "cftime.nc"
-        ds.to_netcdf(path)
-        ds.close()
+        dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+        root = dataset.GetRootGroup()
+        time_dim = root.CreateDimension("time", None, None, 4)
+        feature_dim = root.CreateDimension("feature_id", None, None, 2)
+        text = gdal.ExtendedDataType.CreateString()
+        time_array = root.CreateMDArray(
+            "time", [time_dim], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+        )
+        time_array.Write(
+            np.asarray(cftime.date2num(times, units, calendar="noleap"), dtype="f8")
+        )
+        for key, value in (("units", units), ("calendar", "noleap")):
+            attribute = time_array.CreateAttribute(key, [], text)
+            attribute.Write(value)
+            del attribute
+        root.CreateMDArray(
+            "feature_id", [feature_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+        ).Write(np.array([1, 2], dtype="int32"))
+        root.CreateMDArray(
+            "q", [time_dim, feature_dim], gdal.ExtendedDataType.Create(gdal.GDT_Float32)
+        ).Write(np.zeros((4, 2), "f4"))
+        del time_array, feature_dim, time_dim, root
+        dataset.Close()
+
         store = LabeledDataset.read_file(path)
         sub = store.sel(time=slice("2010-06-02", "2010-06-03"))
         assert sub.sizes["time"] == 2
@@ -528,30 +734,25 @@ class TestLabeledDatasetBbox:
             store.sel_bbox((-77, 40, -75, 42), lon="x")
 
     def test_non_1d_coord_raises(self, tmp_path: Path):
-        ds = _streamflow_dataset(
-            grid=(("time", "feature_id"), np.zeros((N_TIME, N_FEAT)))
+        path = _write_streamflow(
+            tmp_path / "grid.nc",
+            extra_coords={"grid": (("time", "feature_id"), np.zeros((N_TIME, N_FEAT)))},
         )
-        path = tmp_path / "grid.nc"
-        ds.to_netcdf(path)
-        ds.close()
         store = LabeledDataset.read_file(path)
         with pytest.raises(KeyError, match="must be 1-D"):
             store.sel_bbox((-77, 40, -75, 42), lon="grid")
 
     def test_mismatched_dims_raises(self, tmp_path: Path):
-        ds = _streamflow_dataset(t_lon=(("time",), np.zeros(N_TIME)))
-        path = tmp_path / "mismatch.nc"
-        ds.to_netcdf(path)
-        ds.close()
+        path = _write_streamflow(
+            tmp_path / "mismatch.nc",
+            extra_coords={"t_lon": (("time",), np.zeros(N_TIME))},
+        )
         store = LabeledDataset.read_file(path)
         with pytest.raises(KeyError, match="same dimension"):
             store.sel_bbox((-77, 40, -75, 42), lon="t_lon")
 
     def test_bbox_custom_lon_lat_names(self, tmp_path: Path):
-        ds = _streamflow_dataset().rename({"longitude": "x", "latitude": "y"})
-        path = tmp_path / "xy.nc"
-        ds.to_netcdf(path)
-        ds.close()
+        path = _write_streamflow(tmp_path / "xy.nc", lat_name="y", lon_name="x")
         store = LabeledDataset.read_file(path)
         sub = store.sel_bbox((-76.5, 40.5, -74.5, 41.5), lon="x", lat="y")
         assert list(sub["feature_id"].values) == [202]
@@ -566,6 +767,30 @@ class TestLabeledDatasetWrite:
         assert len(df) == N_TIME * N_FEAT
         for col in ("time", "feature_id", "streamflow"):
             assert col in df.columns
+
+    def test_the_fixture_reproduces_what_xarray_wrote(self, nc_store: Path):
+        """Pin the two details `_write_streamflow`'s fidelity claim rests on.
+
+        Test scenario:
+            That docstring says the GDAL-written file reads indistinguishably from the
+            xarray-written one it replaced, and names what carries it: `gage_id` declared
+            right after `time` (the reader surfaces coordinates in declaration order) and
+            `feature_id` written `Int32` (xarray's netCDF writer narrows an `int64`
+            coordinate that fits). Nothing else asserts either -- `test_to_dataframe_is_tidy`
+            checks column membership, not order -- so without this a change to the
+            declaration order or the Int32 choice would silently alter what every other test
+            in this file reads.
+        """
+        frame = LabeledDataset.read_file(nc_store).to_dataframe()
+        assert list(frame.columns) == [
+            "time",
+            "gage_id",
+            "feature_id",
+            "latitude",
+            "longitude",
+            "streamflow",
+        ], list(frame.columns)
+        assert frame["feature_id"].dtype == np.dtype("int32"), frame["feature_id"].dtype
 
     def test_to_dataframe_time_is_datetime(self, nc_store: Path):
         """The tidy table's time column is decoded datetimes, not raw numbers."""

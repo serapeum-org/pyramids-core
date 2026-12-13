@@ -2,8 +2,9 @@
 
 `NetCDFBase.to_dataframe` builds its frame with pandas, which is a core dependency, so the
 cases that do not need xarray to state an expectation belong in the extras-free suite. The
-frame-for-frame comparison against `xarray.Dataset.to_dataframe` lives beside it in
-`tests/netcdf/parity/test_to_dataframe_matches_xarray.py` and carries the `interop` marker.
+frame-for-frame comparison lives beside it in `tests/netcdf/parity/test_to_dataframe.py`,
+which no longer calls xarray either -- #1798 replaced the exported frame with one built from
+`pd.MultiIndex.from_product`, so that file is `core` now as well and was renamed to match.
 
 What is pinned here is the part the parity test cannot reach: the `MultiIndex` a dimension
 without coordinates falls back to, a sentinel that is already NaN, and the refusal a

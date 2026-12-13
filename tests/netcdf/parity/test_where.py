@@ -1,9 +1,9 @@
 """`where` answers what `xarray.DataArray.where` answers, for each condition form.
 
 The three forms — an array, a raster on the same grid, and a callable — all reduce to the
-same mask, so each is compared against `xds.where(...)` on the same values. `drop=True` is
-compared by shape and by the values that survive, since xarray trims coordinate labels and
-pyramids trims the grid.
+same mask, so each is checked against the same expectation, computed here from `VALUES`
+(#1798; it was xarray's answer until this module stopped asking). `drop=True` is checked by
+shape and by the values that survive, against the frozen `DROPPED` table.
 
 **One deliberate difference.** A condition raster carries its own no-data value, and a cell
 holding it reads as **false** here. xarray has no equivalent — its condition is a plain
@@ -21,9 +21,7 @@ from pyramids.dataset import Dataset
 from pyramids.netcdf import ExtraDimensions, NetCDFBase
 from pyramids.netcdf import GeoReference as NCGeoReference
 
-pytestmark = pytest.mark.interop
-
-xr = pytest.importorskip("xarray")
+pytestmark = pytest.mark.core
 
 GEO_REF = GeoReference(top_left_corner=(0.0, 3.0), cell_size=1.0, epsg=4326)
 NDV = -9999.0
@@ -39,18 +37,44 @@ def _raster() -> Dataset:
     return Dataset.from_array(VALUES, geo_ref=GEO_REF, no_data_value=NDV)
 
 
-def _exported() -> xr.DataArray:
-    """The same values as xarray sees them, the gap as NaN.
+#: `VALUES` under NaN-gap semantics: the no-data cell reads as NaN, which is what a
+#: comparison has to see for `NDV > t` not to select the gap as an ordinary number.
+MASKED = np.where(VALUES == NDV, np.nan, VALUES)
+
+
+def _expected(threshold: float, other: float = np.nan) -> np.ndarray:
+    """`where(values > threshold, other)` on the NaN-masked grid.
+
+    The expectation is computed here rather than asked of xarray (#1798). Verified equal to
+    `xds.where(xds > threshold, other).values` on xarray 2026.7.0 for every threshold and
+    `other` this module uses -- a NaN cell fails the comparison, so it takes `other` too, which
+    is also why the already-missing cell stays missing for every threshold.
+
+    Args:
+        threshold: The comparison threshold.
+        other: What an unselected cell holds. Defaults to NaN.
 
     Returns:
-        xr.DataArray: The array, dimensions `(y, x)`.
+        np.ndarray: The expected 3x4 grid.
     """
-    values = np.where(VALUES == NDV, np.nan, VALUES)
-    return xr.DataArray(
-        values,
-        dims=("y", "x"),
-        coords={"y": [2.5, 1.5, 0.5], "x": [0.5, 1.5, 2.5, 3.5]},
-    )
+    return np.where(MASKED > threshold, MASKED, other)
+
+
+#: `where(..., drop=True)` per threshold: the trimmed block, then the cell-centre coordinates
+#: that survive with it. Written out rather than recomputed, because deriving the kept block in
+#: the test would transcribe `_where_trimmed`'s own bounding-box rule and check the
+#: implementation against a copy of itself. Read them off `VALUES` by hand: `>5` keeps the two
+#: bottom rows (the gap and the 5 fail, so they read NaN), `>9` keeps `10, 11, 12` on the bottom
+#: row, `>10` keeps `11, 12`. Verified equal to `xds.where(xds > t, drop=True)` on 2026.7.0.
+DROPPED = {
+    5.0: (
+        [[np.nan, np.nan, 7.0, 8.0], [9.0, 10.0, 11.0, 12.0]],
+        [1.5, 0.5],
+        [0.5, 1.5, 2.5, 3.5],
+    ),
+    9.0: ([[10.0, 11.0, 12.0]], [0.5], [1.5, 2.5, 3.5]),
+    10.0: ([[11.0, 12.0]], [0.5], [2.5, 3.5]),
+}
 
 
 def _read(raster: Dataset) -> np.ndarray:
@@ -79,10 +103,9 @@ class TestWhereMatchesXarray:
         Args:
             threshold: The comparison threshold.
         """
-        exported = _exported()
         np.testing.assert_allclose(
             _read(_raster().analysis.where(VALUES > threshold)),
-            exported.where(exported > threshold).values,
+            _expected(threshold),
             equal_nan=True,
         )
 
@@ -93,44 +116,38 @@ class TestWhereMatchesXarray:
         Args:
             other: What an unselected cell holds.
         """
-        exported = _exported()
         np.testing.assert_allclose(
             np.asarray(
                 _raster().analysis.where(VALUES > 5, other).io.read_array(),
                 dtype="float64",
             ),
-            exported.where(exported > 5, other).values,
+            _expected(5, other),
             equal_nan=True,
         )
 
     def test_a_callable_condition(self):
         """A callable resolves to the same mask as the array it returns."""
-        exported = _exported()
         np.testing.assert_allclose(
             _read(_raster().analysis.where(lambda values: values > 5)),
-            exported.where(exported > 5).values,
+            _expected(5),
             equal_nan=True,
         )
 
     def test_a_raster_condition_without_gaps(self):
         """A flags raster with no no-data value selects exactly what the array selects."""
-        exported = _exported()
         flags = Dataset.from_array(
             (VALUES > 5).astype("uint8"), geo_ref=GEO_REF, no_data_value=None
         )
         np.testing.assert_allclose(
             _read(_raster().analysis.where(flags)),
-            exported.where(exported > 5).values,
+            _expected(5),
             equal_nan=True,
         )
 
     def test_the_source_gap_stays_a_gap(self):
         """The cell that was already missing is missing in both answers."""
-        exported = _exported()
         ours = _read(_raster().analysis.where(VALUES > 0))
-        theirs = exported.where(exported > 0).values
-        assert np.isnan(ours[1, 1])
-        assert np.isnan(theirs[1, 1])
+        assert np.isnan(ours[1, 1]), ours[1, 1]
 
 
 class TestDropMatchesXarray:
@@ -143,23 +160,21 @@ class TestDropMatchesXarray:
         Args:
             threshold: The comparison threshold.
         """
-        exported = _exported()
-        theirs = exported.where(exported > threshold, drop=True)
+        expected = np.array(DROPPED[threshold][0], dtype="float64")
         ours = _raster().analysis.where(VALUES > threshold, drop=True)
-        assert ours.rows == theirs.shape[0], (ours.rows, theirs.shape)
-        assert ours.columns == theirs.shape[1], (ours.columns, theirs.shape)
-        np.testing.assert_allclose(_read(ours), theirs.values, equal_nan=True)
+        assert ours.rows == expected.shape[0], (ours.rows, expected.shape)
+        assert ours.columns == expected.shape[1], (ours.columns, expected.shape)
+        np.testing.assert_allclose(_read(ours), expected, equal_nan=True)
 
     def test_the_trimmed_grid_holds_the_same_coordinates(self):
         """The kept rows and columns are the ones xarray kept, read off the geotransform."""
-        exported = _exported()
-        theirs = exported.where(exported > 9, drop=True)
+        _, expected_y, expected_x = DROPPED[9.0]
         ours = _raster().analysis.where(VALUES > 9, drop=True)
         geo = ours.geotransform
         centres_x = [geo[0] + (i + 0.5) * geo[1] for i in range(ours.columns)]
         centres_y = [geo[3] + (i + 0.5) * geo[5] for i in range(ours.rows)]
-        np.testing.assert_allclose(centres_x, theirs.x.values)
-        np.testing.assert_allclose(centres_y, theirs.y.values)
+        np.testing.assert_allclose(centres_x, expected_x)
+        np.testing.assert_allclose(centres_y, expected_y)
 
 
 class TestTheReceivers:

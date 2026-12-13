@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids.netcdf import LabeledArray, NetCDFBase
 
@@ -169,10 +170,10 @@ class TestNoOsgeoTypeEscapes:
             store.close()
 
 
+@pytest.mark.core
 class TestAVariableWithNoRecords:
     """A zero-length dimension is a shape GDAL declines to read at all."""
 
-    @pytest.mark.interop
     def test_an_empty_variable_reads_as_an_empty_array(self, tmp_path):
         """An unlimited dimension with nothing written is still an advertised variable.
 
@@ -185,18 +186,24 @@ class TestAVariableWithNoRecords:
             store advertises into a bare `RuntimeError`. Before the wrapper it
             returned an unread `MDArray`, so this shape has never actually been
             readable; it now answers with an empty array of the declared type.
-            Written through xarray because neither GDAL driver will create one:
-            MEM rejects the array, and the netCDF writer emits a file it cannot
-            reopen.
+
+            The fixture is written with GDAL (#1798). It used to go through xarray on
+            the grounds that "neither GDAL driver will create one: MEM rejects the array,
+            and the netCDF writer emits a file it cannot reopen" -- half of which is
+            wrong. MEM does reject it (`Illegal dimension size 0`), but the netCDF driver
+            creates the zero-length array and the file reopens with `empty_v` advertised,
+            measured on this GDAL.
         """
-        xr = pytest.importorskip("xarray")
         path = str(tmp_path / "empty_dim.nc")
-        xr.Dataset(
-            {
-                "empty_v": ("recNum", np.array([], dtype="float64")),
-                "full_v": ("n", np.array([1.0, 2.0, 3.0])),
-            }
-        ).to_netcdf(path)
+        dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(path)
+        root = dataset.GetRootGroup()
+        f64 = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+        rec_dim = root.CreateDimension("recNum", None, None, 0)
+        n_dim = root.CreateDimension("n", None, None, 3)
+        root.CreateMDArray("empty_v", [rec_dim], f64)
+        root.CreateMDArray("full_v", [n_dim], f64).Write(np.array([1.0, 2.0, 3.0]))
+        del n_dim, rec_dim, root
+        dataset.Close()
 
         store = NetCDFBase.read_file(path, read_only=True)
         try:
