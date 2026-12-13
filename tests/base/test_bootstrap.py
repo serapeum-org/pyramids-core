@@ -14,6 +14,7 @@ import sysconfig
 from pathlib import Path
 
 import pytest
+from osgeo import gdal
 
 from pyramids.base import _bootstrap
 from pyramids.base._bootstrap import activate_vendored_osgeo, host_gdal_preloaded
@@ -484,3 +485,37 @@ class TestGlobalSymbolVisibility:
             _bootstrap._resident_libgdal_path()
             == "/opt/env/lib/libgdal-58beb45a.so.39.3.13.3"
         ), "the hashed wheel soname must be found in the process map"
+
+    def test_a_later_allregister_retries_plugins_that_had_not_loaded(self, tmp_path):
+        """GDAL re-scans the driver path, so promoting then re-registering can rescue a plugin.
+
+        Test scenario:
+            `promote_gdal_symbols` is only useful if GDAL will try a plugin again after the
+            attempt that failed for want of global symbols -- if the driver manager remembered
+            the failure, promoting afterwards could never rescue it and the helper would be
+            dead weight. A deliberately invalid plugin dropped into the directory between two
+            `AllRegister()` calls must be attempted on the second, proving the path is re-scanned
+            rather than cached. This pins the GDAL behaviour the helper's contract rests on; it
+            is platform-independent, unlike the promotion itself.
+        """
+        errors: list[str] = []
+        gdal.SetConfigOption("GDAL_DRIVER_PATH", str(tmp_path))
+        try:
+            gdal.AllRegister()
+            (tmp_path / "ogr_Fake.dll").write_bytes(b"not a loadable plugin")
+            (tmp_path / "ogr_Fake.so").write_bytes(b"not a loadable plugin")
+            try:
+                gdal.AllRegister()
+            except RuntimeError as raised:
+                # The suite runs with gdal.UseExceptions(), so a plugin GDAL tries and cannot
+                # load surfaces as a raise rather than through an error handler. Either way the
+                # message naming the file is the evidence that it was attempted.
+                errors.append(str(raised))
+        finally:
+            gdal.SetConfigOption("GDAL_DRIVER_PATH", None)
+            gdal.AllRegister()
+        assert any("ogr_Fake" in message for message in errors), (
+            "a second AllRegister must re-scan the driver path and attempt a plugin added since "
+            "the first one; if it does not, promoting symbols afterwards can never rescue a "
+            f"plugin that failed to load, got {errors}"
+        )
