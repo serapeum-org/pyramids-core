@@ -790,6 +790,31 @@ class TestRegistrationContainsAnUnloadablePlugin:
             f"core's own directories must survive with the companion gone: {final}"
         )
 
+    def test_a_core_owned_failure_still_propagates(self, monkeypatch, tmp_path):
+        """A failure that is not a companion's fault must not be swallowed (#1810 contract).
+
+        Test scenario:
+            The fake `AllRegister` raises whenever the bundled directory is on the path — i.e. the
+            failure is in core's own plugins, not a companion. The retry with companions removed
+            still contains the bundled directory, so registration raises again; `initialize_gdal`
+            must let that propagate rather than mask a genuinely broken core install. This pins the
+            branch that distinguishes the fix from "swallow every registration error"; it fails if
+            the second `AllRegister()` is ever wrapped in a broad `except`.
+        """
+        bundled, _discovered, _good, _bad = self._wire_companions(monkeypatch, tmp_path)
+
+        def fake_all_register():
+            path = os.environ.get("GDAL_DRIVER_PATH", "")
+            if str(bundled) in path.split(os.pathsep):
+                raise RuntimeError(f"Can't load requested DLL: {bundled}{os.sep}gdal_core_broken")
+
+        monkeypatch.setattr(config_module.gdal, "AllRegister", fake_all_register)
+        monkeypatch.setattr(config_module.gdal, "SetConfigOption", lambda *a: None)
+        monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+
+        with pytest.raises(RuntimeError, match="gdal_core_broken"):
+            Config(manage_gdal_env=True)
+
     def test_write_driver_path_sets_both_stores(self, monkeypatch):
         """A truthy path is written to both os.environ and GDAL's config option.
 
