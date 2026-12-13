@@ -243,6 +243,31 @@ def import_osgeo_with_global_symbols() -> bool:
             `osgeo` was already imported (dlopen flags cannot be applied retroactively, so a
             host that loaded GDAL first keeps whatever visibility it chose -- see #1588) or when
             the platform has no dlopen flags (Windows, where PE binds imports by DLL name).
+
+    Examples:
+        - Once `osgeo` is in `sys.modules` the call is a no-op and reports no promotion -- dlopen
+          flags are not retroactive, and any running pyramids session is already in that state:
+            ```python
+            >>> import sys
+            >>> from pyramids.base._bootstrap import import_osgeo_with_global_symbols
+            >>> "osgeo" in sys.modules
+            True
+            >>> import_osgeo_with_global_symbols()
+            False
+
+            ```
+        - On POSIX, the bootstrap's own call -- made in a fresh process before anything has
+          imported osgeo -- performs the import inside the widened window and reports it:
+            ```python
+            >>> from pyramids.base._bootstrap import import_osgeo_with_global_symbols
+            >>> import_osgeo_with_global_symbols()  # doctest: +SKIP
+            True
+
+            ```
+
+    See Also:
+        activate_vendored_osgeo: puts `_vendor/` on `sys.path`; must run before this.
+        host_gdal_preloaded: whether a host imported `osgeo` first, the case that returns `False`.
     """
     if "osgeo" in sys.modules:
         return False
