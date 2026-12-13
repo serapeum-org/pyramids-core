@@ -574,15 +574,22 @@ def _odim_h5_no_data_value(
     if str(metadata.get("Conventions", "")).startswith("ODIM_H5"):
         declared = {k: v for k, v in metadata.items() if k.endswith("_what_nodata")}
         raw: str | None = None
-        if len(declared) == 1:
-            raw = next(iter(declared.values()))
-        elif declared and "://" in description:
+        if "://" in description:
             # The group path minus the trailing array name: `://dataset1/data1/data` keys on
             # `dataset1_data1_`. A path with no group segment joins to the unmatchable
             # `_what_nodata` (the filter above requires a leading underscore, so even a
             # root-level `what_nodata` is never collected), so it needs no separate guard.
+            #
+            # This runs BEFORE any single-key shortcut on purpose. `what/nodata` is optional
+            # per group, so one declared key does not mean one array: a granule can expose
+            # several subdatasets while flattening a single sentinel, and taking it for a
+            # group that declares none would mask another quantity's values.
             groups = description.rsplit("://", 1)[1].strip("/").split("/")[:-1]
             raw = declared.get(f"{'_'.join(groups)}_what_nodata")
+        elif len(declared) == 1:
+            # No group path to pair on -- a whole-file open of a single-array granule. One
+            # declared sentinel is then unambiguous by elimination.
+            raw = next(iter(declared.values()))
         if raw is not None:
             try:
                 sentinel = float(raw)

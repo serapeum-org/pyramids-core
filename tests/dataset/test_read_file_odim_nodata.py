@@ -252,6 +252,41 @@ class TestOdimNoDataValueHelper:
 
         assert paired == SENTINEL, paired
 
+    def test_a_single_sentinel_is_not_handed_to_another_dataset_group(self):
+        """One declared key belongs to its own `datasetN`, not to whichever band is open."""
+        metadata = {
+            "Conventions": "ODIM_H5/V2_3",
+            "dataset1_data1_what_nodata": "65535",
+        }
+
+        other = _odim_h5_no_data_value(metadata, 'HDF5:"f.hdf5"://dataset2/data1/data')
+
+        assert other is None, other
+
+    def test_a_single_sentinel_is_not_handed_to_another_data_group(self):
+        """The pairing is the whole group path, so `dataset1/quality1` is not `dataset1/data1`."""
+        metadata = {
+            "Conventions": "ODIM_H5/V2_3",
+            "dataset1_data1_what_nodata": "65535",
+        }
+
+        other = _odim_h5_no_data_value(
+            metadata, 'HDF5:"f.hdf5"://dataset1/quality1/data'
+        )
+
+        assert other is None, other
+
+    def test_a_single_sentinel_still_pairs_with_its_own_group(self):
+        """The common one-quantity granule keeps resolving through the group path."""
+        metadata = {
+            "Conventions": "ODIM_H5/V2_3",
+            "dataset1_data1_what_nodata": "65535",
+        }
+
+        own = _odim_h5_no_data_value(metadata, 'HDF5:"f.hdf5"://dataset1/data1/data')
+
+        assert own == SENTINEL, own
+
     def test_a_single_sentinel_needs_no_path(self):
         """One declared key is unambiguous on its own, as the single-composite granule shows."""
         metadata = {
