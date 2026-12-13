@@ -10,8 +10,9 @@ could be answered without resolving SHAs by hand.
 These are assertions over the workflows rather than a test suite: the change they protect is CI
 configuration with no importable unit, and resolving a tag to a SHA needs the infra repo over the
 network, which a unit test must not do. So each assertion encodes a consequence that *is* readable
-offline -- the one namespace `e65132ca` is legitimately tagged in, the shape every ref must have,
-an input the newer action no longer accepts, and an input it newly offers.
+offline -- the one namespace `e65132ca` is legitimately tagged in, an input the newer action no
+longer accepts, and an input it newly offers. (The SHA shape of every ref is enforced by zizmor's
+`unpinned-uses` audit, not duplicated here -- #1806.)
 
 `.github/dependabot.yml` is guarded here too, because it is what rewrote these pins wrongly in the
 first place: Dependabot resolves a monorepo bump per repository, not per namespaced action, so it
@@ -46,14 +47,12 @@ _WORKFLOWS = sorted(
 # that may pin it. Verify with `git tag --points-at e65132ca` in serapeum-org/github-actions.
 _GITHUB_RELEASE_ONLY_COMMIT = "e65132ca10fc27245cfd787c2148ddac3b44e668"
 
-# Deliberately `\S+` rather than 40 hex characters: a call site pinned by tag or branch is the
-# stronger form of the defect this module guards -- it drops the SHA half of the convention while
-# reading as more correct -- so it has to be *captured* here to be rejected below, not filtered out.
+# Deliberately `\S+` rather than 40 hex characters: the remaining assertions (one ref across the repo,
+# the pixi-version input at every site) must see every call site, including one pinned by tag or
+# branch. The SHA shape itself is enforced by zizmor's `unpinned-uses` audit now, not here (#1806).
 _PIN = re.compile(
     r"uses:\s*serapeum-org/github-actions/actions/(?P<action>[\w/-]+)@(?P<ref>\S+)"
 )
-
-_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 _DEPENDABOT = Path(__file__).resolve().parents[2] / ".github" / "dependabot.yml"
 
@@ -150,27 +149,6 @@ class TestSharedActionPinsNameATagThatExists:
         assert not offenders, (
             f"these mkdocs-deploy call sites still pass `deploy-token`: {offenders}. mkdocs/v2.0.0 "
             f"removed that input, so every run logs an 'Unexpected input(s)' warning (#1784)"
-        )
-
-    def test_every_pin_is_a_full_sha_not_a_mutable_ref(self):
-        """The convention is pin-by-SHA *with* the tag in a comment; a tag alone is not half of it.
-
-        Test scenario:
-            A mutable ref reads as more correct than what #1784 found on `main` -- `@pixi/v1.3.0`
-            names a tag that really exists -- while actually being weaker, since the tag can be
-            moved to different code under the same name. `_PIN` captures any ref precisely so this
-            assertion can reject the non-SHA ones instead of the pattern silently skipping them.
-        """
-        mutable = [
-            f"{workflow.name}:{number} {action}@{ref}"
-            for workflow, number, action, ref in _pins()
-            if not _SHA.match(ref)
-        ]
-
-        assert not mutable, (
-            f"these call sites pin a mutable ref rather than a 40-character SHA: {mutable}. A tag "
-            f"can be repointed at different code under the same name, so the SHA is the half of "
-            f"the convention that actually pins anything"
         )
 
     def test_every_shared_action_call_site_pins_the_pixi_version(self):

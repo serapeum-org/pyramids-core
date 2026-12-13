@@ -603,6 +603,46 @@ the `micromamba-<platform>.sha256` assets of the matching
 the bump in one place avoids "why does my lock diff have 35 k of churn?"
 surprises.
 
+## How this workflow is checked: standard tooling vs. bespoke guards
+
+Two layers check `bundle-pypi-wheels.yml` (and the other workflows), and the split matters when you add a
+guard — put a check in the wrong layer and it is either redundant or unenforced.
+
+**Standard tooling** runs in pre-commit and CI and owns everything expressible as a single-file or
+per-step property:
+
+- **actionlint** — type-checks `${{ }}` expressions.
+- **zizmor** (`.pre-commit-config.yaml`, adopted in #1805) — security audits: `artipacked`
+  (a checkout that keeps its credential when nothing pushes), `unpinned-uses` (any `uses:` on a non-SHA
+  ref), `template-injection`, and more.
+- **check-github-workflows** (check-jsonschema, added in #1809) — structural JSON-schema validation, so a
+  misspelled or misplaced key fails before anything runs.
+- **CodeQL** — the `actions/*` queries, including `missing-workflow-permissions` (a job with no
+  `permissions:` block) and `cache-poisoning` (a job holding both an untrusted checkout and a cache write).
+
+**Bespoke guards** (`tests/guards/`) hold only the **cross-file and domain invariants no standard tool can
+express** — the ones that need to read several files, or the workflow and a script together, or assert a
+property specific to this pipeline. For this workflow those live in `tests/guards/test_native_stack_parity.py`
+(the native-stack checkers are wired into CI, every cache key is both seeded and consumed, the vcpkg
+`installed` key hashes the overlay ports, dot-prefixed upload paths opt into hidden files, no cache is written
+from an untrusted event, and the baseline agrees with every pin it restates) and
+`tests/guards/test_toolchain_pins.py` (every pinned toolchain version carries a digest for each asset/platform
+the setup scripts can resolve).
+
+#1806 (PR #1809) retired the guard assertions that standard tooling now genuinely subsumes, to avoid checking
+the same property twice:
+
+| Retired guard assertion | Subsumed by |
+|---|---|
+| every `uses:` is a full SHA, not a mutable ref | zizmor `unpinned-uses` (strict superset — all actions, flagged High) |
+| every non-pushing checkout sets `persist-credentials: false` | zizmor `artipacked` |
+| every job in this workflow declares its own `permissions:` | CodeQL `actions/missing-workflow-permissions` |
+
+One guard that *looks* subsumed was **kept**: `test_the_deploy_jobs_keep_their_credential`
+(`test_workflow_policy.py`) asserts the **inverse** of `artipacked` — a job that pushes must *keep* its
+credential. zizmor is blind to that mistake (a pushing job that wrongly drops its credential looks clean to
+`artipacked` while its push silently breaks — the #1805 C1 defect), so no standard tool covers it.
+
 ## Pitfalls worth remembering
 
 These are surprises we hit while stabilizing the pipeline (preserved
