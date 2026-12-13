@@ -166,6 +166,35 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**An ODIM_H5 granule's `no_data_value` is now the sentinel it declares, not `None` (issue #1801).**
+GDAL's generic HDF5 driver has no ODIM_H5 reader, so it never promoted `/datasetN/dataM/what`'s
+`nodata` attribute to the band. `Dataset.read_file` now reads it out of the flattened
+`datasetN_dataM_what_nodata` metadata key for any band GDAL left unset. Nothing else changes: every
+raster whose band already declares a sentinel, and every non-ODIM file, is untouched.
+
+- **Silent behaviour change on these granules.** On a DWD RADOLAN-RW composite `no_data_value` goes
+  from `(None,)` to `(65535.0,)`, and `io.read_array(masked=True)` from 0 masked cells to 601729 of
+  1320000 (45.6%). Code that treated the sentinel as data — summing a band, computing its own
+  min/max — will change its answer, correctly: the valid range on that granule is 0–89, not 0–65535.
+  There is no deprecation window, because the previous value was wrong rather than deprecated.
+- **A multi-quantity granule resolves per subdataset.** Every subdataset's metadata carries all of
+  the file's `*_what_nodata` keys, so the one belonging to the open band is selected by its group
+  path (`HDF5:"f.hdf5"://dataset1/data1/data` -> `dataset1_data1_what_nodata`), and a group that
+  declares no sentinel of its own reports `None` rather than borrowing another's. Opening such a
+  granule whole is not a third case: it has no raster bands, so it warns `ContainerRasterWarning`
+  and reports an empty `no_data_value` — reach the arrays through `subdatasets` /
+  `open_subdataset(...)`.
+- **`what/undetect` is not consulted.** ODIM separates "outside the measured area" (`nodata`) from
+  "measured, no echo" (`undetect`); the latter is a real zero, so folding it in would discard data.
+- **The band is stamped too, and that writes a sidecar.** The sentinel is set on the GDAL band as
+  well as the `Dataset` attribute, so everything agrees: `analysis.stats()` now reports the real
+  range (on a RADOLAN granule, 0–89 rather than min/max/mean all 65535) and `io.to_file()` exports
+  a GeoTIFF whose band carries the sentinel, instead of one that looks like 45% real rainfall in
+  QGIS. The price is a GDAL PAM sidecar — `<granule>.hdf5.aux.xml` appears beside an ODIM granule
+  the first time pyramids reads it. It cannot be suppressed from the constructor (PAM is decided
+  when the dataset is opened), and it is the same artifact `analysis.stats()` already writes for
+  any raster.
+
 **`cell.rowcol` is now the one world-to-array-index method (issue #1693).** "Which grid cell is this
 coordinate in?" was offered five ways that disagreed. `rowcol` — the only one that inverts the exact affine —
 absorbed the rest.
