@@ -163,13 +163,53 @@ def _streamflow_dataset() -> "xr.Dataset":
 
 @pytest.fixture
 def zarr_store(tmp_path: Path) -> Path:
-    """Write the streamflow store to a Zarr v2 store.
+    """Write the streamflow store to a Zarr v2 store, through GDAL.
 
-    GDAL 3.12's Zarr driver cannot read the ``fixed_length_utf32`` string encoding
-    Zarr v3 uses, so the fixture is written as v2 (which GDAL reads natively).
+    Written with GDAL rather than `.to_zarr` (#1798), which needs neither xarray nor the `zarr`
+    library -- GDAL has its own Zarr driver both ways. The one detail that makes it possible is
+    the string type: `CreateString()` is refused ("String arrays of unlimited size are not
+    supported"), while the fixed-width `CreateString(8)` writes `gage_id` and reads it back
+    verbatim. v2 because that is what the readers under test expect; the v3 encoding xarray
+    emits is a separate subject, pinned by `test_zarr_v3_string_coord_is_read`.
     """
     path = tmp_path / "channel_rt.zarr"
-    _streamflow_dataset().to_zarr(path, mode="w", zarr_format=2)
+    dataset = gdal.GetDriverByName("Zarr").CreateMultiDimensional(
+        str(path), options=["FORMAT=ZARR_V2"]
+    )
+    root = dataset.GetRootGroup()
+    f64 = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    text = gdal.ExtendedDataType.CreateString()
+    time_dim = root.CreateDimension("time", None, None, N_TIME)
+    feature_dim = root.CreateDimension("feature_id", None, None, N_FEAT)
+
+    time_array = root.CreateMDArray("time", [time_dim], f64)
+    time_array.Write(np.arange(N_TIME, dtype="f8"))
+    for key, value in (("units", TIME_UNITS), ("calendar", "standard")):
+        attribute = time_array.CreateAttribute(key, [], text)
+        attribute.Write(value)
+        del attribute
+
+    root.CreateMDArray(
+        "gage_id", [feature_dim], gdal.ExtendedDataType.CreateString(8)
+    ).Write(GAGE_ID)
+    root.CreateMDArray(
+        "feature_id", [feature_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+    ).Write(FEATURE_ID.astype("int32"))
+    root.CreateMDArray("latitude", [feature_dim], f64).Write(LATITUDE)
+    root.CreateMDArray("longitude", [feature_dim], f64).Write(LONGITUDE)
+
+    data = root.CreateMDArray(
+        "streamflow",
+        [time_dim, feature_dim],
+        gdal.ExtendedDataType.Create(gdal.GDT_Float32),
+    )
+    data.Write(STREAMFLOW)
+    attribute = data.CreateAttribute("coordinates", [], text)
+    attribute.Write("latitude longitude gage_id")
+    del attribute
+
+    del data, time_array, feature_dim, time_dim, root
+    dataset.Close()
     return path
 
 
@@ -183,8 +223,6 @@ class TestLabeledDatasetRead:
         assert "gage_id" in store.coordinate_names
         assert store.variable_names == ["streamflow"]
 
-    @pytest.mark.interop  # xarray writes the store
-    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_zarr_exposes_dims_coords_variables(self, zarr_store: Path):
         store = LabeledDataset.read_file(zarr_store)
         assert store.sizes == {"time": N_TIME, "feature_id": N_FEAT}
@@ -251,8 +289,6 @@ class TestLabeledDatasetRead:
                 aliased = getattr(store, old)
             assert aliased == getattr(store, new), old
 
-    @pytest.mark.interop  # xarray writes the store
-    @pytest.mark.zarr  # xarray's .to_zarr needs zarr; the compute backend is not needed
     def test_engine_override_opens_zarr(self, zarr_store: Path):
         store = LabeledDataset.read_file(zarr_store, engine="zarr")
         assert store.variable_names == ["streamflow"]
