@@ -21,13 +21,15 @@ docstring claimed "all 113 shared public members", which was never true:
     shared public members   113
       properties             16   no signature to compare
       unreadable              2   declared in UNREADABLE (`concat`, `merge`)
-      *args/**kwargs facades 45   comparison meaningless
-      COMPARED               49   = 45 classified in DIVERGENT + 4 that must agree
+      *args/**kwargs facades 32   comparison meaningless
+      COMPARED               63   = 56 classified in DIVERGENT + 7 that must agree
+                            ---
+                            113   (the census must sum, and a test asserts it)
 
-So 49 signatures are checked and 4 carry the bare "must agree" obligation. That is a long way from
-113, and the gap is mostly the facade layer, where there is genuinely nothing to compare. The
-floor test asserts the COMPARED count, not the shared count: turning methods into facades shrinks
-what is guarded, and the shared total would not notice.
+So 63 signatures are checked and 7 carry the bare "must agree" obligation. The rest is the facade
+layer, where there is genuinely nothing to compare. The floor test asserts the COMPARED count, not
+the shared count: turning methods into facades shrinks what is guarded, and the shared total would
+not notice.
 
 The rule for "legitimately differ" is `DIVERGENT` below, and writing it is where the real work
 went -- each differing member needed a judgement, in one of five kinds:
@@ -123,6 +125,25 @@ def _parameters(cls: type, name: str) -> list[str] | None:
     return parameters
 
 
+def _forwards_everything(parameters: list[str]) -> bool:
+    """Whether a parameter list is nothing but `*args`/`**kwargs`.
+
+    The membership test must require at least one forwarding parameter. `set() <= {"args",
+    "kwargs"}` is ``True`` -- the empty set is a subset of everything -- so a plain
+    ``subset`` check treats a **zero-argument** signature as a forwarding facade and exempts it
+    from the sweep. That hole hid 11 genuine divergences where `MeshDataset` takes no parameters
+    at all and `NetCDFBase` takes real ones (`argmax`, `cumsum`, `sortby`, `to_xarray`, ...).
+    A zero-argument signature is perfectly comparable, and it is compared.
+
+    Args:
+        parameters: One side's parameter names, `self`/`cls` already removed.
+
+    Returns:
+        ``True`` only when the list is non-empty and holds nothing but `args`/`kwargs`.
+    """
+    return bool(parameters) and set(parameters) <= {"args", "kwargs"}
+
+
 def _is_facade(netcdf_parameters: list[str], mesh_parameters: list[str]) -> bool:
     """Whether either side only takes `*args`/`**kwargs`, leaving nothing to compare.
 
@@ -133,8 +154,9 @@ def _is_facade(netcdf_parameters: list[str], mesh_parameters: list[str]) -> bool
     Returns:
         ``True`` when a signature comparison would be meaningless.
     """
-    forwarding = {"args", "kwargs"}
-    return set(netcdf_parameters) <= forwarding or set(mesh_parameters) <= forwarding
+    return _forwards_everything(netcdf_parameters) or _forwards_everything(
+        mesh_parameters
+    )
 
 
 #: Shared members whose signature cannot be read even after unwrapping, each with the reason.
@@ -239,6 +261,22 @@ DIVERGENT: dict[str, str] = {
     "diff": "GAP: the mesh lacks `label`, so a differenced axis cannot be labelled `lower`",
     "interp_like": "GAP: the mesh lacks `method`",
     "shift": "GAP: the mesh lacks `fill_value`, so shifted-in cells cannot be filled",
+    # --- the mesh takes NO parameters where the NetCDF takes real ones. Recovered by fixing
+    # `_is_facade`, which treated an empty parameter list as a forwarding facade and exempted all
+    # eleven. Each loses `dim` for the usual model reason, and most also lose an axis-agnostic
+    # option that a mesh's time axis would use just as well -- those are marked GAP: and belong
+    # with #1816.
+    "argmax": "GAP: no `skipna`; `dim` is the usual model difference (mesh takes nothing at all)",
+    "argmin": "GAP: no `skipna`; `dim` is the usual model difference (mesh takes nothing at all)",
+    "copy": "the NetCDF copy can write to `path`; a mesh copy is in-memory only",
+    "cumprod": "GAP: no `skipna`; `dim` is the usual model difference",
+    "cumsum": "GAP: no `skipna`; `dim` is the usual model difference",
+    "drop_duplicates": "GAP: no `keep`, so a mesh cannot choose which duplicate survives",
+    "idxmax": "GAP: no `skipna`; `dim` is the usual model difference",
+    "idxmin": "GAP: no `skipna`; `dim` is the usual model difference",
+    "sortby": "GAP: no `ascending`, so a mesh cannot sort descending",
+    "squeeze": "`dim` only: a mesh has no arbitrary dimension to squeeze",
+    "to_xarray": "GAP: no `decode_times` and no `chunks` on the mesh bridge",
     # --- a deprecation hazard rather than a gap.
     "to_crs": (
         "HAZARD: the mesh's only parameter is `to_epsg`, which on NetCDFBase is the "
@@ -348,6 +386,34 @@ class TestTheSharedSurfaceIsFullyClassified:
             "difference it is (model / GAP / vocabulary / COLLISION)."
         )
 
+    def test_the_census_accounts_for_every_shared_member(self):
+        """Every shared member falls into exactly one bucket, and the buckets sum to the total.
+
+        Test scenario:
+            The module docstring prints a census; an off-by-one there is how a silently-exempt
+            group hides. Recomputes it and asserts it sums, so a member cannot be counted twice
+            or fall through the gaps unnoticed.
+        """
+        properties = [
+            name
+            for name in SHARED_MEMBERS
+            if any(
+                isinstance(inspect.getattr_static(cls, name), property)
+                for cls in (NetCDFBase, MeshDataset)
+            )
+        ]
+        unreadable = _unreadable_members()
+        compared = _compared_members()
+        facades = (
+            set(SHARED_MEMBERS) - set(properties) - set(unreadable) - set(compared)
+        )
+        total = len(properties) + len(unreadable) + len(facades) + len(compared)
+        assert total == len(SHARED_MEMBERS), (
+            f"census does not sum: {len(properties)} properties + {len(unreadable)} unreadable + "
+            f"{len(facades)} facades + {len(compared)} compared = {total}, "
+            f"but {len(SHARED_MEMBERS)} members are shared"
+        )
+
     def test_the_sweep_actually_covers_the_shared_surface(self):
         """The sweep sees the whole shared surface, so it cannot pass by inspecting nothing.
 
@@ -361,7 +427,7 @@ class TestTheSharedSurfaceIsFullyClassified:
             f"only {len(SHARED_MEMBERS)} shared members found; the sweep is not seeing the "
             "surface it is supposed to guard"
         )
-        assert len(compared) >= 48, (
+        assert len(compared) >= 60, (
             f"only {len(compared)} of {len(SHARED_MEMBERS)} shared members have comparable "
             "signatures; converting methods to `*args`/`**kwargs` facades shrinks what this "
             "guard actually checks, and the shared count alone would not notice"
