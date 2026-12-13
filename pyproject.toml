@@ -322,7 +322,15 @@ markers = [
     "slow: mark test as slow (deselect with '-m \"not slow\"')",
     "fast: mark test as fast (deselect with '-m \"not fast\"')",
     "e2e: end-to-end test (full read/write/compute path); select '-m e2e', deselect '-m \"not e2e\"'",
-    "core: extras-free test (auto-applied when no extras marker is present)",
+    # NOT auto-applied, despite what this line used to claim: nothing in the repo adds it.
+    # The only `add_marker` calls are tests/conftest.py's two skips (the extras skipif and the
+    # `live` guard), there is no plugin and no `addopts`. Most extras-free test modules declare
+    # `pytestmark = pytest.mark.core` by hand; the ones that forgot are exactly the problem the
+    # next sentence describes. It matters because the bare-wheel job selects it
+    # POSITIVELY (`-m "core and not vfs and not live"`), so an unmarked module runs in the main
+    # matrix and silently nowhere else -- which is what happens if you drop a module's extras
+    # marker without adding this one (#1798).
+    "core: extras-free test (declare it explicitly: `pytestmark = pytest.mark.core`)",
     "plot: tests requiring the [viz] extra (cleopatra) — plotting tests (deselect with '-m \"not plot\"')",
     # One marker per [project.optional-dependencies] group. Each marker
     # auto-skips when the extra's headline dep isn't importable — see
@@ -335,11 +343,6 @@ markers = [
     # kerchunk/h5py are the missing piece. Kept distinct so the skip is precise; see
     # tests/_marks.py. (parquet_lazy left with the lazy vector tests for pyramids-lazy.)
     "netcdf_lazy: tests needing kerchunk + h5py on top of the [lazy] stack (zarr/dask); stricter than `lazy`",
-    # Precise zarr-only gate, the mirror of `requires_dask_array` in tests/_marks.py. `lazy` is
-    # wrong for these: it gates on dask AND zarr, and core's envs carry zarr (the `lazy` pixi
-    # feature ships it) but never dask, which arrives only with the plugin -- so a `lazy` mark
-    # skips them in every core leg rather than merely narrowing where they run.
-    "zarr: tests needing zarr alone, not the whole [lazy] stack; narrower than `lazy`",
     "parquet: tests requiring the [parquet] extra (pyarrow)",
     "stac: tests requiring the [stac] extra (pystac-client)",
     "live: live network test against a real external service (deselect with '-m \"not live\"', run with '-m live')",
