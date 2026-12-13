@@ -68,24 +68,35 @@ four env vars (not `gdal.UseExceptions()` or the YAML config options, which alwa
 
 ### Global symbol visibility on Linux
 
-On **Linux only**, `import pyramids` loads GDAL with `RTLD_GLOBAL`, so libgdal's symbols enter the process-global
-namespace. A GDAL driver plugin is `dlopen`-ed *by* libgdal, and ELF has no flat-namespace fallback, so a plugin
-that does not hard-link a specific libgdal can only resolve `GDALAllRegister` and friends from that global scope —
-without this it fails with `undefined symbol: _ZTI8OGRLayer`. macOS needs no equivalent (it host-resolves through
-its two-level namespace) and Windows PE binds imports by DLL name, so neither is affected.
+A GDAL driver plugin is `dlopen`-ed **by** libgdal. On Linux, ELF has no flat-namespace fallback and CPython loads
+`osgeo._gdal` with `RTLD_LOCAL`, so libgdal's symbols stay private to that extension: a plugin that does not
+hard-link one specific libgdal cannot resolve `GDALAllRegister` and fails with
+`undefined symbol: _ZTI8OGRLayer`. Hard-linking is exactly what such a plugin must avoid, because the soname
+differs between layouts — an auditwheel-repaired wheel carries a content-hashed `libgdal-<hash>.so.*`, conda-forge
+ships a plain `libgdal.so.<ver>`.
 
-This has a cost worth knowing about. Many PyPI wheels vendor their **own** copy of a library libgdal also links —
-`pyproj` its libproj and `proj.db`, `shapely` its libgeos, `pyogrio` an entire second libgdal (often a different
-GDAL minor than the one pyramids uses). Once libgdal's symbols are global, anything imported **afterwards**
-resolves against *pyramids'* copy instead of its own bundled one. pyramids pre-imports the packages it brings in
-itself (`pyproj`, `shapely`, `pyogrio`) before widening the scope, so each binds its own natives first — this is
-why `import pyramids` pulls the vector stack in eagerly on Linux.
+`pyramids.base._bootstrap.promote_gdal_symbols()` publishes the resident libgdal to the process-global scope so
+those plugins can bind. It uses `dlopen(RTLD_NOLOAD | RTLD_GLOBAL)`, which promotes the library already mapped
+into the process — it does not load a second GDAL — and it finds that library by reading `/proc/self/maps`, so
+either soname spelling works. macOS needs no equivalent (it host-resolves through its two-level namespace) and
+Windows PE binds imports by DLL name; on both, the call declines and does nothing.
 
-A package **you** install that vendors such a library and is first imported after pyramids is still exposed;
-`rasterio` and `fiona` are the common cases. If that applies to your process, set `PYRAMIDS_MANAGE_GDAL_ENV=0`
-before importing pyramids: it disables the promotion and the pre-importing together, at the price of the
-host-only caveat above. Importing those packages *before* pyramids also avoids it, since bindings already
-resolved are never revisited.
+!!! warning "It is opt-in, and the timing is the caller's"
+    **`import pyramids` does not call this.** Widening the scope makes everything loaded *afterwards* resolve
+    `GDAL*` / `proj_*` / `GEOS*` against libgdal's copies instead of its own bundled ones — and several PyPI
+    wheels in this stack ship their own (`pyproj` a libproj plus `proj.db`, `shapely` a libgeos, `pyogrio` a whole
+    second libgdal of a different GDAL minor). Promoting during import is not theoretical: it made PROJ lose its
+    database context and cross-CRS transforms return `nan`.
+
+    Called *later* it is safe for whatever is already imported, because CPython always adds `RTLD_NOW` when
+    loading an extension — those modules bound their symbols eagerly and are never re-bound. So promote once the
+    packages that matter are loaded, immediately before re-running `gdal.AllRegister()` to pick up a plugin that
+    failed to load the first time. A plugin distribution is the intended caller, which keeps the cost on processes
+    that actually installed it.
+
+`PYRAMIDS_MANAGE_GDAL_ENV=0` also switches the promotion off, alongside everything else in
+[Leaving the host's GDAL alone](#leaving-the-hosts-gdal-alone) — widening the scope is a process-global GDAL
+change, so a host-managed environment keeps it.
 
 ## Registering a plugin directory
 

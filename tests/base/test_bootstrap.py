@@ -329,311 +329,158 @@ class TestHostEnvCapture:
 
 
 class TestGlobalSymbolVisibility:
-    """libgdal's symbols must be globally resolvable so GDAL-dlopened plugins can bind (#1813)."""
+    """libgdal's symbols can be published on demand so GDAL-dlopened plugins bind (#1813)."""
 
-    @pytest.mark.skipif(
-        not sys.platform.startswith("linux"),
-        reason="the promotion is Linux-only: macOS host-resolves via its two-level namespace and "
-        "Windows PE binds imports by DLL name",
-    )
-    def test_libgdal_symbols_are_globally_resolvable_after_importing_pyramids(self):
-        """After `import pyramids`, libgdal's symbols are reachable through the global handle.
+    def test_importing_pyramids_does_not_promote_anything(self):
+        """`import pyramids` must leave the dlopen scope and the vector stack alone.
 
         Test scenario:
-            ELF has no flat-namespace fallback and CPython loads `osgeo._gdal` with `RTLD_LOCAL`,
-            so libgdal's symbols stay private to that extension unless pyramids promotes them.
-            A GDAL driver plugin that drops its core-private libgdal `DT_NEEDED` is dlopened by
-            libgdal itself and must resolve `GDALAllRegister` and friends from the global
-            namespace; without the promotion it dies with `undefined symbol: _ZTI8OGRLayer`.
-            `ctypes.CDLL(None)` opens the main program with global scope, so a successful
-            `GDALAllRegister` lookup through it is exactly the condition such a plugin needs.
-        """
-        code = (
-            "import ctypes, pyramids; "
-            "print(hasattr(ctypes.CDLL(None), 'GDALAllRegister'))"
-        )
-        out = subprocess.run(
-            [sys.executable, "-c", code], capture_output=True, text=True, check=False
-        )
-        assert out.returncode == 0, (
-            f"importing pyramids failed: stderr={out.stderr[-400:]}"
-        )
-        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
-        assert got == "True", (
-            "libgdal's symbols are not in the global namespace after `import pyramids`, so a "
-            "GDAL plugin that host-resolves its libgdal cannot bind them; expected True, got "
-            f"{got!r}; stderr={out.stderr[-300:]}"
-        )
-
-    def test_the_import_helper_is_a_noop_once_osgeo_is_loaded(self):
-        """The promotion is skipped when `osgeo` is already imported — flags cannot apply later.
-
-        Test scenario:
-            dlopen flags only affect loads that happen while they are set, so once `osgeo` is in
-            `sys.modules` there is nothing to promote. The test process has already imported it,
-            so the helper must report that it did nothing rather than re-importing or raising.
-        """
-        assert "osgeo" in sys.modules, "precondition: the test process imported osgeo"
-        assert _bootstrap.import_osgeo_with_global_symbols() is False, (
-            "must no-op when osgeo is already loaded"
-        )
-
-    def test_the_flag_window_restores_the_previous_dlopen_flags(self, monkeypatch):
-        """The RTLD_GLOBAL window is scoped: flags are restored on exit, not left widened.
-
-        Test scenario:
-            Promotion widens a process-global setting, so it must be narrow. With the dlopen
-            flag accessors faked (they do not exist on Windows), the window must OR RTLD_GLOBAL
-            in while open and put the original value back afterwards.
-        """
-        recorded = []
-        monkeypatch.setattr(sys, "getdlopenflags", lambda: 0b001, raising=False)
-        monkeypatch.setattr(
-            sys, "setdlopenflags", lambda flags: recorded.append(flags), raising=False
-        )
-        monkeypatch.setattr(os, "RTLD_GLOBAL", 0b100, raising=False)
-        with _bootstrap._dlopen_with_global_symbols() as promoted:
-            assert promoted is True, "the window must report that it promoted the flags"
-            assert recorded == [0b101], (
-                f"RTLD_GLOBAL must be OR-ed into the existing flags, got {recorded}"
-            )
-        assert recorded == [0b101, 0b001], (
-            f"the original flags must be restored on exit, got {recorded}"
-        )
-
-    @pytest.mark.parametrize(
-        "missing", ["sys.getdlopenflags", "sys.setdlopenflags", "os.RTLD_GLOBAL"]
-    )
-    def test_the_flag_window_is_inert_when_a_dlopen_accessor_is_missing(
-        self, missing, monkeypatch
-    ):
-        """With any one dlopen-flag accessor absent the window yields False and touches nothing.
-
-        Args:
-            missing: Dotted name of the single accessor removed for this run.
-
-        Test scenario:
-            This is the Windows path: PE binds imports by DLL name, so there are no dlopen flags
-            to widen. All three accessors are faked in first, then exactly one is removed, so each
-            arm of the guard is exercised on its own. The window must still be usable as a context
-            manager (the caller's import has to run regardless), report `False`, and never call
-            `setdlopenflags` -- on Windows the call would raise.
-        """
-        recorded = []
-        monkeypatch.setattr(sys, "getdlopenflags", lambda: 0b001, raising=False)
-        monkeypatch.setattr(
-            sys, "setdlopenflags", lambda flags: recorded.append(flags), raising=False
-        )
-        monkeypatch.setattr(os, "RTLD_GLOBAL", 0b100, raising=False)
-        owner_name, attribute = missing.split(".")
-        monkeypatch.delattr(
-            sys if owner_name == "sys" else os, attribute, raising=False
-        )
-        with _bootstrap._dlopen_with_global_symbols() as promoted:
-            assert promoted is False, (
-                f"{missing} absent: the window must report that it did not promote"
-            )
-        assert recorded == [], (
-            f"{missing} absent: the dlopen flags must not be touched, got {recorded}"
-        )
-
-    def test_the_helper_imports_osgeo_when_it_is_not_yet_loaded(self):
-        """The promoting import actually runs when `osgeo` is absent from `sys.modules`.
-
-        Test scenario:
-            Every in-process test already has `osgeo` imported, so the branch that performs the
-            import is only reachable in a fresh interpreter -- and `import pyramids` consumes the
-            one promotion opportunity in its own `__init__`. `_bootstrap` imports nothing but the
-            stdlib, so the subprocess loads it straight from its file, runs the vendor activation
-            `pyramids/__init__.py` would have run (a no-op in a conda layout, required in a wheel
-            layout), and only then calls the helper. On Linux the helper must report promotion
-            and leave `osgeo` loaded; off Linux it must report none and import nothing, leaving
-            the osgeo import to the normal `pyramids.base._configure` one.
-        """
-        code = (
-            "import importlib.util, sys\n"
-            "from pathlib import Path\n"
-            "spec = importlib.util.spec_from_file_location('_bootstrap_probe', sys.argv[1])\n"
-            "mod = importlib.util.module_from_spec(spec)\n"
-            "spec.loader.exec_module(mod)\n"
-            "mod.activate_vendored_osgeo(Path(sys.argv[2]))\n"
-            "before = 'osgeo' in sys.modules\n"
-            "flags_before = getattr(sys, 'getdlopenflags', lambda: None)()\n"
-            "promoted = mod.import_osgeo_with_global_symbols()\n"
-            "flags_after = getattr(sys, 'getdlopenflags', lambda: None)()\n"
-            "print(before, promoted, 'osgeo' in sys.modules, flags_before == flags_after)\n"
-        )
-        bootstrap_file = Path(_bootstrap.__file__)
-        out = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                code,
-                str(bootstrap_file),
-                str(bootstrap_file.parent.parent),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert out.returncode == 0, (
-            f"the standalone bootstrap probe failed: stderr={out.stderr[-400:]}"
-        )
-        on_linux = sys.platform.startswith("linux")
-        expected = f"False {on_linux} {on_linux} True"
-        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
-        assert got == expected, (
-            "on Linux the helper must perform the osgeo import and report promotion, off Linux "
-            "neither, and in both cases the dlopen flags must come back unchanged -- a window "
-            f"left open would widen every later C-extension import; expected {expected!r}, got "
-            f"{got!r}; stderr={out.stderr[-300:]}"
-        )
-
-    def test_importing_pyramids_leaves_pyproj_able_to_build_a_crs(self):
-        """`import pyramids` must not break pyproj's PROJ database context.
-
-        Test scenario:
-            pyproj installs as a PyPI manylinux wheel that bundles its own libproj and proj.db,
-            while libgdal comes from conda-forge and links conda's libproj -- two PROJ instances
-            in one process. Widening libgdal's symbols to the global scope before pyproj has
-            bound its own copy makes pyproj's `proj_*` calls resolve against GDAL's libproj,
-            which never had pyproj's database path set, so every CRS lookup dies with
-            `proj_create: no database context specified`. A fresh interpreter must import
-            pyramids and still build a CRS.
-        """
-        code = "import pyramids, pyproj; print(pyproj.CRS.from_epsg(4326).to_epsg())"
-        out = subprocess.run(
-            [sys.executable, "-c", code], capture_output=True, text=True, check=False
-        )
-        assert out.returncode == 0, (
-            f"importing pyramids broke pyproj: stderr={out.stderr[-500:]}"
-        )
-        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
-        assert got == "4326", (
-            f"pyproj could not resolve EPSG:4326 after `import pyramids`; got {got!r}; "
-            f"stderr={out.stderr[-400:]}"
-        )
-
-    def test_pre_binding_the_native_bundling_deps_is_safe_on_every_platform(self):
-        """`_bind_bundled_native_consumers` stays callable and resolves its imports anywhere.
-
-        Test scenario:
-            The promotion is gated to Linux, so the pre-bind hook never runs in-process off Linux
-            and its body is otherwise unreachable here. The hook is three plain imports of hard
-            dependencies, so it is safe to call on any platform, and it must stay that way: a name
-            that no longer resolves would break `import pyramids` on Linux with nothing off Linux
-            able to catch it. Calling it directly must return None, raise nothing, and leave all
-            three modules bound. The property that actually prevents the interposition is the
-            ORDER -- each bound before osgeo -- which `test_native_bundling_deps_are_bound_before_osgeo`
-            pins, and only Linux can execute that.
-        """
-        assert _bootstrap._bind_bundled_native_consumers() is None, (
-            "the pre-bind hook exists only for its import side effects and returns nothing"
-        )
-        for module in ("pyproj", "shapely", "pyogrio"):
-            assert module in sys.modules, (
-                f"{module} must be bound once the pre-bind hook has run, so that it binds its own "
-                f"vendored native rather than core's libgdal; it is absent from sys.modules"
-            )
-
-    @pytest.mark.skipif(
-        not sys.platform.startswith("linux"),
-        reason="pre-binding only happens where the promotion does, which is Linux",
-    )
-    @pytest.mark.parametrize("module", ["pyproj", "shapely", "pyogrio"])
-    def test_native_bundling_deps_are_bound_before_osgeo(self, module):
-        """Every dependency vendoring a library in libgdal's closure loads before osgeo does.
-
-        Test scenario:
-            pyproj, shapely and pyogrio ship PyPI wheels carrying their own libproj, libgeos and
-            libgdal respectively -- pyogrio's being a different GDAL minor than core's. Each must
-            be imported BEFORE the RTLD_GLOBAL window opens around the osgeo import, or it
-            resolves against core's libgdal instead of its own. Membership in `sys.modules` cannot
-            show that (geopandas pulls pyogrio in regardless), so a fresh interpreter records the
-            real import order through a meta-path finder and compares positions.
+            Promoting during import is what broke PROJ: anything loaded afterwards resolved
+            `proj_*` against libgdal's libproj rather than pyproj's bundled one, so CRS lookups
+            died with `no database context specified`, and the mitigation (pre-importing the
+            vector stack from `base`) violated the layering guard in
+            `test_base_does_not_import_feature.py`. Promotion is therefore opt-in: a fresh
+            interpreter must import pyramids with the flags untouched, pyproj still able to build
+            a CRS, and geopandas not dragged in by the bootstrap.
         """
         code = (
             "import sys\n"
-            "order = []\n"
-            "class Recorder:\n"
-            "    def find_spec(self, name, path=None, target=None):\n"
-            "        order.append(name)\n"
-            "        return None\n"
-            "sys.meta_path.insert(0, Recorder())\n"
+            "before = getattr(sys, 'getdlopenflags', lambda: None)()\n"
             "import pyramids\n"
-            "first = {}\n"
-            "for i, n in enumerate(order):\n"
-            "    first.setdefault(n, i)\n"
-            "print(first.get('osgeo'), first.get('pyproj'), first.get('shapely'), first.get('pyogrio'))\n"
+            "after = getattr(sys, 'getdlopenflags', lambda: None)()\n"
+            "import pyproj\n"
+            "print(before == after, pyproj.CRS.from_epsg(4326).to_epsg())\n"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        assert out.returncode == 0, (
+            f"import pyramids failed: stderr={out.stderr[-400:]}"
+        )
+        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
+        assert got == "True 4326", (
+            "importing pyramids must not change the dlopen flags and must leave pyproj able to "
+            f"resolve EPSG:4326; expected 'True 4326', got {got!r}; stderr={out.stderr[-300:]}"
+        )
+
+    @pytest.mark.skipif(
+        not sys.platform.startswith("linux"),
+        reason="promotion is Linux-only: macOS host-resolves, Windows PE binds by DLL name",
+    )
+    def test_promoting_publishes_libgdal_to_the_global_scope(self):
+        """On Linux the helper makes libgdal's symbols reachable through the global handle.
+
+        Test scenario:
+            This is the property a GDAL-dlopened plugin needs: before the call libgdal is
+            `RTLD_LOCAL` and private to `osgeo._gdal`, so `ctypes.CDLL(None)` cannot see
+            `GDALAllRegister`; after it the symbol resolves. `CDLL(None)` opens the main program
+            with global scope, which is the same scope the plugin's relocations are resolved
+            against.
+        """
+        code = (
+            "import ctypes, pyramids\n"
+            "from pyramids.base._bootstrap import promote_gdal_symbols\n"
+            "before = hasattr(ctypes.CDLL(None), 'GDALAllRegister')\n"
+            "ok = promote_gdal_symbols()\n"
+            "after = hasattr(ctypes.CDLL(None), 'GDALAllRegister')\n"
+            "print(before, ok, after)\n"
         )
         out = subprocess.run(
             [sys.executable, "-c", code], capture_output=True, text=True, check=False
         )
         assert out.returncode == 0, f"probe failed: stderr={out.stderr[-400:]}"
-        fields = out.stdout.strip().splitlines()[-1].split()
-        positions = dict(zip(("osgeo", "pyproj", "shapely", "pyogrio"), fields))
-        assert positions["osgeo"] != "None", (
-            f"the probe never saw osgeo imported; got {positions}"
-        )
-        assert positions[module] != "None", (
-            f"{module} was never imported during `import pyramids`, so the pre-bind that keeps "
-            f"it off core's libgdal is gone; got {positions}"
-        )
-        assert int(positions[module]) < int(positions["osgeo"]), (
-            f"{module} must be imported before osgeo so it binds its own bundled native; "
-            f"got positions {positions}"
+        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
+        assert got == "False True True", (
+            "libgdal must be private before the call and global after it; expected "
+            f"'False True True', got {got!r}; stderr={out.stderr[-300:]}"
         )
 
-    def test_a_host_managed_env_opts_out_of_the_promotion(self, monkeypatch):
-        """`gdal_env_is_host_managed()` vetoes the promotion before anything is imported.
+    @pytest.mark.skipif(
+        not sys.platform.startswith("linux"),
+        reason="promotion is Linux-only",
+    )
+    def test_promoting_leaves_pyproj_working(self):
+        """Promotion after import does not re-bind modules that are already loaded.
 
         Test scenario:
-            Widening libgdal's scope is a process-global GDAL change, which is what the
-            host-managed contract (#1588) says pyramids must leave alone -- and it is therefore
-            the documented opt-out (`PYRAMIDS_MANAGE_GDAL_ENV=0`) for a process that cannot
-            afford core's libgdal interposing on another wheel's bundled natives. With osgeo
-            absent and the platform qualifying, the host-managed veto alone must still decline.
+            CPython always adds `RTLD_NOW` when loading an extension, so pyproj bound its own
+            bundled libproj eagerly at import and a later promotion cannot retarget it. This is
+            the whole reason the on-demand form needs no pre-binding, so it is pinned: import
+            pyproj, promote, then resolve a CRS that previously returned
+            `no database context specified`.
         """
-        monkeypatch.delitem(sys.modules, "osgeo", raising=False)
+        code = (
+            "import pyproj, pyramids\n"
+            "from pyramids.base._bootstrap import promote_gdal_symbols\n"
+            "promote_gdal_symbols()\n"
+            "print(pyproj.CRS.from_epsg(4326).to_epsg())\n"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        assert out.returncode == 0, f"probe failed: stderr={out.stderr[-400:]}"
+        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
+        assert got == "4326", (
+            f"pyproj must still resolve EPSG:4326 after promotion; got {got!r}; "
+            f"stderr={out.stderr[-300:]}"
+        )
+
+    def test_promotion_declines_off_linux_and_under_a_host(self, monkeypatch):
+        """Both opt-outs decline without touching the process.
+
+        Test scenario:
+            macOS and Windows need no promotion, and a host-managed GDAL environment (#1588)
+            must keep its process-global state -- `PYRAMIDS_MANAGE_GDAL_ENV=0` is therefore the
+            documented way to switch the promotion off. Neither path may reach `ctypes`.
+        """
+        monkeypatch.setattr(
+            _bootstrap, "_resident_libgdal_path", lambda: "/should/not/be/used"
+        )
+        monkeypatch.setattr(sys, "platform", "darwin")
+        assert _bootstrap.promote_gdal_symbols() is False, "macOS must decline"
+        monkeypatch.setattr(sys, "platform", "win32")
+        assert _bootstrap.promote_gdal_symbols() is False, "Windows must decline"
         monkeypatch.setattr(sys, "platform", "linux")
         monkeypatch.setattr(_bootstrap, "gdal_env_is_host_managed", lambda: True)
-        assert _bootstrap.promotion_is_wanted() is False, (
-            "a host-managed GDAL environment must veto the promotion"
-        )
-        monkeypatch.setattr(_bootstrap, "gdal_env_is_host_managed", lambda: False)
-        assert _bootstrap.promotion_is_wanted() is True, (
-            "with osgeo absent, Linux, and no host management, the promotion must be wanted"
+        assert _bootstrap.promote_gdal_symbols() is False, (
+            "a host-managed GDAL environment must decline"
         )
 
-    @pytest.mark.parametrize(
-        ("loaded", "host_managed", "platform", "expected"),
-        [
-            (True, False, "linux", False),
-            (False, True, "linux", False),
-            (False, False, "darwin", False),
-            (False, False, "win32", False),
-            (False, False, "linux", True),
-        ],
-    )
-    def test_each_reason_to_decline_the_promotion(
-        self, monkeypatch, loaded, host_managed, platform, expected
-    ):
-        """Each of the three decline reasons vetoes on its own, and only Linux proceeds.
+    def test_promotion_declines_when_no_libgdal_is_mapped(self, monkeypatch):
+        """With nothing to promote the helper reports `False` rather than raising.
 
         Test scenario:
-            The decision has three independent inputs -- whether `osgeo` is already loaded,
-            whether the GDAL environment is host-managed, and the platform. Any one of them is
-            enough to decline, so each is varied alone against an otherwise-qualifying process.
+            `_resident_libgdal_path` returns `None` when no libgdal is mapped, which is the
+            state before anything imports `osgeo`. The helper must treat that as "nothing to
+            do".
         """
-        if loaded:
-            monkeypatch.setitem(sys.modules, "osgeo", sys.modules.get("osgeo"))
-        else:
-            monkeypatch.delitem(sys.modules, "osgeo", raising=False)
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(_bootstrap, "gdal_env_is_host_managed", lambda: False)
+        monkeypatch.setattr(_bootstrap, "_resident_libgdal_path", lambda: None)
+        assert _bootstrap.promote_gdal_symbols() is False, (
+            "no resident libgdal means nothing to promote"
+        )
+
+    def test_the_resident_path_is_read_from_the_process_map(
+        self, monkeypatch, tmp_path
+    ):
+        """The libgdal path comes from `/proc/self/maps`, matching any soname spelling.
+
+        Test scenario:
+            The soname is the one thing that cannot be relied on -- a repaired wheel carries a
+            content-hashed `libgdal-<hash>.so.*` while conda ships `libgdal.so.<ver>`. The
+            reader must pick either out of a maps file and ignore unrelated mappings.
+        """
+        maps = tmp_path / "maps"
+        maps.write_text(
+            "7f00-7f01 r--p 00000000 00:1b 1 /usr/lib/libc.so.6\n"
+            "7f02-7f03 r-xp 00000000 00:1b 2 /opt/env/lib/libgdal-58beb45a.so.39.3.13.3\n",
+            encoding="utf-8",
+        )
         monkeypatch.setattr(
-            _bootstrap, "gdal_env_is_host_managed", lambda: host_managed
+            "builtins.open", lambda *a, **k: maps.open(encoding="utf-8")
         )
-        monkeypatch.setattr(sys, "platform", platform)
-        assert _bootstrap.promotion_is_wanted() is expected, (
-            f"loaded={loaded} host_managed={host_managed} platform={platform} "
-            f"should give {expected}"
-        )
+        assert (
+            _bootstrap._resident_libgdal_path()
+            == "/opt/env/lib/libgdal-58beb45a.so.39.3.13.3"
+        ), "the hashed wheel soname must be found in the process map"
