@@ -195,42 +195,36 @@ jobs:
           # py3XX conda envs. None of those installs a built wheel, so this row is the only place
           # the xarray surface is exercised against the artifact a user receives.
           #
-          # `tests/netcdf/parity` is excluded, and ONLY that: measured after #1798, `-m interop`
-          # collects 324 over all of `tests/` and 239 with parity ignored, so parity holds 85 of
-          # them and 239 non-parity interop tests stay in scope. An earlier version of this row
-          # scoped to `tests/netcdf/interop tests/netcdf/ugrid` instead, which silently dropped
-          # interop tests that have nothing to do with xarray's own semantics.
+          # This row runs the WHOLE interop surface, unpinned. Both of the guards it used to
+          # carry -- `--ignore=tests/netcdf/parity` and an `xarray<2026.8` ceiling -- were there
+          # for one reason: the parity suites computed their expectations by CALLING xarray, so
+          # an upstream release could block a pyramids release with no change in this repo, and
+          # this workflow is a RELEASE GATE (github-release.yml:172 has
+          # `needs: [prepare, pure-wheel-test]`). That is exactly what happened in #1793, when
+          # PyPI served xarray 2026.12.0 against conda's 2026.7.0 and a `diff(label="lower")`
+          # assertion broke.
           #
-          # Parity used to be excluded because it asserted agreement with whatever xarray got
-          # resolved, and this workflow is a RELEASE GATE (github-release.yml:172 has
-          # `needs: [prepare, pure-wheel-test]`). A parity assertion broke exactly that way when
-          # PyPI served xarray 2026.12.0 against conda's 2026.7.0 (#1793).
+          # #1798 removed the cause rather than the symptom: the three oracle suites now assert
+          # against expectations frozen in the repo and are `core`, so they run in the bare-wheel
+          # job above and no xarray release can move them. What is left under `-m interop` is the
+          # surface whose SUBJECT is the export -- `to_xarray` / `from_xarray`, their time
+          # decoding, the UGRID bridge, `test_harness.py` (pyramids' `read_array` against its own
+          # `to_xarray`) and the seam that pins the frozen table to the fixture. Those have to
+          # face whatever a user's pip actually resolves, which is the whole point of a wheel
+          # test, and capping them hid that.
           #
-          # #1798 has since removed that pattern: the three oracle suites were converted to
-          # expectations frozen in the repo and are `core` now, so they run in the bare-wheel job
-          # above rather than here, and an xarray release cannot move them. The 85 that remain
-          # are the ones whose subject really is the export -- `test_harness.py` (54, comparing
-          # pyramids' own `read_array` against its own `to_xarray`), `test_container_names_
-          # match_xarray.py` (26, the export half) and `test_frozen_matches_the_export.py` (5,
-          # the seam that pins the frozen table to the fixture). The exclusion is kept for those:
-          # whether the release gate should now take them is a separate call, not a leftover.
+          # Measured before lifting either guard, on the version that caused #1793:
+          #     -m interop, all of tests/, xarray 2026.7.0  -> 324 passed
+          #     -m interop, all of tests/, xarray 2026.12.0 -> 324 passed
+          # If an upstream release does break this row, the answer is to fix the assertion or
+          # pin deliberately with the reason recorded -- not to restore a blanket ceiling.
           #
-          # The peer is UPPER-BOUNDED for the same reason. Excluding parity by path removes the
-          # assertions that bit, not the class: the retained scope still checks xarray-produced
-          # output (e.g. test_to_xarray_time_decoding.py asserts `datetime64[ns]`), so an unpinned
-          # resolve would still let an upstream xarray release block a pyramids release with no
-          # change in this repo. `<2026.8` tracks the 2026.7 line the conda envs resolve, so the
-          # wheel leg and the conda legs agree; bumping it is a deliberate act alongside the env.
-          #
-          # No `not zarr` clause any more. It excluded four interop tests in
-          # tests/netcdf/selection that reached zarr through xarray's `.to_zarr`, which this row
-          # could not satisfy (it installs only the wheel plus xarray). #1798 rewrote those
-          # fixtures to use GDAL and plain `json` + `numpy`, so they need neither library and
-          # carry neither marker. Measured after that change: with parity ignored this row
-          # collects 239 either way, so the clause had become inert.
+          # No `not zarr` clause either. It excluded four interop tests in
+          # tests/netcdf/selection that reached zarr through xarray's `.to_zarr`; #1798 rewrote
+          # those fixtures to use GDAL and plain `json` + `numpy`, so they need neither library
+          # and carry neither marker.
           - { name: interop, pip_extra: "", marker: "interop",
-              dir: "tests/ --ignore=tests/netcdf/parity",
-              peer: "xarray>=2023.1.0,<2026.8" }
+              dir: "tests/", peer: "xarray>=2023.1.0" }
           # No `lazy` row: the backend is a plugin, not a published extra, so there is nothing for
           # pip to resolve here. The plugin's own CI covers it; core only guarantees the absent case.
           # With NO backend installed, every lazy op must raise the branded "install
