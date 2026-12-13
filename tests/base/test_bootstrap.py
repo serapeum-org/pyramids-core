@@ -326,3 +326,76 @@ class TestHostEnvCapture:
         assert got == str(expected), (
             f"env={env}: expected {expected}, got {got!r}; stderr={out.stderr[-300:]}"
         )
+
+
+class TestGlobalSymbolVisibility:
+    """libgdal's symbols must be globally resolvable so GDAL-dlopened plugins can bind (#1813)."""
+
+    @pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="RTLD_GLOBAL is POSIX-only; PE resolves imports by DLL name, not by namespace",
+    )
+    def test_libgdal_symbols_are_globally_resolvable_after_importing_pyramids(self):
+        """After `import pyramids`, libgdal's symbols are reachable through the global handle.
+
+        Test scenario:
+            ELF has no flat-namespace fallback and CPython loads `osgeo._gdal` with `RTLD_LOCAL`,
+            so libgdal's symbols stay private to that extension unless pyramids promotes them.
+            A GDAL driver plugin that drops its core-private libgdal `DT_NEEDED` is dlopened by
+            libgdal itself and must resolve `GDALAllRegister` and friends from the global
+            namespace; without the promotion it dies with `undefined symbol: _ZTI8OGRLayer`.
+            `ctypes.CDLL(None)` opens the main program with global scope, so a successful
+            `GDALAllRegister` lookup through it is exactly the condition such a plugin needs.
+        """
+        code = (
+            "import ctypes, pyramids; "
+            "print(hasattr(ctypes.CDLL(None), 'GDALAllRegister'))"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        assert out.returncode == 0, (
+            f"importing pyramids failed: stderr={out.stderr[-400:]}"
+        )
+        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
+        assert got == "True", (
+            "libgdal's symbols are not in the global namespace after `import pyramids`, so a "
+            "GDAL plugin that host-resolves its libgdal cannot bind them; expected True, got "
+            f"{got!r}; stderr={out.stderr[-300:]}"
+        )
+
+    def test_the_import_helper_is_a_noop_once_osgeo_is_loaded(self):
+        """The promotion is skipped when `osgeo` is already imported — flags cannot apply later.
+
+        Test scenario:
+            dlopen flags only affect loads that happen while they are set, so once `osgeo` is in
+            `sys.modules` there is nothing to promote. The test process has already imported it,
+            so the helper must report that it did nothing rather than re-importing or raising.
+        """
+        assert "osgeo" in sys.modules, "precondition: the test process imported osgeo"
+        assert _bootstrap.import_osgeo_with_global_symbols() is False, (
+            "must no-op when osgeo is already loaded"
+        )
+
+    def test_the_flag_window_restores_the_previous_dlopen_flags(self, monkeypatch):
+        """The RTLD_GLOBAL window is scoped: flags are restored on exit, not left widened.
+
+        Test scenario:
+            Promotion widens a process-global setting, so it must be narrow. With the dlopen
+            flag accessors faked (they do not exist on Windows), the window must OR RTLD_GLOBAL
+            in while open and put the original value back afterwards.
+        """
+        recorded = []
+        monkeypatch.setattr(sys, "getdlopenflags", lambda: 0b001, raising=False)
+        monkeypatch.setattr(
+            sys, "setdlopenflags", lambda flags: recorded.append(flags), raising=False
+        )
+        monkeypatch.setattr(os, "RTLD_GLOBAL", 0b100, raising=False)
+        with _bootstrap._dlopen_with_global_symbols() as promoted:
+            assert promoted is True, "the window must report that it promoted the flags"
+            assert recorded == [0b101], (
+                f"RTLD_GLOBAL must be OR-ed into the existing flags, got {recorded}"
+            )
+        assert recorded == [0b101, 0b001], (
+            f"the original flags must be restored on exit, got {recorded}"
+        )
