@@ -544,7 +544,7 @@ def _odim_h5_no_data_value(
             disambiguate, or declares one that does not parse as a number.
 
     Examples:
-        - A granule that declares one needs no description:
+        - With no description to pair on, one declared sentinel is unambiguous:
 
           ```python
           >>> from pyramids.dataset.dataset import _odim_h5_no_data_value
@@ -554,7 +554,18 @@ def _odim_h5_no_data_value(
           65535.0
 
           ```
-        - Several sentinels are paired by the open subdataset's group path:
+        - A description still decides it, though: the same lone sentinel is not handed to a
+          group that declares none, since `what/nodata` is optional per group:
+
+          ```python
+          >>> one = {"Conventions": "ODIM_H5/V2_3", "dataset1_data1_what_nodata": "65535"}
+          >>> _odim_h5_no_data_value(one, 'HDF5:"f.hdf5"://dataset1/data1/data')
+          65535.0
+          >>> _odim_h5_no_data_value(one, 'HDF5:"f.hdf5"://dataset2/data1/data') is None
+          True
+
+          ```
+        - A sentinel is paired by the open subdataset's group path:
 
           ```python
           >>> metadata = {
