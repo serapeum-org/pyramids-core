@@ -790,6 +790,58 @@ class TestRegistrationContainsAnUnloadablePlugin:
             f"core's own directories must survive with the companion gone: {final}"
         )
 
+    def test_write_driver_path_sets_both_stores(self, monkeypatch):
+        """A truthy path is written to both os.environ and GDAL's config option.
+
+        Test scenario:
+            GDAL resolves the setting through the config option before the environment, so a
+            value must land in both or an earlier Config()'s value still wins. `_write_driver_path`
+            with a real path sets both.
+        """
+        recorded: list[tuple] = []
+        monkeypatch.setattr(
+            config_module.gdal, "SetConfigOption", lambda *a: recorded.append(a)
+        )
+        monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+        cfg = object.__new__(Config)
+
+        cfg._write_driver_path(os.pathsep.join(["dirA", "dirB"]))
+
+        assert os.environ["GDAL_DRIVER_PATH"] == os.pathsep.join(["dirA", "dirB"]), (
+            "the environment variable was not written"
+        )
+        assert ("GDAL_DRIVER_PATH", os.pathsep.join(["dirA", "dirB"])) in recorded, (
+            f"GDAL's own config option was not set; calls were {recorded}"
+        )
+
+    @pytest.mark.parametrize("empty", [None, ""])
+    def test_write_driver_path_clears_both_stores(self, monkeypatch, empty):
+        """A falsy path removes the variable from both stores GDAL consults.
+
+        Args:
+            empty: The falsy value standing for "nothing to point at" — ``None`` or ``""``.
+
+        Test scenario:
+            When the composition yields nothing, popping only `os.environ` would leave a value
+            written by an earlier Config() in this process still in force via the config option, so
+            `_write_driver_path` clears both.
+        """
+        recorded: list[tuple] = []
+        monkeypatch.setattr(
+            config_module.gdal, "SetConfigOption", lambda *a: recorded.append(a)
+        )
+        monkeypatch.setenv("GDAL_DRIVER_PATH", "stale")
+        cfg = object.__new__(Config)
+
+        cfg._write_driver_path(empty)
+
+        assert "GDAL_DRIVER_PATH" not in os.environ, (
+            f"a stale path survived in the environment: {os.environ.get('GDAL_DRIVER_PATH')!r}"
+        )
+        assert ("GDAL_DRIVER_PATH", None) in recorded, (
+            f"GDAL's own config option was not cleared; calls were {recorded}"
+        )
+
 
 class TestModuleDir:
     """Locating a companion's directory without importing it.
