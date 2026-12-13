@@ -510,6 +510,28 @@ class TestGlobalSymbolVisibility:
             f"stderr={out.stderr[-400:]}"
         )
 
+    def test_pre_binding_the_native_bundling_deps_is_safe_on_every_platform(self):
+        """`_bind_bundled_native_consumers` stays callable and resolves its imports anywhere.
+
+        Test scenario:
+            The promotion is gated to Linux, so the pre-bind hook never runs in-process off Linux
+            and its body is otherwise unreachable here. The hook is three plain imports of hard
+            dependencies, so it is safe to call on any platform, and it must stay that way: a name
+            that no longer resolves would break `import pyramids` on Linux with nothing off Linux
+            able to catch it. Calling it directly must return None, raise nothing, and leave all
+            three modules bound. The property that actually prevents the interposition is the
+            ORDER -- each bound before osgeo -- which `test_native_bundling_deps_are_bound_before_osgeo`
+            pins, and only Linux can execute that.
+        """
+        assert _bootstrap._bind_bundled_native_consumers() is None, (
+            "the pre-bind hook exists only for its import side effects and returns nothing"
+        )
+        for module in ("pyproj", "shapely", "pyogrio"):
+            assert module in sys.modules, (
+                f"{module} must be bound once the pre-bind hook has run, so that it binds its own "
+                f"vendored native rather than core's libgdal; it is absent from sys.modules"
+            )
+
     @pytest.mark.skipif(
         not sys.platform.startswith("linux"),
         reason="pre-binding only happens where the promotion does, which is Linux",
