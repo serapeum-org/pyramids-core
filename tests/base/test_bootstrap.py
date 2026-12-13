@@ -481,3 +481,28 @@ class TestGlobalSymbolVisibility:
             "the helper must perform the osgeo import when osgeo is absent, and report promotion "
             f"only on POSIX; expected {expected!r}, got {got!r}; stderr={out.stderr[-300:]}"
         )
+
+    def test_importing_pyramids_leaves_pyproj_able_to_build_a_crs(self):
+        """`import pyramids` must not break pyproj's PROJ database context.
+
+        Test scenario:
+            pyproj installs as a PyPI manylinux wheel that bundles its own libproj and proj.db,
+            while libgdal comes from conda-forge and links conda's libproj -- two PROJ instances
+            in one process. Widening libgdal's symbols to the global scope before pyproj has
+            bound its own copy makes pyproj's `proj_*` calls resolve against GDAL's libproj,
+            which never had pyproj's database path set, so every CRS lookup dies with
+            `proj_create: no database context specified`. A fresh interpreter must import
+            pyramids and still build a CRS.
+        """
+        code = "import pyramids, pyproj; print(pyproj.CRS.from_epsg(4326).to_epsg())"
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        assert out.returncode == 0, (
+            f"importing pyramids broke pyproj: stderr={out.stderr[-500:]}"
+        )
+        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
+        assert got == "4326", (
+            f"pyproj could not resolve EPSG:4326 after `import pyramids`; got {got!r}; "
+            f"stderr={out.stderr[-400:]}"
+        )

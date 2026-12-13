@@ -224,6 +224,27 @@ def _dlopen_with_global_symbols() -> Iterator[bool]:
         setter(previous)
 
 
+def _bind_bundled_native_consumers() -> None:
+    """Load the deps that bundle their own copy of a library libgdal also links.
+
+    `pyproj` and `shapely` install as PyPI manylinux wheels that vendor their own libproj and
+    libgeos (plus pyproj's own `proj.db`), while libgdal comes from conda-forge and links
+    conda's. That puts two copies of each in one process, which is fine while every extension
+    resolves against the copy its own `DT_NEEDED` names.
+
+    Widening libgdal's scope breaks that: anything loaded *after* the promotion resolves
+    `proj_*` / `GEOS*` against libgdal's copies instead of its own bundled ones, and pyproj's
+    database path was set on the copy it no longer reaches -- every CRS lookup then fails with
+    `proj_create: no database context specified`. Importing them first makes each bind its own
+    library before the global scope widens; already-resolved bindings are not revisited.
+
+    Both are hard dependencies, so an `ImportError` here is a broken install and is left to
+    surface from the normal import that follows rather than being masked.
+    """
+    import pyproj  # noqa: F401
+    import shapely  # noqa: F401
+
+
 def import_osgeo_with_global_symbols() -> bool:
     """Import `osgeo` so libgdal's symbols land in the process-global namespace (#1813).
 
@@ -271,6 +292,7 @@ def import_osgeo_with_global_symbols() -> bool:
     """
     if "osgeo" in sys.modules:
         return False
+    _bind_bundled_native_consumers()
     with _dlopen_with_global_symbols() as promoted:
         # Imported here, not at module scope, for two reasons that are specific to the
         # bootstrap: the import must happen INSIDE the RTLD_GLOBAL window to have any effect,
