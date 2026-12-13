@@ -1,18 +1,24 @@
-"""Parity tests for `isel()` and for a `tolerance`-bounded `sel()` against xarray.
+"""`isel()` selects the band the fixture's own encoding says it should.
 
-Both members are new, and both make a claim about *xarray's* semantics rather than only about
-pyramids': `isel` is documented as the positional selection xarray spells the same way, and
-`tolerance` as raising the `KeyError` xarray raises for the same case. Neither claim can be
-checked inside pyramids alone, so both are checked here, through the shared harness.
+`isel` is documented as the positional selection xarray spells the same way, so this suite used
+to compute its expectations by calling xarray. #1798 removed that: the expectations now come from
+`_frozen`, which states what the fixture holds, and xarray is asked about this data in exactly
+one place -- `test_frozen_matches_the_export.py`, which pins the frozen table to the file.
 
-The second claim holds only for the bounded miss: xarray raises `KeyError` for a plain missed
-label as well, where `sel` raises `ValueError`. That divergence is stated in `sel`'s Raises and
-pinned in `test_sel_multi_dim_and_tolerance.py`.
+The normalisation is not optional decoration. pyramids reads north-up while
+`cf__5v__1d4-4d1__y-asc` stores its rows ascending, so comparing an un-normalised array against
+a read fails on all twelve position pairs for a reason that has nothing to do with selection --
+`TestIselMatchesXarray.test_the_orientation_normalisation_is_load_bearing` pins that, now against
+`_frozen.stored_cube()` rather than a second library.
 
-The harness is not optional decoration. pyramids reads north-up while `cf__5v__1d4-4d1__y-asc`
-stores its rows south-up, so comparing the two libraries' raw arrays fails on all twelve
-position pairs for a reason that has nothing to do with selection —
-`TestIselMatchesXarray.test_the_orientation_normalisation_is_load_bearing` pins that.
+The `tolerance=` class that used to live here is gone, not converted. Every pyramids-side
+assertion in it duplicated `tests/netcdf/selection/test_sel_multi_dim_and_tolerance.py`, which
+specifies the same behaviour more tightly -- it asserts the exception *messages* (`tolerance=N`,
+`0.5 away`), covers four bounds to this file's three, and compares the selected planes. What was
+left after removing the duplication was assertions about *xarray's* own `KeyError`, which is the
+pattern #1798 exists to remove. The divergence those tests recorded (xarray raises `KeyError`
+for a plain missed label where `sel` raises `ValueError`) is stated in `sel`'s Raises and pinned
+in that sibling suite.
 
 Style: Google-style docstrings, <=120 char lines, no inline imports, descriptive assertions.
 """
@@ -24,23 +30,20 @@ import dataclasses
 import numpy as np
 import pytest
 
+from tests.netcdf.parity import _frozen
 from tests.netcdf.parity._catalogue import open_fixture
-from tests.netcdf.parity._harness import ParityView, assert_parity, from_pyramids, to_xr
+from tests.netcdf.parity._harness import ParityView, assert_parity, from_pyramids
 
-pytestmark = pytest.mark.interop
+pytestmark = pytest.mark.core
 
-FIXTURE = "cf__5v__1d4-4d1__y-asc.nc"
-VARIABLE = "temperature"
+FIXTURE = _frozen.FIXTURE
+VARIABLE = _frozen.VARIABLE
 
-NT, NL = 4, 3
-TIME_VALUES = [0.0, 6.0, 12.0, 18.0]
-LEVEL_VALUES = [1000.0, 850.0, 500.0]
+NT, NL = _frozen.N_TIME, _frozen.N_LEVEL
+#: Taken from the frozen table so the axes have one source, not a second copy to drift from.
+TIME_VALUES = list(_frozen.TIME_OFFSETS)
+LEVEL_VALUES = list(_frozen.LEVELS)
 SPATIAL_DIMS = ("lat", "lon")
-
-#: 900 hPa is 50 from 850 and 100 from 1000, so 50 is the inclusive edge of the bound.
-NEAREST_REQUEST = 900.0
-NEAREST_MATCH = 850.0
-NEAREST_LEVEL_INDEX = 1
 
 POSITION_PAIRS = [(t, level) for t in range(NT) for level in range(NL)]
 POSITION_IDS = [f"t{t}-l{level}" for t, level in POSITION_PAIRS]
@@ -64,25 +67,30 @@ def source(container):
 
 
 @pytest.fixture(scope="module")
-def exported(container):
-    """The xarray view of the whole variable, normalised onto pyramids' raster orientation."""
-    return to_xr(container, VARIABLE)
+def exported():
+    """The frozen view of the whole variable, on pyramids' raster orientation.
+
+    Named `exported` still, because that is what every test below compares against and what the
+    harness calls the non-pyramids side. It no longer comes from `to_xarray()`; it is
+    `_frozen.base_view()`, asserted equal to the live export by the fidelity test.
+    """
+    return _frozen.base_view()
 
 
-def _xarray_side(exported: ParityView, **changes) -> ParityView:
-    """Derive one side of a comparison from the whole-variable xarray view.
+def _expected_side(exported: ParityView, **changes) -> ParityView:
+    """Derive one side of a comparison from the whole-variable frozen view.
 
-    The view is frozen, so a subset of it is made with `dataclasses.replace` — the idiom the
+    The view is immutable, so a subset of it is made with `dataclasses.replace` — the idiom the
     harness documents. `decoded_coords` is dropped because every derived view here narrows or
     removes the time axis, and a full-length instants array alongside a narrowed coordinate
     would describe nothing.
 
     Args:
-        exported: The whole-variable view from `to_xr`.
+        exported: The whole-variable view from `_frozen.base_view`.
         **changes: Fields to replace — `values`, `gaps`, `dims`, `coords`.
 
     Returns:
-        ParityView: The derived xarray side.
+        ParityView: The derived expected side.
     """
     return dataclasses.replace(exported, decoded_coords={}, **changes)
 
@@ -127,7 +135,7 @@ class TestIselMatchesXarray:
             gaps=source.gaps[time_index, level_index],
             dims_override=SPATIAL_DIMS,
         )
-        xarray_side = _xarray_side(
+        expected_side = _expected_side(
             exported,
             values=exported.values[time_index, level_index],
             gaps=exported.gaps[time_index, level_index],
@@ -135,31 +143,34 @@ class TestIselMatchesXarray:
             coords={name: exported.coords[name] for name in SPATIAL_DIMS},
         )
 
-        assert_parity(pyramids_side, xarray_side)
+        assert_parity(pyramids_side, expected_side)
 
     def test_the_orientation_normalisation_is_load_bearing(self, container):
-        """The two libraries' raw planes differ, and differ only by the latitude flip.
+        """The stored plane and the read plane differ, and differ only by the latitude flip.
+
+        Args:
+            container: The opened store.
 
         Test scenario:
             Without this, a reader could reasonably think the harness is ceremony around a
             comparison that would pass anyway. It would not: this store's rows ascend, pyramids
-            reads north-up, and the raw arrays disagree cell for cell until one is reversed.
+            reads north-up, and the two disagree cell for cell until one is reversed. The stored
+            order is `_frozen.stored_cube()` rather than an un-normalised export, so the claim
+            rests on what the file holds instead of on a second library (#1798).
         """
-        raw_export = np.asarray(
-            container.to_xarray()[VARIABLE].isel(time=0, pressure_level=0).values
-        )
-        # #1241: squeeze=True reads the classic 2-D plane so it matches the 2-D raw_export.
+        stored_plane = _frozen.stored_cube()[0, 0]
+        # #1241: squeeze=True reads the classic 2-D plane so it matches the 2-D stored_plane.
         raw_read = np.asarray(
             container.get_variable(VARIABLE)
             .isel(time=0, pressure_level=0)
             .read_array(squeeze=True)
         )
 
-        assert not np.array_equal(raw_export, raw_read), (
-            "if the raw arrays already agreed, the harness would be normalising nothing"
+        assert not np.array_equal(stored_plane, raw_read), (
+            "if the two already agreed, the harness would be normalising nothing"
         )
         np.testing.assert_allclose(
-            raw_export[::-1],
+            stored_plane[::-1],
             raw_read,
             err_msg="the only difference must be the row order, not the values",
         )
@@ -178,28 +189,26 @@ class TestIselMatchesXarray:
             level_index: Position along ``pressure_level``.
 
         Test scenario:
-            The values agreeing does not by itself prove the two libraries *label* the band the
-            same way. This asks xarray's own `isel` what coordinate it landed on — off the
-            undecoded export, so both sides speak in stored CF offsets — and compares it with
-            what pyramids reports for the same position.
+            The values agreeing does not by itself prove `isel` *labels* the band it selected
+            correctly — a result holding the right numbers under the wrong stamp would pass the
+            value comparison. The expected label is the fixture's own axis entry at that
+            position, in stored CF offsets, which is what the frozen table records (#1798).
         """
-        stored = container.to_xarray(decode_times=False)
-        selected = stored[VARIABLE].isel(time=time_index, pressure_level=level_index)
         result = container.get_variable(VARIABLE).isel(
             time=time_index, pressure_level=level_index
         )
 
-        assert float(selected["time"].values) == float(
-            result.get_dimension_values("time")[0]
-        ), (
-            f"time position {time_index}: xarray says {float(selected['time'].values)}, "
-            f"pyramids says {float(result.get_dimension_values('time')[0])}"
+        expected_time = _frozen.TIME_OFFSETS[time_index]
+        expected_level = _frozen.LEVELS[level_index]
+
+        assert float(result.get_dimension_values("time")[0]) == expected_time, (
+            f"time position {time_index}: expected {expected_time}, pyramids says "
+            f"{float(result.get_dimension_values('time')[0])}"
         )
-        assert float(selected["pressure_level"].values) == float(
-            result.get_dimension_values("pressure_level")[0]
+        assert (
+            float(result.get_dimension_values("pressure_level")[0]) == expected_level
         ), (
-            f"level position {level_index}: xarray says "
-            f"{float(selected['pressure_level'].values)}, pyramids says "
+            f"level position {level_index}: expected {expected_level}, pyramids says "
             f"{float(result.get_dimension_values('pressure_level')[0])}"
         )
 
@@ -223,7 +232,7 @@ class TestIselMatchesXarray:
             gaps=source.gaps[kept],
             coords_override={"time": [TIME_VALUES[index] for index in kept]},
         )
-        xarray_side = _xarray_side(
+        expected_side = _expected_side(
             exported,
             values=exported.values[kept],
             gaps=exported.gaps[kept],
@@ -233,7 +242,7 @@ class TestIselMatchesXarray:
             },
         )
 
-        assert_parity(pyramids_side, xarray_side)
+        assert_parity(pyramids_side, expected_side)
 
     def test_a_slice_selector_matches_the_export(self, container, source, exported):
         """``isel(pressure_level=slice(1, 3))`` keeps the trailing two levels.
@@ -260,7 +269,7 @@ class TestIselMatchesXarray:
             gaps=source.gaps[:, kept],
             coords_override={"pressure_level": [LEVEL_VALUES[index] for index in kept]},
         )
-        xarray_side = _xarray_side(
+        expected_side = _expected_side(
             exported,
             values=exported.values[:, kept],
             gaps=exported.gaps[:, kept],
@@ -270,137 +279,4 @@ class TestIselMatchesXarray:
             },
         )
 
-        assert_parity(pyramids_side, xarray_side)
-
-
-class TestSelToleranceMatchesXarray:
-    """A bounded snap has to accept, refuse, and *fail the same way* xarray does."""
-
-    @pytest.mark.parametrize("tolerance", [50, 60, 1000])
-    def test_an_accepted_snap_matches_the_export(
-        self, container, source, exported, tolerance
-    ):
-        """A snap inside the bound reads the level xarray's bounded snap reads.
-
-        Args:
-            container: The opened store.
-            source: The whole-variable pyramids view, for the no-data mask.
-            exported: The whole-variable xarray view.
-            tolerance: A bound at or above the snap's distance of 50.
-
-        Test scenario:
-            The bound must not change *which* coordinate is chosen — only whether the choice
-            stands. Comparing against the export at the 850 hPa index proves both libraries
-            snapped to the same level, with the whole time axis left intact around it.
-        """
-        selected = np.asarray(
-            container.get_variable(VARIABLE)
-            .sel(pressure_level=NEAREST_REQUEST, method="nearest", tolerance=tolerance)
-            .read_array()
-        ).reshape(NT, 1, *exported.values.shape[-2:])
-
-        pyramids_side = from_pyramids(
-            container,
-            VARIABLE,
-            values=selected,
-            gaps=source.gaps[:, NEAREST_LEVEL_INDEX : NEAREST_LEVEL_INDEX + 1],
-            coords_override={"pressure_level": [NEAREST_MATCH]},
-        )
-        xarray_side = _xarray_side(
-            exported,
-            values=exported.values[:, NEAREST_LEVEL_INDEX : NEAREST_LEVEL_INDEX + 1],
-            gaps=exported.gaps[:, NEAREST_LEVEL_INDEX : NEAREST_LEVEL_INDEX + 1],
-            coords={**exported.coords, "pressure_level": np.asarray([NEAREST_MATCH])},
-        )
-
-        assert_parity(pyramids_side, xarray_side)
-
-        chosen = float(
-            container.to_xarray()[VARIABLE]
-            .sel(pressure_level=NEAREST_REQUEST, method="nearest", tolerance=tolerance)
-            .pressure_level.values
-        )
-        assert chosen == NEAREST_MATCH, (
-            f"xarray must snap to {NEAREST_MATCH} as well, got {chosen}"
-        )
-
-    @pytest.mark.parametrize("tolerance", [0, 1, 49])
-    def test_both_libraries_raise_key_error_outside_the_bound(
-        self, container, tolerance
-    ):
-        """A bound below the distance refuses on both sides, and with the same exception type.
-
-        Args:
-            container: The opened store.
-            tolerance: A bound below the snap's distance of 50.
-
-        Test scenario:
-            Both libraries are called and both are required to raise the same class, so
-            the agreement is checked rather than asserted of pyramids alone.
-
-            The agreement is real but narrower than it looks, which is why the source no
-            longer describes it as xarray parity: xarray raises `KeyError` for a plain
-            missed label too, where `sel` raises `ValueError`. The two libraries match on
-            the bounded miss and diverge on the unbounded one. `sel`'s Raises states the
-            split; `test_sel_multi_dim_and_tolerance.py` pins both types.
-        """
-        variable = container.get_variable(VARIABLE)
-
-        with pytest.raises(KeyError):
-            variable.sel(
-                pressure_level=NEAREST_REQUEST, method="nearest", tolerance=tolerance
-            )
-
-        exported = container.to_xarray()[VARIABLE]
-
-        with pytest.raises(KeyError):
-            exported.sel(
-                pressure_level=NEAREST_REQUEST, method="nearest", tolerance=tolerance
-            )
-
-    def test_a_zero_bound_behaves_the_same_on_both_sides(self, container):
-        """``tolerance=0`` accepts an exact coordinate and refuses a near one, in both.
-
-        Test scenario:
-            Zero is where an implementation is most likely to diverge — read as "no bound" it
-            would accept everything, and read as "positive bound required" it would reject the
-            exact request. Both outcomes are checked against xarray rather than assumed.
-        """
-        variable = container.get_variable(VARIABLE)
-        exported_variable = container.to_xarray()[VARIABLE]
-
-        pyramids_exact = variable.sel(
-            pressure_level=NEAREST_MATCH, method="nearest", tolerance=0
-        )
-        xarray_exact = exported_variable.sel(
-            pressure_level=NEAREST_MATCH, method="nearest", tolerance=0
-        )
-        assert float(pyramids_exact.get_dimension_values("pressure_level")[0]) == float(
-            xarray_exact.pressure_level.values
-        ), "an exact request under a zero bound must land on the same level in both"
-
-        with pytest.raises(KeyError):
-            variable.sel(pressure_level=850.5, method="nearest", tolerance=0)
-        with pytest.raises(KeyError):
-            exported_variable.sel(pressure_level=850.5, method="nearest", tolerance=0)
-
-    def test_pyramids_refuses_a_bound_without_nearest_that_xarray_reads_as_a_miss(
-        self, container
-    ):
-        """The one deliberate divergence: ``tolerance=`` alone is an argument error here.
-
-        Test scenario:
-            xarray accepts `tolerance=` without `method=`, then fails the lookup and reports a
-            `KeyError` about the label — the bound was never applied. pyramids refuses the
-            combination up front with a `ValueError` that says why. Recording the divergence
-            here means it stays a decision rather than becoming a surprise.
-        """
-        variable = container.get_variable(VARIABLE)
-
-        with pytest.raises(ValueError, match="only meaningful with method='nearest'"):
-            variable.sel(pressure_level=NEAREST_REQUEST, tolerance=50)
-
-        exported = container.to_xarray()[VARIABLE]
-
-        with pytest.raises(KeyError):
-            exported.sel(pressure_level=NEAREST_REQUEST, tolerance=50)
+        assert_parity(pyramids_side, expected_side)

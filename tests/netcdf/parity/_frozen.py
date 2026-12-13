@@ -76,6 +76,20 @@ def cube() -> np.ndarray:
     )
 
 
+def stored_cube() -> np.ndarray:
+    """The variable as the FILE holds it: latitude ascending, before any normalisation.
+
+    Returns:
+        np.ndarray: `cube()` with its rows reversed, i.e. `1000*t + 100*p + 10*y + x`.
+
+    Test scenario:
+        This is what an un-normalised reader sees. It exists so the orientation test can show
+        that pyramids' north-up read really does differ from the stored order, without asking
+        another library to produce the stored order.
+    """
+    return cube()[:, :, ::-1, :]
+
+
 def plane() -> np.ndarray:
     """The part of the encoding that an operation along `time` leaves untouched.
 
