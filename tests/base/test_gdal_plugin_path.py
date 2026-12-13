@@ -806,7 +806,9 @@ class TestRegistrationContainsAnUnloadablePlugin:
         def fake_all_register():
             path = os.environ.get("GDAL_DRIVER_PATH", "")
             if str(bundled) in path.split(os.pathsep):
-                raise RuntimeError(f"Can't load requested DLL: {bundled}{os.sep}gdal_core_broken")
+                raise RuntimeError(
+                    f"Can't load requested DLL: {bundled}{os.sep}gdal_core_broken"
+                )
 
         monkeypatch.setattr(config_module.gdal, "AllRegister", fake_all_register)
         monkeypatch.setattr(config_module.gdal, "SetConfigOption", lambda *a: None)
