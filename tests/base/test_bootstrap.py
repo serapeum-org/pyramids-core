@@ -399,3 +399,85 @@ class TestGlobalSymbolVisibility:
         assert recorded == [0b101, 0b001], (
             f"the original flags must be restored on exit, got {recorded}"
         )
+
+    @pytest.mark.parametrize(
+        "missing", ["sys.getdlopenflags", "sys.setdlopenflags", "os.RTLD_GLOBAL"]
+    )
+    def test_the_flag_window_is_inert_when_a_dlopen_accessor_is_missing(
+        self, missing, monkeypatch
+    ):
+        """With any one dlopen-flag accessor absent the window yields False and touches nothing.
+
+        Args:
+            missing: Dotted name of the single accessor removed for this run.
+
+        Test scenario:
+            This is the Windows path: PE binds imports by DLL name, so there are no dlopen flags
+            to widen. All three accessors are faked in first, then exactly one is removed, so each
+            arm of the guard is exercised on its own. The window must still be usable as a context
+            manager (the caller's import has to run regardless), report `False`, and never call
+            `setdlopenflags` -- on Windows the call would raise.
+        """
+        recorded = []
+        monkeypatch.setattr(sys, "getdlopenflags", lambda: 0b001, raising=False)
+        monkeypatch.setattr(
+            sys, "setdlopenflags", lambda flags: recorded.append(flags), raising=False
+        )
+        monkeypatch.setattr(os, "RTLD_GLOBAL", 0b100, raising=False)
+        owner_name, attribute = missing.split(".")
+        monkeypatch.delattr(
+            sys if owner_name == "sys" else os, attribute, raising=False
+        )
+        with _bootstrap._dlopen_with_global_symbols() as promoted:
+            assert promoted is False, (
+                f"{missing} absent: the window must report that it did not promote"
+            )
+        assert recorded == [], (
+            f"{missing} absent: the dlopen flags must not be touched, got {recorded}"
+        )
+
+    def test_the_helper_imports_osgeo_when_it_is_not_yet_loaded(self):
+        """The promoting import actually runs when `osgeo` is absent from `sys.modules`.
+
+        Test scenario:
+            Every in-process test already has `osgeo` imported, so the branch that performs the
+            import is only reachable in a fresh interpreter -- and `import pyramids` consumes the
+            one promotion opportunity in its own `__init__`. `_bootstrap` imports nothing but the
+            stdlib, so the subprocess loads it straight from its file, runs the vendor activation
+            `pyramids/__init__.py` would have run (a no-op in a conda layout, required in a wheel
+            layout), and only then calls the helper. The helper must report promotion on POSIX and
+            no promotion on Windows, and in both cases must have left `osgeo` loaded.
+        """
+        code = (
+            "import importlib.util, sys\n"
+            "from pathlib import Path\n"
+            "spec = importlib.util.spec_from_file_location('_bootstrap_probe', sys.argv[1])\n"
+            "mod = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(mod)\n"
+            "mod.activate_vendored_osgeo(Path(sys.argv[2]))\n"
+            "before = 'osgeo' in sys.modules\n"
+            "promoted = mod.import_osgeo_with_global_symbols()\n"
+            "print(before, promoted, 'osgeo' in sys.modules)\n"
+        )
+        bootstrap_file = Path(_bootstrap.__file__)
+        out = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                code,
+                str(bootstrap_file),
+                str(bootstrap_file.parent.parent),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert out.returncode == 0, (
+            f"the standalone bootstrap probe failed: stderr={out.stderr[-400:]}"
+        )
+        expected = f"False {sys.platform != 'win32'} True"
+        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
+        assert got == expected, (
+            "the helper must perform the osgeo import when osgeo is absent, and report promotion "
+            f"only on POSIX; expected {expected!r}, got {got!r}; stderr={out.stderr[-300:]}"
+        )
