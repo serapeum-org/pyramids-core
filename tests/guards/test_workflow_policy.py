@@ -14,10 +14,12 @@ module -- each one fails if the change that introduced it is reverted.
    `pure-wheel-test.yml` was found -- a read of a property no matrix row defined, invisible to YAML
    linting and to every test here (#1790). Dropping the hook silently restores that blind spot.
 
-3. Every `actions/checkout` must set `persist-credentials: false`, so the job token is not written
-   to `.git/config` where a later step could read it (zizmor `artipacked`, #1794). The exceptions are
-   the jobs that push with that credential: the two gh-pages deploy jobs, and `github-release.yml`'s
-   `prepare` (pushes the new branch) and `release` (pushes the bump/tag).
+3. The jobs that push with the checkout credential must keep it. zizmor's `artipacked` audit now
+   enforces `persist-credentials: false` on the checkouts that should drop it, but it is blind to the
+   inverse -- a pushing job that wrongly drops the credential looks clean to it while its push breaks
+   (the #1805 defect). This guard holds that inverse: the two gh-pages deploy jobs and
+   `github-release.yml`'s `prepare` / `release` must not have `persist-credentials: false` (#1794,
+   #1806).
 """
 
 from __future__ import annotations
@@ -358,13 +360,16 @@ class TestThePyPIInstallMatrixTracksTheRepoPythonSet:
         )
 
 
-class TestEveryCheckoutDropsItsCredential:
-    """`actions/checkout` persists the job token in `.git/config` by default (zizmor `artipacked`).
+class TestPushingJobsKeepTheirCredential:
+    """The jobs that push with the checkout credential must not have it stripped.
 
-    Every checkout sets `persist-credentials: false` so the token cannot leak to later steps -- the
-    exceptions are the jobs that push with that credential (#1794); `persist-credentials: false`
-    would break their push. This is CI config with no importable unit, so these are assertions that
-    fail if the hardening is reverted.
+    `actions/checkout` persists the job token in `.git/config` by default, and zizmor's `artipacked`
+    audit now enforces `persist-credentials: false` on the checkouts that should drop it. zizmor
+    cannot see the *inverse* mistake, though: a job that pushes with the credential (a `git push`, a
+    deploy action) and then has `persist-credentials: false` added to it looks clean to `artipacked`
+    while its push silently breaks. That is exactly the #1805 defect. This guard holds the line zizmor
+    cannot -- the four pushing jobs keep their credential (#1794, #1806). CI config with no importable
+    unit, so it is an assertion that fails if the hardening is reverted.
     """
 
     # The only checkouts allowed to keep the credential: the two mkdocs deploy jobs push `gh-pages`
@@ -392,31 +397,6 @@ class TestEveryCheckoutDropsItsCredential:
                     if uses.startswith("actions/checkout@"):
                         found.append((workflow.name, job_id, step.get("with") or {}))
         return found
-
-    def test_every_checkout_sets_persist_credentials_false(self):
-        """A checkout that leaves the credential persisted is an artipacked finding.
-
-        Test scenario:
-            Walk every workflow's checkout steps and require `persist-credentials: false` on each,
-            skipping only the deploy allow-list. Reverting the hardening on any step, or adding a
-            new credential-persisting checkout, fails here.
-        """
-        steps = self._checkout_steps()
-        assert len(steps) >= 30, (
-            f"expected the repo's full set of checkout steps, found only {len(steps)} -- the walk "
-            f"is broken and would pass vacuously"
-        )
-        offenders = [
-            f"{name}:{job}"
-            for name, job, with_block in steps
-            if (name, job) not in self._CREDENTIALED
-            and with_block.get("persist-credentials") is not False
-        ]
-        assert not offenders, (
-            f"these actions/checkout steps do not set `persist-credentials: false` (zizmor "
-            f"artipacked): {offenders}. Add it, or -- if the job pushes with the credential -- add "
-            f"the job to the deploy allow-list in this guard"
-        )
 
     def test_the_deploy_jobs_keep_their_credential(self):
         """The allow-list must stay honest: a deploy checkout must NOT drop the credential.
