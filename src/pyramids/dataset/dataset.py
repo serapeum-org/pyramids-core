@@ -518,9 +518,15 @@ def _odim_h5_no_data_value(
     **every** subdataset's metadata carries **all** of them, so the keys alone cannot say
     which belongs to the open band. `description` resolves that: GDAL's subdataset
     description ends in the group path (`HDF5:"f.hdf5"://dataset1/data1/data`), whose
-    leading groups map onto the `dataset1_data1_` key prefix. A description that names no
-    group -- a whole-file open, or a path whose only segment is the array itself -- leaves
-    several keys ambiguous, and nothing is used.
+    leading groups map onto the `dataset1_data1_` key prefix, and a path that matches no
+    declared key yields nothing rather than a guess.
+
+    A description carrying no group path at all falls back to the single-key case. That is
+    not what an ODIM file opened whole looks like: a one-quantity granule's `read_file`
+    resolves to its only subdataset, so the description does carry `://dataset1/data1/data`,
+    and a multi-quantity granule opened whole has no raster bands to ask about (it reports
+    `ContainerRasterWarning` and an empty `no_data_value`). The fallback therefore serves a
+    handle whose description names no subdataset, such as an in-memory raster.
 
     `what/undetect` is deliberately not consulted. ODIM_H5 separates "outside the measured
     area" (`nodata`) from "measured, no echo" (`undetect`); the latter is a real zero
@@ -587,8 +593,10 @@ def _odim_h5_no_data_value(
             groups = description.rsplit("://", 1)[1].strip("/").split("/")[:-1]
             raw = declared.get(f"{'_'.join(groups)}_what_nodata")
         elif len(declared) == 1:
-            # No group path to pair on -- a whole-file open of a single-array granule. One
-            # declared sentinel is then unambiguous by elimination.
+            # No subdataset path in the description at all (an in-memory handle, say).
+            # One declared sentinel is then unambiguous by elimination. Note this is NOT
+            # the ODIM whole-file case: `read_file` on a one-quantity granule resolves to
+            # its subdataset, and a multi-quantity granule opened whole has no bands.
             raw = next(iter(declared.values()))
         if raw is not None:
             try:

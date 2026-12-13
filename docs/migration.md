@@ -179,8 +179,11 @@ raster whose band already declares a sentinel, and every non-ODIM file, is untou
   There is no deprecation window, because the previous value was wrong rather than deprecated.
 - **A multi-quantity granule resolves per subdataset.** Every subdataset's metadata carries all of
   the file's `*_what_nodata` keys, so the one belonging to the open band is selected by its group
-  path (`HDF5:"f.hdf5"://dataset1/data1/data` -> `dataset1_data1_what_nodata`). A whole-file open
-  names no group and still reports `None`.
+  path (`HDF5:"f.hdf5"://dataset1/data1/data` -> `dataset1_data1_what_nodata`), and a group that
+  declares no sentinel of its own reports `None` rather than borrowing another's. Opening such a
+  granule whole is not a third case: it has no raster bands, so it warns `ContainerRasterWarning`
+  and reports an empty `no_data_value` — reach the arrays through `subdatasets` /
+  `open_subdataset(...)`.
 - **`what/undetect` is not consulted.** ODIM separates "outside the measured area" (`nodata`) from
   "measured, no echo" (`undetect`); the latter is a real zero, so folding it in would discard data.
 - **The band itself is unchanged.** Only the `Dataset` attribute is filled, so paths that ask GDAL
