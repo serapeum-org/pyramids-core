@@ -9,6 +9,10 @@ import pytest
 import pyramids.plot as plot_specs
 from pyramids.base._errors import OptionalPackageDoesNotExist
 
+# Declared explicitly: these tests need no extra, and `core` is NOT auto-applied -- the
+# bare-wheel job selects it POSITIVELY, so an unmarked module runs in the main matrix and
+# nowhere else. Until #1803 these were gated by the parent directory's name instead.
+pytestmark = pytest.mark.core
 # No module-scope cleopatra import: most tests here exercise the lazy re-export
 # without cleopatra (and so run in the extras-free core job); only the
 # resolve-to-cleopatra test needs it, gated with a function-body importorskip.

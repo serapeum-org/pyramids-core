@@ -18,6 +18,11 @@ from pyramids.dataset._plot_helpers import (
     _split_render_kwargs,
 )
 
+# Declared explicitly: these tests need no extra, and `core` is NOT auto-applied -- the
+# bare-wheel job selects it POSITIVELY, so an unmarked module runs in the main matrix and
+# nowhere else. Until #1803 these were gated by the parent directory's name instead.
+pytestmark = pytest.mark.core
+
 
 def _fake_array_glyph():
     """Return a (fake ArrayGlyph class, calls list) for RgbSpec.composite_animate_frames.

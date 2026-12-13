@@ -22,6 +22,11 @@ from pyramids.netcdf.netcdf import NetCDFBase
 from tests.netcdf.conftest import make_plot_3d_nc
 from tests.netcdf.plot._plot_helpers import _make_fake_render
 
+# Declared explicitly: these tests need no extra, and `core` is NOT auto-applied -- the
+# bare-wheel job selects it POSITIVELY, so an unmarked module runs in the main matrix and
+# nowhere else. Until #1803 these were gated by the parent directory's name instead.
+pytestmark = pytest.mark.core
+
 
 class TestPlotOptionDataclasses:
     """Default construction and immutability of the three option bags."""
@@ -204,6 +209,9 @@ class TestPlotConsumesOptionDataclasses:
             var.plot(variable="t2m", facet=None)
         assert "_facet_stack" not in mock_plot.call_args.kwargs
 
+    # Imports `cleopatra.styling.params.DataStyle` in the body, so it genuinely needs
+    # [viz]. The module is `core`; this gate is the two tests' own, not the module's.
+    @pytest.mark.plot
     def test_style_and_hillshade_forwarded_to_engine(self):
         """``data_style=DataStyle(style=..., hillshade=...)`` forwards verbatim (#737).
 
@@ -243,6 +251,9 @@ class TestPlotConsumesOptionDataclasses:
         forwarded = mock_plot.call_args.kwargs
         assert "data_style" not in forwarded
 
+    # Imports `cleopatra.styling.params.DataStyle` in the body, so it genuinely needs
+    # [viz]. The module is `core`; this gate is the two tests' own, not the module's.
+    @pytest.mark.plot
     def test_style_and_hillshade_survive_animate(self):
         """The ``data_style`` group reaches the animate render call (#737).
 

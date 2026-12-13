@@ -12,9 +12,14 @@ import logging
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from pyramids.netcdf._plot import CFCoordinateCandidates, NetCDFPlot
 
+# Declared explicitly: these tests need no extra, and `core` is NOT auto-applied -- the
+# bare-wheel job selects it POSITIVELY, so an unmarked module runs in the main matrix and
+# nowhere else. Until #1803 these were gated by the parent directory's name instead.
+pytestmark = pytest.mark.core
 _SHAPE = (4, 5)  # (rows, cols)
 
 

@@ -27,6 +27,11 @@ from pyramids.dataset.abstract_dataset import RasterBase
 from pyramids.netcdf import ExtraDimensions, GeoReference
 from pyramids.netcdf.netcdf import NetCDFBase
 
+# Declared explicitly: these tests need no extra, and `core` is NOT auto-applied -- the
+# bare-wheel job selects it POSITIVELY, so an unmarked module runs in the main matrix and
+# nowhere else. Until #1803 these were gated by the parent directory's name instead.
+pytestmark = pytest.mark.core
+
 
 def _make_nc_subset(n_bands: int) -> NetCDFBase:
     """Build an in-memory NetCDF variable subset with ``n_bands`` bands.
