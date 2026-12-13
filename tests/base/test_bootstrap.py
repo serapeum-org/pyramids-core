@@ -506,3 +506,47 @@ class TestGlobalSymbolVisibility:
             f"pyproj could not resolve EPSG:4326 after `import pyramids`; got {got!r}; "
             f"stderr={out.stderr[-400:]}"
         )
+
+    @pytest.mark.parametrize("module", ["pyproj", "shapely", "pyogrio"])
+    def test_native_bundling_deps_are_bound_before_osgeo(self, module):
+        """Every dependency vendoring a library in libgdal's closure loads before osgeo does.
+
+        Test scenario:
+            pyproj, shapely and pyogrio ship PyPI wheels carrying their own libproj, libgeos and
+            libgdal respectively -- pyogrio's being a different GDAL minor than core's. Each must
+            be imported BEFORE the RTLD_GLOBAL window opens around the osgeo import, or it
+            resolves against core's libgdal instead of its own. Membership in `sys.modules` cannot
+            show that (geopandas pulls pyogrio in regardless), so a fresh interpreter records the
+            real import order through a meta-path finder and compares positions.
+        """
+        code = (
+            "import sys\n"
+            "order = []\n"
+            "class Recorder:\n"
+            "    def find_spec(self, name, path=None, target=None):\n"
+            "        order.append(name)\n"
+            "        return None\n"
+            "sys.meta_path.insert(0, Recorder())\n"
+            "import pyramids\n"
+            "first = {}\n"
+            "for i, n in enumerate(order):\n"
+            "    first.setdefault(n, i)\n"
+            "print(first.get('osgeo'), first.get('pyproj'), first.get('shapely'), first.get('pyogrio'))\n"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        assert out.returncode == 0, f"probe failed: stderr={out.stderr[-400:]}"
+        fields = out.stdout.strip().splitlines()[-1].split()
+        positions = dict(zip(("osgeo", "pyproj", "shapely", "pyogrio"), fields))
+        assert positions["osgeo"] != "None", (
+            f"the probe never saw osgeo imported; got {positions}"
+        )
+        assert positions[module] != "None", (
+            f"{module} was never imported during `import pyramids`, so the pre-bind that keeps "
+            f"it off core's libgdal is gone; got {positions}"
+        )
+        assert int(positions[module]) < int(positions["osgeo"]), (
+            f"{module} must be imported before osgeo so it binds its own bundled native; "
+            f"got positions {positions}"
+        )

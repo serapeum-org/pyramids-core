@@ -227,20 +227,28 @@ def _dlopen_with_global_symbols() -> Iterator[bool]:
 def _bind_bundled_native_consumers() -> None:
     """Load the deps that bundle their own copy of a library libgdal also links.
 
-    `pyproj` and `shapely` install as PyPI manylinux wheels that vendor their own libproj and
-    libgeos (plus pyproj's own `proj.db`), while libgdal comes from conda-forge and links
-    conda's. That puts two copies of each in one process, which is fine while every extension
-    resolves against the copy its own `DT_NEEDED` names.
+    `pyproj`, `shapely` and `pyogrio` install as PyPI manylinux wheels that vendor their own
+    natives -- libproj (plus pyproj's own `proj.db`), libgeos, and in pyogrio's case a whole
+    second `libgdal` (`pyogrio.libs/libgdal-*.so.38.3.12.4`, GDAL 3.12 against core's 3.13).
+    That puts two copies of each in one process, which is fine while every extension resolves
+    against the copy its own `DT_NEEDED` names.
 
     Widening libgdal's scope breaks that: anything loaded *after* the promotion resolves
-    `proj_*` / `GEOS*` against libgdal's copies instead of its own bundled ones, and pyproj's
-    database path was set on the copy it no longer reaches -- every CRS lookup then fails with
-    `proj_create: no database context specified`. Importing them first makes each bind its own
-    library before the global scope widens; already-resolved bindings are not revisited.
+    `proj_*` / `GEOS*` / `GDAL*` against libgdal's copies instead of its own bundled ones, and
+    pyproj's database path was set on the copy it no longer reaches -- every CRS lookup then
+    fails with `proj_create: no database context specified`. pyogrio is the worst case: its
+    bundled GDAL is a different minor version from core's, so interposing core's would hand it a
+    mismatched ABI rather than a merely different instance. Importing them first makes each bind
+    its own library before the global scope widens; already-resolved bindings are not revisited.
 
-    Both are hard dependencies, so an `ImportError` here is a broken install and is left to
+    All three are hard dependencies, so an `ImportError` here is a broken install and is left to
     surface from the normal import that follows rather than being masked.
+
+    This list covers the native-bundling dependencies core declares. A package the *user*
+    installs that vendors a library in libgdal's closure and is imported after pyramids is still
+    exposed; that is inherent to mixing conda natives with PyPI wheels and predates this hook.
     """
+    import pyogrio  # noqa: F401
     import pyproj  # noqa: F401
     import shapely  # noqa: F401
 
