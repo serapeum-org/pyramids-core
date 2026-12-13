@@ -5258,7 +5258,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         return self._rebuild(new_vars)
 
-    def diff(self, n: int = 1) -> MeshDataset:
+    def diff(self, n: int = 1, *, label: str = "upper") -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSelection.diff`."""
         warnings.warn(
             "`mesh.diff` is deprecated and will be removed in 0.90.0; use "
@@ -5266,7 +5266,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.diff(n)
+        return self.selection.diff(n, label=label)
 
     def _extremum_along_time(
         self, operation: str, *, largest: bool, as_coordinate: bool

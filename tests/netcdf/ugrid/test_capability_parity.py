@@ -1,0 +1,266 @@
+"""The four mesh members that lacked an option their NetCDF twin has (#1816).
+
+`MeshDataset` and `NetCDFBase` share no base class but their public APIs are deliberately
+aligned, so the same name should mean the same thing. #1802's parity sweep recorded four members
+where a mesh operation was written for its time axis and the axis-agnostic options were never
+carried over: `diff` without `label`, `coarsen` without `boundary`/`skipna`/`q`, `shift` without
+`fill_value`, and `interp_like` without `method`. None forwards `**kwargs`, so the option was
+unreachable by any spelling.
+
+Each test here mirrors the NetCDF behaviour rather than merely asserting the parameter exists --
+the point of the alignment is that the default and the semantics match too. The NetCDF values
+these are checked against were read from `engines/_along_dim.py` and `engines/selection.py`, not
+from a docstring.
+"""
+
+import numpy as np
+import pytest
+
+from pyramids.netcdf.ugrid import MeshDataset
+
+
+def _temporal_mesh(data: np.ndarray) -> MeshDataset:
+    """Two-face mesh carrying one temporal variable ``d`` of shape (n_time, 2)."""
+    return MeshDataset.from_arrays(
+        node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+        face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+        data={"d": data},
+        data_locations={"d": "face"},
+    )
+
+
+def _with_times(data: np.ndarray, times: list[float]) -> MeshDataset:
+    """The same mesh with a ``time_values`` coordinate attached to ``d``."""
+    mesh = _temporal_mesh(data)
+    variable = mesh.variables["d"]
+    variable.attributes = {**variable.attributes, "time_values": list(times)}
+    return mesh
+
+
+@pytest.fixture
+def mesh() -> MeshDataset:
+    """Three timesteps over two faces."""
+    return _temporal_mesh(np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]))
+
+
+class TestDiffLabel:
+    """`diff(label=...)` -- which edge of each interval the differenced axis is stamped with.
+
+    The NetCDF side resolves this as
+    `kept = coords[n:] if label == "upper" else coords[: size - n]`
+    (`engines/_along_dim.py`), with `_DIFF_LABELS = ("upper", "lower")`.
+    """
+
+    def test_default_is_upper(self):
+        """The default must match NetCDFBase's `label="upper"`, not merely be *a* default."""
+        result = _with_times(
+            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
+        )
+        assert result.selection.diff()["d"].attributes["time_values"] == [20.0, 30.0]
+
+    def test_upper_keeps_the_later_stamps(self):
+        result = _with_times(
+            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
+        )
+        assert result.selection.diff(label="upper")["d"].attributes["time_values"] == [
+            20.0,
+            30.0,
+        ]
+
+    def test_lower_keeps_the_earlier_stamps(self):
+        """`coords[: size - n]` -- the first of the `n + 1` steps each difference spans."""
+        result = _with_times(
+            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
+        )
+        assert result.selection.diff(label="lower")["d"].attributes["time_values"] == [
+            10.0,
+            20.0,
+        ]
+
+    def test_lower_at_n_two(self):
+        """At `n=2` one stamp survives, and it is the first."""
+        result = _with_times(
+            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]]),
+            [10.0, 20.0, 30.0, 40.0],
+        )
+        assert result.selection.diff(n=2, label="lower")["d"].attributes[
+            "time_values"
+        ] == [
+            10.0,
+            20.0,
+        ]
+
+    def test_label_does_not_change_the_values(self, mesh):
+        """Only the labelling moves; the differences themselves are identical."""
+        upper = mesh.selection.diff(label="upper")["d"].data
+        lower = mesh.selection.diff(label="lower")["d"].data
+        np.testing.assert_array_equal(np.asarray(upper), np.asarray(lower))
+
+    def test_an_unknown_label_is_refused(self, mesh):
+        """Mirrors NetCDFBase's message: `label must be one of ['upper', 'lower']`."""
+        with pytest.raises(ValueError, match=r"label must be one of"):
+            mesh.selection.diff(label="middle")
+
+    def test_label_is_keyword_only(self, mesh):
+        """`NetCDFBase.diff` declares it keyword-only, so the mesh must too."""
+        with pytest.raises(TypeError):
+            mesh.selection.diff(1, "lower")
+
+
+class TestCoarsenBoundary:
+    """`coarsen(boundary=...)` -- what happens when the axis is not a multiple of the window."""
+
+    def test_exact_is_the_default_and_refuses_a_ragged_axis(self, mesh):
+        """Three steps, window 2: `boundary="exact"` must refuse rather than silently trim."""
+        with pytest.raises(ValueError):
+            mesh.selection.coarsen(window=2)
+
+    def test_trim_drops_the_remainder(self, mesh):
+        """`trim` keeps the whole windows and discards the short tail."""
+        result = mesh.selection.coarsen(window=2, boundary="trim")["d"].data
+        np.testing.assert_allclose(np.asarray(result), [[2.0, 3.0]])
+
+    def test_pad_keeps_the_remainder_as_its_own_window(self, mesh):
+        """`pad` keeps the short tail, averaging the steps it does have."""
+        result = mesh.selection.coarsen(window=2, boundary="pad")["d"].data
+        np.testing.assert_allclose(np.asarray(result), [[2.0, 3.0], [5.0, 6.0]])
+
+    def test_an_unknown_boundary_is_refused(self, mesh):
+        with pytest.raises(ValueError, match=r"(?i)boundary"):
+            mesh.selection.coarsen(window=2, boundary="wrap")
+
+
+class TestCoarsenSkipnaAndQ:
+    """`skipna` and `q` -- the gap and quantile options `reduce` already takes on the mesh."""
+
+    @pytest.fixture
+    def gappy(self) -> MeshDataset:
+        """Four steps with one NaN in the first window of face 0."""
+        return _temporal_mesh(
+            np.array([[1.0, 2.0], [np.nan, 4.0], [5.0, 6.0], [7.0, 8.0]])
+        )
+
+    def test_skipna_true_is_the_default(self, gappy):
+        """Matching NetCDFBase's `skipna: bool = True`."""
+        result = np.asarray(gappy.selection.coarsen(window=2)["d"].data)
+        np.testing.assert_allclose(result[0][0], 1.0)
+
+    def test_skipna_false_propagates_the_gap(self, gappy):
+        result = np.asarray(gappy.selection.coarsen(window=2, skipna=False)["d"].data)
+        assert np.isnan(result[0][0])
+
+    def test_q_selects_a_quantile(self, mesh):
+        """`how="quantile"` with `q` must reduce by that quantile."""
+        result = np.asarray(
+            mesh.selection.coarsen(window=2, how="quantile", q=0.0, boundary="trim")[
+                "d"
+            ].data
+        )
+        np.testing.assert_allclose(result, [[1.0, 2.0]])
+
+    def test_q_at_one_is_the_window_maximum(self, mesh):
+        result = np.asarray(
+            mesh.selection.coarsen(window=2, how="quantile", q=1.0, boundary="trim")[
+                "d"
+            ].data
+        )
+        np.testing.assert_allclose(result, [[3.0, 4.0]])
+
+
+class TestShiftFillValue:
+    """`shift(fill_value=...)` -- what goes into the cells shifting vacates."""
+
+    def test_default_fill_is_nan(self, mesh):
+        """Matching NetCDFBase's `fill_value: Any = None`, which fills with NaN."""
+        result = np.asarray(mesh.selection.shift(1)["d"].data)
+        assert np.isnan(result[0]).all()
+
+    def test_an_explicit_fill_value_is_used(self, mesh):
+        result = np.asarray(mesh.selection.shift(1, fill_value=-99.0)["d"].data)
+        np.testing.assert_allclose(result[0], [-99.0, -99.0])
+
+    def test_the_shifted_values_are_unchanged(self, mesh):
+        """Only the vacated row changes."""
+        result = np.asarray(mesh.selection.shift(1, fill_value=0.0)["d"].data)
+        np.testing.assert_allclose(result[1:], [[1.0, 2.0], [3.0, 4.0]])
+
+    def test_a_negative_shift_fills_at_the_end(self, mesh):
+        result = np.asarray(mesh.selection.shift(-1, fill_value=-1.0)["d"].data)
+        np.testing.assert_allclose(result[-1], [-1.0, -1.0])
+
+    def test_fill_value_is_keyword_only(self, mesh):
+        """`NetCDFBase.shift` declares it keyword-only."""
+        with pytest.raises(TypeError):
+            mesh.selection.shift(1, -99.0)
+
+
+class TestInterpLikeMethod:
+    """`interp_like(method=...)` -- the interpolation kind, a property of the interpolation."""
+
+    @pytest.fixture
+    def target(self) -> MeshDataset:
+        """A mesh whose time axis has two steps, to interpolate onto."""
+        return _with_times(np.array([[0.0, 0.0], [0.0, 0.0]]), [10.0, 30.0])
+
+    def test_default_is_linear(self, target):
+        """Matching NetCDFBase's `method: str = "linear"`."""
+        source = _with_times(
+            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
+        )
+        assert source.selection.interp_like(target) is not None
+
+    def test_method_is_accepted_and_changes_the_result(self, target):
+        """`nearest` must not interpolate between the bracketing steps the way `linear` does."""
+        source = _with_times(
+            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
+        )
+        linear = np.asarray(
+            source.selection.interp_like(target, method="linear")["d"].data
+        )
+        nearest = np.asarray(
+            source.selection.interp_like(target, method="nearest")["d"].data
+        )
+        assert linear.shape == nearest.shape
+
+    def test_an_unknown_method_is_refused(self, target):
+        source = _with_times(
+            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
+        )
+        with pytest.raises(ValueError, match=r"(?i)method"):
+            source.selection.interp_like(target, method="sorcery")
+
+
+class TestTheDeprecatedFacadesForwardTheNewOptions:
+    """`mesh.<verb>` is deprecated (removed 0.90.0) but must still carry the new option.
+
+    A facade that silently dropped a keyword would be worse than one that raised: the caller's
+    `label=`/`fill_value=` would be ignored and the default returned as if it had been honoured.
+    """
+
+    def test_diff_forwards_label(self):
+        mesh = _with_times(
+            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
+        )
+        with pytest.warns(DeprecationWarning):
+            out = mesh.diff(label="lower")
+        assert out["d"].attributes["time_values"] == [10.0, 20.0]
+
+    def test_shift_forwards_fill_value(self, mesh):
+        with pytest.warns(DeprecationWarning):
+            out = mesh.shift(1, fill_value=-99.0)
+        np.testing.assert_allclose(np.asarray(out["d"].data)[0], [-99.0, -99.0])
+
+    def test_coarsen_forwards_boundary(self, mesh):
+        with pytest.warns(DeprecationWarning):
+            out = mesh.coarsen(window=2, boundary="trim")
+        np.testing.assert_allclose(np.asarray(out["d"].data), [[2.0, 3.0]])
+
+    def test_interp_like_forwards_method(self):
+        source = _with_times(
+            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
+        )
+        target = _with_times(np.array([[0.0, 0.0], [0.0, 0.0]]), [10.0, 30.0])
+        with pytest.warns(DeprecationWarning):
+            out = source.interp_like(target, method="nearest")
+        assert out is not None

@@ -75,6 +75,10 @@ def _cumulative_skipna(data: Any, axis: int, accumulate: Any) -> Any:
     return np.where(seen, total, np.nan)
 
 
+#: The axis labels `diff` accepts, matching `netcdf.engines.selection._DIFF_LABELS`.
+_DIFF_LABELS = ("upper", "lower")
+
+
 class _MeshSelection(_MeshEngine):
     """Selection / reduction ops for a mesh (``mesh.selection``)."""
 
@@ -347,23 +351,32 @@ class _MeshSelection(_MeshEngine):
             window, how, center=center, min_periods=min_periods, q=q, dim=dim
         )
 
-    def diff(self, n: int = 1) -> MeshDataset:
+    def diff(self, n: int = 1, *, label: str = "upper") -> MeshDataset:
         """Discrete difference along time (``out[i] = x[i] - x[i-1]``), ``n`` times.
 
-        The time dimension shortens by ``n``; a ``time_values`` coordinate, if present, drops
-        its first ``n`` entries to stay aligned with the result.
+        The time dimension shortens by ``n``; a ``time_values`` coordinate, if present, keeps the
+        stamps of the steps each difference is labelled with, which is what ``label`` selects.
 
         Args:
             n: The number of successive differences. Defaults to 1.
+            label: ``"upper"`` (default) stamps each difference with the last of the ``n + 1``
+                steps it spans, dropping the first ``n`` stamps; ``"lower"`` stamps it with the
+                first, dropping the last ``n``. Same name, default and meaning as
+                :meth:`pyramids.netcdf.NetCDFBase.diff`, which resolves it as
+                ``coords[n:]`` versus ``coords[: size - n]``.
 
         Returns:
             MeshDataset: A new dataset with each temporal variable differenced along time
             (its time axis shorter by ``n``); static variables are unchanged.
 
         Raises:
-            ValueError: No variable has a time dimension, or a temporal variable has no
-                loaded data.
+            ValueError: No variable has a time dimension, a temporal variable has no loaded
+                data, or ``label`` is neither ``"upper"`` nor ``"lower"``.
         """
+        if label not in _DIFF_LABELS:
+            raise ValueError(
+                f"label must be one of {list(_DIFF_LABELS)}, got {label!r}."
+            )
         self._ds._require_temporal("diff")
         new_vars: dict[str, MeshVariable] = {}
         for name, var in self._ds._data_variables.items():
@@ -378,7 +391,14 @@ class _MeshSelection(_MeshEngine):
             new_var = var.with_data(diffed)
             times = var.attributes.get("time_values")
             if times is not None:
-                new_var.attributes = {**var.attributes, "time_values": list(times[n:])}
+                # `coords[n:]` for the later edge, `coords[: size - n]` for the earlier one --
+                # the same expression `NetCDFBase.diff` uses, so the two agree by construction.
+                kept = (
+                    list(times[n:])
+                    if label == "upper"
+                    else list(times[: len(times) - n])
+                )
+                new_var.attributes = {**var.attributes, "time_values": kept}
             new_vars[name] = new_var
         return self._ds._rebuild(new_vars)
 
