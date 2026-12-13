@@ -53,7 +53,7 @@ FIRST_HINT_FREE_PLUGIN_RELEASE: str | None = "0.1.1"
 # knob as not applied for the whole installed base. Verified against the published 0.4.1: it still
 # ships `_vector_read.py` and defines no such method, so every release 0.1.0-0.4.1 lacks it. Set
 # this to the release that first ships it and raise the lazy group's floor in the same change.
-FIRST_PARTITION_SETTER_PLUGIN_RELEASE: str | None = None
+FIRST_PARTITION_SETTER_PLUGIN_RELEASE: str | None = "0.5.0"
 
 
 def _lazy_group_floor() -> str:
