@@ -261,20 +261,21 @@ DIVERGENT: dict[str, str] = {
     "sel": "a mesh selects on `time`; a rectangular container selects on any coordinate",
     "tail": "a mesh takes `n` along its one axis, not per-dimension `**indexers`",
     "thin": "a mesh thins by `step` along its one axis, not per-dimension `**indexers`",
-    # capability gaps on the mesh side. Visible here on purpose: each is a missing feature
-    # that applies just as well to a mesh's time axis, not a difference the model forces.
+    # The four capability gaps #1816 closed. `interp_like`'s entry is gone entirely -- its
+    # signatures are now identical, so it is swept like any other member and a future
+    # divergence fails by name. The three below still diverge, but only by `dim` (and
+    # `variable_name` on `coarsen`), which the model forces: a mesh has one time axis, so there
+    # is nothing to name. They are therefore MODEL entries now, not GAP entries -- deleting
+    # them would make the sweep flag an undeclared divergence.
     "coarsen": (
-        "GAP: the mesh lacks `boundary`, `skipna` and `q`; it also drops `dim` and adds "
-        "`variable_name`"
+        "the mesh has one time axis, so it drops `dim`; `variable_name` is a mesh-only "
+        "capability. `boundary`, `skipna` and `q` were added by #1816"
     ),
     "diff": (
-        "GAP: the mesh lacks `label`, so a differenced axis cannot be labelled `lower`; "
-        "`dim` is the usual model difference"
+        "the mesh has one time axis, so it drops `dim`. `label` was added by #1816"
     ),
-    "interp_like": "GAP: the mesh lacks `method`",
     "shift": (
-        "GAP: the mesh lacks `fill_value`, so shifted-in cells cannot be filled; `dim` is "
-        "the usual model difference"
+        "the mesh has one time axis, so it drops `dim`. `fill_value` was added by #1816"
     ),
     # the mesh takes NO parameters where the NetCDF takes real ones. Recovered by fixing
     # `_is_facade`, which treated an empty parameter list as a forwarding facade and exempted all
