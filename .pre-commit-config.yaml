@@ -152,6 +152,16 @@ repos:
       - id: actionlint
         name: "[actions -   lint] actionlint"
 
+  # zizmor audits the workflows for security issues (template injection, token persistence, dangerous
+  # triggers). Run --offline so the lint job needs no network or token; the audits we rely on all run
+  # offline. Every current finding is a reviewed false positive, suppressed inline with its reason (#1794).
+  - repo: https://github.com/woodruffw/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        name: "[actions -   sec ] zizmor"
+        args: ["--offline"]
+
   # The local hooks below run inside the pixi `dev` environment. `--frozen` uses
   # pixi.lock as-is — without it pixi re-solves every platform on each hook run,
   # which is slow and can hang. `-p no:cacheprovider` stops pytest writing to

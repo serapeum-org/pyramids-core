@@ -38,6 +38,8 @@ jobs:
     steps:
       # No fetch-depth: the test suite reads the working tree, not git history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a  # pixi/v1.3.0
@@ -163,6 +165,16 @@ jobs:
             paths: "tests/netcdf/plot/test_plot_lazy.py"
             markexpr: "plot and lazy and not live"
             strict: ""
+          # mesh_lazy: the end-to-end test for MeshDataset.open_mfdataset(chunks=...) drives the
+          # real pyramids-lazy backend (issue #1458). Like lazy_plot it needs the plugin, so it runs
+          # in the `e2e` env -- the one core env that installs it (via the `e2e` dependency-group,
+          # floored at the release carrying `open_mesh_mfdataset`). Elsewhere the `lazy` mark
+          # auto-skips it (conftest's requires_lazy), so this row is where it actually executes.
+          - name: mesh_lazy
+            env: e2e
+            paths: "tests/netcdf/ugrid/test_mfdataset_lazy_e2e.py"
+            markexpr: "lazy and not live"
+            strict: ""
           # No `zarr` row any more. It existed for the four Zarr-store reads in
           # netcdf/selection/test_labeled.py, which reached zarr through their xarray `.to_zarr`
           # fixture; #1798 rewrote those fixtures to build the stores with GDAL and with plain
@@ -174,6 +186,8 @@ jobs:
     steps:
       # No fetch-depth: the test suite reads the working tree, not git history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a  # pixi/v1.3.0

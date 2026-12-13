@@ -60,6 +60,7 @@ jobs:
       # main entry would read as superseded. The two must name the same branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.event.repository.default_branch }}
 
       - name: Prune
