@@ -22,6 +22,7 @@ DOCTEST_MODULES = [
     "pyramids._resource",
     "pyramids.lazy_support",
     "pyramids.base._compute_backend",
+    "pyramids.base._bootstrap",
 ]
 
 
@@ -47,8 +48,8 @@ def _restore_path():
     "module_name",
     [
         # Only this module needs the downgrade: `_Spatial.warped_view` is a deprecated feature,
-        # so its own examples cannot run without the notice. Blanketing all eight would stop the
-        # rule catching a leak in the other seven's examples.
+        # so its own examples cannot run without the notice. Blanketing all nine would stop the
+        # rule catching a leak in the other eight's examples.
         pytest.param(
             name,
             marks=pytest.mark.filterwarnings("default::DeprecationWarning")
