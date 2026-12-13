@@ -25,6 +25,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Hold a freshly published action for 7 days before opening a bump PR: the window in which a
+    # compromised release is most often caught and yanked (zizmor dependabot-cooldown).
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     commit-message:
       prefix: ci(deps)
