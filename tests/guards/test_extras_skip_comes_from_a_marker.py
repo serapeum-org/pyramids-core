@@ -37,10 +37,12 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from tests._marks import EXTRA_MARKERS, extras_skip_marks, requires_interop
+from tests.conftest import pytest_collection_modifyitems
 
 pytestmark = pytest.mark.core
 
@@ -59,9 +61,15 @@ class _StubItem:
         self.keywords = {name: True for name in keywords}
         self._markers = markers
 
+        self.added: list = []
+
     def get_closest_marker(self, name: str):
         """Return a truthy stand-in when a real marker of that name is attached, else None."""
         return object() if name in self._markers else None
+
+    def add_marker(self, marker) -> None:
+        """Record a marker the collection hook applied."""
+        self.added.append(marker)
 
 
 class TestExtrasSkipMarks:
@@ -122,6 +130,55 @@ class TestExtrasSkipMarks:
         assert not unreachable, (
             f"registered but unreachable extras markers: {unreachable}"
         )
+
+
+class TestTheHookAppliesWhatTheHelperReturns:
+    """The hook is exercised, not merely parsed -- calling the helper and discarding its result
+    would satisfy an AST check while re-opening #1803."""
+
+    @staticmethod
+    def _run(items):
+        """Drive the real collection hook over stub items with no `-m` expression.
+
+        Args:
+            items: The stub items to pass through the hook.
+        """
+        config = SimpleNamespace(option=SimpleNamespace(markexpr=""))
+        pytest_collection_modifyitems(config, items)
+
+    def test_a_marked_item_actually_receives_its_gate(self):
+        """An item carrying `interop` comes out of the hook with `requires_interop` applied.
+
+        Test scenario:
+            The positive half. Asserts the mark object itself was added, so a hook that computes
+            the right answer and drops it fails here.
+        """
+        item = _StubItem(keywords=set(), markers={"interop"})
+        self._run([item])
+        assert requires_interop in item.added, item.added
+
+    def test_a_keyword_only_item_receives_nothing(self):
+        """An item gated only by a node name or param id comes out with no extras mark.
+
+        Test scenario:
+            The negative half, and the regression #1803 itself: `live` is excluded from the
+            keyword set so this measures the extras path alone.
+        """
+        item = _StubItem(keywords=set(EXTRA_MARKERS), markers=set())
+        self._run([item])
+        assert item.added == [], item.added
+
+    def test_the_live_gate_still_fires_on_the_keyword(self):
+        """`live` is deliberately still keyword-driven, and must keep working.
+
+        Test scenario:
+            `live` is not an extras marker and has no dependency to probe, so the hook reads it
+            from `item.keywords` on purpose. Pinned so a later tidy-up does not sweep it into the
+            marker-only path and silently start running live network tests.
+        """
+        item = _StubItem(keywords={"live"}, markers=set())
+        self._run([item])
+        assert len(item.added) == 1, item.added
 
 
 class TestTheHookReadsMarkers:
