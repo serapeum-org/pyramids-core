@@ -57,6 +57,7 @@ import os
 import site
 import sys
 import threading
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -647,8 +648,14 @@ class Config:
         - Attempts to detect and export the GDAL_DRIVER_PATH using dynamic_env_variables().
         - Calls gdal.AllRegister() to ensure drivers are available.
 
+        Driver registration is resilient to a companion plugin that cannot load: an optional,
+        additive driver contributed through the ``pyramids.gdal_plugin_path`` entry-point group
+        that fails to ``dlopen`` is excluded and logged, rather than being allowed to raise out of
+        ``import pyramids`` (#1810). See :meth:`_register_drivers_resiliently`.
+
         Raises:
-            RuntimeError: If GDAL initialization encounters issues (propagated from GDAL).
+            RuntimeError: If GDAL initialization fails for a reason core owns — a broken bundled or
+                inherited plugin, not merely an unloadable companion (propagated from GDAL).
 
         Examples:
             - Initialize GDAL and then query GDAL_DRIVER_PATH
@@ -695,16 +702,22 @@ class Config:
             # of the discovery call above. This write runs after all of them and therefore
             # decides what GDAL reads -- but only if it happens, which is why the empty case
             # below clears rather than falls through.
-            driver_path = compose_driver_path(
-                bundled=self._bundled_plugin_dir(),
-                companions=companion_plugin_dirs(),
-                discovered=discovered_plugins_path,
-                inherited=inherited_driver_path,
-                keep_env=keep_env,
-            )
+            bundled_plugin_dir = self._bundled_plugin_dir()
+            companion_dirs = companion_plugin_dirs()
+
+            def compose(companions: Sequence[Path]) -> str | None:
+                """Recompose the driver path for the current inputs with ``companions``."""
+                return compose_driver_path(
+                    bundled=bundled_plugin_dir,
+                    companions=companions,
+                    discovered=discovered_plugins_path,
+                    inherited=inherited_driver_path,
+                    keep_env=keep_env,
+                )
+
+            driver_path = compose(companion_dirs)
             if driver_path:
-                os.environ["GDAL_DRIVER_PATH"] = driver_path
-                gdal.SetConfigOption("GDAL_DRIVER_PATH", driver_path)
+                self._write_driver_path(driver_path)
                 self.logger.debug(f"GDAL_DRIVER_PATH composed as: {driver_path}")
             elif not keep_env:
                 # `None` means not one candidate directory exists, so anything discovery left
@@ -729,10 +742,97 @@ class Config:
                         "cleared GDAL_DRIVER_PATH=%r: no directory on it exists",
                         removed,
                     )
+            # `gdal.AllRegister()` dlopens every plugin on the composed path. Guard it so an
+            # unloadable companion plugin degrades to "that driver is unavailable", never to an
+            # unimportable package (#1810).
+            self._register_drivers_resiliently(compose, companion_dirs)
         else:
             self.logger.debug(
                 "host-managed GDAL env: left GDAL_DRIVER_PATH/GDAL_DATA/PROJ_LIB/PATH untouched"
             )
+            gdal.AllRegister()
+
+    def _write_driver_path(self, driver_path: str | None) -> None:
+        """Write (or clear) ``GDAL_DRIVER_PATH`` in both stores GDAL consults.
+
+        GDAL resolves the setting through ``CPLGetConfigOption``, which consults config options set
+        with ``CPLSetConfigOption`` *before* the environment. A value must therefore land in both
+        ``os.environ`` and ``gdal.SetConfigOption`` — and a clear must clear both — or a value
+        written by an earlier ``Config()`` in the same process still wins. ``os.environ`` is also
+        what every subprocess the host spawns inherits, and fiona / rasterio read it directly.
+
+        Args:
+            driver_path: The composed ``os.pathsep``-joined path list, or a falsy value (``None``
+                or ``""``) to remove the variable from both stores.
+        """
+        if driver_path:
+            os.environ["GDAL_DRIVER_PATH"] = driver_path
+            gdal.SetConfigOption("GDAL_DRIVER_PATH", driver_path)
+        else:
+            os.environ.pop("GDAL_DRIVER_PATH", None)
+            gdal.SetConfigOption("GDAL_DRIVER_PATH", None)
+
+    def _register_drivers_resiliently(
+        self,
+        compose: Callable[[Sequence[Path]], str | None],
+        companion_dirs: Sequence[Path],
+    ) -> None:
+        """Register GDAL drivers so an unloadable companion plugin cannot break the import (#1810).
+
+        ``gdal.AllRegister()`` dlopens every plugin on ``GDAL_DRIVER_PATH``. A companion
+        contributed through the ``pyramids.gdal_plugin_path`` entry-point group comes from a
+        distribution core does not control and may fail to load — a missing dependent library, or
+        ABI drift against the host GDAL — which surfaces as a ``RuntimeError`` out of
+        ``AllRegister``. Because ``Config()`` runs at ``import pyramids``, that single failure would
+        otherwise make the whole package unimportable, so an optional, additive driver that will
+        not load is contained here: it degrades to "that driver is unavailable", never to "the
+        package cannot be imported".
+
+        On the healthy path this is a single ``AllRegister()`` call and nothing more. Only when it
+        raises does the containment run: core's own directories (bundled, discovered, inherited) are
+        registered first, so the core drivers are always available — the invariant #1810 requires,
+        that ``import pyramids`` succeeds whenever core's own GDAL is usable. Each companion
+        directory is then re-admitted one at a time and kept only if it loads, so one bad companion
+        costs only itself; the rejected directory is named at ``WARNING`` with the loader's reason,
+        and the environment is left pointing only at the directories that actually registered.
+
+        A failure that is *not* a companion's fault (a broken bundled or inherited plugin) is not
+        papered over: ``compose(())`` still contains those directories, so the re-register raises
+        again and propagates — a genuinely broken core install is a real error, not this bug.
+
+        Args:
+            compose: Turns a companion sequence into the composed ``GDAL_DRIVER_PATH`` string (or
+                ``None``) for the current bundled / discovered / inherited inputs.
+            companion_dirs: The companion directories from ``companion_plugin_dirs()``.
+        """
+        try:
+            gdal.AllRegister()
+            return
+        except RuntimeError as exc:
+            self.logger.warning(
+                "GDAL driver registration failed; retrying without companion plugins so core "
+                "drivers still register: %s",
+                exc,
+            )
+        self._write_driver_path(compose(()))
+        gdal.AllRegister()
+        loadable: list[Path] = []
+        for companion in companion_dirs:
+            self._write_driver_path(compose([*loadable, companion]))
+            try:
+                gdal.AllRegister()
+            except RuntimeError as exc:
+                self.logger.warning(
+                    "excluding GDAL plugin directory %s from GDAL_DRIVER_PATH: it could not be "
+                    "loaded: %s",
+                    companion,
+                    exc,
+                )
+            else:
+                loadable.append(companion)
+        # Settle the environment on exactly the directories that registered, so the last-probed
+        # companion (which may have been the rejected one) does not linger on the path.
+        self._write_driver_path(compose(loadable))
         gdal.AllRegister()
 
     @staticmethod
