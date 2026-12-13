@@ -62,14 +62,72 @@ class TestReadFileSurfacesTheDeclaredSentinel:
 
         assert ds.no_data_value == (SENTINEL,), ds.no_data_value
 
-    def test_the_granule_really_declares_it_in_metadata_only(self):
-        """The sentinel reaches us through metadata -- GDAL's band API still reports nothing."""
+    def test_metadata_is_where_the_sentinel_comes_from(self):
+        """The granule declares it in metadata; GDAL's own HDF5 driver never promotes it."""
         ds = Dataset.read_file(ODIM_GRANULE)
         metadata = ds.raster.GetMetadata()
 
-        assert ds.raster.GetRasterBand(1).GetNoDataValue() is None
         assert metadata["dataset1_data1_what_nodata"] == "65535"
         assert metadata["Conventions"] == "ODIM_H5/V2_3"
+
+    def test_the_band_is_stamped_so_gdal_itself_honours_it(self):
+        """Reading also writes the sentinel onto the band, so GDAL-side consumers agree."""
+        ds = Dataset.read_file(ODIM_GRANULE)
+
+        assert ds.raster.GetRasterBand(1).GetNoDataValue() == SENTINEL
+
+    def test_stats_excludes_the_sentinel(self):
+        """`analysis.stats()` asks GDAL for band statistics, so it must skip the gap cells."""
+        ds = Dataset.read_file(ODIM_GRANULE)
+
+        stats = ds.analysis.stats().to_dict("records")[0]
+
+        assert (stats["min"], stats["max"], stats["mean"]) == (10.0, 30.0, 20.0), stats
+
+    def test_an_export_carries_the_sentinel_on_its_band(self, tmp_path):
+        """`io.to_file` goes through `CreateCopy`, which copies the *band's* sentinel.
+
+        Asserted through raw GDAL rather than `Dataset.read_file`: the ODIM metadata keys ride
+        along into the GeoTIFF, so re-reading through pyramids would re-derive the sentinel and
+        pass even with a nodata-less band. Any other tool (gdalinfo, QGIS) sees only the band.
+        """
+        out = tmp_path / "exported.tif"
+
+        Dataset.read_file(ODIM_GRANULE).io.to_file(str(out))
+
+        exported = gdal.Open(str(out))
+        assert exported.GetRasterBand(1).GetNoDataValue() == SENTINEL
+
+    def test_reading_the_granule_writes_a_pam_sidecar(self, tmp_path):
+        """Stamping the band persists through a PAM sidecar -- a known, accepted artifact.
+
+        GDAL writes `<granule>.hdf5.aux.xml` beside the file because a band sentinel was set.
+        It cannot be suppressed from `Dataset.__init__`: PAM is decided when the dataset is
+        opened, and by then it already is. `analysis.stats()` writes the same sidecar for any
+        raster today, so this is consistent rather than new. Pinned so that if the artifact
+        ever stops appearing -- or starts appearing for non-ODIM rasters -- a test says so.
+        """
+        granule = tmp_path / "copy.hdf5"
+        granule.write_bytes(Path(ODIM_GRANULE).read_bytes())
+
+        assert Dataset.read_file(str(granule)).no_data_value == (SENTINEL,)
+
+        sidecars = sorted(
+            p.name for p in tmp_path.iterdir() if p.name.endswith(".aux.xml")
+        )
+        assert sidecars == ["copy.hdf5.aux.xml"], sidecars
+
+    def test_a_plain_raster_read_writes_no_sidecar(self, tmp_path):
+        """The artifact is confined to granules that get stamped; an ordinary read is clean."""
+        plain = tmp_path / "plain.tif"
+        plain.write_bytes(
+            (Path(__file__).parents[1] / "data" / "acc4000.tif").read_bytes()
+        )
+
+        assert Dataset.read_file(str(plain)).no_data_value is not None
+
+        sidecars = [p.name for p in tmp_path.iterdir() if p.name.endswith(".aux.xml")]
+        assert sidecars == [], sidecars
 
     def test_masked_read_masks_the_sentinel(self):
         """`read_array(masked=True)` now masks the sentinel cells -- DoD item 3 of #1801."""

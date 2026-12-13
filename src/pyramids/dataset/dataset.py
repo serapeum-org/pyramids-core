@@ -1013,23 +1013,28 @@ class Dataset(RasterBase):
         if any(value is None for value in self._no_data_value):
             # An ODIM_H5 granule declares its sentinel in metadata and GDAL's generic HDF5
             # driver never promotes it to the band, so the band answers None for a gap the
-            # file names explicitly (#1801). Fill only the bands GDAL left unset, and only
-            # the attribute -- NOT the band.
-            #
-            # Writing the band would buy something real: `SetNoDataValue` succeeds even on a
-            # read-only `HDF5Image` handle (rc 0), and `GetStatistics` then excludes the
-            # sentinel. It is declined for its side effects, not for futility. GDAL persists
-            # a band sentinel through a PAM sidecar, so a bare read of someone's radar
-            # archive would start writing `<granule>.hdf5.aux.xml` next to it; and `src` may
-            # be a shared handle (`_io.read_file` uses `OpenShared`), so the value would
-            # reach every other holder of it.
-            #
-            # The consequence is deliberate and documented on `no_data_value`: paths that ask
-            # GDAL about the band (`analysis.stats`, the `CreateCopy` in `io.to_file`) do not
-            # see this sentinel, while paths that read the attribute (`io.read_array
-            # (masked=True)`, `plot` via `analysis._physical_no_data`) do.
+            # file names explicitly (#1801).
             declared = _odim_h5_no_data_value(src.GetMetadata(), src.GetDescription())
             if declared is not None:
+                # Fill BOTH halves -- the band and the attribute -- so the object cannot
+                # disagree with itself. Everything that asks GDAL rather than `no_data_value`
+                # (`analysis.stats`, the `CreateCopy` behind `io.to_file`, and the band reads
+                # in the cog / spatial / vectorize / merge / _wms engines) would otherwise
+                # treat the gap cells as data: measured on the fixture, stamping takes
+                # `stats()` from min/max/mean all 65535 to 10/30/20, and makes an exported
+                # GeoTIFF carry the sentinel instead of `None`. `SetNoDataValue` succeeds even
+                # on a read-only `HDF5Image` handle (rc 0), which is what makes that possible.
+                #
+                # It also makes GDAL persist a PAM sidecar (`<granule>.hdf5.aux.xml`) beside
+                # the granule. Accepted, not worked around: it cannot be suppressed from here
+                # because PAM is decided when the dataset is *opened* and `src` already is,
+                # and `analysis.stats()` writes the same sidecar for any raster today.
+                #
+                # Only bands GDAL left unset are written, so a value another holder of this
+                # shared handle (`_io.read_file` uses `OpenShared`) set is never overwritten.
+                for index, value in enumerate(self._no_data_value, start=1):
+                    if value is None:
+                        src.GetRasterBand(index).SetNoDataValue(declared)
                 self._no_data_value = [
                     declared if value is None else value
                     for value in self._no_data_value
@@ -4988,14 +4993,13 @@ class Dataset(RasterBase):
         the entry is the declared value and the band still reports nothing (#1801).
         Nothing is fabricated either way -- the value is one the file states.
 
-        For that one case the entry is **ahead of the band**, which splits what the
-        rest of the package sees. Reading this attribute honours it, so
-        `io.read_array(masked=True)` masks the sentinel and `plot` excludes it from
-        the colour scale. Asking GDAL about the band does not: on the ODIM fixture
-        `analysis.stats()` reports the sentinel as data, and the `CreateCopy` behind
-        `io.to_file` writes a destination band with no sentinel at all. Pass the value
-        explicitly, or call `change_no_data_value`, when a band-level consumer needs
-        it; see `_odim_h5_no_data_value` for why the band is left alone.
+        For that one case the band is **stamped with the same value as this attribute**
+        while the dataset is built, so the two never disagree: `io.read_array
+        (masked=True)` and `plot` honour the sentinel through the attribute, and
+        `analysis.stats()` and the `CreateCopy` behind `io.to_file` honour it through the
+        band. The cost of that consistency is a GDAL PAM sidecar
+        (`<granule>.hdf5.aux.xml`) appearing beside an ODIM granule the first time it is
+        read -- the same artifact `analysis.stats()` already writes for any raster.
 
         Returns:
             tuple: One entry per band, in band order -- a number, or `None` for
