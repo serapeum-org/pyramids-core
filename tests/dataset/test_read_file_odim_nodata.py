@@ -132,6 +132,23 @@ class TestTheFallbackIsPerBandAndOnlyFillsGaps:
 
         assert no_data_value == (SENTINEL, 7.0, SENTINEL), no_data_value
 
+    def test_these_rasters_resolve_through_the_no_path_fallback(self):
+        """Names why the in-memory cases resolve at all: a `MEM` handle has no subdataset path.
+
+        `_odim_h5_no_data_value` pairs a sentinel by group path whenever the description carries
+        one, and only falls back to "one declared key is unambiguous" when it does not. A `MEM`
+        raster's `GetDescription()` is empty, so every test in this class takes that fallback --
+        the only place in the suite that does. If the fallback were dropped, these would break
+        rather than the ODIM fixtures, so the dependency is worth stating.
+        """
+        src = _mem_raster(
+            [None],
+            {"Conventions": "ODIM_H5/V2_3", "dataset1_data1_what_nodata": "65535"},
+        )
+
+        assert "://" not in src.GetDescription(), src.GetDescription()
+        assert Dataset(src).no_data_value == (SENTINEL,)
+
     def test_a_fully_declared_raster_is_left_untouched(self):
         """Every band already having a sentinel short-circuits the lookup, ODIM keys or not."""
         src = _mem_raster(
