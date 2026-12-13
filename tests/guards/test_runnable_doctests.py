@@ -51,8 +51,9 @@ def _restore_path():
     "module_name",
     [
         # Only this module needs the downgrade: `_Spatial.warped_view` is a deprecated feature,
-        # so its own examples cannot run without the notice. Blanketing all eight would stop the
-        # rule catching a leak in the other seven's examples.
+        # so its own examples cannot run without the notice. Blanketing every module would stop
+        # the rule catching a leak in the others' examples. (Phrased without a count so it does
+        # not go stale each time DOCTEST_MODULES grows.)
         pytest.param(
             name,
             marks=pytest.mark.filterwarnings("default::DeprecationWarning")

@@ -179,8 +179,11 @@ SHARED_MEMBERS = sorted(_public_members(NetCDFBase) & _public_members(MeshDatase
 #: The classification is the work #1788 deferred ("a rule for the members that legitimately
 #: differ"). Reasons are written from the measured signatures, not from the docstrings.
 DIVERGENT: dict[str, str] = {
-    # --- the mesh addresses a variable where the NetCDF addresses a band or an axis
-    "animate": "NetCDF animates along `dim`; a mesh animates its time axis, so it takes `interval`",
+    # the mesh addresses a variable where the NetCDF addresses a band or an axis
+    "animate": (
+        "NetCDF animates `variable` along `dim`; a mesh animates its one time axis, so it "
+        "takes `variable_name`, `interval` and `backend` instead"
+    ),
     "aspect": "`band=`/`chunks=` are raster concepts; a mesh selects by `variable_name=`",
     "convert_units": "vocabulary: `band=` versus `variable_name=` for the same concept",
     "cumulative_integrate": "NetCDF integrates along `dim`; a mesh integrates its one time axis",
@@ -196,7 +199,8 @@ DIVERGENT: dict[str, str] = {
     "plot": (
         "a mesh draws cells and edges, so the raster-only options do not apply: it lacks "
         "`animate`, `axes`, `cells`, `chunks`, `exclude_value`, `facet`, `fig`, `selectors` "
-        "and `variable`, and adds `cmap`. (`cells` is NetCDF-side: a mesh is cells already.)"
+        "and `variable`, and adds `cmap` and `variable_name`. (`cells` is NetCDF-side: a "
+        "mesh is cells already.)"
     ),
     "polyfit": "the mesh fits over its time axis, so it selects a variable instead of a `dim`",
     "rank": "NetCDF ranks along `dim`; a mesh ranks a named variable over time",
@@ -204,7 +208,7 @@ DIVERGENT: dict[str, str] = {
         "a mesh weights by `time_index`; `weights=`/`dims=` are the rectangular form. It "
         "also lacks `skipna`, which is axis-agnostic -- see #1816"
     ),
-    # --- constructors and readers. Recovered by the `__func__` unwrap above; the first version
+    # constructors and readers. Recovered by the `__func__` unwrap above; the first version
     # of this sweep never compared them, because `inspect.signature` refuses a raw classmethod.
     "from_bytes": (
         "the mesh reader is narrower: no `name`, `read_only` or "
@@ -220,10 +224,11 @@ DIVERGENT: dict[str, str] = {
         "`variable`/`parallel`/`preprocess`"
     ),
     "read_file": (
-        "a mesh reads UGRID by `mesh_name`/`driver`/`lazy`; the NetCDF reader takes the MDIM "
-        "options `open_as_multi_dimensional`/`vsi`/`file_i`"
+        "a mesh reads UGRID by `mesh_name`/`driver`/`lazy`/`options`; the NetCDF reader takes "
+        "`read_only`, `open_options` and the MDIM options "
+        "`open_as_multi_dimensional`/`vsi`/`file_i`"
     ),
-    # --- the mesh's own form of the same operation: an axis it need not name, a superset, or
+    # the mesh's own form of the same operation: an axis it need not name, a superset, or
     # a vocabulary difference. None of these is a missing feature.
     "convert_calendar": "the mesh has one time axis, so it needs no `dim` to name",
     "interp_calendar": "the mesh has one time axis, so it needs no `dim` to name",
@@ -231,10 +236,11 @@ DIVERGENT: dict[str, str] = {
     "to_dask_dataframe": "vocabulary: `chunks=` versus `npartitions=` for the same partitioning",
     "to_file": "a mesh writes UGRID through `driver`/`options`; the NetCDF form is `**kwargs`",
     "to_zarr": (
-        "the mesh forwards `**kwargs` to xarray's `Dataset.to_zarr`, so `mode`/`compute`/"
-        "`storage_options` are reachable undeclared; `overview_*` are raster-only"
+        "the mesh forwards `**kwargs` to xarray's `Dataset.to_zarr`, so `mode`, `compute`, "
+        "`storage_options`, `chunks` and `compressor` are reachable undeclared; "
+        "`overview_factors`/`overview_resampling` are raster-only"
     ),
-    # --- same parameter names, different ORDER: the mesh makes `dim` keyword-only and optional
+    # same parameter names, different ORDER: the mesh makes `dim` keyword-only and optional
     # because its dimension vocabulary is fixed. The consequence is a silent positional foot-gun,
     # pinned by TestTheMeshRefusesTheRectangularPositionalCall below.
     "bfill": "`dim` is keyword-only and optional on a mesh: its vocabulary is fixed",
@@ -243,7 +249,7 @@ DIVERGENT: dict[str, str] = {
     "interpolate_na": "`dim` is keyword-only and optional on a mesh: its vocabulary is fixed",
     "rolling": "`dim` is keyword-only and optional on a mesh: its vocabulary is fixed",
     "reduce": "`dim` is absent entirely: a mesh reduces over time or elements, and `groupby` moves",
-    # --- a different data model: a mesh indexes by element and time, not by arbitrary dimension
+    # a different data model: a mesh indexes by element and time, not by arbitrary dimension
     "drop_isel": "a mesh drops by `indices` along one axis, not by `**indexers`",
     "drop_sel": "a mesh drops by `values`; `errors=`/`labels=` are the xarray-shaped form",
     "get": "parameter name only (`name=` versus `key=`); both take one lookup and a default",
@@ -255,13 +261,22 @@ DIVERGENT: dict[str, str] = {
     "sel": "a mesh selects on `time`; a rectangular container selects on any coordinate",
     "tail": "a mesh takes `n` along its one axis, not per-dimension `**indexers`",
     "thin": "a mesh thins by `step` along its one axis, not per-dimension `**indexers`",
-    # --- capability gaps on the mesh side. Visible here on purpose: each is a missing feature
+    # capability gaps on the mesh side. Visible here on purpose: each is a missing feature
     # that applies just as well to a mesh's time axis, not a difference the model forces.
-    "coarsen": "GAP: the mesh lacks `boundary`, `skipna` and `q`",
-    "diff": "GAP: the mesh lacks `label`, so a differenced axis cannot be labelled `lower`",
+    "coarsen": (
+        "GAP: the mesh lacks `boundary`, `skipna` and `q`; it also drops `dim` and adds "
+        "`variable_name`"
+    ),
+    "diff": (
+        "GAP: the mesh lacks `label`, so a differenced axis cannot be labelled `lower`; "
+        "`dim` is the usual model difference"
+    ),
     "interp_like": "GAP: the mesh lacks `method`",
-    "shift": "GAP: the mesh lacks `fill_value`, so shifted-in cells cannot be filled",
-    # --- the mesh takes NO parameters where the NetCDF takes real ones. Recovered by fixing
+    "shift": (
+        "GAP: the mesh lacks `fill_value`, so shifted-in cells cannot be filled; `dim` is "
+        "the usual model difference"
+    ),
+    # the mesh takes NO parameters where the NetCDF takes real ones. Recovered by fixing
     # `_is_facade`, which treated an empty parameter list as a forwarding facade and exempted all
     # eleven. Each loses `dim` for the usual model reason, and most also lose an axis-agnostic
     # option that a mesh's time axis would use just as well -- those are marked GAP: and belong
@@ -277,12 +292,12 @@ DIVERGENT: dict[str, str] = {
     "sortby": "GAP: no `ascending`, so a mesh cannot sort descending",
     "squeeze": "`dim` only: a mesh has no arbitrary dimension to squeeze",
     "to_xarray": "GAP: no `decode_times` and no `chunks` on the mesh bridge",
-    # --- a deprecation hazard rather than a gap.
+    # a deprecation hazard rather than a gap.
     "to_crs": (
         "HAZARD: the mesh's only parameter is `to_epsg`, which on NetCDFBase is the "
         "DEPRECATED alias of `crs` and is removed at 0.90.0 -- see #1816"
     ),
-    # --- one name, two different operations. The sharpest entry here: this is not a signature
+    # one name, two different operations. The sharpest entry here: this is not a signature
     # difference but a semantic collision, and no signature rule can catch it.
     "resample": (
         "COLLISION: NetCDFBase.resample(cell_size=) resamples SPACE to a new cell size; "
@@ -635,18 +650,22 @@ class TestEverySharedXarrayAliasIsDeprecatedOnBothSides:
             f"NetCDFBase.{alias} does not warn"
         )
 
-    @pytest.mark.parametrize("alias", XARRAY_ALIASES)
+    @pytest.mark.parametrize(
+        "alias", [name for name in XARRAY_ALIASES if name not in ABSENT_ON_MESH]
+    )
     def test_the_mesh_side_warns_where_present(self, mesh, alias):
         """`data_vars` was the instance of this that #1788 fixed; the rest are absent today.
 
-        Written over the whole alias set rather than just `data_vars`, so adding `attrs`, `dims`
-        or `sizes` to `MeshDataset` later without a warning fails here instead of being
-        discovered when #1645 deletes it.
+        Args:
+            alias: An xarray alias `MeshDataset` actually exposes.
+
+        Test scenario:
+            Parametrized over the aliases NOT declared in `ABSENT_ON_MESH`, so every case runs a
+            real assertion. The earlier version swept the whole set and returned early on the
+            three absent ones, which reported three passes that asserted nothing. Their absence
+            is covered by `TestMembersAbsentOnTheMeshAreDeclared`, and an alias that appears on
+            the mesh later drops out of `ABSENT_ON_MESH` and into this parametrization.
         """
-        if alias in ABSENT_ON_MESH:
-            # Declared absent, with the reason recorded there -- TestMembersAbsentOnTheMesh
-            # AreDeclared asserts it is still absent, so this is not a silent pass.
-            return
         assert _alias_warns(mesh, alias), f"MeshDataset.{alias} does not warn"
 
 
@@ -689,10 +708,13 @@ class TestVariablesMeansTheSameThingOnBoth:
         """
         nc_name = next(iter(netcdf_container.variables))
         mesh_name = next(iter(mesh.variables))
+        # `NetCDFBase` is deliberately NOT in this set. Measured, the subscript returns
+        # `Variable`; accepting the container class would let exactly the #1788 regression --
+        # a subscript handing back the container instead of a variable -- pass this test.
+        # `LabeledArray` stays: it is the lazy backend's return for the same call.
         assert type(netcdf_container.variables[nc_name]).__name__ in {
             "Variable",
             "LabeledArray",
-            "NetCDFBase",
         }, type(netcdf_container.variables[nc_name]).__name__
         assert type(mesh.variables[mesh_name]).__name__ == "MeshVariable", type(
             mesh.variables[mesh_name]
