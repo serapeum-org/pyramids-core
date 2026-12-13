@@ -382,7 +382,9 @@ class TestEveryCheckoutDropsItsCredential:
         """Return `(workflow_name, job_id, with_block)` for every actions/checkout step on disk."""
         found: list[tuple[str, str, dict]] = []
         workflows_dir = _REPO_ROOT / ".github" / "workflows"
-        for workflow in sorted([*workflows_dir.glob("*.yml"), *workflows_dir.glob("*.yaml")]):
+        for workflow in sorted(
+            [*workflows_dir.glob("*.yml"), *workflows_dir.glob("*.yaml")]
+        ):
             parsed = yaml.safe_load(workflow.read_text(encoding="utf-8"))
             for job_id, job in (parsed.get("jobs") or {}).items():
                 for step in job.get("steps") or []:
