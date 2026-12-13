@@ -12,6 +12,7 @@ a discovered conda directory can no longer displace the bundled one.
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from pathlib import Path
@@ -663,6 +664,131 @@ class TestConfigIsTheSingleWriter:
         expected = os.pathsep.join([str(bundled), str(discovered), str(companion)])
         assert os.environ["GDAL_DRIVER_PATH"] == expected
         assert recorded["GDAL_DRIVER_PATH"] == expected
+
+
+class TestRegistrationContainsAnUnloadablePlugin:
+    """An unloadable companion plugin must not break `import pyramids` (#1810).
+
+    `gdal.AllRegister()` dlopens every plugin on `GDAL_DRIVER_PATH`; a companion that cannot
+    resolve its own dependencies (the macOS Parquet case in #1810) made it raise a RuntimeError
+    straight out of `Config()` at import. `initialize_gdal` now contains that failure: it retries
+    without companion plugins so core's own drivers still register, then re-admits only the
+    companion directories that load, excluding — and naming — the ones that do not.
+
+    The real `gdal.AllRegister` is faked (as the single-writer tests do, to keep a bogus driver
+    path from leaking into the rest of the session); the fake raises exactly when the broken
+    companion directory is on the path, which is the behaviour a real unloadable `.so` produces.
+    """
+
+    @staticmethod
+    def _wire_companions(monkeypatch, tmp_path):
+        """Create temp bundled/discovered dirs and a good + broken companion, and wire discovery.
+
+        Returns the ``(bundled, discovered, good, bad)`` plugin directories. The good companion
+        resolves before the bad one (entry points are scanned in name order), so the loop re-admits
+        a loadable companion ahead of the one that fails.
+        """
+        bundled = tmp_path / "bundled"
+        discovered = tmp_path / "discovered"
+        good_pkg = tmp_path / "good_companion"
+        bad_pkg = tmp_path / "bad_companion"
+        bundled.mkdir()
+        discovered.mkdir()
+        good = good_pkg / DEFAULT_PLUGIN_SUBDIR
+        bad = bad_pkg / DEFAULT_PLUGIN_SUBDIR
+        good.mkdir(parents=True)
+        bad.mkdir(parents=True)
+        modules = {"goodpkg": good_pkg, "badpkg": bad_pkg}
+        monkeypatch.delenv("PYRAMIDS_KEEP_GDAL_ENV", raising=False)
+        monkeypatch.setattr(
+            Config, "_bundled_plugin_dir", staticmethod(lambda: bundled)
+        )
+        monkeypatch.setattr(Config, "dynamic_env_variables", lambda self: discovered)
+        monkeypatch.setattr(
+            _gdal_plugins, "_module_dir", lambda name: modules.get(name)
+        )
+        monkeypatch.setattr(
+            _gdal_plugins,
+            "entry_points",
+            lambda group: [
+                _FakeEntryPoint("a_good", "goodpkg"),
+                _FakeEntryPoint("z_bad", "badpkg"),
+            ],
+        )
+        clear_companion_plugin_dir_cache()
+        return bundled, discovered, good, bad
+
+    def test_import_survives_and_core_drivers_still_register(
+        self, monkeypatch, caplog, tmp_path
+    ):
+        """A broken companion is excluded; bundled, discovered, and the good companion remain.
+
+        Test scenario:
+            Two companions are registered via the entry-point group — one loadable, one that
+            `AllRegister` cannot dlopen. Without the fix the first `AllRegister` raises straight
+            out of `Config()`. With it, `initialize_gdal` returns normally, core's own directories
+            lead the final `GDAL_DRIVER_PATH`, the loadable companion survives, and the broken one
+            is dropped and named in a WARNING.
+        """
+        bundled, discovered, good, bad = self._wire_companions(monkeypatch, tmp_path)
+
+        def fake_all_register():
+            path = os.environ.get("GDAL_DRIVER_PATH", "")
+            if str(bad) in path.split(os.pathsep):
+                raise RuntimeError(
+                    f"Can't load requested DLL: {bad}{os.sep}ogr_Broken: dependency missing"
+                )
+
+        monkeypatch.setattr(config_module.gdal, "AllRegister", fake_all_register)
+        monkeypatch.setattr(config_module.gdal, "SetConfigOption", lambda *a: None)
+        monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+
+        with caplog.at_level(logging.WARNING, logger="pyramids"):
+            Config(manage_gdal_env=True)
+
+        final = os.environ.get("GDAL_DRIVER_PATH", "").split(os.pathsep)
+        assert str(bad) not in final, f"the unloadable companion survived: {final}"
+        assert str(good) in final, f"a loadable companion was dropped: {final}"
+        assert final[0] == str(bundled), f"the bundled dir must lead: {final}"
+        assert str(discovered) in final, f"the discovered dir must remain: {final}"
+        assert any(str(bad) in rec.getMessage() for rec in caplog.records), (
+            "the rejected companion directory must be named in a warning"
+        )
+
+    def test_all_companions_bad_still_leaves_core_registered(
+        self, monkeypatch, caplog, tmp_path
+    ):
+        """When every companion is unloadable, core's own directories still register.
+
+        Test scenario:
+            The sole companion fails to load. `initialize_gdal` must not raise; the final
+            `GDAL_DRIVER_PATH` is exactly the bundled and discovered directories core owns, with
+            the broken companion excluded.
+        """
+        bundled, discovered, _good, bad = self._wire_companions(monkeypatch, tmp_path)
+        monkeypatch.setattr(
+            _gdal_plugins,
+            "entry_points",
+            lambda group: [_FakeEntryPoint("z_bad", "badpkg")],
+        )
+        clear_companion_plugin_dir_cache()
+
+        def fake_all_register():
+            path = os.environ.get("GDAL_DRIVER_PATH", "")
+            if str(bad) in path.split(os.pathsep):
+                raise RuntimeError(f"Can't load requested DLL: {bad}")
+
+        monkeypatch.setattr(config_module.gdal, "AllRegister", fake_all_register)
+        monkeypatch.setattr(config_module.gdal, "SetConfigOption", lambda *a: None)
+        monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+
+        with caplog.at_level(logging.WARNING, logger="pyramids"):
+            Config(manage_gdal_env=True)
+
+        final = os.environ.get("GDAL_DRIVER_PATH", "").split(os.pathsep)
+        assert final == [str(bundled), str(discovered)], (
+            f"core's own directories must survive with the companion gone: {final}"
+        )
 
 
 class TestModuleDir:
