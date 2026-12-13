@@ -8,8 +8,9 @@ and variables without forcing a raster interpretation.
 The NetCDF fixtures are written with GDAL's own multidimensional API (see
 `_write_streamflow`), so the tests of this GDAL reader need no third-party array
 engine to produce their input and the module is marked `core` (#1798). Only the
-Zarr fixtures still go through xarray -- GDAL's Zarr writer refuses the string
-coordinate they need -- and those few tests carry the markers for it.
+Zarr fixtures, plus the non-standard-calendar one, still go through xarray -- GDAL's
+Zarr writer refuses the string coordinate they need -- and those few tests carry the
+markers for it.
 """
 
 from __future__ import annotations
@@ -140,7 +141,8 @@ def _streamflow_dataset() -> "xr.Dataset":
     ("String arrays of unlimited size are not supported"), so the store has to be written by a
     library that can -- which here means xarray. Its `.to_zarr` then needs zarr as well, so the
     four tests that build a store carry both markers: `interop` for the writer and `zarr` for
-    the store. Only the NetCDF fixtures became extras-free (#1798).
+    the store. The NetCDF fixtures became extras-free, with one exception: `test_cftime_axis`
+    builds a NoLeap axis, which needs xarray to encode, so it is `interop` too (#1798).
 
     Returns:
         xr.Dataset: The `(time, feature_id)` store.
@@ -660,6 +662,30 @@ class TestLabeledDatasetWrite:
         assert len(df) == N_TIME * N_FEAT
         for col in ("time", "feature_id", "streamflow"):
             assert col in df.columns
+
+    def test_the_fixture_reproduces_what_xarray_wrote(self, nc_store: Path):
+        """Pin the two details `_write_streamflow`'s fidelity claim rests on.
+
+        Test scenario:
+            That docstring says the GDAL-written file reads indistinguishably from the
+            xarray-written one it replaced, and names what carries it: `gage_id` declared
+            right after `time` (the reader surfaces coordinates in declaration order) and
+            `feature_id` written `Int32` (xarray's netCDF writer narrows an `int64`
+            coordinate that fits). Nothing else asserts either -- `test_to_dataframe_is_tidy`
+            checks column membership, not order -- so without this a change to the
+            declaration order or the Int32 choice would silently alter what every other test
+            in this file reads.
+        """
+        frame = LabeledDataset.read_file(nc_store).to_dataframe()
+        assert list(frame.columns) == [
+            "time",
+            "gage_id",
+            "feature_id",
+            "latitude",
+            "longitude",
+            "streamflow",
+        ], list(frame.columns)
+        assert frame["feature_id"].dtype == np.dtype("int32"), frame["feature_id"].dtype
 
     def test_to_dataframe_time_is_datetime(self, nc_store: Path):
         """The tidy table's time column is decoded datetimes, not raw numbers."""

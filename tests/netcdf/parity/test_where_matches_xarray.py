@@ -1,9 +1,9 @@
 """`where` answers what `xarray.DataArray.where` answers, for each condition form.
 
 The three forms — an array, a raster on the same grid, and a callable — all reduce to the
-same mask, so each is compared against `xds.where(...)` on the same values. `drop=True` is
-compared by shape and by the values that survive, since xarray trims coordinate labels and
-pyramids trims the grid.
+same mask, so each is checked against the same expectation, computed here from `VALUES`
+(#1798; it was xarray's answer until this module stopped asking). `drop=True` is checked by
+shape and by the values that survive, against the frozen `DROPPED` table.
 
 **One deliberate difference.** A condition raster carries its own no-data value, and a cell
 holding it reads as **false** here. xarray has no equivalent — its condition is a plain
@@ -47,7 +47,8 @@ def _expected(threshold: float, other: float = np.nan) -> np.ndarray:
 
     The expectation is computed here rather than asked of xarray (#1798). Verified equal to
     `xds.where(xds > threshold, other).values` on xarray 2026.7.0 for every threshold and
-    `other` this module uses -- a NaN cell fails the comparison, so it takes `other` too.
+    `other` this module uses -- a NaN cell fails the comparison, so it takes `other` too, which
+    is also why the already-missing cell stays missing for every threshold.
 
     Args:
         threshold: The comparison threshold.
@@ -147,9 +148,6 @@ class TestWhereMatchesXarray:
         """The cell that was already missing is missing in both answers."""
         ours = _read(_raster().analysis.where(VALUES > 0))
         assert np.isnan(ours[1, 1]), ours[1, 1]
-        assert np.isnan(_expected(0)[1, 1]), (
-            "the expectation must keep the gap a gap too"
-        )
 
 
 class TestDropMatchesXarray:

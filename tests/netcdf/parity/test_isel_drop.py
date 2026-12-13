@@ -45,7 +45,8 @@ def _variable() -> NetCDFBase:
 
 
 def test_drop_true_removes_the_axis():
-    """With `drop=True`, `time` survives in neither the dimensions nor the coordinates."""
+    """With `drop=True`, `time` is gone from the dimensions (see the module docstring on why
+    the coordinate half is not assertable here)."""
     pyr = _variable().isel(time=0, drop=True)
     assert "time" not in pyr._band_dim_names, pyr._band_dim_names
 

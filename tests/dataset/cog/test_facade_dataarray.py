@@ -1,10 +1,10 @@
 """DataArray-input tests for pyramids.dataset.cog.facade (the write_cog facade).
 
 These exercise the ``DataArray`` input contract of ``write_cog`` /
-``_dataarray_to_dataset`` / ``_normalize_to_dataset``. They live in their own
-``interop``-marked module (rather than alongside the ``core`` facade tests) so
-the extras-free "pure wheel" core suite never collects them — they run only in
-the interop CI job.
+``_dataarray_to_dataset`` / ``_normalize_to_dataset``. The module is ``core`` and the
+``interop`` marker sits on the individual tests that build a real ``xarray.DataArray``
+(#1798), so the extras-free "pure wheel" suite collects the module and runs the two tests
+that use a duck-typed stand-in instead; the rest skip there and run in the interop job.
 """
 
 from __future__ import annotations

@@ -1,7 +1,8 @@
 """`to_dataframe` returns the frame `xarray.Dataset.to_dataframe` returns.
 
-The acceptance test the plan asks for is `assert_frame_equal(nc.to_dataframe(),
-xr_ds.to_dataframe())` — index names, index order, column names and values all at once.
+The acceptance test the plan asks for is `assert_frame_equal(nc.to_dataframe(), expected)` —
+index names, index order, column names and values all at once — against a frame built here with
+pandas (#1798; it was `xr_ds.to_dataframe()` until this module stopped asking xarray).
 
 **One deliberate difference from the plan, not from xarray.** The plan specified
 `dropna=True` as the default, calling it "xarray's default". It is not: `to_dataframe` takes
