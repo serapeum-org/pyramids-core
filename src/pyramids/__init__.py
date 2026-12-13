@@ -22,9 +22,10 @@ activate_vendored_osgeo(Path(__path__[0]))
 # Must run after the vendor path is set and before ANY other `from osgeo import …`. On Linux it
 # pre-binds the deps that vendor their own natives, then performs the process's first osgeo
 # import with RTLD_GLOBAL so libgdal's symbols are resolvable to the driver plugins GDAL dlopens
-# later (#1813). Called outside the activate_vendored_osgeo result on purpose — the conda layout
-# has no `_vendor/osgeo/`, so that returns early there, and conda is the layout the promotion
-# exists for. A no-op off Linux and when a host already imported osgeo; see the function.
+# later (#1813). Called unconditionally rather than off activate_vendored_osgeo's result,
+# because that returns False whenever there is no `_vendor/osgeo/` — the conda layout among
+# them — and the promotion is needed in every Linux layout, not just that one. Declines on a
+# non-Linux platform, a host-managed GDAL env, or an already-imported osgeo; see the function.
 import_osgeo_with_global_symbols()
 
 # These import `from osgeo import …` transitively, so they must run *after*

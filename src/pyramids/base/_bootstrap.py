@@ -226,6 +226,42 @@ def _dlopen_with_global_symbols() -> Iterator[bool]:
         setter(previous)
 
 
+def promotion_is_wanted() -> bool:
+    """Whether this process should widen libgdal's symbol scope at all.
+
+    Three independent reasons to decline, checked in this order:
+
+    - `osgeo` is already imported -- dlopen flags are not retroactive, so there is nothing left
+      to promote and a host that loaded GDAL first keeps the visibility it chose.
+    - the GDAL environment is host-managed -- widening the scope is a process-global GDAL
+      change, which is precisely what `gdal_env_is_host_managed` says to leave alone (#1588).
+      `PYRAMIDS_MANAGE_GDAL_ENV=0` is therefore also the documented way to opt a process out of
+      the interposition described in `_bind_bundled_native_consumers`.
+    - the platform is not Linux -- the rationale is an ELF one; macOS host-resolves through its
+      two-level namespace and Windows PE binds imports by DLL name.
+
+    Returns:
+        bool: `True` only when all three allow it, in which case the caller may pre-bind and
+            promote.
+
+    Examples:
+        - A running pyramids session has already imported `osgeo`, so it always declines:
+            ```python
+            >>> from pyramids.base._bootstrap import promotion_is_wanted
+            >>> promotion_is_wanted()
+            False
+
+            ```
+    """
+    if "osgeo" in sys.modules:
+        wanted = False
+    elif gdal_env_is_host_managed():
+        wanted = False
+    else:
+        wanted = sys.platform.startswith("linux")
+    return wanted
+
+
 def _bind_bundled_native_consumers() -> None:
     """Load the deps that bundle their own copy of a library libgdal also links.
 
@@ -252,9 +288,12 @@ def _bind_bundled_native_consumers() -> None:
     `ImportError` here is therefore a broken install, and is left to surface from the normal
     import that follows rather than being masked.
 
-    This list covers the native-bundling dependencies core declares. A package the *user*
-    installs that vendors a library in libgdal's closure and is imported after pyramids is still
-    exposed; that is inherent to mixing conda natives with PyPI wheels and predates this hook.
+    This list covers the native-bundling packages core brings in itself. A package the *user*
+    installs that vendors a library in libgdal's closure -- rasterio and fiona being the obvious
+    ones -- and imports it after pyramids is still exposed, because the widened scope outlives
+    this hook even though the flag window does not. That exposure is created here, not inherited:
+    without the promotion each wheel resolves against its own natives. `PYRAMIDS_MANAGE_GDAL_ENV=0`
+    opts a process out of both (see `promotion_is_wanted`).
     """
     import pyogrio  # noqa: F401
     import pyproj  # noqa: F401
@@ -317,9 +356,7 @@ def import_osgeo_with_global_symbols() -> bool:
         activate_vendored_osgeo: puts `_vendor/` on `sys.path`; must run before this.
         host_gdal_preloaded: whether a host imported `osgeo` first, the case that returns `False`.
     """
-    if "osgeo" in sys.modules:
-        return False
-    if not sys.platform.startswith("linux"):
+    if not promotion_is_wanted():
         return False
     _bind_bundled_native_consumers()
     with _dlopen_with_global_symbols() as promoted:

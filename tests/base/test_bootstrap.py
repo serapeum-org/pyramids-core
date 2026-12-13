@@ -579,3 +579,57 @@ class TestGlobalSymbolVisibility:
             f"{module} must be imported before osgeo so it binds its own bundled native; "
             f"got positions {positions}"
         )
+
+    def test_a_host_managed_env_opts_out_of_the_promotion(self, monkeypatch):
+        """`gdal_env_is_host_managed()` vetoes the promotion before anything is imported.
+
+        Test scenario:
+            Widening libgdal's scope is a process-global GDAL change, which is what the
+            host-managed contract (#1588) says pyramids must leave alone -- and it is therefore
+            the documented opt-out (`PYRAMIDS_MANAGE_GDAL_ENV=0`) for a process that cannot
+            afford core's libgdal interposing on another wheel's bundled natives. With osgeo
+            absent and the platform qualifying, the host-managed veto alone must still decline.
+        """
+        monkeypatch.delitem(sys.modules, "osgeo", raising=False)
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(_bootstrap, "gdal_env_is_host_managed", lambda: True)
+        assert _bootstrap.promotion_is_wanted() is False, (
+            "a host-managed GDAL environment must veto the promotion"
+        )
+        monkeypatch.setattr(_bootstrap, "gdal_env_is_host_managed", lambda: False)
+        assert _bootstrap.promotion_is_wanted() is True, (
+            "with osgeo absent, Linux, and no host management, the promotion must be wanted"
+        )
+
+    @pytest.mark.parametrize(
+        ("loaded", "host_managed", "platform", "expected"),
+        [
+            (True, False, "linux", False),
+            (False, True, "linux", False),
+            (False, False, "darwin", False),
+            (False, False, "win32", False),
+            (False, False, "linux", True),
+        ],
+    )
+    def test_each_reason_to_decline_the_promotion(
+        self, monkeypatch, loaded, host_managed, platform, expected
+    ):
+        """Each of the three decline reasons vetoes on its own, and only Linux proceeds.
+
+        Test scenario:
+            The decision has three independent inputs -- whether `osgeo` is already loaded,
+            whether the GDAL environment is host-managed, and the platform. Any one of them is
+            enough to decline, so each is varied alone against an otherwise-qualifying process.
+        """
+        if loaded:
+            monkeypatch.setitem(sys.modules, "osgeo", sys.modules.get("osgeo"))
+        else:
+            monkeypatch.delitem(sys.modules, "osgeo", raising=False)
+        monkeypatch.setattr(
+            _bootstrap, "gdal_env_is_host_managed", lambda: host_managed
+        )
+        monkeypatch.setattr(sys, "platform", platform)
+        assert _bootstrap.promotion_is_wanted() is expected, (
+            f"loaded={loaded} host_managed={host_managed} platform={platform} "
+            f"should give {expected}"
+        )
