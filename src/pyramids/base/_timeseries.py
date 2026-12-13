@@ -940,6 +940,7 @@ def interp_axis(
     source: Any,
     target: Any,
     axis: int = 0,
+    kind: str = "linear",
 ) -> np.typing.NDArray:
     """Interpolate ``values`` from the ``source`` coordinate onto ``target``.
 
@@ -970,7 +971,17 @@ def interp_axis(
         raise ValueError(
             f"interp: needs at least two steps to interpolate between, got {array.shape[0]}."
         )
+    # `kind` is `scipy.interpolate.interp1d`'s own, so the vocabulary is whatever interp1d
+    # accepts and `MeshDataset.interp_like(method=)` / `NetCDFBase.interp_like(method=)` both
+    # resolve against the same list. Defaulted to "linear", which is what every existing caller
+    # relied on when this took no kind at all.
     interpolator: Any = interp1d(
-        x, array, axis=0, bounds_error=False, fill_value=np.nan, assume_sorted=False
+        x,
+        array,
+        axis=0,
+        kind=kind,
+        bounds_error=False,
+        fill_value=np.nan,
+        assume_sorted=False,
     )
     return np.moveaxis(np.asarray(interpolator(x_new), dtype="float64"), 0, axis)

@@ -4324,7 +4324,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
         return self.selection.cumprod()
 
-    def shift(self, periods: int = 1) -> MeshDataset:
+    def shift(self, periods: int = 1, *, fill_value: Any = None) -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSelection.shift`."""
         warnings.warn(
             "`mesh.shift` is deprecated and will be removed in 0.90.0; use "
@@ -4332,7 +4332,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.shift(periods)
+        return self.selection.shift(periods, fill_value=fill_value)
 
     def _require_variable_name(self, operation: str, variable_name: str | None) -> None:
         """Refuse a ``variable_name`` the dataset does not have.
@@ -4652,7 +4652,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         return self._rebuild(new_vars)
 
-    def interp_like(self, other: MeshDataset) -> MeshDataset:
+    def interp_like(self, other: MeshDataset, method: str = "linear") -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSelection.interp_like`."""
         warnings.warn(
             "`mesh.interp_like` is deprecated and will be removed in 0.90.0; use "
@@ -4660,10 +4660,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.interp_like(other)
+        return self.selection.interp_like(other, method)
 
-    def _interp_like_impl(self, other: MeshDataset) -> MeshDataset:
+    def _interp_like_impl(
+        self, other: MeshDataset, method: str = "linear"
+    ) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.interp_like`; see that method for the contract."""
+        if method not in _INTERP_KINDS:
+            raise ValueError(
+                f"interp_like() method must be one of {list(_INTERP_KINDS)}, got {method!r}."
+            )
         self._assert_same_topology(other, "interp_like")
         self._alongtime_coord("interp_like")
         target = other._alongtime_coord("interp_like")
@@ -4684,7 +4690,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
             moved = var.with_data(
                 _timeseries.interp_axis(
-                    np.asarray(data), source_scale, target_scale, axis
+                    np.asarray(data), source_scale, target_scale, axis, method
                 ),
                 # A static mask describes the elements, not the steps, so re-stamping the time
                 # axis leaves it valid; only a per-step mask cannot follow. This is the same
@@ -6088,6 +6094,19 @@ _ROLLING_HOWS: frozenset[str] = frozenset(
 #: The block-boundary policies `coarsen` accepts, mirroring the NetCDF side's
 #: `engines.selection._BOUNDARIES` so the same name means the same thing.
 _BOUNDARIES = ("exact", "trim", "pad")
+
+#: The `scipy.interpolate.interp1d` kinds `interp_like` accepts as `method`, mirroring the
+#: NetCDF side's `engines.selection._INTERP_KINDS` so the same name takes the same values.
+_INTERP_KINDS = (
+    "linear",
+    "nearest",
+    "cubic",
+    "zero",
+    "slinear",
+    "quadratic",
+    "previous",
+    "next",
+)
 
 _COARSEN_HOWS: frozenset[str] = frozenset(
     {"mean", "sum", "min", "max", "median", "std"}

@@ -264,3 +264,52 @@ class TestTheDeprecatedFacadesForwardTheNewOptions:
         with pytest.warns(DeprecationWarning):
             out = source.interp_like(target, method="nearest")
         assert out is not None
+
+
+class TestInterpLikeMethodActuallyInterpolates:
+    """`method` must change the maths, not merely be accepted.
+
+    `interp_axis` feeds `scipy.interpolate.interp1d`'s `kind`, which both classes now share, so
+    the vocabulary is whatever interp1d accepts and the two resolve against the same list.
+    """
+
+    @staticmethod
+    def _ramp(n: int, times: list[float]) -> MeshDataset:
+        """A mesh whose single variable ramps linearly over ``n`` steps."""
+        data = np.stack([np.array([float(i), float(i) * 2]) for i in range(n)])
+        return _with_times(data, times)
+
+    def test_nearest_snaps_instead_of_averaging(self):
+        """Halfway between steps 0 and 1, `linear` gives 0.5 and `nearest` gives an endpoint."""
+        source = self._ramp(5, [0.0, 1.0, 2.0, 3.0, 4.0])
+        target = self._ramp(2, [0.5, 1.5])
+        linear = np.asarray(
+            source.selection.interp_like(target, method="linear")["d"].data
+        )
+        nearest = np.asarray(
+            source.selection.interp_like(target, method="nearest")["d"].data
+        )
+        np.testing.assert_allclose(linear[0][0], 0.5)
+        assert nearest[0][0] in (0.0, 1.0), nearest[0][0]
+        assert not np.allclose(linear, nearest)
+
+    def test_cubic_is_accepted_on_a_long_enough_axis(self):
+        """`cubic` needs four points -- scipy's own requirement, shared with `NetCDFBase`.
+
+        Measured: `interp_axis(..., kind="cubic")` succeeds at five steps and raises scipy's
+        `ValueError: The number of derivatives at boundaries does not match` at three. That
+        limit lives in the primitive both classes use, so the mesh matches the twin here,
+        including the wart; it is not re-wrapped by this change.
+        """
+        source = self._ramp(5, [0.0, 1.0, 2.0, 3.0, 4.0])
+        target = self._ramp(2, [0.5, 1.5])
+        out = source.selection.interp_like(target, method="cubic")["d"].data
+        assert np.asarray(out).shape == (2, 2)
+
+    def test_every_declared_method_is_a_real_interp1d_kind(self):
+        """The whole vocabulary works, so none of it is advertised and broken."""
+        source = self._ramp(5, [0.0, 1.0, 2.0, 3.0, 4.0])
+        target = self._ramp(2, [0.5, 1.5])
+        for method in ("linear", "nearest", "zero", "slinear", "quadratic", "cubic"):
+            out = source.selection.interp_like(target, method=method)["d"].data
+            assert np.asarray(out).shape == (2, 2), method

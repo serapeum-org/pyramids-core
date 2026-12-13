@@ -296,6 +296,15 @@ class _MeshSelection(_MeshEngine):
             how: ``"mean"`` (default), ``"sum"``, ``"min"``, ``"max"``, ``"median"`` or
                 ``"std"``.
             variable_name: Variable to aggregate (default: every temporal variable).
+            boundary: What to do when the axis length is not a multiple of ``window``.
+                ``"exact"`` (default) refuses; ``"trim"`` drops the remainder; ``"pad"`` reports
+                it as a shorter final window. Same name, default and meaning as
+                :meth:`pyramids.netcdf.NetCDFBase.coarsen` -- both resolve it through the shared
+                ``window_positions``. The default was effectively ``"trim"`` before #1816.
+            skipna: Whether a gap inside a window is skipped rather than poisoning the whole
+                block. Defaults to ``True``, as on :meth:`reduce`.
+            q: The quantile for ``how="quantile"``, in ``[0, 1]``; rejected for any other
+                ``how``. Defaults to ``None``, as on :meth:`reduce`.
 
         Returns:
             MeshDataset: A new dataset whose time axis holds one step per full block, stamped
@@ -779,11 +788,14 @@ class _MeshSelection(_MeshEngine):
 
         return self._ds._transform_time("interpolate_na", _fill)
 
-    def shift(self, periods: int = 1) -> MeshDataset:
-        """Shift each temporal variable ``periods`` steps along time, vacated steps NaN.
+    def shift(self, periods: int = 1, *, fill_value: Any = None) -> MeshDataset:
+        """Shift each temporal variable ``periods`` steps along time, filling the vacated steps.
 
         Args:
             periods: Steps to shift; negative shifts towards the start. Defaults to 1.
+            fill_value: What goes into the steps the shift vacates. ``None`` (the default) fills
+                with NaN, which is what this always did and what
+                :meth:`pyramids.netcdf.NetCDFBase.shift` means by its own ``fill_value=None``.
 
         Returns:
             MeshDataset: A new dataset with each temporal variable shifted along time, the
@@ -793,9 +805,10 @@ class _MeshSelection(_MeshEngine):
             ValueError: No variable has a time dimension, or a temporal variable has no
                 loaded data.
         """
+        fill = np.nan if fill_value is None else fill_value
         return self._ds._transform_time(
             "shift",
-            lambda d, axis: shifted(d, axis, periods, np.nan),
+            lambda d, axis: shifted(d, axis, periods, fill),
             # Move a per-step mask with the snapshots (time on axis 0), vacated steps inactive —
             # a shifted-in step holds NaN data, so False is right (review H1).
             active_fn=lambda m: shifted(m, 0, periods, False),
@@ -1297,16 +1310,23 @@ class _MeshSelection(_MeshEngine):
         """
         return self._ds._interp_calendar_impl(target)
 
-    def interp_like(self, other: MeshDataset) -> MeshDataset:
+    def interp_like(self, other: MeshDataset, method: str = "linear") -> MeshDataset:
         """Interpolate onto another dataset's time stamps (#1377).
 
-        What lines two runs up on a common axis before :meth:`concat` or an operator. Linear,
-        and deliberately **not** extrapolating: a target stamp outside this dataset's span comes
-        back as a gap (NaN), which is the contract the raster ``interp`` already has.
+        What lines two runs up on a common axis before :meth:`concat` or an operator. Linear by
+        default -- ``method`` selects the kind -- and deliberately **not** extrapolating
+        whichever kind is chosen: a target stamp outside this dataset's span comes back as a gap
+        (NaN), which is the contract the raster ``interp`` already has.
 
         Args:
             other: The dataset whose time coordinate supplies the target stamps. Must sit on
                 the same topology.
+            method: The interpolation kind -- one of ``"linear"`` (default), ``"nearest"``,
+                ``"cubic"``, ``"zero"``, ``"slinear"``, ``"quadratic"``, ``"previous"`` or
+                ``"next"``. These are `scipy.interpolate.interp1d`'s kinds, the same vocabulary
+                :meth:`pyramids.netcdf.NetCDFBase.interp_like` accepts, resolved through the
+                one shared ``interp_axis``. ``"cubic"`` needs at least four steps, which is
+                scipy's own requirement and applies on the NetCDF side too.
 
         Note:
             Two dated axes are put on a common **decimal-year** scale, which means the same
@@ -1328,7 +1348,7 @@ class _MeshSelection(_MeshEngine):
         See Also:
             interp_time: Interpolate onto a given number of evenly spaced steps.
         """
-        return self._ds._interp_like_impl(other)
+        return self._ds._interp_like_impl(other, method)
 
     def sel_layer(self, value: Any) -> MeshDataset:
         """Select along the layer axis by coordinate value.
