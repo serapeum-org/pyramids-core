@@ -195,18 +195,25 @@ jobs:
           # py3XX conda envs. None of those installs a built wheel, so this row is the only place
           # the xarray surface is exercised against the artifact a user receives.
           #
-          # `tests/netcdf/parity` is excluded, and ONLY that: measured, `-m "interop and not zarr"`
-          # collects 731 over all of `tests/` and 382 with parity ignored, so parity is 349 of them
-          # and 382 non-parity interop tests stay in scope. An earlier version of this row scoped
-          # to `tests/netcdf/interop tests/netcdf/ugrid` instead, which was 214 and silently
-          # dropped 168 interop tests that have nothing to do with xarray's own semantics.
+          # `tests/netcdf/parity` is excluded, and ONLY that: measured after #1798, `-m interop`
+          # collects 324 over all of `tests/` and 239 with parity ignored, so parity holds 85 of
+          # them and 239 non-parity interop tests stay in scope. An earlier version of this row
+          # scoped to `tests/netcdf/interop tests/netcdf/ugrid` instead, which silently dropped
+          # interop tests that have nothing to do with xarray's own semantics.
           #
-          # Parity is excluded because it asserts agreement with whatever xarray got resolved, and
-          # this workflow is a RELEASE GATE (github-release.yml:172 has
-          # `needs: [prepare, pure-wheel-test]`). A parity assertion broke exactly that way on this
-          # branch when PyPI served xarray 2026.12.0 against conda's 2026.7.0. Those tests stay
-          # with the non-gating `interop-tests` step; #1798 tracks removing the xarray-as-oracle
-          # pattern altogether.
+          # Parity used to be excluded because it asserted agreement with whatever xarray got
+          # resolved, and this workflow is a RELEASE GATE (github-release.yml:172 has
+          # `needs: [prepare, pure-wheel-test]`). A parity assertion broke exactly that way when
+          # PyPI served xarray 2026.12.0 against conda's 2026.7.0 (#1793).
+          #
+          # #1798 has since removed that pattern: the three oracle suites were converted to
+          # expectations frozen in the repo and are `core` now, so they run in the bare-wheel job
+          # above rather than here, and an xarray release cannot move them. The 85 that remain
+          # are the ones whose subject really is the export -- `test_harness.py` (54, comparing
+          # pyramids' own `read_array` against its own `to_xarray`), `test_container_names_
+          # match_xarray.py` (26, the export half) and `test_frozen_matches_the_export.py` (5,
+          # the seam that pins the frozen table to the fixture). The exclusion is kept for those:
+          # whether the release gate should now take them is a separate call, not a leftover.
           #
           # The peer is UPPER-BOUNDED for the same reason. Excluding parity by path removes the
           # assertions that bit, not the class: the retained scope still checks xarray-produced
