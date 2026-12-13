@@ -47,9 +47,9 @@ _WORKFLOWS = sorted(
 # that may pin it. Verify with `git tag --points-at e65132ca` in serapeum-org/github-actions.
 _GITHUB_RELEASE_ONLY_COMMIT = "e65132ca10fc27245cfd787c2148ddac3b44e668"
 
-# Deliberately `\S+` rather than 40 hex characters: a call site pinned by tag or branch is the
-# stronger form of the defect this module guards -- it drops the SHA half of the convention while
-# reading as more correct -- so it has to be *captured* here to be rejected below, not filtered out.
+# Deliberately `\S+` rather than 40 hex characters: the remaining assertions (one ref across the repo,
+# the pixi-version input at every site) must see every call site, including one pinned by tag or
+# branch. The SHA shape itself is enforced by zizmor's `unpinned-uses` audit now, not here (#1806).
 _PIN = re.compile(
     r"uses:\s*serapeum-org/github-actions/actions/(?P<action>[\w/-]+)@(?P<ref>\S+)"
 )
