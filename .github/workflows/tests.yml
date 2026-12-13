@@ -165,6 +165,16 @@ jobs:
             paths: "tests/netcdf/plot/test_plot_lazy.py"
             markexpr: "plot and lazy and not live"
             strict: ""
+          # mesh_lazy: the end-to-end test for MeshDataset.open_mfdataset(chunks=...) drives the
+          # real pyramids-lazy backend (issue #1458). Like lazy_plot it needs the plugin, so it runs
+          # in the `e2e` env -- the one core env that installs it (via the `e2e` dependency-group,
+          # floored at the release carrying `open_mesh_mfdataset`). Elsewhere the `lazy` mark
+          # auto-skips it (conftest's requires_lazy), so this row is where it actually executes.
+          - name: mesh_lazy
+            env: e2e
+            paths: "tests/netcdf/ugrid/test_mfdataset_lazy_e2e.py"
+            markexpr: "lazy and not live"
+            strict: ""
           # zarr: the four Zarr-store reads in netcdf/selection/test_labeled.py reach zarr through
           # their xarray `.to_zarr` fixture scaffolding, but NOT the compute backend -- so `lazy` is
           # the wrong marker for them (it gates on dask as well, which no core env carries, so a
