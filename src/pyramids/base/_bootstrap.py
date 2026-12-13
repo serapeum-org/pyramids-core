@@ -267,11 +267,18 @@ def import_osgeo_with_global_symbols() -> bool:
     of `activate_vendored_osgeo`: that function returns early when there is no `_vendor/osgeo/`,
     which is precisely the conda layout this promotion exists for.
 
+    Scoped to Linux. The rationale above is an ELF one: macOS resolves a plugin built with
+    `-undefined dynamic_lookup` against the host through its two-level namespace and needs no
+    promotion, and Windows PE binds imports by DLL name, where `RTLD_*` does not exist at all.
+    Widening the scope on either would buy nothing and import the interposition risk described in
+    `_bind_bundled_native_consumers` for free, so both return early and leave the osgeo import to
+    the normal `pyramids.base._configure` one.
+
     Returns:
         bool: `True` when this call performed the import with the flags widened. `False` when
             `osgeo` was already imported (dlopen flags cannot be applied retroactively, so a
             host that loaded GDAL first keeps whatever visibility it chose -- see #1588) or when
-            the platform has no dlopen flags (Windows, where PE binds imports by DLL name).
+            the platform is not Linux, in which case nothing is imported or pre-bound here.
 
     Examples:
         - Once `osgeo` is in `sys.modules` the call is a no-op and reports no promotion -- dlopen
@@ -285,7 +292,7 @@ def import_osgeo_with_global_symbols() -> bool:
             False
 
             ```
-        - On POSIX, the bootstrap's own call -- made in a fresh process before anything has
+        - On Linux, the bootstrap's own call -- made in a fresh process before anything has
           imported osgeo -- performs the import inside the widened window and reports it:
             ```python
             >>> from pyramids.base._bootstrap import import_osgeo_with_global_symbols
@@ -299,6 +306,8 @@ def import_osgeo_with_global_symbols() -> bool:
         host_gdal_preloaded: whether a host imported `osgeo` first, the case that returns `False`.
     """
     if "osgeo" in sys.modules:
+        return False
+    if not sys.platform.startswith("linux"):
         return False
     _bind_bundled_native_consumers()
     with _dlopen_with_global_symbols() as promoted:

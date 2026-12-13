@@ -19,11 +19,12 @@ from pyramids.base._bootstrap import (
 
 activate_vendored_osgeo(Path(__path__[0]))
 
-# Must run after the vendor path is set and before ANY other `from osgeo import …`: it performs
-# the process's first osgeo import with RTLD_GLOBAL so libgdal's symbols are resolvable to the
-# driver plugins GDAL dlopens later (#1813). Unconditional on purpose — the conda layout has no
-# `_vendor/osgeo/`, so activate_vendored_osgeo returns early there, and that is the layout the
-# promotion exists for. No-op on Windows and when a host already imported osgeo.
+# Must run after the vendor path is set and before ANY other `from osgeo import …`. On Linux it
+# pre-binds the deps that vendor their own natives, then performs the process's first osgeo
+# import with RTLD_GLOBAL so libgdal's symbols are resolvable to the driver plugins GDAL dlopens
+# later (#1813). Called outside the activate_vendored_osgeo result on purpose — the conda layout
+# has no `_vendor/osgeo/`, so that returns early there, and conda is the layout the promotion
+# exists for. A no-op off Linux and when a host already imported osgeo; see the function.
 import_osgeo_with_global_symbols()
 
 # These import `from osgeo import …` transitively, so they must run *after*

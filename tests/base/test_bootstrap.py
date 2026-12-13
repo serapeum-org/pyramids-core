@@ -332,8 +332,9 @@ class TestGlobalSymbolVisibility:
     """libgdal's symbols must be globally resolvable so GDAL-dlopened plugins can bind (#1813)."""
 
     @pytest.mark.skipif(
-        sys.platform == "win32",
-        reason="RTLD_GLOBAL is POSIX-only; PE resolves imports by DLL name, not by namespace",
+        not sys.platform.startswith("linux"),
+        reason="the promotion is Linux-only: macOS host-resolves via its two-level namespace and "
+        "Windows PE binds imports by DLL name",
     )
     def test_libgdal_symbols_are_globally_resolvable_after_importing_pyramids(self):
         """After `import pyramids`, libgdal's symbols are reachable through the global handle.
@@ -445,8 +446,9 @@ class TestGlobalSymbolVisibility:
             one promotion opportunity in its own `__init__`. `_bootstrap` imports nothing but the
             stdlib, so the subprocess loads it straight from its file, runs the vendor activation
             `pyramids/__init__.py` would have run (a no-op in a conda layout, required in a wheel
-            layout), and only then calls the helper. The helper must report promotion on POSIX and
-            no promotion on Windows, and in both cases must have left `osgeo` loaded.
+            layout), and only then calls the helper. On Linux the helper must report promotion
+            and leave `osgeo` loaded; off Linux it must report none and import nothing, leaving
+            the osgeo import to the normal `pyramids.base._configure` one.
         """
         code = (
             "import importlib.util, sys\n"
@@ -475,11 +477,12 @@ class TestGlobalSymbolVisibility:
         assert out.returncode == 0, (
             f"the standalone bootstrap probe failed: stderr={out.stderr[-400:]}"
         )
-        expected = f"False {sys.platform != 'win32'} True"
+        on_linux = sys.platform.startswith("linux")
+        expected = f"False {on_linux} {on_linux}"
         got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
         assert got == expected, (
-            "the helper must perform the osgeo import when osgeo is absent, and report promotion "
-            f"only on POSIX; expected {expected!r}, got {got!r}; stderr={out.stderr[-300:]}"
+            "on Linux the helper must perform the osgeo import and report promotion; off Linux "
+            f"it must do neither; expected {expected!r}, got {got!r}; stderr={out.stderr[-300:]}"
         )
 
     def test_importing_pyramids_leaves_pyproj_able_to_build_a_crs(self):
@@ -507,6 +510,10 @@ class TestGlobalSymbolVisibility:
             f"stderr={out.stderr[-400:]}"
         )
 
+    @pytest.mark.skipif(
+        not sys.platform.startswith("linux"),
+        reason="pre-binding only happens where the promotion does, which is Linux",
+    )
     @pytest.mark.parametrize("module", ["pyproj", "shapely", "pyogrio"])
     def test_native_bundling_deps_are_bound_before_osgeo(self, module):
         """Every dependency vendoring a library in libgdal's closure loads before osgeo does.
