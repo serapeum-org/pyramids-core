@@ -12,9 +12,22 @@ So they drifted silently, and the divergence was found by audit rather than by a
 
 #1788 closed those two with a five-name allowlist and said what it was deferring: "widening it to
 every shared member would need a rule for the members that legitimately differ". #1802 is that
-widening. The guard is now a **reflection sweep over all 113 shared public members** plus a
-documented divergence set, so the obligation is inverted: a shared member that is not classified
-MUST agree, and a new divergence fails by name.
+widening. The guard is now a reflection sweep plus a documented divergence set, so the obligation
+is inverted: a shared member that is not classified MUST agree, and a new divergence fails by name.
+
+**What the sweep actually reaches**, measured rather than asserted -- the first version of this
+docstring claimed "all 113 shared public members", which was never true:
+
+    shared public members   113
+      properties             16   no signature to compare
+      unreadable              2   declared in UNREADABLE (`concat`, `merge`)
+      *args/**kwargs facades 45   comparison meaningless
+      COMPARED               49   = 45 classified in DIVERGENT + 4 that must agree
+
+So 49 signatures are checked and 4 carry the bare "must agree" obligation. That is a long way from
+113, and the gap is mostly the facade layer, where there is genuinely nothing to compare. The
+floor test asserts the COMPARED count, not the shared count: turning methods into facades shrinks
+what is guarded, and the shared total would not notice.
 
 The rule for "legitimately differ" is `DIVERGENT` below, and writing it is where the real work
 went -- each of the 40 differing members needed a judgement, in one of four kinds:
@@ -87,6 +100,11 @@ def _parameters(cls: type, name: str) -> list[str] | None:
         whose signature cannot be read.
     """
     member = inspect.getattr_static(cls, name)
+    # A raw `classmethod`/`staticmethod` object is not callable, so `inspect.signature` raises
+    # TypeError on it and the member would be silently exempt. Unwrap to the underlying function
+    # first -- this is what recovers `read_file`, `open_mfdataset`, `from_bytes`, `from_xarray`
+    # and `from_zarr`, five members the first version of this sweep never compared.
+    member = getattr(member, "__func__", member)
     parameters = None
     if not isinstance(member, property):
         try:
@@ -111,6 +129,14 @@ def _is_facade(netcdf_parameters: list[str], mesh_parameters: list[str]) -> bool
     forwarding = {"args", "kwargs"}
     return set(netcdf_parameters) <= forwarding or set(mesh_parameters) <= forwarding
 
+
+#: Shared members whose signature cannot be read even after unwrapping, each with the reason.
+#: Without this the `except TypeError` below would exempt them silently -- which is how five
+#: classmethods escaped the first version of this sweep.
+UNREADABLE: dict[str, str] = {
+    "concat": "a `_joins_cubes`/`_joins_meshes` descriptor object, not a function",
+    "merge": "a `_joins_cubes`/`_joins_meshes` descriptor object, not a function",
+}
 
 SHARED_MEMBERS = sorted(_public_members(NetCDFBase) & _public_members(MeshDataset))
 
@@ -139,6 +165,25 @@ DIVERGENT: dict[str, str] = {
     "polyfit": "the mesh fits over its time axis, so it selects a variable instead of a `dim`",
     "rank": "NetCDF ranks along `dim`; a mesh ranks a named variable over time",
     "weighted": "a mesh weights by `time_index`; `weights=`/`dims=` are the rectangular form",
+    # --- constructors and readers. Recovered by the `__func__` unwrap above; the first version
+    # of this sweep never compared them, because `inspect.signature` refuses a raw classmethod.
+    "from_bytes": (
+        "the mesh reader is narrower: no `name`, `read_only` or "
+        "`open_as_multi_dimensional`, which are MDIM-container concerns"
+    ),
+    "from_xarray": "vocabulary: `dataset=` versus `ds=` for the same argument",
+    "from_zarr": (
+        "the mesh forwards `**kwargs`; `chunks`/`storage_options`/`level`/`data_name` are "
+        "MDIM-container concerns"
+    ),
+    "open_mfdataset": (
+        "a mesh opens UGRID files by `mesh_name`/`driver`/`sort`; the NetCDF reader takes "
+        "`variable`/`parallel`/`preprocess`"
+    ),
+    "read_file": (
+        "a mesh reads UGRID by `mesh_name`/`driver`/`lazy`; the NetCDF reader takes the MDIM "
+        "options `open_as_multi_dimensional`/`vsi`/`file_i`"
+    ),
     # --- same parameter names, different ORDER: the mesh makes `dim` keyword-only and optional
     # because its dimension vocabulary is fixed. The consequence is a silent positional foot-gun,
     # pinned by TestTheMeshRefusesTheRectangularPositionalCall below.
@@ -195,6 +240,48 @@ ABSENT_ON_MESH: dict[str, str] = {
 }
 
 
+def _compared_members() -> list[str]:
+    """Return the shared members this sweep actually compares.
+
+    Returns:
+        The names with a readable signature on both sides that are not `*args`/`**kwargs`
+        facades -- the set the "must agree unless DIVERGENT" obligation really covers.
+    """
+    compared = []
+    for name in SHARED_MEMBERS:
+        netcdf_parameters = _parameters(NetCDFBase, name)
+        mesh_parameters = _parameters(MeshDataset, name)
+        if netcdf_parameters is None or mesh_parameters is None:
+            continue
+        if _is_facade(netcdf_parameters, mesh_parameters):
+            continue
+        compared.append(name)
+    return compared
+
+
+def _unreadable_members() -> list[str]:
+    """Return shared members whose signature cannot be read on either side.
+
+    Returns:
+        The names `_parameters` gives up on, excluding properties, which have no signature by
+        definition and are a declared exclusion rather than a failure.
+    """
+    unreadable = []
+    for name in SHARED_MEMBERS:
+        both = (
+            inspect.getattr_static(NetCDFBase, name),
+            inspect.getattr_static(MeshDataset, name),
+        )
+        if any(isinstance(member, property) for member in both):
+            continue
+        if (
+            _parameters(NetCDFBase, name) is None
+            or _parameters(MeshDataset, name) is None
+        ):
+            unreadable.append(name)
+    return unreadable
+
+
 def _differing_members() -> dict[str, tuple[list[str], list[str]]]:
     """Return every shared member whose comparable signatures disagree.
 
@@ -246,9 +333,43 @@ class TestTheSharedSurfaceIsFullyClassified:
             above it. Pins the measured floor instead: 113 shared members on #1802's baseline,
             so a refactor that guts `dir()` fails rather than going quietly green.
         """
+        compared = _compared_members()
         assert len(SHARED_MEMBERS) >= 100, (
             f"only {len(SHARED_MEMBERS)} shared members found; the sweep is not seeing the "
             "surface it is supposed to guard"
+        )
+        assert len(compared) >= 48, (
+            f"only {len(compared)} of {len(SHARED_MEMBERS)} shared members have comparable "
+            "signatures; converting methods to `*args`/`**kwargs` facades shrinks what this "
+            "guard actually checks, and the shared count alone would not notice"
+        )
+
+    def test_nothing_is_silently_unreadable(self):
+        """Every member with an unreadable signature is declared in `UNREADABLE`.
+
+        Test scenario:
+            `_parameters` returns None for anything `inspect.signature` refuses, and the sweep
+            then skips it. Five classmethods escaped that way in the first version. A new
+            unreadable member must be declared with its reason, not absorbed.
+        """
+        undeclared = sorted(set(_unreadable_members()) - set(UNREADABLE))
+        assert not undeclared, (
+            f"shared member(s) with an unreadable signature and no UNREADABLE entry: "
+            f"{undeclared}. They are exempt from the whole sweep, so record why."
+        )
+
+    @pytest.mark.parametrize("name", sorted(UNREADABLE), ids=sorted(UNREADABLE))
+    def test_each_declared_unreadable_member_is_still_unreadable(self, name):
+        """A member listed as unreadable still is, so the exemption cannot go stale.
+
+        Args:
+            name: One declared-unreadable member.
+
+        Test scenario:
+            If it becomes readable it must rejoin the sweep, which means deleting its entry.
+        """
+        assert name in _unreadable_members(), (
+            f"`{name}` is readable now; remove its UNREADABLE entry so the sweep compares it"
         )
 
 
