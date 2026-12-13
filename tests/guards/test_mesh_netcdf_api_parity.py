@@ -158,15 +158,21 @@ DIVERGENT: dict[str, str] = {
     # --- capability gaps on the mesh side. Visible here on purpose: each is a missing feature
     # that applies just as well to a mesh's time axis, not a difference the model forces.
     "coarsen": "GAP: the mesh lacks `boundary`, `skipna` and `q`",
-    "convert_calendar": "GAP: the mesh lacks `dim`, so only its default time axis converts",
+    "convert_calendar": "the mesh has one time axis, so it needs no `dim` to name",
     "diff": "GAP: the mesh lacks `label`, so a differenced axis cannot be labelled `lower`",
-    "interp_calendar": "GAP: the mesh lacks `dim`",
+    "interp_calendar": "the mesh has one time axis, so it needs no `dim` to name",
     "interp_like": "GAP: the mesh lacks `method`",
     "shift": "GAP: the mesh lacks `fill_value`, so shifted-in cells cannot be filled",
-    "to_crs": "GAP: the mesh takes only `to_epsg`, lacking `method`/`maintain_alignment`/`path`",
+    "to_crs": (
+        "HAZARD: the mesh's only parameter is `to_epsg`, which on NetCDFBase is the "
+        "DEPRECATED alias of `crs` and is removed at 0.90.0 -- see #1816"
+    ),
     "to_dask_dataframe": "vocabulary: `chunks=` versus `npartitions=` for the same partitioning",
     "to_file": "a mesh writes UGRID through `driver`/`options`; the NetCDF form is `**kwargs`",
-    "to_zarr": "GAP: the mesh forwards `**kwargs` and exposes none of the eight NetCDF options",
+    "to_zarr": (
+        "the mesh forwards `**kwargs` to xarray's `Dataset.to_zarr`, so `mode`/`compute`/"
+        "`storage_options` are reachable undeclared; `overview_*` are raster-only"
+    ),
     "info": "the mesh also reports `drivers`; a superset, not a conflict",
     # --- one name, two different operations. The sharpest entry here: this is not a signature
     # difference but a semantic collision, and no signature rule can catch it.
