@@ -7,7 +7,7 @@ permissions:
 
 on:
   workflow_dispatch:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] fork-guarded: head_repository.full_name == github.repository
     workflows: ["github-release"]
     types:
       - completed
@@ -53,6 +53,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ steps.ref.outputs.ref }}
           fetch-depth: 0   # need tags for `git describe` below
 
@@ -84,7 +85,7 @@ jobs:
 
       - name: Get repo image name (lowercase)
         shell: bash
-        run: |
+        run: | # zizmor: ignore[github-env] writes only the lowercased GITHUB_REPOSITORY, a trusted context value
           REPO_LC="${GITHUB_REPOSITORY,,}"
           echo "REPO_LC=${REPO_LC}" >> "$GITHUB_ENV"
           echo "IMAGE=ghcr.io/${REPO_LC}" >> "$GITHUB_ENV"

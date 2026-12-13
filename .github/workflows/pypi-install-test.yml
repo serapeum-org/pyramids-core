@@ -41,7 +41,7 @@ permissions:
   contents: read
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] fork-safe: chains only the bundle's own arms, never pull_request
     workflows: ["Bundle PyPI Wheels"]
     types: [completed]
   workflow_dispatch:

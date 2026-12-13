@@ -104,6 +104,7 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # zizmor: ignore[artipacked] prepare pushes the new branch with this credential; must keep it
           fetch-depth: 0
           ref: main
 
@@ -164,7 +165,7 @@ jobs:
   # that cannot install or import on a supported target blocks the tag/release chain.
   pure-wheel-test:
     needs: prepare
-    uses: ./.github/workflows/pure-wheel-test.yml
+    uses: ./.github/workflows/pure-wheel-test.yml # zizmor: ignore[self-repository] ./ lets actionlint check inputs
     with:
       branch: ${{ needs.prepare.outputs.branch }}
 
@@ -178,6 +179,7 @@ jobs:
       - name: Checkout the release branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # zizmor: ignore[artipacked] release pushes the bump/tag with this credential; must keep it
           fetch-depth: 0
           ref: ${{ needs.prepare.outputs.branch }}
 
