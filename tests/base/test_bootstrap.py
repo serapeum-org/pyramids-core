@@ -458,8 +458,10 @@ class TestGlobalSymbolVisibility:
             "spec.loader.exec_module(mod)\n"
             "mod.activate_vendored_osgeo(Path(sys.argv[2]))\n"
             "before = 'osgeo' in sys.modules\n"
+            "flags_before = getattr(sys, 'getdlopenflags', lambda: None)()\n"
             "promoted = mod.import_osgeo_with_global_symbols()\n"
-            "print(before, promoted, 'osgeo' in sys.modules)\n"
+            "flags_after = getattr(sys, 'getdlopenflags', lambda: None)()\n"
+            "print(before, promoted, 'osgeo' in sys.modules, flags_before == flags_after)\n"
         )
         bootstrap_file = Path(_bootstrap.__file__)
         out = subprocess.run(
@@ -478,11 +480,13 @@ class TestGlobalSymbolVisibility:
             f"the standalone bootstrap probe failed: stderr={out.stderr[-400:]}"
         )
         on_linux = sys.platform.startswith("linux")
-        expected = f"False {on_linux} {on_linux}"
+        expected = f"False {on_linux} {on_linux} True"
         got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
         assert got == expected, (
-            "on Linux the helper must perform the osgeo import and report promotion; off Linux "
-            f"it must do neither; expected {expected!r}, got {got!r}; stderr={out.stderr[-300:]}"
+            "on Linux the helper must perform the osgeo import and report promotion, off Linux "
+            "neither, and in both cases the dlopen flags must come back unchanged -- a window "
+            f"left open would widen every later C-extension import; expected {expected!r}, got "
+            f"{got!r}; stderr={out.stderr[-300:]}"
         )
 
     def test_importing_pyramids_leaves_pyproj_able_to_build_a_crs(self):
