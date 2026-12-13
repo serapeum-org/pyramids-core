@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -7334,10 +7334,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#pitfalls-worth-remembering" class="md-nav__link">
+  <a href="#how-this-workflow-is-checked-standard-tooling-vs-bespoke-guards" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pitfalls worth remembering
+        How this workflow is checked: standard tooling vs. bespoke guards
       
     </span>
   </a>
@@ -8233,10 +8233,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#pitfalls-worth-remembering" class="md-nav__link">
+  <a href="#how-this-workflow-is-checked-standard-tooling-vs-bespoke-guards" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Pitfalls worth remembering
+        How this workflow is checked: standard tooling vs. bespoke guards
       
     </span>
   </a>
@@ -9166,6 +9166,57 @@ the <code>micromamba-&lt;platform&gt;.sha256</code> assets of the matching
 <code>pypi-prerelease-mode: ...</code>, 0.68 prefers the v7 lock format), so coordinating
 the bump in one place avoids "why does my lock diff have 35 k of churn?"
 surprises.</p>
+<h2 id="how-this-workflow-is-checked-standard-tooling-vs-bespoke-guards"><a class="toclink" href="#how-this-workflow-is-checked-standard-tooling-vs-bespoke-guards">How this workflow is checked: standard tooling vs. bespoke guards</a><a class="headerlink" href="#how-this-workflow-is-checked-standard-tooling-vs-bespoke-guards" title="Permanent link">#</a></h2>
+<p>Two layers check <code>bundle-pypi-wheels.yml</code> (and the other workflows), and the split matters when you add a
+guard — put a check in the wrong layer and it is either redundant or unenforced.</p>
+<p><strong>Standard tooling</strong> runs in pre-commit and CI and owns everything expressible as a single-file or
+per-step property:</p>
+<ul>
+<li><strong>actionlint</strong> — type-checks <code>${{ }}</code> expressions.</li>
+<li><strong>zizmor</strong> (<code>.pre-commit-config.yaml</code>, adopted in #1805) — security audits: <code>artipacked</code>
+  (a checkout that keeps its credential when nothing pushes), <code>unpinned-uses</code> (any <code>uses:</code> on a non-SHA
+  ref), <code>template-injection</code>, and more.</li>
+<li><strong>check-github-workflows</strong> (check-jsonschema, added in #1809) — structural JSON-schema validation, so a
+  misspelled or misplaced key fails before anything runs.</li>
+<li><strong>CodeQL</strong> — the <code>actions/*</code> queries, including <code>missing-workflow-permissions</code> (a job with no
+  <code>permissions:</code> block) and <code>cache-poisoning</code> (a job holding both an untrusted checkout and a cache write).</li>
+</ul>
+<p><strong>Bespoke guards</strong> (<code>tests/guards/</code>) hold only the <strong>cross-file and domain invariants no standard tool can
+express</strong> — the ones that need to read several files, or the workflow and a script together, or assert a
+property specific to this pipeline. For this workflow those live in <code>tests/guards/test_native_stack_parity.py</code>
+(the native-stack checkers are wired into CI, every cache key is both seeded and consumed, the vcpkg
+<code>installed</code> key hashes the overlay ports, dot-prefixed upload paths opt into hidden files, no cache is written
+from an untrusted event, and the baseline agrees with every pin it restates) and
+<code>tests/guards/test_toolchain_pins.py</code> (every pinned toolchain version carries a digest for each asset/platform
+the setup scripts can resolve).</p>
+<h1 id="1806-pr-1809-retired-the-guard-assertions-that-standard-tooling-now-genuinely-subsumes-to-avoid-checking"><a class="toclink" href="#1806-pr-1809-retired-the-guard-assertions-that-standard-tooling-now-genuinely-subsumes-to-avoid-checking">1806 (PR #1809) retired the guard assertions that standard tooling now genuinely subsumes, to avoid checking</a><a class="headerlink" href="#1806-pr-1809-retired-the-guard-assertions-that-standard-tooling-now-genuinely-subsumes-to-avoid-checking" title="Permanent link">#</a></h1>
+<p>the same property twice:</p>
+<table>
+<thead>
+<tr>
+<th>Retired guard assertion</th>
+<th>Subsumed by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>every <code>uses:</code> is a full SHA, not a mutable ref</td>
+<td>zizmor <code>unpinned-uses</code> (strict superset — all actions, flagged High)</td>
+</tr>
+<tr>
+<td>every non-pushing checkout sets <code>persist-credentials: false</code></td>
+<td>zizmor <code>artipacked</code></td>
+</tr>
+<tr>
+<td>every job in this workflow declares its own <code>permissions:</code></td>
+<td>CodeQL <code>actions/missing-workflow-permissions</code></td>
+</tr>
+</tbody>
+</table>
+<p>One guard that <em>looks</em> subsumed was <strong>kept</strong>: <code>test_the_deploy_jobs_keep_their_credential</code>
+(<code>test_workflow_policy.py</code>) asserts the <strong>inverse</strong> of <code>artipacked</code> — a job that pushes must <em>keep</em> its
+credential. zizmor is blind to that mistake (a pushing job that wrongly drops its credential looks clean to
+<code>artipacked</code> while its push silently breaks — the #1805 C1 defect), so no standard tool covers it.</p>
 <h2 id="pitfalls-worth-remembering"><a class="toclink" href="#pitfalls-worth-remembering">Pitfalls worth remembering</a><a class="headerlink" href="#pitfalls-worth-remembering" title="Permanent link">#</a></h2>
 <p>These are surprises we hit while stabilizing the pipeline (preserved
 so the next person doesn't have to rediscover them):</p>
