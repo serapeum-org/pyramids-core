@@ -4584,7 +4584,14 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self._rebuild(new_vars)
 
     def coarsen(
-        self, window: int, how: str = "mean", variable_name: str | None = None
+        self,
+        window: int,
+        how: str = "mean",
+        variable_name: str | None = None,
+        *,
+        boundary: str = "exact",
+        skipna: bool = True,
+        q: float | None = None,
     ) -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSelection.coarsen`."""
         warnings.warn(
@@ -4593,17 +4600,30 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.coarsen(window, how, variable_name)
+        return self.selection.coarsen(
+            window, how, variable_name, boundary=boundary, skipna=skipna, q=q
+        )
 
     def _coarsen_impl(
-        self, window: int, how: str = "mean", variable_name: str | None = None
+        self,
+        window: int,
+        how: str = "mean",
+        variable_name: str | None = None,
+        *,
+        boundary: str = "exact",
+        skipna: bool = True,
+        q: float | None = None,
     ) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.coarsen`; see that method for the contract."""
         if window < 1:
             raise ValueError(f"coarsen: window must be at least 1, got {window}.")
-        if how not in _COARSEN_HOWS:
+        # `_check_reduce_how` rather than the `_COARSEN_HOWS` set, so `how="quantile"` with `q`
+        # validates exactly as it does on `reduce` -- `q` is meaningless without it, and the two
+        # mesh members should not disagree about that.
+        _check_reduce_how(how, q)
+        if boundary not in _BOUNDARIES:
             raise ValueError(
-                f"coarsen: how must be one of {sorted(_COARSEN_HOWS)}, got {how!r}."
+                f"coarsen: boundary must be one of {list(_BOUNDARIES)}, got {boundary!r}."
             )
         self._require_variable_name("coarsen", variable_name)
         self._alongtime_coord("coarsen")
@@ -4614,7 +4634,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             if not var.has_time or (not sweeping and name != variable_name):
                 new_vars[name] = var
                 continue
-            binned = _coarsened_variable(name, var, window, how, sweeping)
+            binned = _coarsened_variable(
+                name, var, window, how, sweeping, boundary, skipna, q
+            )
             if binned is None:
                 skipped.append(f"{name!r}({var.n_time_steps})")
                 new_vars[name] = var
@@ -6063,6 +6085,10 @@ _ROLLING_HOWS: frozenset[str] = frozenset(
 #: kernel hard-coded. Kept narrower than the full :data:`REDUCERS` registry on purpose: the
 #: positional binner has always reported one float statistic per block, so the counting and
 #: quantile reducers stay out of its surface.
+#: The block-boundary policies `coarsen` accepts, mirroring the NetCDF side's
+#: `engines.selection._BOUNDARIES` so the same name means the same thing.
+_BOUNDARIES = ("exact", "trim", "pad")
+
 _COARSEN_HOWS: frozenset[str] = frozenset(
     {"mean", "sum", "min", "max", "median", "std"}
 )
@@ -6352,7 +6378,14 @@ def _apply_active_mask(
 
 
 def _coarsened_variable(
-    name: str, var: MeshVariable, window: int, how: str, sweeping: bool
+    name: str,
+    var: MeshVariable,
+    window: int,
+    how: str,
+    sweeping: bool,
+    boundary: str = "exact",
+    skipna: bool = True,
+    q: float | None = None,
 ) -> MeshVariable | None:
     """One variable block-aggregated along time, or ``None`` when it is too short.
 
@@ -6397,14 +6430,24 @@ def _coarsened_variable(
         )
     axis = cast("int", var.time_axis_index)
     # One coarsen implementation (D6): the window positions and the grouped reduction are the
-    # shared raster/mesh primitives. `boundary="trim"` keeps the mesh's historical silent-drop
-    # of a trailing remainder. The sentinel is masked to NaN first and `ndv=None` is passed, so
+    # shared raster/mesh primitives, and `boundary` is now the caller's to choose rather than a
+    # hardcoded `"trim"` -- see `_coarsen_impl` for why the default changed. The sentinel is
+    # masked to NaN first and `ndv=None` is passed, so
     # a declared gap is skipped (not averaged in) and an all-missing block stays NaN rather than
     # declaring the sentinel — the positional binner's long-standing convention.
-    _resized, positions = window_positions("time", len(coord), window, "trim")
+    resized, positions = window_positions("time", len(coord), window, boundary)
     labels = [coord[int(group[0])] for group in positions]
     masked = gaps_as_nan(np.asarray(data), var.nodata)
-    reduced = reduce_groups(masked, axis, positions, how, True, None)
+    if resized > masked.shape[axis]:
+        # `boundary="pad"` reports a trailing partial window, so its last group indexes past the
+        # real steps -- `window_positions(size=3, window=2, "pad")` returns groups [[0, 1],
+        # [2, 3]] against three steps. The NetCDF side handles this by passing `resize=resized`
+        # into its reduction; the mesh pads here instead, with NaN so the padding is a gap and
+        # not a value. The partial window therefore reduces over the steps it actually has.
+        pad = [(0, 0)] * masked.ndim
+        pad[axis] = (0, resized - masked.shape[axis])
+        masked = np.pad(masked.astype("float64"), pad, constant_values=np.nan)
+    reduced = reduce_groups(masked, axis, positions, how, skipna, None, q)
     # The axis is re-binned, so a per-step mask no longer lines up with it.
     moved = var.with_data(reduced, active=None if var.active_has_time else _KEEP_ACTIVE)
     moved.attributes = {**var.attributes, "time_values": labels}

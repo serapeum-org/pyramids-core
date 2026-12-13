@@ -265,7 +265,14 @@ class _MeshSelection(_MeshEngine):
         )
 
     def coarsen(
-        self, window: int, how: str = "mean", variable_name: str | None = None
+        self,
+        window: int,
+        how: str = "mean",
+        variable_name: str | None = None,
+        *,
+        boundary: str = "exact",
+        skipna: bool = True,
+        q: float | None = None,
     ) -> MeshDataset:
         """Block-aggregate the time axis into windows of ``window`` steps (#1377).
 
@@ -302,7 +309,9 @@ class _MeshSelection(_MeshEngine):
             resample: Calendar-frequency binning, when the axis carries real dates.
             reduce: Collapse the whole axis instead of binning it.
         """
-        return self._ds._coarsen_impl(window, how, variable_name)
+        return self._ds._coarsen_impl(
+            window, how, variable_name, boundary=boundary, skipna=skipna, q=q
+        )
 
     def rolling(
         self,

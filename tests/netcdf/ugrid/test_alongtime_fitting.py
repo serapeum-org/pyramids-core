@@ -253,27 +253,37 @@ class TestCoarsen:
 
     def test_it_averages_full_blocks(self):
         """mean(0, 10) = 5 and mean(0, 20) = 10."""
-        result = _temporal(_RAMP).selection.coarsen(2)["v"].data
+        result = _temporal(_RAMP).selection.coarsen(2, boundary="trim")["v"].data
         assert np.allclose(result, [[5.0, 10.0]])
 
-    def test_a_partial_trailing_block_is_dropped(self):
+    def test_a_partial_trailing_block_is_dropped_under_trim(self):
         """3 steps with window 2 gives ONE bin, not a second half-full one that would read as
-        a dip in the series."""
-        assert _temporal(_RAMP).selection.coarsen(2)["v"].data.shape == (1, 2)
+        a dip in the series.
+
+        Renamed and made explicit: dropping the remainder was the DEFAULT until #1816 aligned
+        `boundary` with `NetCDFBase.coarsen`, whose default is `"exact"`. The behaviour this
+        pins is unchanged, it is just no longer what you get without asking -- `boundary="pad"`
+        is the option that keeps the short block.
+        """
+        assert _temporal(_RAMP).selection.coarsen(2, boundary="trim")[
+            "v"
+        ].data.shape == (1, 2)
 
     def test_each_bin_is_stamped_with_its_first_coordinate(self):
         values = np.arange(8.0).reshape(4, 2)
         coarsened = _temporal(
             values, time_values=[10.0, 20.0, 30.0, 40.0]
-        ).selection.coarsen(2)
+        ).selection.coarsen(2, boundary="trim")
         assert coarsened.time_values == [10.0, 30.0]
 
     def test_other_reducers(self):
         assert np.allclose(
-            _temporal(_RAMP).selection.coarsen(2, "sum")["v"].data, [[10.0, 20.0]]
+            _temporal(_RAMP).selection.coarsen(2, "sum", boundary="trim")["v"].data,
+            [[10.0, 20.0]],
         )
         assert np.allclose(
-            _temporal(_RAMP).selection.coarsen(2, "max")["v"].data, [[10.0, 20.0]]
+            _temporal(_RAMP).selection.coarsen(2, "max", boundary="trim")["v"].data,
+            [[10.0, 20.0]],
         )
 
     def test_it_skips_the_sentinel_instead_of_averaging_it(self):
@@ -284,15 +294,15 @@ class TestCoarsen:
         """
         ds = _temporal(np.array([[1.0, 1.0], [-9999.0, 3.0], [2.0, 2.0], [4.0, 4.0]]))
         ds["v"].nodata = -9999.0
-        assert ds.selection.coarsen(2, "mean")["v"].data.tolist() == [
+        assert ds.selection.coarsen(2, "mean", boundary="trim")["v"].data.tolist() == [
             [1.0, 2.0],
             [3.0, 3.0],
         ]
-        assert ds.selection.coarsen(2, "sum")["v"].data.tolist() == [
+        assert ds.selection.coarsen(2, "sum", boundary="trim")["v"].data.tolist() == [
             [1.0, 4.0],
             [6.0, 6.0],
         ]
-        assert ds.selection.coarsen(2, "min")["v"].data.tolist() == [
+        assert ds.selection.coarsen(2, "min", boundary="trim")["v"].data.tolist() == [
             [1.0, 1.0],
             [2.0, 2.0],
         ]
@@ -302,16 +312,17 @@ class TestCoarsen:
         ds = _temporal(np.array([[1.0, 1.0], [-9999.0, 3.0], [2.0, 2.0], [4.0, 4.0]]))
         ds["v"].nodata = -9999.0
         before = np.array(ds["v"].data, copy=True)
-        ds.selection.coarsen(2, "mean")
+        ds.selection.coarsen(2, "mean", boundary="trim")
         assert np.array_equal(ds["v"].data, before)
         assert np.allclose(
-            _temporal(_RAMP).selection.coarsen(2, "min")["v"].data, [[0.0, 0.0]]
+            _temporal(_RAMP).selection.coarsen(2, "min", boundary="trim")["v"].data,
+            [[0.0, 0.0]],
         )
 
     def test_an_unknown_reducer_is_refused(self):
         subject = _temporal(_RAMP)
         with pytest.raises(ValueError, match="how must be one of"):
-            subject.selection.coarsen(2, "geometric-mean")
+            subject.selection.coarsen(2, "geometric-mean", boundary="trim")
 
     def test_a_window_longer_than_the_axis_is_refused(self):
         """Rather than silently reporting nothing.
@@ -335,7 +346,7 @@ class TestCoarsen:
             data={"a": np.zeros((3, 2)), "b": np.ones((1, 2))},
             data_locations={"a": "face", "b": "face"},
         )
-        result = ds.selection.coarsen(2)
+        result = ds.selection.coarsen(2, boundary="trim")
         assert result["a"].data.shape[0] == 1, "binned"
         assert result["b"].data.shape[0] == 1, "passed through untouched"
 
@@ -349,7 +360,7 @@ class TestCoarsen:
             data_locations={"a": "face", "b": "face"},
         )
         with pytest.raises(ValueError, match="nothing to report"):
-            ds.selection.coarsen(2, variable_name="b")
+            ds.selection.coarsen(2, variable_name="b", boundary="trim")
 
     def test_a_window_below_one_is_refused(self):
         subject = _temporal(_RAMP)
@@ -357,7 +368,9 @@ class TestCoarsen:
             subject.selection.coarsen(0)
 
     def test_window_one_is_a_no_op(self):
-        assert np.allclose(_temporal(_RAMP).selection.coarsen(1)["v"].data, _RAMP)
+        assert np.allclose(
+            _temporal(_RAMP).selection.coarsen(1, boundary="trim")["v"].data, _RAMP
+        )
 
 
 class TestCoarsenCollapse:
@@ -389,7 +402,7 @@ class TestCoarsenCollapse:
             np.array([[-9999.0, -9999.0], [-9999.0, -9999.0], [2.0, 2.0], [4.0, 4.0]])
         )
         ds["v"].nodata = -9999.0
-        out = ds.selection.coarsen(2, how)["v"]
+        out = ds.selection.coarsen(2, how, boundary="trim")["v"]
         assert np.isnan(out.data[0]).all(), f"{how}: the empty block must be missing"
         assert np.isfinite(out.data[1]).all(), f"{how}: the full block must be finite"
         assert out.nodata == -9999.0, "the result still declares its sentinel"
@@ -404,18 +417,20 @@ class TestCoarsenCollapse:
         ds = _temporal(
             np.array([[np.nan, np.nan], [np.nan, np.nan], [2.0, 2.0], [4.0, 4.0]])
         )
-        out = ds.selection.coarsen(2, how)["v"]
+        out = ds.selection.coarsen(2, how, boundary="trim")["v"]
         assert np.isnan(out.data[0]).all(), f"{how}: the empty block must be missing"
 
     def test_median_and_std_over_a_gap(self):
         """The two reducers the happy-path cases do not touch, over a sentinel gap."""
         ds = _temporal(np.array([[1.0, 1.0], [-9999.0, 3.0], [2.0, 2.0], [4.0, 4.0]]))
         ds["v"].nodata = -9999.0
-        assert ds.selection.coarsen(2, "median")["v"].data.tolist() == [
+        assert ds.selection.coarsen(2, "median", boundary="trim")[
+            "v"
+        ].data.tolist() == [
             [1.0, 2.0],
             [3.0, 3.0],
         ]
-        assert ds.selection.coarsen(2, "std")["v"].data.tolist() == [
+        assert ds.selection.coarsen(2, "std", boundary="trim")["v"].data.tolist() == [
             [0.0, 1.0],
             [1.0, 1.0],
         ]
@@ -432,7 +447,7 @@ class TestCoarsenCollapse:
         ds = _temporal(
             np.array([[np.nan, np.nan], [np.nan, np.nan], [1.0, 1.0], [3.0, 3.0]])
         )
-        ds.coarsen(2, how)
+        ds.coarsen(2, how, boundary="trim")
         leaked = [
             w
             for w in recwarn
@@ -451,7 +466,7 @@ class TestCoarsenCollapse:
         ds = _temporal(values)
         ds["v"].nodata = -9999.0
         for how in ("mean", "sum", "min", "max", "median", "std"):
-            mesh = ds.selection.coarsen(2, how)["v"].data
+            mesh = ds.selection.coarsen(2, how, boundary="trim")["v"].data
             masked = np.where(values == -9999.0, np.nan, values)
             _resized, positions = window_positions("time", values.shape[0], 2, "trim")
             expected = reduce_groups(masked, 0, positions, how, True, None)
@@ -540,7 +555,9 @@ class TestVariableSelection:
         assert np.allclose(result["b"].data, _RAMP * 3.0), "untouched"
 
     def test_coarsen_touches_only_the_named_variable(self):
-        result = _two_variables().selection.coarsen(2, variable_name="a")
+        result = _two_variables().selection.coarsen(
+            2, variable_name="a", boundary="trim"
+        )
         assert result["a"].data.shape == (1, 2), "re-binned"
         assert result["b"].data.shape == (3, 2), "untouched"
 
@@ -590,7 +607,7 @@ class TestPerVariableTimeCoordinate:
     def test_coarsen_labels_match_the_data_it_produced(self):
         """The silent case: `b` got 2 steps of data but 1 coordinate label, and that
         inconsistent pair then fed the on-disk time-coordinate writer."""
-        result = _ragged().selection.coarsen(2)
+        result = _ragged().selection.coarsen(2, boundary="trim")
         for name in ("a", "b"):
             variable = result[name]
             labels = variable.attributes["time_values"]
@@ -600,7 +617,7 @@ class TestPerVariableTimeCoordinate:
 
     def test_coarsen_bins_each_variable_by_its_own_length(self):
         """3 steps -> 1 full block; 5 steps -> 2 full blocks."""
-        result = _ragged().selection.coarsen(2)
+        result = _ragged().selection.coarsen(2, boundary="trim")
         assert result["a"].data.shape == (1, 2)
         assert result["b"].data.shape == (2, 2)
 
@@ -656,7 +673,7 @@ class TestUnknownVariableNameIsRefused:
             lambda ds: ds.selection.differentiate(variable_name="nope"),
             lambda ds: ds.selection.cumulative_integrate(variable_name="nope"),
             lambda ds: ds.selection.integrate(variable_name="nope"),
-            lambda ds: ds.selection.coarsen(2, variable_name="nope"),
+            lambda ds: ds.selection.coarsen(2, variable_name="nope", boundary="trim"),
             lambda ds: ds.selection.rank(variable_name="nope"),
             lambda ds: ds.convert_units("celsius", variable_name="nope"),
         ],
@@ -783,7 +800,9 @@ class TestRaggedDatasetCannotBeWritten:
     def test_a_selective_coarsen_then_write_is_refused_with_a_clear_message(
         self, tmp_path
     ):
-        ragged = self._two_equal().selection.coarsen(2, variable_name="a")
+        ragged = self._two_equal().selection.coarsen(
+            2, variable_name="a", boundary="trim"
+        )
         assert ragged["a"].n_time_steps == 2
         assert ragged["b"].n_time_steps == 4
         destination = str(tmp_path / "ragged.nc")
@@ -791,7 +810,9 @@ class TestRaggedDatasetCannotBeWritten:
             ragged.io.to_file(destination)
 
     def test_the_message_names_the_variables_and_their_lengths(self, tmp_path):
-        ragged = self._two_equal().selection.coarsen(2, variable_name="a")
+        ragged = self._two_equal().selection.coarsen(
+            2, variable_name="a", boundary="trim"
+        )
         destination = str(tmp_path / "ragged2.nc")
         with pytest.raises(ValueError) as info:
             ragged.io.to_file(destination)
@@ -804,7 +825,7 @@ class TestRaggedDatasetCannotBeWritten:
     def test_coarsening_every_variable_writes_fine(self, tmp_path):
         """The ordinary sweep keeps the lengths equal, so it still writes."""
         path = tmp_path / "even.nc"
-        self._two_equal().selection.coarsen(2).io.to_file(str(path))
+        self._two_equal().selection.coarsen(2, boundary="trim").io.to_file(str(path))
         assert path.stat().st_size > 0
 
     def test_a_dataset_with_one_temporal_variable_writes_fine(self, tmp_path):
@@ -816,7 +837,9 @@ class TestRaggedDatasetCannotBeWritten:
             data_locations={"a": "face", "static": "face"},
         )
         path = tmp_path / "one_temporal.nc"
-        ds.selection.coarsen(2, variable_name="a").io.to_file(str(path))
+        ds.selection.coarsen(2, variable_name="a", boundary="trim").io.to_file(
+            str(path)
+        )
         assert path.stat().st_size > 0, "a static variable must not count as ragged"
 
 
@@ -845,7 +868,7 @@ class TestUnknownVariableMessageParity:
             lambda ds: ds.selection.polyfit(1, variable_name="nope"),
             lambda ds: ds.selection.differentiate(variable_name="nope"),
             lambda ds: ds.selection.integrate(variable_name="nope"),
-            lambda ds: ds.selection.coarsen(2, variable_name="nope"),
+            lambda ds: ds.selection.coarsen(2, variable_name="nope", boundary="trim"),
             lambda ds: ds.selection.rank(variable_name="nope"),
             lambda ds: ds.convert_units("celsius", variable_name="nope"),
             lambda ds: ds.terrain.slope(variable_name="nope"),
@@ -985,7 +1008,7 @@ class TestStaticMaskSurvivesInterpolation:
         for result in (
             ds.selection.interp_like(ds),
             ds.selection.integrate(),
-            ds.selection.coarsen(2),
+            ds.selection.coarsen(2, boundary="trim"),
         ):
             assert result["d"].active is not None, "a static mask was dropped"
 
