@@ -6,9 +6,12 @@ Two consumers:
 
 * Inline `@requires_<extra>` decorators — kept for test files that
   already guard individual methods with `pytest.mark.skipif(...)`.
-* `pytest_collection_modifyitems` in :mod:`tests.conftest` — reads
-  :data:`EXTRA_MARKERS` to auto-apply a skip when a test is tagged with
-  `@pytest.mark.<extra>` but the extra is not installed.
+* `pytest_collection_modifyitems` in :mod:`tests.conftest` — calls
+  :func:`extras_skip_marks`, which reads :data:`EXTRA_MARKERS` and the
+  test's real markers to auto-apply a skip when a test is tagged with
+  `@pytest.mark.<extra>` but the extra is not installed. The hook does
+  not touch :data:`EXTRA_MARKERS` itself; that indirection is the fix
+  for #1803.
 
 Marker names use underscores (valid Python identifiers required by
 `pytest.mark.<name>`), while the PyPI extra names use hyphens. The
