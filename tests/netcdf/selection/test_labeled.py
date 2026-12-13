@@ -8,9 +8,7 @@ and variables without forcing a raster interpretation.
 The NetCDF fixtures are written with GDAL's own multidimensional API (see
 `_write_streamflow`), so the tests of this GDAL reader need no third-party array
 engine to produce their input and the module is marked `core` (#1798). Only the
-Zarr fixtures, plus the non-standard-calendar one, still go through xarray -- GDAL's
-Zarr writer refuses the string coordinate they need -- and those few tests carry the
-markers for it.
+Zarr fixtures still go through xarray, and those few tests carry the markers for it.
 """
 
 from __future__ import annotations
@@ -141,8 +139,9 @@ def _streamflow_dataset() -> "xr.Dataset":
     ("String arrays of unlimited size are not supported"), so the store has to be written by a
     library that can -- which here means xarray. Its `.to_zarr` then needs zarr as well, so the
     four tests that build a store carry both markers: `interop` for the writer and `zarr` for
-    the store. The NetCDF fixtures became extras-free, with one exception: `test_cftime_axis`
-    builds a NoLeap axis, which needs xarray to encode, so it is `interop` too (#1798).
+    the store. Every NetCDF fixture in this file became extras-free, the NoLeap calendar one
+    included -- `cftime` is a hard dependency, so GDAL plus `cftime.date2num` encodes that axis
+    without any optional engine (#1798).
 
     Returns:
         xr.Dataset: The `(time, feature_id)` store.
@@ -561,16 +560,45 @@ class TestLabeledDatasetTimeSlice:
         with pytest.raises(KeyError, match="not a coordinate"):
             store.sel(when=slice("2010-06-01", None))
 
-    @pytest.mark.interop
     def test_cftime_axis(self, tmp_path: Path):
+        """A non-standard calendar decodes to cftime objects and still slices by label.
+
+        Args:
+            tmp_path: Destination for the store.
+
+        Test scenario:
+            Written with GDAL and `cftime.date2num` (#1798). `cftime` is a hard dependency --
+            `pyramids.netcdf.utils` imports it unguarded -- so encoding a NoLeap axis needs no
+            optional engine; only the CF `units` / `calendar` attribute pair, which GDAL writes
+            as readily as xarray does.
+        """
         times = [cftime.DatetimeNoLeap(2010, 6, d) for d in (1, 2, 3, 4)]
-        ds = xr.Dataset(
-            {"q": (("time", "feature_id"), np.zeros((4, 2), "f4"))},
-            coords={"time": ("time", times), "feature_id": ("feature_id", [1, 2])},
-        )
+        units = "days since 2010-06-01"
         path = tmp_path / "cftime.nc"
-        ds.to_netcdf(path)
-        ds.close()
+        dataset = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+        root = dataset.GetRootGroup()
+        time_dim = root.CreateDimension("time", None, None, 4)
+        feature_dim = root.CreateDimension("feature_id", None, None, 2)
+        text = gdal.ExtendedDataType.CreateString()
+        time_array = root.CreateMDArray(
+            "time", [time_dim], gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+        )
+        time_array.Write(
+            np.asarray(cftime.date2num(times, units, calendar="noleap"), dtype="f8")
+        )
+        for key, value in (("units", units), ("calendar", "noleap")):
+            attribute = time_array.CreateAttribute(key, [], text)
+            attribute.Write(value)
+            del attribute
+        root.CreateMDArray(
+            "feature_id", [feature_dim], gdal.ExtendedDataType.Create(gdal.GDT_Int32)
+        ).Write(np.array([1, 2], dtype="int32"))
+        root.CreateMDArray(
+            "q", [time_dim, feature_dim], gdal.ExtendedDataType.Create(gdal.GDT_Float32)
+        ).Write(np.zeros((4, 2), "f4"))
+        del time_array, feature_dim, time_dim, root
+        dataset.Close()
+
         store = LabeledDataset.read_file(path)
         sub = store.sel(time=slice("2010-06-02", "2010-06-03"))
         assert sub.sizes["time"] == 2
