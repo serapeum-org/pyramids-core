@@ -766,7 +766,7 @@ jobs:
           && (steps.vcpkg-installed-cache.outputs.cache-hit != 'true'
           || steps.vcpkg-downloads-restore.outputs.cache-hit != 'true')
         shell: bash
-        run: |
+        run: | # zizmor: ignore[template-injection] cache-hit outputs are trusted booleans, single-quoted
           set -euo pipefail
           mkdir -p cacheseed
           INSTALLED_HIT='${{ steps.vcpkg-installed-cache.outputs.cache-hit }}'
@@ -1561,7 +1561,7 @@ jobs:
         if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
+        run: | # zizmor: ignore[template-injection] release tag and github.repository are trusted, single-quoted
           set -euo pipefail
           gh release upload '${{ steps.release-tag.outputs.tag }}' \
               dist/*.whl dist/*.tar.gz \
@@ -1569,6 +1569,7 @@ jobs:
               --clobber
 
       - name: Publish to PyPI
+        # zizmor: ignore[use-trusted-publishing] token publish by choice; OIDC needs a PyPI publisher first (#1794)
         if: github.event_name == 'workflow_run'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
@@ -1597,7 +1598,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
+        run: | # zizmor: ignore[template-injection] release tag and github.repository are trusted, single-quoted
           set -euo pipefail
           gh release upload '${{ steps.release-tag.outputs.tag }}' \
               dist-shim/*.whl dist-shim/*.tar.gz \
@@ -1611,6 +1612,7 @@ jobs:
       # failed shim publish is surfaced (the step shows red) but does not fail the job;
       # re-run it once the token is scoped for both projects.
       - name: Publish legacy shim to PyPI (pyramids-gis project)
+        # zizmor: ignore[use-trusted-publishing] token publish by choice; OIDC needs a PyPI publisher first (#1794)
         if: github.event_name == 'workflow_run'
         continue-on-error: true
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

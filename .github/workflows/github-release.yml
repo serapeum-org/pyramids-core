@@ -165,7 +165,7 @@ jobs:
   # that cannot install or import on a supported target blocks the tag/release chain.
   pure-wheel-test:
     needs: prepare
-    uses: ./.github/workflows/pure-wheel-test.yml
+    uses: ./.github/workflows/pure-wheel-test.yml # zizmor: ignore[self-repository] ./ lets actionlint check inputs
     with:
       branch: ${{ needs.prepare.outputs.branch }}
 
