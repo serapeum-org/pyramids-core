@@ -4649,11 +4649,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         _check_reduce_how(how, q)
         if how in COUNTING_REDUCERS:
             raise ValueError(
-                f"coarsen: how must be one of {sorted(_COARSEN_HOWS | {'quantile'})}, got "
-                f"{how!r}. The counting reducers "
-                f"({', '.join(sorted(COUNTING_REDUCERS))}) are excluded: their flag bands carry "
-                f"the FLAG_NO_DATA sentinel, which must not surface as a data value. Use "
-                f"`reduce(how=...)`, which declares that no-data value."
+                f"coarsen: the counting reducers "
+                f"({', '.join(sorted(COUNTING_REDUCERS))}) are excluded, because their flag "
+                f"bands carry the FLAG_NO_DATA sentinel, which must not surface as a data "
+                f"value. Use `reduce(how=...)`, which declares that no-data value. Got "
+                f"{how!r}; coarsen takes {sorted(_COARSEN_ACCEPTS)}."
             )
         if boundary not in _BOUNDARIES:
             raise ValueError(
@@ -4705,19 +4705,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"interp_like() method must be one of {list(_INTERP_KINDS)}, got {method!r}."
             )
         self._assert_same_topology(other, "interp_like")
-        own = self._alongtime_coord("interp_like")
-        # Refuse a too-short axis BY NAME rather than letting scipy surface "The number of
-        # derivatives at boundaries does not match": `cubic` needs 4 source steps, `quadratic`
-        # 3. The table is IMPORTED from the NetCDF side, not copied, so the two classes cannot
-        # drift on it -- which is the point of #1816. An earlier commit on this branch claimed
-        # the mesh "matches the twin including that wart"; the twin has no wart, it has this
-        # guard, and that claim was false.
+        self._alongtime_coord("interp_like")
         minimum = _INTERP_MIN_POINTS[method]
-        if len(own) < minimum:
-            raise ValueError(
-                f"interp_like() method {method!r} needs at least {minimum} source steps along "
-                f"time, but it has {len(own)}. Use a lower-order method or a longer axis."
-            )
         target = other._alongtime_coord("interp_like")
         target_units, target_calendar = other._declared_time_metadata()
         new_vars: dict[str, MeshVariable] = {}
@@ -4730,6 +4719,19 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             if data is None:
                 raise ValueError(
                     f"Variable {name!r} has no loaded data to interpolate."
+                )
+            # Checked PER VARIABLE, not once on the dataset's axis. The first version of this
+            # guard read `_alongtime_coord`, which is the first temporal variable's axis, and
+            # then interpolated each variable against its own -- so a dataset holding a 5-step
+            # and a 3-step variable passed the guard (5 >= 4 for cubic) and then leaked scipy's
+            # "The number of derivatives at boundaries does not match" on the short one, which
+            # is the exact message this guard exists to replace (round 2: R2-M1).
+            steps = int(np.asarray(data).shape[axis])
+            if steps < minimum:
+                raise ValueError(
+                    f"interp_like() method {method!r} needs at least {minimum} source steps "
+                    f"along time, but variable {name!r} has {steps}. Use a lower-order method "
+                    f"or a longer axis."
                 )
             source_scale, target_scale = _interp_scale(
                 _variable_time_coord(var), target
@@ -5398,8 +5400,18 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             data = var.data
             if data is None:
                 raise ValueError(f"Variable {name!r} has no loaded data.")
+            # `skipna=True` blanks the declared sentinel so the search skips it. `skipna=False`
+            # must NOT: the twin searches the raw values, so a sentinel is a VALUE there, and
+            # blanking it first made it a gap that then WON the search. Measured on a variable
+            # declaring -9999.0 over [1, -9999, 3, 2]: the mesh answered index 1 (the sentinel)
+            # where the twin answers 2 (the real maximum) (round 2: R2-M3).
+            searched = (
+                gaps_as_nan(np.asarray(data), var.nodata)
+                if skipna
+                else np.asarray(data)
+            )
             values, nodata = _extremum_values(
-                gaps_as_nan(np.asarray(data), var.nodata),
+                searched,
                 axis,
                 largest=largest,
                 skipna=skipna,
@@ -6221,6 +6233,15 @@ _COARSEN_HOWS: frozenset[str] = frozenset(
     {"mean", "sum", "min", "max", "median", "std"}
 )
 
+#: What `coarsen` actually accepts, as opposed to the six names `_COARSEN_HOWS` documents.
+#: `_check_reduce_how` admits every reducer the shared registry knows, so `var`, `prod` and
+#: `quantile` reach `coarsen` too -- measured, after the gate moved there for the `q` pairing.
+#: The refusal message quotes THIS set, so it can no longer name a vocabulary that disagrees
+#: with what the gate allows (round 2: R2-M4).
+_COARSEN_ACCEPTS: frozenset[str] = frozenset(
+    _COARSEN_HOWS | {"quantile", "var", "prod"}
+)
+
 
 def _check_reduce_how(
     how: str, q: float | None, *, allow_quantile: bool = True
@@ -6555,7 +6576,12 @@ def _coarsened_variable(
     # variable, where window_positions(boundary="trim") would raise instead, and the caller's
     # own "no variable has as many as N steps" aggregate error must be the one that fires.
     blocks = len(coord) // window
-    if blocks == 0:
+    # `pad` is EXEMPT from the too-short decision: padding a short axis up to one full window is
+    # the single thing that boundary exists for, and `window_positions` names it as the remedy
+    # when it refuses a ragged axis. Gating it behind blocks>=1 refused the only call it was
+    # added to serve -- measured: 2 steps, window 5, boundary="pad" raised instead of returning
+    # one padded block (round 2: R2-M2).
+    if blocks == 0 and boundary != "pad":
         if sweeping:
             # A sweep skips what it cannot bin, as `convert_units` skips the variables with no
             # units to convert from: one short variable should not lose the whole call. The
