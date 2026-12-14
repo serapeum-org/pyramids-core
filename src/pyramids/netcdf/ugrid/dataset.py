@@ -75,11 +75,11 @@ from pyramids.dataset import Dataset
 from pyramids.dataset.ops.units import convert_array
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf._mdim import no_data_value_of, open_mdarray
-from pyramids.netcdf.engines.selection import _INTERP_MIN_POINTS
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
 
 # Imported, not copied: the minimum source steps each interp kind needs is the NetCDF side's
 # own table, so `interp_like` on either class refuses the same short axes (#1816).
+from pyramids.netcdf.engines.selection import _INTERP_MIN_POINTS
 from pyramids.netcdf.ugrid import construct as _construct
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import plot as _ugrid_plot
