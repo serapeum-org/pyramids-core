@@ -1,0 +1,50 @@
+name: Import Timing Probe
+
+# Diagnostic, not a gate: measures how long `import pyramids` and its GDAL prerequisites take on
+# each runner OS, to establish whether a slow import is a property of this project or of one
+# machine. A local Windows box measured `import osgeo` at 577s wall against 0.08s CPU -- waiting,
+# not computing -- while the same env loaded `gdal.dll` directly in 0.03s. CI is the control.
+#
+# `workflow_dispatch` only. Nothing here gates a merge, so there is no reason to spend a 3-OS
+# matrix on every push; run it by hand when the question comes up.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      repeats:
+        description: "Fresh subprocess runs per phase"
+        required: false
+        default: "2"
+        type: string
+
+jobs:
+  import-timing:
+    name: import timing (${{ matrix.os }}, ${{ matrix.environment }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+        environment: [py313]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a  # pixi/v1.3.0
+        with:
+          environments: ${{ matrix.environment }}
+          activate-environment: ${{ matrix.environment }}
+          # Matches tests.yml: Windows skips the pixi cache to keep the repo inside its 10 GB
+          # Actions budget (#1795).
+          cache: ${{ !startsWith(matrix.os, 'windows') }}
+          version: v0.84.2
+
+      - name: Measure import time
+        run: python ci/measure-import-time.py --repeats ${{ inputs.repeats }}
