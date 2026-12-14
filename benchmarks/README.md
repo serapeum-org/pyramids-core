@@ -52,6 +52,9 @@ One module per subsystem (a list, not a table, so every line stays within the re
 - **`test_bench_memory.py`** — asserts the lazy/dask read stays **memory-bounded** via a deterministic
   structural check (dask array, > 1 partition, largest chunk ≪ full array) plus a lazy-equals-eager correctness
   check.
+- **`test_bench_import.py`** — the cost of `import pyramids` and of `import osgeo`, each in a **fresh
+  interpreter**, against a bare `python -c "pass"` baseline. Guards the module-scope `Config()` driver
+  registration and catches a heavy top-level import, which every consumer pays on every process start.
 
 Every operation named in the tracking issue's hot-path table is covered. The COG and NetCDF read groups keep
 the full-resolution / eager read alongside the decimated / lazy one in the same comparison group, so a run shows
@@ -68,6 +71,17 @@ the partial-read win directly.
   multidim writer — no `netCDF4` / `h5netcdf` backend needed).
 - Read benchmarks reuse a **session-scoped** dataset, i.e. a **warm** GDAL block cache — a consistent regime.
   If you need cold-cache numbers, read a fresh file per round instead.
+- **Import benchmarks shell out, and that is deliberate.** An import is cached in `sys.modules` after the
+  first one, so timing it in-process measures round 1 and then nothing. `test_bench_import.py` therefore runs
+  each round in a new interpreter via `benchmark.pedantic`, with a low round count because a process start is
+  not free. The timing includes interpreter startup, which is why the bare-startup baseline is benchmarked in
+  the same group: read the **delta**, not the absolute. Both rising means the runner slowed down; only the
+  import rising means the package did.
+- **Minutes instead of milliseconds from an import benchmark is a machine problem, not a package one.** The
+  Windows loader can stall for hundreds of seconds resolving the `_gdal` extension's DLL closure — measured at
+  ~450s wall against ~0.1s CPU on one local box, versus ~0.2s on every CI runner. Use
+  `ci/measure-import-time.py`, which reports wall against CPU and so separates *waiting* from *computing*,
+  before concluding anything about pyramids.
 - Cloud/COG reads are **network-bound**: measure bytes transferred / range-request count (GDAL `/vsicurl/`
   stats), not wall-clock, and keep them behind the `live` marker — not added here.
 
