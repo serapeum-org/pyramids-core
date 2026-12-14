@@ -39,6 +39,10 @@ from pyramids.base._reductions import (
     shifted,
     weighted_statistic,
 )
+
+# Imported, not copied: `shift`'s fill-value rule is the NetCDF side's, so a bool is refused
+# identically on both classes (#1816).
+from pyramids.netcdf.engines.selection import _check_fill_value
 from pyramids.netcdf.ugrid._facades import _axis_distances
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 
@@ -872,13 +876,20 @@ class _MeshSelection(_MeshEngine):
             ValueError: No variable has a time dimension, or a temporal variable has no
                 loaded data.
         """
+        # Validate with the TWIN's own checker rather than a copy: `True` is a `Real` equal to
+        # 1, so an unvalidated bool silently filled with 1.0 where `NetCDFBase.shift` refuses it
+        # by name (round 1: M2).
+        _check_fill_value(fill_value)
         fill = np.nan if fill_value is None else fill_value
         return self._ds._transform_time(
             "shift",
             lambda d, axis: shifted(d, axis, periods, fill),
-            # Move a per-step mask with the snapshots (time on axis 0), vacated steps inactive —
-            # a shifted-in step holds NaN data, so False is right (review H1).
-            active_fn=lambda m: shifted(m, 0, periods, False),
+            # Move a per-step mask with the snapshots (time on axis 0). A vacated step is
+            # inactive only when it holds NaN -- which was unconditionally true when `shift`
+            # always filled with NaN (the premise of the earlier comment here), and is false
+            # once `fill_value` supplies a real number the caller chose. Marking such a step
+            # inactive would hide the fill it was asked for (round 1: M3).
+            active_fn=lambda m: shifted(m, 0, periods, fill_value is not None),
         )
 
     def sortby(self, *, ascending: bool = True) -> MeshDataset:
