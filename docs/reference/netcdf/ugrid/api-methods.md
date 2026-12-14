@@ -80,7 +80,7 @@ both paths.
 | Method | Source | Description |
 |--------|--------|-------------|
 | `set_crs(crs, epsg)` | **(D)** | Assign a CRS without reprojecting |
-| `to_crs(to_epsg)` | **(D)** | Reproject all node coordinates |
+| `to_crs(crs, *, to_epsg)` | **(D)** | Reproject all node coordinates; `to_epsg` deprecated, use `crs` |
 
 ---
 
@@ -273,8 +273,8 @@ both paths.
 | `integrate(variable_name)` | **(D)** | Definite integral along time (consumes the axis) |
 | `cumulative_integrate(variable_name)` | **(D)** | Running integral along time (keeps the axis) |
 | `rank(variable_name, pct)` | **(D)** | Rank each element's values along time, ties averaged |
-| `coarsen(window, how, variable_name)` | **(D)** | Block-aggregate time by a count of steps |
-| `interp_like(other)` | **(D)** | Interpolate onto another dataset's time stamps |
+| `coarsen(window, how, variable_name, *, boundary, skipna, q)` | **(D)** | Block-aggregate time |
+| `interp_like(other, method)` | **(D)** | Interpolate onto another dataset's time stamps |
 | `convert_calendar(calendar, align_on)` | **(D)** | Restamp the time axis onto another CF calendar |
 | `interp_calendar(target)` | **(D)** | Interpolate onto another dataset's stamps across calendars |
 | `sel_time(index)` | **(D)** | Select a single time step |
@@ -287,25 +287,25 @@ both paths.
 | `max(skipna)` | **(D)** | Maximum over time |
 | `std(skipna)` | **(D)** | Std-dev over time |
 | `var(skipna)` | **(D)** | Variance over time |
-| `cumsum()` | **(D)** | Cumulative sum along time |
-| `cumprod()` | **(D)** | Cumulative product along time |
-| `shift(periods)` | **(D)** | Shift along time, vacated → NaN |
+| `cumsum(*, skipna)` | **(D)** | Cumulative sum along time |
+| `cumprod(*, skipna)` | **(D)** | Cumulative product along time |
+| `shift(periods, *, fill_value)` | **(D)** | Shift along time; vacated steps take `fill_value` (NaN by default) |
 | `ffill(limit, dim)` | **(D)** | Forward-fill gaps |
 | `bfill(limit, dim)` | **(D)** | Back-fill gaps |
 | `interpolate_na(method, limit, ...)` | **(D)** | Fill time gaps by interpolation |
 | `rolling(window, how, center, ...)` | **(D)** | Rolling-window reduction |
-| `diff(n)` | **(D)** | Discrete difference along time |
+| `diff(n, *, label)` | **(D)** | Discrete difference along time; `label` picks the stamped edge |
 | `head(n)` | **(D)** | Keep first N time steps |
 | `tail(n)` | **(D)** | Keep last N time steps |
 | `thin(step)` | **(D)** | Keep every step-th time step |
 | `squeeze()` | **(D)** | Drop time dim when length 1 |
-| `argmin()` | **(D)** | Time index of each element's min |
-| `argmax()` | **(D)** | Time index of each element's max |
-| `idxmin()` | **(D)** | Time coordinate of each element's min |
-| `idxmax()` | **(D)** | Time coordinate of each element's max |
+| `argmin(*, skipna)` | **(D)** | Time index of each element's min |
+| `argmax(*, skipna)` | **(D)** | Time index of each element's max |
+| `idxmin(*, skipna)` | **(D)** | Time coordinate of each element's min |
+| `idxmax(*, skipna)` | **(D)** | Time coordinate of each element's max |
 | `dropna(how, thresh, dim)` | **(D)** | Drop time steps without enough valid cells |
-| `drop_duplicates()` | **(D)** | Keep first of each distinct time coord |
-| `sortby()` | **(D)** | Sort time steps by coordinate value |
+| `drop_duplicates(*, keep)` | **(D)** | Keep `first`/`last` of each distinct time coord, or drop repeats |
+| `sortby(*, ascending)` | **(D)** | Sort time steps by coordinate value, ascending or descending |
 
 ---
 

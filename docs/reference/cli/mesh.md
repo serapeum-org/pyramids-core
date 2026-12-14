@@ -237,7 +237,9 @@ pyramids mesh advanced bfill [-h] [--overwrite] [--limit LIMIT] [--dim DIM] file
 block-reduce the time axis by a window
 
 ```text
-pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [--var VAR] file output
+pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [--var VAR]
+                               [--boundary {exact,trim,pad}] [--skipna | --no-skipna] [--q Q]
+                               file output
 ```
 
 | argument | | description |
@@ -251,6 +253,9 @@ pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [-
 | `--window` | **required** | number of steps per block |
 | `--how` | optional | aggregation per block (mean, sum, min, max, ...) |
 | `--var` | optional | data variable to act on; required only when the mesh has >1 data variable |
+| `--boundary` | optional | `exact` (default, refuses a leftover step), `trim` (drop it) or `pad` (keep it) |
+| `--skipna` / `--no-skipna` | optional | skip gaps inside a block instead of letting them poison it |
+| `--q` | optional | quantile in `[0, 1]`, required with `--how quantile` |
 
 #### `pyramids mesh advanced collapse-layer`
 

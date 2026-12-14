@@ -1355,6 +1355,40 @@ constructors, which were internal plumbing and are now private with **no** alias
 | `MeshSpatialIndex.face_strtree` | `MeshSpatialIndex.face_rtree` | drops shapely's `STRtree` type name |
 | `Mesh2d.from_gdal_group` | `Mesh2d._from_gdal_group` | **private, no alias** — internal GDAL path |
 | `Connectivity.from_gdal_array` | `Connectivity._from_gdal_array` | **private, no alias** — internal GDAL path |
+
+**`mesh.coarsen` refuses a ragged axis (`netcdf/ugrid/`, BREAKING).** `MeshDataset.coarsen`'s new `boundary`
+parameter defaults to `"exact"`, matching `NetCDFBase.coarsen`. The mesh previously dropped a trailing partial
+window silently and documented that it did, so a call whose window does not divide the axis evenly now raises
+instead of returning a shorter series:
+
+```python
+# before — 3 steps, window 2
+mesh.selection.coarsen(window=2)            # -> 1 block, the 3rd step dropped
+# after
+mesh.selection.coarsen(window=2)            # -> ValueError: ... 1 step(s) would be left over
+mesh.selection.coarsen(window=2, boundary="trim")   # the old behaviour, explicitly
+mesh.selection.coarsen(window=2, boundary="pad")    # keep the tail as a shorter block
+```
+
+The same applies to the CLI: `pyramids mesh coarsen --window N` now exits with an error on a ragged axis; pass
+`--boundary trim` for the previous behaviour. `coarsen` also gained `skipna` and `q`, and still refuses the
+counting reducers (`count`/`all`/`any`) — use `reduce(how=...)` for those, which declares their flag no-data.
+
+**Mesh members that gained an option (`netcdf/ugrid/`, additive).** Each is keyword-only with its twin's default,
+so existing calls are unaffected:
+
+| member | new option |
+|---|---|
+| `diff` | `label` |
+| `shift` | `fill_value` |
+| `interp_like` | `method` |
+| `cumsum`, `cumprod`, `argmax`, `argmin`, `idxmax`, `idxmin` | `skipna` |
+| `sortby` | `ascending` |
+| `drop_duplicates` | `keep` |
+
+**`mesh.to_crs(to_epsg=)` is deprecated (`netcdf/ugrid/`).** `crs` is now the primary parameter, matching
+`NetCDFBase.to_crs`; `to_epsg` keeps working with a `DeprecationWarning` and is removed at 0.90.0. Passing both
+raises.
 | `MeshDataset.data_vars` | `MeshDataset.variables` (or `mesh[name]`) | `variables` gained a read half |
 
 **`mesh.variables` became a mapping (`netcdf/ugrid/`).** `MeshDataset.variables` used to be an edit-only
