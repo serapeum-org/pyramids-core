@@ -1374,7 +1374,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
         return self.spatial.crop(bbox=(xmin, ymin, xmax, ymax))
 
-    def to_crs(self, to_epsg: int | str | Any) -> MeshDataset:
+    def to_crs(
+        self,
+        crs: int | str | Any = None,
+        *,
+        to_epsg: int | str | Any = None,
+    ) -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSpatial.to_crs`."""
         warnings.warn(
             "`mesh.to_crs` is deprecated and will be removed in 0.90.0; use "
@@ -1382,7 +1387,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.spatial.to_crs(to_epsg)
+        return self.spatial.to_crs(crs, to_epsg=to_epsg)
 
     @property
     def time_values(self) -> list | None:
