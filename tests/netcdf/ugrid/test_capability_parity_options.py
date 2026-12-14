@@ -207,3 +207,46 @@ class TestDropDuplicatesKeep:
     def test_keep_is_keyword_only(self):
         with pytest.raises(TypeError):
             self._dupes().drop_duplicates("last")
+
+
+class TestTheDeprecatedFacadesForwardTheNewOptions:
+    """`mesh.<verb>` is deprecated (removed 0.90.0) but must still carry the new option.
+
+    Coverage measurement pointed here: `engines/selection.py` reaches 100% line+branch from the
+    engine tests above, while the facade bodies in `dataset.py` were never executed. A facade
+    that accepted a keyword and dropped it would return the DEFAULT as though the caller's value
+    had been honoured -- a silent wrong answer, which is worse than a `TypeError`.
+    """
+
+    @pytest.mark.parametrize("verb", ["cumsum", "cumprod"])
+    def test_cumulative_facades_forward_skipna(self, verb):
+        """`skipna=False` must reach the engine, leaving NaN after the gap."""
+        with pytest.warns(DeprecationWarning):
+            out = getattr(_mesh(), verb)(skipna=False)
+        assert all(np.isnan(v) for v in _face0(out)[1:]), _face0(out)
+
+    @pytest.mark.parametrize(
+        "verb,expected",
+        [("argmax", 1.0), ("argmin", 1.0), ("idxmax", 6.0), ("idxmin", 6.0)],
+    )
+    def test_extremum_facades_forward_skipna(self, verb, expected):
+        """At `skipna=False` the gap wins, so each must answer with its position/stamp."""
+        with pytest.warns(DeprecationWarning):
+            out = getattr(_mesh(), verb)(skipna=False)
+        assert _collapsed0(out) == [expected], _collapsed0(out)
+
+    def test_sortby_facade_forwards_ascending(self):
+        with pytest.warns(DeprecationWarning):
+            out = _mesh().sortby(ascending=False)
+        assert out["d"].attributes["time_values"] == [18.0, 12.0, 6.0, 0.0]
+
+    def test_drop_duplicates_facade_forwards_keep(self):
+        mesh = _mesh(SERIES, times=[0.0, 6.0, 6.0, 18.0])
+        out = mesh.drop_duplicates(keep="last")
+        np.testing.assert_allclose(np.asarray(out["d"].data)[:, 1], [1.0, 3.0, 4.0])
+
+    def test_a_facade_default_still_matches_the_engine_default(self):
+        """The forwarding must not change the default either."""
+        with pytest.warns(DeprecationWarning):
+            via_facade = _face0(_mesh().cumsum())
+        np.testing.assert_allclose(via_facade, _face0(_mesh().selection.cumsum()))
