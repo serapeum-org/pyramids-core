@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import builtins
 import importlib
+import importlib.util
 import inspect
 
 import pytest
@@ -223,6 +224,27 @@ class TestQualifiedReferencesResolve:
                 break
         return found
 
+    @staticmethod
+    def _verifiable(ref: str) -> bool:
+        """Say whether `ref`'s own package is installed, so failing to resolve it means something.
+
+        The bare-wheel `-m core` job installs the wheel with core dependencies only, so a
+        reference to a type that arrives with an optional extra -- `requests.Request`, pulled in
+        transitively by `stac` and declared nowhere in `pyproject.toml` -- is simply absent there
+        and cannot be told apart from a typo. Resolution is only evidence where the package
+        exists, so treat an absent root as unverifiable rather than dangling. Wherever it IS
+        installed (the dev env and the extras jobs) the reference is still resolved strictly, so a
+        real typo in a third-party name keeps failing; a `pyramids` root is always verifiable, so
+        the wrong-pyramids-reference defect this guard was written for is unaffected.
+        """
+        root = ref.split(".", 1)[0]
+        if root in stac_package.__all__:
+            return True
+        try:
+            return importlib.util.find_spec(root) is not None
+        except (ImportError, ValueError):
+            return False
+
     def test_every_dotted_reference_in_a_public_docstring_resolves(self):
         """No public docstring cites a module, class or member that is not there."""
         dangling: dict[str, list[str]] = {}
@@ -244,7 +266,9 @@ class TestQualifiedReferencesResolve:
                     for fragment in doc.split(marker)[1:]
                 }
                 gap = sorted(
-                    ref for ref in referenced if "." in ref and not self._resolves(ref)
+                    ref
+                    for ref in referenced
+                    if "." in ref and self._verifiable(ref) and not self._resolves(ref)
                 )
                 if gap:
                     dangling[label] = gap
