@@ -17,6 +17,7 @@ from pandas import DataFrame
 
 from pyramids import __path__
 from pyramids.base._errors import DriverNotExistError, OptionalPackageDoesNotExist
+from pyramids.base._gdal_caps import VERSION_GATED_RESAMPLING
 
 logger = logging.getLogger(__name__)
 
@@ -297,11 +298,9 @@ INTERPOLATION_METHODS = {
 
 # Methods that exist only on newer GDAL; used to give a version-aware error when
 # they are requested on a build that lacks them, instead of a generic "does not
-# exist" that lists a method set differing from the documented one.
-_VERSION_GATED_METHODS = {
-    "sum": ("GRA_Sum", "3.1"),
-    "rms": ("GRA_RMS", "3.3"),
-}
+# exist" that lists a method set differing from the documented one. The catalogue
+# itself lives in the bundled-GDAL capability layer so every GDAL-version fact has
+# a single home (see pyramids.base._gdal_caps).
 
 
 def resolve_resampling(method: str) -> int:
@@ -358,8 +357,8 @@ def resolve_resampling(method: str) -> int:
         )
     key = method.lower().strip()
     if key not in INTERPOLATION_METHODS:
-        if key in _VERSION_GATED_METHODS:
-            attr, min_ver = _VERSION_GATED_METHODS[key]
+        if key in VERSION_GATED_RESAMPLING:
+            attr, min_ver = VERSION_GATED_RESAMPLING[key]
             raise ValueError(
                 f"resampling method {method!r} requires GDAL >= {min_ver} "
                 f"(gdal.{attr} is unavailable in the installed GDAL "
