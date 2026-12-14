@@ -547,6 +547,25 @@ class _MeshSelection(_MeshEngine):
                 [[1.0, 2.0], [4.0, 6.0], [9.0, 12.0]]
 
                 ```
+            - A gap holds the running total by default, and poisons it when asked to:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [np.nan, 2.0], [3.0, 3.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> np.asarray(mesh.selection.cumsum()["d"].data)[:, 0].tolist()
+                [1.0, 1.0, 4.0]
+                >>> np.asarray(
+                ...     mesh.selection.cumsum(skipna=False)["d"].data
+                ... )[:, 0].tolist()
+                [1.0, nan, nan]
+
+                ```
         """
         return self._ds._transform_time(
             "cumsum",
@@ -870,6 +889,27 @@ class _MeshSelection(_MeshEngine):
                 :meth:`pyramids.netcdf.NetCDFBase.sortby`; the descending order is the
                 stable ascending one reversed, so ties keep a deterministic order and
                 date-like stamps need no negation.
+
+        Examples:
+            - Ascending by default, descending on request:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> v = mesh.variables["d"]
+                >>> v.attributes = {**v.attributes, "time_values": [12.0, 0.0, 6.0]}
+                >>> mesh.selection.sortby()["d"].attributes["time_values"]
+                [0.0, 6.0, 12.0]
+                >>> mesh.selection.sortby(ascending=False)["d"].attributes["time_values"]
+                [12.0, 6.0, 0.0]
+
+                ```
 
         Returns:
             MeshDataset: A new dataset with steps ordered by time coordinate --
