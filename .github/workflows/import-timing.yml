@@ -55,6 +55,12 @@ jobs:
           version: v0.84.2
 
       - name: Measure import time
+        # The input goes through `env`, not straight into `run`. Interpolating `${{ inputs.* }}` into
+        # a shell command lets a dispatcher inject code (`2; curl ... | sh`) -- zizmor flags it
+        # template-injection at High confidence. As an environment variable the value is data the
+        # shell never parses as code, and quoting `"$REPEATS"` keeps it one argument.
         # `inputs` is empty on a pull_request event, so fall back rather than passing an empty
         # `--repeats` that argparse would reject.
-        run: python ci/measure-import-time.py --repeats ${{ inputs.repeats || '2' }}
+        env:
+          REPEATS: ${{ inputs.repeats || '2' }}
+        run: python ci/measure-import-time.py --repeats "$REPEATS"
