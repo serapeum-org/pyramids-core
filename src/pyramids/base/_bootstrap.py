@@ -24,11 +24,12 @@ the package without the vendor-dir resolution breaking.
 
 from __future__ import annotations
 
+import ctypes
 import os
 import sys
 import sysconfig
 import warnings
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # Captured at import time, BEFORE pyramids puts its vendored osgeo on sys.path and before
 # any `from osgeo import ...` runs downstream: `pyramids/__init__.py` imports this module
@@ -78,8 +79,9 @@ def gdal_env_is_host_managed() -> bool:
 
     When `True`, pyramids does not set or overwrite `GDAL_DRIVER_PATH`, `GDAL_DATA`,
     `PROJ_LIB` / `PROJ_DATA` or `PATH` and does not activate its vendored GDAL tree -- it leaves
-    those environment variables to whatever host already set them (#1588). Resolution, highest
-    precedence first:
+    those environment variables to whatever host already set them (#1588). On Linux it also
+    declines the global-symbol promotion and its pre-import (see `promotion_is_wanted`), both of
+    which are process-global GDAL changes of the same kind. Resolution, highest precedence first:
 
     - `PYRAMIDS_MANAGE_GDAL_ENV` -- `0` / `false` / `no` / `off` forces host-managed; `1` / `true`
       / `yes` / `on` forces pyramids-managed; any other value (empty, whitespace, a typo) is
@@ -196,6 +198,90 @@ def _register_windows_dll_dirs(pkg_dir: Path) -> None:  # pragma: no cover
             if candidate_str not in path.split(os.pathsep):
                 os.environ["PATH"] = candidate_str + os.pathsep + path
             break
+
+
+def _resident_libgdal_path() -> str | None:
+    """Absolute path of the `libgdal` already mapped into this process, if any.
+
+    Read from `/proc/self/maps` rather than guessed from a soname, because the name is exactly
+    what cannot be relied on: an auditwheel-repaired wheel carries a content-hashed
+    `libgdal-<hash>.so.*` that changes between releases, while conda-forge ships a plain
+    `libgdal.so.<ver>`. The mapped path is the same object in both layouts.
+
+    Returns:
+        str | None: the path, or `None` on a platform without `/proc/self/maps` or when no
+            libgdal is mapped (nothing has imported `osgeo` yet).
+    """
+    found = None
+    try:
+        with open("/proc/self/maps", encoding="utf-8") as maps:
+            for line in maps:
+                path = line.rstrip("\n").partition(" /")[2]
+                if path and PurePosixPath("/" + path).name.startswith("libgdal"):
+                    found = "/" + path
+                    break
+    except OSError:
+        found = None
+    return found
+
+
+def promote_gdal_symbols() -> bool:
+    """Publish the resident `libgdal`'s symbols to the process-global scope (Linux, on demand).
+
+    A GDAL driver plugin is `dlopen`-ed *by* libgdal. ELF has no flat-namespace fallback and
+    CPython loads `osgeo._gdal` with `RTLD_LOCAL`, so libgdal's symbols stay private to that
+    extension and a plugin which does not hard-link one specific libgdal cannot resolve
+    `GDALAllRegister` -- it fails with `undefined symbol: _ZTI8OGRLayer`. Hard-linking is what
+    the plugin must avoid, because the soname differs between a pip-wheel and a conda layout.
+
+    `dlopen(RTLD_NOLOAD | RTLD_GLOBAL)` promotes an object that is already mapped, returning the
+    same handle without re-running its constructors, so this does not load a second GDAL.
+
+    **This is deliberately NOT called at `import pyramids`.** Widening the scope makes every
+    object loaded *afterwards* resolve `GDAL*` / `proj_*` / `GEOS*` against libgdal's copies
+    rather than its own bundled ones, and several PyPI wheels in this stack ship their own
+    (`pyproj` a libproj plus `proj.db`, `shapely` a libgeos, `pyogrio` a whole second libgdal of
+    a different minor). Promoting during import broke exactly that way: PROJ lost its database
+    context and cross-CRS transforms returned `nan`. Called later, it is safe for everything
+    already imported -- CPython always adds `RTLD_NOW` when loading an extension, so those
+    modules bound their symbols eagerly at load and are never re-bound.
+
+    The caller therefore owns the timing: promote once the packages that matter are loaded and
+    immediately before `gdal.AllRegister()` is re-run to pick up a plugin that previously failed
+    to load. `pyramids-lazy` is the intended caller, which keeps the cost on processes that
+    actually install the plugin.
+
+    Returns:
+        bool: `True` when a resident libgdal was promoted. `False` on a non-Linux platform (macOS
+            host-resolves through its two-level namespace, Windows PE binds by DLL name), when
+            `gdal_env_is_host_managed()` defers to a host (#1588), or when no libgdal is mapped.
+
+    Examples:
+        - Off Linux, or before anything has imported `osgeo`, it reports that it did nothing:
+            ```python
+            >>> from pyramids.base._bootstrap import promote_gdal_symbols
+            >>> promote_gdal_symbols()  # doctest: +SKIP
+            True
+
+            ```
+    """
+    promoted = False
+    if sys.platform.startswith("linux") and not gdal_env_is_host_managed():
+        library = _resident_libgdal_path()
+        if library is not None:  # pragma: no cover - see below
+            # Not measurable by coverage, and deliberately so: widening the scope inside the
+            # pytest process would leave it widened for every later test, which is the exact
+            # failure this function's docstring describes. The Linux probes in
+            # tests/base/test_bootstrap.py therefore exercise these lines in a SUBPROCESS,
+            # where coverage cannot follow them. The decision logic above is covered in-process.
+            flags = os.RTLD_NOLOAD | os.RTLD_GLOBAL
+            try:
+                ctypes.CDLL(library, mode=flags)
+            except OSError:
+                promoted = False
+            else:
+                promoted = True
+    return promoted
 
 
 def activate_vendored_osgeo(pkg_dir: Path) -> bool:

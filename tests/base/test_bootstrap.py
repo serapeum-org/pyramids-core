@@ -14,6 +14,7 @@ import sysconfig
 from pathlib import Path
 
 import pytest
+from osgeo import gdal
 
 from pyramids.base import _bootstrap
 from pyramids.base._bootstrap import activate_vendored_osgeo, host_gdal_preloaded
@@ -325,4 +326,196 @@ class TestHostEnvCapture:
         got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
         assert got == str(expected), (
             f"env={env}: expected {expected}, got {got!r}; stderr={out.stderr[-300:]}"
+        )
+
+
+class TestGlobalSymbolVisibility:
+    """libgdal's symbols can be published on demand so GDAL-dlopened plugins bind (#1813)."""
+
+    def test_importing_pyramids_does_not_promote_anything(self):
+        """`import pyramids` must leave the dlopen scope and the vector stack alone.
+
+        Test scenario:
+            Promoting during import is what broke PROJ: anything loaded afterwards resolved
+            `proj_*` against libgdal's libproj rather than pyproj's bundled one, so CRS lookups
+            died with `no database context specified`, and the mitigation (pre-importing the
+            vector stack from `base`) violated the layering guard in
+            `test_base_does_not_import_feature.py`. Promotion is therefore opt-in: a fresh
+            interpreter must import pyramids with the flags untouched, pyproj still able to build
+            a CRS, and geopandas not dragged in by the bootstrap.
+        """
+        code = (
+            "import sys\n"
+            "before = getattr(sys, 'getdlopenflags', lambda: None)()\n"
+            "import pyramids\n"
+            "after = getattr(sys, 'getdlopenflags', lambda: None)()\n"
+            "import pyproj\n"
+            "print(before == after, pyproj.CRS.from_epsg(4326).to_epsg())\n"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        assert out.returncode == 0, (
+            f"import pyramids failed: stderr={out.stderr[-400:]}"
+        )
+        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
+        assert got == "True 4326", (
+            "importing pyramids must not change the dlopen flags and must leave pyproj able to "
+            f"resolve EPSG:4326; expected 'True 4326', got {got!r}; stderr={out.stderr[-300:]}"
+        )
+
+    @pytest.mark.skipif(
+        not sys.platform.startswith("linux"),
+        reason="promotion is Linux-only: macOS host-resolves, Windows PE binds by DLL name",
+    )
+    def test_promoting_publishes_libgdal_to_the_global_scope(self):
+        """On Linux the helper makes libgdal's symbols reachable through the global handle.
+
+        Test scenario:
+            This is the property a GDAL-dlopened plugin needs: before the call libgdal is
+            `RTLD_LOCAL` and private to `osgeo._gdal`, so `ctypes.CDLL(None)` cannot see
+            `GDALAllRegister`; after it the symbol resolves. `CDLL(None)` opens the main program
+            with global scope, which is the same scope the plugin's relocations are resolved
+            against.
+        """
+        code = (
+            "import ctypes, pyramids\n"
+            "from pyramids.base._bootstrap import promote_gdal_symbols\n"
+            "before = hasattr(ctypes.CDLL(None), 'GDALAllRegister')\n"
+            "ok = promote_gdal_symbols()\n"
+            "after = hasattr(ctypes.CDLL(None), 'GDALAllRegister')\n"
+            "print(before, ok, after)\n"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        assert out.returncode == 0, f"probe failed: stderr={out.stderr[-400:]}"
+        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
+        assert got == "False True True", (
+            "libgdal must be private before the call and global after it; expected "
+            f"'False True True', got {got!r}; stderr={out.stderr[-300:]}"
+        )
+
+    @pytest.mark.skipif(
+        not sys.platform.startswith("linux"),
+        reason="promotion is Linux-only",
+    )
+    def test_promoting_leaves_pyproj_working(self):
+        """Promotion after import does not re-bind modules that are already loaded.
+
+        Test scenario:
+            CPython always adds `RTLD_NOW` when loading an extension, so pyproj bound its own
+            bundled libproj eagerly at import and a later promotion cannot retarget it. This is
+            the whole reason the on-demand form needs no pre-binding, so it is pinned: import
+            pyproj, promote, then resolve a CRS that previously returned
+            `no database context specified`.
+        """
+        code = (
+            "import pyproj, pyramids\n"
+            "from pyramids.base._bootstrap import promote_gdal_symbols\n"
+            "promote_gdal_symbols()\n"
+            "print(pyproj.CRS.from_epsg(4326).to_epsg())\n"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        assert out.returncode == 0, f"probe failed: stderr={out.stderr[-400:]}"
+        got = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
+        assert got == "4326", (
+            f"pyproj must still resolve EPSG:4326 after promotion; got {got!r}; "
+            f"stderr={out.stderr[-300:]}"
+        )
+
+    def test_promotion_declines_off_linux_and_under_a_host(self, monkeypatch):
+        """Both opt-outs decline without touching the process.
+
+        Test scenario:
+            macOS and Windows need no promotion, and a host-managed GDAL environment (#1588)
+            must keep its process-global state -- `PYRAMIDS_MANAGE_GDAL_ENV=0` is therefore the
+            documented way to switch the promotion off. Neither path may reach `ctypes`.
+        """
+        monkeypatch.setattr(
+            _bootstrap, "_resident_libgdal_path", lambda: "/should/not/be/used"
+        )
+        monkeypatch.setattr(sys, "platform", "darwin")
+        assert _bootstrap.promote_gdal_symbols() is False, "macOS must decline"
+        monkeypatch.setattr(sys, "platform", "win32")
+        assert _bootstrap.promote_gdal_symbols() is False, "Windows must decline"
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(_bootstrap, "gdal_env_is_host_managed", lambda: True)
+        assert _bootstrap.promote_gdal_symbols() is False, (
+            "a host-managed GDAL environment must decline"
+        )
+
+    def test_promotion_declines_when_no_libgdal_is_mapped(self, monkeypatch):
+        """With nothing to promote the helper reports `False` rather than raising.
+
+        Test scenario:
+            `_resident_libgdal_path` returns `None` when no libgdal is mapped, which is the
+            state before anything imports `osgeo`. The helper must treat that as "nothing to
+            do".
+        """
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(_bootstrap, "gdal_env_is_host_managed", lambda: False)
+        monkeypatch.setattr(_bootstrap, "_resident_libgdal_path", lambda: None)
+        assert _bootstrap.promote_gdal_symbols() is False, (
+            "no resident libgdal means nothing to promote"
+        )
+
+    def test_the_resident_path_is_read_from_the_process_map(
+        self, monkeypatch, tmp_path
+    ):
+        """The libgdal path comes from `/proc/self/maps`, matching any soname spelling.
+
+        Test scenario:
+            The soname is the one thing that cannot be relied on -- a repaired wheel carries a
+            content-hashed `libgdal-<hash>.so.*` while conda ships `libgdal.so.<ver>`. The
+            reader must pick either out of a maps file and ignore unrelated mappings.
+        """
+        maps = tmp_path / "maps"
+        maps.write_text(
+            "7f00-7f01 r--p 00000000 00:1b 1 /usr/lib/libc.so.6\n"
+            "7f02-7f03 r-xp 00000000 00:1b 2 /opt/env/lib/libgdal-58beb45a.so.39.3.13.3\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "builtins.open", lambda *a, **k: maps.open(encoding="utf-8")
+        )
+        assert (
+            _bootstrap._resident_libgdal_path()
+            == "/opt/env/lib/libgdal-58beb45a.so.39.3.13.3"
+        ), "the hashed wheel soname must be found in the process map"
+
+    def test_a_later_allregister_retries_plugins_that_had_not_loaded(self, tmp_path):
+        """GDAL re-scans the driver path, so promoting then re-registering can rescue a plugin.
+
+        Test scenario:
+            `promote_gdal_symbols` is only useful if GDAL will try a plugin again after the
+            attempt that failed for want of global symbols -- if the driver manager remembered
+            the failure, promoting afterwards could never rescue it and the helper would be
+            dead weight. A deliberately invalid plugin dropped into the directory between two
+            `AllRegister()` calls must be attempted on the second, proving the path is re-scanned
+            rather than cached. This pins the GDAL behaviour the helper's contract rests on; it
+            is platform-independent, unlike the promotion itself.
+        """
+        errors: list[str] = []
+        gdal.SetConfigOption("GDAL_DRIVER_PATH", str(tmp_path))
+        try:
+            gdal.AllRegister()
+            (tmp_path / "ogr_Fake.dll").write_bytes(b"not a loadable plugin")
+            (tmp_path / "ogr_Fake.so").write_bytes(b"not a loadable plugin")
+            try:
+                gdal.AllRegister()
+            except RuntimeError as raised:
+                # The suite runs with gdal.UseExceptions(), so a plugin GDAL tries and cannot
+                # load surfaces as a raise rather than through an error handler. Either way the
+                # message naming the file is the evidence that it was attempted.
+                errors.append(str(raised))
+        finally:
+            gdal.SetConfigOption("GDAL_DRIVER_PATH", None)
+            gdal.AllRegister()
+        assert any("ogr_Fake" in message for message in errors), (
+            "a second AllRegister must re-scan the driver path and attempt a plugin added since "
+            "the first one; if it does not, promoting symbols afterwards can never rescue a "
+            f"plugin that failed to load, got {errors}"
         )

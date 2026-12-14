@@ -22,6 +22,7 @@ DOCTEST_MODULES = [
     "pyramids._resource",
     "pyramids.lazy_support",
     "pyramids.base._compute_backend",
+    "pyramids.base._bootstrap",
     # Not a `pyramids.*` module: both repo doctest sweeps are scoped to `src`
     # (lint.yml and .pre-commit-config.yaml both hardcode `--doctest-modules src`), so
     # without this line the examples on `extras_skip_marks` would run nowhere and rot.

@@ -66,6 +66,38 @@ hands-off entirely. `PYRAMIDS_MANAGE_GDAL_ENV=1` forces the opposite — always 
 `Config(manage_gdal_env=False)` is the programmatic equivalent for a single `Config`, though it governs only the
 four env vars (not `gdal.UseExceptions()` or the YAML config options, which always apply).
 
+### Global symbol visibility on Linux
+
+A GDAL driver plugin is `dlopen`-ed **by** libgdal. On Linux, ELF has no flat-namespace fallback and CPython loads
+`osgeo._gdal` with `RTLD_LOCAL`, so libgdal's symbols stay private to that extension: a plugin that does not
+hard-link one specific libgdal cannot resolve `GDALAllRegister` and fails with
+`undefined symbol: _ZTI8OGRLayer`. Hard-linking is exactly what such a plugin must avoid, because the soname
+differs between layouts — an auditwheel-repaired wheel carries a content-hashed `libgdal-<hash>.so.*`, conda-forge
+ships a plain `libgdal.so.<ver>`.
+
+`pyramids.base._bootstrap.promote_gdal_symbols()` publishes the resident libgdal to the process-global scope so
+those plugins can bind. It uses `dlopen(RTLD_NOLOAD | RTLD_GLOBAL)`, which promotes the library already mapped
+into the process — it does not load a second GDAL — and it finds that library by reading `/proc/self/maps`, so
+either soname spelling works. macOS needs no equivalent (it host-resolves through its two-level namespace) and
+Windows PE binds imports by DLL name; on both, the call declines and does nothing.
+
+!!! warning "It is opt-in, and the timing is the caller's"
+    **`import pyramids` does not call this.** Widening the scope makes everything loaded *afterwards* resolve
+    `GDAL*` / `proj_*` / `GEOS*` against libgdal's copies instead of its own bundled ones — and several PyPI
+    wheels in this stack ship their own (`pyproj` a libproj plus `proj.db`, `shapely` a libgeos, `pyogrio` a whole
+    second libgdal of a different GDAL minor). Promoting during import is not theoretical: it made PROJ lose its
+    database context and cross-CRS transforms return `nan`.
+
+    Called *later* it is safe for whatever is already imported, because CPython always adds `RTLD_NOW` when
+    loading an extension — those modules bound their symbols eagerly and are never re-bound. So promote once the
+    packages that matter are loaded, immediately before re-running `gdal.AllRegister()` to pick up a plugin that
+    failed to load the first time. A plugin distribution is the intended caller, which keeps the cost on processes
+    that actually installed it.
+
+`PYRAMIDS_MANAGE_GDAL_ENV=0` also switches the promotion off, alongside everything else in
+[Leaving the host's GDAL alone](#leaving-the-hosts-gdal-alone) — widening the scope is a process-global GDAL
+change, so a host-managed environment keeps it.
+
 ## Registering a plugin directory
 
 Declare the entry point in your distribution's `pyproject.toml`. The **value is a module name**, optionally
