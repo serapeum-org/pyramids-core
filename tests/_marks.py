@@ -6,9 +6,12 @@ Two consumers:
 
 * Inline `@requires_<extra>` decorators — kept for test files that
   already guard individual methods with `pytest.mark.skipif(...)`.
-* `pytest_collection_modifyitems` in :mod:`tests.conftest` — reads
-  :data:`EXTRA_MARKERS` to auto-apply a skip when a test is tagged with
-  `@pytest.mark.<extra>` but the extra is not installed.
+* `pytest_collection_modifyitems` in :mod:`tests.conftest` — calls
+  :func:`extras_skip_marks`, which reads :data:`EXTRA_MARKERS` and the
+  test's real markers to auto-apply a skip when a test is tagged with
+  `@pytest.mark.<extra>` but the extra is not installed. The hook does
+  not touch :data:`EXTRA_MARKERS` itself; that indirection is the fix
+  for #1803.
 
 Marker names use underscores (valid Python identifiers required by
 `pytest.mark.<name>`), while the PyPI extra names use hyphens. The
@@ -126,3 +129,49 @@ EXTRA_MARKERS: dict[str, pytest.MarkDecorator] = {
     "parquet": requires_parquet,
     "stac": requires_stac,
 }
+
+
+def extras_skip_marks(item) -> list[pytest.MarkDecorator]:
+    """Return the ``requires_<extra>`` marks an item has earned, read from its real markers.
+
+    The gate must come from a marker the test actually carries. ``item.keywords`` cannot be used
+    for this: it is a chain-map that also holds the item's own name, every ancestor node's name
+    (so a test inherits a gate from living in a directory called ``interop``) and every parametrize
+    id (so a ``[lazy]`` case is gated by the word in its id). Both were measured and filed as
+    #1803. ``get_closest_marker`` walks the real marker chain — module ``pytestmark``, class and
+    function decorators — and nothing else.
+
+    Args:
+        item: The collected pytest item to inspect.
+
+    Returns:
+        The skip marks to apply, one per extras marker the item genuinely carries. Empty when it
+        carries none.
+
+    Examples:
+        - An item carrying no extras marker earns no gate, even with the name in its keywords:
+            ```python
+            >>> class _Item:
+            ...     keywords = {"interop": True}
+            ...     def get_closest_marker(self, name):
+            ...         return None
+            >>> extras_skip_marks(_Item())
+            []
+
+            ```
+        - An item that really carries the marker earns exactly that extra's gate:
+            ```python
+            >>> class _Marked:
+            ...     keywords = {}
+            ...     def get_closest_marker(self, name):
+            ...         return object() if name == "interop" else None
+            >>> [mark is requires_interop for mark in extras_skip_marks(_Marked())]
+            [True]
+
+            ```
+    """
+    return [
+        skip_marker
+        for marker_name, skip_marker in EXTRA_MARKERS.items()
+        if item.get_closest_marker(marker_name) is not None
+    ]

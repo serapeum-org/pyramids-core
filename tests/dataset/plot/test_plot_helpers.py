@@ -7,11 +7,17 @@ non-geographic, unknown-CRS, and non-wrapping coords are left untouched.
 """
 
 import numpy as np
+import pytest
 
 from pyramids.dataset._plot_helpers import (
     _is_degree_geographic,
     _unwrap_geographic_longitude,
 )
+
+# Declared explicitly: these tests need no extra, and `core` is NOT auto-applied -- the
+# bare-wheel job selects it POSITIVELY, so an unmarked module runs in the main matrix and
+# nowhere else. Until #1803 these were gated by the parent directory's name instead.
+pytestmark = pytest.mark.core
 
 
 def _wrapping_grid():
