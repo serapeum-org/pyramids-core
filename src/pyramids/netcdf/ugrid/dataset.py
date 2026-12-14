@@ -4309,25 +4309,33 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             new_vars[name] = moved
         return self._rebuild(new_vars)
 
-    def cumsum(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.cumsum`."""
+    def cumsum(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.cumsum`.        Args:
+        skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.cumsum` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.cumsum`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.cumsum()
+        return self.selection.cumsum(skipna=skipna)
 
-    def cumprod(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.cumprod`."""
+    def cumprod(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.cumprod`.        Args:
+        skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.cumprod` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.cumprod`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.cumprod()
+        return self.selection.cumprod(skipna=skipna)
 
     def shift(self, periods: int = 1, *, fill_value: Any = None) -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSelection.shift`."""
@@ -5302,7 +5310,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self.selection.diff(n, label=label)
 
     def _extremum_along_time(
-        self, operation: str, *, largest: bool, as_coordinate: bool
+        self,
+        operation: str,
+        *,
+        largest: bool,
+        as_coordinate: bool,
+        skipna: bool = True,
     ) -> MeshDataset:
         """Locate each element's extreme time step, as a position or as a coordinate.
 
@@ -5315,6 +5328,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Args:
             operation: The calling method's name, for error messages.
             largest: Search for the maximum rather than the minimum.
+        skipna: Skip gaps (default). ``False`` lets a gap win the search, matching
+            `NetCDFBase.argmax`/`argmin` at ``skipna=False``.
             as_coordinate: Answer with the time coordinate value instead of the step position.
 
         Returns:
@@ -5354,50 +5369,67 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 gaps_as_nan(np.asarray(data), var.nodata),
                 axis,
                 largest=largest,
+                skipna=skipna,
                 coords=coords if as_coordinate else None,
             )
             new_vars[name] = _static_from(var, values, axis, nodata=nodata)
         return self._rebuild(new_vars)
 
-    def argmin(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.argmin`."""
+    def argmin(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.argmin`.        Args:
+        skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.argmin` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.argmin`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.argmin()
+        return self.selection.argmin(skipna=skipna)
 
-    def argmax(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.argmax`."""
+    def argmax(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.argmax`.        Args:
+        skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.argmax` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.argmax`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.argmax()
+        return self.selection.argmax(skipna=skipna)
 
-    def idxmin(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.idxmin`."""
+    def idxmin(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.idxmin`.        Args:
+        skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.idxmin` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.idxmin`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.idxmin()
+        return self.selection.idxmin(skipna=skipna)
 
-    def idxmax(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.idxmax`."""
+    def idxmax(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.idxmax`.        Args:
+        skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.idxmax` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.idxmax`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.idxmax()
+        return self.selection.idxmax(skipna=skipna)
 
     def _time_coords(self, operation: str) -> list:
         """The time coordinate values, or a clear error when the dataset has no time."""
@@ -5479,18 +5511,28 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         keep = [i for i, coord in enumerate(coords) if coord not in drop]
         return self._select_steps(np.asarray(keep, dtype=np.intp))
 
-    def sortby(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.sortby`."""
+    def sortby(self, *, ascending: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.sortby`.        Args:
+        ascending: Sort the time axis ascending (default) or descending. Matches
+            :meth:`pyramids.netcdf.NetCDFBase.sortby`.
+
+        """
         warnings.warn(
             "`mesh.sortby` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.sortby`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.sortby()
+        return self.selection.sortby(ascending=ascending)
 
-    def drop_duplicates(self) -> MeshDataset:
+    def drop_duplicates(self, *, keep: Any = "first") -> MeshDataset:
         """Keep the first step of each distinct time coordinate value.
+
+        Args:
+            keep: Which copy of a repeated stamp survives -- ``"first"`` (default),
+                ``"last"``, or ``False`` to drop every copy of a repeated stamp. Same
+                values, default and refusal message as
+                :meth:`pyramids.netcdf.NetCDFBase.drop_duplicates`.
 
         Returns:
             MeshDataset: A new dataset with duplicate-coordinate steps removed, first kept.
@@ -5498,14 +5540,33 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Raises:
             ValueError: No variable has a time dimension.
         """
+        if keep not in ("first", "last") and keep is not False:
+            raise ValueError(
+                f"drop_duplicates() takes keep='first', 'last' or False, got {keep!r}."
+            )
         coords = self._time_coords("drop_duplicates")
+        if keep != "first":
+            # `last` keeps the final copy of each stamp, `False` drops every copy of a repeated
+            # one -- the same three-way rule as `NetCDFBase.drop_duplicates`
+            # (`netcdf/engines/selection.py:1872`), including its wording above.
+            counts: dict = {}
+            for coord in coords:
+                counts[coord] = counts.get(coord, 0) + 1
+            if keep is False:
+                positions = [i for i, c in enumerate(coords) if counts[c] == 1]
+            else:
+                chosen: dict = {}
+                for i, coord in enumerate(coords):
+                    chosen[coord] = i
+                positions = sorted(chosen.values())
+            return self._select_steps(np.asarray(positions, dtype="int64"))
         seen: set = set()
-        keep: list[int] = []
+        kept: list[int] = []
         for i, coord in enumerate(coords):
             if coord not in seen:
                 seen.add(coord)
-                keep.append(i)
-        return self._select_steps(np.asarray(keep, dtype=np.intp))
+                kept.append(i)
+        return self._select_steps(np.asarray(kept, dtype=np.intp))
 
     def dropna(
         self, how: str = "any", thresh: int | None = None, *, dim: str | None = None
@@ -6153,6 +6214,7 @@ def _extremum_values(
     axis: int,
     *,
     largest: bool,
+    skipna: bool = True,
     coords: list | None,
 ) -> tuple[np.typing.NDArray, float]:
     """Locate the extreme step along `axis`, as a coordinate value or a step position.
@@ -6171,6 +6233,15 @@ def _extremum_values(
     Returns:
         tuple: ``(values, nodata)`` -- one value per element, and the no-data value it declares.
     """
+    if not skipna:
+        # A gap WINS the search, which is what the twin does at `skipna=False`: measured on
+        # `NetCDFBase.argmax("time", skipna=False)` over [1.0, nan, 3.0, 2.0] -> index 1, the
+        # gap's own position. NumPy's argmax/argmin return the first NaN when any is present,
+        # so the raw array gives exactly that without a filler.
+        raw = (np.argmax if largest else np.argmin)(masked, axis=axis)
+        if coords is None:
+            return raw.astype("int64"), -1
+        return np.asarray(coords, dtype="float64")[raw], float("nan")
     valid = ~np.isnan(masked)
     anything = valid.any(axis=axis)
     filler = -np.inf if largest else np.inf

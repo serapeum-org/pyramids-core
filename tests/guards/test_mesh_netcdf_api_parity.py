@@ -282,17 +282,23 @@ DIVERGENT: dict[str, str] = {
     # eleven. Each loses `dim` for the usual model reason, and most also lose an axis-agnostic
     # option that a mesh's time axis would use just as well -- those are marked GAP: and belong
     # with #1816.
-    "argmax": "GAP: no `skipna`; `dim` is the usual model difference (mesh takes nothing at all)",
-    "argmin": "GAP: no `skipna`; `dim` is the usual model difference (mesh takes nothing at all)",
+    "argmax": "the mesh has one time axis, so it drops `dim`. `skipna` was added by #1816",
+    "argmin": "the mesh has one time axis, so it drops `dim`. `skipna` was added by #1816",
     "copy": "the NetCDF copy can write to `path`; a mesh copy is in-memory only",
-    "cumprod": "GAP: no `skipna`; `dim` is the usual model difference",
-    "cumsum": "GAP: no `skipna`; `dim` is the usual model difference",
-    "drop_duplicates": "GAP: no `keep`, so a mesh cannot choose which duplicate survives",
-    "idxmax": "GAP: no `skipna`; `dim` is the usual model difference",
-    "idxmin": "GAP: no `skipna`; `dim` is the usual model difference",
-    "sortby": "GAP: no `ascending`, so a mesh cannot sort descending",
+    "cumprod": "the mesh has one time axis, so it drops `dim`. `skipna` was added by #1816",
+    "cumsum": "the mesh has one time axis, so it drops `dim`. `skipna` was added by #1816",
+    "drop_duplicates": "the mesh has one time axis, so it drops `dim`. `keep` was added by #1816",
+    "idxmax": "the mesh has one time axis, so it drops `dim`. `skipna` was added by #1816",
+    "idxmin": "the mesh has one time axis, so it drops `dim`. `skipna` was added by #1816",
+    "sortby": "the mesh has one time axis, so it drops `dim`. `ascending` was added by #1816",
     "squeeze": "`dim` only: a mesh has no arbitrary dimension to squeeze",
-    "to_xarray": "GAP: no `decode_times` and no `chunks` on the mesh bridge",
+    "to_xarray": (
+        "GAP: no `decode_times` and no `chunks` on the mesh bridge. NOT the same shape as "
+        "the eight above: on NetCDFBase both are read-path options (a dask read, CF time "
+        "decoding), while the mesh's `to_xarray` exports an in-memory mesh -- mirroring "
+        "them would mean inventing export semantics, not copying the twin's. `chunks` also "
+        "needs the dask extra. Left recorded deliberately (#1816)"
+    ),
     # a deprecation hazard rather than a gap.
     "to_crs": (
         "HAZARD: the mesh's only parameter is `to_epsg`, which on NetCDFBase is the "
