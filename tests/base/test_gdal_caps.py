@@ -7,9 +7,12 @@ running GDAL rather than hard-coding a version the suite cannot know.
 
 from __future__ import annotations
 
+import pytest
 from osgeo import gdal
 
 from pyramids.base import _gdal_caps
+
+pytestmark = pytest.mark.core
 
 
 def test_gdal_version_num_matches_the_running_gdal():
