@@ -1355,6 +1355,40 @@ constructors, which were internal plumbing and are now private with **no** alias
 | `MeshSpatialIndex.face_strtree` | `MeshSpatialIndex.face_rtree` | drops shapely's `STRtree` type name |
 | `Mesh2d.from_gdal_group` | `Mesh2d._from_gdal_group` | **private, no alias** — internal GDAL path |
 | `Connectivity.from_gdal_array` | `Connectivity._from_gdal_array` | **private, no alias** — internal GDAL path |
+| `MeshDataset.data_vars` | `MeshDataset.variables` (or `mesh[name]`) | `variables` gained a read half |
+
+
+**`mesh.variables` became a mapping (`netcdf/ugrid/`).** `MeshDataset.variables` used to be an edit-only
+engine, so `mesh.variables[name]` raised `TypeError`. It is now a read-only `Mapping` as well — subscript,
+`in`, `len`, `iter`, `reversed`, `get`, `keys`/`values`/`items` — matching `NetCDFBase.variables`, and the
+editing verbs are unchanged. `MeshDataset.data_vars` is deprecated in its favour and removed at 0.90.0.
+
+Three behaviours of the accessor object itself changed as a result. None is reachable from the mapping reads
+above; they matter only if you compared, hashed or truth-tested the accessor:
+
+| expression | before | now |
+|---|---|---|
+| `bool(mesh.variables)` | always `True` | `False` when the mesh has no data variables |
+| `hash(mesh.variables)` | worked | `TypeError` — a handle, not a value; the twin is unhashable too |
+| `mesh.variables == other` | accessor identity | same names mapped to the same variable objects |
+
+If you need the old truthiness, test `mesh.variables is not None`. Note `MeshDataset` itself has been a read
+mapping over the same objects all along (`mesh[name]`, `mesh.get`, `len(mesh)`, `name in mesh`), so that remains
+the shortest spelling for a single lookup.
+
+```python
+# Before
+var = mesh.get_data("salinity")
+axis = var.time_index
+n = mesh.n_layers
+names = mesh.data_variable_names
+# After
+var = mesh["salinity"]          # or mesh.get("salinity") for a default
+axis = var.time_axis_index
+n = mesh.n_layer
+names = mesh.variable_names
+```
+
 
 **`mesh.coarsen` refuses a ragged axis (`netcdf/ugrid/`, BREAKING).** `MeshDataset.coarsen`'s new `boundary`
 parameter defaults to `"exact"`, matching `NetCDFBase.coarsen`. The mesh previously dropped a trailing partial
@@ -1389,39 +1423,6 @@ so existing calls are unaffected:
 **`mesh.to_crs(to_epsg=)` is deprecated (`netcdf/ugrid/`).** `crs` is now the primary parameter, matching
 `NetCDFBase.to_crs`; `to_epsg` keeps working with a `DeprecationWarning` and is removed at 0.90.0. Passing both
 raises.
-| `MeshDataset.data_vars` | `MeshDataset.variables` (or `mesh[name]`) | `variables` gained a read half |
-
-**`mesh.variables` became a mapping (`netcdf/ugrid/`).** `MeshDataset.variables` used to be an edit-only
-engine, so `mesh.variables[name]` raised `TypeError`. It is now a read-only `Mapping` as well — subscript,
-`in`, `len`, `iter`, `reversed`, `get`, `keys`/`values`/`items` — matching `NetCDFBase.variables`, and the
-editing verbs are unchanged. `MeshDataset.data_vars` is deprecated in its favour and removed at 0.90.0.
-
-Three behaviours of the accessor object itself changed as a result. None is reachable from the mapping reads
-above; they matter only if you compared, hashed or truth-tested the accessor:
-
-| expression | before | now |
-|---|---|---|
-| `bool(mesh.variables)` | always `True` | `False` when the mesh has no data variables |
-| `hash(mesh.variables)` | worked | `TypeError` — a handle, not a value; the twin is unhashable too |
-| `mesh.variables == other` | accessor identity | same names mapped to the same variable objects |
-
-If you need the old truthiness, test `mesh.variables is not None`. Note `MeshDataset` itself has been a read
-mapping over the same objects all along (`mesh[name]`, `mesh.get`, `len(mesh)`, `name in mesh`), so that remains
-the shortest spelling for a single lookup.
-
-```python
-# Before
-var = mesh.get_data("salinity")
-axis = var.time_index
-n = mesh.n_layers
-names = mesh.data_variable_names
-# After
-var = mesh["salinity"]          # or mesh.get("salinity") for a default
-axis = var.time_axis_index
-n = mesh.n_layer
-names = mesh.variable_names
-```
-
 **`NetCDF.meta_data` is now `NetCDF.metadata`** (part of the dataset naming cleanup, issue #1462). `meta_data`
 keeps working as a `DeprecationWarning`-emitting alias and still returns the same cached `NetCDFMetadata`. See the
 [dataset](#dataset) section's rename table for the full list.
