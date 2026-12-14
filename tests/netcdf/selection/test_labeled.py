@@ -24,6 +24,7 @@ import pytest
 from osgeo import gdal
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
+from pyramids.base._gdal_caps import supports_zarr_v3_strings
 from pyramids.base.remote import _strip_container_prefix
 from pyramids.netcdf import LabeledDataset
 from pyramids.netcdf import labeled as labeled_mod
@@ -341,7 +342,7 @@ class TestLabeledDatasetRead:
         assert store.variable_names == ["streamflow"]
 
     @pytest.mark.skipif(
-        int(gdal.VersionInfo("VERSION_NUM")) < 3_130_000,  # GDAL 3.13.0
+        not supports_zarr_v3_strings(),
         reason=(
             "Zarr v3 string arrays need GDAL >= 3.13 (OSGeo/gdal#13782); the "
             "win-arm64 wheel bundles 3.12.4 (vcpkg has no 3.13 port). The "
