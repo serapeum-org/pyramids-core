@@ -268,7 +268,12 @@ def promote_gdal_symbols() -> bool:
     promoted = False
     if sys.platform.startswith("linux") and not gdal_env_is_host_managed():
         library = _resident_libgdal_path()
-        if library is not None:
+        if library is not None:  # pragma: no cover - see below
+            # Not measurable by coverage, and deliberately so: widening the scope inside the
+            # pytest process would leave it widened for every later test, which is the exact
+            # failure this function's docstring describes. The Linux probes in
+            # tests/base/test_bootstrap.py therefore exercise these lines in a SUBPROCESS,
+            # where coverage cannot follow them. The decision logic above is covered in-process.
             flags = os.RTLD_NOLOAD | os.RTLD_GLOBAL
             try:
                 ctypes.CDLL(library, mode=flags)
