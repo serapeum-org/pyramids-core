@@ -12,6 +12,14 @@ permissions:
   contents: read
 
 on:
+  # Runs on a PR only when the probe itself changes, so the 3-OS matrix stays off every other push
+  # while still being answerable before this lands. `workflow_dispatch` alone cannot be triggered
+  # from a branch -- GitHub only dispatches workflows that exist on the default branch -- so without
+  # this the probe could not be read until after it merged, which defeats the point of measuring.
+  pull_request:
+    paths:
+      - ci/measure-import-time.py
+      - .github/workflows/import-timing.yml
   workflow_dispatch:
     inputs:
       repeats:
@@ -47,4 +55,6 @@ jobs:
           version: v0.84.2
 
       - name: Measure import time
-        run: python ci/measure-import-time.py --repeats ${{ inputs.repeats }}
+        # `inputs` is empty on a pull_request event, so fall back rather than passing an empty
+        # `--repeats` that argparse would reject.
+        run: python ci/measure-import-time.py --repeats ${{ inputs.repeats || '2' }}
