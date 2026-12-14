@@ -211,8 +211,12 @@ ignore = ["E203", "E226", "E266", "E501", "E701", "E722", "C901", "E741", "E731"
 "*.ipynb" = ["E402"]
 
 [tool.bandit]
-# ci/ etc. are non-shipped build tooling run with trusted fixed commands.
-exclude_dirs = ["ci", "tests", "examples", "scripts", "planning", "docs"]
+# ci/ etc. are non-shipped build tooling run with trusted fixed commands. `benchmarks` is the same
+# category and joined the list for the same reason: it sits outside `testpaths`, ships in no wheel,
+# and `test_bench_import.py` must spawn a fresh interpreter per round to measure import cost at all
+# (an import is a `sys.modules` lookup from round 2 on, ~1 us against ~10 ms), with the command a
+# literal in that module -- the trusted-fixed-command shape this exemption already covers in ci/.
+exclude_dirs = ["benchmarks", "ci", "tests", "examples", "scripts", "planning", "docs"]
 skips = ["B101"]
 
 [tool.coverage.run]
