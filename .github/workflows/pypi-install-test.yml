@@ -302,3 +302,25 @@ jobs:
         run: |
           set -euo pipefail
           python -c "import pyramids; print('installed:', pyramids.__version__)"
+
+      # A bare import proves the wheel loads; it does not prove the vendored native stack
+      # actually works under the dependency closure pip resolved from PyPI here. Round-trip a
+      # tiny in-memory (MEM) raster through the public API -- create -> write -> read -- and
+      # assert the values survive. No checkout, no test data, no disk: consistent with this
+      # workflow exercising only what a user receives from the index.
+      - name: Functional smoke test (round-trip a raster through pyramids)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import numpy as np
+          from pyramids.dataset import Dataset
+
+          ds = Dataset.create(2, 3, dtype="int16")
+          expected = np.array([[1, 2, 3], [4, 5, 6]], dtype="int16")
+          ds.io.write_array(expected)
+          back = np.squeeze(np.asarray(ds.io.read_array()))
+          assert back.shape == (2, 3), f"unexpected shape: {back.shape}"
+          assert back.tolist() == expected.tolist(), f"round-trip mismatch: {back.tolist()}"
+          print("functional smoke OK:", back.tolist())
+          PY
