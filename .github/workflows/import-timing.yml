@@ -61,6 +61,12 @@ jobs:
         # shell never parses as code, and quoting `"$REPEATS"` keeps it one argument.
         # `inputs` is empty on a pull_request event, so fall back rather than passing an empty
         # `--repeats` that argparse would reject.
+        # `shell: bash` because the matrix includes windows-latest, where the default shell is
+        # PowerShell and `$REPEATS` names an undefined PowerShell variable rather than the
+        # environment variable -- it expanded to empty and argparse rejected `invalid int value: ''`
+        # while the Linux and macOS legs passed. (`$env:REPEATS` would be the PowerShell spelling;
+        # one bash step is simpler than branching the command per runner.)
+        shell: bash
         env:
           REPEATS: ${{ inputs.repeats || '2' }}
         run: python ci/measure-import-time.py --repeats "$REPEATS"
