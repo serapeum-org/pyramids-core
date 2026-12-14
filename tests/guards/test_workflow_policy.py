@@ -1,6 +1,6 @@
-"""Guard three workflow policies that nothing else can enforce from inside the test suite.
+"""Guard four workflow policies that nothing else can enforce from inside the test suite.
 
-All three are CI configuration with no importable unit, so these are assertions rather than a test
+All four are CI configuration with no importable unit, so these are assertions rather than a test
 module -- each one fails if the change that introduced it is reverted.
 
 1. `pypi-install-test.yml` must never become a release gate. It installs the ALREADY-PUBLISHED
@@ -20,6 +20,12 @@ module -- each one fails if the change that introduced it is reverted.
    (the #1805 defect). This guard holds that inverse: the two gh-pages deploy jobs and
    `github-release.yml`'s `prepare` / `release` must not have `persist-credentials: false` (#1794,
    #1806).
+
+4. `benchmarks.yml` must run after the bundle via `workflow_run`, gated on the bundle succeeding. The
+   suite is otherwise sampled only nightly / on manual dispatch, so a build (including the release path
+   `github-release -> Bundle PyPI Wheels`) leaves no benchmark datapoint. And `workflow_run` fires on
+   `completed` regardless of outcome, so without a `conclusion == 'success'` gate a failed bundle run
+   would start a benchmark run with nothing fresh to measure (#1821).
 """
 
 from __future__ import annotations
@@ -36,6 +42,7 @@ pytestmark = pytest.mark.core
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PYPI_INSTALL_TEST = _REPO_ROOT / ".github" / "workflows" / "pypi-install-test.yml"
+_BENCHMARKS = _REPO_ROOT / ".github" / "workflows" / "benchmarks.yml"
 _PRE_COMMIT = _REPO_ROOT / ".pre-commit-config.yaml"
 _LINT_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "lint.yml"
 _TAGGED_REV = re.compile(r"^v\d+\.\d+\.\d+$")
@@ -415,3 +422,62 @@ class TestPushingJobsKeepTheirCredential:
             f"a deploy job on the allow-list now drops its credential: expected "
             f"{sorted(self._CREDENTIALED)} to keep it, present set is {sorted(credentialed)}"
         )
+
+
+class TestBenchmarksRunAfterTheBundle:
+    """#1821: the benchmark suite must fire when the bundle workflow finishes, not only on a cron."""
+
+    def test_it_is_chained_to_the_bundle_and_keeps_its_own_triggers(self):
+        """A `workflow_run` on the bundle is the whole feature; the cron / dispatch arms must stay.
+
+        Test scenario:
+            Without the `workflow_run` trigger the suite is sampled only at 04:00 UTC or by hand, so
+            a build -- including the release path `github-release -> Bundle PyPI Wheels` -- leaves no
+            benchmark datapoint. The trigger must name the bundle by its exact `name:`
+            (`bundle-pypi-wheels.yml:1`) and fire on `completed`, and the existing `schedule` /
+            `workflow_dispatch` arms must survive the edit.
+        """
+        block = _triggers(_BENCHMARKS)
+        triggers = set(block)
+
+        assert {"workflow_run", "schedule", "workflow_dispatch"} <= triggers, (
+            f"benchmarks.yml must declare `workflow_run` (so it fires when the bundle finishes) and "
+            f"keep `schedule` + `workflow_dispatch`; it declares {sorted(triggers)} (#1821)"
+        )
+
+        workflow_run = block["workflow_run"]
+        assert "Bundle PyPI Wheels" in (workflow_run.get("workflows") or []), (
+            f"benchmarks.yml's `workflow_run` must list the bundle workflow by its exact name "
+            f"'Bundle PyPI Wheels' (the `workflow_run.workflows` match is case-sensitive); it lists "
+            f"{workflow_run.get('workflows')!r} (#1821)"
+        )
+        assert "completed" in (workflow_run.get("types") or []), (
+            f"benchmarks.yml's `workflow_run` must fire on `completed`; its types are "
+            f"{workflow_run.get('types')!r} (#1821)"
+        )
+
+    def test_it_skips_a_bundle_run_that_failed(self):
+        """`workflow_run` fires on any conclusion, so a failed bundle must not start a benchmark run.
+
+        Test scenario:
+            A failed or cancelled bundle produced nothing fresh to measure, yet `workflow_run` fires
+            on `completed` regardless of outcome. The benchmark job must gate on the upstream run
+            having succeeded, while still running unconditionally for its own `schedule` /
+            `workflow_dispatch` events.
+        """
+        parsed = yaml.safe_load(_BENCHMARKS.read_text(encoding="utf-8"))
+        guards = [
+            " ".join(str(job["if"]).split())
+            for job in parsed["jobs"].values()
+            if "if" in job
+        ]
+
+        assert guards, (
+            "no job-level `if:` in benchmarks.yml -- nothing gates the `workflow_run` trigger, so a "
+            "failed bundle run would start a benchmark run with nothing fresh to measure (#1821)"
+        )
+        for guard in guards:
+            assert "workflow_run.conclusion == 'success'" in guard, (
+                f"this benchmark job does not require the upstream bundle run to have succeeded, so "
+                f"a failed or cancelled bundle still starts a benchmark run (#1821): {guard}"
+            )
