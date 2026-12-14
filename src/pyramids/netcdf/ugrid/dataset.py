@@ -75,7 +75,11 @@ from pyramids.dataset import Dataset
 from pyramids.dataset.ops.units import convert_array
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf._mdim import no_data_value_of, open_mdarray
+from pyramids.netcdf.engines.selection import _INTERP_MIN_POINTS
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
+
+# Imported, not copied: the minimum source steps each interp kind needs is the NetCDF side's
+# own table, so `interp_like` on either class refuses the same short axes (#1816).
 from pyramids.netcdf.ugrid import construct as _construct
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import plot as _ugrid_plot
@@ -4310,9 +4314,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self._rebuild(new_vars)
 
     def cumsum(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.cumsum`.        Args:
-        skipna: Leave gaps out (default), or let a gap propagate -- matching the
-            same-named option on this member's `NetCDFBase` twin.
+        """Facade -- delegates to :meth:`_MeshSelection.cumsum`.
+
+        Args:
+            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+                same-named option on this member's `NetCDFBase` twin.
 
         """
         warnings.warn(
@@ -4324,9 +4330,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self.selection.cumsum(skipna=skipna)
 
     def cumprod(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.cumprod`.        Args:
-        skipna: Leave gaps out (default), or let a gap propagate -- matching the
-            same-named option on this member's `NetCDFBase` twin.
+        """Facade -- delegates to :meth:`_MeshSelection.cumprod`.
+
+        Args:
+            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+                same-named option on this member's `NetCDFBase` twin.
 
         """
         warnings.warn(
@@ -4630,10 +4638,23 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Implementation of :meth:`_MeshSelection.coarsen`; see that method for the contract."""
         if window < 1:
             raise ValueError(f"coarsen: window must be at least 1, got {window}.")
-        # `_check_reduce_how` rather than the `_COARSEN_HOWS` set, so `how="quantile"` with `q`
-        # validates exactly as it does on `reduce` -- `q` is meaningless without it, and the two
-        # mesh members should not disagree about that.
+        # `_check_reduce_how` gives the `how`/`q` PAIRING that `_COARSEN_HOWS` cannot express:
+        # `q` is meaningless without `how="quantile"` and required with it, exactly as on
+        # `reduce`. But it also admits the counting reducers, which `_COARSEN_HOWS`' own comment
+        # excludes on purpose -- their flag bands carry `FLAG_NO_DATA`, and `_coarsened_variable`
+        # keeps the SOURCE variable's no-data, so `how="all"` on a variable declaring -9999.0
+        # returned a uint8 band still declaring -9999.0: a sentinel that cannot occur in that
+        # dtype, while the real one (255) went undeclared. `_rolling_impl` bars them for the same
+        # reason and `reduce` accepts them only because it declares `FLAG_NO_DATA` itself.
         _check_reduce_how(how, q)
+        if how in COUNTING_REDUCERS:
+            raise ValueError(
+                f"coarsen: how must be one of {sorted(_COARSEN_HOWS | {'quantile'})}, got "
+                f"{how!r}. The counting reducers "
+                f"({', '.join(sorted(COUNTING_REDUCERS))}) are excluded: their flag bands carry "
+                f"the FLAG_NO_DATA sentinel, which must not surface as a data value. Use "
+                f"`reduce(how=...)`, which declares that no-data value."
+            )
         if boundary not in _BOUNDARIES:
             raise ValueError(
                 f"coarsen: boundary must be one of {list(_BOUNDARIES)}, got {boundary!r}."
@@ -4684,7 +4705,19 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"interp_like() method must be one of {list(_INTERP_KINDS)}, got {method!r}."
             )
         self._assert_same_topology(other, "interp_like")
-        self._alongtime_coord("interp_like")
+        own = self._alongtime_coord("interp_like")
+        # Refuse a too-short axis BY NAME rather than letting scipy surface "The number of
+        # derivatives at boundaries does not match": `cubic` needs 4 source steps, `quadratic`
+        # 3. The table is IMPORTED from the NetCDF side, not copied, so the two classes cannot
+        # drift on it -- which is the point of #1816. An earlier commit on this branch claimed
+        # the mesh "matches the twin including that wart"; the twin has no wart, it has this
+        # guard, and that claim was false.
+        minimum = _INTERP_MIN_POINTS[method]
+        if len(own) < minimum:
+            raise ValueError(
+                f"interp_like() method {method!r} needs at least {minimum} source steps along "
+                f"time, but it has {len(own)}. Use a lower-order method or a longer axis."
+            )
         target = other._alongtime_coord("interp_like")
         target_units, target_calendar = other._declared_time_metadata()
         new_vars: dict[str, MeshVariable] = {}
@@ -5328,8 +5361,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Args:
             operation: The calling method's name, for error messages.
             largest: Search for the maximum rather than the minimum.
-        skipna: Skip gaps (default). ``False`` lets a gap win the search, matching
-            `NetCDFBase.argmax`/`argmin` at ``skipna=False``.
+            skipna: Skip gaps (default). ``False`` lets a gap win the search, matching
+                `NetCDFBase.argmax`/`argmin` at ``skipna=False``.
             as_coordinate: Answer with the time coordinate value instead of the step position.
 
         Returns:
@@ -5376,9 +5409,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self._rebuild(new_vars)
 
     def argmin(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.argmin`.        Args:
-        skipna: Leave gaps out (default), or let a gap propagate -- matching the
-            same-named option on this member's `NetCDFBase` twin.
+        """Facade -- delegates to :meth:`_MeshSelection.argmin`.
+
+        Args:
+            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+                same-named option on this member's `NetCDFBase` twin.
 
         """
         warnings.warn(
@@ -5390,9 +5425,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self.selection.argmin(skipna=skipna)
 
     def argmax(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.argmax`.        Args:
-        skipna: Leave gaps out (default), or let a gap propagate -- matching the
-            same-named option on this member's `NetCDFBase` twin.
+        """Facade -- delegates to :meth:`_MeshSelection.argmax`.
+
+        Args:
+            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+                same-named option on this member's `NetCDFBase` twin.
 
         """
         warnings.warn(
@@ -5404,9 +5441,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self.selection.argmax(skipna=skipna)
 
     def idxmin(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.idxmin`.        Args:
-        skipna: Leave gaps out (default), or let a gap propagate -- matching the
-            same-named option on this member's `NetCDFBase` twin.
+        """Facade -- delegates to :meth:`_MeshSelection.idxmin`.
+
+        Args:
+            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+                same-named option on this member's `NetCDFBase` twin.
 
         """
         warnings.warn(
@@ -5418,9 +5457,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self.selection.idxmin(skipna=skipna)
 
     def idxmax(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.idxmax`.        Args:
-        skipna: Leave gaps out (default), or let a gap propagate -- matching the
-            same-named option on this member's `NetCDFBase` twin.
+        """Facade -- delegates to :meth:`_MeshSelection.idxmax`.
+
+        Args:
+            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+                same-named option on this member's `NetCDFBase` twin.
 
         """
         warnings.warn(
@@ -5512,9 +5553,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self._select_steps(np.asarray(keep, dtype=np.intp))
 
     def sortby(self, *, ascending: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.sortby`.        Args:
-        ascending: Sort the time axis ascending (default) or descending. Matches
-            :meth:`pyramids.netcdf.NetCDFBase.sortby`.
+        """Facade -- delegates to :meth:`_MeshSelection.sortby`.
+
+        Args:
+            ascending: Sort the time axis ascending (default) or descending. Matches
+                :meth:`pyramids.netcdf.NetCDFBase.sortby`.
 
         """
         warnings.warn(

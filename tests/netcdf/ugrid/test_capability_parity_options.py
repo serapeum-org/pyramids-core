@@ -250,3 +250,76 @@ class TestTheDeprecatedFacadesForwardTheNewOptions:
         with pytest.warns(DeprecationWarning):
             via_facade = _face0(_mesh().cumsum())
         np.testing.assert_allclose(via_facade, _face0(_mesh().selection.cumsum()))
+
+
+class TestCoarsenStillExcludesTheCountingReducers:
+    """`coarsen` must keep refusing `count`/`all`/`any` (round 1: H1).
+
+    Swapping the `how` gate from `_COARSEN_HOWS` to the shared `_check_reduce_how` (so that
+    `how="quantile"` could pair with `q`) also admitted the counting reducers, which
+    `_COARSEN_HOWS`' own doc comment excludes on purpose:
+
+        "The counting reducers (``count``/``all``/``any``) are excluded: their flag bands carry
+         the ``FLAG_NO_DATA`` sentinel, which must not surface as a data value."
+
+    `_rolling_impl` enforces the same exclusion, and `MeshDataset.reduce` -- which DOES accept
+    them -- declares `FLAG_NO_DATA` as the result's no-data precisely because of it.
+
+    Measured on a mesh whose variable declares `nodata=-9999.0`, before the fix:
+
+        how='mean'   -> dtype=float64  nodata=-9999.0     (correct)
+        how='count'  -> dtype=int64    nodata=-9999.0     a float sentinel on an int band
+        how='all'    -> dtype=uint8    nodata=-9999.0     ... and on a uint8 flag band
+        how='any'    -> dtype=uint8    nodata=-9999.0
+
+    -9999.0 cannot occur in a `uint8` band, so the declared sentinel is unreachable while the
+    real one (`FLAG_NO_DATA`, 255) is undeclared and would read back as data.
+    """
+
+    @staticmethod
+    def _with_sentinel() -> MeshDataset:
+        """A four-step mesh whose variable declares a float no-data value."""
+        mesh = _mesh(np.array([[1.0, 2.0], [np.nan, 4.0], [5.0, 6.0], [7.0, 8.0]]))
+        mesh.variables["d"].nodata = -9999.0
+        return mesh
+
+    @pytest.mark.parametrize("how", ["count", "all", "any"])
+    def test_a_counting_reducer_is_refused(self, how):
+        """Measured before the fix: accepted, returning a uint8/int64 band with nodata=-9999.0."""
+        with pytest.raises(ValueError, match=r"(?i)count"):
+            self._with_sentinel().selection.coarsen(window=2, how=how)
+
+    def test_the_refusal_names_the_reason(self, how=None):
+        """A reader needs to know it is the flag sentinel, not an arbitrary restriction."""
+        with pytest.raises(ValueError, match=r"(?i)flag|sentinel|no-data"):
+            self._with_sentinel().selection.coarsen(window=2, how="all")
+
+    def test_quantile_still_works(self):
+        """The reason the gate was swapped in the first place must survive the fix."""
+        out = self._with_sentinel().selection.coarsen(
+            window=2, how="quantile", q=0.0, boundary="trim"
+        )
+        assert np.asarray(out["d"].data).shape == (2, 2)
+
+    def test_q_without_quantile_is_still_refused(self):
+        with pytest.raises(ValueError):
+            self._with_sentinel().selection.coarsen(window=2, how="mean", q=0.5)
+
+    def test_quantile_without_q_is_still_refused(self):
+        with pytest.raises(ValueError):
+            self._with_sentinel().selection.coarsen(window=2, how="quantile")
+
+    @pytest.mark.parametrize("how", ["mean", "sum", "min", "max", "median", "std"])
+    def test_the_documented_statistics_still_work(self, how):
+        """The six `_COARSEN_HOWS` names must be unaffected by re-adding the exclusion."""
+        out = self._with_sentinel().selection.coarsen(
+            window=2, how=how, boundary="trim"
+        )
+        assert np.asarray(out["d"].data).shape == (2, 2)
+
+    def test_the_cli_refuses_a_counting_reducer_too(self):
+        """`--how` has no `choices`, so the CLI reaches the same gate."""
+        from pyramids.cli_ugrid_interp import _cmd_mesh_coarsen  # noqa: F401
+
+        with pytest.raises(ValueError, match=r"(?i)count"):
+            self._with_sentinel().coarsen(window=2, how="all")

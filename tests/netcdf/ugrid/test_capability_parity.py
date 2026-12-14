@@ -200,15 +200,34 @@ class TestInterpLikeMethod:
 
     @pytest.fixture
     def target(self) -> MeshDataset:
-        """A mesh whose time axis has two steps, to interpolate onto."""
-        return _with_times(np.array([[0.0, 0.0], [0.0, 0.0]]), [10.0, 30.0])
+        """A mesh whose two stamps sit BETWEEN the source's, so the method matters.
+
+        The earlier fixture used `[10.0, 30.0]`, which coincide exactly with source steps --
+        and at an exact source point every interpolation kind returns that point's value, so
+        `linear` and `nearest` were identical and a test comparing them could not fail. Midpoints
+        are where the kinds diverge.
+        """
+        return _with_times(np.array([[0.0, 0.0], [0.0, 0.0]]), [15.0, 25.0])
 
     def test_default_is_linear(self, target):
-        """Matching NetCDFBase's `method: str = "linear"`."""
+        """The default must BE linear, not merely return something.
+
+        `is not None` passed whether or not `method` was honoured. Asserting the default equals
+        the explicit `method="linear"` result, and differs from `nearest`, is what earns the
+        name (round 1: M7).
+        """
         source = _with_times(
             np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
         )
-        assert source.selection.interp_like(target) is not None
+        default = np.asarray(source.selection.interp_like(target)["d"].data)
+        explicit = np.asarray(
+            source.selection.interp_like(target, method="linear")["d"].data
+        )
+        nearest = np.asarray(
+            source.selection.interp_like(target, method="nearest")["d"].data
+        )
+        np.testing.assert_allclose(default, explicit)
+        assert not np.array_equal(default, nearest), default
 
     def test_method_is_accepted_and_changes_the_result(self, target):
         """`nearest` must not interpolate between the bracketing steps the way `linear` does."""
@@ -221,7 +240,10 @@ class TestInterpLikeMethod:
         nearest = np.asarray(
             source.selection.interp_like(target, method="nearest")["d"].data
         )
+        # Shapes are equal whether or not `method` is honoured -- compare the VALUES. At the
+        # midpoint between steps 10 and 20, linear gives 2.0 and nearest snaps to an endpoint.
         assert linear.shape == nearest.shape
+        assert not np.array_equal(linear, nearest), (linear, nearest)
 
     def test_an_unknown_method_is_refused(self, target):
         source = _with_times(
@@ -294,16 +316,31 @@ class TestInterpLikeMethodActuallyInterpolates:
         assert not np.allclose(linear, nearest)
 
     def test_cubic_is_accepted_on_a_long_enough_axis(self):
-        """`cubic` needs four points -- scipy's own requirement, shared with `NetCDFBase`.
+        """`cubic` needs four source steps, and gets them here.
 
-        Measured: `interp_axis(..., kind="cubic")` succeeds at five steps and raises scipy's
-        `ValueError: The number of derivatives at boundaries does not match` at three. That
-        limit lives in the primitive both classes use, so the mesh matches the twin here,
-        including the wart; it is not re-wrapped by this change.
+        The docstring this replaces claimed the mesh "matches the twin here, including the
+        wart" -- that the short-axis case leaks scipy's "number of derivatives at boundaries"
+        error on both sides. That was false: `NetCDFBase` refuses by name via
+        `_INTERP_MIN_POINTS`, and the mesh now imports the same table (round 1: M1/M7). The
+        refusal is pinned in `test_a_short_axis_is_refused_by_name` below.
         """
         source = self._ramp(5, [0.0, 1.0, 2.0, 3.0, 4.0])
         target = self._ramp(2, [0.5, 1.5])
         out = source.selection.interp_like(target, method="cubic")["d"].data
+        assert np.asarray(out).shape == (2, 2)
+
+    def test_a_short_axis_is_refused_by_name(self):
+        """`cubic` on three steps names the requirement instead of leaking scipy's message."""
+        source = self._ramp(3, [0.0, 1.0, 2.0])
+        target = self._ramp(2, [0.5, 1.5])
+        with pytest.raises(ValueError, match=r"needs at least 4 source steps"):
+            source.selection.interp_like(target, method="cubic")
+
+    def test_quadratic_needs_only_three(self):
+        """The table is per-kind, so a lower order still works on the same short axis."""
+        source = self._ramp(3, [0.0, 1.0, 2.0])
+        target = self._ramp(2, [0.5, 1.5])
+        out = source.selection.interp_like(target, method="quadratic")["d"].data
         assert np.asarray(out).shape == (2, 2)
 
     def test_every_declared_method_is_a_real_interp1d_kind(self):
