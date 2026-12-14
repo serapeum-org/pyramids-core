@@ -340,6 +340,15 @@ class TestLabeledDatasetRead:
         store = LabeledDataset.read_file(zarr_store, engine="zarr")
         assert store.variable_names == ["streamflow"]
 
+    @pytest.mark.skipif(
+        int(gdal.VersionInfo("VERSION_NUM")) < 3_130_000,  # GDAL 3.13.0
+        reason=(
+            "Zarr v3 string arrays need GDAL >= 3.13 (OSGeo/gdal#13782); the "
+            "win-arm64 wheel bundles 3.12.4 (vcpkg has no 3.13 port). The "
+            "GDAL < 3.13 degradation path is covered by "
+            "test_unreadable_array_skipped_with_warning. See #1823."
+        ),
+    )
     def test_zarr_v3_string_coord_is_read(self, tmp_path: Path):
         """A Zarr v3 string coord is read as a normal coordinate (GDAL >= 3.13).
 
