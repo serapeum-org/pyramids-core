@@ -273,6 +273,11 @@ def _cmd_mesh_rolling(args: argparse.Namespace) -> int:
 def _cmd_mesh_coarsen(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh coarsen`` — block-reduce the time axis by a window.
 
+    ``--boundary`` decides how a trailing partial block is treated, ``--skipna`` whether a gap
+    inside a block poisons it, and ``--q`` supplies the quantile for ``--how quantile`` --
+    the three options #1816 added to `MeshDataset.coarsen`, mirroring
+    ``pyramids nc coarsen``, which has carried them all along.
+
     Args:
         args: Parsed args with ``file``, ``output``, ``window``, ``how``, ``var``,
             ``overwrite``.
@@ -283,7 +288,12 @@ def _cmd_mesh_coarsen(args: argparse.Namespace) -> int:
     return _apply(
         args,
         lambda mesh: mesh.selection.coarsen(
-            args.window, args.how, variable_name=args.var
+            args.window,
+            args.how,
+            variable_name=args.var,
+            boundary=args.boundary,
+            skipna=args.skipna,
+            q=args.q,
         ),
     )
 
@@ -580,6 +590,27 @@ def add_ugrid_interp_commands(
         "--how", default="mean", help="aggregation per block (mean, sum, min, max, ...)"
     )
     m_co.add_argument("--var", default=None, help=_HELP_VAR)
+    m_co.add_argument(
+        "--boundary",
+        default="exact",
+        choices=("exact", "trim", "pad"),
+        help=(
+            "what to do with a trailing partial block: refuse (exact), drop it (trim) or "
+            "reduce it as a shorter block (pad)"
+        ),
+    )
+    m_co.add_argument(
+        "--skipna",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="skip gaps inside a block instead of letting them poison it",
+    )
+    m_co.add_argument(
+        "--q",
+        type=float,
+        default=None,
+        help="quantile in [0, 1], required with --how quantile",
+    )
     m_co.set_defaults(func=_cmd_mesh_coarsen)
 
     m_ig = (advanced or msub).add_parser(
