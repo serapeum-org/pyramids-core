@@ -11106,7 +11106,9 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h4 id="pyramids-mesh-advanced-coarsen"><a class="toclink" href="#pyramids-mesh-advanced-coarsen"><code>pyramids mesh advanced coarsen</code></a><a class="headerlink" href="#pyramids-mesh-advanced-coarsen" title="Permanent link">#</a></h4>
 <p>block-reduce the time axis by a window</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [--var VAR] file output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids mesh advanced coarsen [-h] [--overwrite] --window WINDOW [--how HOW] [--var VAR]
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>                               [--boundary {exact,trim,pad}] [--skipna | --no-skipna] [--q Q]
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>                               file output
 </code></pre></div>
 <table>
 <thead>
@@ -11157,6 +11159,21 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 <td><code>--var</code></td>
 <td>optional</td>
 <td>data variable to act on; required only when the mesh has &gt;1 data variable</td>
+</tr>
+<tr>
+<td><code>--boundary</code></td>
+<td>optional</td>
+<td><code>exact</code> (default, refuses a leftover step), <code>trim</code> (drop it) or <code>pad</code> (keep it)</td>
+</tr>
+<tr>
+<td><code>--skipna</code> / <code>--no-skipna</code></td>
+<td>optional</td>
+<td>skip gaps inside a block instead of letting them poison it</td>
+</tr>
+<tr>
+<td><code>--q</code></td>
+<td>optional</td>
+<td>quantile in <code>[0, 1]</code>, required with <code>--how quantile</code></td>
 </tr>
 </tbody>
 </table>

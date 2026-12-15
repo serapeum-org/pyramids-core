@@ -8532,9 +8532,9 @@ both paths.</p>
 <td>Assign a CRS without reprojecting</td>
 </tr>
 <tr>
-<td><code>to_crs(to_epsg)</code></td>
+<td><code>to_crs(crs, *, to_epsg)</code></td>
 <td><strong>(D)</strong></td>
-<td>Reproject all node coordinates</td>
+<td>Reproject all node coordinates; <code>to_epsg</code> deprecated, use <code>crs</code></td>
 </tr>
 </tbody>
 </table>
@@ -9119,12 +9119,12 @@ files that already carried CF units.</p>
 <td>Rank each element's values along time, ties averaged</td>
 </tr>
 <tr>
-<td><code>coarsen(window, how, variable_name)</code></td>
+<td><code>coarsen(window, how, variable_name, *, boundary, skipna, q)</code></td>
 <td><strong>(D)</strong></td>
-<td>Block-aggregate time by a count of steps</td>
+<td>Block-aggregate time</td>
 </tr>
 <tr>
-<td><code>interp_like(other)</code></td>
+<td><code>interp_like(other, method)</code></td>
 <td><strong>(D)</strong></td>
 <td>Interpolate onto another dataset's time stamps</td>
 </tr>
@@ -9189,19 +9189,19 @@ files that already carried CF units.</p>
 <td>Variance over time</td>
 </tr>
 <tr>
-<td><code>cumsum()</code></td>
+<td><code>cumsum(*, skipna)</code></td>
 <td><strong>(D)</strong></td>
 <td>Cumulative sum along time</td>
 </tr>
 <tr>
-<td><code>cumprod()</code></td>
+<td><code>cumprod(*, skipna)</code></td>
 <td><strong>(D)</strong></td>
 <td>Cumulative product along time</td>
 </tr>
 <tr>
-<td><code>shift(periods)</code></td>
+<td><code>shift(periods, *, fill_value)</code></td>
 <td><strong>(D)</strong></td>
-<td>Shift along time, vacated → NaN</td>
+<td>Shift along time; vacated steps take <code>fill_value</code> (NaN by default)</td>
 </tr>
 <tr>
 <td><code>ffill(limit, dim)</code></td>
@@ -9224,9 +9224,9 @@ files that already carried CF units.</p>
 <td>Rolling-window reduction</td>
 </tr>
 <tr>
-<td><code>diff(n)</code></td>
+<td><code>diff(n, *, label)</code></td>
 <td><strong>(D)</strong></td>
-<td>Discrete difference along time</td>
+<td>Discrete difference along time; <code>label</code> picks the stamped edge</td>
 </tr>
 <tr>
 <td><code>head(n)</code></td>
@@ -9249,22 +9249,22 @@ files that already carried CF units.</p>
 <td>Drop time dim when length 1</td>
 </tr>
 <tr>
-<td><code>argmin()</code></td>
+<td><code>argmin(*, skipna)</code></td>
 <td><strong>(D)</strong></td>
 <td>Time index of each element's min</td>
 </tr>
 <tr>
-<td><code>argmax()</code></td>
+<td><code>argmax(*, skipna)</code></td>
 <td><strong>(D)</strong></td>
 <td>Time index of each element's max</td>
 </tr>
 <tr>
-<td><code>idxmin()</code></td>
+<td><code>idxmin(*, skipna)</code></td>
 <td><strong>(D)</strong></td>
 <td>Time coordinate of each element's min</td>
 </tr>
 <tr>
-<td><code>idxmax()</code></td>
+<td><code>idxmax(*, skipna)</code></td>
 <td><strong>(D)</strong></td>
 <td>Time coordinate of each element's max</td>
 </tr>
@@ -9274,14 +9274,14 @@ files that already carried CF units.</p>
 <td>Drop time steps without enough valid cells</td>
 </tr>
 <tr>
-<td><code>drop_duplicates()</code></td>
+<td><code>drop_duplicates(*, keep)</code></td>
 <td><strong>(D)</strong></td>
-<td>Keep first of each distinct time coord</td>
+<td>Keep <code>first</code>/<code>last</code> of each distinct time coord, or drop repeats</td>
 </tr>
 <tr>
-<td><code>sortby()</code></td>
+<td><code>sortby(*, ascending)</code></td>
 <td><strong>(D)</strong></td>
-<td>Sort time steps by coordinate value</td>
+<td>Sort time steps by coordinate value, ascending or descending</td>
 </tr>
 </tbody>
 </table>
