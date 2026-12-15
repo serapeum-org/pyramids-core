@@ -88,8 +88,12 @@ the partial-read win directly.
 ## CI
 
 Shared CI runners are too noisy to gate a build on absolute milliseconds, so these do **not** run in the normal
-test matrix. Instead, `.github/workflows/benchmarks.yml` runs the suite **nightly** (and on `workflow_dispatch`)
-and uploads the raw `--benchmark-json` plus the `.benchmarks/` autosave as a 90-day artifact. That gives a
+test matrix. Instead, `.github/workflows/benchmarks.yml` runs the suite on **every merge to `main`** (chained
+off `bundle-pypi-wheels`, which triggers on `push: branches: [main]`), again after a release, and on
+`workflow_dispatch`; it uploads the raw `--benchmark-json` plus the `.benchmarks/` autosave as a 90-day
+artifact. It runs on `ubuntu-latest` only: `github-action-benchmark` keys its history by benchmark name, so
+feeding several runner OSes into one `bench/` series would interleave three different machines' timings and
+make both the trend and the 150% alert meaningless. Comparing OSes needs a chart series per OS. That gives a
 history to track and a baseline to compare a branch against locally (see "Catching a regression" above) without
 failing a PR on timing noise. (A deterministic, instruction-counted route — CodSpeed — was considered; it was
 deferred because it needs an extra dev dependency and the CodSpeed GitHub app enabled on the repo.)

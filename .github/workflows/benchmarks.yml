@@ -1,4 +1,4 @@
-name: Benchmarks - Nightly
+name: Benchmarks
 
 permissions:
   # Write is for github-action-benchmark: it pushes the benchmark history to gh-pages (under bench/)
@@ -6,16 +6,18 @@ permissions:
   contents: write
 
 # Performance benchmarks are not a build gate: shared GitHub runners are too noisy to compare
-# absolute milliseconds commit-to-commit (see benchmarks/README.md). They run on a nightly schedule
-# (and on demand), upload the raw ``--benchmark-json`` as an artifact, and feed github-action-benchmark,
-# which publishes a trend chart under gh-pages ``bench/`` and @-mentions on a regression — without ever
-# failing the run.
+# absolute milliseconds commit-to-commit (see benchmarks/README.md). They upload the raw
+# ``--benchmark-json`` as an artifact and feed github-action-benchmark, which publishes a trend chart
+# under gh-pages ``bench/`` and @-mentions on a regression — without ever failing the run.
+#
+# A nightly cron was dropped: the workflow_run chain below already fires on every merge to main
+# (bundle-pypi-wheels runs on `push: branches: [main]`) and again after a release, running the same
+# single job with the same env and command. The cron added only a datapoint on days nobody merged.
 on:
-  schedule:
-    - cron: "0 4 * * *"
   workflow_dispatch:
   # Chain the suite to the bundle so every build -- including the release path
-  # github-release -> Bundle PyPI Wheels -- yields a benchmark datapoint, not only the nightly cron.
+  # github-release -> Bundle PyPI Wheels -- yields a benchmark datapoint. This is now the only
+  # automatic trigger.
   # The name is the bundle workflow's exact `name:` (the match is case-sensitive). workflow_run fires
   # on `completed` for any outcome; the job `if:` below drops a failed/cancelled bundle. Chain depth
   # is 2 (github-release -> bundle -> benchmarks), within GitHub's 3-level workflow_run cap, so it
@@ -30,8 +32,8 @@ concurrency:
 
 jobs:
   benchmarks:
-    # On a workflow_run trigger, run only when the upstream bundle succeeded; the schedule and
-    # manual-dispatch arms always run. workflow_run fires on `completed` for any conclusion, so a
+    # On a workflow_run trigger, run only when the upstream bundle succeeded; the manual-dispatch
+    # arm always runs. workflow_run fires on `completed` for any conclusion, so a
     # failed or cancelled bundle must not start a benchmark run with nothing fresh to measure.
     if: >-
       ${{ github.event_name != 'workflow_run'
