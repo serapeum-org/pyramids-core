@@ -191,3 +191,65 @@ class TestCoarsenReducerVocabulary:
         assert how in str(excinfo.value), (
             f"the refusal should list {how!r} among what coarsen takes: {excinfo.value}"
         )
+
+
+class TestCumulativeReadsSentinelsAsValues:
+    """`cumsum`/`cumprod` under `skipna=False`, against the twin's committed assertions.
+
+    `tests/netcdf/selection/test_along_dim_edges.py::TestCumSumWithoutSkipping` pins the twin's
+    side of this on `[1, NDV, 4, 8]`; the values below are that fixture's, so the two classes are
+    compared on identical input.
+    """
+
+    @pytest.fixture
+    def sentinel_mesh(self):
+        """A variable declaring -9999.0 over the twin's fixture values."""
+        mesh = _mesh(
+            {"v": np.array([[1.0, 1.0], [-9999.0, 1.0], [4.0, 1.0], [8.0, 1.0]])}
+        )
+        mesh.variables["v"].nodata = -9999.0
+        return mesh
+
+    def test_the_sentinel_is_added_as_a_number(self, sentinel_mesh):
+        """The accumulation totals the sentinel instead of propagating it as a gap.
+
+        Test scenario:
+            The shared value-feed blanked the declared sentinel to NaN before the kernel ran, so
+            every step after the gap came back as the gap. The twin adds it in: the same input
+            gives [1, -9998, -9994, -9986] there.
+        """
+        out = sentinel_mesh.selection.cumsum(skipna=False)["v"]
+
+        assert np.asarray(out.data)[:, 0].tolist() == [
+            1.0,
+            -9998.0,
+            -9994.0,
+            -9986.0,
+        ], "cumsum(skipna=False) must total the sentinel as the twin does"
+
+    def test_the_result_declares_no_no_data_value(self, sentinel_mesh):
+        """Nothing in the total is a gap, so nothing is declared one."""
+        out = sentinel_mesh.selection.cumsum(skipna=False)["v"]
+
+        assert out.nodata is None, (
+            f"a total holding no gaps must declare no sentinel, got {out.nodata}"
+        )
+
+    def test_skipping_gaps_still_declares_the_sentinel(self, sentinel_mesh):
+        """The default keeps gaps as gaps and keeps the declaration."""
+        out = sentinel_mesh.selection.cumsum(skipna=True)["v"]
+
+        assert out.nodata == pytest.approx(-9999.0), (
+            f"skipna=True must keep the declaration, got {out.nodata}"
+        )
+
+    def test_a_true_nan_still_propagates(self):
+        """With no sentinel declared, a real NaN propagates under skipna=False."""
+        mesh = _mesh({"v": np.array([[1.0, 1.0], [np.nan, 1.0], [3.0, 1.0]])})
+
+        out = np.asarray(mesh.selection.cumsum(skipna=False)["v"].data)[:, 0]
+
+        assert out[0] == 1.0, "the first step is unaffected"
+        assert np.isnan(out[1:]).all(), (
+            "a true NaN still poisons the rest of the accumulation"
+        )

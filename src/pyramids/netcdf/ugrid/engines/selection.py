@@ -574,7 +574,8 @@ class _MeshSelection(_MeshEngine):
         return self._ds._transform_time(
             "cumsum",
             lambda d, axis: _cumulative_skipna(d, axis, np.nancumsum, skipna),
-            restore_sentinel=True,
+            restore_sentinel=skipna,
+            blank_gaps=skipna,
         )
 
     def cumprod(self, *, skipna: bool = True) -> MeshDataset:
@@ -602,7 +603,8 @@ class _MeshSelection(_MeshEngine):
         return self._ds._transform_time(
             "cumprod",
             lambda d, axis: _cumulative_skipna(d, axis, np.nancumprod, skipna),
-            restore_sentinel=True,
+            restore_sentinel=skipna,
+            blank_gaps=skipna,
         )
 
     def argmax(self, *, skipna: bool = True) -> MeshDataset:

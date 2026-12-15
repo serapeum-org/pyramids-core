@@ -4264,6 +4264,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         active_fn: Any = None,
         *,
         restore_sentinel: bool = False,
+        blank_gaps: bool = True,
     ) -> MeshDataset:
         """Apply a shape-preserving ``fn(float_data, axis)`` to each temporal variable.
 
@@ -4278,6 +4279,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         still describes step ``t``) but wrong for ``shift``, where row ``t`` now holds another
         step's snapshot. When given, ``active_fn(mask)`` is applied to a per-step mask (time on
         axis 0) so it moves with the data; a static mask is step-independent and left unchanged.
+
+        ``blank_gaps`` decides whether the declared sentinel reaches ``fn`` as NaN (the
+        default) or as the number it is. ``cumsum``/``cumprod`` under ``skipna=False`` need
+        the latter: the twin adds the sentinel in as a value, so blanking it first turned the
+        accumulation into a propagating gap. When it is ``False`` the result declares no
+        no-data value, because nothing in it is a gap any more -- the same conclusion
+        ``NetCDFBase`` reaches (round 2: R2-M3).
 
         ``restore_sentinel`` writes the variable's declared no-data value back into the
         cells ``fn`` left as NaN, so the result's data and its ``nodata`` declaration agree
@@ -4296,9 +4304,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 raise ValueError(
                     f"Variable {name!r} has no loaded data for {operation}."
                 )
-            transformed = np.asarray(
-                fn(gaps_as_nan(np.asarray(data), var.nodata), axis)
+            prepared = (
+                gaps_as_nan(np.asarray(data), var.nodata)
+                if blank_gaps
+                else np.asarray(data, dtype="float64")
             )
+            transformed = np.asarray(fn(prepared, axis))
             if restore_sentinel and var.nodata is not None:
                 # D10: a gap cell holds the declared sentinel, not a bare NaN, so the
                 # result's data agrees with its `nodata` declaration (datacube parity).
@@ -4310,6 +4321,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 )
             else:
                 moved = var.with_data(np.asarray(transformed))
+            if not blank_gaps:
+                # The sentinel was added in as a number, so no cell is a gap and the old
+                # declaration would match arbitrary totals -- masking real results away.
+                moved.nodata = None
             new_vars[name] = moved
         return self._rebuild(new_vars)
 
@@ -4317,7 +4332,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Facade -- delegates to :meth:`_MeshSelection.cumsum`.
 
         Args:
-            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            skipna: Leave gaps out (default): a gap contributes nothing and the running
+                value carries across it. When `False`, the stored values accumulate as numpy
+                accumulates them -- a declared sentinel is added in as the number it is, so
+                `[1, -9999, 4, 8]` totals to `[1, -9998, -9994, -9986]` and the result
+                declares no no-data value, while a bare NaN still propagates. Matches the
                 same-named option on this member's `NetCDFBase` twin.
 
         """
@@ -4333,7 +4352,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Facade -- delegates to :meth:`_MeshSelection.cumprod`.
 
         Args:
-            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            skipna: Leave gaps out (default): a gap contributes nothing and the running
+                value carries across it. When `False`, the stored values accumulate as numpy
+                accumulates them -- a declared sentinel is added in as the number it is, so
+                `[1, -9999, 4, 8]` totals to `[1, -9998, -9994, -9986]` and the result
+                declares no no-data value, while a bare NaN still propagates. Matches the
                 same-named option on this member's `NetCDFBase` twin.
 
         """
@@ -5424,7 +5447,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Facade -- delegates to :meth:`_MeshSelection.argmin`.
 
         Args:
-            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            skipna: Leave gaps out (default). When `False` the raw stored values are
+                searched, so a declared sentinel competes as the number it is rather than
+                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
+                and the minimum is the sentinel itself, at index 1. Matches the
                 same-named option on this member's `NetCDFBase` twin.
 
         """
@@ -5440,7 +5466,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Facade -- delegates to :meth:`_MeshSelection.argmax`.
 
         Args:
-            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            skipna: Leave gaps out (default). When `False` the raw stored values are
+                searched, so a declared sentinel competes as the number it is rather than
+                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
+                and the minimum is the sentinel itself, at index 1. Matches the
                 same-named option on this member's `NetCDFBase` twin.
 
         """
@@ -5456,7 +5485,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Facade -- delegates to :meth:`_MeshSelection.idxmin`.
 
         Args:
-            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            skipna: Leave gaps out (default). When `False` the raw stored values are
+                searched, so a declared sentinel competes as the number it is rather than
+                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
+                and the minimum is the sentinel itself, at index 1. Matches the
                 same-named option on this member's `NetCDFBase` twin.
 
         """
@@ -5472,7 +5504,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """Facade -- delegates to :meth:`_MeshSelection.idxmax`.
 
         Args:
-            skipna: Leave gaps out (default), or let a gap propagate -- matching the
+            skipna: Leave gaps out (default). When `False` the raw stored values are
+                searched, so a declared sentinel competes as the number it is rather than
+                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
+                and the minimum is the sentinel itself, at index 1. Matches the
                 same-named option on this member's `NetCDFBase` twin.
 
         """
