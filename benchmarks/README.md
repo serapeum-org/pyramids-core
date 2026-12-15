@@ -91,9 +91,16 @@ Shared CI runners are too noisy to gate a build on absolute milliseconds, so the
 test matrix. Instead, `.github/workflows/benchmarks.yml` runs the suite on **every merge to `main`** (chained
 off `bundle-pypi-wheels`, which triggers on `push: branches: [main]`), again after a release, and on
 `workflow_dispatch`; it uploads the raw `--benchmark-json` plus the `.benchmarks/` autosave as a 90-day
-artifact. It runs on `ubuntu-latest` only: `github-action-benchmark` keys its history by benchmark name, so
-feeding several runner OSes into one `bench/` series would interleave three different machines' timings and
-make both the trend and the 150% alert meaningless. Comparing OSes needs a chart series per OS. That gives a
+artifact. It runs on **all three runner OSes** (ubuntu-latest, windows-latest, macos-15), each with its own
+chart series — `github-action-benchmark` keys its history by `name`, so the legs pass
+`name: Benchmarks (<os>)` to keep three machines' timings off one line; a single shared series would make
+both the trend and the 150% alert meaningless. The legs run with `max-parallel: 1` because each pushes the
+history to the same `gh-pages` branch and concurrent pushes to one ref would collide.
+
+A second job, `import-timing`, runs `ci/measure-import-time.py` on the same three OSes. It feeds no chart:
+it reports wall clock **against CPU**, which is what separates a loader or filesystem stall (wall with no
+CPU) from a real code regression. The charted import numbers come from `test_bench_import.py` in the suite
+above. That gives a
 history to track and a baseline to compare a branch against locally (see "Catching a regression" above) without
 failing a PR on timing noise. (A deterministic, instruction-counted route — CodSpeed — was considered; it was
 deferred because it needs an extra dev dependency and the CodSpeed GitHub app enabled on the repo.)

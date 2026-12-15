@@ -46,12 +46,22 @@ jobs:
     if: >-
       ${{ github.event_name != 'workflow_run'
           || github.event.workflow_run.conclusion == 'success' }}
-    runs-on: ubuntu-latest
+    name: benchmarks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     # The one job that pushes: github-action-benchmark appends to gh-pages `bench/` and posts the
     # regression comment.
     permissions:
       contents: write
     timeout-minutes: 45
+    strategy:
+      # `max-parallel: 1` is load-bearing, not caution: every leg pushes the history to the same
+      # `gh-pages` branch, and three concurrent pushes to one ref would collide. Serialising the
+      # legs removes the race entirely; the suite is ~2 min per OS and gates nothing, so the wall
+      # time is affordable. `fail-fast: false` so one OS failing still records the others.
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,7 +78,9 @@ jobs:
           # tracking step below, so the trend chart had been receiving nothing at all.
           environments: e2e
           activate-environment: e2e
-          cache: true
+          # Matches tests.yml: Windows skips the pixi cache to keep the repo inside its 10 GB
+          # Actions budget (#1795).
+          cache: ${{ !startsWith(matrix.os, 'windows') }}
           version: v0.84.2
 
       - name: Run benchmarks and save results
@@ -96,6 +108,14 @@ jobs:
         # baseline with no alert; alerts start from the next run.
         uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
         with:
+          # One series per runner OS. The action keys its history by `name`, so without this all
+          # three legs would append `test_crop` et al to a single series and interleave three
+          # machines' timings -- the trend would be noise and the 150% alert would fire on
+          # cross-OS variance instead of on a regression. Separate names render as separate
+          # charts on the same `bench/` page. (This renames the series away from the default
+          # `Benchmark`, so the one datapoint recorded under that name is left behind; there is
+          # no history to lose -- the suite only started passing on 2026-12-15.)
+          name: Benchmarks (${{ matrix.os }})
           tool: "pytest"
           output-file-path: benchmark-results.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -111,7 +131,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: benchmark-results-${{ github.run_id }}
+          # Per OS: upload-artifact v4+ rejects a duplicate name, so one name for three legs
+          # would fail the second and third uploads.
+          name: benchmark-results-${{ matrix.os }}-${{ github.run_id }}
           path: |
             benchmark-results.json
             .benchmarks/
@@ -126,11 +148,16 @@ jobs:
     # series would interleave three machines' timings. This job therefore feeds no chart and is a
     # separate job rather than a step, so it can carry its own matrix without touching that series.
     #
-    # Dispatch only. A 3-OS env install on every merge to main is not worth paying for a diagnostic
-    # nobody has asked for; run it by hand when the question comes up. `workflow_dispatch` resolves
-    # the workflow on the default branch, so once this file is on main it can be dispatched against
-    # any branch with `gh workflow run benchmarks.yml --ref <branch>`.
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    # Runs on the same triggers as the benchmark job, not on dispatch alone: the measured cost is
+    # ~2 min of runner time for all three legs (26s ubuntu / 55s windows / 37s macos), against the
+    # 434 job-minutes of a full bundle run, and it closes a real gap -- the chart's Windows and
+    # macOS series track suite timings, but only this job reports wall AGAINST cpu, which is what
+    # separates a loader/filesystem stall from a code regression. Dispatch still works for a
+    # one-off: `gh workflow run benchmarks.yml --ref <branch>`.
+    # Same workflow_run guard as above: a failed or cancelled bundle has nothing fresh to measure.
+    if: >-
+      ${{ github.event_name != 'workflow_run'
+          || github.event.workflow_run.conclusion == 'success' }}
     name: import timing (${{ matrix.os }}, ${{ matrix.environment }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
