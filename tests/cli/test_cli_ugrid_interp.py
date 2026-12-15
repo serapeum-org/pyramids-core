@@ -314,10 +314,61 @@ class TestWindowed:
         assert _reopen_has_depth(out)
 
     def test_coarsen(self, plain, tmp_path):
-        """coarsen block-reduces the time axis by a window."""
+        """coarsen block-reduces the time axis by a window.
+
+        Passes `--boundary trim` because the fixture has three steps and the window is two.
+        Dropping the remainder was the default until #1816 aligned `--boundary` with
+        `pyramids nc coarsen`, whose default is `exact`; the command's behaviour under `trim`
+        is what it always was.
+        """
         out = str(tmp_path / "out.nc")
         assert (
-            _dispatch(["mesh", "advanced", "coarsen", plain, out, "--window", "2"]) == 0
+            _dispatch(
+                [
+                    "mesh",
+                    "advanced",
+                    "coarsen",
+                    plain,
+                    out,
+                    "--window",
+                    "2",
+                    "--boundary",
+                    "trim",
+                ]
+            )
+            == 0
+        )
+        assert _reopen_has_depth(out)
+
+    def test_coarsen_refuses_a_ragged_axis_by_default(self, plain, tmp_path):
+        """Without `--boundary`, a leftover step is an error rather than a silent trim.
+
+        The CLI mirrors the library default (#1816), so `pyramids mesh coarsen` on an axis that
+        is not a multiple of the window now reports the problem instead of quietly reducing a
+        shorter series than asked for.
+        """
+        out = str(tmp_path / "out.nc")
+        with pytest.raises(ValueError, match=r"boundary='exact'"):
+            _dispatch(["mesh", "advanced", "coarsen", plain, out, "--window", "2"])
+
+    def test_coarsen_pad_keeps_the_remainder(self, plain, tmp_path):
+        """`--boundary pad` reduces the short tail as its own block."""
+        out = str(tmp_path / "out.nc")
+        assert (
+            _dispatch(
+                [
+                    "mesh",
+                    "advanced",
+                    "coarsen",
+                    plain,
+                    out,
+                    "--window",
+                    "2",
+                    "--boundary",
+                    "pad",
+                ]
+            )
+            == 0
         )
         assert _reopen_has_depth(out)
 

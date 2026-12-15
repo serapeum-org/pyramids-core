@@ -213,7 +213,12 @@ class _MeshSpatial(_MeshEngine):
         mesh, data_variables = subset_by_bounds(self._ds, xmin, ymin, xmax, ymax)
         return self._ds._wrap_subset(mesh, data_variables)
 
-    def to_crs(self, to_epsg: int | str | Any) -> MeshDataset:
+    def to_crs(
+        self,
+        crs: int | str | Any = None,
+        *,
+        to_epsg: int | str | Any = None,
+    ) -> MeshDataset:
         """Reproject all node coordinates to a new CRS.
 
         Uses pyproj.Transformer to reproject node coordinates.
@@ -236,13 +241,17 @@ class _MeshSpatial(_MeshEngine):
         as it was -- a new one is built.
 
         Args:
-            to_epsg: The target CRS, in any form `pyproj.CRS.from_user_input` accepts — an
+            crs: The target CRS, in any form `pyproj.CRS.from_user_input` accepts — an
                 EPSG reference number (`3857`), an authority string (`"EPSG:3857"`,
                 `"ESRI:54030"` for Robinson), a bare numeric string (`"3857"`), a PROJ4 or
                 WKT string, or a `pyproj.CRS`. This matches `Dataset.to_crs` and
                 `Spatial.to_crs`; a mesh is no longer the one layer that takes a bare code
                 only. A CRS without an EPSG code — most globe and custom projections — is now
                 a valid target.
+            to_epsg: Deprecated alias of `crs` (removed in 0.90.0); passing both raises. This
+                was the mesh's ONLY parameter before #1816, so it was the one spelling that
+                `NetCDFBase.to_crs` is deleting — see that method, which handles the pair the
+                same way.
 
         Returns:
             New MeshDataset with reprojected coordinates.
@@ -320,6 +329,18 @@ class _MeshSpatial(_MeshEngine):
 
                 ```
         """
+        if to_epsg is not None:
+            if crs is not None:
+                raise ValueError("to_crs: pass either `crs` or `to_epsg`, not both")
+            warnings.warn(
+                "`to_epsg=` is deprecated and will be removed in 0.90.0; use `crs=` "
+                "(it takes any CRS form, not just an EPSG code).",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            crs = to_epsg
+        if crs is None:
+            raise TypeError("to_crs() missing the required CRS argument `crs`")
         # The mesh may describe its CRS by WKT alone, with no EPSG code to
         # resolve; `crs_spec` returns whichever of the two is usable, so a
         # projected mesh stops being refused for a CRS it plainly has.
@@ -336,7 +357,7 @@ class _MeshSpatial(_MeshEngine):
         # the target was the bug (#1404): it built the nonsense `EPSG:EPSG:3857` /
         # `EPSG:+proj=robin` / `EPSG:PROJCS[...]` for anything other than a bare integer,
         # the exact hazard the source comment above warns about.
-        target_crs = crs_from_user_input(to_epsg)
+        target_crs = crs_from_user_input(crs)
         transformer = Transformer.from_crs(
             crs_from_user_input(source_crs),
             target_crs,
@@ -359,7 +380,7 @@ class _MeshSpatial(_MeshEngine):
         # code-less CRS (Robinson, a PROJ4 string) raises `CRSError` there; its WKT comes
         # from the already-resolved `target_crs`, not a second resolution of the input.
         try:
-            target_epsg = epsg_from_user_input(to_epsg)
+            target_epsg = epsg_from_user_input(crs)
         except CRSError:
             srs = sr_from_wkt(target_crs.to_wkt())
         else:

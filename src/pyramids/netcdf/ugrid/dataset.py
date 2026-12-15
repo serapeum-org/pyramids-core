@@ -76,6 +76,10 @@ from pyramids.dataset.ops.units import convert_array
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf._mdim import no_data_value_of, open_mdarray
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
+
+# Imported, not copied: the minimum source steps each interp kind needs is the NetCDF side's
+# own table, so `interp_like` on either class refuses the same short axes (#1816).
+from pyramids.netcdf.engines.selection import _INTERP_MIN_POINTS
 from pyramids.netcdf.ugrid import construct as _construct
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import plot as _ugrid_plot
@@ -1374,7 +1378,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
         return self.spatial.crop(bbox=(xmin, ymin, xmax, ymax))
 
-    def to_crs(self, to_epsg: int | str | Any) -> MeshDataset:
+    def to_crs(
+        self,
+        crs: int | str | Any = None,
+        *,
+        to_epsg: int | str | Any = None,
+    ) -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSpatial.to_crs`."""
         warnings.warn(
             "`mesh.to_crs` is deprecated and will be removed in 0.90.0; use "
@@ -1382,7 +1391,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.spatial.to_crs(to_epsg)
+        return self.spatial.to_crs(crs, to_epsg=to_epsg)
 
     @property
     def time_values(self) -> list | None:
@@ -4255,6 +4264,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         active_fn: Any = None,
         *,
         restore_sentinel: bool = False,
+        blank_gaps: bool = True,
     ) -> MeshDataset:
         """Apply a shape-preserving ``fn(float_data, axis)`` to each temporal variable.
 
@@ -4270,6 +4280,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         step's snapshot. When given, ``active_fn(mask)`` is applied to a per-step mask (time on
         axis 0) so it moves with the data; a static mask is step-independent and left unchanged.
 
+        ``blank_gaps`` decides whether the declared sentinel reaches ``fn`` as NaN (the
+        default) or as the number it is. ``cumsum``/``cumprod`` under ``skipna=False`` need
+        the latter: the twin adds the sentinel in as a value, so blanking it first turned the
+        accumulation into a propagating gap. When it is ``False`` the result declares no
+        no-data value, because nothing in it is a gap any more -- the same conclusion
+        ``NetCDFBase`` reaches (round 2: R2-M3).
+
         ``restore_sentinel`` writes the variable's declared no-data value back into the
         cells ``fn`` left as NaN, so the result's data and its ``nodata`` declaration agree
         -- the contract the datacube rolling keeps (a gap reads as the sentinel, not NaN). A
@@ -4281,50 +4298,58 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             if not var.has_time:
                 new_vars[name] = var
                 continue
-            axis = cast("int", var.time_axis_index)
-            data = var.data
-            if data is None:
-                raise ValueError(
-                    f"Variable {name!r} has no loaded data for {operation}."
-                )
-            transformed = np.asarray(
-                fn(gaps_as_nan(np.asarray(data), var.nodata), axis)
+            new_vars[name] = _transformed_variable(
+                name,
+                var,
+                operation,
+                fn,
+                active_fn,
+                restore_sentinel=restore_sentinel,
+                blank_gaps=blank_gaps,
             )
-            if restore_sentinel and var.nodata is not None:
-                # D10: a gap cell holds the declared sentinel, not a bare NaN, so the
-                # result's data agrees with its `nodata` declaration (datacube parity).
-                transformed = np.where(np.isnan(transformed), var.nodata, transformed)
-            if active_fn is not None and var.active_has_time and var.active is not None:
-                moved = var.with_data(
-                    np.asarray(transformed),
-                    active=active_fn(np.asarray(var.active)),
-                )
-            else:
-                moved = var.with_data(np.asarray(transformed))
-            new_vars[name] = moved
         return self._rebuild(new_vars)
 
-    def cumsum(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.cumsum`."""
+    def cumsum(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.cumsum`.
+
+        Args:
+            skipna: Leave gaps out (default): a gap contributes nothing and the running
+                value carries across it. When `False`, the stored values accumulate as numpy
+                accumulates them -- a declared sentinel is added in as the number it is, so
+                `[1, -9999, 4, 8]` totals to `[1, -9998, -9994, -9986]` and the result
+                declares no no-data value, while a bare NaN still propagates. Matches the
+                same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.cumsum` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.cumsum`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.cumsum()
+        return self.selection.cumsum(skipna=skipna)
 
-    def cumprod(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.cumprod`."""
+    def cumprod(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.cumprod`.
+
+        Args:
+            skipna: Leave gaps out (default): a gap contributes nothing and the running
+                value carries across it. When `False`, the stored values accumulate as numpy
+                accumulates them -- a declared sentinel is added in as the number it is, so
+                `[1, -9999, 4, 8]` totals to `[1, -9998, -9994, -9986]` and the result
+                declares no no-data value, while a bare NaN still propagates. Matches the
+                same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.cumprod` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.cumprod`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.cumprod()
+        return self.selection.cumprod(skipna=skipna)
 
-    def shift(self, periods: int = 1) -> MeshDataset:
+    def shift(self, periods: int = 1, *, fill_value: Any = None) -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSelection.shift`."""
         warnings.warn(
             "`mesh.shift` is deprecated and will be removed in 0.90.0; use "
@@ -4332,7 +4357,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.shift(periods)
+        return self.selection.shift(periods, fill_value=fill_value)
 
     def _require_variable_name(self, operation: str, variable_name: str | None) -> None:
         """Refuse a ``variable_name`` the dataset does not have.
@@ -4584,7 +4609,14 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self._rebuild(new_vars)
 
     def coarsen(
-        self, window: int, how: str = "mean", variable_name: str | None = None
+        self,
+        window: int,
+        how: str = "mean",
+        variable_name: str | None = None,
+        *,
+        boundary: str = "exact",
+        skipna: bool = True,
+        q: float | None = None,
     ) -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSelection.coarsen`."""
         warnings.warn(
@@ -4593,17 +4625,43 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.coarsen(window, how, variable_name)
+        return self.selection.coarsen(
+            window, how, variable_name, boundary=boundary, skipna=skipna, q=q
+        )
 
     def _coarsen_impl(
-        self, window: int, how: str = "mean", variable_name: str | None = None
+        self,
+        window: int,
+        how: str = "mean",
+        variable_name: str | None = None,
+        *,
+        boundary: str = "exact",
+        skipna: bool = True,
+        q: float | None = None,
     ) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.coarsen`; see that method for the contract."""
         if window < 1:
             raise ValueError(f"coarsen: window must be at least 1, got {window}.")
-        if how not in _COARSEN_HOWS:
+        # `_check_reduce_how` gives the `how`/`q` PAIRING that `_COARSEN_HOWS` cannot express:
+        # `q` is meaningless without `how="quantile"` and required with it, exactly as on
+        # `reduce`. But it also admits the counting reducers, which `_COARSEN_HOWS`' own comment
+        # excludes on purpose -- their flag bands carry `FLAG_NO_DATA`, and `_coarsened_variable`
+        # keeps the SOURCE variable's no-data, so `how="all"` on a variable declaring -9999.0
+        # returned a uint8 band still declaring -9999.0: a sentinel that cannot occur in that
+        # dtype, while the real one (255) went undeclared. `_rolling_impl` bars them for the same
+        # reason and `reduce` accepts them only because it declares `FLAG_NO_DATA` itself.
+        _check_reduce_how(how, q)
+        if how in COUNTING_REDUCERS:
             raise ValueError(
-                f"coarsen: how must be one of {sorted(_COARSEN_HOWS)}, got {how!r}."
+                f"coarsen: the counting reducers "
+                f"({', '.join(sorted(COUNTING_REDUCERS))}) are excluded, because their flag "
+                f"bands carry the FLAG_NO_DATA sentinel, which must not surface as a data "
+                f"value. Use `reduce(how=...)`, which declares that no-data value. Got "
+                f"{how!r}; coarsen takes {sorted(_COARSEN_ACCEPTS)}."
+            )
+        if boundary not in _BOUNDARIES:
+            raise ValueError(
+                f"coarsen: boundary must be one of {list(_BOUNDARIES)}, got {boundary!r}."
             )
         self._require_variable_name("coarsen", variable_name)
         self._alongtime_coord("coarsen")
@@ -4614,7 +4672,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             if not var.has_time or (not sweeping and name != variable_name):
                 new_vars[name] = var
                 continue
-            binned = _coarsened_variable(name, var, window, how, sweeping)
+            binned = _coarsened_variable(
+                name, var, window, how, sweeping, boundary, skipna, q
+            )
             if binned is None:
                 skipped.append(f"{name!r}({var.n_time_steps})")
                 new_vars[name] = var
@@ -4630,7 +4690,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         return self._rebuild(new_vars)
 
-    def interp_like(self, other: MeshDataset) -> MeshDataset:
+    def interp_like(self, other: MeshDataset, method: str = "linear") -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSelection.interp_like`."""
         warnings.warn(
             "`mesh.interp_like` is deprecated and will be removed in 0.90.0; use "
@@ -4638,12 +4698,19 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.interp_like(other)
+        return self.selection.interp_like(other, method)
 
-    def _interp_like_impl(self, other: MeshDataset) -> MeshDataset:
+    def _interp_like_impl(
+        self, other: MeshDataset, method: str = "linear"
+    ) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.interp_like`; see that method for the contract."""
+        if method not in _INTERP_KINDS:
+            raise ValueError(
+                f"interp_like() method must be one of {list(_INTERP_KINDS)}, got {method!r}."
+            )
         self._assert_same_topology(other, "interp_like")
         self._alongtime_coord("interp_like")
+        minimum = _INTERP_MIN_POINTS[method]
         target = other._alongtime_coord("interp_like")
         target_units, target_calendar = other._declared_time_metadata()
         new_vars: dict[str, MeshVariable] = {}
@@ -4657,12 +4724,25 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 raise ValueError(
                     f"Variable {name!r} has no loaded data to interpolate."
                 )
+            # Checked PER VARIABLE, not once on the dataset's axis. The first version of this
+            # guard read `_alongtime_coord`, which is the first temporal variable's axis, and
+            # then interpolated each variable against its own -- so a dataset holding a 5-step
+            # and a 3-step variable passed the guard (5 >= 4 for cubic) and then leaked scipy's
+            # "The number of derivatives at boundaries does not match" on the short one, which
+            # is the exact message this guard exists to replace (round 2: R2-M1).
+            steps = int(np.asarray(data).shape[axis])
+            if steps < minimum:
+                raise ValueError(
+                    f"interp_like() method {method!r} needs at least {minimum} source steps "
+                    f"along time, but variable {name!r} has {steps}. Use a lower-order method "
+                    f"or a longer axis."
+                )
             source_scale, target_scale = _interp_scale(
                 _variable_time_coord(var), target
             )
             moved = var.with_data(
                 _timeseries.interp_axis(
-                    np.asarray(data), source_scale, target_scale, axis
+                    np.asarray(data), source_scale, target_scale, axis, method
                 ),
                 # A static mask describes the elements, not the steps, so re-stamping the time
                 # axis leaves it valid; only a per-step mask cannot follow. This is the same
@@ -5258,7 +5338,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         return self._rebuild(new_vars)
 
-    def diff(self, n: int = 1) -> MeshDataset:
+    def diff(self, n: int = 1, *, label: str = "upper") -> MeshDataset:
         """Facade -- delegates to :meth:`_MeshSelection.diff`."""
         warnings.warn(
             "`mesh.diff` is deprecated and will be removed in 0.90.0; use "
@@ -5266,10 +5346,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.diff(n)
+        return self.selection.diff(n, label=label)
 
     def _extremum_along_time(
-        self, operation: str, *, largest: bool, as_coordinate: bool
+        self,
+        operation: str,
+        *,
+        largest: bool,
+        as_coordinate: bool,
+        skipna: bool = True,
     ) -> MeshDataset:
         """Locate each element's extreme time step, as a position or as a coordinate.
 
@@ -5282,6 +5367,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Args:
             operation: The calling method's name, for error messages.
             largest: Search for the maximum rather than the minimum.
+            skipna: Skip gaps (default). ``False`` lets a gap win the search, matching
+                `NetCDFBase.argmax`/`argmin` at ``skipna=False``.
             as_coordinate: Answer with the time coordinate value instead of the step position.
 
         Returns:
@@ -5317,54 +5404,101 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             data = var.data
             if data is None:
                 raise ValueError(f"Variable {name!r} has no loaded data.")
+            # `skipna=True` blanks the declared sentinel so the search skips it. `skipna=False`
+            # must NOT: the twin searches the raw values, so a sentinel is a VALUE there, and
+            # blanking it first made it a gap that then WON the search. Measured on a variable
+            # declaring -9999.0 over [1, -9999, 3, 2]: the mesh answered index 1 (the sentinel)
+            # where the twin answers 2 (the real maximum) (round 2: R2-M3).
+            searched = (
+                gaps_as_nan(np.asarray(data), var.nodata)
+                if skipna
+                else np.asarray(data)
+            )
             values, nodata = _extremum_values(
-                gaps_as_nan(np.asarray(data), var.nodata),
+                searched,
                 axis,
                 largest=largest,
+                skipna=skipna,
                 coords=coords if as_coordinate else None,
             )
             new_vars[name] = _static_from(var, values, axis, nodata=nodata)
         return self._rebuild(new_vars)
 
-    def argmin(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.argmin`."""
+    def argmin(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.argmin`.
+
+        Args:
+            skipna: Leave gaps out (default). When `False` the raw stored values are
+                searched, so a declared sentinel competes as the number it is rather than
+                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
+                and the minimum is the sentinel itself, at index 1. Matches the
+                same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.argmin` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.argmin`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.argmin()
+        return self.selection.argmin(skipna=skipna)
 
-    def argmax(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.argmax`."""
+    def argmax(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.argmax`.
+
+        Args:
+            skipna: Leave gaps out (default). When `False` the raw stored values are
+                searched, so a declared sentinel competes as the number it is rather than
+                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
+                and the minimum is the sentinel itself, at index 1. Matches the
+                same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.argmax` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.argmax`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.argmax()
+        return self.selection.argmax(skipna=skipna)
 
-    def idxmin(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.idxmin`."""
+    def idxmin(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.idxmin`.
+
+        Args:
+            skipna: Leave gaps out (default). When `False` the raw stored values are
+                searched, so a declared sentinel competes as the number it is rather than
+                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
+                and the minimum is the sentinel itself, at index 1. Matches the
+                same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.idxmin` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.idxmin`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.idxmin()
+        return self.selection.idxmin(skipna=skipna)
 
-    def idxmax(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.idxmax`."""
+    def idxmax(self, *, skipna: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.idxmax`.
+
+        Args:
+            skipna: Leave gaps out (default). When `False` the raw stored values are
+                searched, so a declared sentinel competes as the number it is rather than
+                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
+                and the minimum is the sentinel itself, at index 1. Matches the
+                same-named option on this member's `NetCDFBase` twin.
+
+        """
         warnings.warn(
             "`mesh.idxmax` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.idxmax`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.idxmax()
+        return self.selection.idxmax(skipna=skipna)
 
     def _time_coords(self, operation: str) -> list:
         """The time coordinate values, or a clear error when the dataset has no time."""
@@ -5446,18 +5580,30 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         keep = [i for i, coord in enumerate(coords) if coord not in drop]
         return self._select_steps(np.asarray(keep, dtype=np.intp))
 
-    def sortby(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.sortby`."""
+    def sortby(self, *, ascending: bool = True) -> MeshDataset:
+        """Facade -- delegates to :meth:`_MeshSelection.sortby`.
+
+        Args:
+            ascending: Sort the time axis ascending (default) or descending. Matches
+                :meth:`pyramids.netcdf.NetCDFBase.sortby`.
+
+        """
         warnings.warn(
             "`mesh.sortby` is deprecated and will be removed in 0.90.0; use "
             "`mesh.selection.sortby`.",
             DeprecationWarning,
             stacklevel=2,
         )
-        return self.selection.sortby()
+        return self.selection.sortby(ascending=ascending)
 
-    def drop_duplicates(self) -> MeshDataset:
+    def drop_duplicates(self, *, keep: Any = "first") -> MeshDataset:
         """Keep the first step of each distinct time coordinate value.
+
+        Args:
+            keep: Which copy of a repeated stamp survives -- ``"first"`` (default),
+                ``"last"``, or ``False`` to drop every copy of a repeated stamp. Same
+                values, default and refusal message as
+                :meth:`pyramids.netcdf.NetCDFBase.drop_duplicates`.
 
         Returns:
             MeshDataset: A new dataset with duplicate-coordinate steps removed, first kept.
@@ -5465,14 +5611,33 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Raises:
             ValueError: No variable has a time dimension.
         """
+        if keep not in ("first", "last") and keep is not False:
+            raise ValueError(
+                f"drop_duplicates() takes keep='first', 'last' or False, got {keep!r}."
+            )
         coords = self._time_coords("drop_duplicates")
+        if keep != "first":
+            # `last` keeps the final copy of each stamp, `False` drops every copy of a repeated
+            # one -- the same three-way rule as `NetCDFBase.drop_duplicates`
+            # (`netcdf/engines/selection.py:1872`), including its wording above.
+            counts: dict = {}
+            for coord in coords:
+                counts[coord] = counts.get(coord, 0) + 1
+            if keep is False:
+                positions = [i for i, c in enumerate(coords) if counts[c] == 1]
+            else:
+                chosen: dict = {}
+                for i, coord in enumerate(coords):
+                    chosen[coord] = i
+                positions = sorted(chosen.values())
+            return self._select_steps(np.asarray(positions, dtype="int64"))
         seen: set = set()
-        keep: list[int] = []
+        kept: list[int] = []
         for i, coord in enumerate(coords):
             if coord not in seen:
                 seen.add(coord)
-                keep.append(i)
-        return self._select_steps(np.asarray(keep, dtype=np.intp))
+                kept.append(i)
+        return self._select_steps(np.asarray(kept, dtype=np.intp))
 
     def dropna(
         self, how: str = "any", thresh: int | None = None, *, dim: str | None = None
@@ -6063,8 +6228,34 @@ _ROLLING_HOWS: frozenset[str] = frozenset(
 #: kernel hard-coded. Kept narrower than the full :data:`REDUCERS` registry on purpose: the
 #: positional binner has always reported one float statistic per block, so the counting and
 #: quantile reducers stay out of its surface.
+#: The block-boundary policies `coarsen` accepts, mirroring the NetCDF side's
+#: `engines.selection._BOUNDARIES` so the same name means the same thing.
+_BOUNDARIES = ("exact", "trim", "pad")
+
+#: The `scipy.interpolate.interp1d` kinds `interp_like` accepts as `method`, mirroring the
+#: NetCDF side's `engines.selection._INTERP_KINDS` so the same name takes the same values.
+_INTERP_KINDS = (
+    "linear",
+    "nearest",
+    "cubic",
+    "zero",
+    "slinear",
+    "quadratic",
+    "previous",
+    "next",
+)
+
 _COARSEN_HOWS: frozenset[str] = frozenset(
     {"mean", "sum", "min", "max", "median", "std"}
+)
+
+#: What `coarsen` actually accepts, as opposed to the six names `_COARSEN_HOWS` documents.
+#: `_check_reduce_how` admits every reducer the shared registry knows, so `var`, `prod` and
+#: `quantile` reach `coarsen` too -- measured, after the gate moved there for the `q` pairing.
+#: The refusal message quotes THIS set, so it can no longer name a vocabulary that disagrees
+#: with what the gate allows (round 2: R2-M4).
+_COARSEN_ACCEPTS: frozenset[str] = frozenset(
+    _COARSEN_HOWS | {"quantile", "var", "prod"}
 )
 
 
@@ -6103,6 +6294,7 @@ def _extremum_values(
     axis: int,
     *,
     largest: bool,
+    skipna: bool = True,
     coords: list | None,
 ) -> tuple[np.typing.NDArray, float]:
     """Locate the extreme step along `axis`, as a coordinate value or a step position.
@@ -6121,6 +6313,15 @@ def _extremum_values(
     Returns:
         tuple: ``(values, nodata)`` -- one value per element, and the no-data value it declares.
     """
+    if not skipna:
+        # A gap WINS the search, which is what the twin does at `skipna=False`: measured on
+        # `NetCDFBase.argmax("time", skipna=False)` over [1.0, nan, 3.0, 2.0] -> index 1, the
+        # gap's own position. NumPy's argmax/argmin return the first NaN when any is present,
+        # so the raw array gives exactly that without a filler.
+        raw = (np.argmax if largest else np.argmin)(masked, axis=axis)
+        if coords is None:
+            return raw.astype("int64"), -1
+        return np.asarray(coords, dtype="float64")[raw], float("nan")
     valid = ~np.isnan(masked)
     anything = valid.any(axis=axis)
     filler = -np.inf if largest else np.inf
@@ -6351,8 +6552,75 @@ def _apply_active_mask(
     return np.where(reshaped.reshape(target), masked, np.nan)
 
 
+def _transformed_variable(
+    name: str,
+    var: MeshVariable,
+    operation: str,
+    fn: Any,
+    active_fn: Any = None,
+    *,
+    restore_sentinel: bool = False,
+    blank_gaps: bool = True,
+) -> MeshVariable:
+    """One temporal variable with a shape-preserving ``fn(float_data, axis)`` applied.
+
+    Lifted out of :meth:`MeshDataset._transform_time` so that method reads as the loop it
+    is -- the same reason :func:`_coarsened_variable` sits out here. Adding the
+    ``blank_gaps`` arm took the inlined body past the cognitive-complexity limit.
+
+    Args:
+        name: The variable's name, for the error message.
+        var: The variable to transform.
+        operation: The calling member's name, for the error message.
+        fn: ``fn(values, axis)`` returning an array of the same shape.
+        active_fn: Applied to a per-step active mask so it moves with the data.
+        restore_sentinel: Write the declared no-data value back into the cells ``fn`` left
+            as NaN, so the result's data agrees with its declaration.
+        blank_gaps: Blank the declared sentinel to NaN before ``fn`` sees it (the default),
+            or hand ``fn`` the stored values as they are and clear the result's declaration.
+
+    Returns:
+        MeshVariable: The transformed variable.
+
+    Raises:
+        ValueError: If the variable has no loaded data.
+    """
+    axis = cast("int", var.time_axis_index)
+    data = var.data
+    if data is None:
+        raise ValueError(f"Variable {name!r} has no loaded data for {operation}.")
+    prepared = (
+        gaps_as_nan(np.asarray(data), var.nodata)
+        if blank_gaps
+        else np.asarray(data, dtype="float64")
+    )
+    transformed = np.asarray(fn(prepared, axis))
+    if restore_sentinel and var.nodata is not None:
+        # D10: a gap cell holds the declared sentinel, not a bare NaN, so the result's data
+        # agrees with its `nodata` declaration (datacube parity).
+        transformed = np.where(np.isnan(transformed), var.nodata, transformed)
+    if active_fn is not None and var.active_has_time and var.active is not None:
+        moved = var.with_data(
+            np.asarray(transformed), active=active_fn(np.asarray(var.active))
+        )
+    else:
+        moved = var.with_data(np.asarray(transformed))
+    if not blank_gaps:
+        # The sentinel was added in as a number, so no cell is a gap and the old declaration
+        # would match arbitrary totals -- masking real results away.
+        moved.nodata = None
+    return moved
+
+
 def _coarsened_variable(
-    name: str, var: MeshVariable, window: int, how: str, sweeping: bool
+    name: str,
+    var: MeshVariable,
+    window: int,
+    how: str,
+    sweeping: bool,
+    boundary: str = "exact",
+    skipna: bool = True,
+    q: float | None = None,
 ) -> MeshVariable | None:
     """One variable block-aggregated along time, or ``None`` when it is too short.
 
@@ -6384,7 +6652,12 @@ def _coarsened_variable(
     # variable, where window_positions(boundary="trim") would raise instead, and the caller's
     # own "no variable has as many as N steps" aggregate error must be the one that fires.
     blocks = len(coord) // window
-    if blocks == 0:
+    # `pad` is EXEMPT from the too-short decision: padding a short axis up to one full window is
+    # the single thing that boundary exists for, and `window_positions` names it as the remedy
+    # when it refuses a ragged axis. Gating it behind blocks>=1 refused the only call it was
+    # added to serve -- measured: 2 steps, window 5, boundary="pad" raised instead of returning
+    # one padded block (round 2: R2-M2).
+    if blocks == 0 and boundary != "pad":
         if sweeping:
             # A sweep skips what it cannot bin, as `convert_units` skips the variables with no
             # units to convert from: one short variable should not lose the whole call. The
@@ -6397,14 +6670,24 @@ def _coarsened_variable(
         )
     axis = cast("int", var.time_axis_index)
     # One coarsen implementation (D6): the window positions and the grouped reduction are the
-    # shared raster/mesh primitives. `boundary="trim"` keeps the mesh's historical silent-drop
-    # of a trailing remainder. The sentinel is masked to NaN first and `ndv=None` is passed, so
+    # shared raster/mesh primitives, and `boundary` is now the caller's to choose rather than a
+    # hardcoded `"trim"` -- see `_coarsen_impl` for why the default changed. The sentinel is
+    # masked to NaN first and `ndv=None` is passed, so
     # a declared gap is skipped (not averaged in) and an all-missing block stays NaN rather than
     # declaring the sentinel — the positional binner's long-standing convention.
-    _resized, positions = window_positions("time", len(coord), window, "trim")
+    resized, positions = window_positions("time", len(coord), window, boundary)
     labels = [coord[int(group[0])] for group in positions]
     masked = gaps_as_nan(np.asarray(data), var.nodata)
-    reduced = reduce_groups(masked, axis, positions, how, True, None)
+    if resized > masked.shape[axis]:
+        # `boundary="pad"` reports a trailing partial window, so its last group indexes past the
+        # real steps -- `window_positions(size=3, window=2, "pad")` returns groups [[0, 1],
+        # [2, 3]] against three steps. The NetCDF side handles this by passing `resize=resized`
+        # into its reduction; the mesh pads here instead, with NaN so the padding is a gap and
+        # not a value. The partial window therefore reduces over the steps it actually has.
+        pad = [(0, 0)] * masked.ndim
+        pad[axis] = (0, resized - masked.shape[axis])
+        masked = np.pad(masked.astype("float64"), pad, constant_values=np.nan)
+    reduced = reduce_groups(masked, axis, positions, how, skipna, None, q)
     # The axis is re-binned, so a per-step mask no longer lines up with it.
     moved = var.with_data(reduced, active=None if var.active_has_time else _KEEP_ACTIVE)
     moved.attributes = {**var.attributes, "time_values": labels}

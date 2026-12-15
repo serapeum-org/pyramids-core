@@ -39,6 +39,10 @@ from pyramids.base._reductions import (
     shifted,
     weighted_statistic,
 )
+
+# Imported, not copied: `shift`'s fill-value rule is the NetCDF side's, so a bool is refused
+# identically on both classes (#1816).
+from pyramids.netcdf.engines.selection import _check_fill_value
 from pyramids.netcdf.ugrid._facades import _axis_distances
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 
@@ -47,7 +51,9 @@ if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.models import LayerCoordinate, MeshVariable
 
 
-def _cumulative_skipna(data: Any, axis: int, accumulate: Any) -> Any:
+def _cumulative_skipna(
+    data: Any, axis: int, accumulate: Any, skipna: bool = True
+) -> Any:
     """Running total/product along ``axis`` with gaps skipped, matching the datacube `_CumSum`.
 
     ``data`` arrives gap-blanked to NaN (``_transform_time`` applies ``gaps_as_nan`` first). A gap
@@ -66,6 +72,14 @@ def _cumulative_skipna(data: Any, axis: int, accumulate: Any) -> Any:
     Returns:
         The running total/product, with steps before the first valid cell left as NaN.
     """
+    if not skipna:
+        # A gap poisons the rest of the accumulation, which is the twin's `skipna=False`:
+        # measured on `NetCDFBase.cumsum("time", skipna=False)` over [1.0, nan, 3.0, 2.0] ->
+        # [1.0, nan, nan, nan]. The plain kernels propagate NaN, where the `nan*` ones skip it.
+        plain = np.cumsum if accumulate is np.nancumsum else np.cumprod
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            return plain(data, axis=axis)
     with warnings.catch_warnings():
         # Match the datacube `_CumSum.apply`: a float64 overflow in the running product is an
         # expected `inf`, not a problem to warn about.
@@ -73,6 +87,10 @@ def _cumulative_skipna(data: Any, axis: int, accumulate: Any) -> Any:
         total = accumulate(data, axis=axis)
     seen = np.cumsum(~np.isnan(data), axis=axis) > 0
     return np.where(seen, total, np.nan)
+
+
+#: The axis labels `diff` accepts, matching `netcdf.engines.selection._DIFF_LABELS`.
+_DIFF_LABELS = ("upper", "lower")
 
 
 class _MeshSelection(_MeshEngine):
@@ -261,7 +279,14 @@ class _MeshSelection(_MeshEngine):
         )
 
     def coarsen(
-        self, window: int, how: str = "mean", variable_name: str | None = None
+        self,
+        window: int,
+        how: str = "mean",
+        variable_name: str | None = None,
+        *,
+        boundary: str = "exact",
+        skipna: bool = True,
+        q: float | None = None,
     ) -> MeshDataset:
         """Block-aggregate the time axis into windows of ``window`` steps (#1377).
 
@@ -285,6 +310,15 @@ class _MeshSelection(_MeshEngine):
             how: ``"mean"`` (default), ``"sum"``, ``"min"``, ``"max"``, ``"median"`` or
                 ``"std"``.
             variable_name: Variable to aggregate (default: every temporal variable).
+            boundary: What to do when the axis length is not a multiple of ``window``.
+                ``"exact"`` (default) refuses; ``"trim"`` drops the remainder; ``"pad"`` reports
+                it as a shorter final window. Same name, default and meaning as
+                :meth:`pyramids.netcdf.NetCDFBase.coarsen` -- both resolve it through the shared
+                ``window_positions``. The default was effectively ``"trim"`` before #1816.
+            skipna: Whether a gap inside a window is skipped rather than poisoning the whole
+                block. Defaults to ``True``, as on :meth:`reduce`.
+            q: The quantile for ``how="quantile"``, in ``[0, 1]``; rejected for any other
+                ``how``. Defaults to ``None``, as on :meth:`reduce`.
 
         Returns:
             MeshDataset: A new dataset whose time axis holds one step per full block, stamped
@@ -298,7 +332,9 @@ class _MeshSelection(_MeshEngine):
             resample: Calendar-frequency binning, when the axis carries real dates.
             reduce: Collapse the whole axis instead of binning it.
         """
-        return self._ds._coarsen_impl(window, how, variable_name)
+        return self._ds._coarsen_impl(
+            window, how, variable_name, boundary=boundary, skipna=skipna, q=q
+        )
 
     def rolling(
         self,
@@ -347,23 +383,32 @@ class _MeshSelection(_MeshEngine):
             window, how, center=center, min_periods=min_periods, q=q, dim=dim
         )
 
-    def diff(self, n: int = 1) -> MeshDataset:
+    def diff(self, n: int = 1, *, label: str = "upper") -> MeshDataset:
         """Discrete difference along time (``out[i] = x[i] - x[i-1]``), ``n`` times.
 
-        The time dimension shortens by ``n``; a ``time_values`` coordinate, if present, drops
-        its first ``n`` entries to stay aligned with the result.
+        The time dimension shortens by ``n``; a ``time_values`` coordinate, if present, keeps the
+        stamps of the steps each difference is labelled with, which is what ``label`` selects.
 
         Args:
             n: The number of successive differences. Defaults to 1.
+            label: ``"upper"`` (default) stamps each difference with the last of the ``n + 1``
+                steps it spans, dropping the first ``n`` stamps; ``"lower"`` stamps it with the
+                first, dropping the last ``n``. Same name, default and meaning as
+                :meth:`pyramids.netcdf.NetCDFBase.diff`, which resolves it as
+                ``coords[n:]`` versus ``coords[: size - n]``.
 
         Returns:
             MeshDataset: A new dataset with each temporal variable differenced along time
             (its time axis shorter by ``n``); static variables are unchanged.
 
         Raises:
-            ValueError: No variable has a time dimension, or a temporal variable has no
-                loaded data.
+            ValueError: No variable has a time dimension, a temporal variable has no loaded
+                data, or ``label`` is neither ``"upper"`` nor ``"lower"``.
         """
+        if label not in _DIFF_LABELS:
+            raise ValueError(
+                f"label must be one of {list(_DIFF_LABELS)}, got {label!r}."
+            )
         self._ds._require_temporal("diff")
         new_vars: dict[str, MeshVariable] = {}
         for name, var in self._ds._data_variables.items():
@@ -378,7 +423,14 @@ class _MeshSelection(_MeshEngine):
             new_var = var.with_data(diffed)
             times = var.attributes.get("time_values")
             if times is not None:
-                new_var.attributes = {**var.attributes, "time_values": list(times[n:])}
+                # `coords[n:]` for the later edge, `coords[: size - n]` for the earlier one --
+                # the same expression `NetCDFBase.diff` uses, so the two agree by construction.
+                kept = (
+                    list(times[n:])
+                    if label == "upper"
+                    else list(times[: len(times) - n])
+                )
+                new_var.attributes = {**var.attributes, "time_values": kept}
             new_vars[name] = new_var
         return self._ds._rebuild(new_vars)
 
@@ -461,8 +513,14 @@ class _MeshSelection(_MeshEngine):
             ),
         )
 
-    def cumsum(self) -> MeshDataset:
+    def cumsum(self, *, skipna: bool = True) -> MeshDataset:
         """Cumulative sum along time for every temporal variable.
+
+        Args:
+            skipna: Leave gaps out of the search/accumulation (default), or let a gap
+                propagate -- `skipna=False` makes a gap poison the rest of a cumulative
+                result and win an extremum search, which is what the same-named option
+                does on this member's `NetCDFBase` twin.
 
         Returns:
             MeshDataset: A new dataset in which each temporal variable holds the running
@@ -493,15 +551,41 @@ class _MeshSelection(_MeshEngine):
                 [[1.0, 2.0], [4.0, 6.0], [9.0, 12.0]]
 
                 ```
+            - A gap holds the running total by default, and poisons it when asked to:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [np.nan, 2.0], [3.0, 3.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> np.asarray(mesh.selection.cumsum()["d"].data)[:, 0].tolist()
+                [1.0, 1.0, 4.0]
+                >>> np.asarray(
+                ...     mesh.selection.cumsum(skipna=False)["d"].data
+                ... )[:, 0].tolist()
+                [1.0, nan, nan]
+
+                ```
         """
         return self._ds._transform_time(
             "cumsum",
-            lambda d, axis: _cumulative_skipna(d, axis, np.nancumsum),
-            restore_sentinel=True,
+            lambda d, axis: _cumulative_skipna(d, axis, np.nancumsum, skipna),
+            restore_sentinel=skipna,
+            blank_gaps=skipna,
         )
 
-    def cumprod(self) -> MeshDataset:
+    def cumprod(self, *, skipna: bool = True) -> MeshDataset:
         """Cumulative product along time for every temporal variable.
+
+        Args:
+            skipna: Leave gaps out of the search/accumulation (default), or let a gap
+                propagate -- `skipna=False` makes a gap poison the rest of a cumulative
+                result and win an extremum search, which is what the same-named option
+                does on this member's `NetCDFBase` twin.
 
         Returns:
             MeshDataset: A new dataset in which each temporal variable holds the running
@@ -518,12 +602,19 @@ class _MeshSelection(_MeshEngine):
         """
         return self._ds._transform_time(
             "cumprod",
-            lambda d, axis: _cumulative_skipna(d, axis, np.nancumprod),
-            restore_sentinel=True,
+            lambda d, axis: _cumulative_skipna(d, axis, np.nancumprod, skipna),
+            restore_sentinel=skipna,
+            blank_gaps=skipna,
         )
 
-    def argmax(self) -> MeshDataset:
+    def argmax(self, *, skipna: bool = True) -> MeshDataset:
         """The time-step position of each element's maximum.
+
+        Args:
+            skipna: Leave gaps out of the search/accumulation (default), or let a gap
+                propagate -- `skipna=False` makes a gap poison the rest of a cumulative
+                result and win an extremum search, which is what the same-named option
+                does on this member's `NetCDFBase` twin.
 
         Returns:
             MeshDataset: Static ``int64`` variables holding the step index of the maximum,
@@ -533,11 +624,17 @@ class _MeshSelection(_MeshEngine):
             ValueError: No variable has a time dimension.
         """
         return self._ds._extremum_along_time(
-            "argmax", largest=True, as_coordinate=False
+            "argmax", largest=True, as_coordinate=False, skipna=skipna
         )
 
-    def argmin(self) -> MeshDataset:
+    def argmin(self, *, skipna: bool = True) -> MeshDataset:
         """The time-step position of each element's minimum.
+
+        Args:
+            skipna: Leave gaps out of the search/accumulation (default), or let a gap
+                propagate -- `skipna=False` makes a gap poison the rest of a cumulative
+                result and win an extremum search, which is what the same-named option
+                does on this member's `NetCDFBase` twin.
 
         Returns:
             MeshDataset: Static ``int64`` variables holding the step index of the minimum,
@@ -547,11 +644,17 @@ class _MeshSelection(_MeshEngine):
             ValueError: No variable has a time dimension.
         """
         return self._ds._extremum_along_time(
-            "argmin", largest=False, as_coordinate=False
+            "argmin", largest=False, as_coordinate=False, skipna=skipna
         )
 
-    def idxmax(self) -> MeshDataset:
+    def idxmax(self, *, skipna: bool = True) -> MeshDataset:
         """The time **coordinate** of each element's maximum.
+
+        Args:
+            skipna: Leave gaps out of the search/accumulation (default), or let a gap
+                propagate -- `skipna=False` makes a gap poison the rest of a cumulative
+                result and win an extremum search, which is what the same-named option
+                does on this member's `NetCDFBase` twin.
 
         Returns:
             MeshDataset: Static ``float64`` variables holding the time coordinate of the
@@ -562,13 +665,21 @@ class _MeshSelection(_MeshEngine):
                 date-like rather than numeric (use `argmin` / `argmax` for the step
                 position instead).
         """
-        return self._ds._extremum_along_time("idxmax", largest=True, as_coordinate=True)
+        return self._ds._extremum_along_time(
+            "idxmax", largest=True, as_coordinate=True, skipna=skipna
+        )
 
-    def idxmin(self) -> MeshDataset:
+    def idxmin(self, *, skipna: bool = True) -> MeshDataset:
         """The time **coordinate** of each element's minimum.
 
         Where :meth:`argmin` answers a step position, this answers the value of the time
         coordinate at that step, so it needs numeric time coordinates.
+
+        Args:
+            skipna: Leave gaps out of the search/accumulation (default), or let a gap
+                propagate -- `skipna=False` makes a gap poison the rest of a cumulative
+                result and win an extremum search, which is what the same-named option
+                does on this member's `NetCDFBase` twin.
 
         Returns:
             MeshDataset: Static ``float64`` variables holding the time coordinate of the
@@ -580,7 +691,7 @@ class _MeshSelection(_MeshEngine):
                 position instead).
         """
         return self._ds._extremum_along_time(
-            "idxmin", largest=False, as_coordinate=True
+            "idxmin", largest=False, as_coordinate=True, skipna=skipna
         )
 
     def dropna(
@@ -750,11 +861,14 @@ class _MeshSelection(_MeshEngine):
 
         return self._ds._transform_time("interpolate_na", _fill)
 
-    def shift(self, periods: int = 1) -> MeshDataset:
-        """Shift each temporal variable ``periods`` steps along time, vacated steps NaN.
+    def shift(self, periods: int = 1, *, fill_value: Any = None) -> MeshDataset:
+        """Shift each temporal variable ``periods`` steps along time, filling the vacated steps.
 
         Args:
             periods: Steps to shift; negative shifts towards the start. Defaults to 1.
+            fill_value: What goes into the steps the shift vacates. ``None`` (the default) fills
+                with NaN, which is what this always did and what
+                :meth:`pyramids.netcdf.NetCDFBase.shift` means by its own ``fill_value=None``.
 
         Returns:
             MeshDataset: A new dataset with each temporal variable shifted along time, the
@@ -764,25 +878,66 @@ class _MeshSelection(_MeshEngine):
             ValueError: No variable has a time dimension, or a temporal variable has no
                 loaded data.
         """
+        # Validate with the TWIN's own checker rather than a copy: `True` is a `Real` equal to
+        # 1, so an unvalidated bool silently filled with 1.0 where `NetCDFBase.shift` refuses it
+        # by name (round 1: M2).
+        _check_fill_value(fill_value)
+        fill = np.nan if fill_value is None else fill_value
         return self._ds._transform_time(
             "shift",
-            lambda d, axis: shifted(d, axis, periods, np.nan),
-            # Move a per-step mask with the snapshots (time on axis 0), vacated steps inactive —
-            # a shifted-in step holds NaN data, so False is right (review H1).
-            active_fn=lambda m: shifted(m, 0, periods, False),
+            lambda d, axis: shifted(d, axis, periods, fill),
+            # Move a per-step mask with the snapshots (time on axis 0). A vacated step is
+            # inactive only when it holds NaN -- which was unconditionally true when `shift`
+            # always filled with NaN (the premise of the earlier comment here), and is false
+            # once `fill_value` supplies a real number the caller chose. Marking such a step
+            # inactive would hide the fill it was asked for (round 1: M3).
+            active_fn=lambda m: shifted(m, 0, periods, fill_value is not None),
         )
 
-    def sortby(self) -> MeshDataset:
+    def sortby(self, *, ascending: bool = True) -> MeshDataset:
         """Sort the time steps by their coordinate value (stable).
 
+        Args:
+            ascending: Sort the time axis ascending (default) or descending. Matches
+                :meth:`pyramids.netcdf.NetCDFBase.sortby`; the descending order is the
+                stable ascending one reversed, so ties keep a deterministic order and
+                date-like stamps need no negation.
+
+        Examples:
+            - Ascending by default, descending on request:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> v = mesh.variables["d"]
+                >>> v.attributes = {**v.attributes, "time_values": [12.0, 0.0, 6.0]}
+                >>> mesh.selection.sortby()["d"].attributes["time_values"]
+                [0.0, 6.0, 12.0]
+                >>> mesh.selection.sortby(ascending=False)["d"].attributes["time_values"]
+                [12.0, 6.0, 0.0]
+
+                ```
+
         Returns:
-            MeshDataset: A new dataset with steps ordered by ascending time coordinate.
+            MeshDataset: A new dataset with steps ordered by time coordinate --
+            ascending by default, descending when ``ascending=False``.
 
         Raises:
             ValueError: No variable has a time dimension.
         """
         coords = self._ds._time_coords("sortby")
         order = np.argsort(np.asarray(coords), kind="stable")
+        if not ascending:
+            # Reverse the stable ascending order rather than sorting by a negated key: negation
+            # is undefined for the date-like stamps this axis can carry, and reversing keeps the
+            # tie order deterministic.
+            order = order[::-1]
         return self._ds._select_steps(order)
 
     def squeeze(self) -> MeshDataset:
@@ -1268,16 +1423,23 @@ class _MeshSelection(_MeshEngine):
         """
         return self._ds._interp_calendar_impl(target)
 
-    def interp_like(self, other: MeshDataset) -> MeshDataset:
+    def interp_like(self, other: MeshDataset, method: str = "linear") -> MeshDataset:
         """Interpolate onto another dataset's time stamps (#1377).
 
-        What lines two runs up on a common axis before :meth:`concat` or an operator. Linear,
-        and deliberately **not** extrapolating: a target stamp outside this dataset's span comes
-        back as a gap (NaN), which is the contract the raster ``interp`` already has.
+        What lines two runs up on a common axis before :meth:`concat` or an operator. Linear by
+        default -- ``method`` selects the kind -- and deliberately **not** extrapolating
+        whichever kind is chosen: a target stamp outside this dataset's span comes back as a gap
+        (NaN), which is the contract the raster ``interp`` already has.
 
         Args:
             other: The dataset whose time coordinate supplies the target stamps. Must sit on
                 the same topology.
+            method: The interpolation kind -- one of ``"linear"`` (default), ``"nearest"``,
+                ``"cubic"``, ``"zero"``, ``"slinear"``, ``"quadratic"``, ``"previous"`` or
+                ``"next"``. These are `scipy.interpolate.interp1d`'s kinds, the same vocabulary
+                :meth:`pyramids.netcdf.NetCDFBase.interp_like` accepts, resolved through the
+                one shared ``interp_axis``. ``"cubic"`` needs at least four steps, which is
+                scipy's own requirement and applies on the NetCDF side too.
 
         Note:
             Two dated axes are put on a common **decimal-year** scale, which means the same
@@ -1299,7 +1461,7 @@ class _MeshSelection(_MeshEngine):
         See Also:
             interp_time: Interpolate onto a given number of evenly spaced steps.
         """
-        return self._ds._interp_like_impl(other)
+        return self._ds._interp_like_impl(other, method)
 
     def sel_layer(self, value: Any) -> MeshDataset:
         """Select along the layer axis by coordinate value.
