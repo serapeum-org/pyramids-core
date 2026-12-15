@@ -95,8 +95,9 @@ class TestCumulativeSkipna:
     @pytest.mark.parametrize("verb", ["cumsum", "cumprod"])
     def test_skipna_is_keyword_only(self, verb):
         """The twins declare it keyword-only, so the mesh must too."""
+        selection = _mesh().selection
         with pytest.raises(TypeError):
-            getattr(_mesh().selection, verb)(False)
+            getattr(selection, verb)(False)
 
 
 class TestExtremumSkipna:
@@ -131,8 +132,9 @@ class TestExtremumSkipna:
 
     @pytest.mark.parametrize("verb", ["argmax", "argmin", "idxmax", "idxmin"])
     def test_skipna_is_keyword_only(self, verb):
+        selection = _mesh().selection
         with pytest.raises(TypeError):
-            getattr(_mesh().selection, verb)(False)
+            getattr(selection, verb)(False)
 
 
 class TestSortbyAscending:
@@ -171,8 +173,9 @@ class TestSortbyAscending:
         ]
 
     def test_ascending_is_keyword_only(self):
+        selection = _mesh().selection
         with pytest.raises(TypeError):
-            _mesh().selection.sortby(False)
+            selection.sortby(False)
 
 
 class TestDropDuplicatesKeep:
@@ -201,12 +204,14 @@ class TestDropDuplicatesKeep:
 
     def test_an_unknown_keep_is_refused(self):
         """Mirrors the twin's message verbatim."""
+        dupes = self._dupes()
         with pytest.raises(ValueError, match=r"keep='first', 'last' or False"):
-            self._dupes().drop_duplicates(keep="middle")
+            dupes.drop_duplicates(keep="middle")
 
     def test_keep_is_keyword_only(self):
+        dupes = self._dupes()
         with pytest.raises(TypeError):
-            self._dupes().drop_duplicates("last")
+            dupes.drop_duplicates("last")
 
 
 class TestTheDeprecatedFacadesForwardTheNewOptions:
@@ -221,8 +226,9 @@ class TestTheDeprecatedFacadesForwardTheNewOptions:
     @pytest.mark.parametrize("verb", ["cumsum", "cumprod"])
     def test_cumulative_facades_forward_skipna(self, verb):
         """`skipna=False` must reach the engine, leaving NaN after the gap."""
+        mesh = _mesh()
         with pytest.warns(DeprecationWarning):
-            out = getattr(_mesh(), verb)(skipna=False)
+            out = getattr(mesh, verb)(skipna=False)
         assert all(np.isnan(v) for v in _face0(out)[1:]), _face0(out)
 
     @pytest.mark.parametrize(
@@ -231,13 +237,15 @@ class TestTheDeprecatedFacadesForwardTheNewOptions:
     )
     def test_extremum_facades_forward_skipna(self, verb, expected):
         """At `skipna=False` the gap wins, so each must answer with its position/stamp."""
+        mesh = _mesh()
         with pytest.warns(DeprecationWarning):
-            out = getattr(_mesh(), verb)(skipna=False)
+            out = getattr(mesh, verb)(skipna=False)
         assert _collapsed0(out) == [expected], _collapsed0(out)
 
     def test_sortby_facade_forwards_ascending(self):
+        mesh = _mesh()
         with pytest.warns(DeprecationWarning):
-            out = _mesh().sortby(ascending=False)
+            out = mesh.sortby(ascending=False)
         assert out["d"].attributes["time_values"] == [18.0, 12.0, 6.0, 0.0]
 
     def test_drop_duplicates_facade_forwards_keep(self):
@@ -247,8 +255,10 @@ class TestTheDeprecatedFacadesForwardTheNewOptions:
 
     def test_a_facade_default_still_matches_the_engine_default(self):
         """The forwarding must not change the default either."""
+        mesh = _mesh()
         with pytest.warns(DeprecationWarning):
-            via_facade = _face0(_mesh().cumsum())
+            through_facade = mesh.cumsum()
+        via_facade = _face0(through_facade)
         np.testing.assert_allclose(via_facade, _face0(_mesh().selection.cumsum()))
 
 
@@ -286,13 +296,15 @@ class TestCoarsenStillExcludesTheCountingReducers:
     @pytest.mark.parametrize("how", ["count", "all", "any"])
     def test_a_counting_reducer_is_refused(self, how):
         """Measured before the fix: accepted, returning a uint8/int64 band with nodata=-9999.0."""
+        selection = self._with_sentinel().selection
         with pytest.raises(ValueError, match=r"(?i)count"):
-            self._with_sentinel().selection.coarsen(window=2, how=how)
+            selection.coarsen(window=2, how=how)
 
     def test_the_refusal_names_the_reason(self, how=None):
         """A reader needs to know it is the flag sentinel, not an arbitrary restriction."""
+        selection = self._with_sentinel().selection
         with pytest.raises(ValueError, match=r"(?i)flag|sentinel|no-data"):
-            self._with_sentinel().selection.coarsen(window=2, how="all")
+            selection.coarsen(window=2, how="all")
 
     def test_quantile_still_works(self):
         """The reason the gate was swapped in the first place must survive the fix."""
@@ -302,12 +314,14 @@ class TestCoarsenStillExcludesTheCountingReducers:
         assert np.asarray(out["d"].data).shape == (2, 2)
 
     def test_q_without_quantile_is_still_refused(self):
+        selection = self._with_sentinel().selection
         with pytest.raises(ValueError):
-            self._with_sentinel().selection.coarsen(window=2, how="mean", q=0.5)
+            selection.coarsen(window=2, how="mean", q=0.5)
 
     def test_quantile_without_q_is_still_refused(self):
+        selection = self._with_sentinel().selection
         with pytest.raises(ValueError):
-            self._with_sentinel().selection.coarsen(window=2, how="quantile")
+            selection.coarsen(window=2, how="quantile")
 
     @pytest.mark.parametrize("how", ["mean", "sum", "min", "max", "median", "std"])
     def test_the_documented_statistics_still_work(self, how):
@@ -321,5 +335,6 @@ class TestCoarsenStillExcludesTheCountingReducers:
         """`--how` has no `choices`, so the CLI reaches the same gate."""
         from pyramids.cli_ugrid_interp import _cmd_mesh_coarsen  # noqa: F401
 
+        mesh = self._with_sentinel()
         with pytest.raises(ValueError, match=r"(?i)count"):
-            self._with_sentinel().coarsen(window=2, how="all")
+            mesh.coarsen(window=2, how="all")

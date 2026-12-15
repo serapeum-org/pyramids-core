@@ -36,13 +36,15 @@ class TestFillValueIsValidated:
     @pytest.mark.parametrize("bad", [True, False, np.bool_(True)])
     def test_a_boolean_is_refused(self, bad):
         """Measured before the fix: `fill_value=True` silently filled 1.0."""
+        selection = _mesh().selection
         with pytest.raises(TypeError, match=r"real fill_value or None"):
-            _mesh().selection.shift(1, fill_value=bad)
+            selection.shift(1, fill_value=bad)
 
     @pytest.mark.parametrize("bad", ["x", [1.0], object()])
     def test_a_non_number_is_refused(self, bad):
+        selection = _mesh().selection
         with pytest.raises(TypeError, match=r"real fill_value or None"):
-            _mesh().selection.shift(1, fill_value=bad)
+            selection.shift(1, fill_value=bad)
 
     @pytest.mark.parametrize("good", [0.0, -99.0, 7, np.float64(1.5)])
     def test_a_real_number_is_accepted(self, good):
