@@ -1,9 +1,11 @@
 name: Benchmarks
 
+# Read by default. `contents: write` is granted to the `benchmarks` job alone, which is the only one
+# that pushes (github-action-benchmark writes the history to gh-pages and comments on a regression).
+# Held at the workflow level it would also have been handed to `import-timing`, which only reads --
+# zizmor flags that `excessive-permissions` at High confidence once a second job exists.
 permissions:
-  # Write is for github-action-benchmark: it pushes the benchmark history to gh-pages (under bench/)
-  # and posts the regression commit comment.
-  contents: write
+  contents: read
 
 # Performance benchmarks are not a build gate: shared GitHub runners are too noisy to compare
 # absolute milliseconds commit-to-commit (see benchmarks/README.md). They upload the raw
@@ -15,6 +17,12 @@ permissions:
 # single job with the same env and command. The cron added only a datapoint on days nobody merged.
 on:
   workflow_dispatch:
+    inputs:
+      repeats:
+        description: "import-timing only: fresh subprocess runs per phase"
+        required: false
+        default: "2"
+        type: string
   # Chain the suite to the bundle so every build -- including the release path
   # github-release -> Bundle PyPI Wheels -- yields a benchmark datapoint. This is now the only
   # automatic trigger.
@@ -39,6 +47,10 @@ jobs:
       ${{ github.event_name != 'workflow_run'
           || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
+    # The one job that pushes: github-action-benchmark appends to gh-pages `bench/` and posts the
+    # regression comment.
+    permissions:
+      contents: write
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,3 +117,53 @@ jobs:
             .benchmarks/
           if-no-files-found: warn
           retention-days: 90
+
+  import-timing:
+    # Diagnostic, not a tracked metric: reports wall clock AGAINST CPU for `import pyramids` on each
+    # runner OS, to tell a project regression from a one-machine problem. The tracked number lives in
+    # the `benchmarks` job above (benchmarks/test_bench_import.py), which is ubuntu-only because
+    # github-action-benchmark keys its history by benchmark name -- several OSes in one `bench/`
+    # series would interleave three machines' timings. This job therefore feeds no chart and is a
+    # separate job rather than a step, so it can carry its own matrix without touching that series.
+    #
+    # Dispatch only. A 3-OS env install on every merge to main is not worth paying for a diagnostic
+    # nobody has asked for; run it by hand when the question comes up. `workflow_dispatch` resolves
+    # the workflow on the default branch, so once this file is on main it can be dispatched against
+    # any branch with `gh workflow run benchmarks.yml --ref <branch>`.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    name: import timing (${{ matrix.os }}, ${{ matrix.environment }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+        environment: [py313]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a  # pixi/v1.3.0
+        with:
+          environments: ${{ matrix.environment }}
+          activate-environment: ${{ matrix.environment }}
+          # Matches tests.yml: Windows skips the pixi cache to keep the repo inside its 10 GB
+          # Actions budget (#1795).
+          cache: ${{ !startsWith(matrix.os, 'windows') }}
+          version: v0.84.2
+
+      - name: Measure import time
+        # `shell: bash` because the matrix includes windows-latest, where the default shell is
+        # PowerShell and `$REPEATS` names an undefined PowerShell variable rather than the
+        # environment variable -- it expanded to empty and argparse rejected `invalid int value: ''`
+        # while the Linux and macOS legs passed.
+        # The input goes through `env`, not straight into `run`: interpolating `${{ inputs.* }}` into
+        # a shell command lets a dispatcher inject code, which zizmor flags template-injection at
+        # High confidence.
+        shell: bash
+        env:
+          REPEATS: ${{ inputs.repeats || '2' }}
+        run: python ci/measure-import-time.py --repeats "$REPEATS"
