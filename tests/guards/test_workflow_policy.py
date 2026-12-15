@@ -428,21 +428,29 @@ class TestBenchmarksRunAfterTheBundle:
     """#1821: the benchmark suite must fire when the bundle workflow finishes, not only on a cron."""
 
     def test_it_is_chained_to_the_bundle_and_keeps_its_own_triggers(self):
-        """A `workflow_run` on the bundle is the whole feature; the cron / dispatch arms must stay.
+        """A `workflow_run` on the bundle is the whole feature; the dispatch arm must stay.
 
         Test scenario:
-            Without the `workflow_run` trigger the suite is sampled only at 04:00 UTC or by hand, so
-            a build -- including the release path `github-release -> Bundle PyPI Wheels` -- leaves no
-            benchmark datapoint. The trigger must name the bundle by its exact `name:`
-            (`bundle-pypi-wheels.yml:1`) and fire on `completed`, and the existing `schedule` /
-            `workflow_dispatch` arms must survive the edit.
+            Without the `workflow_run` trigger nothing automatic samples the suite, so a build --
+            including the release path `github-release -> Bundle PyPI Wheels` -- leaves no benchmark
+            datapoint. The trigger must name the bundle by its exact `name:`
+            (`bundle-pypi-wheels.yml:1`) and fire on `completed`, and the `workflow_dispatch` arm
+            must survive the edit so a run can still be taken by hand.
+
+            `schedule` is deliberately NOT required. The nightly cron was dropped once the
+            `workflow_run` chain covered every merge to `main` (`bundle-pypi-wheels` triggers on
+            `push: branches: [main]`) and every release: it ran the same single job with the same env
+            and command, so all it added was a datapoint on days nobody merged. Requiring it here
+            would pin a cadence the chain already supplies. Re-adding a cron is allowed -- this
+            asserts a floor, not an exact set.
         """
         block = _triggers(_BENCHMARKS)
         triggers = set(block)
 
-        assert {"workflow_run", "schedule", "workflow_dispatch"} <= triggers, (
+        assert {"workflow_run", "workflow_dispatch"} <= triggers, (
             f"benchmarks.yml must declare `workflow_run` (so it fires when the bundle finishes) and "
-            f"keep `schedule` + `workflow_dispatch`; it declares {sorted(triggers)} (#1821)"
+            f"keep `workflow_dispatch` (so a run can be taken by hand); it declares "
+            f"{sorted(triggers)} (#1821)"
         )
 
         workflow_run = block["workflow_run"]
