@@ -4298,34 +4298,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             if not var.has_time:
                 new_vars[name] = var
                 continue
-            axis = cast("int", var.time_axis_index)
-            data = var.data
-            if data is None:
-                raise ValueError(
-                    f"Variable {name!r} has no loaded data for {operation}."
-                )
-            prepared = (
-                gaps_as_nan(np.asarray(data), var.nodata)
-                if blank_gaps
-                else np.asarray(data, dtype="float64")
+            new_vars[name] = _transformed_variable(
+                name,
+                var,
+                operation,
+                fn,
+                active_fn,
+                restore_sentinel=restore_sentinel,
+                blank_gaps=blank_gaps,
             )
-            transformed = np.asarray(fn(prepared, axis))
-            if restore_sentinel and var.nodata is not None:
-                # D10: a gap cell holds the declared sentinel, not a bare NaN, so the
-                # result's data agrees with its `nodata` declaration (datacube parity).
-                transformed = np.where(np.isnan(transformed), var.nodata, transformed)
-            if active_fn is not None and var.active_has_time and var.active is not None:
-                moved = var.with_data(
-                    np.asarray(transformed),
-                    active=active_fn(np.asarray(var.active)),
-                )
-            else:
-                moved = var.with_data(np.asarray(transformed))
-            if not blank_gaps:
-                # The sentinel was added in as a number, so no cell is a gap and the old
-                # declaration would match arbitrary totals -- masking real results away.
-                moved.nodata = None
-            new_vars[name] = moved
         return self._rebuild(new_vars)
 
     def cumsum(self, *, skipna: bool = True) -> MeshDataset:
@@ -6569,6 +6550,66 @@ def _apply_active_mask(
             # transpose it to (element, time) before reshaping into the broadcast target.
             reshaped = mask.T
     return np.where(reshaped.reshape(target), masked, np.nan)
+
+
+def _transformed_variable(
+    name: str,
+    var: MeshVariable,
+    operation: str,
+    fn: Any,
+    active_fn: Any = None,
+    *,
+    restore_sentinel: bool = False,
+    blank_gaps: bool = True,
+) -> MeshVariable:
+    """One temporal variable with a shape-preserving ``fn(float_data, axis)`` applied.
+
+    Lifted out of :meth:`MeshDataset._transform_time` so that method reads as the loop it
+    is -- the same reason :func:`_coarsened_variable` sits out here. Adding the
+    ``blank_gaps`` arm took the inlined body past the cognitive-complexity limit.
+
+    Args:
+        name: The variable's name, for the error message.
+        var: The variable to transform.
+        operation: The calling member's name, for the error message.
+        fn: ``fn(values, axis)`` returning an array of the same shape.
+        active_fn: Applied to a per-step active mask so it moves with the data.
+        restore_sentinel: Write the declared no-data value back into the cells ``fn`` left
+            as NaN, so the result's data agrees with its declaration.
+        blank_gaps: Blank the declared sentinel to NaN before ``fn`` sees it (the default),
+            or hand ``fn`` the stored values as they are and clear the result's declaration.
+
+    Returns:
+        MeshVariable: The transformed variable.
+
+    Raises:
+        ValueError: If the variable has no loaded data.
+    """
+    axis = cast("int", var.time_axis_index)
+    data = var.data
+    if data is None:
+        raise ValueError(f"Variable {name!r} has no loaded data for {operation}.")
+    prepared = (
+        gaps_as_nan(np.asarray(data), var.nodata)
+        if blank_gaps
+        else np.asarray(data, dtype="float64")
+    )
+    transformed = np.asarray(fn(prepared, axis))
+    if restore_sentinel and var.nodata is not None:
+        # D10: a gap cell holds the declared sentinel, not a bare NaN, so the result's data
+        # agrees with its `nodata` declaration (datacube parity).
+        transformed = np.where(np.isnan(transformed), var.nodata, transformed)
+    if active_fn is not None and var.active_has_time and var.active is not None:
+        moved = var.with_data(
+            np.asarray(transformed), active=active_fn(np.asarray(var.active))
+        )
+    else:
+        moved = var.with_data(np.asarray(transformed))
+    if not blank_gaps:
+        # The sentinel was added in as a number, so no cell is a gap and the old declaration
+        # would match arbitrary totals -- masking real results away.
+        moved.nodata = None
+    return moved
 
 
 def _coarsened_variable(
