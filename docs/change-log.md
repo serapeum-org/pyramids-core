@@ -1,5 +1,19 @@
 ﻿# Change log
 
+## 0.89.0 (2026-12-15)
+
+### Feat
+
+- **bootstrap**: publish GDAL's symbols on demand so dlopened plugins can bind (#1817)
+
+### Fix
+
+- **tests**: resolve docstring references only where the package exists (#1819)
+- **tests**: read extras gates from markers, not the keyword bag
+- **config**: contain an unloadable companion GDAL plugin at registration (#1812)
+- **dataset**: surface an ODIM_H5 granule's own what/nodata as no_data_value (#1804)
+- **ci**: stop caching pixi envs on Windows so the wheel download caches fit (#1797)
+
 ## 0.88.0 (2026-12-12)
 
 ### BREAKING CHANGE
