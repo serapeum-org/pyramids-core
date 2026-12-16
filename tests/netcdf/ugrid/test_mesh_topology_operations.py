@@ -483,3 +483,52 @@ class TestSmoothingCarriesTheMeshForward:
         assert np.asarray(out.face_centroids).size > 0, (
             "face centroids recompute on demand"
         )
+
+
+class TestSmoothingAcrossTheAntimeridian:
+    """Longitude relaxation on a global geographic mesh (#1591)."""
+
+    @staticmethod
+    def _global_with_seam_ring():
+        """A mesh spanning the full period, whose node 8 has a ring straddling +/-180."""
+        return _mesh(
+            [-180.0, -60.0, 60.0, 180.0, 170.0, 175.0, -175.0, -170.0, 178.0],
+            [40.0, 40.0, 40.0, 40.0, 0.0, 1.0, 1.0, 0.0, 0.5],
+            [[0, 1, 2], [1, 2, 3], [4, 5, 8], [5, 6, 8], [6, 7, 8], [7, 4, 8]],
+        )
+
+    def test_a_seam_ring_relaxes_along_the_seam_not_toward_zero(self):
+        """The ring's circular mean is +/-180, so the node stays at the seam.
+
+        Test scenario:
+            Node 8's neighbours sit at 170, 175, -175 and -170, whose PLAIN mean is 0.0. A
+            plain-mean centroid therefore dragged a node at 178 most of the way across the
+            globe; at `relaxation=1.0` it would land exactly on 0.0.
+        """
+        mesh = self._global_with_seam_ring()
+        ring = mesh.neighbour_lists()[8]
+        plain = float(np.mean([np.asarray(mesh.node_x)[i] for i in ring]))
+        assert plain == pytest.approx(0.0), (
+            f"precondition: the plain mean is 0, got {plain}"
+        )
+
+        out = mesh.laplacian_smooth(n_iterations=1, relaxation=1.0, hold_boundary=False)
+
+        landed = float(out.node_x[8])
+        assert abs(abs(landed) - 180.0) < 1e-6, (
+            f"a seam ring's centroid is +/-180, not {landed}"
+        )
+
+    def test_a_local_mesh_keeps_the_plain_mean(self):
+        """A mesh that does not span a period is not treated as wrapping."""
+        mesh = _mesh(
+            [0.0, 2.0, 2.0, 0.0, 1.5],
+            [0.0, 0.0, 2.0, 2.0, 1.0],
+            [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
+        )
+
+        out = mesh.laplacian_smooth(n_iterations=1, relaxation=0.5)
+
+        assert float(out.node_x[4]) == pytest.approx(1.25), (
+            "a local mesh must keep the plain-mean centroid"
+        )

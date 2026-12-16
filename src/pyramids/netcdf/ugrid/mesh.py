@@ -808,6 +808,10 @@ class Mesh2d:
 
             node_new = node + relaxation * (centroid(ring) - node)
 
+        On a global geographic mesh the longitude centroid is taken circularly, through the
+        same reducer :attr:`face_centroids` uses, so a ring straddling the +/-180 seam relaxes
+        along the seam instead of being dragged toward longitude 0 (#1591).
+
         Only the `x`/`y` positions move. `Mesh2d` holds no vertical coordinate, so there is
         no elevation here to flatten -- which is the hazard the reference implementation this
         ports from warns about, since it smooths every coordinate column it is given. No node,
@@ -885,8 +889,17 @@ class Mesh2d:
         divisor = np.where(ring_sizes > 0, ring_sizes, 1).astype("float64")
         for _ in range(n_iterations):
             gathered = positions[ring_index]
-            gathered[ring_padding] = 0.0
-            centroids = gathered.sum(axis=1) / divisor[:, None]
+            # The LONGITUDE centroid goes through the same antimeridian-aware reducer the face
+            # centroids use (#1591): a plain mean over a ring straddling the +/-180 seam lands
+            # at longitude 0, so a seam node was measured relaxing from 180 toward 90. Latitude
+            # cannot wrap, so it keeps the plain mean.
+            centroid_x = self._longitude_centroids(
+                gathered[:, :, 0], ring_padding, divisor
+            )
+            gathered_y = gathered[:, :, 1].copy()
+            gathered_y[ring_padding] = 0.0
+            centroid_y = gathered_y.sum(axis=1) / divisor
+            centroids = np.stack([centroid_x, centroid_y], axis=1)
             positions = np.where(
                 movable[:, None],
                 positions + relaxation * (centroids - positions),
