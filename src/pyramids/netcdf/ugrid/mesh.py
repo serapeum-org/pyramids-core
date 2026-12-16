@@ -920,7 +920,15 @@ class Mesh2d:
             # them -- `fill._element_coords` and `interpolation` raise "Edge coordinates are
             # not available on the mesh." when they are missing. A midpoint is the definition
             # the readers write, verified against a mesh's own declared centres.
-            edge_node, _, _ = _graph._edge_tables(self)
+            #
+            # Indexed by the table the RESULT carries, which is the declared one when there is
+            # one. `_edge_tables` appends every face-implied edge a file left out, so reading
+            # it here gave a partial edge list 8 centres for its 4 edges and broke the
+            # edge-located `fill` call this recompute exists to keep working.
+            if self._edge_node_connectivity is not None:
+                edge_node = np.ma.getdata(self._edge_node_connectivity.as_masked())
+            else:
+                edge_node, _, _ = _graph._edge_tables(self)
             edge_x = node_x[edge_node].mean(axis=1)
             edge_y = node_y[edge_node].mean(axis=1)
         return Mesh2d(

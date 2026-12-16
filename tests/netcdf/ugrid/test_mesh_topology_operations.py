@@ -11,6 +11,7 @@ import pytest
 
 from pyramids.netcdf.ugrid import Connectivity, Mesh2d, MeshDataset
 from pyramids.netcdf.ugrid import graph as _graph
+from pyramids.netcdf.ugrid.fill import _location_coords
 
 QUAD_X = np.array([0.0, 1.0, 1.0, 0.0])
 QUAD_Y = np.array([0.0, 0.0, 1.0, 1.0])
@@ -611,4 +612,65 @@ class TestClosedMesh:
 
         assert not np.allclose(np.asarray(out.node_x), np.asarray(mesh.node_x)), (
             "nothing is pinned, so the nodes must move"
+        )
+
+
+class TestPartialEdgeList:
+    """A mesh declaring only some of its edges -- "a common, legal shape" per the repo."""
+
+    @staticmethod
+    def _boundary_edges_only():
+        """A fan whose edge table lists its four outer edges and none of its spokes."""
+        return Mesh2d(
+            node_x=np.array([0.0, 2.0, 2.0, 0.0, 1.0]),
+            node_y=np.array([0.0, 0.0, 2.0, 2.0, 1.0]),
+            face_node_connectivity=Connectivity(
+                data=np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]),
+                fill_value=-1,
+                cf_role="face_node_connectivity",
+                original_start_index=0,
+            ),
+            edge_node_connectivity=Connectivity(
+                data=np.array([[0, 1], [1, 2], [2, 3], [3, 0]]),
+                fill_value=-1,
+                cf_role="edge_node_connectivity",
+                original_start_index=0,
+            ),
+            edge_x=np.array([1.0, 2.0, 1.0, 0.0]),
+            edge_y=np.array([0.0, 1.0, 2.0, 1.0]),
+        )
+
+    def test_recomputed_edge_centres_match_the_declared_edge_count(self):
+        """One centre per DECLARED edge, not per derived one.
+
+        Test scenario:
+            The recompute indexed `graph._edge_tables`, which appends every face-implied edge
+            the file omitted -- here the four spokes -- while the rebuilt mesh carries only the
+            four declared edges. The result came back with 8 centres for 4 edges.
+        """
+        mesh = self._boundary_edges_only()
+        declared = np.asarray(mesh.edge_node_connectivity.data).shape[0]
+
+        out = mesh.laplacian_smooth(n_iterations=1)
+
+        assert len(np.asarray(out.edge_x)) == declared, (
+            f"{declared} declared edges must give {declared} centres, got "
+            f"{len(np.asarray(out.edge_x))}"
+        )
+        assert np.asarray(out.edge_node_connectivity.data).shape[0] == declared
+
+    def test_an_edge_located_fill_still_works_on_the_smoothed_mesh(self):
+        """The coordinates line up with the edge elements, which is the point of the recompute.
+
+        Test scenario:
+            With 8 centres for 4 edges, an edge-located fill raised "values last axis (4) does
+            not match the number of edge elements".
+        """
+        mesh = self._boundary_edges_only()
+        declared = np.asarray(mesh.edge_node_connectivity.data).shape[0]
+
+        coords = _location_coords(mesh.laplacian_smooth(n_iterations=1), "edge")
+
+        assert coords.shape == (declared, 2), (
+            f"edge coordinates must be one row per declared edge, got {coords.shape}"
         )
