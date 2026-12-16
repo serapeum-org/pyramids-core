@@ -94,6 +94,18 @@ Windows PE binds imports by DLL name; on both, the call declines and does nothin
     failed to load the first time. A plugin distribution is the intended caller, which keeps the cost on processes
     that actually installed it.
 
+!!! tip "Import it from the facade, not from `base._bootstrap`"
+    An out-of-tree plugin reaches core only through `pyramids.lazy_support`, the stable re-export boundary,
+    which exposes the identical function object:
+
+    ```python
+    from pyramids.lazy_support import promote_gdal_symbols
+    ```
+
+    `pyramids.base._bootstrap` is private and may be reorganised; the facade is the stable contract. Gate the
+    import with `hasattr` if you support core releases older than the one that added it — the re-export is an
+    addition, so `LAZY_SUPPORT_API_VERSION` does not change.
+
 `PYRAMIDS_MANAGE_GDAL_ENV=0` also switches the promotion off, alongside everything else in
 [Leaving the host's GDAL alone](#leaving-the-hosts-gdal-alone) — widening the scope is a process-global GDAL
 change, so a host-managed environment keeps it.

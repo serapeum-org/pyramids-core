@@ -42,6 +42,7 @@ Examples:
 """
 
 from pyramids.base._axes import AXIS_NAMES
+from pyramids.base._bootstrap import promote_gdal_symbols
 from pyramids.base._errors import OptionalPackageDoesNotExist, OverviewTargetError
 from pyramids.base._file_manager import CachingFileManager, gdal_mdarray_open
 from pyramids.base._locks import DummyLock, default_lock
@@ -219,6 +220,7 @@ __all__ = [
     "no_data_value_of",
     "normalize_compressors",
     "open_mdarray",
+    "promote_gdal_symbols",
     "read_geobox",
     "reduce_axis",
     "require_optional",
