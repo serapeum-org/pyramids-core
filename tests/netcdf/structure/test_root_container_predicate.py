@@ -205,20 +205,20 @@ class TestThePredicate:
 class TestTheCallSitesStillBehave:
     """Six places read it; the behaviour each gates must be unchanged."""
 
-    def test_a_container_refuses_warped_view(self, container):
+    def test_a_container_refuses_a_lazy_reprojection(self, container):
         """The store refuses to be warped as if it were one raster.
 
         Args:
             container: The store fixture.
 
         Test scenario:
-            `warped_view` works on one variable. Asked of the store it has to
+            A multithreaded `to_crs` works on one variable. Asked of the store it has to
             say so and name the way through, rather than warping nothing.
         """
         with pytest.raises(ValueError, match="single variable"):
-            container.warped_view(3857)
+            container.spatial.to_crs(3857, multithread=True)
 
-    def test_a_variable_accepts_warped_view(self, variable):
+    def test_a_variable_accepts_a_lazy_reprojection(self, variable):
         """A variable is warped, so the refusal above is a gate and not a wall.
 
         Args:
@@ -228,7 +228,7 @@ class TestTheCallSitesStillBehave:
             The other side of the same gate -- a guard that fired for both
             would pass the refusal test above while breaking every caller.
         """
-        assert variable.warped_view(3857) is not None
+        assert variable.spatial.to_crs(3857, multithread=True) is not None
 
     def test_a_container_refuses_a_spatial_operation_by_name(self, container):
         """`_check_not_container` names the way through.

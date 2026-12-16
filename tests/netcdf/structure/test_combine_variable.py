@@ -127,7 +127,7 @@ class TestCombineNetCDFVariable:
         assert container is not None, "presence is asked with `is not None`"
 
     def test_metadata_carries_without_coercing_the_netcdf_type(self, tmp_path):
-        """`NetCDFBase.meta_data` is a `NetCDFMetadata`, not a dict.
+        """`NetCDFBase.metadata` is a `NetCDFMetadata`, not a dict.
 
         Test scenario:
             Carrying dataset metadata through `combine` must assign it through rather
@@ -140,7 +140,7 @@ class TestCombineNetCDFVariable:
 
         result = left - right
 
-        assert result.meta_data is not None
+        assert result.metadata is not None
 
     def test_the_result_matches_what_apply_returns(self, tmp_path):
         """`combine` inherits `apply`'s class rule rather than inventing its own.

@@ -88,7 +88,7 @@ class TestGetTimeVariable:
             open_as_multi_dimensional=True,
         )
 
-        valid_time = nc.meta_data.dimensions["valid_time"]
+        valid_time = nc.metadata.dimensions["valid_time"]
         assert valid_time.attrs.get("units") == "seconds since 1970-01-01", (
             f"expected classic units to be merged, got attrs={valid_time.attrs}"
         )
@@ -152,7 +152,7 @@ class TestMSWEPFile:
             str(MSWEP_PATH),
             open_as_multi_dimensional=True,
         )
-        md = nc.meta_data
+        md = nc.metadata
         assert isinstance(md, NetCDFMetadata), (
             f"Expected NetCDFMetadata, got {type(md)}"
         )
@@ -267,7 +267,7 @@ class TestDecodeTimeLabels:
         """
         nc = _make_nc_with_time_units(n_times=3)
         var = nc.get_variable("temperature")
-        assert var.meta_data.get_dimension("time") is None, (
+        assert var.metadata.get_dimension("time") is None, (
             "precondition: the subset should not carry the time dim metadata"
         )
         result = var._decode_time_labels("time", [0, 1, 2])

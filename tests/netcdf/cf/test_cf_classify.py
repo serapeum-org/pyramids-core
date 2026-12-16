@@ -439,7 +439,7 @@ class TestCFInfoOnMetadata:
         nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
-        md = nc.meta_data
+        md = nc.metadata
         assert md.cf is not None, "cf should be populated"
         assert md.cf.cf_version == "1.8", f"Expected CF 1.8, got {md.cf.cf_version}"
 
@@ -449,7 +449,7 @@ class TestCFInfoOnMetadata:
         nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
-        md = nc.meta_data
+        md = nc.metadata
         assert "temp" in md.cf.data_variable_names, (
             f"temp should be in data_variable_names: {md.cf.data_variable_names}"
         )
@@ -460,7 +460,7 @@ class TestCFInfoOnMetadata:
         nc = NetCDFBase.from_array(
             arr=arr, geo_ref=GeoReference(geo=GEO), variable_name="temp"
         )
-        md = nc.meta_data
+        md = nc.metadata
         assert "CF" in md.cf.conventions, (
             f"CF should be in conventions: {md.cf.conventions}"
         )

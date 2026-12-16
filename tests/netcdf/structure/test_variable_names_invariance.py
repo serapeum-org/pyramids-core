@@ -1,15 +1,15 @@
 """`NetCDFBase.variable_names` must not depend on what was read before it.
 
 Two classifiers used to answer "which arrays are data variables": a CF-based one
-that ran whenever `meta_data` happened to be cached, and a store-derived one that
-ran otherwise. Because `__str__` interpolates `meta_data`, merely printing or
+that ran whenever `metadata` happened to be cached, and a store-derived one that
+ran otherwise. Because `__str__` interpolates `metadata`, merely printing or
 logging a container switched which classifier answered -- and on a classic-mode
 file the CF path returned an empty list, so `get_variable` then raised for every
 variable in the file.
 
 These tests pin the invariant the fix establishes: the CF classification is
 consulted on *every* call for a whole-store view rather than only when the cache
-happens to be warm, so reading `meta_data`, or printing the object, cannot change
+happens to be warm, so reading `metadata`, or printing the object, cannot change
 the answer.
 
 Invariance alone is not enough, though: answering "nothing is a data variable"
@@ -64,21 +64,21 @@ def open_or_skip(path: str, multi_dimensional: bool) -> NetCDFBase:
 class TestVariableNamesInvariance:
     """`variable_names` is the same however the object was used beforehand."""
 
-    def test_reading_meta_data_does_not_change_variable_names(
+    def test_reading_metadata_does_not_change_variable_names(
         self, netcdf_path: str, multi_dimensional: bool
     ):
-        """Consulting `meta_data` leaves the enumerated variables untouched."""
+        """Consulting `metadata` leaves the enumerated variables untouched."""
         dataset = open_or_skip(netcdf_path, multi_dimensional)
         before = sorted(dataset.variable_names)
 
-        _ = dataset.meta_data
+        _ = dataset.metadata
 
         assert sorted(dataset.variable_names) == before
 
     def test_str_does_not_change_variable_names(
         self, netcdf_path: str, multi_dimensional: bool
     ):
-        """`__str__` reads `meta_data`, so printing must stay side-effect free."""
+        """`__str__` reads `metadata`, so printing must stay side-effect free."""
         dataset = open_or_skip(netcdf_path, multi_dimensional)
         before = sorted(dataset.variable_names)
 
@@ -86,7 +86,7 @@ class TestVariableNamesInvariance:
 
         assert sorted(dataset.variable_names) == before
 
-    def test_every_reported_variable_is_retrievable_after_meta_data(
+    def test_every_reported_variable_is_retrievable_after_metadata(
         self, netcdf_path: str, multi_dimensional: bool
     ):
         """`get_variable` accepts every name `variable_names` advertises.
@@ -108,7 +108,7 @@ class TestVariableNamesInvariance:
                 "names -- a separate pre-existing defect"
             )
         dataset = open_or_skip(netcdf_path, multi_dimensional)
-        _ = dataset.meta_data
+        _ = dataset.metadata
 
         for name in dataset.variable_names:
             assert dataset.get_variable(name) is not None
@@ -164,7 +164,7 @@ class TestGroupedStoresEnumerateEveryVariable:
 
         assert names == ["temperature"], names
 
-    def test_the_content_is_stable_across_a_meta_data_read(self):
+    def test_the_content_is_stable_across_a_metadata_read(self):
         """Content and invariance together, on the grouped fixture.
 
         Test scenario:

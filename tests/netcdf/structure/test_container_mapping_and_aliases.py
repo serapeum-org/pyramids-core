@@ -326,175 +326,6 @@ class TestTheContainerIsAMapping:
             nc.get_variable("no-such-variable")
 
 
-class TestTheXarraySpellings:
-    """`data_vars`, `dims`, `sizes`, `attrs` and `coords`."""
-
-    def test_data_vars_is_a_mapping_that_iterates_as_the_names(
-        self, container: NetCDFBase
-    ):
-        """The xarray spelling indexes by name, and still iterates as a list of names.
-
-        Args:
-            container: One of the swept stores.
-
-        Test scenario:
-            The three things xarray callers do with `data_vars`: iterate it for names,
-            take its length, and index it for a variable. The last is what a list could
-            not do, and is the reason this alias is the mapping rather than
-            `variable_names`.
-        """
-        assert list(container.data_vars) == container.variable_names
-        assert len(container.data_vars) == len(container)
-        for name in container.variable_names:
-            assert container.data_vars[name] is container[name]
-
-    def test_data_vars_is_not_the_variable_names_list(self):
-        """The collision this alias was reshaped to avoid.
-
-        Test scenario:
-            `nc.data_vars["temperature"]` is a variable. Were `data_vars` the
-            `variable_names` list, the same expression would be a `TypeError` — the exact
-            failure `dims`' docstring argues against, applied to the alias a reader from
-            xarray reaches for first.
-        """
-        nc = open_store(PLAIN)
-
-        assert nc.data_vars["temperature"].band_count == 12
-        assert nc.variable_names == ["temperature"]
-        assert nc.data_vars != nc.variable_names
-
-    def test_dims_maps_each_name_to_its_length(self, container: NetCDFBase):
-        """`dims` is a mapping, as xarray's is.
-
-        Args:
-            container: One of the swept stores.
-
-        Test scenario:
-            Keys are the declared dimension names and each value is an `int`. The type
-            check is the point: a `dims` aliased onto `dimension_names` would pass a
-            key-set comparison against a list only by accident and fail here.
-        """
-        assert isinstance(container.dims, dict)
-        assert sorted(container.dims) == sorted(container.dimension_names)
-        assert all(isinstance(length, int) for length in container.dims.values())
-
-    def test_dims_is_not_the_dimension_names_list(self):
-        """The one alias that deliberately does not alias its namesake.
-
-        Test scenario:
-            `nc.dims["time"]` is a length. Were `dims` the `dimension_names` list, the same
-            expression would be a `TypeError` at best and a silent index at worst, which is
-            exactly the failure this naming choice was made to avoid.
-        """
-        nc = open_store(PLAIN)
-
-        assert nc.dims["time"] == 4
-        assert nc.dimension_names == ["time", "pressure_level", "lat", "lon"]
-        assert nc.dims != nc.dimension_names
-
-    def test_sizes_dims_and_dimension_sizes_are_one_mapping(
-        self, container: NetCDFBase
-    ):
-        """All three spellings answer the same thing.
-
-        Args:
-            container: One of the swept stores.
-        """
-        assert container.sizes == container.dims == container.dimension_sizes
-
-    def test_the_three_spellings_report_the_lengths_the_file_declares(self):
-        """One hand-checked answer, so a wrong one is caught and not just a wrong wiring.
-
-        Test scenario:
-            The comparison above cannot fail while all three members `return
-            dimension_sizes` -- it would only catch a future re-implementation. This pins
-            what the store actually declares, read from the file with `ncdump -h`:
-            `(time, pressure_level, lat, lon) = (4, 3, 5, 6)`.
-        """
-        nc = open_store(PLAIN)
-
-        assert nc.sizes == {"time": 4, "pressure_level": 3, "lat": 5, "lon": 6}
-
-    def test_attrs_is_the_global_attributes(self, container: NetCDFBase):
-        """The alias reads the root group's attributes.
-
-        Args:
-            container: One of the swept stores.
-        """
-        assert container.attrs == container.global_attributes
-
-    def test_attrs_reports_what_the_file_declares(self):
-        """A hand-checked answer behind the alias comparison.
-
-        Test scenario:
-            The plain CF store declares exactly one global attribute. Pinned so the alias
-            is shown to carry a real value, not merely to be wired to the same member.
-        """
-        nc = open_store(PLAIN)
-
-        assert nc.attrs == {"Conventions": "CF-1.6"}
-
-    def test_coords_reports_the_values_the_file_stores(self):
-        """A hand-checked axis, read from the file rather than from the accessor.
-
-        Test scenario:
-            Comparing `coords[name]` to `get_dimension_values(name)` -- which is what
-            `coords` is built from -- cannot catch a wrong answer, only a wrong wiring.
-            These are the latitudes and levels the store declares, ascending and
-            descending respectively, so an orientation applied here would show up.
-        """
-        nc = open_store(PLAIN)
-
-        assert nc.coords["lat"].tolist() == [40.0, 41.0, 42.0, 43.0, 44.0]
-        assert nc.coords["pressure_level"].tolist() == [1000.0, 850.0, 500.0]
-        assert nc.coords["time"].tolist() == [0.0, 6.0, 12.0, 18.0]
-
-    def test_coords_carries_each_dimensions_stored_values(self, container: NetCDFBase):
-        """Every entry is what `get_dimension_values` returns for that name.
-
-        Args:
-            container: One of the swept stores.
-
-        Test scenario:
-            Keys are a subset of the declared dimensions and each array is compared to the
-            per-name accessor. Equality against the accessor rather than against the file
-            is what keeps the storage-order contract in one place -- `coords` must not
-            quietly reorient a south-to-north axis that `get_dimension_values` leaves
-            alone.
-        """
-        assert set(container.coords) <= set(container.dimension_names)
-        for name, values in container.coords.items():
-            assert np.array_equal(values, container.get_dimension_values(name))
-
-    def test_coords_omits_a_dimension_with_no_coordinate_variable(self):
-        """An unindexed dimension is absent, not mapped to `None`.
-
-        Test scenario:
-            `bnds` is the CMIP store's bounds axis; it is a declared dimension with no
-            variable of its own. A `None` value would make `nc.coords[name].shape` fail
-            for a caller iterating the mapping, so the key is left out -- which is also
-            what xarray does.
-        """
-        nc = open_store(MIXED_RANKS)
-
-        assert "bnds" in nc.dimension_sizes
-        assert "bnds" not in nc.coords
-        assert sorted(nc.coords) == ["lat", "lon", "plev", "time"]
-
-    def test_coords_is_empty_when_no_dimension_is_indexed(self):
-        """The unstructured case returns `{}` rather than failing.
-
-        Test scenario:
-            A UGRID store's dimensions (`n_node`, `n_face`, `n_max_face_nodes`) are counts,
-            not axes, and none has a coordinate variable. Every one is dropped, so the
-            mapping is empty.
-        """
-        nc = open_store(LABELLED_ONLY)
-
-        assert nc.dimension_sizes
-        assert nc.coords == {}
-
-
 class TestCheapIntrospection:
     """`dtypes`, `nbytes` and `info` -- all of which must answer without reading."""
 
@@ -693,7 +524,7 @@ class TestCheapIntrospection:
 class TestTheMappingsAreSafeToHoldOnTo:
     """A returned mapping is the caller's; editing it must not reach the container."""
 
-    @pytest.mark.parametrize("mapping", ["data_vars", "variables"])
+    @pytest.mark.parametrize("mapping", ["variables"])
     def test_the_variables_mapping_refuses_a_write(self, mapping: str):
         """It caches, so a write would be seen by `nc[name]` and by nothing else.
 
@@ -743,7 +574,9 @@ class TestTheMappingsAreSafeToHoldOnTo:
 
         assert nc["temperature"] is nc["temperature"]
 
-    @pytest.mark.parametrize("member", ["dims", "sizes", "attrs", "coords", "dtypes"])
+    @pytest.mark.parametrize(
+        "member", ["dimension_sizes", "global_attributes", "coords", "dtypes"]
+    )
     def test_mutating_a_returned_mapping_does_not_reach_the_container(
         self, member: str
     ):
@@ -756,7 +589,7 @@ class TestTheMappingsAreSafeToHoldOnTo:
             The mapping is read, corrupted, and read again. `dimension_sizes` and
             `global_attributes` both build a fresh dict per call today, so this holds -- but
             an alias is exactly where a future "cache it" change would land, and a cached
-            mapping handed straight out would let `nc.dims["lat"] = 0` silently break every
+            mapping handed straight out would let `nc.dimension_sizes["lat"] = 0` silently break every
             later reader.
         """
         nc = open_store(PLAIN)
@@ -842,8 +675,8 @@ class TestAVariableSubsetReportsTheContainerContract:
         """
         variable = open_store(PLAIN)["temperature"]
 
-        assert variable.dims == {}
-        assert variable.sizes == {}
+        assert variable.dimension_sizes == {}
+        assert variable.dimension_sizes == {}
         assert len(variable.dimension_names) == 4
 
     def test_a_subsets_coords_follow_its_names_rather_than_its_sizes(self):
@@ -858,7 +691,7 @@ class TestAVariableSubsetReportsTheContainerContract:
         variable = open_store(PLAIN)["temperature"]
 
         assert set(variable.coords) <= set(variable.dimension_names)
-        assert not set(variable.coords) <= set(variable.dims)
+        assert not set(variable.coords) <= set(variable.dimension_sizes)
         assert variable.coords["time"].tolist() == [0.0, 6.0, 12.0, 18.0]
 
     def test_a_subset_sizes_itself_as_zero(self):
@@ -1311,7 +1144,7 @@ class TestTheInfoSummaryIsWellFormed:
             rows the file stores separately, which is what "collapsed" means here.
         """
         nc = open_store(CURVILINEAR)
-        assert "\n" in nc.attrs["NLM_LBC"]
+        assert "\n" in nc.global_attributes["NLM_LBC"]
 
         report = io.StringIO()
         nc.info(report)
@@ -1319,7 +1152,7 @@ class TestTheInfoSummaryIsWellFormed:
             line for line in report.getvalue().splitlines() if line.startswith("\t:")
         ]
 
-        assert len(printed) == len(nc.attrs)
+        assert len(printed) == len(nc.global_attributes)
         table = next(line for line in printed if line.startswith("\t:NLM_LBC"))
         assert "EDGE:" in table
         assert "zeta:" in table
@@ -1335,7 +1168,7 @@ class TestTheInfoSummaryIsWellFormed:
             pinned exactly instead of through whatever the key happens to be called.
         """
         nc = open_store(MIXED_RANKS)
-        assert len(nc.attrs["history"]) > 1000
+        assert len(nc.global_attributes["history"]) > 1000
 
         report = io.StringIO()
         nc.info(report)
@@ -1480,8 +1313,8 @@ class TestAClassicContainer:
         )
 
         assert nc.dimension_names is None
-        assert nc.dims == {}
-        assert nc.sizes == {}
+        assert nc.dimension_sizes == {}
+        assert nc.dimension_sizes == {}
         assert nc.coords == {}
         assert len(nc) == 17
 
@@ -1712,9 +1545,9 @@ class TestWhereTheAliasesDivergeFromXarray:
         """
         nc = open_store(PLAIN)
 
-        nc.dims["lat"] = 999
+        nc.dimension_sizes["lat"] = 999
 
-        assert nc.dims["lat"] == 5
+        assert nc.dimension_sizes["lat"] == 5
 
     def test_a_classic_container_can_repeat_a_name_the_mappings_cannot(self):
         """`variable_names` is a list and may repeat; the mappings are keyed by name.

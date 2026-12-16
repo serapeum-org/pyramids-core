@@ -22,11 +22,10 @@ pytestmark = pytest.mark.core
 # Inherited @property members that must return a non-None value on a real variable view.
 INHERITED_PROPERTIES_NONNULL = [
     "access",
-    "band_color",
+    "bands.band_color",
     "band_count",
     "band_names",
-    "band_units",
-    "bbox",
+    "bands.band_units",
     "block_size",
     "bounds",
     "cell_size",
@@ -34,14 +33,14 @@ INHERITED_PROPERTIES_NONNULL = [
     "crs",
     "dtype",
     "epsg",
-    "gcp_count",
+    "georef.gcp_count",
     "gdal_dtype",
-    "has_gcps",
-    "has_rpcs",
-    "is_cog",
+    "georef.has_gcps",
+    "georef.has_rpcs",
+    "cog.is_cog",
     "numpy_dtype",
     "offset",
-    "overview_count",
+    "io.overview_count",
     "raster",
     "rows",
     "scale",
@@ -53,11 +52,11 @@ INHERITED_PROPERTIES_NONNULL = [
 # Inherited @property members that may legitimately return None (no GCPs/RPCs/colour table set,
 # or an in-memory variable view that carries no driver metadata).
 INHERITED_PROPERTIES_NULLABLE = [
-    "color_table",
+    "bands.color_table",
     "driver_type",
-    "gcps",
-    "gcp_projection",
-    "rpcs",
+    "georef.gcps",
+    "georef.gcp_projection",
+    "georef.rpcs",
 ]
 
 # Inherited zero-argument methods that should run on a variable view without raising.
@@ -66,36 +65,44 @@ INHERITED_PROPERTIES_NULLABLE = [
 # they write an external `.ovr` next to the *source file*, so running them on the shared committed
 # fixture pollutes tests/data/. They get a dedicated tmp_path test below.
 INHERITED_NOARG_METHODS = [
-    "aspect",
+    "terrain.aspect",
     "block_windows",
-    "to_polygons",
-    "wrap_longitude",
-    "count_domain_cells",
-    "extract",
-    "focal_mean",
-    "focal_std",
-    "get_attribute_table",
-    "get_block_arrangement",
-    "get_cell_coords",
-    "get_histogram",
-    "get_mask",
-    "get_tile",
+    "vector.to_polygons",
+    "spatial.wrap_longitude",
+    "analysis.count_domain_cells",
+    "analysis.extract",
+    "analysis.focal_mean",
+    "analysis.focal_std",
+    "bands.get_attribute_table",
+    "io.get_block_arrangement",
+    "cell.get_cell_coords",
+    "analysis.get_histogram",
+    "analysis.get_mask",
+    "io.get_tile",
     "hillshade",
     "iter_blocks",
-    "mask_flags",
-    "preview",
-    "proximity",
-    "read_masks",
+    "analysis.mask_flags",
+    "cog.preview",
+    "analysis.proximity",
+    "analysis.read_masks",
     "slope",
     "stats",
-    "to_bytes",
-    "to_cog_bytes",
+    "io.to_bytes",
+    "cog.to_cog_bytes",
     "to_geodataframe",
     # to_image renders via cleopatra (viz extra); skip it on a no-viz install.
-    pytest.param("to_image", marks=pytest.mark.plot),
+    pytest.param("analysis.to_image", marks=pytest.mark.plot),
     "to_xyz",
-    "translate",
+    "vector.translate",
 ]
+
+
+def _reach(obj: object, path: str) -> object:
+    """Resolve a dotted member path such as `bands.band_color` on `obj`."""
+    target = obj
+    for part in path.split("."):
+        target = getattr(target, part)
+    return target
 
 
 @pytest.fixture
@@ -111,19 +118,19 @@ def tos_view(sample):
 @pytest.mark.parametrize("prop", INHERITED_PROPERTIES_NONNULL)
 def test_inherited_property_accessible(tos_view, prop):
     """Every non-nullable inherited property returns a non-None value on a NetCDF variable view."""
-    assert getattr(tos_view, prop) is not None
+    assert _reach(tos_view, prop) is not None
 
 
 @pytest.mark.parametrize("prop", INHERITED_PROPERTIES_NULLABLE)
 def test_inherited_nullable_property_accessible(tos_view, prop):
     """Nullable inherited properties are readable without raising (None is an acceptable return)."""
-    getattr(tos_view, prop)  # must not raise; None is a legitimate value
+    _reach(tos_view, prop)  # must not raise; None is a legitimate value
 
 
 @pytest.mark.parametrize("method", INHERITED_NOARG_METHODS)
 def test_inherited_noarg_method_runs(tos_view, method):
     """Every inherited zero-argument method runs on a NetCDF variable view without raising."""
-    getattr(tos_view, method)()
+    _reach(tos_view, method)()
 
 
 @pytest.mark.filterwarnings("ignore:Geometry is in a geographic CRS")
@@ -228,8 +235,8 @@ def test_overview_dataset_from_a_variable_view(sample, tmp_path):
     """A variable view's overview level comes back as a usable plain `Dataset`.
 
     Test scenario:
-        `NetCDFBase.meta_data` is a `NetCDFMetadata`, not a mapping, so carrying it onto
-        the level crashed the `Dataset.meta_data` setter — expected: the level builds,
+        `NetCDFBase.metadata` is a `NetCDFMetadata`, not a mapping, so carrying it onto
+        the level crashed the `Dataset.metadata` setter — expected: the level builds,
         halves the grid, and is a plain `Dataset` (an overview is an ordinary raster,
         not a NetCDFBase container).
     """

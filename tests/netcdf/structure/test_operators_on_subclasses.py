@@ -3,8 +3,8 @@
 `NetCDFBase`, `Variable` and `NetCDF` are `Dataset` subclasses, so `__add__`, `__sub__`,
 `__mul__`, `__truediv__`, `__radd__`, `__rsub__`, `__rmul__`, `__rtruediv__`, the four
 comparisons and `__bool__` all reach them for free — and "for free" is exactly the kind of
-inheritance that goes untested until it breaks. It did: carrying `meta_data` through
-`combine` with `dict(...)` worked for a plain `Dataset`, whose `meta_data` is a dict, and
+inheritance that goes untested until it breaks. It did: carrying `metadata` through
+`combine` with `dict(...)` worked for a plain `Dataset`, whose `metadata` is a dict, and
 turned every operator on a NetCDF variable into `TypeError: 'NetCDFMetadata' object is not
 iterable`.
 
@@ -90,7 +90,7 @@ class TestOperatorsOnNetCDFVariables:
 
         assert np.asarray(variable.read_array()).mean() == pytest.approx(expected)
         np.testing.assert_allclose(
-            np.asarray(variable.read_array()), np.asarray(plain.read_array())
+            np.asarray(variable.io.read_array()), np.asarray(plain.io.read_array())
         )
 
     @pytest.mark.parametrize(

@@ -13,6 +13,7 @@ import re
 import numpy as np
 import pytest
 
+from pyramids.dataset.engines.analysis import _Analysis
 from pyramids.netcdf import GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
@@ -233,8 +234,8 @@ class TestEveryNetcdfTransformIsStamped:
         """A cell-wise op inherited from `Dataset` stays unstamped — raster history is out of scope.
 
         Args:
-            op: The inherited raster cell-wise method name.
+            op: The inherited raster cell-wise method name, on the analysis engine.
         """
-        assert not hasattr(getattr(NetCDFBase, op), "__wrapped__"), (
+        assert not hasattr(getattr(_Analysis, op), "__wrapped__"), (
             f"{op} is a raster cell-wise op inherited from Dataset; out of scope for #1706"
         )

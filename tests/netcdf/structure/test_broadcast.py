@@ -594,13 +594,13 @@ class TestWhatAContainerBroadcastCosts:
             broadcasting is lost. Documented on `broadcast_like`; pinned here.
         """
         nc = NetCDFBase.read_file(str(CLASSIC_CUBE), open_as_multi_dimensional=True)
-        roles = nc.meta_data.cf.classifications or {}
+        roles = nc.metadata.cf.classifications or {}
         assert "auxiliary_coordinate" in roles.values(), "precondition: one exists"
         donor = nc.get_variable(nc._spatial_variable_names()[0])
 
         after = nc.broadcast_like(donor)
 
-        kept = (after.meta_data.cf.classifications or {}).values()
+        kept = (after.metadata.cf.classifications or {}).values()
         assert "auxiliary_coordinate" not in kept
 
     def test_two_gridless_containers_are_refused_not_crashed(self):

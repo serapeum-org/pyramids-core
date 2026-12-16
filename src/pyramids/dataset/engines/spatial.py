@@ -864,6 +864,16 @@ class _Spatial(_Engine["Dataset"]):
                 )
             dst_obj = self._reproject_with_ReprojectImage(dst_sr, resampling_method)
         else:
+            # A root MDIM container has no single raster to warp: GDAL fails deep inside
+            # `gdal.Warp` with "Input file ... not recognised". `warped_view` guarded this and
+            # named the way through; it was removed in 0.90.0 (#1645) having pointed callers
+            # here, so the guard belongs on this path rather than disappearing with it.
+            if getattr(self._ds, "_is_root_container", False):
+                raise ValueError(
+                    "the lazy reprojection works on a single variable, not a root NetCDF "
+                    "container -- call get_variable(<name>) first and reproject that, or pass "
+                    "maintain_alignment=True for an eager whole-container reprojection."
+                )
             # cell_size may be a scalar (square) or an (x_res, y_res) pair (non-square output).
             x_res, y_res = _resolve_resolution(cell_size)
             _validate_warp_bbox(bbox)

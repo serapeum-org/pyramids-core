@@ -72,14 +72,6 @@ def test_create():
     assert ds.shape[-2:] == (5, 5)
 
 
-def test_create_empty(tmp_path):
-    # create_empty is a deprecated alias of create (#1691); it still forwards for NetCDFBase too.
-    with no_direct_construction_warning():
-        ds = NetCDFBase.create_empty(5, 5, path=str(tmp_path / "empty.tif"))
-    assert type(ds) is NetCDF, f"expected NetCDF, got {type(ds).__name__}"
-    assert ds.shape[-2:] == (5, 5)
-
-
 def test_dataset_like(tos):
     with no_direct_construction_warning():
         like = NetCDFBase.dataset_like(

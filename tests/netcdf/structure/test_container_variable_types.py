@@ -122,7 +122,7 @@ class TestVariableRouting:
             Cropping the variable to its own bounding box keeps every cell and must
             return a Variable (consistent-return-type contract).
         """
-        cropped = variable.crop(bbox=variable.bbox)
+        cropped = variable.crop(bbox=variable.total_bounds)
         assert isinstance(cropped, Variable), f"crop returned {type(cropped)}"
 
     def test_subset_returns_variable(self, container):

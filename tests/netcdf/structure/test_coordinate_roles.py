@@ -148,7 +148,7 @@ def _roles(nc: NetCDFBase) -> dict[str, str]:
     Returns:
         dict[str, str]: Array name to CF role.
     """
-    cf = nc.meta_data.cf
+    cf = nc.metadata.cf
     return dict(cf.classifications or {}) if cf is not None else {}
 
 

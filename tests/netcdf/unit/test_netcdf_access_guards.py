@@ -28,7 +28,7 @@ class TestNetCDFAccessGuards:
         nc, _ = ro_netcdf
         assert nc.access == "read_only", "fixture must be read-only for this test"
         with pytest.raises(ReadOnlyError, match="read-only"):
-            nc.meta_data = {"title": "guarded"}
+            nc.metadata = {"title": "guarded"}
 
     def test_str_returns_closed_sentinel(self, ro_netcdf):
         """str() on a closed NetCDFBase returns the sentinel instead of raising (L1)."""
@@ -43,4 +43,4 @@ class TestNetCDFAccessGuards:
         nc, _ = ro_netcdf
         nc.close()
         with pytest.raises(RuntimeError, match="closed dataset"):
-            _ = nc.meta_data
+            _ = nc.metadata

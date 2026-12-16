@@ -325,7 +325,7 @@ class TestTheCellWiseMembersKeepAVariablesLayout:
             member: The member called.
         """
         variable = self._variable()
-        call = getattr(variable, member)
+        call = getattr(variable.analysis, member)
         result = call(0.0) if member == "fillna" else call()
         assert tuple(result._band_dim_names) == ("time",)
         assert result._band_dim_values_map["time"] == [0.0, 6.0]
@@ -338,7 +338,7 @@ class TestTheCellWiseMembersKeepAVariablesLayout:
             member: The member called.
         """
         variable = self._variable()
-        call = getattr(variable, member)
+        call = getattr(variable.analysis, member)
         result = call(0.0) if member == "fillna" else call()
         # #1241: read_array keeps the (size-1) selected band axis, so sel(time=6.0) is (1, 2, 2).
         assert np.asarray(result.sel(time=6.0).read_array()).shape == (1, 2, 2)
