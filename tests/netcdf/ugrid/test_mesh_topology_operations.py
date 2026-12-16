@@ -532,3 +532,46 @@ class TestSmoothingAcrossTheAntimeridian:
         assert float(out.node_x[4]) == pytest.approx(1.25), (
             "a local mesh must keep the plain-mean centroid"
         )
+
+
+class TestIsolatedNodes:
+    """A node no face references has an empty 1-ring and must survive smoothing."""
+
+    @staticmethod
+    def _with_isolated_node():
+        """The two-triangle quad plus a fifth node no face mentions."""
+        return _mesh([0.0, 1.0, 1.0, 0.0, 5.0], [0.0, 0.0, 1.0, 1.0, 5.0], QUAD_FACES)
+
+    def test_an_isolated_node_has_an_empty_ring(self):
+        """No face references it, so nothing is adjacent to it."""
+        assert self._with_isolated_node().neighbour_lists()[4] == [], (
+            "a node no face mentions has no neighbours"
+        )
+
+    def test_smoothing_leaves_an_isolated_node_finite_and_in_place(self):
+        """Its centroid is undefined, so it must not move and must not become `nan`.
+
+        Test scenario:
+            The ring sizes divide the gathered sum, so an empty ring is a zero division:
+            without excluding those nodes and forcing their divisor to 1, the node's
+            coordinates come back as `nan` rather than staying at (5.0, 5.0).
+        """
+        mesh = self._with_isolated_node()
+
+        out = mesh.laplacian_smooth(n_iterations=5, hold_boundary=False)
+
+        assert np.isfinite(float(out.node_x[4])), f"got {out.node_x[4]}"
+        assert np.isfinite(float(out.node_y[4])), f"got {out.node_y[4]}"
+        assert float(out.node_x[4]) == pytest.approx(5.0), (
+            "an isolated node must not move"
+        )
+        assert float(out.node_y[4]) == pytest.approx(5.0), (
+            "an isolated node must not move"
+        )
+
+    def test_no_coordinate_anywhere_becomes_nan(self):
+        """The whole array stays finite, not just the isolated node."""
+        out = self._with_isolated_node().laplacian_smooth(n_iterations=5)
+
+        assert np.all(np.isfinite(np.asarray(out.node_x))), np.asarray(out.node_x)
+        assert np.all(np.isfinite(np.asarray(out.node_y))), np.asarray(out.node_y)
