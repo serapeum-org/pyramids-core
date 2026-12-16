@@ -287,8 +287,10 @@ class TestPolygonFaces:
             arbitrary polygons, so a quad would otherwise receive a number that means nothing.
             The refusal names the face, its node count, and the way out.
         """
+        quad = self._quad_face()
+
         with pytest.raises(ValueError, match=r"face 0 has 4 nodes") as excinfo:
-            self._quad_face().aspect_ratios()
+            quad.aspect_ratios()
 
         message = str(excinfo.value)
         assert "fan_triangles" in message, (
