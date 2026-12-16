@@ -25,16 +25,16 @@ class TestNetCDFSummary:
     def test_container_has_one_row_per_variable(self):
         nc = NetCDFBase.read_file(str(CF_12V))
         df = nc.summary()
-        assert list(df.index) == list(nc.data_vars)
+        assert list(df.index) == list(nc.variables)
         assert df.index.name == "variable"
         assert list(df.columns) == ["count", "min", "max", "mean", "std"]
         assert df["count"].dtype == np.int64
 
     def test_values_match_physical_read_array(self):
         nc = NetCDFBase.read_file(str(CF_12V))
-        name = list(nc.data_vars)[0]
+        name = list(nc.variables)[0]
         df = nc.summary(variables=[name])
-        phys = np.asarray(nc.data_vars[name].read_array(masked=True))
+        phys = np.asarray(nc.variables[name].read_array(masked=True))
         phys = np.ma.asarray(phys).astype("float64").filled(np.nan).ravel()
         assert df.loc[name, "count"] == int(np.isfinite(phys).sum())
         assert df.loc[name, "mean"] == pytest.approx(np.nanmean(phys))
@@ -43,7 +43,7 @@ class TestNetCDFSummary:
     def test_single_variable_file(self):
         nc = NetCDFBase.read_file(str(ONE_VAR))
         df = nc.summary()
-        assert len(df) == len(nc.data_vars)
+        assert len(df) == len(nc.variables)
         assert len(df) >= 1
 
     def test_unknown_variable_raises(self):
@@ -82,9 +82,9 @@ class TestCrossClassParity:
             assert mesh_row[metric] == pytest.approx(oracle.loc["d", metric])
 
         nc = NetCDFBase.read_file(str(CF_12V))
-        name = list(nc.data_vars)[0]
+        name = list(nc.variables)[0]
         phys = (
-            np.ma.asarray(nc.data_vars[name].read_array(masked=True))
+            np.ma.asarray(nc.variables[name].read_array(masked=True))
             .astype("float64")
             .filled(np.nan)
         )

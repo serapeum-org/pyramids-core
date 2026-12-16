@@ -353,7 +353,7 @@ class TestTranspose:
                     dims=[("time", [0.0, 1.0]), ("depth", [100.0, 200.0])]
                 ),
             )
-            cube.set_variable("v", other.get_variable("v"))
+            cube.variables.set("v", other.get_variable("v"))
             out = cube.transpose("level", ...)
         assert out.get_variable("t")._band_dim_names == ("level", "time"), (
             out.get_variable("t")._band_dim_names

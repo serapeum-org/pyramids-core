@@ -46,7 +46,7 @@ def test_warped_view_changes_crs(sample):
     """``warped_view`` yields a reprojected view of the container."""
     nc = NetCDFBase.read_file(sample(TOS))
     try:
-        view = nc.get_variable("tos").warped_view(3857)
+        view = nc.get_variable("tos").spatial.to_crs(3857, multithread=True)
         assert isinstance(view, NetCDFBase)
         assert view.epsg == 3857
     finally:
@@ -65,7 +65,7 @@ def test_warped_view_on_a_root_container_raises_without_warning(sample):
         with warnings.catch_warnings(record=True) as records:
             warnings.simplefilter("always")
             with pytest.raises(ValueError, match="single variable"):
-                nc.warped_view(3857)
+                nc.spatial.to_crs(3857, multithread=True)
         leaked = [w for w in records if issubclass(w.category, DeprecationWarning)]
         assert leaked == [], (
             f"a refused call should not warn, got {[str(w.message) for w in leaked]}"

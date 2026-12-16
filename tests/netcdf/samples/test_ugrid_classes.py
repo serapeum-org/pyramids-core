@@ -30,7 +30,7 @@ class TestUgridDataset:
 
     def test_to_file_roundtrip(self, ug, tmp_path):
         out = str(tmp_path / "mesh.nc")
-        ug.to_file(out)
+        ug.io.to_file(out)
         reloaded = MeshDataset.read_file(out)
         assert reloaded.n_node == 16 and reloaded.n_face == 4
 

@@ -741,7 +741,7 @@ class TestXAxisOrientation:
         )
         gt = var.geotransform
         assert gt[1] > 0, f"pixel width must be positive after the X flip, got {gt[1]}"
-        assert var.bbox == pytest.approx([20.0, 6.0, 30.0, 10.0]), (
+        assert var.total_bounds == pytest.approx([20.0, 6.0, 30.0, 10.0]), (
             f"wrong extent: {var.bbox}"
         )
         np.testing.assert_array_equal(

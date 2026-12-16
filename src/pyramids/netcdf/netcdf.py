@@ -8869,6 +8869,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         maintain_alignment: bool = False,
         path: str | Path | None = None,
         *,
+        cell_size: float | tuple[float, float] | None = None,
+        bbox: tuple[float, float, float, float] | None = None,
+        multithread: bool = False,
         to_epsg: int | str | Any = None,
     ) -> NetCDFBase:
         """Reproject the dataset to a different CRS.
@@ -8948,10 +8951,18 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # to_crs warps the backing raster; a multidim view can't be window-read by GDAL >= 3.13,
             # so materialize it first (mirrors resample).
             self._materialize_md_view()
+            # cell_size/bbox/multithread reach the lazy VRT branch of the engine. They arrive
+            # here because `warped_view` -- removed in 0.90.0 (#1645) -- was the only member that
+            # paired them with the NetCDF labelling below, and its deprecation notice sent callers
+            # to `to_crs`. Without them a warped variable came back with no band dimensions and
+            # `coarsen()` refused it.
             result = self.spatial.to_crs(
                 crs=crs,
                 method=method,
                 maintain_alignment=maintain_alignment,
+                cell_size=cell_size,
+                bbox=bbox,
+                multithread=multithread,
             )
             result = self._preserve_netcdf_metadata(result)._persist_to(path)
         return cast("NetCDFBase", result)
