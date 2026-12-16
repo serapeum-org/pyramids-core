@@ -640,6 +640,326 @@ class Mesh2d:
             original_start_index=0,
         )
 
+    def neighbour_lists(self) -> list[list[int]]:
+        """The per-node 1-ring: every node joined to each node by an edge.
+
+        The same adjacency :func:`pyramids.netcdf.ugrid.graph.node_node_connectivity` returns,
+        in the list-of-lists shape a per-node loop wants; it is this method's single source, so
+        `ds.topology` and `ds.mesh` cannot answer one question two ways. That means the mesh's
+        **own** edge table is honoured when the file declares one, including an edge no face
+        implies -- its endpoints are neighbours here, as they are there. Otherwise edges are
+        derived from the faces, where a polygon's diagonal is not an edge.
+
+        Returns:
+            list[list[int]]: One ascending list of neighbour node indices per node, length
+            `n_node`. A node belonging to no face gets an empty list, and no node appears in
+            its own ring.
+
+        Examples:
+            - The two-triangle quad: node 0 spans the shared diagonal, node 1 does not.
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... ).mesh
+                >>> mesh.neighbour_lists()[0]
+                [1, 2, 3]
+                >>> mesh.neighbour_lists()[1]
+                [0, 2]
+
+                ```
+        """
+        # Imported in-function to break the mesh <-> graph cycle: `graph` imports `Mesh2d`
+        # from this module, so a module-level import back would not resolve.
+        from pyramids.netcdf.ugrid import graph as _graph
+
+        adjacency = _graph.node_node_connectivity(self)
+        return [
+            sorted(int(node) for node in adjacency.get_element(index))
+            for index in range(self.n_node)
+        ]
+
+    def boundary_vertex_mask(self) -> np.ndarray:
+        """Which nodes lie on the mesh boundary.
+
+        A node is on the boundary when it is an endpoint of an edge
+        :func:`pyramids.netcdf.ugrid.graph.exterior_edges` reports -- one with a face on only
+        one side. That function is this method's single source, so the boundary reads the same
+        through `ds.topology` and `ds.mesh`; in particular a **dangling** edge, one the file
+        declares that no face implies, bounds no face and so puts its endpoints on the
+        boundary here too. :meth:`laplacian_smooth` uses the mask to pin the outline while the
+        interior relaxes.
+
+        Returns:
+            np.ndarray: Boolean array of shape `(n_node,)`, `True` where the node is on the
+            boundary.
+
+        Examples:
+            - Every node of a two-triangle quad is on its boundary; fanning a square from a
+              centre node leaves that centre interior.
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> fan = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 2.0, 2.0, 0.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 2.0, 2.0, 1.0]),
+                ...     face_node_connectivity=np.array(
+                ...         [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]
+                ...     ),
+                ... ).mesh
+                >>> fan.boundary_vertex_mask().tolist()
+                [True, True, True, True, False]
+
+                ```
+        """
+        # Imported in-function to break the mesh <-> graph cycle (see `neighbour_lists`).
+        from pyramids.netcdf.ugrid import graph as _graph
+
+        # ONE `_edge_tables` build. Calling `exterior_edges` as well derived the same tables a
+        # second time, and `laplacian_smooth` then paid for both on every call -- measured at
+        # 0.49 s vs 0.22 s on a 20 000-face mesh with `hold_boundary` on versus off. The two
+        # lines below are `exterior_edges`' own rule, and
+        # `test_the_boundary_matches_exterior_edges_on_a_dangling_edge` asserts the two still
+        # agree, so this cannot drift from it unnoticed.
+        edge_node, edge_face, _ = _graph._edge_tables(self)
+        exterior = np.any(edge_face == -1, axis=1) & _graph._real_edges(edge_node)
+        mask = np.zeros(self.n_node, dtype=bool)
+        endpoints = edge_node[exterior].reshape(-1)
+        mask[endpoints[endpoints >= 0]] = True
+        return mask
+
+    def aspect_ratios(self) -> np.ndarray:
+        """Per-face triangle quality, `circumradius / (2 * inradius)`.
+
+        An equilateral triangle scores `1.0`, the optimum; a worse-shaped triangle scores
+        above it, and a degenerate one (three collinear nodes, so no enclosed area) scores
+        `inf` rather than raising.
+
+        The measure is defined for triangles only, so a mesh carrying a face with any other
+        node count is refused by name rather than scored by a formula that does not apply to
+        it. :attr:`fan_triangles` gives such a mesh's fan decomposition as an
+        `(n_triangles, 3)` index array -- it is a property, and it returns indices rather than
+        a mesh, so build a `Mesh2d` from it and the same nodes, then score that.
+
+        Returns:
+            np.ndarray: Float64 array of shape `(n_face,)`.
+
+        Raises:
+            ValueError: If any face does not have exactly three nodes.
+
+        Examples:
+            - The 3-4-5 right triangle has circumradius 2.5 and inradius 1.0.
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 3.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 4.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ... ).mesh
+                >>> float(mesh.aspect_ratios()[0])
+                1.25
+
+                ```
+        """
+        node_x = np.asarray(self.node_x, dtype="float64")
+        node_y = np.asarray(self.node_y, dtype="float64")
+        ratios = np.empty(self.n_face, dtype="float64")
+        for face in range(self.n_face):
+            nodes = self._face_node_connectivity.get_element(face)
+            if len(nodes) != 3:
+                raise ValueError(
+                    f"aspect_ratios: face {face} has {len(nodes)} nodes, but the measure "
+                    f"`circumradius / (2 * inradius)` is defined for triangles only. Build a "
+                    f"triangular mesh from this one's fan decomposition first -- "
+                    f"`Mesh2d(node_x=m.node_x, node_y=m.node_y, "
+                    f"face_node_connectivity=m.fan_triangles)` -- and score that."
+                )
+            first, second, third = (int(n) for n in nodes)
+            ax, ay = node_x[first], node_y[first]
+            bx, by = node_x[second], node_y[second]
+            cx, cy = node_x[third], node_y[third]
+            side_a = float(np.hypot(bx - cx, by - cy))
+            side_b = float(np.hypot(ax - cx, ay - cy))
+            side_c = float(np.hypot(ax - bx, ay - by))
+            semiperimeter = (side_a + side_b + side_c) / 2.0
+            # Twice the signed area via the cross product; `abs` makes `<= 0` the degenerate
+            # test, which avoids comparing a computed float for equality with zero.
+            area = abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+            if area <= 0.0:
+                ratios[face] = np.inf
+                continue
+            inradius = area / semiperimeter
+            circumradius = (side_a * side_b * side_c) / (4.0 * area)
+            ratios[face] = circumradius / (2.0 * inradius)
+        return ratios
+
+    def laplacian_smooth(
+        self,
+        n_iterations: int = 10,
+        relaxation: float = 0.5,
+        hold_boundary: bool = True,
+    ) -> Mesh2d:
+        """Relax node positions toward their 1-ring centroids (Persson & Strang 2004).
+
+        Each pass moves every node a `relaxation` fraction of the way to the mean position
+        of its :meth:`neighbour_lists` ring::
+
+            node_new = node + relaxation * (centroid(ring) - node)
+
+        On a global geographic mesh the longitude centroid is taken circularly, through the
+        same reducer :attr:`face_centroids` uses, so a ring straddling the +/-180 seam relaxes
+        along the seam instead of being dragged toward longitude 0 (#1591).
+
+        Only the `x`/`y` positions move. `Mesh2d` holds no vertical coordinate, so there is
+        no elevation here to flatten -- which is the hazard the reference implementation this
+        ports from warns about, since it smooths every coordinate column it is given. No node,
+        edge or face is added, removed or renumbered: this improves element shape, it does not
+        remesh.
+
+        Args:
+            n_iterations: How many relaxation passes to run.
+            relaxation: Step size in `[0, 1]`. `1.0` snaps each node onto its ring centroid
+                every pass; smaller values approach it gradually and avoid oscillation.
+            hold_boundary: Keep the boundary nodes (:meth:`boundary_vertex_mask`) fixed, so
+                the outline is preserved. Set `False` only on a closed mesh, or the outline
+                will contract.
+
+        Returns:
+            Mesh2d: A new mesh with relaxed node positions and the same faces. The receiver is
+            not modified, and the result shares no array with it.
+
+            Every connectivity table is carried over as a detached copy: smoothing renumbers
+            nothing, so `face_edge`, `face_face` and `edge_face` still index what they did.
+            Stored **edge** centres are recomputed as the midpoints of their moved nodes --
+            the definition the readers write -- because nothing in this package rebuilds them,
+            so dropping them would make `fill` and `interpolation` raise "Edge coordinates are
+            not available on the mesh.". Stored **face** centres are dropped instead, since
+            :attr:`face_centroids` recomputes those from the moved nodes on demand.
+
+        Raises:
+            ValueError: If `relaxation` is outside `[0, 1]`.
+
+        Examples:
+            - A centre node displaced to `x=1.5` relaxes half-way toward its corners' mean
+              of `x=1.0`, while the corners stay pinned.
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 2.0, 2.0, 0.0, 1.5]),
+                ...     node_y=np.array([0.0, 0.0, 2.0, 2.0, 1.0]),
+                ...     face_node_connectivity=np.array(
+                ...         [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]
+                ...     ),
+                ... ).mesh
+                >>> float(mesh.laplacian_smooth(n_iterations=1).node_x[4])
+                1.25
+
+                ```
+        """
+        # Imported in-function to break the mesh <-> graph cycle (see `neighbour_lists`).
+        from pyramids.netcdf.ugrid import graph as _graph
+
+        if not 0.0 <= relaxation <= 1.0:
+            raise ValueError(f"relaxation must be in [0, 1]; got {relaxation}")
+        positions = np.stack(
+            [
+                np.asarray(self.node_x, dtype="float64"),
+                np.asarray(self.node_y, dtype="float64"),
+            ],
+            axis=1,
+        )
+        # Vectorized over nodes, like this file's other kernels (`face_areas`,
+        # `face_centroids`): the 1-ring comes back as a `-1`-padded ragged table, so one gather
+        # per pass replaces a per-node Python loop. Measured on a 79k-face mesh, 10 passes went
+        # from 5.3 s to well under a second.
+        masked_rings = _graph.node_node_connectivity(self).as_masked()
+        ring_padding = np.ma.getmaskarray(masked_rings)
+        ring_index = np.where(ring_padding, 0, np.ma.getdata(masked_rings))
+        ring_sizes = (~ring_padding).sum(axis=1)
+        movable = ring_sizes > 0
+        if hold_boundary:
+            movable &= ~self.boundary_vertex_mask()
+        # `ring_sizes` divides the gathered sum, so an empty ring would divide by zero and
+        # leave `nan` coordinates; those nodes are excluded from `movable` and their divisor is
+        # forced to 1 so the (discarded) quotient stays finite.
+        divisor = np.where(ring_sizes > 0, ring_sizes, 1).astype("float64")
+        for _ in range(n_iterations):
+            gathered = positions[ring_index]
+            # The LONGITUDE centroid goes through the same antimeridian-aware reducer the face
+            # centroids use (#1591): a plain mean over a ring straddling the +/-180 seam lands
+            # at longitude 0, so a seam node was measured relaxing from 180 toward 90. Latitude
+            # cannot wrap, so it keeps the plain mean.
+            centroid_x = self._longitude_centroids(
+                gathered[:, :, 0], ring_padding, divisor
+            )
+            gathered_y = gathered[:, :, 1].copy()
+            gathered_y[ring_padding] = 0.0
+            centroid_y = gathered_y.sum(axis=1) / divisor
+            centroids = np.stack([centroid_x, centroid_y], axis=1)
+            positions = np.where(
+                movable[:, None],
+                positions + relaxation * (centroids - positions),
+                positions,
+            )
+        # DETACHED copies: handing the receiver's own `Connectivity` objects to the new mesh
+        # made the two share one array, so a write through the result reached the input --
+        # measured, face 0 going to [99, 1, 4] on the receiver. `graph.permute_faces` copies
+        # for the same reason. Face/edge-indexed tables are kept because a node move renumbers
+        # neither; face centres are left out because `face_centroids` recomputes them.
+        node_x = positions[:, 0]
+        node_y = positions[:, 1]
+        edge_x: np.ndarray | None = None
+        edge_y: np.ndarray | None = None
+        if self.has_edge_coords:
+            # Recomputed, not carried and not dropped. The stored centres summarised the nodes
+            # BEFORE the move so they cannot be reused, and nothing in this package rebuilds
+            # them -- `fill._element_coords` and `interpolation` raise "Edge coordinates are
+            # not available on the mesh." when they are missing. A midpoint is the definition
+            # the readers write, verified against a mesh's own declared centres.
+            #
+            # Indexed by the table the RESULT carries, which is the declared one when there is
+            # one. `_edge_tables` appends every face-implied edge a file left out, so reading
+            # it here gave a partial edge list 8 centres for its 4 edges and broke the
+            # edge-located `fill` call this recompute exists to keep working.
+            if self._edge_node_connectivity is not None:
+                edge_node = np.ma.getdata(self._edge_node_connectivity.as_masked())
+            else:
+                edge_node, _, _ = _graph._edge_tables(self)
+            edge_x = node_x[edge_node].mean(axis=1)
+            edge_y = node_y[edge_node].mean(axis=1)
+        return Mesh2d(
+            node_x=node_x,
+            node_y=node_y,
+            face_node_connectivity=cast(
+                "Connectivity",
+                _graph._copied_connectivity(self._face_node_connectivity),
+            ),
+            edge_node_connectivity=_graph._copied_connectivity(
+                self._edge_node_connectivity
+            ),
+            face_edge_connectivity=_graph._copied_connectivity(
+                self._face_edge_connectivity
+            ),
+            face_face_connectivity=_graph._copied_connectivity(
+                self._face_face_connectivity
+            ),
+            edge_face_connectivity=_graph._copied_connectivity(
+                self._edge_face_connectivity
+            ),
+            edge_x=edge_x,
+            edge_y=edge_y,
+            crs=self.crs,
+        )
+
     def _build_edge_to_faces(self) -> dict[tuple[int, int], list[int]]:
         """Map each undirected edge to the faces incident to it.
 
