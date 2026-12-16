@@ -643,11 +643,12 @@ class Mesh2d:
     def neighbour_lists(self) -> list[list[int]]:
         """The per-node 1-ring: every node joined to each node by an edge.
 
-        Only face-to-face adjacency is exposed by
-        :meth:`build_face_face_connectivity`; this is the node-to-node counterpart, and the
-        input to :meth:`laplacian_smooth`. Adjacency is taken over mesh **edges**, so on a
-        triangular mesh every pair in a face is adjacent, while on a polygon mesh only
-        consecutive nodes around the ring are -- a face's diagonal is not an edge.
+        The same adjacency :func:`pyramids.netcdf.ugrid.graph.node_node_connectivity` returns,
+        in the list-of-lists shape a per-node loop wants; it is this method's single source, so
+        `ds.topology` and `ds.mesh` cannot answer one question two ways. That means the mesh's
+        **own** edge table is honoured when the file declares one, including an edge no face
+        implies -- its endpoints are neighbours here, as they are there. Otherwise edges are
+        derived from the faces, where a polygon's diagonal is not an edge.
 
         Returns:
             list[list[int]]: One ascending list of neighbour node indices per node, length
@@ -672,18 +673,26 @@ class Mesh2d:
 
                 ```
         """
-        rings: list[set[int]] = [set() for _ in range(self.n_node)]
-        for node_a, node_b in self._build_edge_to_faces():
-            rings[node_a].add(node_b)
-            rings[node_b].add(node_a)
-        return [sorted(ring) for ring in rings]
+        # Imported in-function to break the mesh <-> graph cycle: `graph` imports `Mesh2d`
+        # from this module, so a module-level import back would not resolve.
+        from pyramids.netcdf.ugrid import graph as _graph
+
+        adjacency = _graph.node_node_connectivity(self)
+        return [
+            sorted(int(node) for node in adjacency.get_element(index))
+            for index in range(self.n_node)
+        ]
 
     def boundary_vertex_mask(self) -> np.ndarray:
         """Which nodes lie on the mesh boundary.
 
-        A node is on the boundary when at least one edge incident to it belongs to only one
-        face -- the canonical mesh-boundary criterion. :meth:`laplacian_smooth` uses it to
-        pin the outline while the interior relaxes.
+        A node is on the boundary when it is an endpoint of an edge
+        :func:`pyramids.netcdf.ugrid.graph.exterior_edges` reports -- one with a face on only
+        one side. That function is this method's single source, so the boundary reads the same
+        through `ds.topology` and `ds.mesh`; in particular a **dangling** edge, one the file
+        declares that no face implies, bounds no face and so puts its endpoints on the
+        boundary here too. :meth:`laplacian_smooth` uses the mask to pin the outline while the
+        interior relaxes.
 
         Returns:
             np.ndarray: Boolean array of shape `(n_node,)`, `True` where the node is on the
@@ -708,11 +717,15 @@ class Mesh2d:
 
                 ```
         """
+        # Imported in-function to break the mesh <-> graph cycle (see `neighbour_lists`).
+        from pyramids.netcdf.ugrid import graph as _graph
+
+        edge_node, _, _ = _graph._edge_tables(self)
         mask = np.zeros(self.n_node, dtype=bool)
-        for (node_a, node_b), faces in self._build_edge_to_faces().items():
-            if len(faces) == 1:
-                mask[node_a] = True
-                mask[node_b] = True
+        boundary = _graph.exterior_edges(self)
+        if len(boundary):
+            endpoints = edge_node[boundary].reshape(-1)
+            mask[endpoints[endpoints >= 0]] = True
         return mask
 
     def aspect_ratios(self) -> np.ndarray:

@@ -9,7 +9,8 @@ toward its 1-ring centroid while the boundary stays pinned.
 import numpy as np
 import pytest
 
-from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid import Connectivity, Mesh2d, MeshDataset
+from pyramids.netcdf.ugrid import graph as _graph
 
 QUAD_X = np.array([0.0, 1.0, 1.0, 0.0])
 QUAD_Y = np.array([0.0, 0.0, 1.0, 1.0])
@@ -298,3 +299,69 @@ class TestPolygonFaces:
         out = mesh.laplacian_smooth(n_iterations=3)
 
         np.testing.assert_allclose(np.asarray(out.node_x), np.asarray(mesh.node_x))
+
+
+class TestAgreementWithTheGraphFamily:
+    """`ds.topology.*` and `ds.mesh.*` must answer adjacency and boundary identically.
+
+    Both methods source from `graph.node_node_connectivity` / `graph.exterior_edges` precisely
+    so there is one definition. The mesh below is the case that separates a face-derived
+    reading from an edge-table-derived one.
+    """
+
+    @staticmethod
+    def _dangling():
+        """One triangle, plus an edge table declaring an edge (2, 3) no face implies."""
+        return Mesh2d(
+            node_x=np.array([0.0, 1.0, 0.5, 2.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 2.0]),
+            face_node_connectivity=Connectivity(
+                data=np.array([[0, 1, 2]]),
+                fill_value=-1,
+                cf_role="face_node_connectivity",
+                original_start_index=0,
+            ),
+            edge_node_connectivity=Connectivity(
+                data=np.array([[0, 1], [1, 2], [2, 0], [2, 3]]),
+                fill_value=-1,
+                cf_role="edge_node_connectivity",
+                original_start_index=0,
+            ),
+        )
+
+    def test_the_ring_matches_node_node_connectivity_on_a_dangling_edge(self):
+        """A declared edge no face implies still makes its endpoints neighbours.
+
+        Test scenario:
+            Deriving edges from faces alone reported node 2 as `[0, 1]` and node 3 as isolated,
+            while `graph.node_node_connectivity` -- which honours the file's own edge table --
+            reported `[0, 1, 3]` and `[2]`. One object, two answers.
+        """
+        mesh = self._dangling()
+        adjacency = _graph.node_node_connectivity(mesh)
+
+        rings = mesh.neighbour_lists()
+
+        for index in range(mesh.n_node):
+            expected = sorted(int(n) for n in adjacency.get_element(index))
+            assert rings[index] == expected, (
+                f"node {index}: mesh says {rings[index]}, graph says {expected}"
+            )
+
+    def test_the_boundary_matches_exterior_edges_on_a_dangling_edge(self):
+        """The dangling edge bounds no face, so its far endpoint is on the boundary."""
+        mesh = self._dangling()
+
+        assert mesh.boundary_vertex_mask().tolist() == [True, True, True, True], (
+            "every node of the dangling-edge mesh is on the boundary, node 3 included"
+        )
+
+    def test_the_two_still_agree_when_no_edge_table_is_declared(self):
+        """With edges derived from faces, the two readings coincide."""
+        mesh = _quad()
+        adjacency = _graph.node_node_connectivity(mesh)
+
+        rings = mesh.neighbour_lists()
+
+        for index in range(mesh.n_node):
+            assert rings[index] == sorted(int(n) for n in adjacency.get_element(index))
