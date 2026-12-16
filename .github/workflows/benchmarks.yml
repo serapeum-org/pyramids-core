@@ -1,21 +1,31 @@
-name: Benchmarks - Nightly
+name: Benchmarks
 
+# Read by default. `contents: write` is granted to the `benchmarks` job alone, which is the only one
+# that pushes (github-action-benchmark writes the history to gh-pages and comments on a regression).
+# Held at the workflow level it would also have been handed to `import-timing`, which only reads --
+# zizmor flags that `excessive-permissions` at High confidence once a second job exists.
 permissions:
-  # Write is for github-action-benchmark: it pushes the benchmark history to gh-pages (under bench/)
-  # and posts the regression commit comment.
-  contents: write
+  contents: read
 
 # Performance benchmarks are not a build gate: shared GitHub runners are too noisy to compare
-# absolute milliseconds commit-to-commit (see benchmarks/README.md). They run on a nightly schedule
-# (and on demand), upload the raw ``--benchmark-json`` as an artifact, and feed github-action-benchmark,
-# which publishes a trend chart under gh-pages ``bench/`` and @-mentions on a regression — without ever
-# failing the run.
+# absolute milliseconds commit-to-commit (see benchmarks/README.md). They upload the raw
+# ``--benchmark-json`` as an artifact and feed github-action-benchmark, which publishes a trend chart
+# under gh-pages ``bench/`` and @-mentions on a regression — without ever failing the run.
+#
+# A nightly cron was dropped: the workflow_run chain below already fires on every merge to main
+# (bundle-pypi-wheels runs on `push: branches: [main]`) and again after a release, running the same
+# single job with the same env and command. The cron added only a datapoint on days nobody merged.
 on:
-  schedule:
-    - cron: "0 4 * * *"
   workflow_dispatch:
+    inputs:
+      repeats:
+        description: "import-timing only: fresh subprocess runs per phase"
+        required: false
+        default: "2"
+        type: string
   # Chain the suite to the bundle so every build -- including the release path
-  # github-release -> Bundle PyPI Wheels -- yields a benchmark datapoint, not only the nightly cron.
+  # github-release -> Bundle PyPI Wheels -- yields a benchmark datapoint. This is now the only
+  # automatic trigger.
   # The name is the bundle workflow's exact `name:` (the match is case-sensitive). workflow_run fires
   # on `completed` for any outcome; the job `if:` below drops a failed/cancelled bundle. Chain depth
   # is 2 (github-release -> bundle -> benchmarks), within GitHub's 3-level workflow_run cap, so it
@@ -30,14 +40,28 @@ concurrency:
 
 jobs:
   benchmarks:
-    # On a workflow_run trigger, run only when the upstream bundle succeeded; the schedule and
-    # manual-dispatch arms always run. workflow_run fires on `completed` for any conclusion, so a
+    # On a workflow_run trigger, run only when the upstream bundle succeeded; the manual-dispatch
+    # arm always runs. workflow_run fires on `completed` for any conclusion, so a
     # failed or cancelled bundle must not start a benchmark run with nothing fresh to measure.
     if: >-
       ${{ github.event_name != 'workflow_run'
           || github.event.workflow_run.conclusion == 'success' }}
-    runs-on: ubuntu-latest
+    name: benchmarks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # The one job that pushes: github-action-benchmark appends to gh-pages `bench/` and posts the
+    # regression comment.
+    permissions:
+      contents: write
     timeout-minutes: 45
+    strategy:
+      # `max-parallel: 1` is load-bearing, not caution: every leg pushes the history to the same
+      # `gh-pages` branch, and three concurrent pushes to one ref would collide. Serialising the
+      # legs removes the race entirely; the suite is ~2 min per OS and gates nothing, so the wall
+      # time is affordable. `fail-fast: false` so one OS failing still records the others.
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,9 +70,17 @@ jobs:
       - name: Set up Python
         uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a  # pixi/v1.3.0
         with:
-          environments: dev
-          activate-environment: dev
-          cache: true
+          # `e2e`, not `dev`: it is the one env that installs the pyramids-lazy backend (its `e2e`
+          # group), and three benchmarks measure the lazy/dask path. Core ships no lazy engine --
+          # `base/_compute_backend.py` looks for a `pyramids.compute_backend` entry point and raises
+          # `OptionalPackageDoesNotExist` when nothing is registered -- so in `dev` those three could
+          # never pass, and every run since 2026-11-30 failed on them. A failed run skips the
+          # tracking step below, so the trend chart had been receiving nothing at all.
+          environments: e2e
+          activate-environment: e2e
+          # Matches tests.yml: Windows skips the pixi cache to keep the repo inside its 10 GB
+          # Actions budget (#1795).
+          cache: ${{ !startsWith(matrix.os, 'windows') }}
           version: v0.84.2
 
       - name: Run benchmarks and save results
@@ -58,7 +90,7 @@ jobs:
         # run (tests.yml included), so this follows repo convention. Caveat for a trend chart — an
         # unlocked run can re-solve the env, so a dependency bump can surface as a timing shift.
         run: >-
-          pixi run -e dev benchmark
+          pixi run -e e2e benchmark
           --benchmark-autosave
           --benchmark-json=benchmark-results.json
 
@@ -76,6 +108,14 @@ jobs:
         # baseline with no alert; alerts start from the next run.
         uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
         with:
+          # One series per runner OS. The action keys its history by `name`, so without this all
+          # three legs would append `test_crop` et al to a single series and interleave three
+          # machines' timings -- the trend would be noise and the 150% alert would fire on
+          # cross-OS variance instead of on a regression. Separate names render as separate
+          # charts on the same `bench/` page. (This renames the series away from the default
+          # `Benchmark`, so the one datapoint recorded under that name is left behind; there is
+          # no history to lose -- the suite only started passing on 2026-12-15.)
+          name: Benchmarks (${{ matrix.os }})
           tool: "pytest"
           output-file-path: benchmark-results.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -91,9 +131,66 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: benchmark-results-${{ github.run_id }}
+          # Per OS: upload-artifact v4+ rejects a duplicate name, so one name for three legs
+          # would fail the second and third uploads.
+          name: benchmark-results-${{ matrix.os }}-${{ github.run_id }}
           path: |
             benchmark-results.json
             .benchmarks/
           if-no-files-found: warn
           retention-days: 90
+
+  import-timing:
+    # Diagnostic, not a tracked metric: reports wall clock AGAINST CPU for `import pyramids` on each
+    # runner OS, to tell a project regression from a one-machine problem. The tracked number lives in
+    # the `benchmarks` job above (benchmarks/test_bench_import.py), which is ubuntu-only because
+    # github-action-benchmark keys its history by benchmark name -- several OSes in one `bench/`
+    # series would interleave three machines' timings. This job therefore feeds no chart and is a
+    # separate job rather than a step, so it can carry its own matrix without touching that series.
+    #
+    # Runs on the same triggers as the benchmark job, not on dispatch alone: the measured cost is
+    # ~2 min of runner time for all three legs (26s ubuntu / 55s windows / 37s macos), against the
+    # 434 job-minutes of a full bundle run, and it closes a real gap -- the chart's Windows and
+    # macOS series track suite timings, but only this job reports wall AGAINST cpu, which is what
+    # separates a loader/filesystem stall from a code regression. Dispatch still works for a
+    # one-off: `gh workflow run benchmarks.yml --ref <branch>`.
+    # Same workflow_run guard as above: a failed or cancelled bundle has nothing fresh to measure.
+    if: >-
+      ${{ github.event_name != 'workflow_run'
+          || github.event.workflow_run.conclusion == 'success' }}
+    name: import timing (${{ matrix.os }}, ${{ matrix.environment }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+        environment: [py313]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a  # pixi/v1.3.0
+        with:
+          environments: ${{ matrix.environment }}
+          activate-environment: ${{ matrix.environment }}
+          # Matches tests.yml: Windows skips the pixi cache to keep the repo inside its 10 GB
+          # Actions budget (#1795).
+          cache: ${{ !startsWith(matrix.os, 'windows') }}
+          version: v0.84.2
+
+      - name: Measure import time
+        # `shell: bash` because the matrix includes windows-latest, where the default shell is
+        # PowerShell and `$REPEATS` names an undefined PowerShell variable rather than the
+        # environment variable -- it expanded to empty and argparse rejected `invalid int value: ''`
+        # while the Linux and macOS legs passed.
+        # The input goes through `env`, not straight into `run`: interpolating `${{ inputs.* }}` into
+        # a shell command lets a dispatcher inject code, which zizmor flags template-injection at
+        # High confidence.
+        shell: bash
+        env:
+          REPEATS: ${{ inputs.repeats || '2' }}
+        run: python ci/measure-import-time.py --repeats "$REPEATS"

@@ -52,6 +52,9 @@ One module per subsystem (a list, not a table, so every line stays within the re
 - **`test_bench_memory.py`** — asserts the lazy/dask read stays **memory-bounded** via a deterministic
   structural check (dask array, > 1 partition, largest chunk ≪ full array) plus a lazy-equals-eager correctness
   check.
+- **`test_bench_import.py`** — the cost of `import pyramids` and of `import osgeo`, each in a **fresh
+  interpreter**, against a bare `python -c "pass"` baseline. Guards the module-scope `Config()` driver
+  registration and catches a heavy top-level import, which every consumer pays on every process start.
 
 Every operation named in the tracking issue's hot-path table is covered. The COG and NetCDF read groups keep
 the full-resolution / eager read alongside the decimated / lazy one in the same comparison group, so a run shows
@@ -68,14 +71,36 @@ the partial-read win directly.
   multidim writer — no `netCDF4` / `h5netcdf` backend needed).
 - Read benchmarks reuse a **session-scoped** dataset, i.e. a **warm** GDAL block cache — a consistent regime.
   If you need cold-cache numbers, read a fresh file per round instead.
+- **Import benchmarks shell out, and that is deliberate.** An import is cached in `sys.modules` after the
+  first one, so timing it in-process measures round 1 and then nothing. `test_bench_import.py` therefore runs
+  each round in a new interpreter via `benchmark.pedantic`, with a low round count because a process start is
+  not free. The timing includes interpreter startup, which is why the bare-startup baseline is benchmarked in
+  the same group: read the **delta**, not the absolute. Both rising means the runner slowed down; only the
+  import rising means the package did.
+- **Minutes instead of milliseconds from an import benchmark is a machine problem, not a package one.** The
+  Windows loader can stall for hundreds of seconds resolving the `_gdal` extension's DLL closure — measured at
+  ~450s wall against ~0.1s CPU on one local box, versus ~0.2s on every CI runner. Use
+  `ci/measure-import-time.py`, which reports wall against CPU and so separates *waiting* from *computing*,
+  before concluding anything about pyramids.
 - Cloud/COG reads are **network-bound**: measure bytes transferred / range-request count (GDAL `/vsicurl/`
   stats), not wall-clock, and keep them behind the `live` marker — not added here.
 
 ## CI
 
 Shared CI runners are too noisy to gate a build on absolute milliseconds, so these do **not** run in the normal
-test matrix. Instead, `.github/workflows/benchmarks.yml` runs the suite **nightly** (and on `workflow_dispatch`)
-and uploads the raw `--benchmark-json` plus the `.benchmarks/` autosave as a 90-day artifact. That gives a
+test matrix. Instead, `.github/workflows/benchmarks.yml` runs the suite on **every merge to `main`** (chained
+off `bundle-pypi-wheels`, which triggers on `push: branches: [main]`), again after a release, and on
+`workflow_dispatch`; it uploads the raw `--benchmark-json` plus the `.benchmarks/` autosave as a 90-day
+artifact. It runs on **all three runner OSes** (ubuntu-latest, windows-latest, macos-15), each with its own
+chart series — `github-action-benchmark` keys its history by `name`, so the legs pass
+`name: Benchmarks (<os>)` to keep three machines' timings off one line; a single shared series would make
+both the trend and the 150% alert meaningless. The legs run with `max-parallel: 1` because each pushes the
+history to the same `gh-pages` branch and concurrent pushes to one ref would collide.
+
+A second job, `import-timing`, runs `ci/measure-import-time.py` on the same three OSes. It feeds no chart:
+it reports wall clock **against CPU**, which is what separates a loader or filesystem stall (wall with no
+CPU) from a real code regression. The charted import numbers come from `test_bench_import.py` in the suite
+above. That gives a
 history to track and a baseline to compare a branch against locally (see "Catching a regression" above) without
 failing a PR on timing noise. (A deterministic, instruction-counted route — CodSpeed — was considered; it was
 deferred because it needs an extra dev dependency and the CodSpeed GitHub app enabled on the repo.)

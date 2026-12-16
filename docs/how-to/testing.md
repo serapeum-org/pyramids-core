@@ -235,7 +235,8 @@ pixi run -e dev benchmark            # pytest benchmarks --benchmark-only …
 ```
 
 Benchmarks are **not** a build gate — shared GitHub runners are too noisy to compare absolute milliseconds
-commit-to-commit. The nightly `benchmarks.yml` workflow (04:00 UTC, plus `workflow_dispatch`) runs the suite,
+commit-to-commit. The `benchmarks.yml` workflow — every merge to `main`, again after a release, plus
+`workflow_dispatch` — runs the suite on ubuntu, windows and macOS (one chart series per OS),
 uploads the raw `--benchmark-json` as a 90-day artifact, and feeds
 [`github-action-benchmark`](https://github.com/benchmark-action/github-action-benchmark), which appends each run to
 a history on `gh-pages` and publishes a trend chart:
