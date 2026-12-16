@@ -385,3 +385,73 @@ class TestAgreementWithTheGraphFamily:
 
         for index in range(mesh.n_node):
             assert rings[index] == sorted(int(n) for n in adjacency.get_element(index))
+
+
+class TestSmoothingCarriesTheMeshForward:
+    """What `laplacian_smooth`'s rebuilt mesh keeps, recomputes and drops."""
+
+    def test_a_still_valid_face_table_survives_the_rebuild(self):
+        """Smoothing renumbers no face, so `face_face_connectivity` is still correct.
+
+        Test scenario:
+            The rebuild passed only the node and edge-node tables, so a mesh that had built
+            its face-face table lost it -- silently, while the docstring said connectivity was
+            untouched.
+        """
+        mesh = _fan()
+        mesh.build_face_face_connectivity()
+        assert mesh.face_face_connectivity is not None, (
+            "precondition: the table was built"
+        )
+
+        out = mesh.laplacian_smooth(n_iterations=1)
+
+        assert out.face_face_connectivity is not None, (
+            "a node move renumbers no face, so the face-face table must carry over"
+        )
+
+    def test_edge_centres_are_recomputed_from_the_moved_nodes(self):
+        """Stored edge centres follow their nodes instead of being dropped or kept stale.
+
+        Test scenario:
+            Nothing in the package rebuilds `edge_x`/`edge_y`, so dropping them made `fill`
+            and `interpolation` raise; keeping them would have left centres describing the
+            pre-smoothing nodes.
+        """
+        mesh = Mesh2d(
+            node_x=np.array([0.0, 4.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 6.0]),
+            face_node_connectivity=Connectivity(
+                data=np.array([[0, 1, 2]]),
+                fill_value=-1,
+                cf_role="face_node_connectivity",
+                original_start_index=0,
+            ),
+            edge_node_connectivity=Connectivity(
+                data=np.array([[0, 1], [1, 2], [2, 0]]),
+                fill_value=-1,
+                cf_role="edge_node_connectivity",
+                original_start_index=0,
+            ),
+            edge_x=np.array([2.0, 2.0, 0.0]),
+            edge_y=np.array([0.0, 3.0, 3.0]),
+        )
+
+        out = mesh.laplacian_smooth(n_iterations=1, hold_boundary=False)
+
+        assert out.has_edge_coords, "the result must still carry edge centres"
+        edge_node, _, _ = _graph._edge_tables(out)
+        np.testing.assert_allclose(
+            np.asarray(out.edge_x), np.asarray(out.node_x)[edge_node].mean(axis=1)
+        )
+        assert not np.allclose(np.asarray(out.edge_x), np.asarray(mesh.edge_x)), (
+            "the centres must follow the moved nodes, not stay at the old midpoints"
+        )
+
+    def test_face_centres_are_recomputable_on_the_result(self):
+        """Face centres are dropped because `face_centroids` rebuilds them."""
+        out = _fan().laplacian_smooth(n_iterations=1)
+
+        assert np.asarray(out.face_centroids).size > 0, (
+            "face centroids recompute on demand"
+        )

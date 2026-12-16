@@ -806,8 +806,9 @@ class Mesh2d:
 
         Only the `x`/`y` positions move. `Mesh2d` holds no vertical coordinate, so there is
         no elevation here to flatten -- which is the hazard the reference implementation this
-        ports from warns about, since it smooths every coordinate column it is given.
-        Connectivity is untouched: this improves element shape, it does not remesh.
+        ports from warns about, since it smooths every coordinate column it is given. No node,
+        edge or face is added, removed or renumbered: this improves element shape, it does not
+        remesh.
 
         Args:
             n_iterations: How many relaxation passes to run.
@@ -818,9 +819,16 @@ class Mesh2d:
                 will contract.
 
         Returns:
-            Mesh2d: A new mesh with relaxed node positions and the same faces. The receiver
-            is not modified. Any stored face/edge centre coordinates are dropped, since the
-            nodes they summarised have moved; they are recomputed on demand.
+            Mesh2d: A new mesh with relaxed node positions and the same faces. The receiver is
+            not modified, and the result shares no array with it.
+
+            Every connectivity table is carried over as a detached copy: smoothing renumbers
+            nothing, so `face_edge`, `face_face` and `edge_face` still index what they did.
+            Stored **edge** centres are recomputed as the midpoints of their moved nodes --
+            the definition the readers write -- because nothing in this package rebuilds them,
+            so dropping them would make `fill` and `interpolation` raise "Edge coordinates are
+            not available on the mesh.". Stored **face** centres are dropped instead, since
+            :attr:`face_centroids` recomputes those from the moved nodes on demand.
 
         Raises:
             ValueError: If `relaxation` is outside `[0, 1]`.
@@ -876,10 +884,24 @@ class Mesh2d:
         # DETACHED copies: handing the receiver's own `Connectivity` objects to the new mesh
         # made the two share one array, so a write through the result reached the input --
         # measured, face 0 going to [99, 1, 4] on the receiver. `graph.permute_faces` copies
-        # for the same reason.
+        # for the same reason. Face/edge-indexed tables are kept because a node move renumbers
+        # neither; face centres are left out because `face_centroids` recomputes them.
+        node_x = positions[:, 0]
+        node_y = positions[:, 1]
+        edge_x: np.ndarray | None = None
+        edge_y: np.ndarray | None = None
+        if self.has_edge_coords:
+            # Recomputed, not carried and not dropped. The stored centres summarised the nodes
+            # BEFORE the move so they cannot be reused, and nothing in this package rebuilds
+            # them -- `fill._element_coords` and `interpolation` raise "Edge coordinates are
+            # not available on the mesh." when they are missing. A midpoint is the definition
+            # the readers write, verified against a mesh's own declared centres.
+            edge_node, _, _ = _graph._edge_tables(self)
+            edge_x = node_x[edge_node].mean(axis=1)
+            edge_y = node_y[edge_node].mean(axis=1)
         return Mesh2d(
-            node_x=positions[:, 0],
-            node_y=positions[:, 1],
+            node_x=node_x,
+            node_y=node_y,
             face_node_connectivity=cast(
                 "Connectivity",
                 _graph._copied_connectivity(self._face_node_connectivity),
@@ -887,6 +909,17 @@ class Mesh2d:
             edge_node_connectivity=_graph._copied_connectivity(
                 self._edge_node_connectivity
             ),
+            face_edge_connectivity=_graph._copied_connectivity(
+                self._face_edge_connectivity
+            ),
+            face_face_connectivity=_graph._copied_connectivity(
+                self._face_face_connectivity
+            ),
+            edge_face_connectivity=_graph._copied_connectivity(
+                self._edge_face_connectivity
+            ),
+            edge_x=edge_x,
+            edge_y=edge_y,
             crs=self.crs,
         )
 
