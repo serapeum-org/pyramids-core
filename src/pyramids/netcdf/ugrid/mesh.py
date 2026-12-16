@@ -844,6 +844,9 @@ class Mesh2d:
 
                 ```
         """
+        # Imported in-function to break the mesh <-> graph cycle (see `neighbour_lists`).
+        from pyramids.netcdf.ugrid import graph as _graph
+
         if not 0.0 <= relaxation <= 1.0:
             raise ValueError(f"relaxation must be in [0, 1]; got {relaxation}")
         positions = np.stack(
@@ -870,11 +873,20 @@ class Mesh2d:
                     centroid - positions[node]
                 )
             positions = updated
+        # DETACHED copies: handing the receiver's own `Connectivity` objects to the new mesh
+        # made the two share one array, so a write through the result reached the input --
+        # measured, face 0 going to [99, 1, 4] on the receiver. `graph.permute_faces` copies
+        # for the same reason.
         return Mesh2d(
             node_x=positions[:, 0],
             node_y=positions[:, 1],
-            face_node_connectivity=self._face_node_connectivity,
-            edge_node_connectivity=self._edge_node_connectivity,
+            face_node_connectivity=cast(
+                "Connectivity",
+                _graph._copied_connectivity(self._face_node_connectivity),
+            ),
+            edge_node_connectivity=_graph._copied_connectivity(
+                self._edge_node_connectivity
+            ),
             crs=self.crs,
         )
 

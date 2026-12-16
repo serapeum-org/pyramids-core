@@ -219,6 +219,26 @@ class TestLaplacianSmooth:
         np.testing.assert_allclose(np.asarray(mesh.node_x), before)
         assert smoothed is not mesh, "a new mesh must be returned"
 
+    def test_the_result_shares_no_connectivity_array_with_the_receiver(self):
+        """The rebuilt mesh gets detached copies, so a write cannot reach the input.
+
+        Test scenario:
+            Handing the receiver's own `Connectivity` objects to the new mesh made both share
+            one array: setting `face_node_connectivity.data[0, 0]` on the result moved the
+            receiver's face 0 to `[99, 1, 4]`, contradicting "the receiver is not modified".
+        """
+        mesh = _fan()
+        out = mesh.laplacian_smooth(n_iterations=1)
+        before = np.asarray(mesh.face_node_connectivity.data)[0].copy()
+
+        np.asarray(out.face_node_connectivity.data)[0, 0] = 99
+
+        np.testing.assert_array_equal(
+            np.asarray(mesh.face_node_connectivity.data)[0],
+            before,
+            err_msg="a write through the result must not reach the receiver",
+        )
+
     def test_the_connectivity_is_carried_over_unchanged(self):
         """Only positions move; the faces are the same triangles."""
         mesh = _fan()
