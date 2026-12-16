@@ -7271,7 +7271,7 @@ class _Analysis(_Engine["Dataset"]):
         # NOT `io.read_array`: the `chunks=` lazy routing is `NetCDFBase.read_array`'s
         # override (it builds the dask-backed variable read); the IO engine's read
         # has no lazy backend hook and would raise OptionalPackageDoesNotExist.
-        lazy = self._ds.read_array(chunks=chunks)
+        lazy = self._ds._read_array(chunks=chunks)
         if not is_lazy(lazy):
             result = lazy if band is None else lazy[band]
         elif lazy.ndim > 2:

@@ -2461,7 +2461,7 @@ class _NetCDFIO(_IO):
         Every other read falls through to the base ``_IO`` implementation unchanged.
         """
         if kwargs.get("chunks") is not None and not self._ds._file_name:
-            return self._ds.read_array(None, *args, **kwargs)
+            return self._ds._read_array(None, *args, **kwargs)
         return super().read_array(*args, **kwargs)
 
 

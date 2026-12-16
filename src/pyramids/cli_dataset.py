@@ -454,7 +454,7 @@ def _cmd_orthorectify(args: argparse.Namespace) -> int:
         to_epsg=args.to_crs,
         method=args.resampling,
     )
-    out.to_file(args.output)
+    out.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
 
