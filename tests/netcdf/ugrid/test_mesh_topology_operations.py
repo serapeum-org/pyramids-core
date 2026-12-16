@@ -575,3 +575,40 @@ class TestIsolatedNodes:
 
         assert np.all(np.isfinite(np.asarray(out.node_x))), np.asarray(out.node_x)
         assert np.all(np.isfinite(np.asarray(out.node_y))), np.asarray(out.node_y)
+
+
+class TestClosedMesh:
+    """A mesh whose every edge has two faces has no boundary at all."""
+
+    @staticmethod
+    def _tetrahedron_surface():
+        """Four triangles sharing every edge -- topologically closed, so no exterior edge."""
+        return _mesh(
+            [0.0, 1.0, 0.5, 0.5],
+            [0.0, 0.0, 1.0, 0.4],
+            [[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]],
+        )
+
+    def test_a_closed_mesh_has_no_boundary_node(self):
+        """`exterior_edges` is empty, so the mask is entirely False.
+
+        Test scenario:
+            This is the arm `if len(boundary):` skips. Every other mesh in this module is
+            planar and therefore has an outer boundary, so nothing exercised the empty case.
+        """
+        mesh = self._tetrahedron_surface()
+        assert _graph.exterior_edges(mesh).size == 0, "precondition: the mesh is closed"
+
+        assert not self._tetrahedron_surface().boundary_vertex_mask().any(), (
+            "a closed mesh has no boundary node"
+        )
+
+    def test_holding_the_boundary_of_a_closed_mesh_still_smooths(self):
+        """With no boundary to pin, `hold_boundary=True` relaxes every node."""
+        mesh = self._tetrahedron_surface()
+
+        out = mesh.laplacian_smooth(n_iterations=1)
+
+        assert not np.allclose(np.asarray(out.node_x), np.asarray(mesh.node_x)), (
+            "nothing is pinned, so the nodes must move"
+        )
