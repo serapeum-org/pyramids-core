@@ -659,6 +659,41 @@ class TestPartialEdgeList:
         )
         assert np.asarray(out.edge_node_connectivity.data).shape[0] == declared
 
+    def test_centres_fall_back_to_the_derived_table_when_none_is_declared(self):
+        """A mesh with edge centres but no edge table indexes the derived edges.
+
+        Test scenario:
+            This is the other arm of the same choice: with no declared table the result carries
+            none either, so a consumer derives the same edges the recompute does, and
+            `_edge_tables` is then the right source rather than the wrong one.
+        """
+        mesh = Mesh2d(
+            node_x=np.array([0.0, 2.0, 2.0, 0.0, 1.0]),
+            node_y=np.array([0.0, 0.0, 2.0, 2.0, 1.0]),
+            face_node_connectivity=Connectivity(
+                data=np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]),
+                fill_value=-1,
+                cf_role="face_node_connectivity",
+                original_start_index=0,
+            ),
+            edge_x=np.zeros(8),
+            edge_y=np.zeros(8),
+        )
+        assert mesh.edge_node_connectivity is None, (
+            "precondition: no declared edge table"
+        )
+        derived, _, _ = _graph._edge_tables(mesh)
+
+        out = mesh.laplacian_smooth(n_iterations=1)
+
+        assert len(np.asarray(out.edge_x)) == derived.shape[0], (
+            f"with no declared table the centres follow the derived edges "
+            f"({derived.shape[0]}), got {len(np.asarray(out.edge_x))}"
+        )
+        np.testing.assert_allclose(
+            np.asarray(out.edge_x), np.asarray(out.node_x)[derived].mean(axis=1)
+        )
+
     def test_an_edge_located_fill_still_works_on_the_smoothed_mesh(self):
         """The coordinates line up with the edge elements, which is the point of the recompute.
 
