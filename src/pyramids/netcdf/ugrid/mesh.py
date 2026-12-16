@@ -737,7 +737,9 @@ class Mesh2d:
 
         The measure is defined for triangles only, so a mesh carrying a face with any other
         node count is refused by name rather than scored by a formula that does not apply to
-        it. Fan-triangulate such a mesh first (:meth:`fan_triangles`).
+        it. :attr:`fan_triangles` gives such a mesh's fan decomposition as an
+        `(n_triangles, 3)` index array -- it is a property, and it returns indices rather than
+        a mesh, so build a `Mesh2d` from it and the same nodes, then score that.
 
         Returns:
             np.ndarray: Float64 array of shape `(n_face,)`.
@@ -769,8 +771,10 @@ class Mesh2d:
             if len(nodes) != 3:
                 raise ValueError(
                     f"aspect_ratios: face {face} has {len(nodes)} nodes, but the measure "
-                    f"`circumradius / (2 * inradius)` is defined for triangles only. "
-                    f"Fan-triangulate the mesh first with `fan_triangles()`."
+                    f"`circumradius / (2 * inradius)` is defined for triangles only. Build a "
+                    f"triangular mesh from this one's fan decomposition first -- "
+                    f"`Mesh2d(node_x=m.node_x, node_y=m.node_y, "
+                    f"face_node_connectivity=m.fan_triangles)` -- and score that."
                 )
             first, second, third = (int(n) for n in nodes)
             ax, ay = node_x[first], node_y[first]

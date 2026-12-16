@@ -289,9 +289,37 @@ class TestPolygonFaces:
         with pytest.raises(ValueError, match=r"face 0 has 4 nodes") as excinfo:
             self._quad_face().aspect_ratios()
 
-        assert "fan_triangles()" in str(excinfo.value), (
-            f"the refusal should point at the remedy: {excinfo.value}"
+        message = str(excinfo.value)
+        assert "fan_triangles" in message, (
+            f"the refusal should point at the fan decomposition: {message}"
         )
+        assert "fan_triangles()" not in message, (
+            f"`fan_triangles` is a property, so the remedy must not be spelt as a call: "
+            f"{message}"
+        )
+        assert "Mesh2d(" in message, (
+            f"the remedy must name the mesh the caller has to build: {message}"
+        )
+
+    def test_the_remedy_the_refusal_names_can_actually_be_followed(self):
+        """Pasting the expression from the message scores the mesh.
+
+        Test scenario:
+            The message first named `fan_triangles()`, which is a property (so the call form
+            raises) returning an index array rather than a mesh -- advice that could not be
+            followed as written. This builds the mesh the way the message now says to.
+        """
+        quad = self._quad_face()
+
+        triangulated = Mesh2d(
+            node_x=quad.node_x,
+            node_y=quad.node_y,
+            face_node_connectivity=quad.fan_triangles,
+        )
+
+        ratios = triangulated.aspect_ratios()
+        assert ratios.shape == (2,), f"the fan gives two triangles, got {ratios.shape}"
+        assert np.all(np.isfinite(ratios)), f"both should score finitely, got {ratios}"
 
     def test_the_ring_follows_the_polygon_not_its_diagonal(self):
         """On a quad face adjacency follows the edges, so 0 and 2 are not neighbours.
