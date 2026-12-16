@@ -387,8 +387,8 @@ class FeatureCollection(GeoDataFrame):
             mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)
             cropped = dataset.crop(mask)
 
-        Most callers do not need to build this themselves — :meth:`Dataset.crop`
-        and :meth:`Dataset.read_array` (via :meth:`pyramids.dataset.engines.io.IO.read_array`)
+        Most callers do not need to build this themselves — :meth:`pyramids.dataset.engines.spatial._Spatial.crop`
+        and :meth:`pyramids.dataset.engines.io._IO.read_array` (via :meth:`pyramids.dataset.engines.io.IO.read_array`)
         accept the bbox/``epsg`` pair directly and call this helper internally.
 
         Args:
@@ -466,7 +466,7 @@ class FeatureCollection(GeoDataFrame):
         """Build a vector grid of square cell polygons over an arbitrary extent.
 
         The vector / arbitrary-bbox analogue of
-        :meth:`pyramids.dataset.Dataset.to_geodataframe` (``geometry="polygon", values=False``,
+        :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe` (``geometry="polygon", values=False``,
         which is raster-aligned). Cells are full ``cell_size`` squares laid row-major from the lower-left corner of
         ``bounds``; the grid has ``ceil(width / cell_size)`` columns and ``ceil(height / cell_size)`` rows, and
         carries integer ``row`` / ``col`` index columns.
@@ -498,7 +498,7 @@ class FeatureCollection(GeoDataFrame):
                 ```
 
         See Also:
-            - :meth:`pyramids.dataset.Dataset.to_geodataframe`: the raster-aligned grid-cell
+            - :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe`: the raster-aligned grid-cell
               equivalent (``geometry="polygon", values=False``).
         """
         polygons, rows, cols = _tess.fishnet_cells(
@@ -1423,7 +1423,7 @@ class FeatureCollection(GeoDataFrame):
     ) -> _read.VectorInfo:
         """Read a vector file's metadata without loading its geometry.
 
-        The vector counterpart to :meth:`pyramids.dataset.Dataset.info`
+        The vector counterpart to :meth:`pyramids.dataset.engines.cog._COG.info`
         for COGs: returns a :class:`~pyramids.feature.VectorInfo` with the
         feature count, geometry type, CRS (EPSG), extent, field names,
         layer name and driver — all via :func:`pyogrio.read_info`, so no

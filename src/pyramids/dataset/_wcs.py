@@ -22,7 +22,7 @@ form). pyramids adds the three things the driver does *not* handle on its own:
   dependency) and hand GDAL a native-CRS window. This is what makes subsetting
   land on the right pixels even when the server only honours its native CRS.
 * **Antimeridian bboxes.** A ``bbox`` whose ``minx > maxx`` is read as crossing
-  the 180 degree seam, the same way :meth:`pyramids.dataset.Dataset.crop` reads
+  the 180 degree seam, the same way :meth:`pyramids.dataset.engines.spatial._Spatial.crop` reads
   it. The request is split into the two ``west < east`` halves either side of the
   seam (:func:`pyramids.base._coverage.seam_halves`), each half is fetched through
   the normal path, and the two are concatenated along longitude into one raster.

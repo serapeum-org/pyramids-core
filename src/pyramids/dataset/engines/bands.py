@@ -87,7 +87,7 @@ class _Bands(_Engine["Dataset"]):
         :func:`pyramids.dataset.ops.units.convert_array` and records the new unit on the
         result (a new in-memory ``float64`` Dataset; the source is untouched). No-data
         cells, found in the stored counts, keep their declared ``no_data_value``. See
-        :meth:`Dataset.convert_units` for the full contract.
+        :meth:`pyramids.dataset.engines.bands._Bands.convert_units` for the full contract.
         """
         # Inline import: Dataset lives in the sibling module that imports this engine,
         # so a top-level import would close the dataset <-> engines cycle.
@@ -1061,7 +1061,7 @@ class _Bands(_Engine["Dataset"]):
         """Relabel each band's unit.
 
         This only relabels; it does not convert the stored values — see
-        :meth:`Dataset.convert_units` for a value-transforming conversion.
+        :meth:`pyramids.dataset.engines.bands._Bands.convert_units` for a value-transforming conversion.
 
         Raises:
             ReadOnlyError: The dataset is a read-only on-disk file.
@@ -1131,7 +1131,7 @@ class _Bands(_Engine["Dataset"]):
         A fast 16-bit image checksum, handy for cheap equality/integrity checks,
         caching keys, and tests. It is not cryptographic: equal checksums are
         strong evidence of equal data but not a guarantee -- use
-        :meth:`Dataset.equals` for an exact comparison.
+        :meth:`pyramids.dataset.engines.analysis._Analysis.equals` for an exact comparison.
 
         Args:
             band: A 0-based band index to checksum just that band, or ``None``

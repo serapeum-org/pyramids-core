@@ -8,7 +8,7 @@ raster verbs in :mod:`pyramids.cli_dataset`: ``proximity``, ``cluster``,
 top-level parser only wires them together.
 
 Deferred:
-    - ``cluster2`` — a deprecated alias for :meth:`Dataset.to_polygons`; a new
+    - ``cluster2`` — a deprecated alias for :meth:`pyramids.dataset.engines.vectorize._Vector.to_polygons`; a new
       CLI surface should not expose a method already slated for removal (and the
       polygonize verb belongs to the vector group, not this one).
     - ``fill_gaps`` — a low-level helper used internally by ``crop``: it takes a
@@ -89,7 +89,7 @@ def _cmd_cluster(args: argparse.Namespace) -> int:
     """Handle `pyramids raster cluster` — label connected cells within a value range.
 
     Writes the per-cell cluster-label array as a raster sharing the source grid,
-    and reports the cluster count returned by :meth:`Dataset.cluster`.
+    and reports the cluster count returned by :meth:`pyramids.dataset.engines.vectorize._Vector.cluster`.
 
     Args:
         args: Parsed args with `input`, `output`, `lower`, `upper`, `json`,
@@ -256,7 +256,7 @@ def _parse_other(raw: str | None) -> tuple[bool, float | None]:
     """Parse a `where --other` token into (given, value).
 
     Accepts a number, ``nan``, or ``none`` (an explicit NaN whatever the raster
-    declares, per :meth:`Dataset.where`). ``None`` means the flag was not passed,
+    declares, per :meth:`pyramids.dataset.engines.analysis._Analysis.where`). ``None`` means the flag was not passed,
     so the method's own default (the raster's no-data value) is used.
 
     Args:

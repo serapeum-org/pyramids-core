@@ -10,10 +10,10 @@ already owns:
 
 | helper                  | delegates to                                  |
 |-------------------------|-----------------------------------------------|
-| :func:`read_item_part`  | :meth:`pyramids.dataset.Dataset.read_part`    |
-| :func:`read_item_preview` | :meth:`pyramids.dataset.Dataset.preview`    |
-| :func:`read_item_point` | :meth:`pyramids.dataset.Dataset.point`        |
-| :func:`read_item_feature` | :meth:`pyramids.dataset.Dataset.read_part`  |
+| :func:`read_item_part`  | :meth:`pyramids.dataset.engines.cog._COG.read_part`    |
+| :func:`read_item_preview` | :meth:`pyramids.dataset.engines.cog._COG.preview`    |
+| :func:`read_item_point` | :meth:`pyramids.dataset.engines.cog._COG.point`        |
+| :func:`read_item_feature` | :meth:`pyramids.dataset.engines.cog._COG.read_part`  |
 
 No windowing arithmetic lives here. The decimation, the pixel snapping, the
 partial-overlap padding and the CRS transform are the engine's, so an item-level
@@ -25,7 +25,7 @@ window is pushed into GDAL's read rather than applied to an array afterwards.
 absent, and not planned here: XYZ/TMS tile serving, PNG/JPEG rendering,
 colormaps, and cross-asset band-math expressions. That stack is a dynamic tile
 server (rio-tiler's territory), not pyramids' mission. The one XYZ primitive
-pyramids does own — :meth:`pyramids.dataset.Dataset.read_tile`, which is a
+pyramids does own — :meth:`pyramids.dataset.engines.cog._COG.read_tile`, which is a
 `read_part` over Web-Mercator tile bounds — stays at the `Dataset` level, where
 it is a raster read rather than a serving layer.
 """
@@ -283,7 +283,7 @@ def read_item_part(
     """Read a bbox window out of one asset of a STAC Item.
 
     Opens the asset through :func:`~pyramids.stac.load_asset` and delegates to
-    :meth:`~pyramids.dataset.Dataset.read_part`, so the read is decimated from
+    :meth:`~pyramids.dataset.engines.cog._COG.read_part`, so the read is decimated from
     the nearest overview and a COG over `/vsicurl/` fetches only the window's
     byte ranges.
 
@@ -298,7 +298,7 @@ def read_item_part(
         alternate: `alternate-assets` key (or keys in preference order) to
             prefer over the canonical href.
         **read_options: Forwarded verbatim to
-            :meth:`~pyramids.dataset.Dataset.read_part` — `dst_width`,
+            :meth:`~pyramids.dataset.engines.cog._COG.read_part` — `dst_width`,
             `dst_height`, `resampling`, `band`, `return_transform`.
 
     Returns:
@@ -349,7 +349,7 @@ def read_item_preview(
     """Read a whole-asset thumbnail for one asset of a STAC Item.
 
     Opens the asset through :func:`~pyramids.stac.load_asset` and delegates to
-    :meth:`~pyramids.dataset.Dataset.preview`, which pulls from a coarse
+    :meth:`~pyramids.dataset.engines.cog._COG.preview`, which pulls from a coarse
     overview where one exists — so previewing a large COG costs a few ranged
     requests rather than the whole file.
 
@@ -361,7 +361,7 @@ def read_item_preview(
         alternate: `alternate-assets` key (or keys in preference order) to
             prefer over the canonical href.
         **read_options: Forwarded verbatim to
-            :meth:`~pyramids.dataset.Dataset.preview` — `resampling`, `band`.
+            :meth:`~pyramids.dataset.engines.cog._COG.preview` — `resampling`, `band`.
 
     Returns:
         numpy.ndarray: The downsampled array, `(rows, cols)` or
@@ -402,7 +402,7 @@ def read_item_point(
     """Sample one asset of a STAC Item at a single coordinate.
 
     Opens the asset through :func:`~pyramids.stac.load_asset` and delegates to
-    :meth:`~pyramids.dataset.Dataset.point`, which reads the single pixel
+    :meth:`~pyramids.dataset.engines.cog._COG.point`, which reads the single pixel
     covering the coordinate.
 
     Args:
@@ -416,7 +416,7 @@ def read_item_point(
         alternate: `alternate-assets` key (or keys in preference order) to
             prefer over the canonical href.
         **read_options: Forwarded verbatim to
-            :meth:`~pyramids.dataset.Dataset.point` — `band`.
+            :meth:`~pyramids.dataset.engines.cog._COG.point` — `band`.
 
     Returns:
         numpy.ndarray: A 0-d array for a single band, or a `(bands,)` array
@@ -467,7 +467,7 @@ def read_item_feature(
     burn the geometry into a raster with
     :meth:`pyramids.dataset.Dataset.from_features`, wrapping it in a
     :class:`~pyramids.feature.FeatureCollection`, or clip the opened asset with
-    :meth:`pyramids.dataset.Dataset.clip`, when the shape itself must be
+    :meth:`pyramids.dataset.engines.analysis._Analysis.clip`, when the shape itself must be
     honoured.
 
     Args:
@@ -482,7 +482,7 @@ def read_item_feature(
         alternate: `alternate-assets` key (or keys in preference order) to
             prefer over the canonical href.
         **read_options: Forwarded verbatim to
-            :meth:`~pyramids.dataset.Dataset.read_part` — `dst_width`,
+            :meth:`~pyramids.dataset.engines.cog._COG.read_part` — `dst_width`,
             `dst_height`, `resampling`, `band`, `return_transform`.
 
     Returns:

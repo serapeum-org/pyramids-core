@@ -1,6 +1,6 @@
 """Affine unit conversion for raster band values.
 
-Backs :meth:`pyramids.dataset.Dataset.convert_units`. Rather than pulling in a
+Backs :meth:`pyramids.dataset.engines.bands._Bands.convert_units`. Rather than pulling in a
 general unit-conversion dependency, pyramids ships a small affine lookup table for
 the common meteorological/geophysical conversions (each entry is a ``(scale, offset)``
 pair applied as ``value * scale + offset``). Extend :data:`_AFFINE` as new pairs are

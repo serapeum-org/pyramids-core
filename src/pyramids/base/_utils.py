@@ -2086,8 +2086,8 @@ def normalize_band_selection(
 ) -> list[int]:
     """Normalise a ``bands=`` argument to a validated list of 0-based band indices.
 
-    The raster->table exporters (:meth:`Dataset.to_dataframe`, :meth:`Dataset.to_xyz`,
-    :meth:`Dataset.to_geodataframe`) share this so a band subset is selected the same way
+    The raster->table exporters (:meth:`pyramids.dataset.engines.io._IO.to_dataframe`, :meth:`pyramids.dataset.engines.io._IO.to_xyz`,
+    :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe`) share this so a band subset is selected the same way
     everywhere: ``None`` means every band, an ``int`` one band, and any other sequence the
     listed bands -- all **0-based**. The returned list is always explicit (``None`` expands
     to ``range(band_count)``), so callers never special-case ``None`` again.

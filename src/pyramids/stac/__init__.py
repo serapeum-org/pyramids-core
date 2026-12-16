@@ -77,7 +77,7 @@ Item metadata:
 
 To build a time-stacked cube from many items use
 :meth:`pyramids.dataset.DatasetCollection.from_stac`; to describe a raster as a
-STAC Item, :meth:`pyramids.dataset.Dataset.to_stac_item`. Both take their
+STAC Item, :meth:`pyramids.dataset.engines.io._IO.to_stac_item`. Both take their
 options as frozen, all-defaulted option objects, one per concern, so neither
 signature is a flat wall of flags:
 

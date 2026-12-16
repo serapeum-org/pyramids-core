@@ -1578,7 +1578,7 @@ class MemoryFile:
 
     It mirrors the common in-memory raster-file-handle pattern, yielding a pyramids
     :class:`~pyramids.dataset.Dataset`. For a plain whole-buffer round-trip see
-    :meth:`Dataset.from_bytes` / :meth:`Dataset.to_bytes`.
+    :meth:`Dataset.from_bytes` / :meth:`pyramids.dataset.engines.io._IO.to_bytes`.
 
     Stage a raster by handing it encoded bytes -- ``MemoryFile(ds.to_bytes())`` or
     :meth:`write` -- not by writing to :attr:`name` with ``Dataset.to_file`` (which
@@ -1644,7 +1644,7 @@ class MemoryFile:
         """Write (or overwrite) the in-memory file's contents with raster bytes.
 
         Args:
-            data: Encoded raster bytes (e.g. from :meth:`Dataset.to_bytes`).
+            data: Encoded raster bytes (e.g. from :meth:`pyramids.dataset.engines.io._IO.to_bytes`).
         """
         self._check_open()
         if not isinstance(data, (bytes, bytearray, memoryview)):

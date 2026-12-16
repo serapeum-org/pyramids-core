@@ -280,7 +280,7 @@ def _write_cog(
     tile_length: int | None,
     creation_options: list[str] | None,
 ) -> None:
-    """Write ``ds`` via the COG driver (delegates to :meth:`Dataset.to_cog`).
+    """Write ``ds`` via the COG driver (delegates to :meth:`pyramids.dataset.engines.cog._COG.to_cog`).
 
     Raises:
         ValueError: A non-zero ``band`` was requested — COG always writes all

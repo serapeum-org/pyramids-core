@@ -29,7 +29,7 @@ transport / driver failures surface as
 :class:`~pyramids.base._errors.OGCAPIError`.
 
 It also serves an **antimeridian** ``bbox`` -- one whose ``minx > maxx`` -- the
-way :meth:`pyramids.dataset.Dataset.crop` does: the window is split at the 180
+way :meth:`pyramids.dataset.engines.spatial._Spatial.crop` does: the window is split at the 180
 degree seam (:func:`pyramids.base._coverage.seam_halves`), both halves are read
 off the same open coverage, and the two are concatenated along longitude. Such a
 ``bbox`` used to be refused with ``ValueError: bbox must have minx < maxx and

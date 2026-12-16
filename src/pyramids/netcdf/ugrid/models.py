@@ -705,7 +705,7 @@ class MeshVariable:
     def isel(self, *, time: int | slice) -> MeshVariable:
         """Select along the time axis by **integer position**, returning a `MeshVariable`.
 
-        The variable-level counterpart of :meth:`MeshDataset.isel`, and the one selection verb
+        The variable-level counterpart of :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.isel`, and the one selection verb
         every selection-capable class in the package shares (`NetCDFBase`, `MeshDataset`,
         `LabeledDataset`). Over time:
 

@@ -4,8 +4,8 @@ pyramids reads and writes UGRID NetCDF itself. Every other unstructured-mesh for
 Selafin, DFSU, XMDF, PLY and the rest — is read by a separate distribution that registers a
 driver into the ``pyramids.mesh_drivers`` entry-point group. This module is the reading side of
 that contract: it resolves the group, validates what it finds, and hands the drivers to
-:meth:`MeshDataset.read_file`, :meth:`MeshDataset.attach_data` and
-:meth:`MeshDataset.to_file`.
+:meth:`MeshDataset.read_file`, :meth:`pyramids.netcdf.ugrid.engines.variables._MeshVariables.attach_data` and
+:meth:`pyramids.netcdf.ugrid.engines.io._MeshIO.to_file`.
 
 The dependency runs one way. A plugin imports pyramids' mesh types and builds them; pyramids
 never imports the plugin, and knows only the group name. So a bare pyramids install behaves
@@ -85,7 +85,7 @@ RESERVED_NAMES = frozenset({"ugrid", "netcdf"})
 #:
 #: Four tokens **gate behaviour**: ``read_mesh`` and ``needs_mesh`` decide which entry point
 #: reaches the driver (and exactly one is required), ``write_mesh`` gates
-#: :meth:`MeshDataset.to_file`, and ``write_data`` decides whether a frame-only write warns
+#: :meth:`pyramids.netcdf.ugrid.engines.io._MeshIO.to_file`, and ``write_data`` decides whether a frame-only write warns
 #: that variables were dropped. Each also requires the method it promises to exist.
 #:
 #: The other three are **declarative**: ``read_data``, ``lazy_data`` and ``multi_mesh`` describe
@@ -210,7 +210,7 @@ class MeshDriver(Protocol):
 
         Required only when ``needs_mesh`` is in :attr:`capabilities`.
 
-        Return **only the variables read from the file**; :meth:`MeshDataset.attach_data`
+        Return **only the variables read from the file**; :meth:`pyramids.netcdf.ugrid.engines.variables._MeshVariables.attach_data`
         merges them onto the mesh. That division is what makes a name the dataset already
         defines an unambiguous collision, and it means a driver cannot drop the dataset's own
         variables by rebuilding the mapping.

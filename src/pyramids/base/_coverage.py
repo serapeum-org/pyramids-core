@@ -70,7 +70,7 @@ def validate_bbox(
             for most callers an inverted box is a mistake and silently reading
             it as a wrap would hide it. A reader that can actually serve the
             wrap -- by splitting it with :func:`seam_halves` and merging the
-            results, as :meth:`Dataset.crop` does -- passes `True`. The Y axis
+            results, as :meth:`pyramids.dataset.engines.spatial._Spatial.crop` does -- passes `True`. The Y axis
             is never wrapped: there is no seam in latitude, so ``miny >= maxy``
             stays an error either way.
 

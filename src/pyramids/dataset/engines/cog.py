@@ -1325,7 +1325,7 @@ class _COG(_Engine["Dataset"]):
         `no_data_value` on an `unpack=False` read instead.
 
         This is a convenience for one coordinate and delegates to
-        :meth:`Dataset.sample` per call; to sample many points at once use
+        :meth:`pyramids.dataset.engines.analysis._Analysis.sample` per call; to sample many points at once use
         `sample` directly (one batched read instead of one per point).
 
         Args:

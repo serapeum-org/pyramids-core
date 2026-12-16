@@ -2394,7 +2394,7 @@ class _IO(_Engine["Dataset"]):
         return df
 
     def to_zarr(self, store, *, chunks=None, **kwargs):
-        """Serialise this Dataset to a Zarr store. See :meth:`Dataset.to_zarr` for the contract."""
+        """Serialise this Dataset to a Zarr store. See :meth:`pyramids.dataset.engines.io._IO.to_zarr` for the contract."""
         # Inline to defer the optional lazy compute backend (pyramids-lazy); it raises the
         # branded OptionalPackageDoesNotExist when no backend is installed.
         from pyramids.base._compute_backend import require_compute_backend
@@ -2405,7 +2405,7 @@ class _IO(_Engine["Dataset"]):
         )
 
     def to_stac_item(self, *args, **kwargs):
-        """Describe this raster as a STAC Item dict. See :meth:`Dataset.to_stac_item`."""
+        """Describe this raster as a STAC Item dict. See :meth:`pyramids.dataset.engines.io._IO.to_stac_item`."""
         # Inline to avoid the dataset <-> stac import cycle at load time.
         from pyramids.dataset._stac import to_stac_item
 
@@ -2504,7 +2504,7 @@ class _IO(_Engine["Dataset"]):
     ) -> pd.DataFrame:
         """Hand the raster to pandas, one row per cell on a ``(band, y, x)`` MultiIndex.
 
-        See :meth:`Dataset.to_dataframe` for the full contract.
+        See :meth:`pyramids.dataset.engines.io._IO.to_dataframe` for the full contract.
         """
         ds = self._ds
         selected = normalize_band_selection(

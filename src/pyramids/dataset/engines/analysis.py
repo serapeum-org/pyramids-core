@@ -299,7 +299,7 @@ class _Analysis(_Engine["Dataset"]):
     def zonal_stats(self, *args: Any, **kwargs: Any) -> Any:
         """Group this dataset's values by zones and reduce them per zone.
 
-        See :meth:`Dataset.zonal_stats` for the full argument contract (polygon or
+        See :meth:`pyramids.dataset.engines.analysis._Analysis.zonal_stats` for the full argument contract (polygon or
         raster-category ``zones``, ``stats``, ``method``, ``band``, ``exclude_value``,
         ``raw_values``).
         """
@@ -4314,7 +4314,7 @@ class _Analysis(_Engine["Dataset"]):
             unpack (bool):
                 When ``True`` (default) a CF-packed band (``scale_factor`` /
                 ``add_offset``) is returned in **physical units**, so the sampled
-                value matches :meth:`Dataset.read_array` and :meth:`point` at the
+                value matches :meth:`pyramids.dataset.engines.io._IO.read_array` and :meth:`point` at the
                 same cell. ``False`` returns the **raw stored counts** (the legacy
                 behaviour). A band with no packing is unaffected either way.
 
@@ -7160,7 +7160,7 @@ class _Analysis(_Engine["Dataset"]):
             cleopatra.glyphs.gridded.array_glyph.ArrayGlyph: The glyph, whose ``anim``
             attribute is the :class:`matplotlib.animation.FuncAnimation` — save with
             ``glyph.anim.save("out.gif")``. Note this differs from
-            :meth:`MeshDataset.animate`, which returns the ``FuncAnimation`` itself: the two
+            :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`, which returns the ``FuncAnimation`` itself: the two
             cleopatra glyph families return different objects and pyramids passes each through
             rather than wrapping one to look like the other. **Keep a reference to it** —
             matplotlib warns and stops an animation held only as a temporary.

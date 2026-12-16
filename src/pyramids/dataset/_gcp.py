@@ -3,7 +3,7 @@
 A :class:`GroundControlPoint` ties one raster pixel to one map coordinate. A set
 of them (with a CRS) lets GDAL fit a polynomial / thin-plate-spline transform and
 warp an otherwise-ungeoreferenced raster onto a real grid — see
-:meth:`pyramids.dataset.Dataset.georeference`.
+:meth:`pyramids.dataset.engines.georef._Georef.georeference`.
 """
 
 from __future__ import annotations

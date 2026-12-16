@@ -5117,14 +5117,14 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return result
 
 
-#: The statistics :meth:`MeshDataset.rolling` supports — the collapsing reducers that make
+#: The statistics :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.rolling` supports — the collapsing reducers that make
 #: sense per window. The counting reducers (``count``/``all``/``any``) are excluded: their
 #: flag bands carry the ``FLAG_NO_DATA`` sentinel, which must not surface as a data value.
 _ROLLING_HOWS: frozenset[str] = frozenset(
     {"mean", "sum", "min", "max", "std", "var", "median", "quantile"}
 )
 
-#: The reducers :meth:`MeshDataset.coarsen` accepts — the set the retired ``coarsen_axis``
+#: The reducers :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.coarsen` accepts — the set the retired ``coarsen_axis``
 #: kernel hard-coded. Kept narrower than the full :data:`REDUCERS` registry on purpose: the
 #: positional binner has always reported one float statistic per block, so the counting and
 #: quantile reducers stay out of its surface.
@@ -5524,7 +5524,7 @@ def _coarsened_variable(
 ) -> MeshVariable | None:
     """One variable block-aggregated along time, or ``None`` when it is too short.
 
-    Lifted out of :meth:`MeshDataset.coarsen` so that method reads as the loop it is: the
+    Lifted out of :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.coarsen` so that method reads as the loop it is: the
     per-variable work is where the skip-or-raise decision and the re-binning live, and keeping
     both inline took the method past the cognitive-complexity limit.
 
@@ -5839,7 +5839,7 @@ def _static_from(
 
     Drops the time dimension (at ``time_axis``) from the variable's ``dimensions`` so the
     result reports ``has_time == False``, and takes its shape from ``data``. Used by
-    :meth:`MeshDataset.reduce` when a reduction collapses the time axis.
+    :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.reduce` when a reduction collapses the time axis.
 
     Args:
         var: The source temporal variable.
@@ -6615,7 +6615,7 @@ def _resolve_read_driver(
     Raises:
         DriverNotExistError: If ``driver`` names a driver that is not installed.
         UnsupportedMeshFormatError: If the chosen driver needs a mesh supplied, which
-            :meth:`MeshDataset.attach_data` does and :meth:`read_file` cannot.
+            :meth:`pyramids.netcdf.ugrid.engines.variables._MeshVariables.attach_data` does and :meth:`read_file` cannot.
     """
     _require_existing_file(path)
     target = str(path)

@@ -90,7 +90,7 @@ def _cmd_mesh_voronoi_polygons(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh voronoi-polygons`` — Voronoi cells of the mesh nodes.
 
     Writes the dual cells as a vector file. The serialising counterpart of
-    :meth:`MeshDataset.voronoi`, whose bare :class:`scipy.spatial.Voronoi` has no file form.
+    :meth:`pyramids.netcdf.ugrid.engines.vector._MeshVector.voronoi`, whose bare :class:`scipy.spatial.Voronoi` has no file form.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``driver``, ``overwrite``.

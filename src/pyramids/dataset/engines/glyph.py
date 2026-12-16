@@ -39,15 +39,15 @@ class _Glyph(_Engine["Dataset"]):
         return self._ds.animate(*args, **kwargs)
 
     def histogram(self, *args: Any, **kwargs: Any) -> Any:
-        """Plot the band value histogram. See :meth:`Dataset.plot_histogram`."""
+        """Plot the band value histogram. See :meth:`pyramids.dataset.engines.analysis._Analysis.plot_histogram`."""
         return self._ds.analysis.plot_histogram(*args, **kwargs)
 
     def vector_field(self, *args: Any, **kwargs: Any) -> Any:
-        """Plot a two-band raster as a vector field. See :meth:`Dataset.plot_vector_field`."""
+        """Plot a two-band raster as a vector field. See :meth:`pyramids.dataset.engines.analysis._Analysis.plot_vector_field`."""
         return self._ds.analysis.plot_vector_field(*args, **kwargs)
 
     def set_color_ramp(self, *args: Any, **kwargs: Any) -> None:
-        """Write a colour ramp onto a band's palette. See :meth:`Dataset.set_color_ramp`.
+        """Write a colour ramp onto a band's palette. See :meth:`pyramids.dataset.engines.glyph._Glyph.set_color_ramp`.
 
         Raises:
             ReadOnlyError: The dataset is opened read-only on-disk.

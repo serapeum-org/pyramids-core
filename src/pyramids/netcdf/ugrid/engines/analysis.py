@@ -110,7 +110,7 @@ class _MeshAnalysis(_MeshEngine):
         """Clamp variable values to ``[lower, upper]``.
 
         Named ``clip_values`` to avoid collision with the spatial
-        :meth:`~pyramids.netcdf.ugrid.dataset.MeshDataset.clip` method.
+        :meth:`~pyramids.dataset.engines.analysis._Analysis.clip` method.
 
         Args:
             lower: Minimum allowed value.
@@ -676,7 +676,7 @@ class _MeshAnalysis(_MeshEngine):
     ) -> np.typing.NDArray:
         """Sample a mesh variable at point locations.
 
-        The mesh counterpart of :meth:`pyramids.dataset.Dataset.sample`. Where the raster
+        The mesh counterpart of :meth:`pyramids.dataset.engines.analysis._Analysis.sample`. Where the raster
         version inverts an affine geotransform to find the pixel under each point, a mesh
         resolves the point to an element through :class:`MeshSpatialIndex`: a face-located
         variable by which face contains the point (``method="contains"``) or the nearest

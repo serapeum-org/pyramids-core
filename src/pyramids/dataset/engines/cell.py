@@ -58,7 +58,7 @@ class _Cell(_Engine["Dataset"]):
     ) -> tuple[Any, Any]:
         """Map array indices ``(row, col)`` to map coordinates ``(x, y)``.
 
-        See :meth:`Dataset.xy` for the full contract (scalar in, scalar out; sequence in,
+        See :meth:`pyramids.dataset.engines.cell._Cell.xy` for the full contract (scalar in, scalar out; sequence in,
         two lists out).
         """
         # np.ndim == 0 treats Python scalars, NumPy scalars, and 0-d arrays alike.
@@ -691,7 +691,7 @@ class _Cell(_Engine["Dataset"]):
     def _cell_polygons(self, domain_only: bool = False) -> GeoDataFrame:
         """Get a polygon shapely geometry for the raster cells.
 
-        Private core behind :meth:`Dataset.to_geodataframe` (``geometry="polygon",
+        Private core behind :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe` (``geometry="polygon",
         values=False``). Returns a ``GeoDataFrame`` with ``geometry`` + ``id`` columns.
 
         Args:
@@ -780,7 +780,7 @@ class _Cell(_Engine["Dataset"]):
     ) -> GeoDataFrame:
         """Get a point shapely geometry for the raster cells center point.
 
-        Private core behind :meth:`Dataset.to_geodataframe` (``geometry="point",
+        Private core behind :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe` (``geometry="point",
         values=False``). Returns a ``GeoDataFrame`` with ``geometry`` + ``id`` columns.
 
         Args:

@@ -338,7 +338,7 @@ OUT_OF_CORE_CREATION_OPTIONS = [
 class NoDataSentinelWarning(UserWarning):
     """Warns that a disk-backed sparse raster was allocated with no no-data sentinel.
 
-    Emitted by :meth:`Dataset.create_empty` / :meth:`Dataset.empty_like` when the
+    Emitted by :meth:`pyramids.dataset.Dataset.create` / :meth:`Dataset.empty_like` when the
     target is a sparse GTiff and ``no_data_value`` resolves to ``None``: with no
     sentinel, never-written blocks read back as ``0`` rather than no-data. Callers
     who intentionally build sentinel-free rasters can silence it precisely with
@@ -1417,7 +1417,7 @@ class Dataset(RasterBase):
             cleopatra.glyphs.gridded.array_glyph.ArrayGlyph: The glyph, whose ``anim``
             attribute is the :class:`matplotlib.animation.FuncAnimation` — save with
             ``glyph.anim.save("out.gif")``. Note this differs from
-            :meth:`MeshDataset.animate`, which returns the ``FuncAnimation`` itself: the two
+            :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`, which returns the ``FuncAnimation`` itself: the two
             cleopatra glyph families return different objects and pyramids passes each through
             rather than wrapping one to look like the other. **Keep a reference to it** —
             matplotlib warns and stops an animation held only as a temporary.

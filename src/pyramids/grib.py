@@ -585,7 +585,7 @@ def grib_to_cog(
     """Convert a single GRIB message to a Cloud-Optimized GeoTIFF in one call.
 
     Chains :func:`open_grib` → select the `variable` band → write with
-    :meth:`~pyramids.dataset.Dataset.to_cog`. Everything is in-repo (GDAL's GRIB
+    :meth:`~pyramids.dataset.engines.cog._COG.to_cog`. Everything is in-repo (GDAL's GRIB
     driver + pyramids' COG writer) — no third-party GRIB or COG libraries. The
     written COG carries the GRIB band's CRS and its `GRIB_*` band metadata, and
     passes the COG validator (:func:`pyramids.dataset.cog.cog_info` `.is_cog`).
@@ -614,7 +614,7 @@ def grib_to_cog(
             EPSG `int` or a WKT `str` (forwarded as `to_cog(tiling=Tiling(target_srs=...))`).
             `None` keeps the GRIB's native CRS.
         cog_profile: Named COG compression preset forwarded to
-            :meth:`~pyramids.dataset.Dataset.to_cog` as `compression=`, e.g.
+            :meth:`~pyramids.dataset.engines.cog._COG.to_cog` as `compression=`, e.g.
             `"deflate"`, `"zstd"`, `"lzw"`.
         vsi: Optional explicit archive kind forwarded to :func:`open_grib` (e.g.
             for a GRIB inside a `.zip`).

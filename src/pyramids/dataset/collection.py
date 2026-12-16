@@ -3427,7 +3427,7 @@ class DatasetCollection(CFHistoryMixin):
         in-memory per-timestep `Dataset`s (`datasets=`, or the legacy
         replicate-base `DatasetCollection(src, time_length=N)`) — rather than
         `from_files` / `from_zarr`. Each scene's physical array
-        (:meth:`Dataset.read_array`, unpacked, like the file-backed path) is read
+        (:meth:`pyramids.dataset.engines.io._IO.read_array`, unpacked, like the file-backed path) is read
         **eagerly** and wrapped as one whole-scene chunk, then stacked over the
         time axis; only the stack is lazy. So `resample` and the grouped
         reducers run on the resident stack with no on-disk round-trip for
@@ -4567,7 +4567,7 @@ class DatasetCollection(CFHistoryMixin):
         """Materialise the per-timestep arrays as a 3D numpy cube.
 
         **Derived, not cached.** Every access reads each timestep's
-        first band via :meth:`Dataset.read_array` and stacks the
+        first band via :meth:`pyramids.dataset.engines.io._IO.read_array` and stacks the
         result into ``(time, rows, cols)``. There is no stored cube
         that can drift from the canonical :attr:`datasets` source;
         callers that want repeated access should hold the returned
@@ -4805,7 +4805,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Consistent with :meth:`iloc` and :meth:`last`, which also return ``Dataset``
         handles. Pixel values are not loaded; call
-        :meth:`~pyramids.dataset.Dataset.read_array` on the result for the 2-D array.
+        :meth:`~pyramids.dataset.engines.io._IO.read_array` on the result for the 2-D array.
 
         Returns:
             Dataset: The lazy ``Dataset`` at position ``0``. Equivalent to ``iloc(0)``.
@@ -4819,7 +4819,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Consistent with :meth:`iloc` and :meth:`first`, which also return ``Dataset``
         handles. Pixel values are not loaded; call
-        :meth:`~pyramids.dataset.Dataset.read_array` on the result for the 2-D array.
+        :meth:`~pyramids.dataset.engines.io._IO.read_array` on the result for the 2-D array.
 
         Returns:
             Dataset: The lazy ``Dataset`` at position ``-1``. Equivalent to ``iloc(-1)``.
@@ -5020,7 +5020,7 @@ class DatasetCollection(CFHistoryMixin):
         :meth:`plot` on a collection **is** the animation — it renders the stack of band
         slices as frames rather than a single picture. This is that method under the name the
         other classes use (:meth:`Dataset.animate`, :meth:`NetCDFBase.animate`,
-        :meth:`MeshDataset.animate`), so the capability is discoverable by one name across
+        :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`), so the capability is discoverable by one name across
         the four; the arguments and conventions are :meth:`plot`'s, documented there.
 
         Args:
@@ -5457,7 +5457,7 @@ class DatasetCollection(CFHistoryMixin):
         """Write every timestep of the collection to disk, one file per step.
 
         Each timestep is streamed straight to its output file via
-        :meth:`Dataset.to_file`, whose GDAL ``CreateCopy`` makes no extra full
+        :meth:`pyramids.dataset.engines.io._IO.to_file`, whose GDAL ``CreateCopy`` makes no extra full
         copy: a file-backed slice is read block-by-block (peak ~one block, never
         a whole scene), and an already-in-memory slice is copied once by
         ``CreateCopy`` instead of three times by the old
@@ -5478,7 +5478,7 @@ class DatasetCollection(CFHistoryMixin):
                 Output driver, given either as a catalog key (`"geotiff"`
                 (default), `"ascii"`, `"cog"`) or as the GDAL short name for the
                 same entry (`"GTiff"`, `"AAIGrid"`, `"COG"`) — the two spellings
-                are accepted interchangeably, as :meth:`Dataset.to_file` already
+                are accepted interchangeably, as :meth:`pyramids.dataset.engines.io._IO.to_file` already
                 does. Both `"cog"` and `"COG"` route each slice through the COG
                 writer (:meth:`pyramids.dataset.engines.COG.to_cog`), naming the
                 files `.tif` (a COG is a GeoTIFF) — making `"cog"` a first-class
@@ -6022,7 +6022,7 @@ class DatasetCollection(CFHistoryMixin):
             method (str):
                 Resampling method applied to every timestep, case-insensitive. Default is "nearest neighbor",
                 so existing behaviour is unchanged. Accepts the same algorithm names as
-                :meth:`Dataset.align` / :meth:`Dataset.to_crs`. Keyword-only.
+                :meth:`pyramids.dataset.engines.spatial._Spatial.align` / :meth:`pyramids.dataset.engines.spatial._Spatial.to_crs`. Keyword-only.
             compute (bool):
                 If True (default), align every timestep eagerly. If False, defer the
                 whole align into one `dask.delayed.Delayed` that builds the aligned

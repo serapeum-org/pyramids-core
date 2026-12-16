@@ -485,7 +485,7 @@ class _LazyVariableDict(dict):
         return [(k, self[k]) for k in self._names]
 
     def add(self, *args: Any, **kwargs: Any) -> Any:
-        """Add a new variable to the container. See :meth:`NetCDFBase.add_variable`.
+        """Add a new variable to the container. See :meth:`pyramids.netcdf.engines.variables._Variables.add_variable`.
 
         The read-through mapping is a snapshot; after a mutation, re-read ``nc.variables``
         to see the change (item assignment ``variables[name] = ...`` is refused by design).
@@ -493,15 +493,15 @@ class _LazyVariableDict(dict):
         return self._nc._varops.add_variable(*args, **kwargs)
 
     def set(self, *args: Any, **kwargs: Any) -> Any:
-        """Create or overwrite a variable. See :meth:`NetCDFBase.set_variable`."""
+        """Create or overwrite a variable. See :meth:`pyramids.netcdf.engines.variables._Variables.set_variable`."""
         return self._nc._varops.set_variable(*args, **kwargs)
 
     def remove(self, *args: Any, **kwargs: Any) -> Any:
-        """Remove a variable by name. See :meth:`NetCDFBase.remove_variable`."""
+        """Remove a variable by name. See :meth:`pyramids.netcdf.engines.variables._Variables.remove_variable`."""
         return self._nc._varops.remove_variable(*args, **kwargs)
 
     def rename(self, *args: Any, **kwargs: Any) -> Any:
-        """Rename a variable. See :meth:`NetCDFBase.rename_variable`."""
+        """Rename a variable. See :meth:`pyramids.netcdf.ugrid.engines.variables._MeshVariables.rename_variable`."""
         return self._nc._varops.rename_variable(*args, **kwargs)
 
 
@@ -5181,7 +5181,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         The cube could already animate, but only through ``plot(animate=...)``, where the
         capability is easy to miss. This is the same path under the name the other classes use
-        (:meth:`Dataset.animate`, :meth:`MeshDataset.animate`,
+        (:meth:`Dataset.animate`, :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`,
         :meth:`DatasetCollection.animate`), so one name finds it everywhere.
 
         The signature deliberately replaces the inherited raster one: a cube's frames come
@@ -5199,7 +5199,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             cleopatra.glyphs.gridded.array_glyph.ArrayGlyph: The glyph, whose ``anim``
             attribute is the :class:`matplotlib.animation.FuncAnimation` — save with
             ``glyph.anim.save("out.gif")``. Note this differs from
-            :meth:`MeshDataset.animate`, which returns the ``FuncAnimation`` itself: the two
+            :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`, which returns the ``FuncAnimation`` itself: the two
             cleopatra glyph families return different objects and pyramids passes each through
             rather than wrapping one to look like the other. **Keep a reference to it** —
             matplotlib warns and stops an animation held only as a temporary.
@@ -6084,7 +6084,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 ```
 
         See Also:
-            - :meth:`pyramids.dataset.Dataset.read_array`: the same
+            - :meth:`pyramids.dataset.engines.io._IO.read_array`: the same
               `bbox=` / `epsg=` surface for plain rasters.
             - :meth:`crop`: clip the whole dataset by bbox.
         """
@@ -15257,7 +15257,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 class Variable(NetCDFBase):
     """A single variable extracted from a NetCDFBase container — always a valid raster.
 
-    Returned by :meth:`NetCDFBase.get_variable`, :meth:`NetCDFBase.subset`, :meth:`NetCDFBase.sel`,
+    Returned by :meth:`NetCDFBase.get_variable`, :meth:`pyramids.netcdf.engines.selection._Selection.subset`, :meth:`NetCDFBase.sel`,
     and the spatial operations (``crop`` / ``to_crs`` / ``resample``) when called on a
     variable subset. A ``Variable`` *is* a raster (``band_count >= 1``), so every
     operation inherited from :class:`~pyramids.dataset.Dataset` — ``read_array``,

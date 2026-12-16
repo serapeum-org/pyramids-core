@@ -1,6 +1,6 @@
-"""Named curve-fit models for :meth:`MeshDataset.curvefit` (issue #1542).
+"""Named curve-fit models for :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.curvefit` (issue #1542).
 
-:meth:`~pyramids.netcdf.ugrid.dataset.MeshDataset.curvefit` fits an arbitrary ``f(x, *params)``
+:meth:`~pyramids.netcdf.ugrid.engines.selection._MeshSelection.curvefit` fits an arbitrary ``f(x, *params)``
 model per element along time. That callable has no shell form, so the CLI cannot pass one — the
 same reason :meth:`focal_apply` is surfaced through named reducers. This module is the mesh
 counterpart for fitting: a registry of the common non-polynomial models, each a plain function
@@ -10,7 +10,7 @@ whose positional parameters after ``x`` are the ones fitted (so
 ``x`` is the time coordinate as seconds elapsed from the first stamp, so it starts at ``0`` — the
 models are chosen to be well behaved there (no ``log(x)`` / ``x ** b`` domain trap at the origin).
 Polynomial trends, including a straight line, are the closed-form fast path of
-:meth:`~pyramids.netcdf.ugrid.dataset.MeshDataset.polyfit`; ``linear`` is kept here only so the
+:meth:`~pyramids.netcdf.ugrid.engines.selection._MeshSelection.polyfit`; ``linear`` is kept here only so the
 registry is self-contained for the CLI selector.
 
 Because ``x`` is in **seconds**, a realistic multi-day or multi-month axis reaches ``1e5``–``1e7``.

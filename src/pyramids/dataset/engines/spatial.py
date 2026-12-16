@@ -2629,7 +2629,7 @@ class _Spatial(_Engine["Dataset"]):
 
         Semantics: the crop keeps **every pixel the box overlaps** — the cells from
         ``floor`` of the west/north edges to ``ceil`` of the east/south edges in
-        pixel space — the same all-touched convention :meth:`Dataset.read_array`
+        pixel space — the same all-touched convention :meth:`pyramids.dataset.engines.io._IO.read_array`
         uses for its ``bbox=`` argument. The ``bbox=`` crop's warp fallback
         (reprojection / rotated grids) is run with an all-touched cutline so it
         keeps the same cells; only a user-supplied polygon ``mask=`` keeps GDAL's

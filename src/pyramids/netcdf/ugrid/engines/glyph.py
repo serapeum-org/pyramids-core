@@ -114,7 +114,7 @@ class _MeshGlyph(_MeshEngine):
                 and ``hillshade`` (``True`` or a params dict) to colour / relief-
                 shade the mesh; both require cleopatra >= 0.24 (``hillshade``
                 needs node-centered data). Distinct from
-                :meth:`pyramids.dataset.Dataset.hillshade`, which *returns* a
+                :meth:`pyramids.dataset.engines.terrain._Terrain.hillshade`, which *returns* a
                 shaded-relief array.
 
         Returns:
@@ -241,7 +241,7 @@ class _MeshGlyph(_MeshEngine):
     ) -> Any:
         """Plot two mesh variables as a 2-component vector field (issue #1373).
 
-        The mesh counterpart of :meth:`pyramids.dataset.Dataset.plot_vector_field`, sharing
+        The mesh counterpart of :meth:`pyramids.dataset.engines.analysis._Analysis.plot_vector_field`, sharing
         its ``kind`` / ``thin`` vocabulary so the two read the same. A hydrodynamic mesh
         writes its velocity as two per-face variables -- D-Flow FM names them ``mesh2d_ucx``
         and ``mesh2d_ucy`` -- and this draws them as arrows coloured by
@@ -256,7 +256,7 @@ class _MeshGlyph(_MeshEngine):
         step is selectable here through ``time_index`` rather than fixed at the first.
 
         Two deliberate differences from :meth:`plot`, both inherited from matching the raster
-        :meth:`~pyramids.dataset.Dataset.plot_vector_field` instead:
+        :meth:`~pyramids.dataset.engines.analysis._Analysis.plot_vector_field` instead:
 
         - It returns matplotlib's ``(fig, ax, im)`` rather than the ``MeshGlyph``. The glyph
           is built internally and not handed back, so a follow-up ``apply_style`` or a second

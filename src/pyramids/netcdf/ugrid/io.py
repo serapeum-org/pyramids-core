@@ -1263,7 +1263,7 @@ def _extra_dimension(rg: gdal.Group, dims: dict[str, Any], name: str, size: int)
     """GDAL dimension for a non-time, non-element axis of a data variable.
 
     A variable may carry a leading axis that is neither time nor the mesh-element axis -- the
-    ``coefficient`` axis a :meth:`MeshDataset.polyfit` / ``curvefit`` result replaces the time
+    ``coefficient`` axis a :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.polyfit` / ``curvefit`` result replaces the time
     axis with, or a layer axis. Without a dimension for it the variable's array rank exceeds
     the dimension list and GDAL rejects the write with ``RuntimeError: Illegal numpy array
     rank N``.
@@ -1314,7 +1314,7 @@ def _dimension_list(
     """GDAL dimension list for a data variable's axes (one per axis, element axis last).
 
     Built positionally so a variable with extra leading axes that are neither time nor the
-    element axis -- e.g. the ``coefficient`` axis a :meth:`MeshDataset.polyfit` result carries,
+    element axis -- e.g. the ``coefficient`` axis a :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.polyfit` result carries,
     or a ``(time, layer, element)`` stack with both -- is written with the right rank instead of
     tripping GDAL's ``Illegal numpy array rank N``. The trailing axis is always the mesh-element
     (location) axis; each non-trailing axis is the shared ``time`` dimension when it is the time

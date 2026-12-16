@@ -242,7 +242,7 @@ class _Vector(_Engine["Dataset"]):
         (or corner) or a polygon covering the cell — plus, when `values=True`, one column per
         selected band (`Band_N`, or the band's name) holding its physical value. This is the vector/GIS
         view of the raster; for the coordinate-keyed, invertible pandas frame use
-        :meth:`Dataset.to_dataframe`. Values are physical, as `read_array` returns them: a
+        :meth:`pyramids.dataset.engines.io._IO.to_dataframe`. Values are physical, as `read_array` returns them: a
         CF-packed band (`scale_factor` / `add_offset`) is unpacked, and a cell holding band 0's
         no-data sentinel is dropped, matched in those physical units, identically on the tiled
         and whole-array paths.

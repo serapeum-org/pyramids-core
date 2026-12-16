@@ -2,11 +2,11 @@
 
 :class:`Reprojector` (and its :class:`Aligner` subclass) is
 an xesmf-shaped alternative to calling
-:meth:`Dataset.to_crs` once per dataset. Construction is small and
+:meth:`pyramids.dataset.engines.spatial._Spatial.to_crs` once per dataset. Construction is small and
 cheap: a frozen :class:`ReprojectPlan` dataclass captures the
 `(target_epsg, method, maintain_alignment)` tuple. Application
-delegates to the existing :meth:`Dataset.to_crs` /
-:meth:`Dataset.align` implementations so the GDAL Warp path stays
+delegates to the existing :meth:`pyramids.dataset.engines.spatial._Spatial.to_crs` /
+:meth:`pyramids.dataset.engines.spatial._Spatial.align` implementations so the GDAL Warp path stays
 unchanged.
 
 The win is reuse: when you have a `DatasetCollection` of 365 daily
@@ -40,7 +40,7 @@ class ReprojectPlan:
     Attributes:
         target_epsg: Destination EPSG code.
         method: Resampling method; passed through to
-            :meth:`Dataset.to_crs` / :meth:`Dataset.align`.
+            :meth:`pyramids.dataset.engines.spatial._Spatial.to_crs` / :meth:`pyramids.dataset.engines.spatial._Spatial.align`.
         maintain_alignment: Preserve source rows/columns across the
             reproject (only meaningful for :class:`Reprojector`; the
             :class:`Aligner` subclass forces geobox alignment via a
