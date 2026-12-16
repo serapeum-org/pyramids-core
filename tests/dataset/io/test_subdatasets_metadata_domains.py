@@ -334,7 +334,7 @@ class TestMetadataDomains:
 
     def test_default_domain_matches_meta_data(self, plain):
         """`get_meta_data()` equals `meta_data` on a plain Dataset."""
-        assert plain.get_metadata() == plain.meta_data, "default domain must match"
+        assert plain.get_metadata() == plain.metadata, "default domain must match"
 
     def test_read_named_domain(self, plain):
         """A named domain reads as a dict (empty if absent)."""
@@ -350,14 +350,14 @@ class TestMetadataDomains:
     def test_set_meta_data_round_trips_a_custom_domain(self, plain):
         """A custom domain can be written and read back, and appears in the list."""
         plain.set_metadata({"A": "1", "B": "2"}, domain="MYDOMAIN")
-        assert plain.get_meta_data("MYDOMAIN") == {"A": "1", "B": "2"}, "round-trip"
+        assert plain.get_metadata("MYDOMAIN") == {"A": "1", "B": "2"}, "round-trip"
         assert "MYDOMAIN" in plain.meta_data_domains, "written domain must be listed"
 
     def test_set_meta_data_replaces_the_domain(self, plain):
         """The setter replaces a domain's metadata rather than merging."""
         plain.set_metadata({"A": "1", "B": "2"}, domain="D")
-        plain.set_meta_data({"C": "3"}, domain="D")
-        assert plain.get_meta_data("D") == {"C": "3"}, "set_meta_data must replace"
+        plain.set_metadata({"C": "3"}, domain="D")
+        assert plain.get_metadata("D") == {"C": "3"}, "set_meta_data must replace"
 
     def test_set_meta_data_rejects_default_domain(self, plain):
         """set_meta_data refuses the default domain (it would drop GDAL-managed keys).
@@ -380,7 +380,7 @@ class TestMetadataDomains:
     def test_set_meta_data_writes_xml_domain_as_list(self, plain):
         """An xml:* domain round-trips through set_meta_data as a single-element list."""
         plain.set_metadata(["<root>v</root>"], domain="xml:FOO")
-        result = plain.get_meta_data("xml:FOO")
+        result = plain.get_metadata("xml:FOO")
         assert result == ["<root>v</root>"], (
             f"xml domain must round-trip, got {result!r}"
         )
@@ -388,10 +388,8 @@ class TestMetadataDomains:
     def test_set_meta_data_empty_dict_empties_keys_but_keeps_domain(self, plain):
         """Assigning {} empties a domain's keys while the domain name stays listed."""
         plain.set_metadata({"A": "1"}, domain="D")
-        plain.set_meta_data({}, domain="D")
-        assert plain.get_meta_data("D") == {}, (
-            "an empty dict must empty the domain keys"
-        )
+        plain.set_metadata({}, domain="D")
+        assert plain.get_metadata("D") == {}, "an empty dict must empty the domain keys"
         assert "D" in plain.meta_data_domains, "the emptied domain name is still listed"
 
     def test_meta_data_domains_normalizes_none(self, plain, mocker):

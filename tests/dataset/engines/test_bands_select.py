@@ -94,7 +94,7 @@ class TestSelectCarryAcross:
         rich.bands.set_metadata_item("k", "v0", band=0)
         rich.bands.set_metadata_item("k", "v3", band=3)
         sub = rich.bands.select([4, 1])
-        assert sub.band_metadata[0].get("k") == "v3"
+        assert sub.bands.metadata[0].get("k") == "v3"
         assert sub.band_meta_data[1].get("k") == "v0"
 
     def test_carries_attribute_table(self):

@@ -732,7 +732,7 @@ class TestEveryWriterAgreesOnAReferenceOnlyFormat:
 
     @pytest.mark.parametrize(
         "writer",
-        ["to_file", "copy", "translate"],
+        ["io.to_file", "copy", "vector.translate"],
     )
     def test_a_vrt_destination_is_refused(self, float_raster, tmp_path, writer):
         """No public writer produces a `.vrt`.
@@ -751,7 +751,9 @@ class TestEveryWriterAgreesOnAReferenceOnlyFormat:
             rather than the resolver, which is how that gap survived.
         """
         out = tmp_path / f"{writer}.vrt"
-        method = getattr(float_raster, writer)
+        method = float_raster
+        for _part in writer.split("."):
+            method = getattr(method, _part)
         # Bound outside the block so only the call under test can throw inside
         # it -- `to_file` takes the path positionally, the other two by keyword.
         call = (

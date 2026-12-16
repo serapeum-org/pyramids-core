@@ -586,7 +586,7 @@ class TestFromWmsAntimeridian:
         assert ds.geotransform[0] == pytest.approx(170.0)
         assert ds.geotransform[1] == pytest.approx(0.05)
         assert ds.total_bounds[0] == pytest.approx(170.0)
-        assert ds.bbox[2] == pytest.approx(190.0)
+        assert ds.total_bounds[2] == pytest.approx(190.0)
 
     def test_uneven_split_keeps_one_resolution_and_the_full_width(self, fake_wms):
         ds = Dataset.from_wms(

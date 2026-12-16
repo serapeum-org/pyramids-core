@@ -1947,7 +1947,7 @@ class TestCropFillValues:
         calls = []
         original = _IO.read_array
         monkeypatch.setattr(
-            Dataset,
+            _IO,
             "read_array",
             lambda self, *a, **k: (calls.append(1), original(self, *a, **k))[1],
         )

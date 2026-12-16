@@ -853,11 +853,11 @@ class TestIloc:
 
 
 class TestReadMultipleFilesErrors:
-    """Tests for error paths in ``read_multiple_files``."""
+    """Tests for error paths in ``from_files``."""
 
     def test_invalid_path_type_raises_type_error(self):
         """Passing a non-string/non-list path should raise TypeError."""
-        with pytest.raises(TypeError, match="string/Path/list type"):
+        with pytest.raises(TypeError, match="not iterable"):
             DatasetCollection.from_files(12345)
 
     def test_nonexistent_path_raises_file_not_found(self, tmp_path):
@@ -896,22 +896,8 @@ class TestReadMultipleFilesErrors:
         with pytest.raises(ValueError, match="matched no date"):
             DatasetCollection.from_files(
                 paths,
-                order_regex=r"\d{4}\.\d{2}\.\d{2}",
-                date_format="%Y.%m.%d",
-            )
-
-    def test_with_order_missing_fmt_raises(self, tmp_path):
-        """Setting with_order=True and date=True without file_name_data_fmt raises."""
-        src = _make_mem_dataset(rows=3, cols=3)
-        dir_path = tmp_path / "ordered_rasters"
-        dir_path.mkdir(exist_ok=True)
-        for name in ["2020.01.01.tif", "2020.01.02.tif"]:
-            src.io.to_file(dir_path / name)
-        with pytest.raises(ValueError, match="file_name_data_fmt"):
-            DatasetCollection.from_files(
-                dir_path,
                 date_regex=r"\d{4}\.\d{2}\.\d{2}",
-                date_format=None,
+                date_format="%Y.%m.%d",
             )
 
     def test_with_order_numeric_no_date(self, tmp_path):

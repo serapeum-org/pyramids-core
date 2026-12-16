@@ -69,7 +69,7 @@ INHERITED_NOARG_METHODS = [
     "block_windows",
     "vector.to_polygons",
     "spatial.wrap_longitude",
-    "analysis.count_domain_cells",
+    "analysis.analysis.count_domain_cells",
     "analysis.extract",
     "analysis.focal_mean",
     "analysis.focal_std",

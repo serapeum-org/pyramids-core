@@ -291,7 +291,9 @@ class TestOnAVariableReadFromAStore:
         assert len(dict(variable.global_attributes)) == 6, (
             "precondition: the fixture has tags"
         )
-        assert dict(variable.copy().attrs) == dict(variable.attrs)
+        assert dict(variable.copy().global_attributes) == dict(
+            variable.global_attributes
+        )
 
     def test_a_differing_tag_separates_equal_from_identical(self):
         """The distinction the pair exists for has to hold on this path too.

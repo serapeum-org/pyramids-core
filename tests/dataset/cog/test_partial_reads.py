@@ -184,7 +184,7 @@ class TestReadPart:
             tuple(ramp_4326.total_bounds), bbox_crs=4326, resampling="nearest neighbor"
         )
         via_short = ramp_4326.cog.read_part(
-            tuple(ramp_4326.bbox), bbox_crs=4326, resampling="nearest"
+            tuple(ramp_4326.total_bounds), bbox_crs=4326, resampling="nearest"
         )
         np.testing.assert_array_equal(
             via_alias, via_short, err_msg="'nearest neighbor' must equal 'nearest'"

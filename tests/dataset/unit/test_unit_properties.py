@@ -386,7 +386,7 @@ class TestBandMetaData:
 
     def test_empty_band_is_empty_dict(self, multi_band_dataset):
         """A band carrying no metadata yields an empty dict, never None."""
-        result = multi_band_dataset.band_metadata
+        result = multi_band_dataset.bands.metadata
         assert result == [{}, {}, {}], f"expected three empty dicts, got {result}"
         assert all(isinstance(m, dict) for m in result), "each entry must be a dict"
 
@@ -442,7 +442,7 @@ class TestBandMetaData:
     def test_set_metadata_single_band(self, multi_band_dataset):
         """set_metadata(dict, band=i) replaces only that band."""
         multi_band_dataset.bands.set_metadata({"X": "9"}, band=2)
-        result = multi_band_dataset.band_metadata
+        result = multi_band_dataset.bands.metadata
         assert result == [{}, {}, {"X": "9"}], f"only band 2 should change: {result}"
 
     def test_set_metadata_item_merges(self, multi_band_dataset):

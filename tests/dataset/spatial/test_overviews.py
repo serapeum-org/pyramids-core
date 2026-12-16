@@ -1271,7 +1271,7 @@ class TestCreateOverviewsPathlessGuard:
         )
         view = None
         try:
-            view = dataset.spatial.warped_view(3857)
+            view = dataset.spatial.to_crs(3857, multithread=True)
             assert view.io.overview_count == [0], (
                 f"precondition: the view has no levels, {view.overview_count}"
             )
@@ -2722,7 +2722,7 @@ class TestGetOverviewDataset:
             described_level = described.io.get_overview_dataset()
             expected = {"units": "K", "source": "reanalysis"}
             assert described_level.metadata == expected, (
-                f"dataset metadata lost: {described_level.meta_data}"
+                f"dataset metadata lost: {described_level.metadata}"
             )
             bare_level = bare.io.get_overview_dataset()
             assert bare_level.meta_data == {}, (

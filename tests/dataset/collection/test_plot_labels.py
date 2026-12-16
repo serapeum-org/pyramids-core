@@ -158,7 +158,7 @@ class TestPlotAnimationAxisValues:
         """
         cube = DatasetCollection.from_files(
             _dated_files(tmp_path),
-            order_regex=r"\d{8}",
+            date_regex=r"\d{8}",
             date_format="%Y%m%d",
         )
         with patch("pyramids.dataset.collection.render_array") as render:
@@ -175,7 +175,7 @@ class TestTimeAxis:
         """``file_name_data_fmt`` alone populates ``time`` (no ``with_order``)."""
         cube = DatasetCollection.from_files(
             _dated_files(tmp_path),
-            order_regex=r"\d{8}",
+            date_regex=r"\d{8}",
             date_format="%Y%m%d",
         )
         assert cube.time == [
@@ -223,11 +223,10 @@ class TestTimeAxis:
         files = _dated_files(tmp_path, years=(2000, 2001, 2002, 2003))
         cube = DatasetCollection.from_files(
             files,
-            order_regex=r"\d{8}",
+            date_regex=r"\d{8}",
             date_format="%Y%m%d",
             start="20010101",
             end="20020101",
-            fmt="%Y%m%d",
         )
         assert cube.time == [dt.datetime(2001, 1, 1), dt.datetime(2002, 1, 1)]
         assert len(cube.time) == cube.time_length == 2

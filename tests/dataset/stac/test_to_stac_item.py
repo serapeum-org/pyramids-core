@@ -1192,7 +1192,7 @@ class TestPolarBboxLimitation:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             plain = dataset.io.to_stac_item("x", asset_href="s.tif")
-            dense = dataset.to_stac_item(
+            dense = dataset.io.to_stac_item(
                 "x",
                 asset_href="s.tif",
                 footprint=Footprint(mode="data", densify=100_000.0),

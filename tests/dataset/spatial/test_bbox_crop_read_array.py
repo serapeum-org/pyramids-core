@@ -625,7 +625,9 @@ class TestAntimeridianCrop:
         )
         strip = ds.spatial.crop(bbox=(170.0, -10.0, -170.0, 10.0))
         # both halves kept -> the strip's east edge continues to ~190, not ~180
-        assert abs(strip.bbox[2] - 190.0) < cell, "wrapped half must not be dropped"
+        assert abs(strip.total_bounds[2] - 190.0) < cell, (
+            "wrapped half must not be dropped"
+        )
 
     def test_normal_bbox_unchanged(self):
         """A west < east bbox still crops normally (no antimeridian path)."""
@@ -669,7 +671,9 @@ class TestAntimeridianCrop:
         )  # lon 170..180 only (west side of the seam)
         strip = ds.spatial.crop(bbox=(175.0, -10.0, -170.0, 10.0))
         assert strip.total_bounds[0] == pytest.approx(175.0), "west edge kept"
-        assert strip.bbox[2] == pytest.approx(180.0), "only the west half (no wrap)"
+        assert strip.total_bounds[2] == pytest.approx(180.0), (
+            "only the west half (no wrap)"
+        )
 
     @pytest.mark.parametrize(
         "top_left_x, ncols, reaches",

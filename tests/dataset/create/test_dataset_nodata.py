@@ -188,7 +188,7 @@ class TestFillRaster:
         assert vals[0] == fill_raster_value
 
         # test inplace
-        src.fill(fill_raster_value, inplace=True)
+        src.analysis.fill_domain(fill_raster_value, inplace=True)
         arr = src.raster.ReadAsArray()
         vals = arr[~np.isclose(arr, no_data_val, rtol=0.00000000000001)]
         assert vals[0] == fill_raster_value

@@ -677,7 +677,7 @@ class TestTheResultKeepsItsIdentity:
             dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
         ).get_variable("t")
         arguments = {"where": (np.ones((2, 2, 2), dtype=bool),), "fillna": (0.0,)}
-        result = getattr(variable, member)(*arguments.get(member, ()))
+        result = getattr(variable.analysis, member)(*arguments.get(member, ()))
         with pytest.raises(ValueError, match="rebuilt in memory"):
             result.read_array(chunks="auto")
 
@@ -718,7 +718,7 @@ class TestTheResultKeepsItsIdentity:
             dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
         ).get_variable("t")
         arguments = {"where": (np.ones((2, 2, 2), dtype=bool),), "fillna": (0.0,)}
-        result = getattr(variable, member)(*arguments.get(member, ()))
+        result = getattr(variable.analysis, member)(*arguments.get(member, ()))
         assert list(result.to_dataframe().columns) == ["t"]
         assert list(result.to_dataframe(variables="t").columns) == ["t"]
 
@@ -1067,7 +1067,7 @@ class TestAContainerIsRefusedByName:
             "equals": (container,),
             "identical": (container,),
         }
-        call = getattr(container, member)
+        call = getattr(container.analysis, member)
         given = arguments.get(member, ())
         with pytest.raises(ValueError, match=rf"^{member}\(\) works on a raster"):
             call(*given)

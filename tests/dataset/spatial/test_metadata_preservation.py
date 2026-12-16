@@ -79,7 +79,7 @@ class TestWarpPathKeepsCategories:
 
     def test_warped_view_keeps_category_names(self, classified):
         """`warped_view` keeps the per-band category names."""
-        result = classified.spatial.warped_view(4326)
+        result = classified.spatial.to_crs(4326, multithread=True)
         assert _cats(result) == LABELS, (
             f"warped_view dropped categories: {_cats(result)}"
         )

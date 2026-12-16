@@ -191,8 +191,11 @@ _FACE_ONLY_OPS = [
         lambda d: d.analysis.sample_random(3, variable_name="s1"),
     ),
     ("analysis.extract", lambda d: d.analysis.extract(0.5, 0.0, "s1")),
-    ("analysis.domain_area", lambda d: d.analysis.domain_area()),
-    ("analysis.count_domain_cells", lambda d: d.analysis.count_domain_cells("s1")),
+    ("analysis.analysis.domain_area", lambda d: d.analysis.domain_area()),
+    (
+        "analysis.analysis.count_domain_cells",
+        lambda d: d.analysis.count_domain_cells("s1"),
+    ),
     ("analysis.to_location", lambda d: d.analysis.to_location("edge", "s1")),
     ("terrain.slope", lambda d: d.terrain.slope("s1")),
     ("terrain.aspect", lambda d: d.terrain.aspect("s1")),
