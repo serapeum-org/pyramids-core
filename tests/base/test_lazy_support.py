@@ -32,6 +32,7 @@ _ORIGINS = {
     "DummyLock": "pyramids.base._locks",
     "default_lock": "pyramids.base._locks",
     "RasterMeta": "pyramids.base._raster_meta",
+    "promote_gdal_symbols": "pyramids.base._bootstrap",
     "_is_identity_packing": "pyramids.base._utils",
     "apply_unpack": "pyramids.base._utils",
     "extra_hint": "pyramids.base._utils",
