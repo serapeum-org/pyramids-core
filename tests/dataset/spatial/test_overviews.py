@@ -2710,7 +2710,7 @@ class TestGetOverviewDataset:
             np.zeros((32, 32), dtype="float32"),
             geo_ref=GeoReference(top_left_corner=(0.0, 32.0), cell_size=1.0, epsg=4326),
         )
-        described.meta_data = {"units": "K", "source": "reanalysis"}
+        described.metadata = {"units": "K", "source": "reanalysis"}
         bare = Dataset.from_array(
             np.zeros((32, 32), dtype="float32"),
             geo_ref=GeoReference(top_left_corner=(0.0, 32.0), cell_size=1.0, epsg=4326),
@@ -2725,8 +2725,8 @@ class TestGetOverviewDataset:
                 f"dataset metadata lost: {described_level.metadata}"
             )
             bare_level = bare.io.get_overview_dataset()
-            assert bare_level.meta_data == {}, (
-                f"a metadata-less parent must not gain any: {bare_level.meta_data}"
+            assert bare_level.metadata == {}, (
+                f"a metadata-less parent must not gain any: {bare_level.metadata}"
             )
         finally:
             for handle in (described_level, bare_level):

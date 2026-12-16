@@ -351,7 +351,7 @@ class TestMetadataDomains:
         """A custom domain can be written and read back, and appears in the list."""
         plain.set_metadata({"A": "1", "B": "2"}, domain="MYDOMAIN")
         assert plain.get_metadata("MYDOMAIN") == {"A": "1", "B": "2"}, "round-trip"
-        assert "MYDOMAIN" in plain.meta_data_domains, "written domain must be listed"
+        assert "MYDOMAIN" in plain.metadata_domains, "written domain must be listed"
 
     def test_set_meta_data_replaces_the_domain(self, plain):
         """The setter replaces a domain's metadata rather than merging."""
@@ -390,7 +390,7 @@ class TestMetadataDomains:
         plain.set_metadata({"A": "1"}, domain="D")
         plain.set_metadata({}, domain="D")
         assert plain.get_metadata("D") == {}, "an empty dict must empty the domain keys"
-        assert "D" in plain.meta_data_domains, "the emptied domain name is still listed"
+        assert "D" in plain.metadata_domains, "the emptied domain name is still listed"
 
     def test_meta_data_domains_normalizes_none(self, plain, mocker):
         """A GDAL handle returning None for the domain list normalises to []."""
@@ -399,8 +399,8 @@ class TestMetadataDomains:
 
     def test_meta_data_setter_still_merges(self, plain):
         """The existing `meta_data` setter is unchanged (per-key merge)."""
-        plain.meta_data = {"A": "1"}
-        plain.meta_data = {"B": "2"}
+        plain.metadata = {"A": "1"}
+        plain.metadata = {"B": "2"}
         assert plain.get_metadata() == {"A": "1", "B": "2"}, "meta_data still merges"
 
     def test_set_meta_data_read_only_raises(self, tmp_path):

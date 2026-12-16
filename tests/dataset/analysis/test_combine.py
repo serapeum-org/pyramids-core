@@ -850,7 +850,7 @@ class TestCombine:
             already do.
         """
         left = _raster(np.full((3, 3), 3.0, "float32"))
-        left.meta_data = {"SENSOR": "OLI"}
+        left.metadata = {"SENSOR": "OLI"}
 
         result = left - _raster(np.full((3, 3), 1.0, "float32"))
 

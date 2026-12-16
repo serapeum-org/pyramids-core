@@ -132,10 +132,6 @@ class SpatialObject(Protocol):
         """
         ...
 
-    def to_file(self, path: str | Path, *args: Any, **kwargs: Any) -> None:
-        """Serialize this object to `path` (protocol stub; see concrete impls)."""
-        ...
-
     def plot(self, *args: Any, **kwargs: Any) -> Any:
         """Render a matplotlib view of this object (protocol stub; see concrete impls)."""
         ...
@@ -196,12 +192,6 @@ class RasterLike(SpatialObject, Protocol):
     crs: Any
     raster: Any
 
-    def read_array(
-        self, *args: Any, **kwargs: Any
-    ) -> ArrayLike:  # pragma: no cover - protocol stub
-        """Read band data as a numpy or dask array (protocol stub; see concrete impls)."""
-        ...
-
     @classmethod
     def from_array(  # pragma: no cover - protocol stub
         cls,
@@ -217,66 +207,6 @@ class RasterLike(SpatialObject, Protocol):
         bare form made an incompatible override invisible to static checkers,
         which is how the concrete implementations came to disagree.
         """
-        ...
-
-    def crop(
-        self, *args: Any, **kwargs: Any
-    ) -> RasterLike:  # pragma: no cover - protocol stub
-        """Crop to a mask / bounds (protocol stub; see concrete impls)."""
-        ...
-
-    def to_crs(
-        self, *args: Any, **kwargs: Any
-    ) -> RasterLike:  # pragma: no cover - protocol stub
-        """Reproject to a target CRS (protocol stub; see concrete impls)."""
-        ...
-
-    def overlay(
-        self, *args: Any, **kwargs: Any
-    ) -> Any:  # pragma: no cover - protocol stub
-        """Zonal/overlay extraction against another object (protocol stub)."""
-        ...
-
-    def extract(
-        self, *args: Any, **kwargs: Any
-    ) -> Any:  # pragma: no cover - protocol stub
-        """Extract cell values (protocol stub; see concrete impls)."""
-        ...
-
-    def change_no_data_value(  # pragma: no cover - protocol stub
-        self, *args: Any, **kwargs: Any
-    ) -> Any:
-        """Change the no-data sentinel (protocol stub; see concrete impls)."""
-        ...
-
-    def create_overviews(
-        self, *args: Any, **kwargs: Any
-    ) -> Any:  # pragma: no cover - protocol stub
-        """Build reduced-resolution overviews (protocol stub)."""
-        ...
-
-    def recreate_overviews(  # pragma: no cover - protocol stub
-        self, *args: Any, **kwargs: Any
-    ) -> Any:
-        """Rebuild overviews (protocol stub; see concrete impls)."""
-        ...
-
-    def get_overview(
-        self, *args: Any, **kwargs: Any
-    ) -> Any:  # pragma: no cover - protocol stub
-        """Return an overview level (protocol stub; see concrete impls)."""
-        ...
-
-    def get_overview_dataset(
-        self, *args: Any, **kwargs: Any
-    ) -> Any:  # pragma: no cover - protocol stub
-        """Return an overview level as a Dataset (protocol stub; see concrete impls)."""
-        ...
-
-    def read_overview_array(  # pragma: no cover - protocol stub
-        self, *args: Any, **kwargs: Any
-    ) -> ArrayLike:
-        """Read an overview level as an array (protocol stub)."""
         ...
 
 

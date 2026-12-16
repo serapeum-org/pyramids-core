@@ -94,8 +94,13 @@ def _declared_parameters(member) -> set[str]:
     }
 
 
-def _public_callables(cls: type, *, skip_facades: bool) -> list[tuple[str, object]]:
-    """Public callables of `cls` (inherited included); optionally drop deprecation facades."""
+def _public_callables(cls: type) -> list[tuple[str, object]]:
+    """Public callables of `cls`, inherited included.
+
+    The `skip_facades` knob and its `_is_deprecated_facade` helper went with the facades
+    themselves in 0.90.0 (#1645): with no member whose body is a deprecation warning plus a
+    delegation, the filter matched nothing and both call sites below behaved identically.
+    """
     found = []
     for name, member in inspect.getmembers(cls, callable):
         if name.startswith("_"):
@@ -103,8 +108,6 @@ def _public_callables(cls: type, *, skip_facades: bool) -> list[tuple[str, objec
         try:
             inspect.signature(member)
         except (TypeError, ValueError):
-            continue
-        if skip_facades and _is_deprecated_facade(member):
             continue
         found.append((name, member))
     return found
@@ -114,13 +117,12 @@ def _surface() -> list[tuple[str, object]]:
     """The documented mesh surface: engine methods, plus non-facade MeshDataset methods."""
     items: list[tuple[str, object]] = [
         (f"MeshDataset.{name}", member)
-        for name, member in _public_callables(MeshDataset, skip_facades=True)
+        for name, member in _public_callables(MeshDataset)
     ]
     for engine in _ENGINES:
         label = engine.__name__.lstrip("_")
         items.extend(
-            (f"{label}.{name}", member)
-            for name, member in _public_callables(engine, skip_facades=False)
+            (f"{label}.{name}", member) for name, member in _public_callables(engine)
         )
     return items
 

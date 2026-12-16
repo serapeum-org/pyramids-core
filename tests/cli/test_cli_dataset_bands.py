@@ -134,7 +134,7 @@ def geoloc_raster(tmp_path) -> str:
     # Set the domain in update mode and flush so GDAL persists it (a GTiff
     # CreateCopy drops the GEOLOCATION domain; an update-mode write keeps it).
     writable = Dataset.read_file(path, read_only=False)
-    writable.set_meta_data(domain, domain="GEOLOCATION")
+    writable.set_metadata(domain, domain="GEOLOCATION")
     writable.raster.FlushCache()
     writable = None
     return path

@@ -615,7 +615,7 @@ class TestTheResultKeepsItsIdentity:
         """
         raster = _raster()
         raster.band_names = ["reflectance"]
-        raster.meta_data = {"source": "sentinel"}
+        raster.metadata = {"source": "sentinel"}
         return raster
 
     def test_where_keeps_the_band_names(self):
@@ -640,7 +640,7 @@ class TestTheResultKeepsItsIdentity:
         assert (
             labelled.analysis.where(VALUES > 2).band_names == (labelled + 1).band_names
         )
-        assert labelled.analysis.where(VALUES > 2).metadata == (labelled + 1).meta_data
+        assert labelled.analysis.where(VALUES > 2).metadata == (labelled + 1).metadata
 
     def test_fillna_keeps_them_too(self):
         """`fillna` writes to the gaps; it does not rename the band."""

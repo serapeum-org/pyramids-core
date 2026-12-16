@@ -81,7 +81,7 @@ class TestTheVerdictsMatchXarray:
         """
         raster = _raster()
         tagged = _raster()
-        tagged.meta_data = {"units": "mm"}
+        tagged.metadata = {"units": "mm"}
         assert raster.metadata == {}, "precondition: the tags start out empty"
         assert raster.analysis.equals(tagged)
         assert not raster.analysis.identical(tagged)
@@ -89,9 +89,9 @@ class TestTheVerdictsMatchXarray:
     def test_the_same_tags_on_both_sides_are_identical(self):
         """Metadata only separates the two verdicts when it actually differs."""
         raster = _raster()
-        raster.meta_data = {"units": "mm"}
+        raster.metadata = {"units": "mm"}
         same = _raster()
-        same.meta_data = {"units": "mm"}
+        same.metadata = {"units": "mm"}
         assert raster.analysis.identical(same)
 
     def test_a_different_grid_is_neither(self):
@@ -267,7 +267,7 @@ class TestOnAVariableReadFromAStore:
         """The defect: `identical` raised `TypeError` on any variable from a file.
 
         Test scenario:
-            `_attributes_match` did `dict(self._ds.meta_data or {})`, and a variable's
+            `_attributes_match` did `dict(self._ds.metadata or {})`, and a variable's
             `meta_data` is a `NetCDFMetadata` — not iterable, no `to_dict`. `equals` on
             the same pair answered `True`, because only `identical` reads the tags.
         """

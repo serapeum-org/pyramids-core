@@ -449,8 +449,8 @@ class TestProperties:
         src = Dataset(src)
         src = src.copy()
         assert src.metadata == {"AREA_OR_POINT": "Area"}
-        src.meta_data = {"key": "value"}
-        assert src.meta_data == {"AREA_OR_POINT": "Area", "key": "value"}
+        src.metadata = {"key": "value"}
+        assert src.metadata == {"AREA_OR_POINT": "Area", "key": "value"}
 
     def test_epsg(self, src: gdal.Dataset):
         src = Dataset(src)

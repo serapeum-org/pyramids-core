@@ -1111,8 +1111,8 @@ class TestDatasetProperties:
 
     def test_meta_data_setter(self, single_band_dataset):
         """meta_data setter should store key-value metadata."""
-        single_band_dataset.meta_data = {"MY_KEY": "MY_VALUE"}
-        md = single_band_dataset.meta_data
+        single_band_dataset.metadata = {"MY_KEY": "MY_VALUE"}
+        md = single_band_dataset.metadata
         assert "MY_KEY" in md, "Metadata key not found"
         assert md["MY_KEY"] == "MY_VALUE", "Metadata value mismatch"
 

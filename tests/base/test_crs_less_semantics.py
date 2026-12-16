@@ -1080,7 +1080,7 @@ class TestDerivedStateStaysConsistent:
         assert dataset.epsg is None, "fixture must start with no EPSG"
         assert not dataset.crs, "fixture must start with no CRS"
 
-        dataset.meta_data = {
+        dataset.metadata = {
             "lon#units": "degrees_east",
             "lat#units": "degrees_north",
         }
