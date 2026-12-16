@@ -247,3 +247,54 @@ class TestLaplacianSmooth:
         out = mesh.laplacian_smooth(n_iterations=5, relaxation=0.0)
 
         np.testing.assert_allclose(np.asarray(out.node_x), np.asarray(mesh.node_x))
+
+
+class TestPolygonFaces:
+    """How the operations behave on a face that is not a triangle."""
+
+    @staticmethod
+    def _quad_face():
+        """A single four-node face -- a legal `Mesh2d`, but not a triangle."""
+        return _mesh([0.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 1.0], [[0, 1, 2, 3]])
+
+    def test_aspect_ratios_refuses_a_non_triangular_face_by_name(self):
+        """A quad face is refused rather than scored by a triangle-only formula.
+
+        Test scenario:
+            `circumradius / (2 * inradius)` is defined for triangles, and `Mesh2d` accepts
+            arbitrary polygons, so a quad would otherwise receive a number that means nothing.
+            The refusal names the face, its node count, and the way out.
+        """
+        with pytest.raises(ValueError, match=r"face 0 has 4 nodes") as excinfo:
+            self._quad_face().aspect_ratios()
+
+        assert "fan_triangles()" in str(excinfo.value), (
+            f"the refusal should point at the remedy: {excinfo.value}"
+        )
+
+    def test_the_ring_follows_the_polygon_not_its_diagonal(self):
+        """On a quad face adjacency follows the edges, so 0 and 2 are not neighbours.
+
+        Test scenario:
+            This is the documented difference from the triangle-only reference, which makes
+            every pair in a face adjacent. A quad's diagonal is not an edge, so node 0
+            neighbours only 1 and 3.
+        """
+        adj = self._quad_face().neighbour_lists()
+
+        assert adj[0] == [1, 3], f"node 0 should ring the polygon, got {adj[0]}"
+        assert 2 not in adj[0], "the quad's diagonal is not an edge"
+
+    def test_a_single_polygon_is_all_boundary(self):
+        """Every edge of a lone quad face belongs to one face."""
+        assert bool(self._quad_face().boundary_vertex_mask().all()), (
+            "a single face has no interior node"
+        )
+
+    def test_smoothing_a_single_polygon_is_a_no_op(self):
+        """With every node pinned to the boundary, nothing moves."""
+        mesh = self._quad_face()
+
+        out = mesh.laplacian_smooth(n_iterations=3)
+
+        np.testing.assert_allclose(np.asarray(out.node_x), np.asarray(mesh.node_x))
