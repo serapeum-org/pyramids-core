@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8644,7 +8644,8 @@ job's <code>.coverage</code> artifact, runs <code>coverage combine</code>, and e
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>dev<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># pytest benchmarks --benchmark-only …</span>
 </code></pre></div>
 <p>Benchmarks are <strong>not</strong> a build gate — shared GitHub runners are too noisy to compare absolute milliseconds
-commit-to-commit. The nightly <code>benchmarks.yml</code> workflow (04:00 UTC, plus <code>workflow_dispatch</code>) runs the suite,
+commit-to-commit. The <code>benchmarks.yml</code> workflow — every merge to <code>main</code>, again after a release, plus
+<code>workflow_dispatch</code> — runs the suite on ubuntu, windows and macOS (one chart series per OS),
 uploads the raw <code>--benchmark-json</code> as a 90-day artifact, and feeds
 <a href="https://github.com/benchmark-action/github-action-benchmark"><code>github-action-benchmark</code></a>, which appends each run to
 a history on <code>gh-pages</code> and publishes a trend chart:</p>
