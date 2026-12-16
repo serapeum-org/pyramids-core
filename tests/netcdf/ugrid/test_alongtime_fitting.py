@@ -447,7 +447,7 @@ class TestCoarsenCollapse:
         ds = _temporal(
             np.array([[np.nan, np.nan], [np.nan, np.nan], [1.0, 1.0], [3.0, 3.0]])
         )
-        ds.coarsen(2, how, boundary="trim")
+        ds.selection.coarsen(2, how, boundary="trim")
         leaked = [
             w
             for w in recwarn

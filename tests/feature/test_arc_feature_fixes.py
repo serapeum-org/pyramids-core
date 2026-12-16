@@ -243,11 +243,3 @@ class TestExplodeGeomTypeParam:
             warnings.simplefilter("error")
             result = fc.explode("multipolygon")
         assert len(result) == 2, f"expected 2 polygons, got {len(result)}"
-
-    def test_geometry_keyword_is_deprecated_but_still_works(self):
-        """The old ``geometry=`` keyword still explodes but warns DeprecationWarning."""
-        fc = self._multipolygon_fc()
-        with pytest.warns(DeprecationWarning, match="geom_type"):
-            result = fc.explode(geometry="multipolygon")
-        assert len(result) == 2, f"expected 2 polygons, got {len(result)}"
-        assert set(result.geom_type) == {"Polygon"}

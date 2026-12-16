@@ -2885,69 +2885,6 @@ class _IO(_Engine["Dataset"]):
                 pass
         return payload
 
-    def to_raster(
-        self,
-        path: str | Path,
-        band: int = 0,
-        tile_length: int | None = None,
-        creation_options: list[str] | None = None,
-        driver: str | None = None,
-        *,
-        compute: bool = True,
-        lock: Any = None,
-        reopen: bool = True,
-    ) -> Any:
-        """Deprecated alias of :meth:`to_file`.
-
-        .. deprecated::
-            ``to_raster`` is a redundant second name for :meth:`to_file` and will
-            be removed in a future release. Call :meth:`to_file` instead; the
-            arguments are identical.
-
-        Forwards every argument to :meth:`to_file`; see that method's
-        documentation for the full contract.
-
-        Args:
-            path: Destination raster path.
-            band: Zero-based band index (selects a single band for ASCII-grid drivers only).
-            tile_length: Internal tile size in pixels, or ``None`` for the driver default.
-            creation_options: GDAL creation options as ``"KEY=VALUE"`` strings, or ``None``.
-            driver: GDAL driver short name, or ``None`` to infer it from ``path``.
-            compute: Write eagerly (``True``) or, for a lazy dataset, return a delayed write.
-            lock: Optional lock for parallel delayed writes.
-            reopen: Reopen the written file and return the resulting dataset (``True``), or
-                return ``None`` after writing (``False``).
-
-        Returns:
-            Whatever :meth:`to_file` returns: ``None`` for an eager write, or a delayed
-            write object when ``compute=False``.
-
-        Examples:
-            - Write a dataset to a GeoTIFF (use the canonical ``to_file``):
-
-              ```python
-              >>> from pyramids.dataset import Dataset
-              >>> ds = Dataset.read_file("in.tif")  # doctest: +SKIP
-              >>> ds.io.to_file("out.tif")  # doctest: +SKIP
-
-              ```
-        """
-        warnings.warn(
-            "`to_raster` is deprecated and will be removed in a future release; use `to_file`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.to_file(
-            path,
-            band=band,
-            tile_length=tile_length,
-            creation_options=creation_options,
-            driver=driver,
-            compute=compute,
-            lock=lock,
-            reopen=reopen,
-        )
-
     def _tile_offsets(self, size: int = 256) -> Generator:
         """Dataset square window size/offsets.
 
@@ -3746,21 +3683,6 @@ class _IO(_Engine["Dataset"]):
                         )
             result = dst_obj
         return result
-
-    def map_blocks(self, *args: Any, **kwargs: Any) -> Any:
-        """Deprecated alias — use :meth:`Analysis.map_blocks`.
-
-        `map_blocks` moved from the `io` engine to `analysis` (#1690). This alias keeps
-        `ds.io.map_blocks(...)` working, emitting a `DeprecationWarning`, until it is
-        removed in 0.90.0.
-        """
-        warnings.warn(
-            "`ds.io.map_blocks` is deprecated and will be removed in 0.90.0; use "
-            "`ds.analysis.map_blocks`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._ds.analysis.map_blocks(*args, **kwargs)
 
     def to_xyz(
         self,

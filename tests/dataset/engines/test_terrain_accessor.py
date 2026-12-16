@@ -27,25 +27,6 @@ def test_accessor_is_a_terrain_engine(dem: Dataset):
     assert isinstance(dem.terrain, _Terrain)
 
 
-def test_slope_accessor_matches_flat_facade(dem: Dataset):
-    np.testing.assert_array_equal(
-        np.asarray(dem.slope()), np.asarray(dem.terrain.slope())
-    )
-
-
-def test_aspect_accessor_matches_flat_facade(dem: Dataset):
-    np.testing.assert_array_equal(
-        np.asarray(dem.aspect()), np.asarray(dem.terrain.aspect())
-    )
-
-
-def test_hillshade_accessor_matches_flat_facade(dem: Dataset):
-    np.testing.assert_array_equal(
-        np.asarray(dem.hillshade(azimuth=300.0, altitude=40.0)),
-        np.asarray(dem.terrain.hillshade(azimuth=300.0, altitude=40.0)),
-    )
-
-
 def test_slope_units_forwarded_through_accessor(dem: Dataset):
     deg = float(np.nanmax(np.asarray(dem.terrain.slope(units="degrees"))))
     rad = float(np.nanmax(np.asarray(dem.terrain.slope(units="radians"))))

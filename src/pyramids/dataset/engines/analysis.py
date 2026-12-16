@@ -2646,22 +2646,6 @@ class _Analysis(_Engine["Dataset"]):
             )
         return requested
 
-    def fill(
-        self, value: float | int, inplace: bool = False, path: str | Path | None = None
-    ) -> Dataset | None:
-        """Deprecated alias for :meth:`fill_domain`.
-
-        Renamed to `fill_domain` because it writes the *domain* (the cells that
-        already hold data), not the gaps -- the opposite of :meth:`fillna`.
-        """
-        warnings.warn(
-            "`fill` is deprecated and will be removed in a future release; use "
-            "`fill_domain` (it writes the data cells, not the gaps -- `fillna` writes the gaps).",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.fill_domain(value, inplace=inplace, path=path)
-
     def fill_domain(
         self, value: float | int, inplace: bool = False, path: str | Path | None = None
     ) -> Dataset | None:
@@ -5560,54 +5544,6 @@ class _Analysis(_Engine["Dataset"]):
             for i in range(out_ds.RasterCount):
                 out_ds.GetRasterBand(i + 1).SetNoDataValue(float(nodata))
         return self._ds.__class__(out_ds, access="write")
-
-    def overlay(
-        self,
-        classes_map,
-        band: int = 0,
-        exclude_value: float | int | None = None,
-    ) -> dict[float, list[float]]:
-        """Deprecated alias — group this dataset's values by a class raster.
-
-        .. deprecated::
-            `overlay` is superseded by :meth:`zonal_stats`, which accepts a categorical raster as its zones and
-            returns a :class:`geopandas.GeoDataFrame`. Use
-            ``ds.analysis.zonal_stats(classes_map, raw_values=True)`` and read its ``raw_values`` column instead. This
-            alias still returns the old ``dict[class, list]`` and will be removed in 0.90.0.
-
-        Args:
-            classes_map (Dataset):
-                The aligned class raster whose distinct values define the zones.
-            band (int):
-                Band index on the base raster. Default is 0.
-            exclude_value (Numeric, optional):
-                A physical value to drop from the extracted values. Default is None.
-
-        Returns:
-            Dict:
-                Each class value mapped to the list of base values that fall inside it (row-major order).
-
-        Raises:
-            AlignmentError: `classes_map` is not aligned with this dataset.
-        """
-        warnings.warn(
-            "`overlay` is deprecated and will be removed in 0.90.0; use "
-            "`zonal_stats(classes_map, raw_values=True)` and read its `raw_values` column.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        gdf = self._ds._zonal_stats(
-            classes_map,
-            stats=("count",),
-            band=band if band is not None else 0,
-            exclude_value=exclude_value,
-            raw_values=True,
-        )
-        return {
-            key: list(vals)
-            for key, vals in zip(gdf.index, gdf["raw_values"])
-            if len(vals)
-        }
 
     def get_mask(self, band: int = 0) -> np.typing.NDArray:
         """Get the mask array.

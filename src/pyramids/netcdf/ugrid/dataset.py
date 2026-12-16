@@ -21,17 +21,11 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast, overload
 from uuid import uuid4
 
 import cftime
-import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
 
 if TYPE_CHECKING:
-    from cleopatra.glyphs.gridded.array_glyph import PointOverlay
-    from cleopatra.styling.colorbar import ColorBar
-    from cleopatra.styling.params import Contour, DataStyle
-    from cleopatra.styling.scaling import ColorScaling
-
     from pyramids.netcdf.ugrid.branches import Network
     from pyramids.netcdf.ugrid.mesh1d import Mesh1d
     from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
@@ -73,7 +67,6 @@ from pyramids.base.crs import (
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.ops.units import convert_array
-from pyramids.feature import FeatureCollection
 from pyramids.netcdf._mdim import no_data_value_of, open_mdarray
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
 
@@ -795,16 +788,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """
         return self._crs_wkt if self.crs is not None else None
 
-    def set_crs(self, crs: str | None = None, epsg: int | None = None) -> None:
-        """Facade -- delegates to :meth:`_MeshSpatial.set_crs`."""
-        warnings.warn(
-            "`mesh.set_crs` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.spatial.set_crs`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.spatial.set_crs(crs=crs, epsg=epsg)
-
     @staticmethod
     def _same_topology_connectivity(mine: Any, theirs: Any) -> bool:
         """True when two meshes share a topology kind and the same defining connectivity.
@@ -862,16 +845,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 return False
         return True
 
-    def equals(self, other: object) -> bool:
-        """Facade -- delegates to :meth:`_MeshAnalysis.equals`."""
-        warnings.warn(
-            "`mesh.equals` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.equals`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.equals(other)
-
     def _equals_impl(self, other: object) -> bool:
         """Implementation of :meth:`_MeshAnalysis.equals`; see that method for the contract."""
         if not isinstance(other, MeshDataset):
@@ -918,16 +891,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if self.crs is not None and other.crs is not None:
             return self.crs == other.crs
         return self._crs_wkt == other._crs_wkt
-
-    def identical(self, other: object) -> bool:
-        """Facade -- delegates to :meth:`_MeshAnalysis.identical`."""
-        warnings.warn(
-            "`mesh.identical` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.identical`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.identical(other)
 
     def _identical_impl(self, other: object) -> bool:
         """Implementation of :meth:`_MeshAnalysis.identical`; see that method for the contract."""
@@ -1084,124 +1047,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         return self._data_variables.get(key, default)
 
     @property
-    def data_vars(self) -> dict[str, MeshVariable]:
-        """Deprecated. xarray's name for :attr:`variables`; use that instead.
-
-        A fresh dict, so mutating it never changes the dataset — variable edits go through
-        ``mesh.variables.with_variable`` / ``.drop_variables`` / ``.rename_variable``, which each
-        return a new dataset. (The same-named methods on `MeshDataset` itself are deprecated
-        facades over those, so this does not send you from one deprecated member to another.)
-
-        That mutability does NOT carry over to the replacement, and the difference bites on
-        migration: :attr:`variables` is a read-only mapping, so ``d = mesh.data_vars; d["x"] = v``
-        -- legal here, because this returns a throwaway dict -- becomes ``TypeError`` as
-        ``mesh.variables["x"] = v``. Since mutating the copy never affected the dataset, such a
-        line was already a no-op; drop it rather than port it.
-
-        .. deprecated::
-            Use :attr:`variables`, which is a read-only mapping of the same
-            ``{name: variable}`` pairs and also carries the editing verbs. This alias warns on
-            every read and is removed at 0.90.0. It previously warned about nothing, because
-            :attr:`variables` had no read half to migrate to.
-
-        Returns:
-            dict[str, MeshVariable]: A fresh ``{name: variable}`` dict.
-
-        Warns:
-            DeprecationWarning: On every read, naming :attr:`variables` as the replacement. The
-                wording is identical to
-                :attr:`pyramids.netcdf.netcdf.NetCDFBase.data_vars`, so one deprecation window
-                is described one way on both classes.
-
-        Examples:
-            - Reading it warns, and :attr:`variables` is the replacement:
-                ```python
-                >>> import warnings
-                >>> import numpy as np
-                >>> from pyramids.netcdf.ugrid import MeshDataset
-                >>> mesh = MeshDataset.from_arrays(
-                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
-                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
-                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
-                ...     data={"depth": np.array([2.0, 4.0])},
-                ... )
-                >>> with warnings.catch_warnings(record=True) as caught:
-                ...     warnings.simplefilter("always")
-                ...     names = sorted(mesh.data_vars)
-                >>> names
-                ['depth']
-                >>> caught[0].category.__name__
-                'DeprecationWarning'
-
-                ```
-            - The same names, read without a warning:
-                ```python
-                >>> import numpy as np
-                >>> from pyramids.netcdf.ugrid import MeshDataset
-                >>> mesh = MeshDataset.from_arrays(
-                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
-                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
-                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
-                ...     data={"depth": np.array([2.0, 4.0])},
-                ... )
-                >>> sorted(mesh.variables)
-                ['depth']
-                >>> mesh.variables["depth"].data.tolist()
-                [2.0, 4.0]
-
-                ```
-
-        See Also:
-            MeshDataset.variables: The replacement -- a read mapping that also edits.
-        """
-        warnings.warn(
-            "`data_vars` is deprecated and will be removed in a future release; use "
-            "`variables`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return dict(self._data_variables)
-
-    def with_variable(
-        self,
-        name: str,
-        data: np.ndarray,
-        *,
-        location: str = "face",
-        nodata: float | None = None,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshVariables.with_variable`."""
-        warnings.warn(
-            "`mesh.with_variable` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.variables.with_variable`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.variables.with_variable(
-            name, data, location=location, nodata=nodata
-        )
-
-    def drop_variables(self, names: str | list[str]) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshVariables.drop_variables`."""
-        warnings.warn(
-            "`mesh.drop_variables` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.variables.drop_variables`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.variables.drop_variables(names)
-
-    def rename_variable(self, old: str, new: str) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshVariables.rename_variable`."""
-        warnings.warn(
-            "`mesh.rename_variable` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.variables.rename_variable`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.variables.rename_variable(old, new)
-
-    @property
     def metadata(self) -> MeshMetadata:
         """Full metadata summary for this dataset."""
         topo_tuple = (self._topology_info,) if self._topology_info else ()
@@ -1217,31 +1062,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             n_edges=self.n_edge,
         )
         return result
-
-    def to_dataset(
-        self,
-        variable_name: str,
-        cell_size: float,
-        method: str = "nearest",
-        bounds: tuple[float, float, float, float] | None = None,
-        epsg: int | None = None,
-        nodata: float = -9999.0,
-    ) -> Dataset:
-        """Facade -- delegates to :meth:`_MeshIO.to_dataset`."""
-        warnings.warn(
-            "`mesh.to_dataset` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.io.to_dataset`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.io.to_dataset(
-            variable_name,
-            cell_size,
-            method=method,
-            bounds=bounds,
-            epsg=epsg,
-            nodata=nodata,
-        )
 
     def _to_dataset_impl(
         self,
@@ -1297,23 +1117,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
         return result
 
-    def crop(
-        self,
-        mask: Any = None,
-        touch: bool = True,
-        *,
-        bbox: tuple[float, float, float, float] | list[float] | None = None,
-        epsg: int | None = None,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSpatial.crop`."""
-        warnings.warn(
-            "`mesh.crop` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.spatial.crop`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.spatial.crop(mask, touch, bbox=bbox, epsg=epsg)
-
     def _wrap_subset(
         self, mesh: Mesh2d, data_variables: dict[str, MeshVariable]
     ) -> MeshDataset:
@@ -1343,55 +1146,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             # is deliberately NOT carried: it maps faces to volumes, and those indices move.
             layer_coordinate=self._layer_coordinate,
         )
-
-    def clip(self, mask: Any, touch: bool = True) -> MeshDataset:
-        """Facade -- deprecated alias of :meth:`_MeshSpatial.crop`.
-
-        Points straight at ``mesh.spatial.crop`` (not the also-deprecated
-        ``mesh.analysis.clip``) so only one DeprecationWarning fires per call (#1688).
-        """
-        warnings.warn(
-            "`mesh.clip` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.spatial.crop(mask)`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.spatial.crop(mask, touch=touch)
-
-    def subset_by_bounds(
-        self,
-        xmin: float,
-        ymin: float,
-        xmax: float,
-        ymax: float,
-    ) -> MeshDataset:
-        """Facade -- deprecated alias of :meth:`_MeshSpatial.crop`.
-
-        Points straight at ``mesh.spatial.crop`` (not the also-deprecated
-        ``mesh.spatial.subset_by_bounds``) so only one DeprecationWarning fires per call (#1688).
-        """
-        warnings.warn(
-            "`mesh.subset_by_bounds` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.spatial.crop(bbox=(xmin, ymin, xmax, ymax))`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.spatial.crop(bbox=(xmin, ymin, xmax, ymax))
-
-    def to_crs(
-        self,
-        crs: int | str | Any = None,
-        *,
-        to_epsg: int | str | Any = None,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSpatial.to_crs`."""
-        warnings.warn(
-            "`mesh.to_crs` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.spatial.to_crs`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.spatial.to_crs(crs, to_epsg=to_epsg)
 
     @property
     def time_values(self) -> list | None:
@@ -1452,18 +1206,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             stacklevel=2,
         )
         return self.selection.isel(time=slice(start, stop))
-
-    def attach_data(
-        self, path: str | Path, driver: str | None = None, lazy: bool = True
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshVariables.attach_data`."""
-        warnings.warn(
-            "`mesh.attach_data` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.variables.attach_data`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.variables.attach_data(path, driver, lazy)
 
     def _attach_data_impl(
         self, path: str | Path, driver: str | None = None, lazy: bool = True
@@ -1536,18 +1278,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             file_name=self._file_name,
         )
 
-    def to_file(
-        self, path: str | Path, driver: str | None = None, **options: Any
-    ) -> None:
-        """Facade -- delegates to :meth:`_MeshIO.to_file`."""
-        warnings.warn(
-            "`mesh.to_file` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.io.to_file`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.io.to_file(path, driver, **options)
-
     def _to_file_impl(
         self,
         path: str | Path,
@@ -1580,16 +1310,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         # single-topology write.
         network = self._resolve_write_network(network)
         self._write_ugrid_netcdf(Path(path), network=network)
-
-    def to_bytes(self) -> bytes:
-        """Facade -- delegates to :meth:`_MeshIO.to_bytes`."""
-        warnings.warn(
-            "`mesh.to_bytes` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.io.to_bytes`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.io.to_bytes()
 
     def _to_bytes_impl(self) -> bytes:
         """Implementation of :meth:`_MeshIO.to_bytes`; see that method for the contract."""
@@ -1812,20 +1532,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 stacklevel=4,
             )
 
-    def to_geodataframe(
-        self,
-        variable_name: str | None = None,
-        location: str = "face",
-    ) -> gpd.GeoDataFrame:
-        """Facade -- delegates to :meth:`_MeshVector.to_geodataframe`."""
-        warnings.warn(
-            "`mesh.to_geodataframe` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.vector.to_geodataframe`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.vector.to_geodataframe(variable_name, location)
-
     def _build_geometries(self, location: str) -> list:
         """Build the geometry list for a mesh location.
 
@@ -1882,32 +1588,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             else LineString()
             for i in range(enc.n_elements)
         ]
-
-    def to_feature_collection(
-        self,
-        variable_name: str | None = None,
-        location: str = "face",
-    ) -> FeatureCollection:
-        """Facade -- delegates to :meth:`_MeshVector.to_feature_collection`."""
-        warnings.warn(
-            "`mesh.to_feature_collection` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.vector.to_feature_collection`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.vector.to_feature_collection(variable_name, location)
-
-    def voronoi_polygons(
-        self, *, clip: FeatureCollection | None = None
-    ) -> FeatureCollection:
-        """Facade -- delegates to :meth:`_MeshVector.voronoi_polygons`."""
-        warnings.warn(
-            "`mesh.voronoi_polygons` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.vector.voronoi_polygons`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.vector.voronoi_polygons(clip=clip)
 
     @classmethod
     def from_arrays(
@@ -3186,26 +2866,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     return list(stamps)
         return None
 
-    def isel_layer(self, index: int | slice | list[int] | np.ndarray) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.isel_layer`."""
-        warnings.warn(
-            "`mesh.isel_layer` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.isel_layer`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.isel_layer(index)
-
-    def sel_layer(self, value: Any) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.sel_layer`."""
-        warnings.warn(
-            "`mesh.sel_layer` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.sel_layer`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.sel_layer(value)
-
     def _isel_layer_ragged(
         self, index: int | slice | list[int] | np.ndarray
     ) -> MeshDataset:
@@ -3311,28 +2971,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             crs_wkt=self._crs_wkt,
             file_name=self._file_name,
         )
-
-    def collapse_layer(self, layer: int, *, location: str = "face") -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.collapse_layer`."""
-        warnings.warn(
-            "`mesh.collapse_layer` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.collapse_layer`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.collapse_layer(layer, location=location)
-
-    def to_dataframe(
-        self, variables: Sequence[str] | None = None, *, dropna: bool = False
-    ) -> pd.DataFrame:
-        """Facade -- delegates to :meth:`_MeshInterop.to_dataframe`."""
-        warnings.warn(
-            "`mesh.to_dataframe` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.interop.to_dataframe`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.interop.to_dataframe(variables, dropna=dropna)
 
     def _variable_frames(self, name: str, var: MeshVariable) -> list[pd.DataFrame]:
         """One tidy block per (time step, layer) of a single variable.
@@ -3793,26 +3431,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             network=self._network,
         )
 
-    def active_mask(self, variable_name: str) -> np.typing.NDArray | None:
-        """Facade -- delegates to :meth:`_MeshTopology.active_mask`."""
-        warnings.warn(
-            "`mesh.active_mask` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.topology.active_mask`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.topology.active_mask(variable_name)
-
-    def masked_values(self, variable_name: str) -> np.typing.NDArray:
-        """Facade -- delegates to :meth:`_MeshAnalysis.masked_values`."""
-        warnings.warn(
-            "`mesh.masked_values` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.masked_values`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.masked_values(variable_name)
-
     def _masked_values_impl(self, variable_name: str) -> np.typing.NDArray:
         """Implementation of :meth:`_MeshAnalysis.masked_values`; see that method for the contract."""
         var = self[variable_name]
@@ -3952,69 +3570,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             arrays[name] = gaps_as_nan(data, var.nodata)
         return variable_summary(arrays, metrics=metrics, skipna=skipna, ddof=ddof)
 
-    def sample(
-        self,
-        variable_name: str,
-        x: float | np.ndarray,
-        y: float | np.ndarray,
-        *,
-        method: str = "contains",
-        time_index: int = 0,
-    ) -> np.typing.NDArray:
-        """Facade -- delegates to :meth:`_MeshAnalysis.sample`."""
-        warnings.warn(
-            "`mesh.sample` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.sample`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.sample(
-            variable_name, x, y, method=method, time_index=time_index
-        )
-
-    def weighted(
-        self,
-        variable_name: str,
-        *,
-        how: str = "mean",
-        time_index: int = 0,
-        q: float | None = None,
-    ) -> float:
-        """Facade -- delegates to :meth:`_MeshSelection.weighted`."""
-        warnings.warn(
-            "`mesh.weighted` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.weighted`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.weighted(
-            variable_name, how=how, time_index=time_index, q=q
-        )
-
-    def zonal_stats(
-        self,
-        zones: Any,
-        *,
-        variable_name: str,
-        stats: tuple[str, ...] = ("mean",),
-        weighted: bool = True,
-        time_index: int = 0,
-    ) -> pd.DataFrame:
-        """Facade -- delegates to :meth:`_MeshAnalysis.zonal_stats`."""
-        warnings.warn(
-            "`mesh.zonal_stats` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.zonal_stats`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.zonal_stats(
-            zones,
-            variable_name=variable_name,
-            stats=stats,
-            weighted=weighted,
-            time_index=time_index,
-        )
-
     def _temporal_names(self) -> list[str]:
         """Names of the variables that carry a real time dimension."""
         return [name for name, var in self._data_variables.items() if var.has_time]
@@ -4091,26 +3646,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 "along."
             )
 
-    def reduce(
-        self,
-        how: str,
-        *,
-        skipna: bool = True,
-        q: float | None = None,
-        groupby: Any = None,
-        min_count: int = 0,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.reduce`."""
-        warnings.warn(
-            "`mesh.reduce` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.reduce`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.reduce(
-            how, skipna=skipna, q=q, groupby=groupby, min_count=min_count
-        )
-
     def _reduce_impl(
         self,
         how: str,
@@ -4180,83 +3715,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             new_vars[name] = new_var
         return self._rebuild(new_vars)
 
-    def resample(
-        self,
-        freq: str,
-        how: str = "mean",
-        *,
-        skipna: bool = True,
-        q: float | None = None,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSpatial.resample`."""
-        warnings.warn(
-            "`mesh.resample` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.spatial.resample`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.spatial.resample(freq, how, skipna=skipna, q=q)
-
-    def mean(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshAnalysis.mean`."""
-        warnings.warn(
-            "`mesh.mean` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.mean`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.mean(skipna=skipna)
-
-    def sum(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshAnalysis.sum`."""
-        warnings.warn(
-            "`mesh.sum` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.sum`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.sum(skipna=skipna)
-
-    def min(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshAnalysis.min`."""
-        warnings.warn(
-            "`mesh.min` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.min`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.min(skipna=skipna)
-
-    def max(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshAnalysis.max`."""
-        warnings.warn(
-            "`mesh.max` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.max`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.max(skipna=skipna)
-
-    def std(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshAnalysis.std`."""
-        warnings.warn(
-            "`mesh.std` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.std`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.std(skipna=skipna)
-
-    def var(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshAnalysis.var`."""
-        warnings.warn(
-            "`mesh.var` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.analysis.var`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.analysis.var(skipna=skipna)
-
     def _transform_time(
         self,
         operation: str,
@@ -4309,56 +3767,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         return self._rebuild(new_vars)
 
-    def cumsum(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.cumsum`.
-
-        Args:
-            skipna: Leave gaps out (default): a gap contributes nothing and the running
-                value carries across it. When `False`, the stored values accumulate as numpy
-                accumulates them -- a declared sentinel is added in as the number it is, so
-                `[1, -9999, 4, 8]` totals to `[1, -9998, -9994, -9986]` and the result
-                declares no no-data value, while a bare NaN still propagates. Matches the
-                same-named option on this member's `NetCDFBase` twin.
-
-        """
-        warnings.warn(
-            "`mesh.cumsum` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.cumsum`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.cumsum(skipna=skipna)
-
-    def cumprod(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.cumprod`.
-
-        Args:
-            skipna: Leave gaps out (default): a gap contributes nothing and the running
-                value carries across it. When `False`, the stored values accumulate as numpy
-                accumulates them -- a declared sentinel is added in as the number it is, so
-                `[1, -9999, 4, 8]` totals to `[1, -9998, -9994, -9986]` and the result
-                declares no no-data value, while a bare NaN still propagates. Matches the
-                same-named option on this member's `NetCDFBase` twin.
-
-        """
-        warnings.warn(
-            "`mesh.cumprod` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.cumprod`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.cumprod(skipna=skipna)
-
-    def shift(self, periods: int = 1, *, fill_value: Any = None) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.shift`."""
-        warnings.warn(
-            "`mesh.shift` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.shift`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.shift(periods, fill_value=fill_value)
-
     def _require_variable_name(self, operation: str, variable_name: str | None) -> None:
         """Refuse a ``variable_name`` the dataset does not have.
 
@@ -4410,28 +3818,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"{operation} needs a time coordinate; this dataset has none."
             )
         return coord
-
-    def polyfit(self, deg: int, variable_name: str | None = None) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.polyfit`."""
-        warnings.warn(
-            "`mesh.polyfit` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.polyfit`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.polyfit(deg, variable_name)
-
-    def curvefit(
-        self, func: Any, p0: Any = None, variable_name: str | None = None
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.curvefit`."""
-        warnings.warn(
-            "`mesh.curvefit` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.curvefit`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.curvefit(func, p0, variable_name)
 
     def _fit_alongtime(
         self,
@@ -4492,38 +3878,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             )
         return self._rebuild(new_vars)
 
-    def differentiate(self, variable_name: str | None = None) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.differentiate`."""
-        warnings.warn(
-            "`mesh.differentiate` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.differentiate`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.differentiate(variable_name)
-
-    def cumulative_integrate(self, variable_name: str | None = None) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.cumulative_integrate`."""
-        warnings.warn(
-            "`mesh.cumulative_integrate` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.cumulative_integrate`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.cumulative_integrate(variable_name)
-
-    def rank(
-        self, variable_name: str | None = None, *, pct: bool = False
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.rank`."""
-        warnings.warn(
-            "`mesh.rank` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.rank`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.rank(variable_name, pct=pct)
-
     def _map_alongtime(
         self, operation: str, variable_name: str | None, kernel: Any
     ) -> MeshDataset:
@@ -4569,16 +3923,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             new_vars[name] = transformed
         return self._rebuild(new_vars)
 
-    def integrate(self, variable_name: str | None = None) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.integrate`."""
-        warnings.warn(
-            "`mesh.integrate` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.integrate`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.integrate(variable_name)
-
     def _integrate_impl(self, variable_name: str | None = None) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.integrate`; see that method for the contract."""
         self._require_variable_name("integrate", variable_name)
@@ -4607,27 +3951,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             collapsed.nodata = None
             new_vars[name] = collapsed
         return self._rebuild(new_vars)
-
-    def coarsen(
-        self,
-        window: int,
-        how: str = "mean",
-        variable_name: str | None = None,
-        *,
-        boundary: str = "exact",
-        skipna: bool = True,
-        q: float | None = None,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.coarsen`."""
-        warnings.warn(
-            "`mesh.coarsen` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.coarsen`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.coarsen(
-            window, how, variable_name, boundary=boundary, skipna=skipna, q=q
-        )
 
     def _coarsen_impl(
         self,
@@ -4689,16 +4012,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"all. Use a smaller window."
             )
         return self._rebuild(new_vars)
-
-    def interp_like(self, other: MeshDataset, method: str = "linear") -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.interp_like`."""
-        warnings.warn(
-            "`mesh.interp_like` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.interp_like`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.interp_like(other, method)
 
     def _interp_like_impl(
         self, other: MeshDataset, method: str = "linear"
@@ -4819,16 +4132,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         instants = [_to_cftime(stamp, calendar) for stamp in stamps]
         return np.asarray(instants, dtype=object), units, calendar
 
-    def convert_calendar(self, calendar: str, *, align_on: str = "date") -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.convert_calendar`."""
-        warnings.warn(
-            "`mesh.convert_calendar` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.convert_calendar`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.convert_calendar(calendar, align_on=align_on)
-
     def _convert_calendar_impl(
         self, calendar: str, *, align_on: str = "date"
     ) -> MeshDataset:
@@ -4867,16 +4170,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             }
             new_vars[name] = moved
         return self._rebuild(new_vars)
-
-    def interp_calendar(self, target: MeshDataset) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.interp_calendar`."""
-        warnings.warn(
-            "`mesh.interp_calendar` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.interp_calendar`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.interp_calendar(target)
 
     def _interp_calendar_impl(self, target: MeshDataset) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.interp_calendar`; see that method for the contract."""
@@ -4917,24 +4210,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             }
             new_vars[name] = moved
         return self._rebuild(new_vars)
-
-    def to_image(
-        self,
-        variable_name: str | None = None,
-        cell_size: float | None = None,
-        cmap: str = "viridis",
-        method: str = "nearest",
-    ) -> Any:
-        """Facade -- delegates to :meth:`_MeshGlyph.to_image`."""
-        warnings.warn(
-            "`mesh.to_image` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.glyph.to_image`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.glyph.to_image(
-            variable_name, cell_size=cell_size, cmap=cmap, method=method
-        )
 
     def convert_units(
         self, target: str, variable_name: str | None = None
@@ -4994,84 +4269,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             moved.attributes = {**var.attributes, "units": target}
             new_vars[name] = moved
         return self._rebuild(new_vars)
-
-    def to_dask_dataframe(
-        self,
-        variables: Sequence[str] | None = None,
-        *,
-        dropna: bool = False,
-        npartitions: int = 1,
-    ) -> Any:
-        """Facade -- delegates to :meth:`_MeshInterop.to_dask_dataframe`."""
-        warnings.warn(
-            "`mesh.to_dask_dataframe` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.interop.to_dask_dataframe`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.interop.to_dask_dataframe(
-            variables, dropna=dropna, npartitions=npartitions
-        )
-
-    def ffill(self, *, limit: int | None = None, dim: str | None = None) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.ffill`."""
-        warnings.warn(
-            "`mesh.ffill` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.ffill`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.ffill(limit=limit, dim=dim)
-
-    def bfill(self, *, limit: int | None = None, dim: str | None = None) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.bfill`."""
-        warnings.warn(
-            "`mesh.bfill` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.bfill`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.bfill(limit=limit, dim=dim)
-
-    def interpolate_na(
-        self,
-        *,
-        method: str = "linear",
-        limit: int | None = None,
-        use_coordinate: bool = True,
-        dim: str | None = None,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.interpolate_na`."""
-        warnings.warn(
-            "`mesh.interpolate_na` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.interpolate_na`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.interpolate_na(
-            method=method, limit=limit, use_coordinate=use_coordinate, dim=dim
-        )
-
-    def rolling(
-        self,
-        window: int,
-        how: str = "mean",
-        *,
-        center: bool = False,
-        min_periods: int | None = None,
-        q: float | None = None,
-        dim: str | None = None,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.rolling`."""
-        warnings.warn(
-            "`mesh.rolling` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.rolling`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.rolling(
-            window, how, center=center, min_periods=min_periods, q=q, dim=dim
-        )
 
     def _rolling_impl(
         self,
@@ -5209,21 +4406,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         mesh, data_variables = subset_mesh_by_faces(self, faces)
         return self._wrap_subset(mesh, data_variables)
 
-    def isel(
-        self,
-        time: int | slice | list[int] | np.ndarray | None = None,
-        *,
-        element: int | slice | list[int] | np.ndarray | None = None,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.isel`."""
-        warnings.warn(
-            "`mesh.isel` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.isel`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.isel(time, element=element)
-
     def _collapse_to_step(self, index: int) -> MeshDataset:
         """Take one time step from every temporal variable, dropping the time dimension.
 
@@ -5251,36 +4433,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 new_vars[name] = var
         return self._rebuild(new_vars)
 
-    def head(self, n: int = 5) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.head`."""
-        warnings.warn(
-            "`mesh.head` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.head`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.head(n)
-
-    def tail(self, n: int = 5) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.tail`."""
-        warnings.warn(
-            "`mesh.tail` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.tail`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.tail(n)
-
-    def thin(self, step: int) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.thin`."""
-        warnings.warn(
-            "`mesh.thin` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.thin`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.thin(step)
-
     def drop_isel(self, indices: int | list[int] | np.ndarray) -> MeshDataset:
         """Drop the time steps at ``indices`` by position, keeping the rest.
 
@@ -5298,16 +4450,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         drop = {int(i) % length for i in np.atleast_1d(np.asarray(indices))}
         keep = np.array([i for i in range(length) if i not in drop], dtype=np.intp)
         return self._select_steps(keep)
-
-    def squeeze(self) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.squeeze`."""
-        warnings.warn(
-            "`mesh.squeeze` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.squeeze`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.squeeze()
 
     def _squeeze_impl(self) -> MeshDataset:
         """Implementation of :meth:`_MeshSelection.squeeze`; see that method for the contract."""
@@ -5337,16 +4479,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 active=var._time_sliced_active(0, None),
             )
         return self._rebuild(new_vars)
-
-    def diff(self, n: int = 1, *, label: str = "upper") -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.diff`."""
-        warnings.warn(
-            "`mesh.diff` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.diff`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.diff(n, label=label)
 
     def _extremum_along_time(
         self,
@@ -5424,82 +4556,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             new_vars[name] = _static_from(var, values, axis, nodata=nodata)
         return self._rebuild(new_vars)
 
-    def argmin(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.argmin`.
-
-        Args:
-            skipna: Leave gaps out (default). When `False` the raw stored values are
-                searched, so a declared sentinel competes as the number it is rather than
-                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
-                and the minimum is the sentinel itself, at index 1. Matches the
-                same-named option on this member's `NetCDFBase` twin.
-
-        """
-        warnings.warn(
-            "`mesh.argmin` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.argmin`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.argmin(skipna=skipna)
-
-    def argmax(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.argmax`.
-
-        Args:
-            skipna: Leave gaps out (default). When `False` the raw stored values are
-                searched, so a declared sentinel competes as the number it is rather than
-                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
-                and the minimum is the sentinel itself, at index 1. Matches the
-                same-named option on this member's `NetCDFBase` twin.
-
-        """
-        warnings.warn(
-            "`mesh.argmax` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.argmax`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.argmax(skipna=skipna)
-
-    def idxmin(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.idxmin`.
-
-        Args:
-            skipna: Leave gaps out (default). When `False` the raw stored values are
-                searched, so a declared sentinel competes as the number it is rather than
-                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
-                and the minimum is the sentinel itself, at index 1. Matches the
-                same-named option on this member's `NetCDFBase` twin.
-
-        """
-        warnings.warn(
-            "`mesh.idxmin` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.idxmin`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.idxmin(skipna=skipna)
-
-    def idxmax(self, *, skipna: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.idxmax`.
-
-        Args:
-            skipna: Leave gaps out (default). When `False` the raw stored values are
-                searched, so a declared sentinel competes as the number it is rather than
-                being treated as a gap -- over `[1, -9999, 3, 2]` the maximum is at index 2
-                and the minimum is the sentinel itself, at index 1. Matches the
-                same-named option on this member's `NetCDFBase` twin.
-
-        """
-        warnings.warn(
-            "`mesh.idxmax` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.idxmax`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.idxmax(skipna=skipna)
-
     def _time_coords(self, operation: str) -> list:
         """The time coordinate values, or a clear error when the dataset has no time."""
         coords = self.time_values
@@ -5508,22 +4564,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"{operation} needs a time dimension; this dataset has none."
             )
         return list(coords)
-
-    def sel(
-        self,
-        time: Any = None,
-        *,
-        method: str | None = None,
-        tolerance: float | None = None,
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.sel`."""
-        warnings.warn(
-            "`mesh.sel` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.sel`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.sel(time, method=method, tolerance=tolerance)
 
     def _sel_impl(
         self,
@@ -5580,22 +4620,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         keep = [i for i, coord in enumerate(coords) if coord not in drop]
         return self._select_steps(np.asarray(keep, dtype=np.intp))
 
-    def sortby(self, *, ascending: bool = True) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.sortby`.
-
-        Args:
-            ascending: Sort the time axis ascending (default) or descending. Matches
-                :meth:`pyramids.netcdf.NetCDFBase.sortby`.
-
-        """
-        warnings.warn(
-            "`mesh.sortby` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.sortby`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.sortby(ascending=ascending)
-
     def drop_duplicates(self, *, keep: Any = "first") -> MeshDataset:
         """Keep the first step of each distinct time coordinate value.
 
@@ -5638,18 +4662,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 seen.add(coord)
                 kept.append(i)
         return self._select_steps(np.asarray(kept, dtype=np.intp))
-
-    def dropna(
-        self, how: str = "any", thresh: int | None = None, *, dim: str | None = None
-    ) -> MeshDataset:
-        """Facade -- delegates to :meth:`_MeshSelection.dropna`."""
-        warnings.warn(
-            "`mesh.dropna` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.selection.dropna`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.dropna(how, thresh, dim=dim)
 
     def _assert_same_topology(self, other: MeshDataset, operation: str) -> None:
         """Refuse ``operation`` unless ``other`` sits on the same mesh as ``self``.
@@ -5937,84 +4949,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             glyph.crs = crs_source
         return glyph
 
-    def plot(
-        self,
-        variable_name: str,
-        ax: Any = None,
-        cmap: str = "viridis",
-        title: str | None = None,
-        basemap: bool | str | None = None,
-        colorbar: bool | ColorBar | None = None,
-        points: np.ndarray | PointOverlay | None = None,
-        kind: str = "auto",
-        color: ColorScaling | None = None,
-        contour: Contour | None = None,
-        data_style: DataStyle | None = None,
-        *,
-        backend: str = "matplotlib",
-        **kwargs: Any,
-    ) -> Any:
-        """Plot a mesh data variable.
-
-        Facade -- delegates to :meth:`_MeshGlyph.plot`.
-        """
-        warnings.warn(
-            "`mesh.plot` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.glyph.plot`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.glyph.plot(
-            variable_name,
-            ax=ax,
-            cmap=cmap,
-            title=title,
-            basemap=basemap,
-            colorbar=colorbar,
-            points=points,
-            kind=kind,
-            color=color,
-            contour=contour,
-            data_style=data_style,
-            backend=backend,
-            **kwargs,
-        )
-
-    def plot_vector_field(
-        self,
-        u: str,
-        v: str,
-        *,
-        kind: str = "quiver",
-        thin: int | None = None,
-        time_index: int = 0,
-        ax: Any = None,
-        title: str | None = None,
-        colorbar: bool | ColorBar | None = None,
-        **kwargs: Any,
-    ) -> Any:
-        """Plot two mesh variables as a 2-component vector field (issue #1373).
-
-        Facade -- delegates to :meth:`_MeshGlyph.plot_vector_field`.
-        """
-        warnings.warn(
-            "`mesh.plot_vector_field` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.glyph.plot_vector_field`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.glyph.plot_vector_field(
-            u,
-            v,
-            kind=kind,
-            thin=thin,
-            time_index=time_index,
-            ax=ax,
-            title=title,
-            colorbar=colorbar,
-            **kwargs,
-        )
-
     def _vector_component(
         self, variable_name: str, role: str, time_index: int
     ) -> tuple[np.ndarray, str]:
@@ -6098,25 +5032,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         _var, values = self._element_values(variable_name, time_index)
         return values, var.location
 
-    def animate(
-        self,
-        variable_name: str | None = None,
-        *,
-        interval: int = 200,
-        backend: str = "matplotlib",
-        **kwargs: Any,
-    ) -> Any:
-        """Facade -- delegates to :meth:`_MeshGlyph.animate`."""
-        warnings.warn(
-            "`mesh.animate` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.glyph.animate`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.glyph.animate(
-            variable_name, interval=interval, backend=backend, **kwargs
-        )
-
     def _animate_impl(
         self,
         variable_name: str | None = None,
@@ -6174,21 +5089,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             interval=interval,
             **kwargs,
         )
-
-    def plot_outline(
-        self,
-        ax: Any = None,
-        basemap: bool | str | None = None,
-        **kwargs: Any,
-    ) -> Any:
-        """Facade -- delegates to :meth:`_MeshGlyph.plot_outline`."""
-        warnings.warn(
-            "`mesh.plot_outline` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.glyph.plot_outline`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.glyph.plot_outline(ax=ax, basemap=basemap, **kwargs)
 
     def __str__(self) -> str:
         """Human-readable summary of the dataset."""

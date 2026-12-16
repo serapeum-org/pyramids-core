@@ -7,8 +7,7 @@ Owns the Cell family of operations on a Dataset. Accessed as
 
 from __future__ import annotations
 
-import warnings
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
@@ -868,51 +867,3 @@ class _Cell(_Engine["Dataset"]):
         self._attach_crs(gdf)
         gdf["id"] = gdf.index
         return gdf
-
-    def map_to_array_coordinates(self, points):
-        """Deprecated alias for :meth:`rowcol`.
-
-        Renamed to `nearest_cell` once, and now folded into `rowcol`, which answers the
-        same question for every input form. Removed in 0.90.0.
-        """
-        warnings.warn(
-            "`map_to_array_coordinates` is deprecated and will be removed in 0.90.0; "
-            "use `rowcol(points, clip=True)`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.rowcol(points, clip=True)
-
-    def nearest_cell(
-        self,
-        points: GeoDataFrame | FeatureCollection | DataFrame,
-    ) -> np.typing.NDArray:
-        """Deprecated alias for :meth:`rowcol`.
-
-        `rowcol` now takes a point table directly and returns the same `(N, 2)` index
-        array, so this method is a strict subset of it. Folding it in also fixed two
-        defects it had: a coordinate lying exactly on a cell boundary landed in the
-        neighbouring cell, and a rotated grid was mis-indexed, because the per-axis
-        coordinate search cannot represent a sheared lattice (#1693).
-
-        Removed in 0.90.0 -- use `rowcol(points, clip=True)`, where `clip=True` keeps
-        this method's behaviour of reporting the nearest edge cell for a point that
-        falls outside the grid.
-
-        Args:
-            points: A point `FeatureCollection` / `GeoDataFrame`, or a `DataFrame`
-                carrying `x` and `y` columns.
-
-        Returns:
-            np.ndarray: An `(N, 2)` array of `[row, col]` indices.
-        """
-        warnings.warn(
-            "`nearest_cell` is deprecated and will be removed in 0.90.0; use "
-            "`rowcol(points, clip=True)` -- one method for coordinates and point "
-            "tables alike.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        # The table branch of `rowcol` always returns the (N, 2) array; narrow the
-        # method's declared union for this alias's own annotation.
-        return cast("np.typing.NDArray", self.rowcol(points, clip=True))

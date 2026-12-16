@@ -135,32 +135,6 @@ class TestVariableRouting:
         assert isinstance(sub, Variable), f"subset returned {type(sub)}"
 
 
-class TestDirectConstructionDeprecation:
-    """Direct base NetCDFBase construction is deprecated; subclass construction is silent."""
-
-    def test_direct_base_construction_warns(self, container):
-        """Constructing the base ``NetCDFBase`` directly emits a DeprecationWarning.
-
-        Test scenario:
-            ``NetCDFBase(gdal_dataset)`` is the deprecated path; it must warn and point at the
-            typed entry points.
-        """
-        with pytest.warns(DeprecationWarning, match="Directly constructing NetCDFBase"):
-            NetCDFBase(container._raster)
-
-    def test_subclass_construction_is_silent(self, container):
-        """Constructing a subclass directly does not warn.
-
-        Test scenario:
-            ``NetCDF(gdal_dataset)`` / ``Variable(...)`` are the canonical
-            types; their construction must be warning-free even under ``error`` filtering.
-        """
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            c = NetCDF(container._raster)
-            assert isinstance(c, NetCDFBase)
-
-
 class TestTypePreservation:
     """copy() and in-place updates keep the concrete subclass."""
 

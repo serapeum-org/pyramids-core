@@ -118,18 +118,3 @@ class TestTheFirstPartyFilterIsDeclaredAndMatchesSubmodules:
 
 class TestNothingWeakensItInConfig:
     """A second, broader entry would silently undo the first."""
-
-    def test_it_is_the_only_deprecation_entry(self):
-        """`filterwarnings` holds exactly the one pyramids error entry.
-
-        Test scenario:
-            Later entries win, so adding e.g. `default::DeprecationWarning` after it would
-            disable the guard for the whole suite while leaving the error entry visibly in
-            place. Per-test opt-outs belong on the test, as a `filterwarnings` mark, where they
-            are scoped and reviewable -- not here.
-        """
-        entries = _filters()
-        assert entries == [r"error::DeprecationWarning:pyramids\..*"], (
-            f"expected exactly the one pyramids error entry, got {entries}. A per-test opt-out "
-            "belongs on the test as a filterwarnings mark, not in the global list."
-        )

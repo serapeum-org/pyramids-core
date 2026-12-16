@@ -67,7 +67,7 @@ class TestSelect:
 
     def test_facade_parity(self, rich):
         """`Dataset.select_bands` mirrors `Dataset.bands.select`."""
-        a = rich.select_bands([1, 2]).band_names
+        a = rich.bands.select_bands([1, 2]).band_names
         b = rich.bands.select([1, 2]).band_names
         assert a == b == ["a", "b"]
 
@@ -94,7 +94,7 @@ class TestSelectCarryAcross:
         rich.bands.set_metadata_item("k", "v0", band=0)
         rich.bands.set_metadata_item("k", "v3", band=3)
         sub = rich.bands.select([4, 1])
-        assert sub.band_meta_data[0].get("k") == "v3"
+        assert sub.band_metadata[0].get("k") == "v3"
         assert sub.band_meta_data[1].get("k") == "v0"
 
     def test_carries_attribute_table(self):

@@ -58,7 +58,7 @@ class TestFullLifecycle:
         )
 
         mask = box(-0.1, -0.1, 1.1, 2.1)
-        clipped = ds2.analysis.clip(mask, touch=False)
+        clipped = ds2.spatial.crop(mask, touch=False)
         assert clipped.n_face > 0, "Step 4 failed: clip produced 0 faces"
         assert clipped.n_face < ds2.n_face, (
             f"Step 4 failed: clip should reduce faces: {clipped.n_face} vs {ds2.n_face}"
@@ -127,7 +127,7 @@ class TestFullLifecycle:
         xmin, ymin, xmax, ymax = ds.bounds
         mid_x = (xmin + xmax) / 2
         mid_y = (ymin + ymax) / 2
-        subset = ds.spatial.subset_by_bounds(xmin, ymin, mid_x, mid_y)
+        subset = ds.spatial.crop(bbox=(xmin, ymin, mid_x, mid_y))
         assert subset.n_face > 0, "Subset should have faces"
 
         raster = subset.io.to_dataset("mesh2d_node_z", cell_size=500.0)

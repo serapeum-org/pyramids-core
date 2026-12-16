@@ -64,7 +64,7 @@ def test_rowcol_and_xy_roundtrip(tos):
     "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
 )
 def test_map_to_array_coordinates(tos):
-    assert tos.map_to_array_coordinates(_points(tos)) is not None
+    assert tos.cell.rowcol(_points(tos)) is not None
 
 
 def test_sample_points(tos):

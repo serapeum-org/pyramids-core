@@ -121,7 +121,9 @@ class TestReadPart:
         Test scenario:
             The dataset bbox at no explicit output size yields (100, 100).
         """
-        arr = ramp_4326.cog.read_part(tuple(ramp_4326.bbox), bbox_crs=4326, band=0)
+        arr = ramp_4326.cog.read_part(
+            tuple(ramp_4326.total_bounds), bbox_crs=4326, band=0
+        )
         assert arr.shape == (100, 100), f"unexpected shape {arr.shape}"
 
     def test_decimated_output_shape(self, ramp_4326):
@@ -134,7 +136,11 @@ class TestReadPart:
             Requesting 25x25 over the full bbox returns a 25x25 array.
         """
         arr = ramp_4326.cog.read_part(
-            tuple(ramp_4326.bbox), dst_width=25, dst_height=25, bbox_crs=4326, band=0
+            tuple(ramp_4326.total_bounds),
+            dst_width=25,
+            dst_height=25,
+            bbox_crs=4326,
+            band=0,
         )
         assert arr.shape == (25, 25), f"unexpected shape {arr.shape}"
 
@@ -149,7 +155,7 @@ class TestReadPart:
             single-band read to 2-D (rows, cols) — a multiband source would
             instead yield (bands, rows, cols).
         """
-        arr = ramp_4326.cog.read_part(tuple(ramp_4326.bbox), bbox_crs=4326)
+        arr = ramp_4326.cog.read_part(tuple(ramp_4326.total_bounds), bbox_crs=4326)
         assert arr.shape == (100, 100), f"unexpected shape {arr.shape}"
 
     def test_invalid_resampling_raises(self, ramp_4326):
@@ -161,7 +167,7 @@ class TestReadPart:
         Test scenario:
             resampling='bogus' is rejected before any read.
         """
-        bbox = tuple(ramp_4326.bbox)
+        bbox = tuple(ramp_4326.total_bounds)
         with pytest.raises(ValueError, match="unknown resampling"):
             ramp_4326.cog.read_part(bbox, resampling="bogus")
 
@@ -175,7 +181,7 @@ class TestReadPart:
             read paths.
         """
         via_alias = ramp_4326.cog.read_part(
-            tuple(ramp_4326.bbox), bbox_crs=4326, resampling="nearest neighbor"
+            tuple(ramp_4326.total_bounds), bbox_crs=4326, resampling="nearest neighbor"
         )
         via_short = ramp_4326.cog.read_part(
             tuple(ramp_4326.bbox), bbox_crs=4326, resampling="nearest"
@@ -316,7 +322,9 @@ class TestReadPart:
             path too. It must name the offending argument instead.
         """
         with pytest.raises(ValueError, match="must be a positive pixel count"):
-            ramp_4326.cog.read_part(tuple(ramp_4326.bbox), bbox_crs=4326, band=0, **bad)
+            ramp_4326.cog.read_part(
+                tuple(ramp_4326.total_bounds), bbox_crs=4326, band=0, **bad
+            )
 
 
 class TestReadPartReturnTransform:
@@ -715,7 +723,7 @@ class TestReadPartFacadeTyping:
             than the engine.
         """
         engine_return = inspect.signature(_COG.read_part).return_annotation
-        facade_return = inspect.signature(Dataset.read_part).return_annotation
+        facade_return = inspect.signature(Dataset.cog.read_part).return_annotation
 
         assert facade_return not in (inspect.Signature.empty, "Any", None), (
             "Dataset.read_part must keep an explicit (non-Any) return annotation"

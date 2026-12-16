@@ -339,7 +339,7 @@ class TestToFileMatchesTheConstructors:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            float_raster.to_file(str(tmp_path / "narrow.png"))
+            float_raster.io.to_file(str(tmp_path / "narrow.png"))
         narrowing = [w for w in caught if issubclass(w.category, DtypeNarrowingWarning)]
         assert narrowing, "a lossy dtype conversion must warn"
         message = str(narrowing[0].message)
@@ -361,7 +361,7 @@ class TestToFileMatchesTheConstructors:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            byte_raster.to_file(str(tmp_path / "fine.png"))
+            byte_raster.io.to_file(str(tmp_path / "fine.png"))
         assert not [
             w for w in caught if issubclass(w.category, DtypeNarrowingWarning)
         ], "a dtype the driver carries must not warn"
@@ -584,7 +584,7 @@ class TestTheNarrowingWarningDoesNotCryWolf:
         ds = Dataset.from_array(array, geo_ref=GEO_REF)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            ds.to_file(str(tmp_path / f"out.{extension}"))
+            ds.io.to_file(str(tmp_path / f"out.{extension}"))
         narrowing = [w for w in caught if issubclass(w.category, DtypeNarrowingWarning)]
         assert not narrowing, (
             f"{array.dtype} -> .{extension} is lossless but warned: "
@@ -621,7 +621,7 @@ class TestTheNarrowingWarningDoesNotCryWolf:
         )
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            ds.to_file(str(tmp_path / "lossy.png"))
+            ds.io.to_file(str(tmp_path / "lossy.png"))
         narrowing = [w for w in caught if issubclass(w.category, DtypeNarrowingWarning)]
         assert narrowing, "float32 -> PNG must still warn"
         assert "Float32" in str(narrowing[0].message)
@@ -642,7 +642,7 @@ class TestTheNarrowingWarningDoesNotCryWolf:
         )
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            ds.to_file(str(tmp_path / "blame.png"))
+            ds.io.to_file(str(tmp_path / "blame.png"))
         narrowing = [w for w in caught if issubclass(w.category, DtypeNarrowingWarning)]
         assert narrowing, "expected the narrowing warning"
         blamed = Path(narrowing[0].filename).name

@@ -390,7 +390,7 @@ class TestToStacItemBandMetadata:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            item = all_nodata_dataset.to_stac_item(
+            item = all_nodata_dataset.io.to_stac_item(
                 "x", asset_href="s.tif", bands=BandMetadata(with_stats=True)
             )
         band = item["assets"]["data"]["raster:bands"][0]
@@ -433,7 +433,7 @@ class TestToStacItemBandMetadata:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            item = wgs84_dataset.to_stac_item(
+            item = wgs84_dataset.io.to_stac_item(
                 "x", asset_href="s.tif", bands=BandMetadata(with_histogram=True)
             )
         band = item["assets"]["data"]["raster:bands"][0]
@@ -578,7 +578,7 @@ class TestToStacItemDataFootprint:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            item = all_nodata_dataset.to_stac_item(
+            item = all_nodata_dataset.io.to_stac_item(
                 "x", asset_href="s.tif", footprint=Footprint(mode="data")
             )
         assert item["bbox"] == [0.0, 0.0, 4.0, 4.0], f"bbox: {item['bbox']}"
@@ -1191,7 +1191,7 @@ class TestPolarBboxLimitation:
         dataset = self._polar_dataset()
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            plain = dataset.to_stac_item("x", asset_href="s.tif")
+            plain = dataset.io.to_stac_item("x", asset_href="s.tif")
             dense = dataset.to_stac_item(
                 "x",
                 asset_href="s.tif",
@@ -1491,7 +1491,7 @@ class TestTheMethodForwardsEveryKeyword:
     def test_the_signatures_agree(self):
         """Every keyword of the free function is a keyword of the method."""
         free = set(inspect.signature(to_stac_item).parameters) - {"dataset"}
-        method = set(inspect.signature(Dataset.to_stac_item).parameters) - {"self"}
+        method = set(inspect.signature(Dataset.io.to_stac_item).parameters) - {"self"}
         assert free - method == set(), (
             f"the method does not accept {sorted(free - method)}, so those "
             "options are unreachable through Dataset.to_stac_item"

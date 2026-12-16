@@ -1,7 +1,7 @@
 """The shared constructor contract introduced by #1075.
 
 `Dataset` and `NetCDFBase` declare `from_array` with the same core signature, and
-`Dataset.create` / `Dataset.create_empty` take the same `geo_ref`. These pin the
+`Dataset.create` and `Dataset.from_array` take the same `geo_ref`. These pin the
 contract itself — that the hierarchy agrees, that a polymorphic caller works,
 and that the parameters removed in #1075 are genuinely gone — rather than any
 one constructor's behaviour, which its own module already covers.
@@ -263,7 +263,7 @@ def _build(constructor, geo_ref, array_2d):
     return built
 
 
-CONSTRUCTOR_NAMES = ("from_array", "create", "create_empty")
+CONSTRUCTOR_NAMES = ("from_array", "create")
 
 
 class TestTheThreeConstructorsAgreeOnGeoRef:
@@ -320,31 +320,29 @@ class TestTheThreeConstructorsAgreeOnGeoRef:
             _build(constructor, partial, array_2d)
 
     def test_create_defaults_an_absent_transform_to_the_identity(self, array_2d):
-        """`create` (and its `create_empty` alias) default an absent transform to the identity.
+        """`create` defaults a reference carrying no transform at all to the identity.
 
         Test scenario:
-            Since #1691 `create` absorbed `create_empty`, so both default a reference carrying
-            *no* transform at all to the identity — a header-only allocation often does not
-            care where it sits. `from_array`, which wraps a real array, still requires a
-            transform. The partial-reference references above are still rejected everywhere.
+            Since #1691 `create` absorbed the old `create_empty` (removed at 0.90.0), so a
+            reference with *no* transform defaults to the identity — a header-only
+            allocation often does not care where it sits. `from_array`, which wraps a real
+            array, still requires a transform; the partial references above are still
+            rejected everywhere.
         """
         ds = Dataset.create(3, 4, geo_ref=GeoReference(epsg=3857))
         assert tuple(ds.geotransform) == (0.0, 1.0, 0.0, 0.0, 0.0, -1.0), (
             f"expected the identity transform, got {ds.geotransform}"
         )
         assert ds.epsg == 3857, f"the epsg must survive, got {ds.epsg}"
-        with pytest.warns(DeprecationWarning):
-            alias = Dataset.create_empty(3, 4, geo_ref=GeoReference(epsg=3857))
-        assert tuple(alias.geotransform) == (0.0, 1.0, 0.0, 0.0, 0.0, -1.0)
         # from_array still needs a real transform (it wraps a concrete array).
         with pytest.raises(ValueError, match="top_left_corner"):
             _build("from_array", GeoReference(epsg=3857), array_2d)
 
-    @pytest.mark.parametrize("constructor", ["create", "create_empty"])
+    @pytest.mark.parametrize("constructor", ["create"])
     @pytest.mark.parametrize(
         "removed", ["geo", "epsg", "top_left_corner", "cell_size", "driver_type"]
     )
-    def test_a_removed_keyword_is_rejected_by_create_and_create_empty(
+    def test_a_removed_keyword_is_rejected_by_create(
         self, constructor, removed, array_2d
     ):
         """The five dropped keywords are gone from these two as well.
@@ -358,7 +356,7 @@ class TestTheThreeConstructorsAgreeOnGeoRef:
             `from_array`'s rejection is pinned above; these two dropped the
             same five keywords and were not covered.
         """
-        call = Dataset.create if constructor == "create" else Dataset.create_empty
+        call = Dataset.create
         args = (3, 4, "float32", 1) if constructor == "create" else (3, 4)
         geo_ref = GeoReference(geo=GEO)
         kwargs = {removed: 4326}

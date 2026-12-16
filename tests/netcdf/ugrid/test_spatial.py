@@ -285,113 +285,6 @@ class TestMeshSpatialIndexLocateFaces:
         )
 
 
-class TestClipMesh:
-    """Tests for clip_mesh() function (UGRID-8)."""
-
-    def test_clip_by_shapely_box(self, unit_square_dataset):
-        """Test clipping mesh with a Shapely box.
-
-        Test scenario:
-            Clipping to an area covering the left column should keep
-            faces 0 and 2 (left column).
-        """
-
-        mask = box(-0.1, -0.1, 1.1, 2.1)
-        clipped = unit_square_dataset.analysis.clip(mask, touch=False)
-        assert clipped.n_face == 2, f"Expected 2 faces, got {clipped.n_face}"
-
-    def test_clip_touch_true(self, unit_square_dataset):
-        """Test clipping with touch=True includes bordering faces.
-
-        Test scenario:
-            Clipping to left half with touch=True should include faces
-            that touch x=1.0 boundary.
-        """
-
-        mask = box(0.0, 0.0, 1.0, 2.0)
-        clipped = unit_square_dataset.analysis.clip(mask, touch=True)
-        assert clipped.n_face >= 2, (
-            f"Expected >= 2 faces with touch=True, got {clipped.n_face}"
-        )
-
-    def test_clip_preserves_data(self, unit_square_dataset):
-        """Test that clipping preserves data variables.
-
-        Test scenario:
-            Clipped dataset should have 'temperature' variable with
-            subset data.
-        """
-
-        mask = box(-0.1, -0.1, 1.1, 1.1)
-        clipped = unit_square_dataset.analysis.clip(mask, touch=False)
-        assert "temperature" in clipped.variable_names, (
-            f"temperature should be in clipped data, got {clipped.variable_names}"
-        )
-        var = clipped["temperature"]
-        assert var.data is not None, "Clipped data should not be None"
-        assert len(var.data) == clipped.n_face, (
-            f"Data length should match face count: {len(var.data)} vs {clipped.n_face}"
-        )
-
-    def test_clip_renumbers_nodes(self, unit_square_dataset):
-        """Test that clipping renumbers nodes compactly.
-
-        Test scenario:
-            After clipping, node indices should be 0-based and contiguous.
-        """
-
-        mask = box(0.0, 0.0, 1.1, 1.1)
-        clipped = unit_square_dataset.analysis.clip(mask, touch=False)
-        fnc = clipped.mesh.face_node_connectivity
-        max_node = fnc.data[fnc.data != -1].max()
-        assert max_node < clipped.n_node, (
-            f"Max node index {max_node} should be < n_node {clipped.n_node}"
-        )
-
-
-class TestSubsetByBounds:
-    """Tests for subset_by_bounds() function (UGRID-9)."""
-
-    def test_subset_full_bounds(self, unit_square_dataset):
-        """Test subsetting with bounds covering entire mesh.
-
-        Test scenario:
-            Full bounds should keep all faces.
-        """
-        result = unit_square_dataset.spatial.subset_by_bounds(-1.0, -1.0, 3.0, 3.0)
-        assert result.n_face == 4, f"Expected 4 faces, got {result.n_face}"
-
-    def test_subset_partial(self, unit_square_dataset):
-        """Test subsetting with partial bounds.
-
-        Test scenario:
-            Bounds covering only bottom-left cell should keep 1 face.
-        """
-        result = unit_square_dataset.spatial.subset_by_bounds(-0.1, -0.1, 0.9, 0.9)
-        assert result.n_face < 4, f"Expected fewer than 4 faces, got {result.n_face}"
-        assert result.n_face >= 1, f"Expected at least 1 face, got {result.n_face}"
-
-    def test_subset_via_dataset_method(self, unit_square_dataset):
-        """Test subset_by_bounds via MeshDataset.subset_by_bounds().
-
-        Test scenario:
-            Method on dataset should produce same result as standalone function.
-        """
-        result = unit_square_dataset.spatial.subset_by_bounds(-1.0, -1.0, 3.0, 3.0)
-        assert result.n_face == 4, f"Expected 4 faces, got {result.n_face}"
-
-    def test_clip_via_dataset_method(self, unit_square_dataset):
-        """Test clip via MeshDataset.clip() method.
-
-        Test scenario:
-            clip() method should delegate to clip_mesh correctly.
-        """
-
-        mask = box(-0.1, -0.1, 2.1, 2.1)
-        result = unit_square_dataset.analysis.clip(mask)
-        assert result.n_face == 4, f"Expected 4 faces, got {result.n_face}"
-
-
 class TestSpatialWithUgridConventionNc:
     """Integration tests using the UGRID convention NC UGRID file."""
 
@@ -424,7 +317,7 @@ class TestSpatialWithUgridConventionNc:
         xmin, ymin, xmax, ymax = ugrid_ds.bounds
         mid_x = (xmin + xmax) / 2
         mid_y = (ymin + ymax) / 2
-        result = ugrid_ds.spatial.subset_by_bounds(xmin, ymin, mid_x, mid_y)
+        result = ugrid_ds.spatial.crop(bbox=(xmin, ymin, mid_x, mid_y))
         assert result.n_face < ugrid_ds.n_face, (
             f"Subset should have fewer faces: {result.n_face} vs {ugrid_ds.n_face}"
         )
@@ -442,7 +335,7 @@ class TestSpatialEdgeCases:
         """
 
         mask = box(100.0, 100.0, 200.0, 200.0)
-        result = unit_square_dataset.analysis.clip(mask, touch=True)
+        result = unit_square_dataset.spatial.crop(mask, touch=True)
         assert result.n_face == 0, f"Expected 0 faces, got {result.n_face}"
 
     def test_subset_fully_outside_bounds(self, unit_square_dataset):
@@ -451,9 +344,7 @@ class TestSpatialEdgeCases:
         Test scenario:
             Bounds far from mesh should produce 0 faces.
         """
-        result = unit_square_dataset.spatial.subset_by_bounds(
-            100.0, 100.0, 200.0, 200.0
-        )
+        result = unit_square_dataset.spatial.crop(bbox=(100.0, 100.0, 200.0, 200.0))
         assert result.n_face == 0, f"Expected 0 faces, got {result.n_face}"
 
     def test_locate_faces_all_outside(self, unit_square_mesh):
@@ -491,7 +382,7 @@ class TestSpatialEdgeCases:
             data_locations={"altitude": "node"},
         )
         mask = box(-0.1, -0.1, 1.1, 1.1)
-        clipped = ds.analysis.clip(mask, touch=False)
+        clipped = ds.spatial.crop(mask, touch=False)
         var = clipped["altitude"]
         assert var.n_elements == clipped.n_node, (
             f"Node data length {var.n_elements} should match n_node {clipped.n_node}"
@@ -500,19 +391,6 @@ class TestSpatialEdgeCases:
 
 class TestCrop:
     """Tests for ``MeshDataset.crop`` — the API-parity facade over clip / subset_by_bounds (#606)."""
-
-    def test_crop_polygon_matches_clip(self, unit_square_dataset):
-        """crop(mask) selects the same faces as clip(mask).
-
-        Test scenario:
-            A box over the left column yields the same sub-mesh whether called via crop or clip.
-        """
-        mask = box(-0.1, -0.1, 1.1, 2.1)
-        cropped = unit_square_dataset.spatial.crop(mask, touch=False)
-        clipped = unit_square_dataset.analysis.clip(mask, touch=False)
-        assert cropped.n_face == clipped.n_face == 2, (
-            f"crop/clip disagree: {cropped.n_face} vs {clipped.n_face}"
-        )
 
     def test_crop_touch_false_subset_of_touch_true(self, unit_square_dataset):
         """touch=False keeps no more faces than touch=True.
@@ -525,42 +403,6 @@ class TestCrop:
         n_true = unit_square_dataset.spatial.crop(mask, touch=True).n_face
         assert n_false <= n_true, (
             f"touch=False ({n_false}) should be <= touch=True ({n_true})"
-        )
-
-    @pytest.mark.parametrize("as_type", [tuple, list])
-    def test_crop_bbox_matches_subset_by_bounds(self, unit_square_dataset, as_type):
-        """crop(bbox=...) selects the same faces as subset_by_bounds(...), for a tuple or a list.
-
-        Args:
-            as_type: Sequence type used to pass the bbox (``tuple`` or ``list``), per the type hint.
-
-        Test scenario:
-            The bbox path is equivalent to calling subset_by_bounds directly and accepts both a tuple
-            and a list bbox.
-        """
-        bounds = as_type([-0.1, -0.1, 1.1, 2.1])
-        cropped = unit_square_dataset.spatial.crop(bbox=bounds)
-        subset = unit_square_dataset.spatial.subset_by_bounds(*bounds)
-        assert cropped.n_face == subset.n_face, (
-            f"crop(bbox)/subset_by_bounds disagree: {cropped.n_face} vs {subset.n_face}"
-        )
-
-    @pytest.mark.parametrize("touch", [True, False])
-    def test_crop_mask_forwards_touch_to_clip(self, unit_square_dataset, touch):
-        """crop(mask, touch) forwards touch to clip for both values.
-
-        Args:
-            touch: Whether faces touching the mask boundary are kept.
-
-        Test scenario:
-            For touch True and False, crop(mask, touch) selects exactly the faces clip(mask, touch)
-            does — proving touch is forwarded (not dropped) on the mask path.
-        """
-        mask = box(-0.1, -0.1, 1.1, 2.1)
-        cropped = unit_square_dataset.spatial.crop(mask, touch=touch)
-        clipped = unit_square_dataset.analysis.clip(mask, touch=touch)
-        assert cropped.n_face == clipped.n_face, (
-            f"crop(touch={touch}) kept {cropped.n_face} faces, clip kept {clipped.n_face}"
         )
 
     def test_crop_bbox_ignores_touch(self, unit_square_dataset):

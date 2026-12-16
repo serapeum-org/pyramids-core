@@ -840,7 +840,7 @@ class TestCreateOverviewsPathlessGuard:
             )
             with warnings.catch_warnings(record=True) as recorded:
                 warnings.simplefilter("always")
-                dataset.recreate_overviews(resampling_method="average")
+                dataset.io.recreate_overviews(resampling_method="average")
             assert not [w for w in recorded if issubclass(w.category, UserWarning)], (
                 f"the path-ful VRT should regenerate silently, got {recorded}"
             )
@@ -1302,7 +1302,7 @@ class TestCreateOverviewsPathlessGuard:
             with warnings.catch_warnings(record=True) as recorded:
                 warnings.simplefilter("always")
                 with pytest.raises(OverviewTargetError, match="nowhere to go"):
-                    wrapper.recreate_overviews()
+                    wrapper.io.recreate_overviews()
             assert not [w for w in recorded if issubclass(w.category, UserWarning)], (
                 f"the dead advice must not be emitted, got {[str(w.message) for w in recorded]}"
             )
@@ -1961,7 +1961,7 @@ class TestRecreateOverviewsContract:
             dataset.io.create_overviews(overview_levels=[2])
             with warnings.catch_warnings(record=True) as recorded:
                 warnings.simplefilter("always")
-                dataset.recreate_overviews()
+                dataset.io.recreate_overviews()
             user_warnings = [w for w in recorded if issubclass(w.category, UserWarning)]
             assert not user_warnings, (
                 f"happy path should not warn, got {[str(w.message) for w in user_warnings]}"
@@ -2364,7 +2364,7 @@ class TestGetOverviewDataset:
             dataset.attach_gdal_env({"AWS_REQUEST_PAYER": "requester"})
             with warnings.catch_warnings(record=True) as recorded:
                 warnings.simplefilter("always")
-                local_level = dataset.get_overview_dataset()
+                local_level = dataset.io.get_overview_dataset()
             assert not [w for w in recorded if "cloud credentials" in str(w.message)], (
                 "a local parent must not warn, even carrying an env"
             )
@@ -2721,7 +2721,7 @@ class TestGetOverviewDataset:
             bare.io.create_overviews(overview_levels=[2])
             described_level = described.io.get_overview_dataset()
             expected = {"units": "K", "source": "reanalysis"}
-            assert described_level.meta_data == expected, (
+            assert described_level.metadata == expected, (
                 f"dataset metadata lost: {described_level.meta_data}"
             )
             bare_level = bare.io.get_overview_dataset()

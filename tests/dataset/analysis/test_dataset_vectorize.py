@@ -74,7 +74,9 @@ class TestToGeodataframeNewParams:
 
     def test_crs_same_as_raster_does_not_warn(self, recwarn):
         """Relabelling to the CRS the raster already carries must not warn."""
-        gdf = self._raster().to_geodataframe(geometry="point", values=False, crs=4326)
+        gdf = self._raster().vector.to_geodataframe(
+            geometry="point", values=False, crs=4326
+        )
         assert gdf.crs.to_epsg() == 4326
         assert not [w for w in recwarn if "relabels the CRS" in str(w.message)], (
             "relabelling to the same CRS should not warn"
@@ -536,27 +538,6 @@ class TestExtract:
             values = dataset.analysis.extract(mask=points)
         np.testing.assert_array_equal(values, arr_extracted_values)
 
-    def test_extract_point_mask_is_deprecated(self):
-        """A point mask warns and steers to sample(); a polygon mask still raises, no warning."""
-        arr = np.arange(16, dtype="float32").reshape(1, 4, 4)
-        ds = Dataset.from_array(
-            arr,
-            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
-        )
-        pts = gpd.GeoDataFrame(geometry=[Point(0.5, -0.5)], crs=4326)
-        with pytest.warns(DeprecationWarning, match="sample"):
-            ds.analysis.extract(mask=pts)
-        # No mask: no deprecation warning.
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            ds.analysis.extract()
-        # Polygon mask raises before (and instead of) the deprecation warning.
-        polys = gpd.GeoDataFrame(
-            geometry=[Polygon([(0, 0), (2, 0), (0, -2)])], crs=4326
-        )
-        with pytest.raises(ValueError, match="Point geometries"):
-            ds.analysis.extract(mask=polys)
-
     def test_xy_from_array_indices(self):
         arr = np.random.default_rng(0).integers(1, 5, size=(15, 15))
         top_left_corner = (432968.1206170588, 520007.787999178)
@@ -607,7 +588,7 @@ class TestExtract:
         points_location_in_array: GeoDataFrame,
     ):
         dataset = Dataset(src)
-        loc = dataset.map_to_array_coordinates(coello_gauges)
+        loc = dataset.cell.rowcol(coello_gauges, clip=True)
         assert isinstance(loc, np.ndarray)
         np.testing.assert_array_equal(points_location_in_array, loc)
 
@@ -621,7 +602,7 @@ class TestExtract:
         points_location_in_array: GeoDataFrame,
     ):
         dataset = Dataset(src)
-        loc = dataset.map_to_array_coordinates(gauges_df)
+        loc = dataset.cell.rowcol(gauges_df, clip=True)
         assert isinstance(loc, np.ndarray)
         assert np.array_equal(points_location_in_array, loc)
 

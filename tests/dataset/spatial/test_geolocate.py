@@ -47,7 +47,7 @@ def _make_geoloc_dataset(tmp_path, *, drop_x=False) -> Dataset:
     }
     if drop_x:
         del domain["X_DATASET"]
-    ds.set_meta_data(domain, domain="GEOLOCATION")
+    ds.set_metadata(domain, domain="GEOLOCATION")
     return ds
 
 

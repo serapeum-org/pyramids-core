@@ -464,71 +464,6 @@ class TestFromFilesConstruction:
             DatasetCollection.from_files(tmp_path, validate=True)
 
 
-class TestReadMultipleFilesDeprecated:
-    """The read_multiple_files shim warns but still works."""
-
-    def test_emits_deprecation_warning_and_reads(self, rasters_folder_path: str):
-        """It emits DeprecationWarning and returns a working collection."""
-        with pytest.warns(DeprecationWarning, match="deprecated"):
-            cube = DatasetCollection.read_multiple_files(rasters_folder_path)
-        assert cube.time_length == 6
-
-    def test_deprecation_names_0_90_0_removal(self, rasters_folder_path: str):
-        """The deprecation warning pins the removal to 0.90.0, not a vague release."""
-        with pytest.warns(DeprecationWarning, match=r"0\.90\.0"):
-            DatasetCollection.read_multiple_files(rasters_folder_path)
-
-    def test_numeric_ordering_empty_range_raises(self, tmp_path: Path):
-        """The legacy numeric mode with an out-of-range start/end raises."""
-        for name in ("1_r.tif", "2_r.tif"):
-            _make_mem_dataset().io.to_file(str(tmp_path / name))
-        with pytest.raises(FileNotFoundError, match="within the given start/end"):
-            DatasetCollection.read_multiple_files(
-                tmp_path,
-                with_order=True,
-                date=False,
-                regex_string=r"\d+",
-                start=90,
-                end=99,
-            )
-
-    def test_start_end_without_date_format_raises(self, tmp_path: Path):
-        """start/end with no parseable date format raises (the old contract)."""
-        for name in ("a.tif", "b.tif"):
-            _make_mem_dataset().io.to_file(str(tmp_path / name))
-        with pytest.raises(ValueError, match="needs a date format"):
-            DatasetCollection.read_multiple_files(
-                tmp_path, start="1979-01-02", end="1979-01-05"
-            )
-
-    def test_numeric_mode_sets_integer_time_axis(self, tmp_path: Path):
-        """date=False leaves the integer order keys on .time (not None)."""
-        for name in ("2_r.tif", "1_r.tif"):
-            _make_mem_dataset().io.to_file(str(tmp_path / name))
-        with pytest.warns(DeprecationWarning):
-            cube = DatasetCollection.read_multiple_files(
-                tmp_path, with_order=True, date=False, regex_string=r"\d+"
-            )
-        assert cube.time == [1, 2], f"expected integer axis [1, 2], got {cube.time}"
-
-    def test_date_without_order_preserves_input_order(self, tmp_path: Path):
-        """with_order=False + a date format labels time WITHOUT reordering the list."""
-        paths = []
-        for day in (3, 1, 2):  # deliberately unsorted
-            p = tmp_path / f"r_1979.01.{day:02d}.tif"
-            _make_mem_dataset().io.to_file(str(p))
-            paths.append(str(p))
-        with pytest.warns(DeprecationWarning):
-            cube = DatasetCollection.read_multiple_files(
-                paths, with_order=False, date=True, file_name_data_fmt="%Y.%m.%d"
-            )
-        assert cube.time == [
-            dt.datetime(1979, 1, 3),
-            dt.datetime(1979, 1, 1),
-            dt.datetime(1979, 1, 2),
-        ], f"input order should be preserved; got {cube.time}"
-
-
 class TestShapeProperties:
     """Tests for shape, rows, columns."""
 
@@ -684,29 +619,6 @@ class TestApply:
         """apply with a non-callable argument should raise TypeError."""
         with pytest.raises(TypeError, match="should be a function"):
             cube_with_values.apply("not_a_function")
-
-    def test_apply_does_not_emit_per_timestep_deprecation(self, base_dataset: Dataset):
-        """collection.apply must not fan out through the deprecated ``Dataset.apply`` facade.
-
-        The per-timestep dispatch used to call ``getattr(dataset, "apply")`` — the deprecated
-        top-level facade — so every timestep emitted a ``ds.apply`` ``DeprecationWarning`` (#1690).
-        It must call ``dataset.analysis.apply`` directly, firing none.
-        """
-        md = DatasetCollection.from_dataset(base_dataset, time_length=3)
-        md.values = np.full((3, 5, 6), 2.0)
-        with warnings.catch_warnings(record=True) as rec:
-            warnings.simplefilter("always")
-            md.apply(np.abs)
-        offenders = [
-            w
-            for w in rec
-            if issubclass(w.category, DeprecationWarning)
-            and "ds.apply" in str(w.message)
-        ]
-        assert offenders == [], (
-            f"collection.apply fired {len(offenders)} `ds.apply` DeprecationWarning(s); "
-            "it must call ds.analysis.apply directly"
-        )
 
 
 class TestToFile:
@@ -946,19 +858,19 @@ class TestReadMultipleFilesErrors:
     def test_invalid_path_type_raises_type_error(self):
         """Passing a non-string/non-list path should raise TypeError."""
         with pytest.raises(TypeError, match="string/Path/list type"):
-            DatasetCollection.read_multiple_files(12345)
+            DatasetCollection.from_files(12345)
 
     def test_nonexistent_path_raises_file_not_found(self, tmp_path):
         """Passing a non-existent directory should raise FileNotFoundError."""
         with pytest.raises(FileNotFoundError, match="does not exist"):
-            DatasetCollection.read_multiple_files(tmp_path / "nonexistent_dir")
+            DatasetCollection.from_files(tmp_path / "nonexistent_dir")
 
     def test_empty_directory_raises_file_not_found(self, tmp_path):
         """A directory with no .tif files should raise FileNotFoundError."""
         empty_dir = tmp_path / "empty"
         empty_dir.mkdir(exist_ok=True)
         with pytest.raises(FileNotFoundError, match="empty"):
-            DatasetCollection.read_multiple_files(empty_dir)
+            DatasetCollection.from_files(empty_dir)
 
     def test_read_from_list_of_files(self, tmp_path):
         """Reading from a pre-built list of file paths should work."""
@@ -969,7 +881,7 @@ class TestReadMultipleFilesErrors:
             p = str(tmp_path / f"raster_{i}.tif")
             src.io.to_file(p)
             paths.append(p)
-        md = DatasetCollection.read_multiple_files(paths)
+        md = DatasetCollection.from_files(paths)
         assert md.time_length == 2, f"Expected time_length=2, got {md.time_length}"
         assert md.files == paths, "files should match the input list"
 
@@ -982,11 +894,10 @@ class TestReadMultipleFilesErrors:
             src.io.to_file(p)
             paths.append(p)
         with pytest.raises(ValueError, match="matched no date"):
-            DatasetCollection.read_multiple_files(
+            DatasetCollection.from_files(
                 paths,
-                with_order=True,
-                regex_string=r"\d{4}\.\d{2}\.\d{2}",
-                file_name_data_fmt="%Y.%m.%d",
+                order_regex=r"\d{4}\.\d{2}\.\d{2}",
+                date_format="%Y.%m.%d",
             )
 
     def test_with_order_missing_fmt_raises(self, tmp_path):
@@ -997,12 +908,10 @@ class TestReadMultipleFilesErrors:
         for name in ["2020.01.01.tif", "2020.01.02.tif"]:
             src.io.to_file(dir_path / name)
         with pytest.raises(ValueError, match="file_name_data_fmt"):
-            DatasetCollection.read_multiple_files(
+            DatasetCollection.from_files(
                 dir_path,
-                with_order=True,
-                date=True,
-                regex_string=r"\d{4}\.\d{2}\.\d{2}",
-                file_name_data_fmt=None,
+                date_regex=r"\d{4}\.\d{2}\.\d{2}",
+                date_format=None,
             )
 
     def test_with_order_numeric_no_date(self, tmp_path):
@@ -1012,11 +921,9 @@ class TestReadMultipleFilesErrors:
         dir_path.mkdir(exist_ok=True)
         for name in ["3_raster.tif", "1_raster.tif", "2_raster.tif"]:
             src.io.to_file(dir_path / name)
-        md = DatasetCollection.read_multiple_files(
+        md = DatasetCollection.from_files(
             dir_path,
-            with_order=True,
-            date=False,
-            regex_string=r"\d+",
+            order_regex=r"\d+",
         )
         assert md.time_length == 3, f"Expected time_length=3, got {md.time_length}"
 
@@ -1032,11 +939,9 @@ class TestReadMultipleFilesErrors:
             "4_raster.tif",
         ]:
             src.io.to_file(dir_path / name)
-        md = DatasetCollection.read_multiple_files(
+        md = DatasetCollection.from_files(
             dir_path,
-            with_order=True,
-            date=False,
-            regex_string=r"\d+",
+            order_regex=r"\d+",
             start=2,
             end=3,
         )

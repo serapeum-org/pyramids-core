@@ -27,7 +27,6 @@ do not re-emit the selection family's deprecation warning.
 
 from __future__ import annotations
 
-import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -43,7 +42,7 @@ from pyramids.netcdf.ugrid import graph as _graph
 from pyramids.netcdf.ugrid import vector_ops as _vector_ops
 from pyramids.netcdf.ugrid._facades import _KEEP, _representable
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
-from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex, clip_mesh
+from pyramids.netcdf.ugrid.spatial import MeshSpatialIndex
 
 if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -104,36 +103,6 @@ class _MeshAnalysis(_MeshEngine):
             values, dtype, domain=domain, sentinel=var.nodata, operation="astype"
         )
         return self._ds._rewrap(var, result, nodata=declared)
-
-    def clip(self, mask: Any, touch: bool = True) -> MeshDataset:
-        """Clip the mesh to a polygon mask.
-
-        Selects faces that intersect (touch=True) or are fully
-        contained within (touch=False) the mask polygon.
-
-        Args:
-            mask: Polygon mask (GeoDataFrame, FeatureCollection,
-                or Shapely geometry).
-            touch: If True, include faces touching the boundary.
-
-        Returns:
-            New MeshDataset with clipped mesh and data.
-
-        .. deprecated::
-            Use :meth:`mesh.spatial.crop` with the polygon ``mask`` instead; removed at
-            0.90.0 with the flat facades (#1688).
-        """
-        warnings.warn(
-            "`mesh.analysis.clip(mask)` is deprecated and will be removed in 0.90.0; use "
-            "`mesh.spatial.crop(mask)` (same polygon-subset, CRS-aware).",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        # Polygon clipping selects the faces inside the mask; geometric subsetting of a 1D
-        # mesh is a planned follow-up to #1652, so refuse a 1D mesh cleanly for now.
-        self._ds._require_mesh2d("cropping to a polygon (clip)")
-        mesh, data_variables = clip_mesh(self._ds, mask, touch=touch)
-        return self._ds._wrap_subset(mesh, data_variables)
 
     def clip_values(
         self, lower: Any, upper: Any, variable_name: str | None = None

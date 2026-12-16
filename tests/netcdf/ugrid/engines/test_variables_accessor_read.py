@@ -65,21 +65,6 @@ class TestTheReadHalfExists:
         with pytest.raises(KeyError):
             mesh.variables["nope"]
 
-    def test_the_values_are_the_same_objects_data_vars_returns(self, mesh):
-        """One mapping, two spellings -- the very same objects, not merely equal arrays.
-
-        The name says "the same objects" and the first version compared array values, which a
-        separate-but-equal copy would also have satisfied. `data_vars` builds a fresh dict around
-        the same values, so identity is the stronger claim and the one the name earns.
-        """
-        with pytest.warns(DeprecationWarning, match="`data_vars` is deprecated"):
-            legacy = mesh.data_vars
-        assert mesh.variables["mesh2d_node_z"] is legacy["mesh2d_node_z"]
-        np.testing.assert_array_equal(
-            np.asarray(mesh.variables["mesh2d_node_z"].data),
-            np.asarray(legacy["mesh2d_node_z"].data),
-        )
-
 
 class TestTheMutateHalfIsUntouched:
     """The read half is additive; the four existing verbs must behave exactly as before."""
@@ -125,25 +110,6 @@ class TestTruthiness:
         emptied = mesh.variables.drop_variables(NAMES)
         assert len(emptied.variables) == 0
         assert bool(emptied.variables) is False
-
-
-class TestDataVarsIsDeprecated:
-    """The mesh alias must warn like the NetCDF one, now that `variables` can replace it."""
-
-    def test_it_warns(self, mesh):
-        """Measured before the fix: NO WARNING, while NetCDFBase.data_vars warned."""
-        with pytest.warns(DeprecationWarning, match="`data_vars` is deprecated"):
-            mesh.data_vars
-
-    def test_it_names_variables_as_the_replacement(self, mesh):
-        with pytest.warns(DeprecationWarning, match="use `variables`"):
-            mesh.data_vars
-
-    def test_it_still_returns_the_mapping(self, mesh):
-        """Deprecated is not removed -- #1645 deletes it at 0.90.0, not this change."""
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)
-            assert sorted(mesh.data_vars) == sorted(NAMES)
 
 
 class TestTheReadHalfStaysLazy:

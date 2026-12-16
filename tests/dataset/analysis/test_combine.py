@@ -854,7 +854,7 @@ class TestCombine:
 
         result = left - _raster(np.full((3, 3), 1.0, "float32"))
 
-        assert result.meta_data == {"SENSOR": "OLI"}
+        assert result.metadata == {"SENSOR": "OLI"}
 
     def test_a_vectorized_func_that_raises_is_retried_per_cell(self):
         """The blanket `except` retries the caller's own error one cell at a time.
@@ -903,7 +903,7 @@ class TestCombine:
             that string reaches the public signature.
         """
         assert repr(_DERIVE_NO_DATA) == "<derive>"
-        assert "<derive>" in str(inspect.signature(Dataset.combine))
+        assert "<derive>" in str(inspect.signature(Dataset.analysis.combine))
 
     def test_the_result_dtype_follows_func_not_the_inputs(self):
         """Dividing two integer rasters yields a float result, not a truncated one.

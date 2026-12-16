@@ -435,7 +435,7 @@ class TestMaskedDecimatedReads:
             no_data_value=-9999.0,
             geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
         )
-        xmin, _, _, ymax = ds.bbox
+        xmin, _, _, ymax = ds.total_bounds
         quarter = (xmin, ymax - 4.0, xmin + 4.0, ymax)
         masked = ds.io.read_array(
             bbox=quarter, out_shape=(2, 2), masked=True, resampling="nearest"
@@ -464,7 +464,7 @@ class TestMaskedDecimatedReads:
             a non-None window): the top output row (source rows 0-1) is masked,
             the bottom row (source rows 2-3) is valid.
         """
-        xmin, _, _, ymax = mask_band_8x8.bbox
+        xmin, _, _, ymax = mask_band_8x8.total_bounds
         quarter = (xmin, ymax - 4.0, xmin + 4.0, ymax)
         masked = mask_band_8x8.io.read_array(
             bbox=quarter, out_shape=(2, 2), masked=True, resampling="nearest"

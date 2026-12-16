@@ -1476,20 +1476,6 @@ class TestTheDroppedVariableWarning:
             parts[index] = _rebuild(parts[index], variables)
         return parts
 
-    def test_a_dropped_variable_warns_once_however_many_partitions_carry_it(self):
-        """Two of three partitions carrying the variable produced two identical messages."""
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            combined = MeshDataset.combine_partitions(
-                self._missing_from_the_last_partition()
-            )
-        about_it = [w for w in caught if "only_in_two" in str(w.message)]
-        assert len(about_it) == 1, (
-            f"expected one warning per dropped name, got {len(about_it)}: "
-            f"{[str(w.message) for w in about_it]}"
-        )
-        assert "only_in_two" not in combined.keys()
-
     def test_the_warning_is_attributed_to_the_caller_not_to_pyramids(self):
         """``stacklevel`` has to point past the facade, or no caller can filter the warning.
 

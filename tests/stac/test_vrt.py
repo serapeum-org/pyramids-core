@@ -868,21 +868,6 @@ class TestStrictDefault:
             "the partial mosaic should be returned"
         )
 
-    def test_no_deprecation_notice_remains(self, mismatched_band_tiles):
-        """The migration notice is gone now the default has flipped.
-
-        Test scenario:
-            `strict=False` emits the completeness warning and nothing else — no
-            leftover `FutureWarning` about a default that has already changed.
-        """
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            build_vrt_from_stac(mismatched_band_tiles, asset="data", strict=False)
-        kinds = [w.category for w in caught]
-        assert FutureWarning not in kinds, f"stale migration notice: {kinds}"
-        assert DeprecationWarning not in kinds, f"stale migration notice: {kinds}"
-        assert UserWarning in kinds, f"the skip should still warn: {kinds}"
-
     def test_complete_build_never_warns(self, adjacent_tiles):
         """A clean build under the default is silent.
 

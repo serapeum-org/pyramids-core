@@ -27,20 +27,20 @@ _METADATA_SETTERS = [
     pytest.param(lambda ds: ds.spatial.set_crs(epsg=3857), id="set_crs"),
     pytest.param(lambda ds: setattr(ds, "epsg", 3857), id="epsg"),
     pytest.param(lambda ds: setattr(ds, "crs", ds.crs), id="crs"),
-    pytest.param(lambda ds: setattr(ds, "meta_data", {"k": "v"}), id="meta_data"),
-    pytest.param(lambda ds: setattr(ds, "scale", [2.0]), id="scale"),
-    pytest.param(lambda ds: setattr(ds, "offset", [1.0]), id="offset"),
-    pytest.param(lambda ds: setattr(ds, "band_units", ["m"]), id="band_units"),
+    pytest.param(lambda ds: setattr(ds, "metadata", {"k": "v"}), id="metadata"),
+    pytest.param(lambda ds: setattr(ds.bands, "scale", [2.0]), id="scale"),
+    pytest.param(lambda ds: setattr(ds.bands, "offset", [1.0]), id="offset"),
+    pytest.param(lambda ds: setattr(ds.bands, "band_units", ["m"]), id="band_units"),
     pytest.param(lambda ds: setattr(ds, "band_names", ["renamed"]), id="band_names"),
     pytest.param(
         lambda ds: setattr(ds, "no_data_value", [-9999.0]), id="no_data_value"
     ),
     pytest.param(
-        lambda ds: setattr(ds, "band_color", {0: "gray_index"}), id="band_color"
+        lambda ds: setattr(ds.bands, "band_color", {0: "gray_index"}), id="band_color"
     ),
     pytest.param(
         lambda ds: setattr(
-            ds,
+            ds.bands,
             "color_table",
             pd.DataFrame({"band": [1], "values": [1], "color": ["#709959"]}),
         ),
@@ -98,7 +98,7 @@ class TestReadOnlyMetadataSetters:
 
 
 _CLOSED_READS = [
-    pytest.param(lambda ds: ds.meta_data, id="meta_data"),
+    pytest.param(lambda ds: ds.metadata, id="meta_data"),
     pytest.param(lambda ds: ds.driver_type, id="driver_type"),
     pytest.param(lambda ds: ds._iloc(0), id="_iloc"),
 ]

@@ -337,7 +337,7 @@ class TestProperties:
             488968.1206170588,
             520007.787999178,
         ]
-        bbox = dataset.bbox
+        bbox = dataset.total_bounds
         assert bbox == [
             432968.1206170588,
             468007.787999178,
@@ -448,7 +448,7 @@ class TestProperties:
     def test_metadata(self, src: gdal.Dataset):
         src = Dataset(src)
         src = src.copy()
-        assert src.meta_data == {"AREA_OR_POINT": "Area"}
+        assert src.metadata == {"AREA_OR_POINT": "Area"}
         src.meta_data = {"key": "value"}
         assert src.meta_data == {"AREA_OR_POINT": "Area", "key": "value"}
 
@@ -835,7 +835,7 @@ class TestCellGeometryOnIrregularGrids:
         """
         dataset = self._dataset((0.0, 1.0, 0.0, 2.0, 0.0, -1.0))
         with pytest.raises(ValueError, match="'x' and 'y'"):
-            dataset.map_to_array_coordinates(frame)
+            dataset.cell.rowcol(frame, clip=True)
 
     @pytest.mark.filterwarnings(
         "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
@@ -843,9 +843,7 @@ class TestCellGeometryOnIrregularGrids:
     def test_dataframe_with_both_columns_is_accepted(self):
         """The valid case still resolves to array indices."""
         dataset = self._dataset((0.0, 1.0, 0.0, 2.0, 0.0, -1.0))
-        located = dataset.map_to_array_coordinates(
-            pd.DataFrame({"x": [0.5], "y": [1.5]})
-        )
+        located = dataset.cell.rowcol(pd.DataFrame({"x": [0.5], "y": [1.5]}))
         assert np.asarray(located).tolist() == [[0, 0]], (
             f"expected the top-left cell, got {np.asarray(located).tolist()}"
         )

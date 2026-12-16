@@ -23,40 +23,6 @@ def _collection(n: int = 3) -> DatasetCollection:
     return DatasetCollection(scenes[0], n, datasets=scenes)
 
 
-class TestReduceTimeDeprecatedAlias:
-    """`reduce_time` is now a deprecated alias that forwards to `resample`."""
-
-    def test_reduce_time_warns_and_forwards_verbatim(self, monkeypatch):
-        """`reduce_time` emits a DeprecationWarning naming `resample` and forwards its args."""
-        coll = _collection()
-        captured: dict = {}
-
-        def fake_resample(self, *args, **kwargs):
-            captured["args"] = args
-            captured["kwargs"] = kwargs
-            return "FORWARDED"
-
-        monkeypatch.setattr(DatasetCollection, "resample", fake_resample, raising=True)
-        with pytest.warns(DeprecationWarning, match="resample"):
-            result = coll.reduce_time("TIMES", freq="1MS", op="median", q=None)
-        assert result == "FORWARDED", "reduce_time must return resample's result"
-        assert captured["args"] == ("TIMES",), "positional args forwarded verbatim"
-        assert captured["kwargs"] == {"freq": "1MS", "op": "median", "q": None}, (
-            "keyword args forwarded verbatim"
-        )
-
-    def test_series_resample_facade_forwards(self, monkeypatch):
-        """`dc.series.resample` delegates to `DatasetCollection.resample`."""
-        coll = _collection()
-        monkeypatch.setattr(
-            DatasetCollection,
-            "resample",
-            lambda self, *a, **k: "VIA_FACADE",
-            raising=True,
-        )
-        assert coll.series.resample("t", freq="1D") == "VIA_FACADE"
-
-
 class TestReduceDispatch:
     """`reduce(op)` routes core ops through `_reduce` and holistic ops through a single window."""
 
@@ -74,7 +40,12 @@ class TestReduceDispatch:
         monkeypatch.setattr(DatasetCollection, "_reduce", fake_reduce, raising=True)
         result = coll.reduce("mean", skipna=False)
         assert isinstance(result, Dataset), "reduce returns a grid-attached Dataset"
-        assert np.asarray(result.read_array()).ravel().tolist() == [7.0, 8.0, 9.0, 10.0]
+        assert np.asarray(result.io.read_array()).ravel().tolist() == [
+            7.0,
+            8.0,
+            9.0,
+            10.0,
+        ]
         assert seen == {"op": "mean", "skipna": False}, "core op delegates to _reduce"
 
     def test_holistic_op_runs_one_all_encompassing_window(self, monkeypatch):
@@ -98,7 +69,12 @@ class TestReduceDispatch:
             type(coll), "data", property(lambda self: "CUBE"), raising=False
         )
         result = coll.reduce("median")
-        assert np.asarray(result.read_array()).ravel().tolist() == [1.0, 2.0, 3.0, 4.0]
+        assert np.asarray(result.io.read_array()).ravel().tolist() == [
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+        ]
         assert seen["labels"] == [0, 0, 0], "every timestep folds into one window"
         assert seen["ordered"] == [0], "exactly one output window"
         assert seen["op"] == "median"
@@ -139,7 +115,12 @@ class TestReduceDispatch:
             type(coll), "data", property(lambda self: "CUBE"), raising=False
         )
         result = coll.reduce("trend", ["2000", "2001", "2002"])
-        assert np.asarray(result.read_array()).ravel().tolist() == [5.0, 6.0, 7.0, 8.0]
+        assert np.asarray(result.io.read_array()).ravel().tolist() == [
+            5.0,
+            6.0,
+            7.0,
+            8.0,
+        ]
 
     def test_times_of_the_wrong_length_are_rejected(self):
         """`times` must match the collection's timestep count."""

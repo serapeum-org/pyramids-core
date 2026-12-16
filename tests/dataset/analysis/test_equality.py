@@ -82,7 +82,7 @@ class TestTheVerdictsMatchXarray:
         raster = _raster()
         tagged = _raster()
         tagged.meta_data = {"units": "mm"}
-        assert raster.meta_data == {}, "precondition: the tags start out empty"
+        assert raster.metadata == {}, "precondition: the tags start out empty"
         assert raster.analysis.equals(tagged)
         assert not raster.analysis.identical(tagged)
 
@@ -288,7 +288,9 @@ class TestOnAVariableReadFromAStore:
             the copy carries them — that is what the comparison has to read.
         """
         variable = self._variable()
-        assert len(dict(variable.attrs)) == 6, "precondition: the fixture has tags"
+        assert len(dict(variable.global_attributes)) == 6, (
+            "precondition: the fixture has tags"
+        )
         assert dict(variable.copy().attrs) == dict(variable.attrs)
 
     def test_a_differing_tag_separates_equal_from_identical(self):
@@ -312,7 +314,9 @@ class TestOnAVariableReadFromAStore:
                 name=dim, values=list(variable._band_dim_values_map[dim])
             ),
         ).get_variable("tos")
-        assert dict(twin.attrs) != dict(variable.attrs), "precondition: the tags differ"
+        assert dict(twin.global_attributes) != dict(variable.attrs), (
+            "precondition: the tags differ"
+        )
         assert variable.analysis.equals(twin)
         assert not variable.analysis.identical(twin)
 
@@ -327,5 +331,7 @@ class TestOnAVariableReadFromAStore:
             )
         )
         variable = store.get_variable(store.variable_names[0])
-        assert dict(variable.attrs) == {}, "precondition: this fixture has none"
+        assert dict(variable.global_attributes) == {}, (
+            "precondition: this fixture has none"
+        )
         assert variable.analysis.identical(variable.copy())

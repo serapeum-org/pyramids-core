@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import functools
 import inspect
-import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager
@@ -33,12 +32,10 @@ from osgeo import gdal
 from pyramids.base._domain import DEFAULT_NO_DATA_VALUE
 from pyramids.base._errors import ReadOnlyError
 from pyramids.base._utils import (
-    DEFAULT_RESAMPLING,
     get_catalog,
 )
 from pyramids.base.crs import epsg_of_crs, sr_from_epsg
 from pyramids.base.georeference import GeoReference
-from pyramids.base.protocols import ArrayLike
 from pyramids.base.remote import (
     _PATH_SCOPED_KEYS,
     _ambient_options,
@@ -57,7 +54,6 @@ if TYPE_CHECKING:
     from pyramids.base._file_manager import ThreadLocalFileManager
     from pyramids.dataset.dataset import Dataset
 
-from pyramids.feature import FeatureCollection
 
 CATALOG = get_catalog()
 OVERVIEW_LEVELS = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048]
@@ -484,11 +480,6 @@ class RasterBase(ABC):
         pass
 
     @abstractmethod
-    def align(self, *args, **kwargs):
-        """Align this dataset to another dataset's grid."""
-        pass
-
-    @abstractmethod
     def __str__(self):
         """__str__."""
         pass
@@ -606,16 +597,6 @@ class RasterBase(ABC):
 
     @property
     @abstractmethod
-    def bbox(self) -> list:
-        """Bounding box ``[xmin, ymin, xmax, ymax]``.
-
-        Deprecated: use :attr:`total_bounds`, which returns the same box as a
-        NumPy array. ``bbox`` is kept as a thin, warning-emitting alias.
-        """
-        pass
-
-    @property
-    @abstractmethod
     def total_bounds(self) -> np.typing.NDArray:
         """Bounding box ``[minx, miny, maxx, maxy]`` as a NumPy array.
 
@@ -668,154 +649,6 @@ class RasterBase(ABC):
             `geotransform` disagree on every netCDF container.
         """
         return GeoTransform(*self.geotransform)
-
-    def xy(
-        self,
-        rows: np.typing.ArrayLike,
-        cols: np.typing.ArrayLike,
-        *,
-        center: bool = True,
-    ) -> tuple[Any, Any]:
-        """Return the map coordinates ``(x, y)`` of array cells.
-
-        The array-style companion of :meth:`rowcol`. Computed from the
-        exact affine :attr:`transform`, so non-square pixels and rotated
-        grids are handled; scalar input returns scalars, sequence input
-        returns lists.
-
-        Args:
-            rows: Row index (or indices) of the cell(s).
-            cols: Column index (or indices) of the cell(s).
-            center: ``True`` (default) returns the cell centre, ``False`` the
-                top-left cell corner.
-
-        Returns:
-            tuple: ``(x, y)`` scalars for scalar input, ``(xs, ys)`` lists for
-                sequence input.
-
-        Examples:
-            - The centre of the top-left cell of a unit grid at (0, 4):
-                ```python
-                >>> import numpy as np
-                >>> from pyramids.dataset import Dataset, GeoReference
-                >>> ds = Dataset.from_array(
-                ...     np.ones((4, 4)),
-                ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
-                ... )
-                >>> ds.cell.xy(0, 0)
-                (0.5, 3.5)
-                >>> ds.cell.xy(0, 0, center=False)
-                (0.0, 4.0)
-
-                ```
-            - Vectorised input returns coordinate lists:
-                ```python
-                >>> import numpy as np
-                >>> from pyramids.dataset import Dataset
-                >>> ds = Dataset.from_array(
-                ...     np.ones((4, 4)),
-                ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
-                ... )
-                >>> xs, ys = ds.cell.xy([0, 1], [0, 1])
-                >>> xs
-                [0.5, 1.5]
-                >>> ys
-                [3.5, 2.5]
-
-                ```
-
-        See Also:
-            rowcol: The inverse, mapping map coordinates to cell indices.
-            transform: The affine-style geotransform object.
-        """
-        warnings.warn(
-            "`ds.xy` is deprecated and will be removed in a future release; use "
-            "`ds.cell.xy`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        # `cell` is a Dataset accessor; this deprecated shim is only ever reached on a
-        # Dataset/NetCDFBase instance, so cast for the type checker.
-        return cast("Dataset", self).cell.xy(rows, cols, center=center)
-
-    def rowcol(
-        self,
-        x: np.typing.ArrayLike | Any,
-        y: np.typing.ArrayLike | None = None,
-        *,
-        clip: bool = False,
-    ) -> tuple[Any, Any] | np.typing.NDArray:
-        """Return the array indices ``(row, col)`` of map coordinates.
-
-        The array-style companion of :meth:`xy`, and the one world-to-array-index
-        method. Computed from the exact inverse affine :attr:`transform`, so
-        non-square pixels and rotated grids are handled, and a coordinate lying
-        exactly on a cell boundary belongs to the cell that contains it under the
-        half-open convention -- the upper/right one. That boundary rule holds only
-        to the floating-point accuracy of the coordinates: see :meth:`Cell.rowcol`
-        for why a rotated grid can still put a boundary-exact coordinate in the
-        neighbouring cell.
-
-        The container returned follows the input: scalars give scalar ints,
-        sequences give index lists, and a point table (`FeatureCollection` /
-        `GeoDataFrame` / `DataFrame` with ``x``/``y`` columns) passed on its own
-        gives an ``(N, 2)`` index array.
-
-        Coordinates are taken as already being in the raster's own CRS; a point
-        table carrying its own CRS is not reprojected. Reproject it first, or use
-        `sample(points_crs=...)`.
-
-        Args:
-            x: X (longitude/easting) coordinate(s), or a point table on its own.
-            y: Y (latitude/northing) coordinate(s). Omit when `x` is a point table.
-            clip: When `True`, clamp the indices onto the grid so a point outside
-                the raster reports its nearest edge cell. Default `False` reports
-                the honest out-of-range index.
-
-        Returns:
-            tuple | np.ndarray: ``(row, col)`` ints for scalar input,
-                ``(rows, cols)`` lists of ints for sequence input (symmetric with
-                :meth:`xy`), or an ``(N, 2)`` index array for a point table.
-
-        Examples:
-            - The cell containing a point on a unit grid at (0, 4):
-                ```python
-                >>> import numpy as np
-                >>> from pyramids.dataset import Dataset, GeoReference
-                >>> ds = Dataset.from_array(
-                ...     np.ones((4, 4)),
-                ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
-                ... )
-                >>> ds.cell.rowcol(0.5, 3.5)
-                (0, 0)
-                >>> ds.cell.rowcol(2.5, 1.5)
-                (2, 2)
-
-                ```
-            - xy/rowcol round-trip through cell centres:
-                ```python
-                >>> import numpy as np
-                >>> from pyramids.dataset import Dataset
-                >>> ds = Dataset.from_array(
-                ...     np.ones((4, 4)),
-                ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
-                ... )
-                >>> ds.cell.rowcol(*ds.cell.xy(3, 1))
-                (3, 1)
-
-                ```
-
-        See Also:
-            xy: The inverse, mapping cell indices to map coordinates.
-            transform: The affine-style geotransform object.
-        """
-        warnings.warn(
-            "`ds.rowcol` is deprecated and will be removed in a future release; use "
-            "`ds.cell.rowcol`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return cast("Dataset", self).cell.rowcol(x, y, clip=clip)
 
     @property
     def top_left_corner(self):
@@ -932,27 +765,6 @@ class RasterBase(ABC):
         """
         self._require_open()
         return cast("list[str]", self._raster.GetMetadataDomainList() or [])
-
-    @property
-    def meta_data_domains(self) -> list[str]:
-        """Deprecated alias for :attr:`metadata_domains`."""
-        warnings.warn(
-            "`meta_data_domains` is deprecated and will be removed in a future release; "
-            "use `metadata_domains`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.metadata_domains
-
-    def get_meta_data(self, domain: str = "") -> dict[str, str] | list[str]:
-        """Deprecated alias for :meth:`get_metadata`."""
-        warnings.warn(
-            "`get_meta_data` is deprecated and will be removed in a future release; "
-            "use `get_metadata`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.get_metadata(domain)
 
     def get_metadata(self, domain: str = "") -> dict[str, str] | list[str]:
         """Read this dataset's metadata from a specific GDAL domain.
@@ -1243,57 +1055,6 @@ class RasterBase(ABC):
         pass
 
     @abstractmethod
-    def read_array(
-        self,
-        band: int | None = None,
-        window: Window | GeoDataFrame | list[int] | None = None,
-        *,
-        unpack: bool = True,
-    ) -> ArrayLike:
-        """Read Array.
-
-            - read the values of a given band, unpacked to physical units by default.
-
-        Data Chuncks/blocks
-            When a raster dataset is stored on disk, it might not be stored as one continuous chunk of data. Instead,
-            it can be divided into smaller rectangular blocks or tiles. These blocks can be individually accessed,
-            which is particularly useful for large datasets:
-                Efficiency: Reading or writing small blocks requires less memory than dealing with the entire dataset
-                    at once. This is especially beneficial when only a small portion of the data needs to be processed.
-                Performance: For certain file formats and operations, working with optimal block sizes can significantly
-                    improve performance. For example, if the block size matches the reading or processing window,
-                        Pyramids can minimize disk access and data transfer.
-
-        Args:
-            band (int, optional):
-                the band you want to get its data, If None the data of all bands will be read. Default is None
-            window (List[int], optional):
-                window to specify a block of data to read from the dataset. the window should be a list of 4
-                integers [offset_x, offset_y, window_columns, window_rows]. Default is None.
-            unpack (bool, keyword-only):
-                Apply each band's CF packing (`scale_factor` / `add_offset`), `real = stored * scale + offset`.
-                Default is True, so a packed band answers in physical `float64` values; pass False for the
-                stored values. A band that declares no packing is returned unchanged either way.
-
-        Returns:
-            np.ndarray:
-                array with all the values in the raster.
-
-        Examples:
-            - Read a 5x5 window from the dataset and print its shape:
-
-              ```python
-              >>> from pyramids.dataset import Dataset
-              >>> dataset = Dataset.read_file("examples/data/acc4000.tif")
-              >>> arr = dataset.io.read_array(window=[0, 0, 5, 5])
-              >>> print(arr.shape)
-              (5, 5)
-
-              ```
-        """
-        pass
-
-    @abstractmethod
     def _read_block(
         self, band: int, window: list[int] | GeoDataFrame | None = None
     ) -> np.typing.NDArray:
@@ -1493,53 +1254,6 @@ class RasterBase(ABC):
             self._epsg = epsg
 
     @abstractmethod
-    def to_crs(
-        self,
-        crs: int | str | Any = None,
-        method: str = DEFAULT_RESAMPLING,
-        maintain_alignment: bool = False,
-        *,
-        to_epsg: int | str | Any = None,
-    ) -> RasterBase:
-        """Reproject a raster to another CRS.
-
-        Reprojects a raster to any projection
-        (default the WGS84 web mercator projection, without resampling)
-
-        Args:
-            crs (int | str | pyproj.CRS):
-                The target CRS in any form (EPSG int, authority string, WKT, PROJ4, pyproj CRS).
-            to_epsg:
-                Deprecated alias of `crs` (removed in 0.90.0); passing both raises.
-            method (str):
-                Resampling method, case-insensitive. Default is "nearest neighbor". Allowed values: "nearest"
-                (alias "nearest neighbor"), "bilinear", "cubic", "cubic_spline", "lanczos", "average",
-                "mode", "max", "min", "med", "q1", "q3", "sum", and "rms" (the GDAL warp algorithms;
-                "sum"/"rms" need GDAL >= 3.1/3.3). See https://gisgeography.com/raster-resampling/.
-            maintain_alignment (bool):
-                True to maintain the number of rows and columns of the raster the same after reprojection. Default is False.
-            inplace (bool):
-                True to make changes inplace. Default is False.
-
-        Returns:
-            Dataset | None:
-                Dataset object, if inplace is True, the method returns None.
-
-        Examples:
-            - Reproject a dataset to EPSG:3857:
-
-              ```python
-              >>> from pyramids.dataset import Dataset
-              >>> dataset = Dataset.read_file("examples/data/acc4000.tif")
-              >>> reprojected_dataset = dataset.spatial.to_crs(3857)
-              >>> reprojected_dataset.epsg
-              3857
-
-              ```
-        """
-        pass
-
-    @abstractmethod
     def _get_epsg(self) -> int | None:
         """Get EPSG.
 
@@ -1580,309 +1294,5 @@ class RasterBase(ABC):
         Args:
             no_data_value (numeric):
                 no data value to fill the masked part of the array.
-        """
-        pass
-
-    @abstractmethod
-    def change_no_data_value(
-        self, new_value: Any, old_value: Any | None = None, inplace: bool = False
-    ):
-        """Change No Data Value.
-
-            - Set the no data value in all raster bands.
-            - Fill the whole raster with the no_data_value.
-            - Change the no_data_value in the array in all bands.
-
-        Args:
-            new_value (numeric):
-                No data value to set in the raster bands.
-            old_value (numeric, optional):
-                Old no data value that is already in the raster bands.
-            inplace (bool):
-                If True, the original dataset will be modified. If False, a new dataset will be created.
-                Default is False.
-        """
-        pass
-
-    @abstractmethod
-    def to_file(self, path: str | Path, band: int = 0) -> None:
-        """Save dataset to disk.
-
-            to_file a raster to a path, the type of the driver (georiff/netcdf/ascii) will be implied from the
-            extension at the end of the given path.
-
-        Args:
-            path (str):
-                A path including the name of the dataset with the extension at the end (i.e. "data/cropped.tif").
-            band (int):
-                Band index, needed only in case of ascii drivers. Default is 0.
-
-        Examples:
-            - Save a dataset to a new GeoTIFF file:
-
-              ```python
-              >>> import os, tempfile
-              >>> from pyramids.dataset import Dataset
-              >>> dataset = Dataset.read_file("examples/data/acc4000.tif")
-              >>> out_path = os.path.join(tempfile.mkdtemp(), "saved.tif")
-              >>> dataset.io.to_file(out_path)
-              >>> os.path.exists(out_path)
-              True
-
-              ```
-
-        Notes:
-            The object will still refer to the dataset before saving. If you want to use the new saved dataset you have to read the file again.
-        """
-        pass
-
-    @abstractmethod
-    def crop(
-        self,
-        mask: GeoDataFrame | FeatureCollection,
-        touch: bool = True,
-    ) -> RasterBase:
-        """Crop.
-
-            Crop/Clip the Dataset object using a polygon/raster.
-
-        Args:
-            mask (GeoDataFrame | FeatureCollection):
-                GeoDataFrame with a polygon geometry, or a Dataset object.
-            touch (bool):
-                Include the cells that touch the polygon not only those that lie entirely inside the polygon mask. Default is True.
-            inplace (bool):
-                True to make the changes in place.
-
-        Returns:
-            RasterBase: Dataset Object.
-        """
-        pass
-
-    @abstractmethod
-    def extract(
-        self,
-        exclude_value: Any | None = None,
-        mask: FeatureCollection | GeoDataFrame | None = None,
-    ) -> np.typing.NDArray:
-        """Extract.
-
-            - Extract method gets all the values in a raster, and excludes the values in the exclude_value parameter.
-            - If the mask parameter is given, the raster will be clipped to the extent of the given mask and the
-            values within the mask are extracted.
-
-        Args:
-            exclude_value (Numeric, optional):
-                Values you want to exclude from extracted values.
-            feature (FeatureCollection | GeoDataFrame, optional):
-                Vector file contains geometries you want to extract the values at their location. Default is None.
-        """
-        # Optimize: make the read_array return only the array for inside the mask feature, and not to read the whole
-        #  raster
-        pass
-
-    @abstractmethod
-    def overlay(
-        self,
-        classes_map,
-        band: int = 0,
-        exclude_value: float | int | None = None,
-    ) -> dict[float, list[float]]:
-        """Overlay.
-
-            overlay extracts all the values in raster file if you have two maps one with classes, and the other map
-            contains any type of values, and you want to know the values in each class.
-
-        Args:
-            classes_map (RasterBase):
-                Dataset object for the raster that has classes you want to overlay with the raster.
-            band (int):
-                If the raster is multi-band raster choose the band you want to overlay with the classes map. Default is 0.
-            exclude_value (float | int, optional):
-                Values you want to exclude from extracted values.
-
-        Returns:
-            Dict[List[float], List[float]]:
-                Dictionary with a list of values in the basemap as keys and for each key a list of all the intersected values in the maps from the path.
-        """
-        pass
-
-    @abstractmethod
-    def create_overviews(
-        self, resampling_method: str = "nearest", overview_levels: list | None = None
-    ) -> None:
-        """Create overviews for the dataset.
-
-        Args:
-            resampling_method (str, optional):
-                The resampling method used to create the overviews, by default "nearest".
-                Possible values are:
-                    "NEAREST", "CUBIC", "AVERAGE", "GAUSS", "CUBICSPLINE", "LANCZOS", "MODE",
-                    "AVERAGE_MAGPHASE", "RMS", "BILINEAR".
-            overview_levels (list, optional):
-                The overview levels, as reduction factors restricted to the powers of two from 2 to 2048.
-                Defaults to the full set.
-
-        Returns:
-            None:
-                The levels are built on the dataset itself; read the count per band from `overview_count`.
-
-        Raises:
-            TypeError:
-                `overview_levels` is not a list.
-            ValueError:
-                `overview_levels` holds a factor outside the supported set, or `resampling_method` is not one of
-                the allowed values.
-            OverviewTargetError:
-                Checked *before* the arguments, since no argument value can make this dataset work, so a call
-                that is wrong in both ways reports this rather than the `TypeError` / `ValueError` above.
-                The dataset is a plain VRT whose description is not a path — an empty one, a blank one, or inline
-                VRT XML. A plain VRT owns no pixel storage, so its overviews can only go to an external sidecar,
-                and there is nothing to name one after; save it with `to_file(path)` and build the levels on the
-                saved raster. A *warped* VRT is exempt: it holds its overviews in RAM. Subclasses `ValueError`.
-            RuntimeError:
-                GDAL failed to build the levels.
-
-        Notes:
-            - External (.ovr file): if the dataset is read with `read_only=True` then the overviews' file is
-              created in the same directory as the dataset, with the same name and an `.ovr` extension.
-            - Internal: for a format that supports internal overviews, reading with `read_only=False` puts them
-              inside the dataset, which then needs to be saved/flushed to persist them to disk. A *plain* VRT has
-              no internal storage, so its levels go to an external sidecar in either access mode; a warped VRT
-              holds them in RAM and writes no sidecar at all.
-            - On a **warped** VRT, `resampling_method` has no effect: GDAL resamples those levels with the
-              warper's own algorithm, so `"average"` and `"nearest"` produce identical pixels. Build the levels
-              on a saved raster instead if the method matters.
-        """
-        pass
-
-    @abstractmethod
-    def recreate_overviews(self, resampling_method: str = "nearest") -> None:
-        """Recreate overviews for the dataset.
-
-        Regenerates the existing overviews in place; it never builds new ones — call
-        `create_overviews` for that. A band with no overviews has nothing to regenerate,
-        so it is reported through a warning rather than skipped silently.
-
-        A band's levels are rebuilt in a single GDAL pass, which cascades: each deeper
-        level is decimated from the level above rather than from the full-resolution
-        band, matching what `create_overviews` does. A level >= 1 therefore holds what a
-        per-level rebuild wrote only where the resampling survives being applied twice --
-        `nearest` always, and `average`/`rms` on a floating-point band with no no-data.
-        See `docs/migration.md`.
-
-        Args:
-            resampling_method (str, optional):
-                The resampling method used to create the overviews, by default "nearest".
-                Possible values are:
-                    "NEAREST", "CUBIC", "AVERAGE", "GAUSS", "CUBICSPLINE", "LANCZOS", "MODE", "AVERAGE_MAGPHASE",
-                    "RMS", "BILINEAR".
-
-        Raises:
-            ValueError:
-                resampling_method should be one of {"NEAREST", "CUBIC", "AVERAGE", "GAUSS", "CUBICSPLINE", "LANCZOS",
-                "MODE", "AVERAGE_MAGPHASE", "RMS", "BILINEAR"}.
-            OverviewTargetError:
-                The dataset cannot hold regenerated levels, for either of two reasons. The first is checked
-                *before* the arguments, since no argument value can make such a dataset work, so a call that is
-                wrong in both ways reports this rather than the `ValueError` above.
-                It is a plain VRT whose
-                description is not a path — an empty one, a blank one, or inline VRT XML — so there is nothing to
-                name an external sidecar after; save it with `to_file(path)` and build the levels there with
-                `create_overviews()` (`to_file` does not carry overviews, so there is nothing to regenerate).
-                Or the levels a band exposes are owned by a VRT, which computes them on read instead of storing
-                them — a *warped* VRT's bands, or the levels a plain VRT inherits from the source it wraps — so
-                no access mode makes them writable; give the handle levels of its own with `create_overviews()`.
-                Unlike `create_overviews`, a warped VRT is **not** exempt here. Also raised when the levels are
-                *stored* yet GDAL refuses them on a dataset already open for writing: they are reached through a
-                source GDAL opens read-only, so there is no reopen left to advise — regenerate on the raster that
-                owns them. Subclasses `ValueError`.
-            ReadOnlyError:
-                If GDAL refuses to rewrite the overviews the call targets, those levels are *stored*, and this
-                handle is open read-only — internal overviews inside a read-only dataset, or an external .ovr
-                that a later handle reopened read-only. Please read the dataset using read_only=False. That is
-                the one shape where reopening is worth trying, not a promise it will succeed: a VRT serving an
-                explicit `<Overview>` owns a real .ovr that GDAL opens read-only whatever the parent's mode, and
-                reopening turns this into the `OverviewTargetError` above. A level a VRT *computes* is separated
-                out the same way, since GDAL reports it with the same error number. Two spellings refuse with a
-                different number instead (`CPLE_AppDefined`): a VRT carrying its own `<OverviewList>`, in either
-                access mode, and a writable handle whose .ovr is itself a VRT. Both surface as GDAL's own
-                `RuntimeError`, which already names the cause.
-            RuntimeError:
-                Any other GDAL regeneration failure, so a disk-full, corrupt-overview or transport failure
-                is not relabelled as an access-mode error. GDAL's own error is re-raised carrying a note
-                that names the band it stopped on — a band's levels regenerate in one call, so no level is
-                named; a failing status that raised nothing is turned into one.
-
-        Note:
-            Bands are regenerated in order and the exceptions above are raised on the first band that fails, so
-            earlier bands — and, within the failing band, earlier levels — may already have been rewritten. The
-            dataset is not rolled back.
-
-        Warns:
-            UserWarning:
-                No band has overviews, so there is nothing to regenerate; or only some
-                bands have them, and the empty ones were skipped. Also when the dataset
-                has no bands at all. None of these fire on a *plain* pathless VRT — that raises
-                `OverviewTargetError` first, since "call create_overviews() to build them" is advice it would
-                also refuse. A warped VRT is exempt from that guard, so an empty one still warns; its refusal
-                comes only from the regeneration attempt itself.
-        """
-        pass
-
-    @abstractmethod
-    def get_overview(self, band: int = 0, overview_index: int = 0) -> gdal.Band:
-        """Get an overview of a band.
-
-        Args:
-            band (int, optional):
-                The band index, by default 0.
-            overview_index (int):
-                Index of the overview. Default is 0.
-
-        Returns:
-            gdal.Band:
-                GDAL band object.
-        """
-        pass
-
-    @abstractmethod
-    def get_overview_dataset(self, band: int | None = None, overview_index: int = 0):
-        """Get an overview level as a standalone Dataset.
-
-        The `gdal.Band` from `get_overview` carries no geotransform and no CRS; this
-        returns the same pixels as a read-only `Dataset` view whose cell size is scaled
-        by the decimation factor. The caller owns the returned handle.
-
-        Args:
-            band (int | None, optional):
-                The band to take; None (the default) keeps every band.
-            overview_index (int):
-                Index of the overview. Default is 0.
-
-        Returns:
-            Dataset:
-                The overview level, carrying the parent's CRS, no-data value and band
-                metadata.
-        """
-        pass
-
-    @abstractmethod
-    def read_overview_array(
-        self, band: int | None = None, overview_index: int = 0
-    ) -> np.typing.NDArray:
-        """Read an overview array.
-
-            - read the values stored in a given band.
-
-        Args:
-            band (int, optional):
-                The band you want to get its data; if None, the data of all bands will be read. Default is None.
-            overview_index (int):
-                Index of the overview. Default is 0.
-
-        Returns:
-            np.ndarray:
-                Array with all the values in the raster.
         """
         pass

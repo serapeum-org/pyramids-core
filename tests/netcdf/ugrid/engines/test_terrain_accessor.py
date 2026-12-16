@@ -38,45 +38,9 @@ def test_accessor_is_a_terrain_engine():
     assert isinstance(mesh.terrain, _MeshTerrain)
 
 
-def test_slope_accessor_matches_flat_facade():
-    """``mesh.terrain.slope()`` equals the deprecated ``mesh.slope()``."""
-    mesh = _dem(_NODE_X)
-    with pytest.warns(DeprecationWarning, match="mesh.slope"):
-        flat = np.asarray(mesh.slope())
-    np.testing.assert_array_equal(np.asarray(mesh.terrain.slope()), flat)
-
-
-def test_aspect_accessor_matches_flat_facade():
-    """``mesh.terrain.aspect()`` equals the deprecated ``mesh.aspect()``."""
-    mesh = _dem(_NODE_X)
-    with pytest.warns(DeprecationWarning, match="mesh.aspect"):
-        flat = np.asarray(mesh.aspect())
-    np.testing.assert_array_equal(np.asarray(mesh.terrain.aspect()), flat)
-
-
-def test_hillshade_accessor_matches_flat_facade():
-    """``mesh.terrain.hillshade()`` equals the deprecated ``mesh.hillshade()``."""
-    mesh = _dem(_NODE_X)
-    with pytest.warns(DeprecationWarning, match="mesh.hillshade"):
-        flat = np.asarray(mesh.hillshade(azimuth=300.0, altitude=40.0))
-    np.testing.assert_array_equal(
-        np.asarray(mesh.terrain.hillshade(azimuth=300.0, altitude=40.0)), flat
-    )
-
-
 def test_slope_units_forwarded_through_accessor():
     """The ``units`` argument reaches the engine: degrees exceed radians on a tilted plane."""
     mesh = _dem(_NODE_X)
     deg = float(np.nanmax(np.asarray(mesh.terrain.slope(units="degrees"))))
     rad = float(np.nanmax(np.asarray(mesh.terrain.slope(units="radians"))))
     assert deg > rad > 0.0
-
-
-def test_accessor_form_does_not_warn():
-    """The engine call is the non-deprecated path -- no ``DeprecationWarning``."""
-    mesh = _dem(_NODE_X)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        mesh.terrain.slope()
-        mesh.terrain.aspect()
-        mesh.terrain.hillshade()

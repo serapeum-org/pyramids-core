@@ -180,7 +180,7 @@ class TestFillRaster:
         self, src: gdal.Dataset, fill_raster_path: Path, fill_raster_value: int
     ):
         src = Dataset(src)
-        dst = src.fill(fill_raster_value)
+        dst = src.analysis.fill_domain(fill_raster_value)
         arr = dst.raster.ReadAsArray()
         no_data_val = dst.raster.GetRasterBand(1).GetNoDataValue()
         vals = arr[~np.isclose(arr, no_data_val, rtol=0.00000000000001)]
@@ -199,7 +199,7 @@ class TestFillRaster:
         if fill_raster_path.exists():
             fill_raster_path.unlink()
         src = Dataset(src)
-        src.fill(fill_raster_value, path=fill_raster_path)
+        src.analysis.fill_domain(fill_raster_value, path=fill_raster_path)
         "now the resulted raster is saved to disk"
         dst = gdal.Open(str(fill_raster_path))
         arr = dst.ReadAsArray()

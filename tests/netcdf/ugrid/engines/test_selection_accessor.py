@@ -136,29 +136,3 @@ _CASES = [
 def test_accessor_is_a_selection_engine():
     """``mesh.selection`` is a fresh ``_MeshSelection`` bound to the dataset."""
     assert isinstance(_static().selection, _MeshSelection)
-
-
-@pytest.mark.parametrize("name,builder,invoke", _CASES, ids=[c[0] for c in _CASES])
-def test_accessor_matches_flat_facade(name, builder, invoke):
-    """``mesh.selection.<name>()`` equals the deprecated flat ``mesh.<name>()``."""
-    subject = builder()
-    with pytest.warns(DeprecationWarning, match=rf"mesh\.{name}\b"):
-        flat = invoke(subject)
-    accessor = invoke(builder().selection)
-    _assert_equal(accessor, flat)
-
-
-@pytest.mark.parametrize(
-    "name,builder,invoke",
-    [
-        c
-        for c in _CASES
-        if c[0] in {"sel", "isel", "reduce", "head", "weighted", "collapse_layer"}
-    ],
-    ids=["sel", "isel", "reduce", "head", "weighted", "collapse_layer"],
-)
-def test_accessor_form_does_not_warn(name, builder, invoke):
-    """The engine call is the non-deprecated path -- no ``DeprecationWarning``."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        invoke(builder().selection)

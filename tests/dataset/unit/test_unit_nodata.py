@@ -188,13 +188,13 @@ class TestFill:
 
     def test_fill_value(self, single_band_dataset):
         """fill should replace all domain cells with the given value."""
-        filled = single_band_dataset.fill(42)
+        filled = single_band_dataset.analysis.fill_domain(42)
         arr = filled.io.read_array()
         assert np.all(arr == 42), "All cells should be 42 after fill"
 
     def test_fill_inplace(self, single_band_dataset):
         """fill(inplace=True) should modify the dataset in place."""
-        result = single_band_dataset.fill(99, inplace=True)
+        result = single_band_dataset.analysis.fill_domain(99, inplace=True)
         assert result is single_band_dataset, "inplace fill should return self"
         arr = single_band_dataset.io.read_array()
         assert np.all(arr == 99), "All cells should be 99 after inplace fill"
@@ -347,7 +347,7 @@ class TestFillNanNodata:
             no_data_value=None,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),
         )
-        filled = ds.fill(42)
+        filled = ds.analysis.fill_domain(42)
         result = filled.io.read_array()
         non_nan = result[~np.isnan(result)]
         assert np.all(non_nan == 42), "Non-NaN cells should be 42 after fill"
@@ -361,7 +361,7 @@ class TestFillNanNodata:
             no_data_value=nd,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),
         )
-        filled = ds.fill(10)
+        filled = ds.analysis.fill_domain(10)
         result = filled.io.read_array()
         assert np.isclose(result[0, 1], 10.0), "Valid cell should be set to 10"
 
@@ -380,7 +380,7 @@ class TestFillNoneNodata:
         # Manually set the internal nodata to None to exercise the
         # fallback branch that infers the sentinel from NaN cells
         ds._no_data_value = [None]
-        filled = ds.fill(42)
+        filled = ds.analysis.fill_domain(42)
         result = filled.io.read_array()
         # Non-NaN cells should be set to 42
         assert np.isclose(result[0, 1], 42.0), (

@@ -90,55 +90,6 @@ def test_accessor_is_a_glyph_engine():
     assert isinstance(mesh.glyph, _MeshGlyph)
 
 
-def test_plot_accessor_matches_flat_facade():
-    """``mesh.glyph.plot()`` renders a ``MeshGlyph``; the deprecated ``mesh.plot()`` agrees."""
-    mesh = _mesh()
-    with pytest.warns(DeprecationWarning, match="mesh.plot"):
-        flat = mesh.plot("v")
-    accessor = mesh.glyph.plot("v")
-    assert isinstance(accessor, MeshGlyph)
-    assert isinstance(flat, MeshGlyph)
-
-
-def test_plot_histogram_accessor_matches_flat_facade():
-    """``mesh.glyph.plot_histogram()`` returns ``(fig, ax, hist)``; the flat method agrees."""
-    mesh = _mesh()
-    with pytest.warns(DeprecationWarning, match="mesh.plot_histogram"):
-        flat = mesh.plot_histogram(bins=3)
-    accessor = mesh.glyph.plot_histogram(bins=3)
-    assert len(accessor) == len(flat) == 3
-
-
-def test_plot_vector_field_accessor_matches_flat_facade():
-    """``mesh.glyph.plot_vector_field()`` returns ``(fig, ax, im)``; the flat method agrees."""
-    velocity = _velocity()
-    with pytest.warns(DeprecationWarning, match="mesh.plot_vector_field"):
-        _fig, _ax, flat_im = velocity.plot_vector_field("ucx", "ucy")
-    _fig2, _ax2, accessor_im = velocity.glyph.plot_vector_field("ucx", "ucy")
-    assert accessor_im.N == flat_im.N
-
-
-def test_plot_outline_accessor_matches_flat_facade():
-    """``mesh.glyph.plot_outline()`` renders a mappable-free ``MeshGlyph``; the flat agrees."""
-    mesh = _mesh()
-    with pytest.warns(DeprecationWarning, match="mesh.plot_outline"):
-        flat = mesh.plot_outline()
-    accessor = mesh.glyph.plot_outline()
-    assert isinstance(accessor, MeshGlyph)
-    assert accessor.im is None
-    assert flat.im is None
-
-
-def test_animate_accessor_matches_flat_facade():
-    """``mesh.glyph.animate()`` and the deprecated ``mesh.animate()`` return the same type."""
-    mesh = _temporal()
-    with pytest.warns(DeprecationWarning, match="mesh.animate"):
-        flat = mesh.animate()
-    accessor = mesh.glyph.animate()
-    assert accessor is not None
-    assert type(accessor) is type(flat)
-
-
 def test_animate_accessor_delegates_to_the_dataset_impl(monkeypatch):
     """``mesh.glyph.animate`` routes through ``MeshDataset._animate_impl`` (the cycle break)."""
     mesh = _temporal()
@@ -150,15 +101,6 @@ def test_animate_accessor_delegates_to_the_dataset_impl(monkeypatch):
     )
     assert mesh.glyph.animate("d", interval=50) == "sentinel"
     assert calls == [(("d",), {"interval": 50, "backend": "matplotlib"})]
-
-
-def test_to_image_accessor_matches_flat_facade():
-    """``mesh.glyph.to_image()`` and the deprecated ``mesh.to_image()`` return equal images."""
-    mesh = _mesh()
-    with pytest.warns(DeprecationWarning, match="mesh.to_image"):
-        flat = mesh.to_image(cell_size=0.5)
-    accessor = mesh.glyph.to_image(cell_size=0.5)
-    assert accessor.size == flat.size
 
 
 def test_plot_dispatches_to_a_non_matplotlib_backend():
@@ -182,27 +124,3 @@ def test_plot_dispatches_to_a_non_matplotlib_backend():
     assert obj is mesh
     assert backend == "demo"
     assert forwarded["variable_name"] == "v"
-
-
-def test_accessor_form_does_not_warn():
-    """The engine call is the non-deprecated path -- it emits NO deprecation at all.
-
-    Not merely no ``mesh.*`` deprecation: an engine body that hands off across the stack must
-    reach the other side's engine too. ``to_image`` rasterises and hands the grid to the raster
-    ``Dataset``, so it must call ``grid.analysis.to_image`` -- routing through the deprecated
-    ``grid.to_image`` facade made the sanctioned ``mesh.glyph.to_image`` path emit
-    ``ds.to_image is deprecated``, which broke warnings-as-errors consumers.
-    """
-    mesh = _mesh()
-    velocity = _velocity()
-    temporal = _temporal()
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        mesh.glyph.plot("v")
-        mesh.glyph.plot_histogram(bins=3)
-        velocity.glyph.plot_vector_field("ucx", "ucy")
-        mesh.glyph.plot_outline()
-        temporal.glyph.animate()
-        mesh.glyph.to_image(cell_size=0.5)
-    deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
-    assert not deprecations, [str(w.message) for w in deprecations]

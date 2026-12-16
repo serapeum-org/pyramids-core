@@ -151,10 +151,3 @@ class TestMesh1d2dToFile:
         assert topos.get("mesh1d") == 1, topos
         assert topos.get("mesh2d") == 2, topos
         assert "crs" not in mdarray_names(out)
-
-    def test_to_file_emits_no_deprecation_warning(self, tmp_path):
-        """Writing a coupled model does not route through any deprecated path."""
-        out = tmp_path / "coupled.nc"
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            _coupled().to_file(out)

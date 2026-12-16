@@ -262,7 +262,7 @@ class TestOrthorectify:
         out = rpc_dataset.georef.orthorectify(rpc_height=100)
         assert out.columns > 0 and out.rows > 0
         assert out.epsg == 4326
-        xmin, ymin, xmax, ymax = out.bbox
+        xmin, ymin, xmax, ymax = out.total_bounds
         assert all(np.isfinite([xmin, ymin, xmax, ymax]))
 
     def test_no_dem_no_height_warns(self, rpc_dataset, caplog):
@@ -338,7 +338,7 @@ class TestWarpFromGCPs:
         writable_dataset.georef.set_gcps(corner_gcps, 4326)
         out = writable_dataset.georef.georeference()
         assert out.epsg == 4326
-        xmin, ymin, xmax, ymax = out.bbox
+        xmin, ymin, xmax, ymax = out.total_bounds
         assert xmin <= 10.0 + 1e-6 and xmax >= 11.0 - 1e-6
         assert ymin <= 49.0 + 1e-6 and ymax >= 50.0 - 1e-6
 

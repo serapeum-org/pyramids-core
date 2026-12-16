@@ -386,7 +386,7 @@ class TestBandMetaData:
 
     def test_empty_band_is_empty_dict(self, multi_band_dataset):
         """A band carrying no metadata yields an empty dict, never None."""
-        result = multi_band_dataset.band_meta_data
+        result = multi_band_dataset.band_metadata
         assert result == [{}, {}, {}], f"expected three empty dicts, got {result}"
         assert all(isinstance(m, dict) for m in result), "each entry must be a dict"
 
@@ -442,7 +442,7 @@ class TestBandMetaData:
     def test_set_metadata_single_band(self, multi_band_dataset):
         """set_metadata(dict, band=i) replaces only that band."""
         multi_band_dataset.bands.set_metadata({"X": "9"}, band=2)
-        result = multi_band_dataset.band_meta_data
+        result = multi_band_dataset.band_metadata
         assert result == [{}, {}, {"X": "9"}], f"only band 2 should change: {result}"
 
     def test_set_metadata_item_merges(self, multi_band_dataset):
@@ -1445,7 +1445,7 @@ class TestPDEP8InplacePattern:
         Test scenario:
             The return value should be the same object, enabling chaining.
         """
-        result = single_band_dataset.fill(99, inplace=True)
+        result = single_band_dataset.analysis.fill_domain(99, inplace=True)
         assert result is single_band_dataset, (
             f"fill(inplace=True) should return self, got {type(result)}"
         )
@@ -1456,7 +1456,7 @@ class TestPDEP8InplacePattern:
         Test scenario:
             The return value should be a different object from the original.
         """
-        result = single_band_dataset.fill(99, inplace=False)
+        result = single_band_dataset.analysis.fill_domain(99, inplace=False)
         assert isinstance(result, Dataset), f"Expected Dataset, got {type(result)}"
         assert result is not single_band_dataset, "Should return a new object"
 
@@ -1473,7 +1473,9 @@ class TestPDEP8InplacePattern:
             no_data_value=-9999.0,
             geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),
         )
-        result = ds.fill(10, inplace=True).analysis.apply(lambda x: x + 5, inplace=True)
+        result = ds.analysis.fill_domain(10, inplace=True).analysis.apply(
+            lambda x: x + 5, inplace=True
+        )
         assert result is ds, "Chained inplace calls should return the same object"
         result_arr = ds.io.read_array()
         assert np.allclose(result_arr, 15.0), (

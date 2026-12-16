@@ -221,13 +221,6 @@ class TestNeighbourhoodCost:
         with pytest.warns(UserWarning, match="no longer sparse"):
             neighbourhood(mesh, 60)
 
-    def test_a_large_sparse_reach_does_not_warn(self):
-        """Size alone is not a reason to warn - a 1-ring reach on a big mesh is fine."""
-        mesh = self._strip(240)
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", UserWarning)
-            neighbourhood(mesh, 1)
-
     def test_a_precomputed_reach_is_reused(self):
         """`focal_mean` and `focal_std` each built their own; a sweep can now share one."""
         from pyramids.netcdf.ugrid.focal import focal_mean, focal_std

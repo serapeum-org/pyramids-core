@@ -49,30 +49,3 @@ class TestCreateUnified:
         """Passing `no_data_value=None` still opts out of the sentinel."""
         ds = Dataset.create(2, 2, no_data_value=None)
         assert ds.no_data_value[0] is None
-
-
-class TestCreateEmptyDeprecated:
-    """`create_empty` survives as a deprecated alias forwarding to `create`."""
-
-    def test_emits_deprecation_warning(self):
-        """Calling `create_empty` warns and points at `create`."""
-        with pytest.warns(DeprecationWarning, match="create"):
-            Dataset.create_empty(2, 3)
-
-    def test_still_allocates_with_cols_and_defaults(self):
-        """The facade keeps its `cols` keyword and stamps the default sentinel."""
-        with pytest.warns(DeprecationWarning):
-            ds = Dataset.create_empty(2, 3, dtype="float32")
-        assert (ds.rows, ds.columns) == (2, 3)
-        assert ds.no_data_value[0] == DEFAULT_NO_DATA_VALUE
-
-    def test_write_window_roundtrip_through_facade(self):
-        """A window scattered into a create_empty raster reads back (behaviour preserved)."""
-        from pyramids.dataset import Window
-
-        with pytest.warns(DeprecationWarning):
-            ds = Dataset.create_empty(4, 4, dtype="float32")
-        ds.write_array(
-            np.arange(4, dtype="float32").reshape(2, 2), window=Window(1, 1, 2, 2)
-        )
-        assert ds.read_array(window=[1, 1, 2, 2]).tolist() == [[0.0, 1.0], [2.0, 3.0]]
