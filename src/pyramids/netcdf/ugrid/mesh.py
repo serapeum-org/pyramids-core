@@ -640,6 +640,231 @@ class Mesh2d:
             original_start_index=0,
         )
 
+    def neighbour_lists(self) -> list[list[int]]:
+        """The per-node 1-ring: every node joined to each node by an edge.
+
+        Only face-to-face adjacency is exposed by
+        :meth:`build_face_face_connectivity`; this is the node-to-node counterpart, and the
+        input to :meth:`laplacian_smooth`. Adjacency is taken over mesh **edges**, so on a
+        triangular mesh every pair in a face is adjacent, while on a polygon mesh only
+        consecutive nodes around the ring are -- a face's diagonal is not an edge.
+
+        Returns:
+            list[list[int]]: One ascending list of neighbour node indices per node, length
+            `n_node`. A node belonging to no face gets an empty list, and no node appears in
+            its own ring.
+
+        Examples:
+            - The two-triangle quad: node 0 spans the shared diagonal, node 1 does not.
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... ).mesh
+                >>> mesh.neighbour_lists()[0]
+                [1, 2, 3]
+                >>> mesh.neighbour_lists()[1]
+                [0, 2]
+
+                ```
+        """
+        rings: list[set[int]] = [set() for _ in range(self.n_node)]
+        for node_a, node_b in self._build_edge_to_faces():
+            rings[node_a].add(node_b)
+            rings[node_b].add(node_a)
+        return [sorted(ring) for ring in rings]
+
+    def boundary_vertex_mask(self) -> np.ndarray:
+        """Which nodes lie on the mesh boundary.
+
+        A node is on the boundary when at least one edge incident to it belongs to only one
+        face -- the canonical mesh-boundary criterion. :meth:`laplacian_smooth` uses it to
+        pin the outline while the interior relaxes.
+
+        Returns:
+            np.ndarray: Boolean array of shape `(n_node,)`, `True` where the node is on the
+            boundary.
+
+        Examples:
+            - Every node of a two-triangle quad is on its boundary; fanning a square from a
+              centre node leaves that centre interior.
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> fan = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 2.0, 2.0, 0.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 2.0, 2.0, 1.0]),
+                ...     face_node_connectivity=np.array(
+                ...         [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]
+                ...     ),
+                ... ).mesh
+                >>> fan.boundary_vertex_mask().tolist()
+                [True, True, True, True, False]
+
+                ```
+        """
+        mask = np.zeros(self.n_node, dtype=bool)
+        for (node_a, node_b), faces in self._build_edge_to_faces().items():
+            if len(faces) == 1:
+                mask[node_a] = True
+                mask[node_b] = True
+        return mask
+
+    def aspect_ratios(self) -> np.ndarray:
+        """Per-face triangle quality, `circumradius / (2 * inradius)`.
+
+        An equilateral triangle scores `1.0`, the optimum; a worse-shaped triangle scores
+        above it, and a degenerate one (three collinear nodes, so no enclosed area) scores
+        `inf` rather than raising.
+
+        The measure is defined for triangles only, so a mesh carrying a face with any other
+        node count is refused by name rather than scored by a formula that does not apply to
+        it. Fan-triangulate such a mesh first (:meth:`fan_triangles`).
+
+        Returns:
+            np.ndarray: Float64 array of shape `(n_face,)`.
+
+        Raises:
+            ValueError: If any face does not have exactly three nodes.
+
+        Examples:
+            - The 3-4-5 right triangle has circumradius 2.5 and inradius 1.0.
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 3.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 4.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ... ).mesh
+                >>> float(mesh.aspect_ratios()[0])
+                1.25
+
+                ```
+        """
+        node_x = np.asarray(self.node_x, dtype="float64")
+        node_y = np.asarray(self.node_y, dtype="float64")
+        ratios = np.empty(self.n_face, dtype="float64")
+        for face in range(self.n_face):
+            nodes = self._face_node_connectivity.get_element(face)
+            if len(nodes) != 3:
+                raise ValueError(
+                    f"aspect_ratios: face {face} has {len(nodes)} nodes, but the measure "
+                    f"`circumradius / (2 * inradius)` is defined for triangles only. "
+                    f"Fan-triangulate the mesh first with `fan_triangles()`."
+                )
+            first, second, third = (int(n) for n in nodes)
+            ax, ay = node_x[first], node_y[first]
+            bx, by = node_x[second], node_y[second]
+            cx, cy = node_x[third], node_y[third]
+            side_a = float(np.hypot(bx - cx, by - cy))
+            side_b = float(np.hypot(ax - cx, ay - cy))
+            side_c = float(np.hypot(ax - bx, ay - by))
+            semiperimeter = (side_a + side_b + side_c) / 2.0
+            # Twice the signed area via the cross product; `abs` makes `<= 0` the degenerate
+            # test, which avoids comparing a computed float for equality with zero.
+            area = abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+            if area <= 0.0:
+                ratios[face] = np.inf
+                continue
+            inradius = area / semiperimeter
+            circumradius = (side_a * side_b * side_c) / (4.0 * area)
+            ratios[face] = circumradius / (2.0 * inradius)
+        return ratios
+
+    def laplacian_smooth(
+        self,
+        n_iterations: int = 10,
+        relaxation: float = 0.5,
+        hold_boundary: bool = True,
+    ) -> Mesh2d:
+        """Relax node positions toward their 1-ring centroids (Persson & Strang 2004).
+
+        Each pass moves every node a `relaxation` fraction of the way to the mean position
+        of its :meth:`neighbour_lists` ring::
+
+            node_new = node + relaxation * (centroid(ring) - node)
+
+        Only the `x`/`y` positions move. `Mesh2d` holds no vertical coordinate, so there is
+        no elevation here to flatten -- which is the hazard the reference implementation this
+        ports from warns about, since it smooths every coordinate column it is given.
+        Connectivity is untouched: this improves element shape, it does not remesh.
+
+        Args:
+            n_iterations: How many relaxation passes to run.
+            relaxation: Step size in `[0, 1]`. `1.0` snaps each node onto its ring centroid
+                every pass; smaller values approach it gradually and avoid oscillation.
+            hold_boundary: Keep the boundary nodes (:meth:`boundary_vertex_mask`) fixed, so
+                the outline is preserved. Set `False` only on a closed mesh, or the outline
+                will contract.
+
+        Returns:
+            Mesh2d: A new mesh with relaxed node positions and the same faces. The receiver
+            is not modified. Any stored face/edge centre coordinates are dropped, since the
+            nodes they summarised have moved; they are recomputed on demand.
+
+        Raises:
+            ValueError: If `relaxation` is outside `[0, 1]`.
+
+        Examples:
+            - A centre node displaced to `x=1.5` relaxes half-way toward its corners' mean
+              of `x=1.0`, while the corners stay pinned.
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 2.0, 2.0, 0.0, 1.5]),
+                ...     node_y=np.array([0.0, 0.0, 2.0, 2.0, 1.0]),
+                ...     face_node_connectivity=np.array(
+                ...         [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]
+                ...     ),
+                ... ).mesh
+                >>> float(mesh.laplacian_smooth(n_iterations=1).node_x[4])
+                1.25
+
+                ```
+        """
+        if not 0.0 <= relaxation <= 1.0:
+            raise ValueError(f"relaxation must be in [0, 1]; got {relaxation}")
+        positions = np.stack(
+            [
+                np.asarray(self.node_x, dtype="float64"),
+                np.asarray(self.node_y, dtype="float64"),
+            ],
+            axis=1,
+        )
+        rings = self.neighbour_lists()
+        pinned = (
+            self.boundary_vertex_mask()
+            if hold_boundary
+            else np.zeros(self.n_node, dtype=bool)
+        )
+        movable = [
+            (node, ring) for node, ring in enumerate(rings) if ring and not pinned[node]
+        ]
+        for _ in range(n_iterations):
+            updated = positions.copy()
+            for node, ring in movable:
+                centroid = positions[ring].mean(axis=0)
+                updated[node] = positions[node] + relaxation * (
+                    centroid - positions[node]
+                )
+            positions = updated
+        return Mesh2d(
+            node_x=positions[:, 0],
+            node_y=positions[:, 1],
+            face_node_connectivity=self._face_node_connectivity,
+            edge_node_connectivity=self._edge_node_connectivity,
+            crs=self.crs,
+        )
+
     def _build_edge_to_faces(self) -> dict[tuple[int, int], list[int]]:
         """Map each undirected edge to the faces incident to it.
 

@@ -1,0 +1,249 @@
+"""Topology operations on :class:`Mesh2d`: 1-ring, boundary, quality and smoothing.
+
+The asserted values are ported from `digital-rivers`' `interop.Mesh`, whose
+`tests/interop/test_mesh.py` is the behaviour oracle #1829 names: an equilateral triangle
+scores 1.0, a right triangle 1.25, a collinear one `inf`, and smoothing moves an interior node
+toward its 1-ring centroid while the boundary stays pinned.
+"""
+
+import numpy as np
+import pytest
+
+from pyramids.netcdf.ugrid import MeshDataset
+
+QUAD_X = np.array([0.0, 1.0, 1.0, 0.0])
+QUAD_Y = np.array([0.0, 0.0, 1.0, 1.0])
+QUAD_FACES = np.array([[0, 1, 2], [0, 2, 3]])
+
+
+def _mesh(node_x, node_y, faces):
+    """A `Mesh2d` built from bare coordinate and connectivity arrays."""
+    return MeshDataset.from_arrays(
+        node_x=np.asarray(node_x, dtype="float64"),
+        node_y=np.asarray(node_y, dtype="float64"),
+        face_node_connectivity=np.asarray(faces),
+    ).mesh
+
+
+def _quad():
+    """The two-triangle unit quad from #1829's own example."""
+    return _mesh(QUAD_X, QUAD_Y, QUAD_FACES)
+
+
+def _fan():
+    """A 2x2 square fanned from a centre node: four boundary corners, one interior."""
+    return _mesh(
+        [0.0, 2.0, 2.0, 0.0, 1.0],
+        [0.0, 0.0, 2.0, 2.0, 1.0],
+        [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
+    )
+
+
+class TestNeighbourLists:
+    """`Mesh2d.neighbour_lists` — the per-node 1-ring."""
+
+    def test_the_quad_diagonal_shows_in_the_adjacency(self):
+        """Node 0 touches all three others; node 1 only the two it shares edges with.
+
+        Test scenario:
+            Nodes 0 and 2 span the shared diagonal of the two-triangle quad, so 0 neighbours
+            1, 2 and 3, while 1 neighbours only 0 and 2.
+        """
+        adj = _quad().neighbour_lists()
+
+        assert adj[0] == [1, 2, 3], f"node 0's 1-ring should be [1, 2, 3], got {adj[0]}"
+        assert adj[1] == [0, 2], f"node 1's 1-ring should be [0, 2], got {adj[1]}"
+
+    def test_every_entry_is_sorted_and_excludes_the_node_itself(self):
+        """Each 1-ring is ascending and never contains its own index."""
+        adj = _fan().neighbour_lists()
+
+        for i, ring in enumerate(adj):
+            assert ring == sorted(ring), f"node {i}'s ring is not sorted: {ring}"
+            assert i not in ring, f"node {i} appears in its own 1-ring"
+
+    def test_the_centre_of_a_fan_neighbours_every_corner(self):
+        """The fan's interior node touches all four corners."""
+        adj = _fan().neighbour_lists()
+
+        assert adj[4] == [0, 1, 2, 3], (
+            f"the centre should touch every corner, got {adj[4]}"
+        )
+
+    def test_there_is_one_entry_per_node(self):
+        """The result is `n_node` long, so an isolated node still gets an empty ring."""
+        mesh = _quad()
+
+        assert len(mesh.neighbour_lists()) == mesh.n_node, "one entry per node"
+
+
+class TestBoundaryVertexMask:
+    """`Mesh2d.boundary_vertex_mask` — a node is on the boundary via a one-face edge."""
+
+    def test_every_node_of_the_quad_is_on_the_boundary(self):
+        """The quad has no interior node, so the whole mask is True."""
+        mask = _quad().boundary_vertex_mask()
+
+        assert mask.dtype == np.bool_, f"the mask should be boolean, got {mask.dtype}"
+        assert bool(mask.all()), (
+            f"every quad node is on the boundary, got {mask.tolist()}"
+        )
+
+    def test_a_fan_centre_is_interior_and_the_corners_are_not(self):
+        """Only the four corners carry a one-face edge.
+
+        Test scenario:
+            Every edge incident to the fan's centre is shared by two triangles, so the centre
+            is interior; each outer edge belongs to one triangle, so the corners are boundary.
+        """
+        mask = _fan().boundary_vertex_mask()
+
+        assert mask.tolist() == [True, True, True, True, False], (
+            f"expected four boundary corners and an interior centre, got {mask.tolist()}"
+        )
+
+    def test_the_mask_is_one_entry_per_node(self):
+        """The mask is shaped `(n_node,)`."""
+        mesh = _fan()
+
+        assert mesh.boundary_vertex_mask().shape == (mesh.n_node,), "shape is (n_node,)"
+
+
+class TestAspectRatios:
+    """`Mesh2d.aspect_ratios` — per-triangle circumradius / (2 * inradius)."""
+
+    def test_an_equilateral_triangle_scores_one(self):
+        """The optimum is 1.0, which is what an equilateral triangle scores."""
+        mesh = _mesh([0.0, 1.0, 0.5], [0.0, 0.0, np.sqrt(3.0) / 2.0], [[0, 1, 2]])
+
+        assert mesh.aspect_ratios()[0] == pytest.approx(1.0, abs=1e-12), (
+            f"equilateral should score 1.0, got {mesh.aspect_ratios()[0]}"
+        )
+
+    def test_a_right_triangle_scores_one_and_a_quarter(self):
+        """The 3-4-5 right triangle's ratio is 2.5 / (2 * 1.0) = 1.25.
+
+        Test scenario:
+            The oracle's own worked value: circumradius 2.5, inradius 1.0.
+        """
+        mesh = _mesh([0.0, 3.0, 0.0], [0.0, 0.0, 4.0], [[0, 1, 2]])
+
+        assert float(mesh.aspect_ratios()[0]) == pytest.approx(1.25), (
+            f"the 3-4-5 triangle should score 1.25, got {mesh.aspect_ratios()[0]}"
+        )
+
+    def test_a_degenerate_triangle_is_infinite(self):
+        """Three collinear points enclose no area, so the ratio diverges."""
+        mesh = _mesh([0.0, 1.0, 2.0], [0.0, 0.0, 0.0], [[0, 1, 2]])
+
+        assert np.isinf(mesh.aspect_ratios()[0]), "collinear nodes should score inf"
+
+    def test_there_is_one_ratio_per_face(self):
+        """The result is `(n_face,)` of float64."""
+        mesh = _quad()
+        ratios = mesh.aspect_ratios()
+
+        assert ratios.shape == (mesh.n_face,), f"expected (n_face,), got {ratios.shape}"
+        assert ratios.dtype == np.float64, f"expected float64, got {ratios.dtype}"
+
+    def test_a_thin_triangle_scores_worse_than_a_fat_one(self):
+        """Quality is monotone: a sliver scores above a near-equilateral triangle."""
+        thin = _mesh([0.0, 1.0, 0.5], [0.0, 0.0, 0.01], [[0, 1, 2]])
+        fat = _mesh([0.0, 1.0, 0.5], [0.0, 0.0, np.sqrt(3.0) / 2.0], [[0, 1, 2]])
+
+        assert thin.aspect_ratios()[0] > fat.aspect_ratios()[0], (
+            "a sliver must score worse than a near-equilateral triangle"
+        )
+
+
+class TestLaplacianSmooth:
+    """`Mesh2d.laplacian_smooth` — move each interior node toward its 1-ring centroid."""
+
+    def test_an_interior_node_moves_toward_its_ring_centroid(self):
+        """One pass at relaxation 0.5 halves the gap to the centroid.
+
+        Test scenario:
+            The fan's centre is displaced to (1.5, 1.0); its four corners average to
+            (1.0, 1.0), so a half-relaxation pass lands it at (1.25, 1.0).
+        """
+        mesh = _mesh(
+            [0.0, 2.0, 2.0, 0.0, 1.5],
+            [0.0, 0.0, 2.0, 2.0, 1.0],
+            [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
+        )
+
+        out = mesh.laplacian_smooth(n_iterations=1, relaxation=0.5)
+
+        assert float(out.node_x[4]) == pytest.approx(1.25), (
+            f"the centre should move half-way to x=1.0, got {out.node_x[4]}"
+        )
+        assert float(out.node_y[4]) == pytest.approx(1.0), (
+            "y already sits on the centroid"
+        )
+
+    def test_the_boundary_is_held_fixed_by_default(self):
+        """Corner nodes do not move, however many passes run."""
+        mesh = _fan()
+
+        out = mesh.laplacian_smooth(n_iterations=25)
+
+        np.testing.assert_allclose(
+            np.asarray(out.node_x)[:4], np.asarray(mesh.node_x)[:4]
+        )
+        np.testing.assert_allclose(
+            np.asarray(out.node_y)[:4], np.asarray(mesh.node_y)[:4]
+        )
+
+    def test_releasing_the_boundary_lets_the_corners_move(self):
+        """`hold_boundary=False` smooths every node, boundary included."""
+        mesh = _fan()
+
+        out = mesh.laplacian_smooth(n_iterations=1, hold_boundary=False)
+
+        assert not np.allclose(
+            np.asarray(out.node_x)[:4], np.asarray(mesh.node_x)[:4]
+        ), "with the boundary released the corners must move"
+
+    def test_the_original_mesh_is_left_untouched(self):
+        """Smoothing returns a new mesh rather than mutating the receiver."""
+        mesh = _mesh(
+            [0.0, 2.0, 2.0, 0.0, 1.5],
+            [0.0, 0.0, 2.0, 2.0, 1.0],
+            [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
+        )
+        before = np.asarray(mesh.node_x).copy()
+
+        smoothed = mesh.laplacian_smooth(n_iterations=3)
+
+        np.testing.assert_allclose(np.asarray(mesh.node_x), before)
+        assert smoothed is not mesh, "a new mesh must be returned"
+
+    def test_the_connectivity_is_carried_over_unchanged(self):
+        """Only positions move; the faces are the same triangles."""
+        mesh = _fan()
+
+        out = mesh.laplacian_smooth(n_iterations=2)
+
+        assert out.n_face == mesh.n_face, "face count must not change"
+        assert out.n_node == mesh.n_node, "node count must not change"
+        np.testing.assert_array_equal(out.get_face_nodes(0), mesh.get_face_nodes(0))
+
+    @pytest.mark.parametrize("relaxation", [-0.1, 1.5, 2.0])
+    def test_a_relaxation_outside_the_unit_interval_is_refused(self, relaxation):
+        """Only `[0, 1]` is a meaningful step size.
+
+        Args:
+            relaxation: an out-of-range step size.
+        """
+        mesh = _quad()
+
+        with pytest.raises(ValueError, match=r"relaxation must be in \[0, 1\]"):
+            mesh.laplacian_smooth(relaxation=relaxation)
+
+    def test_zero_relaxation_is_a_no_op(self):
+        """A zero step leaves every node where it was."""
+        mesh = _fan()
+
+        out = mesh.laplacian_smooth(n_iterations=5, relaxation=0.0)
+
+        np.testing.assert_allclose(np.asarray(out.node_x), np.asarray(mesh.node_x))
