@@ -8938,12 +8938,19 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if crs is None:
             raise TypeError("to_crs() missing the required CRS argument `crs`")
         if self._is_root_container:
+            # The fan-out dict is built by hand, so a keyword added to this signature does not
+            # reach the per-variable calls unless it is added here too. `cell_size`, `bbox` and
+            # `multithread` arrived with #1645 and were dropped here, which returned the source
+            # resolution with no error and no warning while a variable honoured the same call.
             result = self._apply_to_all_variables(
                 "to_crs",
                 {
                     "crs": crs,
                     "method": method,
                     "maintain_alignment": maintain_alignment,
+                    "cell_size": cell_size,
+                    "bbox": bbox,
+                    "multithread": multithread,
                 },
                 path=path,
             )
