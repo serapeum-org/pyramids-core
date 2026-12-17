@@ -30,12 +30,14 @@ What these checks do NOT cover, since they read configuration rather than run it
   The two `src` doctest sweeps (the `static` CI job and the `doctest` pre-commit hook) carried
   that override until #1757 migrated the shipped examples and removed it, so those sweeps now
   inherit the rule and a docstring example reaching for a deprecated member fails them.
-* three modules carry a blanket `@pytest.mark.filterwarnings("ignore::DeprecationWarning")`
-  predating this rule (`tests/dataset/io/test_create_empty.py`,
-  `tests/dataset/spatial/test_warped_view.py`,
-  `tests/netcdf/samples/test_inherited_constructors.py`), so a leak reachable only from those is
-  not caught. There was a real one behind the second: nothing asserted `Dataset.warped_view`
-  warns, which is now a test of its own.
+* no test module carries a blanket `@pytest.mark.filterwarnings("ignore::DeprecationWarning")`
+  any more, so that hole is closed. This bullet used to name three; 0.90.0 deleted two of them
+  with the members they tested -- `tests/dataset/spatial/test_warped_view.py` and
+  `tests/dataset/io/test_create_empty.py` (#1645) -- and the surviving half of the latter,
+  `tests/dataset/io/test_empty_like.py`, needs no ignore because nothing it calls warns. The
+  third, `tests/netcdf/samples/test_inherited_constructors.py`, never carried one: it is marked
+  `pytestmark = pytest.mark.core` and nothing else, on this branch and on `main` alike, so that
+  entry was wrong when it was written.
 """
 
 from __future__ import annotations
@@ -118,3 +120,18 @@ class TestTheFirstPartyFilterIsDeclaredAndMatchesSubmodules:
 
 class TestNothingWeakensItInConfig:
     """A second, broader entry would silently undo the first."""
+
+    def test_it_is_the_only_deprecation_entry(self):
+        """`filterwarnings` holds exactly the one pyramids error entry.
+
+        Test scenario:
+            Later entries win, so adding e.g. `default::DeprecationWarning` after it would
+            disable the guard for the whole suite while leaving the error entry visibly in
+            place. Per-test opt-outs belong on the test, as a `filterwarnings` mark, where they
+            are scoped and reviewable -- not here.
+        """
+        entries = _filters()
+        assert entries == [r"error::DeprecationWarning:pyramids\..*"], (
+            f"expected exactly the one pyramids error entry, got {entries}. A per-test opt-out "
+            "belongs on the test as a filterwarnings mark, not in the global list."
+        )
