@@ -79,3 +79,33 @@ class TestTheContainerForwardsTheWarpKeywords:
         assert seen == [(None, None, False)] * len(seen), (
             f"unpassed keywords must arrive as their defaults, got {seen}"
         )
+
+    def test_a_container_bbox_reaches_the_warp_end_to_end(self):
+        """Passing `bbox` changes the reprojected container's extent, not just the engine call.
+
+        Test scenario:
+            The boundary assertions above prove the keyword is forwarded; this one proves it is
+            honoured. `bbox` is observable where `cell_size` is not -- a container's reprojected
+            `total_bounds` does reflect the requested box, while its `cell_size` stays at the
+            placeholder 1.0 either way, which is why the two keywords are asserted at different
+            altitudes.
+
+            Compared against the unboxed warp rather than against the box itself: the container
+            fans out per variable, so the result is the union over them and need not equal the
+            requested rectangle exactly. What must hold is that the box changed the answer.
+        """
+        plain = NetCDFBase.read_file(str(_NC)).to_crs(3857).total_bounds
+        box = (-2.0e6, -1.0e6, 2.0e6, 1.0e6)
+
+        boxed = NetCDFBase.read_file(str(_NC)).to_crs(3857, bbox=box).total_bounds
+
+        assert list(boxed) != list(plain), (
+            f"bbox did not reach the warp: boxed extent {list(boxed)} equals the unboxed "
+            f"{list(plain)}"
+        )
+        assert boxed[0] == pytest.approx(box[0]), (
+            f"the west edge should come from the requested box {box[0]}, got {boxed[0]}"
+        )
+        assert boxed[3] == pytest.approx(box[3]), (
+            f"the north edge should come from the requested box {box[3]}, got {boxed[3]}"
+        )
