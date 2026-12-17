@@ -60,7 +60,10 @@ def _cmd_nc_plot_histogram(args: argparse.Namespace) -> int:
     refuse_existing(args.output, args.overwrite)
     force_agg_backend()
     variable = NetCDFBase.read_file(args.file).get_variable(args.var)
-    if not hasattr(variable, "plot_histogram"):
+    # The body below calls `variable.glyph.histogram()`, so the guard has to test that, not the
+    # flat `plot_histogram` removed at 0.90.0 (#1645) -- a `hasattr` on a gone member is always
+    # False, which made this refuse every variable instead of only the unplottable ones.
+    if not hasattr(getattr(variable, "glyph", None), "histogram"):
         raise ValueError(f"variable {args.var!r} cannot be plotted as a histogram")
     figure = cast("NetCDFBase", variable).glyph.histogram()[0]
     figure.savefig(args.output, dpi=args.dpi, bbox_inches="tight")

@@ -228,7 +228,7 @@ class TestPlotDataSet:
         from PIL import Image
 
         dataset = Dataset(src)
-        image = dataset.to_image(band=0, cmap="viridis")
+        image = dataset.analysis.to_image(band=0, cmap="viridis")
         assert isinstance(image, Image.Image)
         assert image.size == (dataset.columns, dataset.rows)
 
@@ -253,7 +253,7 @@ class TestPlotDataSet:
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            image = dataset.to_image(band=0)
+            image = dataset.analysis.to_image(band=0)
         assert isinstance(image, Image.Image)
         assert image.size == (dataset.columns, dataset.rows)
 
@@ -274,7 +274,7 @@ class TestPlotDataSet:
             geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
         )
         with pytest.raises(ValueError, match="no valid"):
-            dataset.to_image(band=0)
+            dataset.analysis.to_image(band=0)
 
     @pytest.mark.plot
     def test_plot_histogram_all_nodata_raises(self):
@@ -355,7 +355,7 @@ class TestPlotDataSet:
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            image = dataset.to_image(band=0, exclude_value=7.0)
+            image = dataset.analysis.to_image(band=0, exclude_value=7.0)
         assert isinstance(image, Image.Image)
         assert image.size == (dataset.columns, dataset.rows)
 

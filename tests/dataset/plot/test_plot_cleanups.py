@@ -130,7 +130,7 @@ class TestPlotPhase3CrossCutting:
             data array is reshaped.
         """
         arr = random_single_band_for_plot.io.read_array(band=0)
-        bbox = random_single_band_for_plot.bbox
+        bbox = random_single_band_for_plot.total_bounds
         helper_glyph = render_array(
             arr=arr,
             extent=bbox,
