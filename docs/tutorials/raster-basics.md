@@ -18,7 +18,7 @@ print("Size (cols x rows):", ds.columns, ds.rows)
 print("Bands:", ds.band_count)
 print("EPSG:", ds.epsg)
 print("Cell size:", ds.cell_size)
-print("Bounding box [xmin, ymin, xmax, ymax]:", ds.bbox)
+print("Bounding box [xmin, ymin, xmax, ymax]:", ds.total_bounds)
 print("No-data value:", ds.no_data_value)
 ```
 

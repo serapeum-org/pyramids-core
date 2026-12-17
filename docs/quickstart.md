@@ -21,7 +21,7 @@ ds = Dataset.read_file("examples/data/acc4000.tif")
 # 2. Inspect the georeferencing (no GDAL boilerplate)
 ds.epsg            # -> 32618      (CRS as an EPSG code)
 ds.cell_size       # -> 4000.0     (pixel size in CRS units)
-ds.bbox            # -> (432968.1, 468007.8, 488968.1, 520007.8)
+ds.total_bounds            # -> (432968.1, 468007.8, 488968.1, 520007.8)
 ds.shape           # -> (1, 13, 14)  (bands, rows, cols)
 ds.band_count      # -> 1
 ds.no_data_value   # -> (-3.4e+38,)  (per band)
@@ -110,7 +110,7 @@ cube.io.to_zarr("cube.zarr")  # parallel, chunked write
 | Crop to a bbox / polygon | `ds.crop(bbox=..., epsg=...)` |
 | Align to a reference grid | `ds.align(reference_ds)` |
 | Mosaic tiles / stack bands | `pyramids.dataset.merge.merge_rasters(...)` / `stack_bands(...)` |
-| Write GeoTIFF / COG | `ds.to_file(p)` · `ds.to_cog(p)` |
+| Write GeoTIFF / COG | `ds.to_file(p)` · `ds.cog.to_cog(p)` |
 | Zonal statistics | `ds.zonal_stats(feature_collection)` |
 | Rasterize / vectorize | `Dataset.from_features(fc, ...)` · `ds.to_geodataframe()` |
 | Read from S3 / GS / Azure | `Dataset.read_file("s3://bucket/key.tif")` |

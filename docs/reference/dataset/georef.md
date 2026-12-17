@@ -10,8 +10,9 @@ flowchart LR
 
 Read, attach, and warp-from **ground-control points** and **rational-polynomial coefficients** to
 georeference raw / un-orthorectified imagery — the one case where a raster is not described by a simple
-affine geotransform. Accessed as `ds.georef`, with same-named facades on `Dataset` (`ds.gcps`,
-`ds.set_gcps`, `ds.georeference`, `ds.rpcs`, `ds.set_rpcs`, `ds.orthorectify`).
+affine geotransform. Reached through `ds.georef` — `ds.georef.gcps`, `ds.georef.set_gcps`,
+`ds.georef.georeference`, `ds.georef.rpcs`, `ds.georef.set_rpcs`, `ds.georef.orthorectify`. The
+same-named facades on `Dataset` were removed at 0.90.0 (#1645); the accessor is the only spelling.
 
 Everything routes through GDAL — pyramids does not implement any sensor model itself.
 

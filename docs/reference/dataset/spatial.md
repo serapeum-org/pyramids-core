@@ -2,7 +2,7 @@
 
 Crop, align, reproject, resample, CRS handling, and coordinate conversion.
 
-`ds.same_grid(other)` is the predicate behind them: it answers whether two rasters
+`ds.spatial.same_grid(other)` is the predicate behind them: it answers whether two rasters
 occupy one pixel grid in one CRS, and so can be combined cell by cell without
 resampling. `align` is what you call when the answer is no.
 

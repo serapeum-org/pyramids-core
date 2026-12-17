@@ -74,7 +74,7 @@ Shape:
 - `attrs`: `dict[str, dict[str, str]]`
 - `values`: `dict[str, list[int | float | str]] | None`
 
-This mirrors `nc.meta_data` and provides a compact CF-friendly view.
+This mirrors `nc.metadata` and provides a compact CF-friendly view.
 
 ## Notes
 

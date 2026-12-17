@@ -16,7 +16,7 @@ the pixels they need via HTTP range requests. pyramids provides:
   overview-decimated partial reads, ideal over `/vsicurl/`.
 - `Dataset.read_file(url)` — transparently open COGs from S3, GCS,
   Azure, and HTTPS via GDAL's virtual filesystem.
-- `DatasetCollection.to_cog_stack()` — export a temporal stack as a
+- `DatasetCollection.to_file(..., driver="cog")` — export a temporal stack as a
   COG-per-slice directory.
 - `pyramids raster cog create|validate|info` — a command-line interface.
 
@@ -25,7 +25,7 @@ the pixels they need via HTTP range requests. pyramids provides:
 > for float) and the **overview resampling** (`mode` for categorical
 > sources — integer dtype or a colour table — and `average` for
 > continuous float). Pass either explicitly to override. The same
-> policy backs the `write_cog(...)` facade, so a direct `ds.to_cog(...)`
+> policy backs the `write_cog(...)` facade, so a direct `ds.cog.to_cog(...)`
 > and `write_cog(ds, ...)` produce identical output.
 
 !!! warning "Behavior change — default `to_cog` output"
@@ -381,8 +381,9 @@ from pyramids.dataset import DatasetCollection, cog
 
 dc = DatasetCollection.from_files("path/to/folder")
 
-paths = dc.to_cog_stack(
+paths = dc.to_file(
     "out_cogs/",
+    driver="cog",
     pattern="B04_{i:04d}.tif",   # filename template
     name="B04",
     compression=cog.Compression(compress="ZSTD"),

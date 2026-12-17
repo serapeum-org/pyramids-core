@@ -13,7 +13,7 @@ flowchart LR
     DC --> TS["<b>per-timestep ops</b><br/>crop · to_crs · align<br/>apply · overlay · merge"]
     DC --> LZ["<b>lazy cube — Dask</b><br/>data — (time, bands, rows, cols)<br/>mean · sum · min · max · std · var<br/>groupby(labels)"]
     DC --> VI["<b>visualize</b><br/>plot"]
-    DC --> WR["<b>write</b><br/>to_file · to_cog_stack<br/>to_zarr · to_netcdf · to_kerchunk"]
+    DC --> WR["<b>write</b><br/>to_file (driver=&quot;cog&quot;)<br/>to_zarr · to_netcdf · to_kerchunk"]
 ```
 
 ## API at a glance
@@ -88,7 +88,7 @@ Pixel data flows block-by-block through GDAL when methods invoke
 | `values` getter                              | Derived per-call: `np.stack([ds.read_array() for ds in datasets])`.   |
 | `values =` setter                            | Rebuilds the list via `Dataset.from_array(...)` per slice.            |
 | `crop`, `to_crs`, `align`, `apply`, `overlay`| Loop the handles; produce a new collection wrapping the results.      |
-| `to_file`, `to_cog_stack`                    | Loop the handles; write each timestep to disk.                        |
+| `to_file` (any driver, incl. `"cog"`)      | Loop the handles; write each timestep to disk.                        |
 | `plot`                                       | Materialises the cube on demand for `cleopatra.array_glyph`.          |
 
 Path A works for both **file-backed** and **in-memory** collections.

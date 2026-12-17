@@ -73,7 +73,6 @@ docstring states where it diverges from the xarray member it echoes.
 
 | Member      | What it does                                                                           |
 |-------------|----------------------------------------------------------------------------------------|
-| `data_vars` | `variables` under xarray's name — a mapping, so `nc.data_vars["t2m"]` works.           |
 | `dims`      | `{name: length}` — **not** `dimension_names`, a list. `sizes` is the durable spelling. |
 | `sizes`     | The same mapping as `dims`; xarray is turning its own `dims` into a set of names.      |
 | `attrs`     | `global_attributes` under xarray's name.                                               |

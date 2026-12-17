@@ -106,7 +106,7 @@ flowchart TB
   - Spatial: `crop(mask)`, `to_crs(crs)`, `align(reference)`, `resample(...)`.
   - Data: `read_array(band=None, window=None)`, `apply(ufunc)`, `overlay(...)`.
   - Engines: `ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`, `ds.cell`,
-    `ds.vectorize`, `ds.cog` — every facade method delegates to one of these.
+    `ds.vector`, `ds.cog` — since 0.90.0 these accessors are the API, not a layer behind facades.
 - `DatasetCollection`
   - Constructors: `from_files(paths)`, `read_multiple_files(folder, ...)`.
   - Lazy stack: `data` (dask `(T, B, R, C)` array), `iloc(i)`, `head/tail/first/last`.

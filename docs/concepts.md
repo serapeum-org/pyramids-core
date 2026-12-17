@@ -64,15 +64,15 @@ Terms used across the docs and API, each with the pyramids call that surfaces it
   See [CRS helpers](reference/base/crs.md).
 - **Geotransform** — the six-number affine mapping pixel (row, col) → map (x, y): `ds.geotransform`.
 - **Cell size** — pixel size in CRS units (`ds.cell_size`); resample with `ds.resample(...)`.
-- **Bounds / bbox / extent** — the raster's spatial envelope: `ds.bbox` (min-x, min-y, max-x, max-y).
+- **Bounds / bbox / extent** — the raster's spatial envelope: `ds.total_bounds` (min-x, min-y, max-x, max-y).
 - **Band** — one 2-D layer of a raster (`ds.band_count`, `ds.read_array(band=0)`). In a datacube the third axis
   is usually **time**, not bands; in a NetCDF a **variable** plays the role a band does in a GeoTIFF.
 - **No-data value** — the sentinel marking "no measurement" per band: `ds.no_data_value`. Masks derive from it
-  (`ds.mask_flags()`, `ds.read_masks()`).
-- **Overview / image pyramid** — decimated lower-resolution copies for fast zoom-out (`ds.create_overviews()`,
-  `ds.read_overview_array(...)`). (The library is named for these.)
+  (`ds.analysis.mask_flags()`, `ds.analysis.read_masks()`).
+- **Overview / image pyramid** — decimated lower-resolution copies for fast zoom-out (`ds.io.create_overviews()`,
+  `ds.io.read_overview_array(...)`). (The library is named for these.)
 - **COG** — Cloud-Optimized GeoTIFF: a tiled+overviewed GeoTIFF laid out for HTTP range reads
-  (`ds.to_cog(...)`, `ds.validate_cog(...)`). See the [COG guide](tutorials/cog.md).
+  (`ds.cog.to_cog(...)`, `ds.cog.validate_cog(...)`). See the [COG guide](tutorials/cog.md).
 - **VSI / virtual filesystem** — GDAL's URL layer. pyramids rewrites `s3://` / `gs://` / `az://` /
   `http(s)://` and zip/tar/gzip into GDAL `/vsi*/` paths automatically, so `read_file` opens cloud and archived
   data directly.
