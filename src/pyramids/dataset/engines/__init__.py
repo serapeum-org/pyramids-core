@@ -4,8 +4,8 @@ After the L-2 composition refactor, the seven public-API families on
 ``pyramids.dataset.Dataset`` live as engine instances accessed via
 attribute (``ds.io``, ``ds.spatial``, ``ds.bands``, ``ds.analysis``,
 ``ds.cell``, ``ds.vector``, ``ds.cog``). Each engine owns the
-methods of one family; ``Dataset`` exposes same-named facade methods
-so ``ds.crop(mask)`` and ``ds.spatial.crop(mask)`` are equivalent.
+methods of one family; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so
+the engine is now the only spelling.
 
 Engines hold a weakref proxy back to the parent Dataset; the proxy
 keeps GDAL handle release deterministic on Windows. See

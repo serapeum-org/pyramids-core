@@ -11,8 +11,8 @@ palette write), and the flat ``Dataset`` methods delegate to this accessor.
 ``plot`` and ``animate`` are exposed here too, but for now forward to the flat
 ``Dataset.plot`` / ``Dataset.animate`` implementations: those carry a large, rich signature
 plus backend-routing and band-resolution logic that is relocated into this engine as part of
-the later first-party migration (the step that also deprecates the flat facades). Until then
-``ds.glyph.plot`` and ``ds.plot`` are equivalent entry points.
+the later first-party migration (the step that also deprecated the flat facades). ``ds.plot``
+was removed at 0.90.0 (#1645), so ``ds.glyph.plot`` is the entry point.
 """
 
 from __future__ import annotations

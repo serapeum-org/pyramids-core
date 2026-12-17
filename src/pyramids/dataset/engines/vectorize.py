@@ -1,8 +1,8 @@
 """Vectorize engine.
 
 Owns the Vectorize family of operations on a Dataset. Accessed as
-``ds.vector``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.vector.<method>(...)`` are equivalent.
+``ds.vector``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the
+engine is now the only spelling.
 """
 
 from __future__ import annotations
@@ -70,8 +70,8 @@ class _Vector(_Engine["Dataset"]):
     """Raster-to-vector operations on a Dataset.
 
     Owns vectorization, clustering, contouring and translate. Accessed as ``ds.vector``;
-    the Dataset exposes same-named facade methods so ``ds.to_polygons(...)`` and
-    ``ds.vector.to_polygons(...)`` are equivalent.
+    the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the engine is now
+    the only spelling.
     """
 
     def _band_to_polygon(self, band: int, col_name: str) -> GeoDataFrame:

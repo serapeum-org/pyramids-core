@@ -1,8 +1,8 @@
 """IO engine.
 
 Owns the IO family of operations on a Dataset. Accessed as
-``ds.io``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.io.<method>(...)`` are equivalent.
+``ds.io``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the engine
+is now the only spelling.
 """
 
 from __future__ import annotations
@@ -486,13 +486,11 @@ class _IO(_Engine["Dataset"]):
     Owns the reads (`read_array`, `read_windows`, `get_tile`,
     `get_block_arrangement`), the writes (`write_array`, `write_target`,
     `write_lock`, `to_file`, `to_bytes`,
-    `to_xyz`, `to_terrain_rgb`; plus the deprecated `to_raster` alias of
-    `to_file`), the block-wise passes
-    (`stream_transform`, `stream_reduce`, `map_blocks`) and the overview family
+    `to_xyz`, `to_terrain_rgb`), the block-wise passes
+    (`stream_transform`, `stream_reduce`) and the overview family
     (`overview_count`, `create_overviews`, `recreate_overviews`, `get_overview`,
-    `get_overview_dataset`, `read_overview_array`). `Dataset` exposes a
-    same-named facade for each, so `ds.read_array(...)` and
-    `ds.io.read_array(...)` are equivalent.
+    `get_overview_dataset`, `read_overview_array`). The same-named facades on ``Dataset`` were
+    removed at 0.90.0 (#1645), so the engine is now the only spelling.
 
     By default `read_array` returns every cell of the band -- unpacked to
     physical units when the band declares CF packing, the stored values with

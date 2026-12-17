@@ -1,8 +1,8 @@
 """Spatial engine.
 
 Owns the Spatial family of operations on a Dataset. Accessed as
-``ds.spatial``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.spatial.<method>(...)`` are equivalent.
+``ds.spatial``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the
+engine is now the only spelling.
 """
 
 from __future__ import annotations
@@ -582,9 +582,8 @@ class _Spatial(_Engine["Dataset"]):
     """Mixin providing CRS, resampling, alignment and cropping operations for Dataset.
 
     Owns `set_crs`, `to_crs`, `warped_view`, `wrap_longitude`, `resample`,
-    `fill_gaps`, `same_grid`, `align` and `crop`. `Dataset` exposes a same-named
-    facade for each, so `ds.crop(...)` and `ds.spatial.crop(...)` are
-    equivalent.
+    `fill_gaps`, `same_grid`, `align` and `crop`. The same-named facades on ``Dataset`` were
+    removed at 0.90.0 (#1645), so the engine is now the only spelling.
 
     `crop` is the **single owner of the crop fill policy**: a rectangular array
     has no way to hold an absent cell, so the cells a mask excludes need a

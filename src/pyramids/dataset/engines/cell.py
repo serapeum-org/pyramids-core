@@ -1,8 +1,8 @@
 """Cell engine.
 
 Owns the Cell family of operations on a Dataset. Accessed as
-``ds.cell``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.cell.<method>(...)`` are equivalent.
+``ds.cell``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the engine
+is now the only spelling.
 """
 
 from __future__ import annotations
@@ -44,9 +44,8 @@ class _Cell(_Engine["Dataset"]):
     `Dataset.to_geodataframe`), and the coordinate conversions `rowcol`
     (map coordinates or a point table -> array indices) and `xy` (its inverse).
     `nearest_cell` and `map_to_array_coordinates` are deprecated aliases of
-    `rowcol(points, clip=True)`, removed in 0.90.0. `Dataset` exposes a same-named
-    facade for the public methods, so `ds.get_cell_coords(...)` and
-    `ds.cell.get_cell_coords(...)` are equivalent.
+    `rowcol(points, clip=True)`, removed in 0.90.0. The same-named facades on ``Dataset`` were
+    removed at 0.90.0 (#1645), so the engine is now the only spelling.
     """
 
     def xy(

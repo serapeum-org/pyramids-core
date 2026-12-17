@@ -140,9 +140,9 @@ class _Selection(_Engine["NetCDFBase"]):
     :meth:`diff`, :meth:`cumsum`, :meth:`shift`, the four extremum locators
     :meth:`argmin` / :meth:`argmax` / :meth:`idxmin` / :meth:`idxmax`, and
     :meth:`weighted` (the one member that can reduce the spatial axes).
-    `NetCDFBase` wires one instance per container as
-    `nc.selection` and exposes thin façades, so `nc.crop(...)` and
-    `nc.selection.crop(...)` are equivalent.
+    `NetCDFBase` wires one instance per container as `nc.selection`. The thin
+    facades it used to expose alongside -- `nc.crop(...)` and the rest -- were
+    removed at 0.90.0 (#1645).
 
     Each method reaches the container through the weakref-proxied
     back-reference :attr:`_ds` inherited from

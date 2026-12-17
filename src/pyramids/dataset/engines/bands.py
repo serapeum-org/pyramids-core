@@ -1,8 +1,8 @@
 """Bands engine.
 
 Owns the Bands family of operations on a Dataset. Accessed as
-``ds.bands``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.bands.<method>(...)`` are equivalent.
+``ds.bands``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the
+engine is now the only spelling.
 """
 
 from __future__ import annotations

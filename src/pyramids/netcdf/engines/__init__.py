@@ -3,9 +3,8 @@
 Mirrors the :mod:`pyramids.dataset.engines` architecture: the
 6,700-line ``netcdf.py`` god-object is decomposed into focused
 collaborator classes, each owning the bodies of one public-API
-family. ``NetCDFBase`` exposes thin façade methods that delegate to a
-collaborator, so a façade call and the ``nc.<collaborator>.<method>()``
-it delegates to are equivalent.
+family. ``NetCDFBase``'s thin facade methods were removed at 0.90.0 (#1645),
+so ``nc.<collaborator>.<method>()`` is the only spelling.
 
 The collaborators use **distinct** attribute names from the eight
 ``Dataset`` engines (``io``, ``spatial``, …) that ``NetCDFBase`` already

@@ -939,9 +939,9 @@ class Dataset(RasterBase):
 
     The public-API families are exposed as collaborator instances
     (`ds.io`, `ds.spatial`, `ds.bands`, `ds.analysis`,
-    `ds.cell`, `ds.vector`, `ds.cog`, `ds.georef`, `ds.terrain`) and via thin facade
-    methods on the Dataset itself, so `ds.crop(mask)` and
-    `ds.spatial.crop(mask)` are equivalent. Each collaborator holds a
+    `ds.cell`, `ds.vector`, `ds.cog`, `ds.georef`, `ds.terrain`). The thin facade
+    methods on the Dataset itself were removed at 0.90.0 (#1645), so
+    `ds.spatial.crop(mask)` is the only spelling. Each collaborator holds a
     weakref proxy back to the Dataset; the proxy keeps GDAL handle
     release deterministic on Windows.
     """

@@ -1,8 +1,8 @@
 """Terrain engine.
 
 Owns the DEM-derivative family -- ``slope``, ``aspect``, ``hillshade`` -- on a
-Dataset. Accessed as ``ds.terrain``; the Dataset exposes same-named facade
-methods so ``ds.slope(...)`` and ``ds.terrain.slope(...)`` are equivalent.
+Dataset. Accessed as ``ds.terrain``; the same-named facades on ``Dataset`` were removed at
+0.90.0 (#1645), so the engine is now the only spelling.
 
 These derivatives technically fit the ``analysis`` family, but they form a
 cohesive DEM sub-domain, so grouping them under their own accessor keeps
@@ -30,8 +30,8 @@ class _Terrain(_Engine["Dataset"]):
     """DEM-derivative operations on a Dataset.
 
     Owns the real implementations of ``slope``, ``aspect`` and ``hillshade``.
-    ``Dataset`` exposes a same-named facade for each, so ``ds.slope(...)`` and
-    ``ds.terrain.slope(...)`` are equivalent.
+    The same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the engine is now
+    the only spelling.
     """
 
     def slope(

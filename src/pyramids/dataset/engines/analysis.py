@@ -1,8 +1,8 @@
 """Analysis engine.
 
 Owns the Analysis family of operations on a Dataset. Accessed as
-``ds.analysis``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.analysis.<method>(...)`` are equivalent.
+``ds.analysis``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the
+engine is now the only spelling.
 """
 
 from __future__ import annotations
