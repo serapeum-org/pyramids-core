@@ -8883,7 +8883,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Args:
             crs: Target CRS in any form (EPSG int, authority string, WKT, PROJ4, pyproj CRS).
-            to_epsg: Deprecated alias of `crs` (removed in 0.90.0); passing both raises.
+            to_epsg: Deprecated alias of `crs`, slated for removal; passing both raises.
             method: Resampling method. Defaults to `"nearest neighbor"`.
             maintain_alignment: If True, keep the same number of rows
                 and columns. Defaults to False.
@@ -8891,9 +8891,29 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 straight to that file one slab at a time (so the whole cube is never resident) and a
                 **file-backed** `NetCDFBase` reading it is returned; `None` (default) builds the result
                 in memory.
+            cell_size: Output pixel size in target-CRS units, a scalar for a square pixel or an
+                `(x_res, y_res)` pair. `None` (default) keeps the source resolution. Not supported
+                with `maintain_alignment=True`, which raises rather than ignoring it. On a root
+                container the value reaches every variable, but the container's own `cell_size`
+                stays at its placeholder — read a variable to see the result.
+            bbox: Output extent `(min_x, min_y, max_x, max_y)` in the **target** CRS. `None`
+                (default) covers the warped source extent. Not supported with
+                `maintain_alignment=True`. On a root container the extent is a union over the
+                variables, so it need not equal the rectangle passed.
+            multithread: Pass GDAL's warper a thread pool. Defaults to False. Consulted only on
+                the default (lazy, VRT-backed) path; `maintain_alignment=True` does not warp, so
+                it is accepted and has no effect there. `multithread=True` is what the removed
+                `warped_view` pinned.
 
         Returns:
             NetCDFBase: Reprojected container or variable subset.
+
+        Raises:
+            ValueError: Both `crs` and `to_epsg` were passed; or `cell_size`/`bbox` was combined
+                with `maintain_alignment=True`; or the lazy warp was asked of a root container
+                through `spatial.to_crs` (call `to_crs` on the container instead, which fans out
+                per variable).
+            TypeError: Neither `crs` nor `to_epsg` was given.
 
         Notes:
             The result sits on a **new grid**, so its spatial axes are named `y` / `x`
