@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from pyramids.dataset import Dataset, GeoReference
+from pyramids.dataset.engines.cell import _Cell
 
 REF = GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326)
 
@@ -28,9 +29,16 @@ class TestFillDomainRename:
 class TestNearestCellRename:
     """`map_to_array_coordinates` -> `nearest_cell`; `array_to_map_coordinates` removed."""
 
-    def test_nearest_cell_present(self):
-        """The new name exists on Dataset."""
-        assert hasattr(Dataset, "nearest_cell")
+    def test_the_cell_engine_carries_the_lookup(self):
+        """`nearest_cell` went too at 0.90.0; `cell.rowcol(points, clip=True)` replaced it.
+
+        Test scenario:
+            This asserted `hasattr(Dataset, "nearest_cell")` while that was the new name. #1645
+            removed the flat member in turn, so the lookup is checked where it now lives -- the
+            rename this class documents still happened, one hop further along.
+        """
+        assert hasattr(_Cell, "rowcol")
+        assert not hasattr(Dataset, "nearest_cell")
 
     def test_array_to_map_coordinates_removed(self):
         """The duplicate of `xy` is gone (hard removed, no alias)."""

@@ -748,7 +748,7 @@ class TestAContainerIsRefusedByName:
             arguments: What to call it with.
         """
         container = NetCDFBase.read_file(str(STORE))
-        call = getattr(container, member)
+        call = getattr(container.analysis, member)
         with pytest.raises(ValueError, match=rf"^{member}\(\) works on a raster"):
             call(*arguments)
 

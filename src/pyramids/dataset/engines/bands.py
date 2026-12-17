@@ -850,6 +850,11 @@ class _Bands(_Engine["Dataset"]):
 
               ```
         """
+        # The flat `Dataset.band_color` setter this replaced called `_require_writable` before
+        # writing; the engine setter did not, so removing the facade in 0.90.0 (#1645) left a
+        # read-only dataset PAM-spilling instead of raising -- the ARC-6 guarantee that
+        # `TestReadOnlyMetadataSetters` pins. `scale`, `offset` and `band_units` already guard.
+        self._ds._require_writable("set band colors")
         for key, val in values.items():
             # `>= band_count`, via the shared check: the old `key > band_count`
             # let index 1 through on a 1-band dataset (indices are 0-based) and
@@ -1374,6 +1379,11 @@ class _Bands(_Engine["Dataset"]):
 
               ```
         """
+        # The flat `Dataset.color_table` setter this replaced called `_require_writable` before
+        # writing; the engine setter did not, so removing the facade in 0.90.0 (#1645) left a
+        # read-only dataset PAM-spilling instead of raising -- the ARC-6 guarantee that
+        # `TestReadOnlyMetadataSetters` pins. `scale`, `offset` and `band_units` already guard.
+        self._ds._require_writable("set the color table")
         if not isinstance(df, DataFrame):
             raise TypeError(f"df should be a DataFrame not {type(df)}")
 

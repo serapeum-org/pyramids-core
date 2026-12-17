@@ -98,11 +98,6 @@ class TestGeolocate:
         )
         assert out.geotransform[1] == pytest.approx(0.5)
 
-    def test_facade_parity(self, tmp_path):
-        """`ds.geolocate` mirrors `ds.georef.geolocate`."""
-        ds = _make_geoloc_dataset(tmp_path)
-        assert ds.geolocate(to_epsg=4326).epsg == ds.georef.geolocate(to_epsg=4326).epsg
-
     def test_no_domain_raises(self):
         """geolocate on a plain raster raises GeolocationArrayError."""
         ds = Dataset.from_array(

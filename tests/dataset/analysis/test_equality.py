@@ -316,7 +316,7 @@ class TestOnAVariableReadFromAStore:
                 name=dim, values=list(variable._band_dim_values_map[dim])
             ),
         ).get_variable("tos")
-        assert dict(twin.global_attributes) != dict(variable.attrs), (
+        assert dict(twin.global_attributes) != dict(variable.global_attributes), (
             "precondition: the tags differ"
         )
         assert variable.analysis.equals(twin)

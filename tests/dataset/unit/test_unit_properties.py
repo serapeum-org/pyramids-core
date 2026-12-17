@@ -343,28 +343,6 @@ class TestBandNamesUnitsSetters:
 class TestBandFamilyEngineFacades:
     """The per-band family (units/scale/offset) is owned by Bands; Dataset delegates."""
 
-    def test_band_units_facade_matches_engine(self, multi_band_dataset):
-        """Dataset.band_units delegates to Bands.band_units in both directions."""
-        multi_band_dataset.bands.band_units = ["m", "kg", "s"]
-        assert multi_band_dataset.band_units == multi_band_dataset.bands.band_units, (
-            "band_units facade and engine disagree"
-        )
-        multi_band_dataset.bands.band_units = ["a", "b", "c"]
-        assert multi_band_dataset.bands.band_units == ["a", "b", "c"], (
-            "setting via the engine is not visible on the facade"
-        )
-
-    def test_scale_offset_facade_matches_engine(self, multi_band_dataset):
-        """Dataset.scale/offset delegate to Bands.scale/offset."""
-        multi_band_dataset.bands.scale = [0.1, 0.2, 0.3]
-        multi_band_dataset.bands.offset = [1.0, 2.0, 3.0]
-        assert multi_band_dataset.scale == multi_band_dataset.bands.scale, (
-            "scale facade and engine disagree"
-        )
-        assert multi_band_dataset.offset == multi_band_dataset.bands.offset, (
-            "offset facade and engine disagree"
-        )
-
 
 class TestBandMetaData:
     """Tests for the per-band metadata accessor (#1027)."""
@@ -372,16 +350,9 @@ class TestBandMetaData:
     def test_round_trip_per_band(self, multi_band_dataset):
         """Setting then reading band_meta_data returns one mapping per band, in order."""
         value = [{"WAVELENGTH": "443"}, {"WAVELENGTH": "490"}, {"WAVELENGTH": "560"}]
-        multi_band_dataset.band_meta_data = value
-        assert multi_band_dataset.band_meta_data == value, (
-            f"round-trip mismatch: {multi_band_dataset.band_meta_data}"
-        )
-
-    def test_facade_matches_engine(self, multi_band_dataset):
-        """The Dataset facade returns exactly what the Bands engine does."""
-        multi_band_dataset.band_meta_data = [{"a": "1"}, {"b": "2"}, {"c": "3"}]
-        assert multi_band_dataset.band_meta_data == multi_band_dataset.bands.metadata, (
-            "facade and engine property disagree"
+        multi_band_dataset.bands.metadata = value
+        assert multi_band_dataset.bands.metadata == value, (
+            f"round-trip mismatch: {multi_band_dataset.bands.metadata}"
         )
 
     def test_empty_band_is_empty_dict(self, multi_band_dataset):
@@ -393,32 +364,32 @@ class TestBandMetaData:
     def test_order_matches_band_names(self, multi_band_dataset):
         """band_meta_data is indexed like band_names (0-based, band order)."""
         multi_band_dataset.band_names = ["red", "green", "blue"]
-        multi_band_dataset.band_meta_data = [
+        multi_band_dataset.bands.metadata = [
             {"NAME": "red"},
             {"NAME": "green"},
             {"NAME": "blue"},
         ]
         for i, name in enumerate(multi_band_dataset.band_names):
-            assert multi_band_dataset.band_meta_data[i]["NAME"] == name, (
+            assert multi_band_dataset.bands.metadata[i]["NAME"] == name, (
                 f"band {i} metadata not aligned with band_names"
             )
 
     def test_setter_replaces_not_merges(self, multi_band_dataset):
         """Assigning a new list replaces each band's metadata rather than merging."""
-        multi_band_dataset.band_meta_data = [
+        multi_band_dataset.bands.metadata = [
             {"A": "1", "B": "2"},
             {"A": "1"},
             {"A": "1"},
         ]
-        multi_band_dataset.band_meta_data = [{"A": "9"}, {}, {"C": "3"}]
-        assert multi_band_dataset.band_meta_data == [{"A": "9"}, {}, {"C": "3"}], (
-            f"setter should replace, got {multi_band_dataset.band_meta_data}"
+        multi_band_dataset.bands.metadata = [{"A": "9"}, {}, {"C": "3"}]
+        assert multi_band_dataset.bands.metadata == [{"A": "9"}, {}, {"C": "3"}], (
+            f"setter should replace, got {multi_band_dataset.bands.metadata}"
         )
 
     def test_wrong_length_raises(self, multi_band_dataset):
         """Assigning the wrong number of mappings raises ValueError."""
         with pytest.raises(ValueError, match="one mapping per band"):
-            multi_band_dataset.band_meta_data = [{"A": "1"}]
+            multi_band_dataset.bands.metadata = [{"A": "1"}]
 
     def test_read_only_on_disk_raises(self, tmp_path):
         """Setting band metadata on a read-only on-disk file raises ReadOnlyError."""
@@ -430,11 +401,11 @@ class TestBandMetaData:
         ds = Dataset.read_file(str(path), read_only=True)
         assert ds.access == "read_only", "fixture must be read-only for this test"
         with pytest.raises(ReadOnlyError, match="read-only"):
-            ds.band_meta_data = [{"WAVELENGTH": "443"}, {"WAVELENGTH": "490"}]
+            ds.bands.metadata = [{"WAVELENGTH": "443"}, {"WAVELENGTH": "490"}]
 
     def test_get_metadata_single_band(self, multi_band_dataset):
         """get_metadata(band=i) returns just that band's mapping."""
-        multi_band_dataset.band_meta_data = [{"A": "1"}, {"B": "2"}, {"C": "3"}]
+        multi_band_dataset.bands.metadata = [{"A": "1"}, {"B": "2"}, {"C": "3"}]
         assert multi_band_dataset.bands.get_metadata(band=1) == {"B": "2"}, (
             "band-selective get returned the wrong band"
         )
@@ -1392,7 +1363,7 @@ class TestPDEP8InplacePattern:
         elif method_name == "to_crs":
             kwargs["to_epsg"] = 3857
 
-        bound = getattr(single_band_dataset, method_name)
+        bound = getattr(single_band_dataset.spatial, method_name)
         with pytest.raises(TypeError):
             bound(**kwargs)
 

@@ -903,7 +903,7 @@ class TestCombine:
             that string reaches the public signature.
         """
         assert repr(_DERIVE_NO_DATA) == "<derive>"
-        assert "<derive>" in str(inspect.signature(Dataset.analysis.combine))
+        assert "<derive>" in str(inspect.signature(_Analysis.combine))
 
     def test_the_result_dtype_follows_func_not_the_inputs(self):
         """Dividing two integer rasters yields a float result, not a truncated one.

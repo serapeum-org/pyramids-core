@@ -207,7 +207,7 @@ class TestTimeAxis:
         noisy.mkdir()
         cube = DatasetCollection.from_files(
             _dated_files(noisy, years=(2000, 2001)),
-            order_regex=r"\d{8}",
+            date_regex=r"\d{8}",
             date_format="%Y%m%d",
         )
         assert cube.time == [dt.datetime(2000, 1, 1), dt.datetime(2001, 1, 1)]
@@ -216,24 +216,26 @@ class TestTimeAxis:
     def test_start_end_filter_keeps_time_axis_aligned(self, tmp_path):
         """start/end filtering (without with_order) keeps files and time aligned.
 
-        This combination (``file_name_data_fmt`` + ``start``/``end`` but no
-        ``with_order``) is newly enabled by the date-parse rework; the filtered
-        time axis must match the filtered files in order and length.
+        This combination (``date_format`` + ``start``/``end`` with no ordering
+        regex) must keep the filtered time axis matching the filtered files in
+        order and length.
         """
         files = _dated_files(tmp_path, years=(2000, 2001, 2002, 2003))
         cube = DatasetCollection.from_files(
             files,
             date_regex=r"\d{8}",
             date_format="%Y%m%d",
-            start="20010101",
-            end="20020101",
+            # `from_files` types start/end as `datetime | int | None`; the removed
+            # `read_multiple_files` parsed a string for you (#1645).
+            start=dt.datetime(2001, 1, 1),
+            end=dt.datetime(2002, 1, 1),
         )
         assert cube.time == [dt.datetime(2001, 1, 1), dt.datetime(2002, 1, 1)]
         assert len(cube.time) == cube.time_length == 2
 
     def test_read_multiple_files_without_format_has_no_time_axis(self, tmp_path):
         """A default read (no format) leaves ``time`` unset — non-breaking."""
-        cube = DatasetCollection.from_files(_dated_files(tmp_path), with_order=False)
+        cube = DatasetCollection.from_files(_dated_files(tmp_path))
         assert cube.time is None
 
     def test_constructor_time_length_mismatch_raises(self):

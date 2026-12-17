@@ -337,7 +337,9 @@ class TestProperties:
             488968.1206170588,
             520007.787999178,
         ]
-        bbox = dataset.total_bounds
+        # `total_bounds` is an ndarray where the removed `bbox` was a plain list, so the
+        # comparison below would be elementwise rather than a single truth value (#1645).
+        bbox = list(dataset.total_bounds)
         assert bbox == [
             432968.1206170588,
             468007.787999178,

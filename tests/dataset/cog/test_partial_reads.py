@@ -710,31 +710,6 @@ class TestReadPartFacadeTyping:
             "COG.read_part must keep its narrowing @overload stubs"
         )
 
-    def test_the_facade_advertises_the_engine_union_not_any(self):
-        """`Dataset.read_part` must return the engine's union, never `Any`.
-
-        Test scenario:
-            The facade delegates through `*args, **kwargs`, which erases to `Any`
-            unless the method carries an explicit return annotation. It must
-            declare the same union `COG.read_part` returns -- kept here as a
-            single annotation rather than a duplicated `@overload` block (which
-            only tripped the duplication gate) -- so the public entry point stays
-            type-safe and cannot drift to `Any` or to a different return type
-            than the engine.
-        """
-        engine_return = inspect.signature(_COG.read_part).return_annotation
-        facade_return = inspect.signature(Dataset.cog.read_part).return_annotation
-
-        assert facade_return not in (inspect.Signature.empty, "Any", None), (
-            "Dataset.read_part must keep an explicit (non-Any) return annotation"
-        )
-        assert "".join(facade_return.split()) == "".join(engine_return.split()), (
-            "Dataset.read_part must return the same union as COG.read_part"
-        )
-        assert not get_overloads(Dataset.read_part), (
-            "the facade should not re-declare the engine's overloads (duplication)"
-        )
-
 
 class TestPreview:
     """Tests for COG.preview."""

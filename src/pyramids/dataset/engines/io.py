@@ -69,6 +69,7 @@ from pyramids.dataset.window import Window
 from pyramids.feature import FeatureCollection
 
 if TYPE_CHECKING:
+    from pyramids.dataset._stac import BandMetadata, Footprint, StacExtensions
     from pyramids.dataset.dataset import Dataset
 
 from pyramids.base.georeference import GeoReference
@@ -2404,12 +2405,62 @@ class _IO(_Engine["Dataset"]):
             self._ds, store, chunks=resolved_chunks, **kwargs
         )
 
-    def to_stac_item(self, *args, **kwargs):
-        """Describe this raster as a STAC Item dict. See :meth:`pyramids.dataset.engines.io._IO.to_stac_item`."""
+    def to_stac_item(
+        self,
+        item_id: str,
+        *,
+        asset_href: str,
+        datetime: str | None = None,
+        start_datetime: str | None = None,
+        end_datetime: str | None = None,
+        asset_key: str = "data",
+        asset_media_type: str | None = None,
+        asset_roles: Sequence[str] = ("data",),
+        bands: BandMetadata | None = None,
+        footprint: Footprint | None = None,
+        extensions: StacExtensions | None = None,
+    ) -> dict:
+        """Describe this raster as a STAC Item dict (proj + raster extensions).
+
+        Thin forwarder to :func:`pyramids.dataset._stac.to_stac_item`. The keywords are spelled
+        out rather than taken as `**kwargs`: the removed flat `Dataset.to_stac_item` carried this
+        signature and the engine method was the untyped passthrough behind it, so after #1645 the
+        only public entry point advertised nothing. `TestTheMethodForwardsEveryKeyword` pins that
+        every keyword of the free function is reachable here.
+
+        Args:
+            item_id: The STAC Item id.
+            asset_href: Href recorded for the asset.
+            datetime: Item datetime, ISO-8601. Mutually exclusive with the range below.
+            start_datetime: Start of the item's time range.
+            end_datetime: End of the item's time range.
+            asset_key: Key the asset is filed under. Defaults to `"data"`.
+            asset_media_type: Media type recorded for the asset.
+            asset_roles: Roles recorded for the asset. Defaults to `("data",)`.
+            bands: Per-band metadata for the raster extension.
+            footprint: Override for the computed footprint.
+            extensions: Extra STAC extensions to declare.
+
+        Returns:
+            dict: Plain STAC-JSON (pystac is not required).
+        """
         # Inline to avoid the dataset <-> stac import cycle at load time.
         from pyramids.dataset._stac import to_stac_item
 
-        return to_stac_item(self._ds, *args, **kwargs)
+        return to_stac_item(
+            self._ds,
+            item_id,
+            asset_href=asset_href,
+            datetime=datetime,
+            start_datetime=start_datetime,
+            end_datetime=end_datetime,
+            asset_key=asset_key,
+            asset_media_type=asset_media_type,
+            asset_roles=asset_roles,
+            bands=bands,
+            footprint=footprint,
+            extensions=extensions,
+        )
 
     def _flatten_cells(
         self,

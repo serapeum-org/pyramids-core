@@ -19,6 +19,7 @@ from pyramids.dataset._stac import (
     _split_antimeridian,
     to_stac_item,
 )
+from pyramids.dataset.engines.io import _IO
 from pyramids.stac import BandMetadata, Footprint, StacExtensions
 
 pytestmark = pytest.mark.core
@@ -1491,7 +1492,7 @@ class TestTheMethodForwardsEveryKeyword:
     def test_the_signatures_agree(self):
         """Every keyword of the free function is a keyword of the method."""
         free = set(inspect.signature(to_stac_item).parameters) - {"dataset"}
-        method = set(inspect.signature(Dataset.io.to_stac_item).parameters) - {"self"}
+        method = set(inspect.signature(_IO.to_stac_item).parameters) - {"self"}
         assert free - method == set(), (
             f"the method does not accept {sorted(free - method)}, so those "
             "options are unreachable through Dataset.to_stac_item"
