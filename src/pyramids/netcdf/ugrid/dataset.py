@@ -7,8 +7,6 @@ unstructured mesh data.
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import datetime
 import functools
 import inspect
@@ -16,6 +14,7 @@ import sys
 import tempfile
 import warnings
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from glob import glob
 from pathlib import Path
 from types import MethodType
