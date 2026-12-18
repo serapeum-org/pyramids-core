@@ -24,6 +24,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from pandas import DataFrame
 
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import regrid as _regrid
@@ -41,6 +42,70 @@ class _MeshIO(_MeshEngine):
     """Serialisation / hand-off ops for a mesh (``mesh.io``)."""
 
     __slots__ = ()
+
+    def to_xyz(self, variable: str | None = None) -> DataFrame:
+        """Each element's centre and value, one row per element per step.
+
+        The mesh counterpart of `NetCDFBase.to_xyz`, which dumps a raster pixel-by-pixel as
+        `x, y, value` rows. A mesh has no pixels, so the position of a row is its **element
+        centre** -- a face's centroid, or a node's own coordinates -- and the frame carries the
+        step index alongside, since a mesh variable is generally temporal.
+
+        Args:
+            variable: Which data variable to dump. Defaults to the only one, and is required
+                when the dataset carries more than one.
+
+        Returns:
+            DataFrame: Columns `x`, `y`, `time_index` and `value`, one row per element per
+            step, gaps included as NaN.
+
+        Raises:
+            ValueError: If the dataset has no data variable, or has several and none was
+                named.
+
+        Examples:
+            - Two faces over two steps give four rows:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 3.0], [2.0, 4.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> len(mesh.io.to_xyz())
+                4
+
+                ```
+        """
+        variables = self._ds._data_variables
+        if not variables:
+            raise ValueError("to_xyz: the dataset carries no data variable to dump.")
+        if variable is None:
+            if len(variables) > 1:
+                raise ValueError(
+                    f"to_xyz: the dataset carries {len(variables)} data variables "
+                    f"({', '.join(sorted(variables))}), so one must be named."
+                )
+            variable = next(iter(variables))
+        var = variables[variable]
+        data = np.asarray(var.data, dtype="float64")
+        centre_x, centre_y = self._ds._element_coords(var.location)
+        flat = (
+            data.reshape(-1, data.shape[-1]) if data.ndim > 1 else data.reshape(1, -1)
+        )
+        steps, elements = flat.shape
+        return DataFrame(
+            {
+                "x": np.tile(np.asarray(centre_x, dtype="float64")[:elements], steps),
+                "y": np.tile(np.asarray(centre_y, dtype="float64")[:elements], steps),
+                "time_index": np.repeat(np.arange(steps), elements),
+                "value": flat.reshape(-1),
+            }
+        )
 
     def to_file(
         self,

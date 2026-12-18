@@ -323,3 +323,70 @@ class TestAssignCoords:
 
         with pytest.raises(ValueError, match=r"(?i)time"):
             mesh.selection.assign_coords()
+
+
+class TestStats:
+    """`mesh.analysis.stats()` — min/max/mean/std per variable, over its elements."""
+
+    def test_it_reports_the_four_statistics(self):
+        """The frame carries min, max, mean and std."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+
+        frame = mesh.analysis.stats()
+
+        assert set(frame.columns) >= {"min", "max", "mean", "std"}, list(frame.columns)
+
+    def test_the_values_are_the_whole_variable(self):
+        """Statistics span every element and every step."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+
+        row = mesh.analysis.stats().loc["d"]
+
+        assert row["min"] == pytest.approx(1.0)
+        assert row["max"] == pytest.approx(4.0)
+        assert row["mean"] == pytest.approx(2.5)
+
+    def test_one_row_per_variable(self):
+        """Each data variable gets a row, named after it."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+
+        assert list(mesh.analysis.stats().index) == ["d"]
+
+    def test_gaps_are_skipped(self):
+        """A declared no-data value does not enter the statistics."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+        mesh.variables["d"].nodata = 4.0
+
+        assert mesh.analysis.stats().loc["d"]["max"] == pytest.approx(3.0)
+
+
+class TestToXyz:
+    """`mesh.io.to_xyz()` — one row per element: its centre, and its value."""
+
+    def test_it_returns_a_row_per_element_and_step(self):
+        """Two faces over two steps give four rows."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+
+        frame = mesh.io.to_xyz()
+
+        assert len(frame) == 4, frame
+
+    def test_the_columns_are_x_y_and_the_value(self):
+        """The frame carries the element centre and the value."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+
+        cols = list(mesh.io.to_xyz().columns)
+
+        assert "x" in cols and "y" in cols, cols
+
+    def test_the_centres_are_the_face_centroids(self):
+        """A face's row carries that face's centroid, not a node position."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+        centroid_x = np.asarray(mesh.mesh.face_centroids)[0]
+
+        frame = mesh.io.to_xyz()
+
+        assert set(np.round(frame["x"].unique(), 6)) <= set(np.round(centroid_x, 6)), (
+            frame["x"].unique(),
+            centroid_x,
+        )

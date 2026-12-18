@@ -32,9 +32,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 import shapely
+from pandas import DataFrame
 
 from pyramids.base import _array_ops
-from pyramids.base._reductions import reduce_by_label
+from pyramids.base._reductions import gaps_as_nan, reduce_by_label
 from pyramids.netcdf.ugrid import analysis as _analysis
 from pyramids.netcdf.ugrid import fill as _fill
 from pyramids.netcdf.ugrid import focal as _focal
@@ -303,6 +304,49 @@ class _MeshAnalysis(_MeshEngine):
         var = self._ds._facade_variable("notnull", variable_name)
         result = _array_ops.notnull(np.asarray(var.data), var.nodata)
         return self._ds._rewrap(var, result)
+
+    def stats(self) -> DataFrame:
+        """Min, max, mean and standard deviation of each data variable.
+
+        Spans every element and every step of a variable, with its declared no-data value
+        skipped. `NetCDFBase.stats` answers the same four statistics for a raster's bands; this
+        is the mesh's counterpart, which #1840 records as a gap.
+
+        Returns:
+            DataFrame: One row per data variable, indexed by its name, with `min`, `max`,
+            `mean` and `std` columns.
+
+        Examples:
+            - Two faces over two steps, values 1 to 4:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 3.0], [2.0, 4.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> float(mesh.analysis.stats().loc["d"]["mean"])
+                2.5
+
+                ```
+        """
+        rows = {}
+        for name, var in self._ds._data_variables.items():
+            data = var.data
+            if data is None:
+                continue
+            values = gaps_as_nan(np.asarray(data, dtype="float64"), var.nodata)
+            rows[name] = {
+                "min": float(np.nanmin(values)),
+                "max": float(np.nanmax(values)),
+                "mean": float(np.nanmean(values)),
+                "std": float(np.nanstd(values)),
+            }
+        return DataFrame.from_dict(rows, orient="index")
 
     def equals(self, other: object) -> bool:
         """Value equality — same mesh, same variable values at non-missing positions.
