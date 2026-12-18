@@ -1,15 +1,16 @@
-"""`Dataset.read_file` surfaces a CF ``missing_value`` band attribute as ``no_data_value``.
+"""`Dataset.read_file` surfaces a CF `missing_value` band attribute as `no_data_value`.
 
-GDAL promotes a CF ``_FillValue`` to the band's ``NoDataValue`` on both the netCDF and the
-generic HDF5 driver, but it does **not** do the same for ``missing_value`` -- CF's other
-no-data attribute. It exposes it in the *band's* metadata and leaves ``GetNoDataValue()``
-at ``None``, so a product that declares its gap with ``missing_value`` read back
-``no_data_value == (None,)`` and every consumer that masks on it treated the sentinel as
-real data (#1839).
+CF names a gap two ways, `_FillValue` and `missing_value`, and which one GDAL promotes to the
+band's `NoDataValue` depends on the driver: the netCDF driver promotes both, while the generic
+HDF5 driver promotes `_FillValue` only and leaves `missing_value` in the *band's* metadata with
+`GetNoDataValue()` at `None`. So an HDF5 that declares its gap with `missing_value` read back
+`no_data_value == (None,)` and every consumer that masks on it treated the sentinel as real
+data (#1839). That driver asymmetry is the whole reason the promotion exists, which is why the
+precondition test below asserts the driver it is scoped to.
 
-This is the band-level sibling of the ODIM_H5 ``what/nodata`` promotion in
-:mod:`tests.dataset.test_read_file_odim_nodata` -- that sentinel lives in *dataset*
-metadata under a convention-gated key, this one on the band under CF's own name.
+This is the band-level sibling of the ODIM_H5 `what/nodata` promotion in
+`tests.dataset.test_read_file_odim_nodata` -- that sentinel lives in *dataset* metadata under a
+convention-gated key, this one on the band under CF's own name.
 
 The fixture ``tests/data/cf/cf_missing_value.h5`` is a 4x5 float32 miniature carrying the
 attribute on the array. It was generated with::
