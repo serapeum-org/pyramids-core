@@ -1407,3 +1407,44 @@ class TestLocateOnceAndStayLazy:
 
         assert fired["count"] == 0, fired
         assert out.variables["d"].attributes["time_values"] == [10.0, 20.0]
+
+
+class TestRoundTwoRemainingArms:
+    """The two arms coverage showed unreached after round 2's fixes."""
+
+    def test_a_polygon_layer_is_read_at_its_centroid(self):
+        """Non-point geometry goes through `.centroid`, which is why `.x` was dropped.
+
+        Test scenario:
+            The R2-H1 fix added this arm so a polygon or line layer would not die on an
+            attribute only `Point` carries; nothing exercised it.
+        """
+        import geopandas as gpd
+        from shapely.geometry import box
+
+        from pyramids.feature import FeatureCollection
+
+        mesh = _mesh([[1.0, 10.0], [2.0, 20.0]], stamps=[0.0, 1.0])
+        polygons = FeatureCollection(
+            gpd.GeoDataFrame(geometry=[box(0.5, 0.0, 0.9, 0.4)], crs=4326)
+        )
+
+        out = mesh.analysis.extract_series(polygons, "d")
+
+        assert np.asarray(out["d"].data).shape == (2, 1)
+
+    def test_update_skips_a_donor_variable_with_no_data(self):
+        """A donor holding no values has no element axis to check.
+
+        Test scenario:
+            The guard `continue`s rather than raising, so an unloaded donor variable is
+            carried across untouched instead of being rejected for a shape it does not have.
+        """
+        target = _mesh([[1.0, 1.0], [2.0, 2.0]])
+        donor = _mesh([[9.0, 9.0], [8.0, 8.0]])
+        donor._data_variables["lazy"] = donor._data_variables["d"].with_data(None)
+
+        target.selection.update(donor)
+
+        assert "lazy" in target.variables, sorted(target.variables)
+        assert _col0(target) == [9.0, 8.0]
