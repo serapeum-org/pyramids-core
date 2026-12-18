@@ -5,7 +5,9 @@ clipping by polygon, and bounding box subsetting.
 
 `MeshSpatialIndex` wraps a `Mesh2d` and builds its KD-trees / STRtree lazily on first query. The
 module-level `clip_mesh` / `subset_by_bounds` functions use it to return a new `(Mesh2d, data)` pair —
-they back `mesh.spatial.crop` (`clip` / `subset_by_bounds` are deprecated aliases of it):
+they back `mesh.spatial.crop`, which is the only accessor for either. The `spatial.clip` and
+`spatial.subset_by_bounds` methods that once aliased it were removed at 0.90.0, and `clip` now names the
+value clamp on `mesh.analysis` (#1687):
 
 ```mermaid
 classDiagram

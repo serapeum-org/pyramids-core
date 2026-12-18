@@ -1,6 +1,6 @@
 """Tests for element-wise array operations on MeshDataset.
 
-Covers the facade methods (fillna, isnull, notnull, clip_values, round,
+Covers the engine methods (fillna, isnull, notnull, clip, round,
 astype, isin) *and* the underlying ``base._array_ops`` kernels including
 branch coverage for nodata_mask, array_equals, and array_identical.
 """
@@ -189,7 +189,7 @@ class TestArrayIdenticalKernel:
 class TestCellwiseKernelsHonourTheSentinel:
     """D1/D5: the cell-wise kernels must preserve a declared gap, not consume it.
 
-    These are the untested half the audit found: TestClipValues / TestRound / TestAstype /
+    These are the untested half the audit found: TestClip / TestRound / TestAstype /
     TestIsin above never construct a variable with a declared sentinel, which is exactly
     why the gap-blindness survived. Each case pins the corrupted answer it used to give.
     """
