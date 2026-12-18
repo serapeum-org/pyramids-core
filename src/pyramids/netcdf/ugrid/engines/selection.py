@@ -2238,7 +2238,8 @@ class _MeshSelection(_MeshEngine):
                 than a no-op worth hiding.
 
         Examples:
-            - Relabel `time` to `step`:
+            - Relabel `face` to `element`. `time` itself cannot be renamed -- the along-time
+              members locate their axis by that name:
 
                 ```python
                 >>> import numpy as np
@@ -2251,8 +2252,8 @@ class _MeshSelection(_MeshEngine):
                 ...     data_locations={"d": "face"},
                 ... )
                 >>> mesh.variables["d"].dimensions = ("time", "face")
-                >>> mesh.selection.rename_dims(time="step").variables["d"].dimensions
-                ('step', 'face')
+                >>> mesh.selection.rename_dims(face="element").variables["d"].dimensions
+                ('time', 'element')
 
                 ```
         """

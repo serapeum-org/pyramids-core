@@ -355,11 +355,23 @@ DIVERGENT: dict[str, str] = {
     "cumprod": "the mesh has one time axis, so it drops `dim`. `skipna` was added by #1816",
     "cumsum": "the mesh has one time axis, so it drops `dim`. `skipna` was added by #1816",
     "cumulative": "the mesh has one time axis, so it drops `dim` (#1840)",
-    "extract_series": "a mesh reads one NAMED variable rather than reducing pixels\n    # under a feature, so it takes `variable_name` instead of the raster\n    # `reducer`/`name` pair (#1840)",
-    "write_array": "a mesh has no pixel grid, so no `top_left_corner`, `window` or\n    # `band` to target; it names the `variable` whose element-indexed values it\n    # replaces (#1840)",
+    "extract_series": (
+        "a mesh reads one NAMED variable rather than reducing pixels under a feature, so it "
+        "takes `variable_name` instead of the raster `reducer`/`name` pair (#1840)"
+    ),
+    "write_array": (
+        "a mesh has no pixel grid, so no `top_left_corner`, `window` or `band` to target; "
+        "it names the `variable` whose element-indexed values it replaces (#1840)"
+    ),
     "groupby_bins": "the mesh has one time axis, so it drops `dim` (#1840)",
-    "stats": "a mesh has no bands and no GDAL `approx_ok`, so it takes neither; the mask\n    # a raster takes as a GeoDataFrame is `analysis.zonal_stats` on a mesh (#1840)",
-    "to_xyz": "a mesh dumps one row per ELEMENT, so it names a `variable` rather than\n    # `bands`; writing to `path` is `io.to_file` on a mesh (#1840)",
+    "stats": (
+        "a mesh has no bands and no GDAL `approx_ok`, so it takes neither; the mask a raster "
+        "takes as a GeoDataFrame is `analysis.zonal_stats` on a mesh (#1840)"
+    ),
+    "to_xyz": (
+        "a mesh dumps one row per ELEMENT, so it names a `variable` rather than `bands`; "
+        "writing to `path` is `io.to_file` on a mesh (#1840)"
+    ),
     "rolling_exp": "the mesh has one time axis, so it drops `dim` (#1840)",
     "drop_duplicates": "the mesh has one time axis, so it drops `dim`. `keep` was added by #1816",
     "idxmax": "the mesh has one time axis, so it drops `dim`. `skipna` was added by #1816",
