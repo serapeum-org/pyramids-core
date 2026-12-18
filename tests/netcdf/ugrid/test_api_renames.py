@@ -184,8 +184,9 @@ class TestClipIsTheValueClamp:
 
     def test_old_name_warns_and_matches(self):
         """`clip_values` still works, warns, and returns what `clip` returns."""
+        engine = _static().analysis
         with pytest.warns(DeprecationWarning, match=r"`clip_values` is deprecated"):
-            old = _static().analysis.clip_values(12.0, 18.0)
+            old = engine.clip_values(12.0, 18.0)
         new = _static().analysis.clip(12.0, 18.0)
         assert np.asarray(old["v"].data).tolist() == np.asarray(new["v"].data).tolist()
 
@@ -204,11 +205,13 @@ class TestClipIsTheValueClamp:
         refused by the bound validation, with the message naming `clip()`, so the failure is
         loud instead of a wrong array.
         """
+        engine = _static().analysis
         with pytest.raises(TypeError, match=r"clip\(\) needs a number for a bound"):
-            _static().analysis.clip(spatial_argument)
+            engine.clip(spatial_argument)
 
     def test_old_name_keeps_its_own_parameter_spelling(self):
         """A caller passing `lower=`/`upper=` by keyword is not broken by the rename."""
+        engine = _static().analysis
         with pytest.warns(DeprecationWarning, match=r"`clip_values` is deprecated"):
-            old = _static().analysis.clip_values(lower=12.0, upper=18.0)
+            old = engine.clip_values(lower=12.0, upper=18.0)
         assert np.asarray(old["v"].data).tolist() == [12.0, 18.0]
