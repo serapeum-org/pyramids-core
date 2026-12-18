@@ -2196,38 +2196,7 @@ class _MeshSelection(_MeshEngine):
         # match the receiver's left the dataset describing elements that do not exist -- a
         # 4-face donor wrote shape (1, 4) into a 2-face mesh -- and a partial write would leave
         # the receiver half-updated, which is worse than the refusal.
-        counts = {
-            "node": self._ds.mesh.n_node,
-            "face": self._ds.mesh.n_face,
-            "edge": self._ds.mesh.n_edge,
-        }
-        for name, var in other._data_variables.items():
-            expected = counts.get(var.location)
-            data = var.data
-            if expected is None or data is None:
-                continue
-            array = np.asarray(data)
-            # The TIME axis is checked as well as the element axis. Checking only the elements
-            # let a 3-step donor land on a 2-step mesh -- shape (3, 2) against an axis of 2 --
-            # which the NetCDF member refuses.
-            if var.has_time and array.ndim > 1:
-                mine = self._ds._data_variables.get(name)
-                if mine is not None and mine.data is not None:
-                    steps_here = int(np.asarray(mine.data).shape[0])
-                    steps_there = int(array.shape[0])
-                    if steps_here != steps_there:
-                        raise ValueError(
-                            f"update: donor variable {name!r} has {steps_there} step(s) along "
-                            f"time, but this mesh's {name!r} has {steps_here}. Nothing was "
-                            f"written -- resample the donor onto this axis first."
-                        )
-            found = int(array.shape[-1])
-            if found != expected:
-                raise ValueError(
-                    f"update: donor variable {name!r} spans {found} {var.location}(s), but "
-                    f"this mesh has {expected}. Nothing was written -- regrid or subset the "
-                    f"donor onto this mesh first."
-                )
+        _check_donor_fits(self._ds, other)
         for name, var in other._data_variables.items():
             self._ds._data_variables[name] = var
 
@@ -2404,6 +2373,74 @@ class _MeshSelection(_MeshEngine):
             bool: Exactly what `analysis.broadcast_equals(other)` answers.
         """
         return self._ds.analysis.broadcast_equals(other)
+
+
+def _check_donor_fits(target: MeshDataset, donor: MeshDataset) -> None:
+    """Refuse a donor whose variables do not fit the target's elements or time axis.
+
+    Lifted out of :meth:`_MeshSelection.update` to keep that method the loop it is -- the
+    round-2 element and time checks took it past the cognitive-complexity limit, the same
+    reason `_coarsened_variable` and `_transformed_variable` sit at module level.
+
+    EVERY donor is checked before the caller writes ANY, so a refusal leaves the target
+    untouched rather than half-updated.
+
+    Args:
+        target: The dataset being written into.
+        donor: The dataset whose variables would be written.
+
+    Raises:
+        ValueError: If a donor variable's element axis or time length does not match the
+            target's.
+    """
+    counts = {
+        "node": target.mesh.n_node,
+        "face": target.mesh.n_face,
+        "edge": target.mesh.n_edge,
+    }
+    for name, var in donor._data_variables.items():
+        expected = counts.get(var.location)
+        data = var.data
+        if expected is None or data is None:
+            continue
+        array = np.asarray(data)
+        _check_donor_steps(target, name, var, array)
+        found = int(array.shape[-1])
+        if found != expected:
+            raise ValueError(
+                f"update: donor variable {name!r} spans {found} {var.location}(s), but this "
+                f"mesh has {expected}. Nothing was written -- regrid or subset the donor onto "
+                f"this mesh first."
+            )
+
+
+def _check_donor_steps(
+    target: MeshDataset, name: str, var: MeshVariable, array: Any
+) -> None:
+    """Refuse a donor variable whose time axis is a different length from the target's.
+
+    Args:
+        target: The dataset being written into.
+        name: The variable's name, for the message.
+        var: The donor variable.
+        array: Its values, already as an array.
+
+    Raises:
+        ValueError: If the two time axes differ in length.
+    """
+    if not (var.has_time and array.ndim > 1):
+        return
+    mine = target._data_variables.get(name)
+    if mine is None or mine.data is None:
+        return
+    steps_here = int(np.asarray(mine.data).shape[0])
+    steps_there = int(array.shape[0])
+    if steps_here != steps_there:
+        raise ValueError(
+            f"update: donor variable {name!r} has {steps_there} step(s) along time, but this "
+            f"mesh's {name!r} has {steps_here}. Nothing was written -- resample the donor onto "
+            f"this axis first."
+        )
 
 
 _ROLLING_EXP_HOWS = ("mean", "sum", "std", "var")

@@ -377,7 +377,8 @@ class TestToXyz:
 
         cols = list(mesh.io.to_xyz().columns)
 
-        assert "x" in cols and "y" in cols, cols
+        assert "x" in cols, cols
+        assert "y" in cols, cols
 
     def test_the_centres_are_the_face_centroids(self):
         """A face's row carries that face's centroid, not a node position."""
@@ -519,8 +520,9 @@ class TestUpdate:
 
     def test_a_non_mesh_is_refused(self):
         """Only another mesh dataset can be merged in."""
+        subject = _mesh([[1.0, 1.0]]).selection
         with pytest.raises(TypeError):
-            _mesh([[1.0, 1.0]]).selection.update(object())
+            subject.update(object())
 
 
 class TestWriteArray:
@@ -645,14 +647,17 @@ class TestExtractSeries:
 
         out = mesh.analysis.extract_series(self._gauges(), "d")
 
-        assert out.stations is not None and len(out.stations) == 2
+        assert out.stations is not None
+        assert len(out.stations) == 2
 
     def test_an_unknown_variable_is_refused(self):
         """Extracting a name the mesh does not carry is an error."""
         mesh = _mesh([[1.0, 10.0], [2.0, 20.0]], stamps=[0.0, 1.0])
 
+        gauges = self._gauges()
+
         with pytest.raises(KeyError):
-            mesh.analysis.extract_series(self._gauges(), "absent")
+            mesh.analysis.extract_series(gauges, "absent")
 
 
 def _dimensioned(dims=("time", "face")):
@@ -688,8 +693,9 @@ class TestRenameDims:
 
     def test_an_unknown_dimension_is_refused(self):
         """Renaming something no variable declares is an error."""
+        subject = _dimensioned().selection
         with pytest.raises(ValueError, match=r"(?i)absent"):
-            _dimensioned().selection.rename_dims(absent="x")
+            subject.rename_dims(absent="x")
 
     def test_the_receiver_is_not_modified(self):
         """A new dataset comes back."""
@@ -737,8 +743,9 @@ class TestDropDimsErrors:
 
     def test_an_undeclared_dimension_raises_by_default(self):
         """The default refuses a name no variable declares."""
+        subject = _dimensioned().selection
         with pytest.raises(ValueError, match=r"(?i)layer"):
-            _dimensioned().selection.drop_dims("layer")
+            subject.drop_dims("layer")
 
     def test_ignore_passes_over_it(self):
         """`errors="ignore"` drops nothing and does not raise."""
@@ -748,8 +755,9 @@ class TestDropDimsErrors:
 
     def test_a_bad_errors_value_is_refused(self):
         """Only the two spellings are accepted."""
+        subject = _dimensioned().selection
         with pytest.raises(ValueError, match=r"(?i)errors"):
-            _dimensioned().selection.drop_dims("time", errors="warn")
+            subject.drop_dims("time", errors="warn")
 
 
 class TestToXyzRefusals:
@@ -785,7 +793,9 @@ class TestToXyzRefusals:
         with pytest.raises(ValueError, match=r"(?i)must be named") as excinfo:
             mesh.io.to_xyz()
 
-        assert "a" in str(excinfo.value) and "b" in str(excinfo.value), excinfo.value
+        message = str(excinfo.value)
+        assert "a" in message, message
+        assert "b" in message, message
 
     def test_naming_one_of_several_works(self):
         """Naming the variable resolves the ambiguity."""
@@ -934,8 +944,9 @@ class TestRenameDimsValidatesTheNewNames:
             `rename_dims(time="face")` on `("time", "face")` yielded `("face", "face")` -- two
             axes with one name, which nothing downstream can tell apart.
         """
+        subject = _dimensioned().selection
         with pytest.raises(ValueError, match=r"(?i)already"):
-            _dimensioned().selection.rename_dims(time="face")
+            subject.rename_dims(time="face")
 
     def test_renaming_the_time_axis_away_is_refused(self):
         """The whole along-time family keys on `time`, so losing the name mutes it.
@@ -945,8 +956,9 @@ class TestRenameDimsValidatesTheNewNames:
             `cumsum needs at least one variable with a time dimension` -- a dataset made
             unusable by an operation that looked like a relabel.
         """
+        subject = _dimensioned().selection
         with pytest.raises(ValueError, match=r"(?i)time"):
-            _dimensioned().selection.rename_dims(time="step")
+            subject.rename_dims(time="step")
 
     def test_renaming_a_non_time_dimension_still_works(self):
         """The refusals are targeted, not a blanket ban on renaming."""
@@ -1042,8 +1054,10 @@ class TestUpdateChecksTheTopology:
         """
         target = _mesh([[1.0, 1.0]])
 
+        donor = self._four_face(9.0)
+
         with pytest.raises(ValueError, match=r"(?i)face"):
-            target.selection.update(self._four_face(9.0))
+            target.selection.update(donor)
 
     def test_the_receiver_is_untouched_when_a_donor_is_refused(self):
         """Nothing is written when any donor fails, not even the variables that fit.
@@ -1122,8 +1136,9 @@ class TestRenameDimsTargetValidation:
             and `cumsum` then accumulated `[[1, 11], [2, 22]]` -- across the FACE axis. The
             correct along-time answer for those values is `[[1, 10], [3, 30]]`.
         """
+        subject = _dimensioned(("step", "face")).selection
         with pytest.raises(ValueError, match=r"(?i)time"):
-            _dimensioned(("step", "face")).selection.rename_dims(face="time")
+            subject.rename_dims(face="time")
 
     def test_two_sources_onto_one_target_are_refused(self):
         """Renaming two dimensions to the same name duplicates the label.
@@ -1133,8 +1148,9 @@ class TestRenameDimsTargetValidation:
             renamed, so two renames sharing a target slipped through: `{"a": "z", "b": "z"}`
             on `("a", "b")` gave `("z", "z")`.
         """
+        subject = _dimensioned(("a", "b")).selection
         with pytest.raises(ValueError, match=r"(?i)z"):
-            _dimensioned(("a", "b")).selection.rename_dims({"a": "z", "b": "z"})
+            subject.rename_dims({"a": "z", "b": "z"})
 
     def test_a_distinct_pair_of_renames_still_works(self):
         """Two renames with distinct targets are applied together."""
@@ -1207,10 +1223,10 @@ class TestRoundTwoMediums:
         """
         target = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
 
+        donor = _mesh([[9.0, 9.0], [8.0, 8.0], [7.0, 7.0]], stamps=[0.0, 1.0, 2.0])
+
         with pytest.raises(ValueError, match=r"(?i)step"):
-            target.selection.update(
-                _mesh([[9.0, 9.0], [8.0, 8.0], [7.0, 7.0]], stamps=[0.0, 1.0, 2.0])
-            )
+            target.selection.update(donor)
 
     def test_the_payload_carries_the_dataset_attributes(self):
         """`attrs` was always empty because a non-existent field was read."""

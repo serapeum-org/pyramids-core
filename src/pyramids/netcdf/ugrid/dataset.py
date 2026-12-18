@@ -4116,15 +4116,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             # own default, so an old payload behaves exactly as it did.
             epsg=topology.get("epsg") or 4326,
         )
-        for name, block in blocks.items():
-            if name not in built._data_variables:
-                continue
-            if block.get("attrs"):
-                built._data_variables[name].attributes = dict(block["attrs"])
-            if block.get("nodata") is not None:
-                built._data_variables[name].nodata = block["nodata"]
-            if block.get("dimensions"):
-                built._data_variables[name].dimensions = tuple(block["dimensions"])
+        _restore_variable_blocks(built, blocks)
         return built
 
     def _rename_dims_impl(self, names: dict[str, str]) -> MeshDataset:
@@ -5731,6 +5723,29 @@ def _apply_active_mask(
             # transpose it to (element, time) before reshaping into the broadcast target.
             reshaped = mask.T
     return np.where(reshaped.reshape(target), masked, np.nan)
+
+
+def _restore_variable_blocks(mesh: MeshDataset, blocks: dict[str, Any]) -> None:
+    """Put each payload block's metadata back onto the rebuilt variable.
+
+    Lifted out of :meth:`MeshDataset.from_dict` so that classmethod reads as the construction
+    it is; the round-2 additions (`nodata`, `dimensions`) took it past the cognitive-complexity
+    limit.
+
+    Args:
+        mesh: The freshly built dataset.
+        blocks: The payload's `data_vars` blocks, keyed by variable name.
+    """
+    for name, block in blocks.items():
+        variable = mesh._data_variables.get(name)
+        if variable is None:
+            continue
+        if block.get("attrs"):
+            variable.attributes = dict(block["attrs"])
+        if block.get("nodata") is not None:
+            variable.nodata = block["nodata"]
+        if block.get("dimensions"):
+            variable.dimensions = tuple(block["dimensions"])
 
 
 def _padded_stamps(coord: Any, before: int, after: int) -> list[float]:
