@@ -4104,6 +4104,39 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 built._data_variables[name].attributes = dict(block["attrs"])
         return built
 
+    def _rename_dims_impl(self, names: dict[str, str]) -> MeshDataset:
+        """Rewrite declared dimension names on every data variable.
+
+        Args:
+            names: `old=new` pairs, already checked against what the mesh declares.
+
+        Returns:
+            MeshDataset: A new dataset carrying the new labels.
+        """
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            moved = var.with_data(var.data, active=_KEEP_ACTIVE)
+            moved.attributes = dict(var.attributes or {})
+            moved.dimensions = tuple(names.get(dim, dim) for dim in var.dimensions)
+            new_vars[name] = moved
+        return self._rebuild(new_vars)
+
+    def _drop_dims_impl(self, names: set[str]) -> MeshDataset:
+        """Drop every data variable spanning one of the named dimensions.
+
+        Args:
+            names: The dimension names to drop.
+
+        Returns:
+            MeshDataset: A new dataset without those variables.
+        """
+        kept = {
+            name: var
+            for name, var in self._data_variables.items()
+            if not (set(var.dimensions) & names)
+        }
+        return self._rebuild(kept)
+
     def _groupby_bins_impl(
         self,
         bins: Any,

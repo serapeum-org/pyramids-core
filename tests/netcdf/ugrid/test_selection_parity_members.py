@@ -653,3 +653,95 @@ class TestExtractSeries:
 
         with pytest.raises(KeyError):
             mesh.analysis.extract_series(self._gauges(), "absent")
+
+
+def _dimensioned(dims=("time", "face")):
+    """A mesh whose variable declares dimension names, as a file-read one does."""
+    mesh = _mesh([[1.0, 1.0], [2.0, 2.0]])
+    mesh.variables["d"].dimensions = tuple(dims)
+    return mesh
+
+
+class TestRenameDims:
+    """`mesh.selection.rename_dims(old=new)` — relabel a declared dimension."""
+
+    def test_a_dimension_is_renamed(self):
+        """The new name replaces the old in the variable's declaration."""
+        out = _dimensioned().selection.rename_dims(time="step")
+
+        assert out.variables["d"].dimensions == ("step", "face")
+
+    def test_the_other_dimensions_are_left_alone(self):
+        """Only the named dimension changes."""
+        out = _dimensioned().selection.rename_dims(time="step")
+
+        assert "face" in out.variables["d"].dimensions
+
+    def test_the_values_are_untouched(self):
+        """Relabelling moves no data."""
+        assert _col0(_dimensioned().selection.rename_dims(time="step")) == [1.0, 2.0]
+
+    def test_an_unknown_dimension_is_refused(self):
+        """Renaming something no variable declares is an error."""
+        with pytest.raises(ValueError, match=r"(?i)absent"):
+            _dimensioned().selection.rename_dims(absent="x")
+
+    def test_the_receiver_is_not_modified(self):
+        """A new dataset comes back."""
+        mesh = _dimensioned()
+
+        mesh.selection.rename_dims(time="step")
+
+        assert mesh.variables["d"].dimensions == ("time", "face")
+
+
+class TestDropDims:
+    """`mesh.selection.drop_dims(name)` — drop every variable spanning a dimension."""
+
+    def test_variables_spanning_it_are_dropped(self):
+        """A variable declaring the dimension goes."""
+        out = _dimensioned().selection.drop_dims("time")
+
+        assert "d" not in out.variables
+
+    def test_a_variable_not_spanning_it_survives(self):
+        """Dropping an unrelated dimension keeps the variable."""
+        out = _dimensioned(("time", "face")).selection.drop_dims(
+            "layer", errors="ignore"
+        )
+
+        assert "d" in out.variables
+
+    def test_several_names_are_accepted(self):
+        """A sequence drops every matching variable."""
+        out = _dimensioned().selection.drop_dims(["layer", "time"], errors="ignore")
+
+        assert "d" not in out.variables
+
+    def test_the_receiver_is_not_modified(self):
+        """A new dataset comes back."""
+        mesh = _dimensioned()
+
+        mesh.selection.drop_dims("time")
+
+        assert "d" in mesh.variables
+
+
+class TestDropDimsErrors:
+    """`drop_dims`' `errors` flag, matching the NetCDF side."""
+
+    def test_an_undeclared_dimension_raises_by_default(self):
+        """The default refuses a name no variable declares."""
+        with pytest.raises(ValueError, match=r"(?i)layer"):
+            _dimensioned().selection.drop_dims("layer")
+
+    def test_ignore_passes_over_it(self):
+        """`errors="ignore"` drops nothing and does not raise."""
+        out = _dimensioned().selection.drop_dims("layer", errors="ignore")
+
+        assert "d" in out.variables
+
+    def test_a_bad_errors_value_is_refused(self):
+        """Only the two spellings are accepted."""
+        with pytest.raises(ValueError, match=r"(?i)errors"):
+            _dimensioned().selection.drop_dims("time", errors="warn")

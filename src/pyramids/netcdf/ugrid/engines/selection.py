@@ -2192,6 +2192,120 @@ class _MeshSelection(_MeshEngine):
         for name, var in other._data_variables.items():
             self._ds._data_variables[name] = var
 
+    def rename_dims(
+        self, dims: Mapping[str, str] | None = None, **dims_kwargs: str
+    ) -> MeshDataset:
+        """Relabel declared dimensions on every variable that carries them.
+
+        A mesh variable declares its dimension names (`time`, `face`, `layer`, ...) when it is
+        read from a file; this rewrites those labels without touching a value.
+        `NetCDFBase.selection.rename_dims` carries the same member.
+
+        Args:
+            dims: `{old: new}` as a mapping.
+            **dims_kwargs: The same as `old=new` keywords. Both spellings, as the NetCDF side
+                takes them.
+
+        Returns:
+            MeshDataset: A new dataset whose variables declare the new names.
+
+        Raises:
+            ValueError: If a name no variable declares is renamed, since that is a typo rather
+                than a no-op worth hiding.
+
+        Examples:
+            - Relabel `time` to `step`:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> mesh.variables["d"].dimensions = ("time", "face")
+                >>> mesh.selection.rename_dims(time="step").variables["d"].dimensions
+                ('step', 'face')
+
+                ```
+        """
+        names = {**(dict(dims) if dims else {}), **dims_kwargs}
+        declared = {
+            dim for var in self._ds._data_variables.values() for dim in var.dimensions
+        }
+        unknown = sorted(set(names) - declared)
+        if unknown:
+            raise ValueError(
+                f"rename_dims: no variable declares {unknown}; the mesh declares "
+                f"{sorted(declared) or 'no dimension names'}."
+            )
+        return cast("MeshDataset", self._ds._rename_dims_impl(names))
+
+    def drop_dims(
+        self, drop_dims: str | Sequence[str], *, errors: str = "raise"
+    ) -> MeshDataset:
+        """Drop every variable that spans one of the named dimensions.
+
+        A dimension cannot be removed while a variable still spans it, so dropping one drops
+        those variables -- xarray's contract, and the one
+        `NetCDFBase.selection.drop_dims` keeps. The mesh topology is untouched: an element
+        dimension's variables go, but the nodes and faces stay.
+
+        Args:
+            drop_dims: One dimension name, or a sequence of them. Named as the NetCDF side
+                names it.
+            errors: `"raise"` (default) refuses a dimension no variable declares; `"ignore"`
+                passes over it.
+
+        Returns:
+            MeshDataset: A new dataset without the variables spanning those dimensions.
+
+        Raises:
+            ValueError: If `errors="raise"` and a named dimension is not declared, or if
+                `errors` is neither `"raise"` nor `"ignore"`.
+
+        Examples:
+            - A variable declaring `time` goes with it:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> mesh.variables["d"].dimensions = ("time", "face")
+                >>> "d" in mesh.selection.drop_dims("time").variables
+                False
+
+                ```
+        """
+        if errors not in ("raise", "ignore"):
+            raise ValueError(
+                f"drop_dims: errors must be 'raise' or 'ignore', got {errors!r}."
+            )
+        wanted = {drop_dims} if isinstance(drop_dims, str) else set(drop_dims)
+        if errors == "raise":
+            declared = {
+                dim
+                for var in self._ds._data_variables.values()
+                for dim in var.dimensions
+            }
+            unknown = sorted(wanted - declared)
+            if unknown:
+                raise ValueError(
+                    f"drop_dims: no variable declares {unknown}; the mesh declares "
+                    f"{sorted(declared) or 'no dimension names'}. Pass errors='ignore' to "
+                    f"pass over it."
+                )
+        return cast("MeshDataset", self._ds._drop_dims_impl(wanted))
+
 
 _ROLLING_EXP_HOWS = ("mean", "sum", "std", "var")
 
