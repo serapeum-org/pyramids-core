@@ -2242,6 +2242,26 @@ class _MeshSelection(_MeshEngine):
                 f"rename_dims: no variable declares {unknown}; the mesh declares "
                 f"{sorted(declared) or 'no dimension names'}."
             )
+        # The NEW names are checked too, not just the old ones. Renaming onto a name already
+        # present produced two axes with one label -- measured, `rename_dims(time="face")` on
+        # ("time", "face") gave ("face", "face").
+        collisions = sorted((declared - set(names)) & set(names.values()))
+        if collisions:
+            raise ValueError(
+                f"rename_dims: {collisions} already name a dimension, so renaming onto them "
+                f"would leave two axes sharing one label. Rename that one first, or pick "
+                f"another name."
+            )
+        # `time` is not renameable: every along-time member finds its axis by that name, so a
+        # result renamed away from it answers "needs at least one variable with a time
+        # dimension" to the whole family -- a dataset quietly made unusable by what looks like
+        # a relabel.
+        if "time" in names:
+            raise ValueError(
+                f"rename_dims: `time` cannot be renamed (to {names['time']!r}). The mesh's "
+                f"along-time members -- cumsum, coarsen, shift, interp and the rest -- locate "
+                f"their axis by that name, so the result would answer none of them."
+            )
         return cast("MeshDataset", self._ds._rename_dims_impl(names))
 
     def drop_dims(

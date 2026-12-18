@@ -666,20 +666,25 @@ class TestRenameDims:
     """`mesh.selection.rename_dims(old=new)` — relabel a declared dimension."""
 
     def test_a_dimension_is_renamed(self):
-        """The new name replaces the old in the variable's declaration."""
-        out = _dimensioned().selection.rename_dims(time="step")
+        """The new name replaces the old in the variable's declaration.
 
-        assert out.variables["d"].dimensions == ("step", "face")
+        Test scenario:
+            Renames `face`, not `time` -- `time` is refused outright, since the along-time
+            members locate their axis by that name (see TestRenameDimsValidatesTheNewNames).
+        """
+        out = _dimensioned().selection.rename_dims(face="element")
+
+        assert out.variables["d"].dimensions == ("time", "element")
 
     def test_the_other_dimensions_are_left_alone(self):
         """Only the named dimension changes."""
-        out = _dimensioned().selection.rename_dims(time="step")
+        out = _dimensioned().selection.rename_dims(face="element")
 
-        assert "face" in out.variables["d"].dimensions
+        assert "time" in out.variables["d"].dimensions
 
     def test_the_values_are_untouched(self):
         """Relabelling moves no data."""
-        assert _col0(_dimensioned().selection.rename_dims(time="step")) == [1.0, 2.0]
+        assert _col0(_dimensioned().selection.rename_dims(face="element")) == [1.0, 2.0]
 
     def test_an_unknown_dimension_is_refused(self):
         """Renaming something no variable declares is an error."""
@@ -690,7 +695,7 @@ class TestRenameDims:
         """A new dataset comes back."""
         mesh = _dimensioned()
 
-        mesh.selection.rename_dims(time="step")
+        mesh.selection.rename_dims(face="element")
 
         assert mesh.variables["d"].dimensions == ("time", "face")
 
@@ -917,3 +922,44 @@ class TestDictRoundTripFidelity:
 
         assert payload["mesh"].get("epsg") == 28992, payload["mesh"]
         assert payload["data_vars"]["d"].get("nodata") == pytest.approx(-9999.0)
+
+
+class TestRenameDimsValidatesTheNewNames:
+    """`rename_dims` checks what it renames TO, not only what it renames FROM."""
+
+    def test_colliding_with_another_dimension_is_refused(self):
+        """Renaming onto a name already present produced a duplicate.
+
+        Test scenario:
+            `rename_dims(time="face")` on `("time", "face")` yielded `("face", "face")` -- two
+            axes with one name, which nothing downstream can tell apart.
+        """
+        with pytest.raises(ValueError, match=r"(?i)already"):
+            _dimensioned().selection.rename_dims(time="face")
+
+    def test_renaming_the_time_axis_away_is_refused(self):
+        """The whole along-time family keys on `time`, so losing the name mutes it.
+
+        Test scenario:
+            `rename_dims(time="step")` succeeded, and the result then answered
+            `cumsum needs at least one variable with a time dimension` -- a dataset made
+            unusable by an operation that looked like a relabel.
+        """
+        with pytest.raises(ValueError, match=r"(?i)time"):
+            _dimensioned().selection.rename_dims(time="step")
+
+    def test_renaming_a_non_time_dimension_still_works(self):
+        """The refusals are targeted, not a blanket ban on renaming."""
+        mesh = _dimensioned(("time", "face"))
+
+        out = mesh.selection.rename_dims(face="element")
+
+        assert out.variables["d"].dimensions == ("time", "element")
+
+    def test_renaming_two_at_once_still_works(self):
+        """A mapping of several non-colliding renames is applied together."""
+        mesh = _dimensioned(("time", "face"))
+
+        out = mesh.selection.rename_dims({"face": "element"})
+
+        assert out.variables["d"].dimensions == ("time", "element")
