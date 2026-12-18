@@ -184,7 +184,7 @@ class TestClipIsTheValueClamp:
 
     def test_old_name_warns_and_matches(self):
         """`clip_values` still works, warns, and returns what `clip` returns."""
-        with pytest.warns(DeprecationWarning, match="clip"):
+        with pytest.warns(DeprecationWarning, match=r"`clip_values` is deprecated"):
             old = _static().analysis.clip_values(12.0, 18.0)
         new = _static().analysis.clip(12.0, 18.0)
         assert np.asarray(old["v"].data).tolist() == np.asarray(new["v"].data).tolist()
@@ -209,6 +209,6 @@ class TestClipIsTheValueClamp:
 
     def test_old_name_keeps_its_own_parameter_spelling(self):
         """A caller passing `lower=`/`upper=` by keyword is not broken by the rename."""
-        with pytest.warns(DeprecationWarning, match="clip"):
+        with pytest.warns(DeprecationWarning, match=r"`clip_values` is deprecated"):
             old = _static().analysis.clip_values(lower=12.0, upper=18.0)
         assert np.asarray(old["v"].data).tolist() == [12.0, 18.0]
