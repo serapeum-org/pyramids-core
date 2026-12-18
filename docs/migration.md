@@ -1460,7 +1460,10 @@ at 0.90.0, which freed the name, so there is now one rule across the stack: **`c
 - **A pre-0.90.0 spatial call is refused, not reinterpreted.** `mesh.analysis.clip(polygon)` would now land on
   `min`, so it raises `TypeError: clip() needs a number for a bound; got POLYGON (...)` rather than clamping
   against a geometry. Reach the polygon path through `mesh.spatial.crop(mask)`.
-- The CLI is unchanged: `pyramids mesh clip-values` keeps its name and its `--lower`/`--upper` flags.
+- **The CLI keeps its own vocabulary.** `pyramids mesh clip-values` keeps that name and its
+  `--lower`/`--upper` flags; only the function name in a bound-validation message changes, from
+  `clip_values() needs min at or below max` to `clip() needs ...`. That message named `min`/`max`
+  rather than the flags before this change too.
 
 
 **`mesh.variables` became a mapping (`netcdf/ugrid/`).** `MeshDataset.variables` used to be an edit-only
