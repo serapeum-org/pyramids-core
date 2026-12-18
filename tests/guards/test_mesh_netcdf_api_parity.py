@@ -931,3 +931,69 @@ class TestTheEngineSurfacesAgree:
             f"`{engine}` members disagree between the classes: {disagreements}. Either align them "
             f"or add `{engine}.<member>` to ENGINE_BASELINE (and to #1840) with the reason."
         )
+
+
+class TestTheEngineBaselineIsNotStale:
+    """`ENGINE_BASELINE` must describe today's engines, not the day it was measured.
+
+    Test scenario:
+        `DIVERGENT` carries three staleness tests; the baseline added alongside it carried none,
+        so an entry whose disagreement was since fixed would sit there forever, silently
+        exempting a member that no longer needs exempting. A baseline that only ever grows is
+        indistinguishable from a suppression list.
+    """
+
+    def test_every_entry_still_names_a_member_both_engines_expose(
+        self, netcdf_container, mesh
+    ):
+        """An entry naming a member one engine dropped is stale and must go.
+
+        Args:
+            netcdf_container: A `NetCDFBase` carrying variables.
+            mesh: A `MeshDataset` carrying variables.
+        """
+        unknown = []
+        for entry in sorted(ENGINE_BASELINE):
+            engine, _, member = entry.partition(".")
+            netcdf_engine = getattr(netcdf_container, engine, None)
+            mesh_engine = getattr(mesh, engine, None)
+            if netcdf_engine is None or mesh_engine is None:
+                unknown.append(f"{entry} (engine absent)")
+            elif not (hasattr(netcdf_engine, member) and hasattr(mesh_engine, member)):
+                unknown.append(f"{entry} (member absent)")
+        assert not unknown, (
+            f"ENGINE_BASELINE entries no longer name a shared engine member: {unknown}. Remove "
+            "them -- a baseline that outlives what it described stops being a measurement."
+        )
+
+    def test_every_entry_still_disagrees(self, netcdf_container, mesh):
+        """An entry whose signatures have since converged must be removed, not left exempt.
+
+        Args:
+            netcdf_container: A `NetCDFBase` carrying variables.
+            mesh: A `MeshDataset` carrying variables.
+
+        Test scenario:
+            This is the one that matters: without it, closing a divergence leaves the member
+            permanently excused from `TestTheEngineSurfacesAgree`, so a LATER regression on the
+            same member would not be caught.
+        """
+        converged = []
+        for entry in sorted(ENGINE_BASELINE):
+            engine, _, member = entry.partition(".")
+            netcdf_engine, mesh_engine = (
+                getattr(netcdf_container, engine, None),
+                getattr(mesh, engine, None),
+            )
+            if netcdf_engine is None or mesh_engine is None:
+                continue
+            netcdf_parameters = _parameters(type(netcdf_engine), member)
+            mesh_parameters = _parameters(type(mesh_engine), member)
+            if netcdf_parameters is None or mesh_parameters is None:
+                continue
+            if netcdf_parameters == mesh_parameters:
+                converged.append(entry)
+        assert not converged, (
+            f"these ENGINE_BASELINE entries no longer disagree: {converged}. Drop them so the "
+            "member goes back under TestTheEngineSurfacesAgree and a future regression fails."
+        )
