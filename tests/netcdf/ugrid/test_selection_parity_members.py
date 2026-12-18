@@ -745,3 +745,77 @@ class TestDropDimsErrors:
         """Only the two spellings are accepted."""
         with pytest.raises(ValueError, match=r"(?i)errors"):
             _dimensioned().selection.drop_dims("time", errors="warn")
+
+
+class TestToXyzRefusals:
+    """`to_xyz`'s two refusals, which complete coverage of its selection logic."""
+
+    def test_a_dataset_with_no_data_variable_is_refused(self):
+        """There is nothing to dump."""
+        mesh = MeshDataset.from_arrays(
+            node_x=NODE_X, node_y=NODE_Y, face_node_connectivity=FACES
+        )
+
+        with pytest.raises(ValueError, match=r"(?i)no data variable"):
+            mesh.io.to_xyz()
+
+    def test_several_variables_without_a_name_is_refused(self):
+        """With more than one, the caller has to say which.
+
+        Test scenario:
+            A single variable is dumped without being named, so the ambiguity only arises once
+            a second exists -- and the message lists what is there to choose from.
+        """
+        mesh = MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=FACES,
+            data={
+                "a": np.array([[1.0, 1.0], [2.0, 2.0]]),
+                "b": np.array([[3.0, 3.0], [4.0, 4.0]]),
+            },
+            data_locations={"a": "face", "b": "face"},
+        )
+
+        with pytest.raises(ValueError, match=r"(?i)must be named") as excinfo:
+            mesh.io.to_xyz()
+
+        assert "a" in str(excinfo.value) and "b" in str(excinfo.value), excinfo.value
+
+    def test_naming_one_of_several_works(self):
+        """Naming the variable resolves the ambiguity."""
+        mesh = MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=FACES,
+            data={
+                "a": np.array([[1.0, 1.0], [2.0, 2.0]]),
+                "b": np.array([[3.0, 3.0], [4.0, 4.0]]),
+            },
+            data_locations={"a": "face", "b": "face"},
+        )
+
+        assert len(mesh.io.to_xyz("b")) == 4
+
+
+class TestMalformedWidthsAndEdges:
+    """The two refusals that complete branch coverage of `pad` and `groupby_bins`."""
+
+    def test_a_three_element_pad_width_is_refused(self):
+        """`time=` takes an int or a (before, after) pair, not a triple."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)before, after"):
+            mesh.selection.pad(time=(1, 1, 1))
+
+    def test_a_single_edge_is_refused(self):
+        """One edge makes no bin, so an explicit sequence needs at least two.
+
+        Test scenario:
+            The int path refuses `bins < 1`; this is the other arm, where the caller passes
+            edges directly and gives too few to enclose anything.
+        """
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)two edges"):
+            mesh.selection.groupby_bins([0.0])
