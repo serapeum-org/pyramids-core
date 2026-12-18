@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8738,16 +8738,53 @@ raster whose band already declares a sentinel, and every non-ODIM file, is untou
   granule whole is not a third case: it has no raster bands, so it warns <code>ContainerRasterWarning</code>
   and reports an empty <code>no_data_value</code> — reach the arrays through <code>subdatasets</code> /
   <code>open_subdataset(...)</code>.</li>
-<li><strong><code>what/undetect</code> is not consulted.</strong> ODIM separates "outside the measured area" (<code>nodata</code>) from
-  "measured, no echo" (<code>undetect</code>); the latter is a real zero, so folding it in would discard data.</li>
-<li><strong>The band is stamped too, and that writes a sidecar.</strong> The sentinel is set on the GDAL band as
+<li>
+<p><strong><code>what/undetect</code> is not consulted.</strong> ODIM separates "outside the measured area" (<code>nodata</code>) from
+  "measured, no echo" (<code>undetect</code>); the latter is a real zero, so folding it in would discard data.</p>
+</li>
+<li>
+<p><strong>The band is stamped too, and that writes a sidecar.</strong> The sentinel is set on the GDAL band as
   well as the <code>Dataset</code> attribute, so everything agrees: <code>analysis.stats()</code> now reports the real
   range (on a RADOLAN granule, 0–89 rather than min/max/mean all 65535) and <code>io.to_file()</code> exports
   a GeoTIFF whose band carries the sentinel, instead of one that looks like 45% real rainfall in
   QGIS. The price is a GDAL PAM sidecar — <code>&lt;granule&gt;.hdf5.aux.xml</code> appears beside an ODIM granule
   the first time pyramids reads it. It cannot be suppressed from the constructor (PAM is decided
   when the dataset is opened), and it is the same artifact <code>analysis.stats()</code> already writes for
-  any raster.</li>
+  any raster.</p>
+</li>
+</ul>
+<p><strong>A band declaring CF's <code>missing_value</code> now reports it as <code>no_data_value</code>, not <code>None</code> (issue #1839).</strong>
+CF names a gap two ways, <code>_FillValue</code> and <code>missing_value</code>, and which one GDAL promotes depends on the
+driver: the netCDF driver promotes both, while the generic HDF5 driver promotes <code>_FillValue</code> only and
+leaves <code>missing_value</code> in the band's metadata. <code>Dataset.read_file</code> now reads it from there for any band
+GDAL left unset. This is the band-level sibling of the ODIM change above — that sentinel lives in
+<em>dataset</em> metadata under a convention-gated key, this one on the band under CF's own name.</p>
+<ul>
+<li><strong>Silent behaviour change on these files.</strong> On a float32 HDF5 declaring <code>missing_value = -8888</code>,
+  <code>no_data_value</code> goes from <code>(None,)</code> to <code>(-8888.0,)</code> and <code>io.read_array(masked=True)</code> from 0 masked
+  cells to 17 of 20 on the test fixture. Code that treated the sentinel as data — summing a band,
+  computing its own min/max — will change its answer, correctly. There is no deprecation window,
+  because the previous value was wrong rather than deprecated.</li>
+<li><strong><code>_FillValue</code> still wins, and a <code>.nc</code> is unaffected.</strong> Only a band GDAL left unset is consulted, so
+  a file carrying both attributes keeps the <code>_FillValue</code> GDAL already promoted (measured: both declared,
+  <code>no_data_value</code> reports the <code>_FillValue</code>, not the <code>missing_value</code>), and every netCDF arrives already
+  set and is skipped.</li>
+<li><strong>Not gated on <code>Conventions</code>.</strong> Unlike the ODIM lookup, which requires <code>Conventions=ODIM_H5</code> because
+  <code>what_nodata</code> is ODIM jargon, <code>missing_value</code> is CF's own attribute name with one meaning — including
+  in the many products that declare no <code>Conventions</code> attribute at all, which a gate would exclude.</li>
+<li><strong>A vector <code>missing_value</code> is deliberately not reduced.</strong> CF permits several sentinels; one
+  <code>NoDataValue</code> cannot represent a set, so a band declaring <code>-8888 -9999</code> reports <code>None</code> rather than
+  having one element picked for it. (Note <code>netcdf/utils.py</code> and <code>netcdf/netcdf.py</code> take the first
+  element in their own CF readers — that inconsistency predates this change and is not resolved here.)</li>
+<li><strong>The band is stamped too, and that writes a sidecar.</strong> As with ODIM, the sentinel is set on the GDAL
+  band as well as the <code>Dataset</code> attribute so the two cannot disagree, and the price is the same GDAL PAM
+  sidecar (<code>&lt;file&gt;.aux.xml</code>) appearing beside such a file the first time pyramids reads it.</li>
+<li><strong>The attribute survives an export, so the promotion repeats.</strong> <code>io.to_file()</code> copies band metadata, so
+  an exported GeoTIFF carries <code>missing_value</code> too — clearing its no-data (<code>DeleteNoDataValue</code>, or
+  <code>pyramids raster edit-info --nodata none</code>) and reading it again re-promotes the same sentinel. This is
+  not new to this change: an exported ODIM granule carries <code>dataset1_data1_what_nodata</code> and <code>Conventions</code>
+  and behaves identically (measured: cleared, then re-read as <code>(65535.0,)</code>). To drop the sentinel for good,
+  remove the metadata key as well as the no-data value.</li>
 </ul>
 <p><strong><code>cell.rowcol</code> is now the one world-to-array-index method (issue #1693).</strong> "Which grid cell is this
 coordinate in?" was offered five ways that disagreed. <code>rowcol</code> — the only one that inverts the exact affine —
