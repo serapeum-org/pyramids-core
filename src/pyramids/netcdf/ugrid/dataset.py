@@ -7,6 +7,8 @@ unstructured mesh data.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import datetime
 import functools
 import inspect
@@ -4033,9 +4035,11 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     f"it needs {existing} stamp(s); got {len(new)}. Use `interp` to resample "
                     f"onto a different number of stamps."
                 )
-            moved = var.with_data(var.data, active=_KEEP_ACTIVE)
-            moved.attributes = {**var.attributes, "time_values": list(new)}
-            new_vars[name] = moved
+            # Same reason as `_rename_dims_impl`: re-stamping is metadata, so it must not
+            # force a lazy variable's read or drop its loader.
+            new_vars[name] = replace(
+                var, attributes={**var.attributes, "time_values": list(new)}
+            )
         return self._rebuild(new_vars)
 
     @classmethod
@@ -4135,10 +4139,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """
         new_vars: dict[str, MeshVariable] = {}
         for name, var in self._data_variables.items():
-            moved = var.with_data(var.data, active=_KEEP_ACTIVE)
-            moved.attributes = dict(var.attributes or {})
-            moved.dimensions = tuple(names.get(dim, dim) for dim in var.dimensions)
-            new_vars[name] = moved
+            # `replace` rather than `with_data(var.data, ...)`: reading `.data` fires the
+            # lazy `_loader` and `with_data` then builds a variable with `_data` set and NO
+            # loader, so a metadata-only rename MATERIALISED every variable of a file-backed
+            # mesh and dropped its laziness. `replace` keeps `_data`, `_loader` and
+            # `_source_path` exactly as they were.
+            new_vars[name] = replace(
+                var,
+                attributes=dict(var.attributes or {}),
+                dimensions=tuple(names.get(dim, dim) for dim in var.dimensions),
+            )
         return self._rebuild(new_vars)
 
     def _drop_dims_impl(self, names: set[str]) -> MeshDataset:

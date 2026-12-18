@@ -1318,3 +1318,92 @@ class TestLayeredToXyzAndSelectionSpelling:
         b = _mesh([[1.0, 1.0], [9.0, 9.0]])
 
         assert a.selection.broadcast_equals(b) == a.analysis.broadcast_equals(b)
+
+
+class TestLocateOnceAndStayLazy:
+    """R2-M5 and R2-M9."""
+
+    def test_extract_series_agrees_with_a_per_step_sample(self):
+        """Locating once must answer exactly what sampling per step answered.
+
+        Test scenario:
+            `extract_series` called `sample` per step, rebuilding `MeshSpatialIndex` each
+            time. It now locates once and gathers every step; this pins that the shortcut did
+            not change a value.
+        """
+        from pyramids.feature import FeatureCollection
+
+        mesh = _mesh([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]], stamps=[0.0, 1.0, 2.0])
+        pts = FeatureCollection.from_xyz([0.7, 0.3], [0.2, 0.8], crs=4326)
+
+        block = np.asarray(mesh.analysis.extract_series(pts, "d")["d"].data)
+
+        per_step = np.stack(
+            [
+                np.asarray(
+                    mesh.analysis.sample(
+                        "d", np.array([0.7, 0.3]), np.array([0.2, 0.8]), time_index=step
+                    )
+                ).reshape(-1)
+                for step in range(3)
+            ]
+        )
+        np.testing.assert_allclose(block, per_step)
+
+    def test_a_point_outside_every_element_reads_as_a_gap(self):
+        """A `-1` locate must not wrap round to the last element."""
+        from pyramids.feature import FeatureCollection
+
+        mesh = _mesh([[1.0, 10.0], [2.0, 20.0]], stamps=[0.0, 1.0])
+        outside = FeatureCollection.from_xyz([99.0], [99.0], crs=4326)
+
+        block = np.asarray(mesh.analysis.extract_series(outside, "d")["d"].data)
+
+        assert np.isnan(block).all(), block
+
+    def test_rename_dims_does_not_materialise_a_lazy_variable(self):
+        """A metadata-only change must not fire the loader or drop it.
+
+        Test scenario:
+            Both impls called `with_data(var.data, ...)`. Reading `.data` fires `_loader`, and
+            `with_data` returns a variable with `_data` set and NO loader -- so renaming a
+            dimension read every variable of a file-backed mesh into memory.
+        """
+        mesh = _dimensioned(("a", "b"))
+        var = mesh.variables["d"]
+        fired = {"count": 0}
+        payload = np.array([[1.0, 1.0], [2.0, 2.0]])
+
+        def loader():
+            fired["count"] += 1
+            return payload
+
+        var._data = None
+        var._loader = loader
+        var._source_path = "fake.nc"
+
+        out = mesh.selection.rename_dims(a="z")
+
+        assert fired["count"] == 0, fired
+        assert out.variables["d"]._loader is not None
+        assert out.variables["d"]._data is None
+        assert out.variables["d"].dimensions == ("z", "b")
+
+    def test_assign_coords_does_not_materialise_either(self):
+        """The same holds for re-stamping, which is also metadata-only."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+        var = mesh.variables["d"]
+        fired = {"count": 0}
+
+        def loader():
+            fired["count"] += 1
+            return np.array([[1.0, 1.0], [2.0, 2.0]])
+
+        var._data = None
+        var._loader = loader
+        var._source_path = "fake.nc"
+
+        out = mesh.selection.assign_coords(time=[10.0, 20.0])
+
+        assert fired["count"] == 0, fired
+        assert out.variables["d"].attributes["time_values"] == [10.0, 20.0]
