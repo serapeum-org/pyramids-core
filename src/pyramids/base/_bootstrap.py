@@ -29,6 +29,7 @@ import os
 import sys
 import sysconfig
 import warnings
+from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
 # Captured at import time, BEFORE pyramids puts its vendored osgeo on sys.path and before
@@ -198,6 +199,50 @@ def _register_windows_dll_dirs(pkg_dir: Path) -> None:  # pragma: no cover
             if candidate_str not in path.split(os.pathsep):
                 os.environ["PATH"] = candidate_str + os.pathsep + path
             break
+
+
+# Handles from `os.add_dll_directory()` for companion plugin directories (#1841). Anchored at
+# module scope for the same reason as `_DLL_HANDLE`: letting a handle be collected drops the
+# directory off the DLL search path mid-process. Companions are a list, so this is a list.
+_COMPANION_DLL_HANDLES: list = []
+
+
+def register_companion_dll_dirs(dirs: Iterable[Path]) -> None:
+    """Put each companion GDAL plugin directory on the Windows DLL search path (#1841).
+
+    `gdal.AllRegister()` dlopens every plugin on ``GDAL_DRIVER_PATH`` with a plain
+    ``LoadLibrary``, which resolves the plugin's *dependent* DLLs through ``%PATH%`` and the
+    standard search order. Windows has no ``$ORIGIN``/``@loader_path``, so a runtime library
+    shipped *beside* the plugin -- the Arrow DLLs next to ``ogr_Parquet.dll``, say -- is invisible
+    to that load and it fails with error 126, naming the plugin rather than the dependency it could
+    not find.
+
+    Core composes companion directories onto ``GDAL_DRIVER_PATH`` and registers them without
+    importing the companion distribution (the #1810 containment), so the companion never gets an
+    import-time hook on this path to configure its own search path. Core is therefore the only
+    place that can do it, and this is the companion-directory counterpart of what
+    :func:`_register_windows_dll_dirs` already does for core's own libs directory.
+
+    The ``%PATH%`` prepend is the half that fixes a GDAL-loaded plugin; the ``add_dll_directory``
+    handle is taken for parity with :func:`_register_windows_dll_dirs`, because GDAL's loader does
+    not pass ``LOAD_LIBRARY_SEARCH_USER_DIRS`` and so never consults those directories -- a
+    ctypes-style load of the same directory does.
+
+    No-ops off Windows, where a plugin's siblings already resolve through ``$ORIGIN`` /
+    ``@loader_path``, and when there are no companions at all.
+
+    Args:
+        dirs: The companion plugin directories, from ``companion_plugin_dirs()``.
+    """
+    if sys.platform == "win32":
+        for directory in dirs:
+            candidate = str(directory)
+            _COMPANION_DLL_HANDLES.append(os.add_dll_directory(candidate))
+            path = os.environ.get("PATH", "")
+            if candidate not in path.split(os.pathsep):
+                os.environ["PATH"] = (
+                    candidate + os.pathsep + path if path else candidate
+                )
 
 
 def _resident_libgdal_path() -> str | None:
