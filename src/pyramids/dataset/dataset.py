@@ -1062,10 +1062,10 @@ class Dataset(RasterBase):
 
             * an ODIM_H5 granule -- the EUMETNET OPERA radar format -- whose sentinel
               GDAL's generic HDF5 driver leaves in *dataset* metadata (#1801). See
-              :func:`_odim_h5_no_data_value`, which gates on ``Conventions``.
-            * a band carrying CF's ``missing_value`` read through the generic HDF5
-              driver, which promotes ``_FillValue`` but leaves ``missing_value`` in *band*
-              metadata (#1839). The netCDF driver promotes both, so a ``.nc`` arrives
+              :func:`_odim_h5_no_data_value`, which gates on `Conventions`.
+            * a band carrying CF's `missing_value` read through the generic HDF5
+              driver, which promotes `_FillValue` but leaves `missing_value` in *band*
+              metadata (#1839). The netCDF driver promotes both, so a `.nc` arrives
               already set and is skipped. See :func:`_cf_missing_value`.
 
             A raster declaring neither is untouched, and a band GDAL already set is
