@@ -143,15 +143,19 @@ class _MeshIO(_MeshEngine):
             variable = next(iter(variables))
         var = variables[variable]
         data = np.asarray(var.data, dtype="float64")
-        centre_x, centre_y = self._ds._element_coords(var.location)
+        # `_element_coords` answers an `(n_elements, 2)` TABLE OF ROWS, not a pair of arrays.
+        # Destructuring it as `centre_x, centre_y` raised `too many values to unpack` for any
+        # element count but two, and at two it silently read the table transposed -- which the
+        # two-face fixture cannot detect, since its centroid table equals its own transpose.
+        centres = np.asarray(self._ds._element_coords(var.location), dtype="float64")
         flat = (
             data.reshape(-1, data.shape[-1]) if data.ndim > 1 else data.reshape(1, -1)
         )
         steps, elements = flat.shape
         return DataFrame(
             {
-                "x": np.tile(np.asarray(centre_x, dtype="float64")[:elements], steps),
-                "y": np.tile(np.asarray(centre_y, dtype="float64")[:elements], steps),
+                "x": np.tile(centres[:elements, 0], steps),
+                "y": np.tile(centres[:elements, 1], steps),
                 "time_index": np.repeat(np.arange(steps), elements),
                 "value": flat.reshape(-1),
             }

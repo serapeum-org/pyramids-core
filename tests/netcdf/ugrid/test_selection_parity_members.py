@@ -819,3 +819,52 @@ class TestMalformedWidthsAndEdges:
 
         with pytest.raises(ValueError, match=r"(?i)two edges"):
             mesh.selection.groupby_bins([0.0])
+
+
+class TestToXyzOnAFanMesh:
+    """`to_xyz` on a mesh whose centroid table is NOT its own transpose.
+
+    The two-face fixture's `(2, 2)` centroid table equals its transpose, so it cannot tell a
+    correct read from a transposed one. A four-face fan can.
+    """
+
+    @staticmethod
+    def _fan_with_values():
+        """Four faces around a centre node, one value per face at one step."""
+        return MeshDataset.from_arrays(
+            node_x=np.array([0.0, 2.0, 2.0, 0.0, 1.0]),
+            node_y=np.array([0.0, 0.0, 2.0, 2.0, 1.0]),
+            face_node_connectivity=np.array(
+                [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]
+            ),
+            data={"d": np.array([[1.0, 2.0, 3.0, 4.0]])},
+            data_locations={"d": "face"},
+        )
+
+    def test_it_does_not_raise_on_four_faces(self):
+        """Unpacking the centre table as two arrays raised here.
+
+        Test scenario:
+            `_element_coords` answers an `(n_elements, 2)` table of rows, not a pair of arrays.
+            Destructuring it raised `too many values to unpack` for any face count but two.
+        """
+        assert len(self._fan_with_values().io.to_xyz()) == 4
+
+    def test_each_row_carries_its_own_face_centroid(self):
+        """Row i's x and y are face i's centroid, not a transposed slice."""
+        mesh = self._fan_with_values()
+        centroids = np.asarray(mesh.mesh.face_centroids)
+
+        frame = mesh.io.to_xyz()
+
+        # `face_centroids` is (2, n_face) -- an x ROW and a y ROW -- while `_element_coords`
+        # answers (n_face, 2) rows of (x, y). Two layouts for one concept in the same class,
+        # which is why this assertion is written against the former's rows explicitly.
+        np.testing.assert_allclose(frame["x"].to_numpy(), centroids[0])
+        np.testing.assert_allclose(frame["y"].to_numpy(), centroids[1])
+
+    def test_the_value_column_pairs_with_its_face(self):
+        """Face i's value sits on face i's row."""
+        frame = self._fan_with_values().io.to_xyz()
+
+        np.testing.assert_allclose(frame["value"].to_numpy(), [1.0, 2.0, 3.0, 4.0])
