@@ -3403,20 +3403,27 @@ class Dataset(RasterBase):
         it reports `np.uint64(2**64 - 1)`. See `docs/migration.md`,
         dataset / unreleased.
 
-        **One source other than the band.** An entry is normally whatever
+        **Two sources other than the band.** An entry is normally whatever
         `GetNoDataValue` reports, so a band GDAL leaves unset reads back `None`.
-        The exception is an ODIM_H5 granule, which declares its sentinel in file
-        metadata that GDAL's generic HDF5 driver never promotes to the band: there
-        the entry is the declared value and the band still reports nothing (#1801).
-        Nothing is fabricated either way -- the value is one the file states.
+        Two kinds of file declare a sentinel GDAL does not promote, and for those
+        the entry is the declared value:
 
-        For that one case the band is **stamped with the same value as this attribute**
-        while the dataset is built, so the two never disagree: `io.read_array
-        (masked=True)` and `plot` honour the sentinel through the attribute, and
-        `analysis.stats()` and the `CreateCopy` behind `io.to_file` honour it through the
-        band. The cost of that consistency is a GDAL PAM sidecar
-        (`<granule>.hdf5.aux.xml`) appearing beside an ODIM granule the first time it is
+        * an ODIM_H5 granule, whose `what/nodata` the generic HDF5 driver leaves in
+          *dataset* metadata (#1801);
+        * a band carrying CF's `missing_value`, which that same driver leaves in
+          *band* metadata -- the netCDF driver promotes it unaided, so a `.nc` is
+          never in this group (#1839).
+
+        Nothing is fabricated in either case: the value is one the file states.
+
+        In both the band is **stamped with the same value as this attribute** while
+        the dataset is built, so the two never disagree -- the band reports the
+        sentinel too. `io.read_array(masked=True)` and `plot` honour it through the
+        attribute, and `analysis.stats()` and the `CreateCopy` behind `io.to_file`
+        honour it through the band. The cost of that consistency is a GDAL PAM
+        sidecar (`<file>.aux.xml`) appearing beside such a file the first time it is
         read -- the same artifact `analysis.stats()` already writes for any raster.
+        A band GDAL already set is never rewritten.
 
         Returns:
             tuple: One entry per band, in band order -- a number, or `None` for
