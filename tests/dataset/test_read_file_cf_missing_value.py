@@ -36,35 +36,141 @@ import numpy as np
 import pytest
 from osgeo import gdal
 
-from pyramids.dataset.dataset import Dataset
+from pyramids.dataset.dataset import Dataset, _cf_missing_value
 
 pytestmark = pytest.mark.core
 
 FIXTURE = Path(__file__).parents[1] / "data" / "cf" / "cf_missing_value.h5"
 
 
+@pytest.fixture
+def granule(tmp_path):
+    """A pristine copy of the fixture, so no PAM sidecar from an earlier run can mask the fix.
+
+    Reading the granule makes GDAL persist `<name>.h5.aux.xml` carrying the stamped
+    `NoDataValue`. On the next read GDAL honours that sidecar, the band arrives with its
+    no-data already set, and the promotion under test never executes -- the test would keep
+    passing while covering nothing. Copying per test keeps every run a first run; measured,
+    the two stamping lines go from uncovered to covered once the sidecar is gone.
+    """
+    copied = tmp_path / "copy.h5"
+    copied.write_bytes(FIXTURE.read_bytes())
+    return copied
+
+
 class TestReadFileCfMissingValue:
     """`Dataset.read_file` on an HDF5 declaring ``missing_value``."""
 
-    def test_it_surfaces_the_declared_sentinel(self):
+    def test_it_surfaces_the_declared_sentinel(self, granule):
         """The band reports the ``missing_value`` the file declares, not `None`."""
-        dataset = Dataset.read_file(str(FIXTURE))
+        dataset = Dataset.read_file(str(granule))
         assert dataset.no_data_value == (-8888.0,), (
             f"expected the declared sentinel -8888.0, got {dataset.no_data_value}"
         )
 
-    def test_gdal_itself_leaves_the_band_unset(self):
-        """The defect's precondition: GDAL exposes it as metadata but not as band nodata."""
-        raw = gdal.Open(str(FIXTURE))
+    def test_gdal_itself_leaves_the_band_unset(self, granule):
+        """The precondition: GDAL exposes it as band metadata but not as band nodata.
+
+        If GDAL ever starts promoting `missing_value` itself this fails, which is the signal
+        that the promotion in `Dataset.__init__` has become redundant.
+        """
+        raw = gdal.Open(str(granule))
         band = raw.GetRasterBand(1)
         assert band.GetMetadata().get("missing_value") == "-8888", (
             "the fixture must carry missing_value in band metadata"
         )
+        assert band.GetNoDataValue() is None, (
+            f"GDAL promoted it unaided -- this code is now redundant: {band.GetNoDataValue()}"
+        )
 
-    def test_a_masked_read_masks_the_sentinel(self):
+    def test_a_masked_read_masks_the_sentinel(self, granule):
         """With the sentinel promoted, `read_array(masked=True)` masks the gap cells."""
-        dataset = Dataset.read_file(str(FIXTURE))
+        dataset = Dataset.read_file(str(granule))
         masked = dataset.io.read_array(masked=True)
         assert int(np.ma.getmaskarray(masked).sum()) == 17, (
             f"17 of the 20 cells are the sentinel, got {np.ma.getmaskarray(masked).sum()}"
+        )
+
+    def test_the_sentinel_reaches_the_band_not_just_the_attribute(self, granule):
+        """The stamp lands on GDAL's band, so consumers that bypass `no_data_value` agree."""
+        dataset = Dataset.read_file(str(granule))
+        band = dataset.raster.GetRasterBand(1)
+        assert band.GetNoDataValue() == -8888.0, (
+            f"the band itself must carry the sentinel, got {band.GetNoDataValue()}"
+        )
+
+    def test_a_raster_declaring_none_is_untouched(self, tmp_path):
+        """A raster with no `missing_value` keeps `None` -- the loop's skip branch."""
+        plain = tmp_path / "plain.tif"
+        plain.write_bytes(
+            (Path(__file__).parents[1] / "data" / "acc4000.tif").read_bytes()
+        )
+        dataset = Dataset.read_file(str(plain))
+        assert dataset.no_data_value == pytest.approx((-3.4028230607370965e38,)), (
+            f"a plain raster must keep its own nodata, got {dataset.no_data_value}"
+        )
+
+    def test_a_mixed_band_raster_skips_both_kinds_of_band(self, tmp_path):
+        """Bands needing nothing are stepped over: one already set, one declaring nothing.
+
+        Band 1 carries its own no-data and band 2 carries neither that nor `missing_value`,
+        so the loop takes its skip edge for each reason in turn and leaves both exactly as
+        GDAL reported them. A VRT is the carrier because GTiff stores a single no-data for
+        the whole file -- setting band 1's would set band 2's too and the mixed state could
+        not be expressed.
+        """
+        base = tmp_path / "base.tif"
+        raster = gdal.GetDriverByName("GTiff").Create(
+            str(base), 4, 4, 2, gdal.GDT_Float32
+        )
+        raster.GetRasterBand(1).WriteArray(np.zeros((4, 4), dtype="float32"))
+        raster.GetRasterBand(2).WriteArray(np.ones((4, 4), dtype="float32"))
+        raster.FlushCache()
+        raster = None
+
+        def _band(index: int, no_data: str) -> str:
+            return (
+                f'  <VRTRasterBand dataBand="{index}" band="{index}" dataType="Float32">\n'
+                f"    {no_data}<SimpleSource>"
+                f'<SourceFilename relativeToVRT="0">{base}</SourceFilename>\n'
+                f"    <SourceBand>{index}</SourceBand></SimpleSource>\n"
+                "  </VRTRasterBand>"
+            )
+
+        vrt = tmp_path / "mixed.vrt"
+        vrt.write_text(
+            '<VRTDataset rasterXSize="4" rasterYSize="4">\n'
+            + _band(1, "<NoDataValue>-1</NoDataValue>\n    ")
+            + "\n"
+            + _band(2, "")
+            + "\n</VRTDataset>\n"
+        )
+
+        dataset = Dataset.read_file(str(vrt))
+
+        assert dataset.no_data_value == (-1.0, None), (
+            f"band 1 keeps its no-data and band 2 stays unset, got {dataset.no_data_value}"
+        )
+
+
+class TestCfMissingValueHelper:
+    """`_cf_missing_value` reads one band's declared sentinel."""
+
+    @pytest.mark.parametrize(
+        "metadata, expected",
+        [
+            ({"missing_value": "-8888"}, -8888.0),
+            ({"missing_value": "-8888.5", "units": "mm"}, -8888.5),
+            ({"units": "mm"}, None),
+            ({}, None),
+            ({"missing_value": "-8888 -9999"}, None),
+            ({"missing_value": "{-8888,-9999}"}, None),
+            ({"missing_value": "not-a-number"}, None),
+            ({"missing_value": ""}, None),
+        ],
+    )
+    def test_it_parses_only_a_single_numeric_sentinel(self, metadata, expected):
+        """A lone numeric value is taken; absent, vector and non-numeric yield `None`."""
+        assert _cf_missing_value(metadata) == expected, (
+            f"{metadata!r} should give {expected}, got {_cf_missing_value(metadata)}"
         )
