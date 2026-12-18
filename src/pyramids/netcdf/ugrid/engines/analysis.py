@@ -405,6 +405,79 @@ class _MeshAnalysis(_MeshEngine):
                 break
         return agree
 
+    def extract_series(self, features: Any, variable_name: str) -> Any:
+        """Read a variable's series at each feature, as a :class:`SamplingDataset`.
+
+        The mesh counterpart of `DatasetCollection.extract_series`: one value per feature per
+        step, carried in the sampling type #1758 introduced, with the features as its stations
+        and the mesh's own time coordinate as its axis.
+
+        Built on :meth:`sample`, which answers one step at a time, so the two cannot disagree
+        about which element a point falls in.
+
+        Args:
+            features: A `FeatureCollection` (or GeoDataFrame) of points to read at.
+            variable_name: The data variable to read.
+
+        Returns:
+            SamplingDataset: Stations carrying a `(n_step, n_feature)` block per variable.
+
+        Raises:
+            KeyError: If the mesh carries no variable of that name.
+        """
+        # Imported in-function to break two cycles: `feature.series` reaches back into the mesh
+        # types for its geometry handling, and `dataset` imports this engines package, so the
+        # stamp helper cannot be imported at module level either. `_variable_time_coord` is
+        # REUSED rather than reimplemented -- it falls back to positions when a variable's
+        # stored stamps do not match its own step count, and a second copy of that rule is how
+        # the two would drift.
+        from pyramids.feature import FeatureCollection
+        from pyramids.feature.series import (
+            STATION,
+            SamplingDataset,
+            SamplingVariable,
+            SeriesAxis,
+        )
+        from pyramids.netcdf.ugrid.dataset import _variable_time_coord
+
+        variables = self._ds._data_variables
+        if variable_name not in variables:
+            raise KeyError(
+                f"extract_series: the mesh carries no variable {variable_name!r}; it has "
+                f"{sorted(variables)}."
+            )
+        stations = (
+            features
+            if isinstance(features, FeatureCollection)
+            else FeatureCollection(features)
+        )
+        xs = np.asarray([geom.x for geom in stations.geometry], dtype="float64")
+        ys = np.asarray([geom.y for geom in stations.geometry], dtype="float64")
+        var = variables[variable_name]
+        stamps = np.asarray(_variable_time_coord(var), dtype="float64")
+        block = np.stack(
+            [
+                np.asarray(
+                    self.sample(variable_name, xs, ys, time_index=step), dtype="float64"
+                ).reshape(-1)
+                for step in range(len(stamps))
+            ]
+        )
+        sampled = SamplingVariable(
+            name=variable_name,
+            location=STATION,
+            shape=block.shape,
+            _data=block,
+            nodata=var.nodata,
+        )
+        return SamplingDataset(
+            stations=stations,
+            cross_sections=None,
+            variables={variable_name: sampled},
+            axis=SeriesAxis(values=stamps),
+            crs_wkt=stations.crs.to_wkt() if stations.crs is not None else None,
+        )
+
     def equals(self, other: object) -> bool:
         """Value equality — same mesh, same variable values at non-missing positions.
 

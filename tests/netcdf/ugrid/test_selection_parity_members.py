@@ -597,3 +597,59 @@ class TestDictRoundTrip:
         """A cube payload is not a mesh payload."""
         with pytest.raises(ValueError, match=r"(?i)mesh"):
             MeshDataset.from_dict({"data_vars": {}, "attrs": {}})
+
+
+class TestExtractSeries:
+    """`mesh.analysis.extract_series(features)` — a series per feature, as a SamplingDataset."""
+
+    @staticmethod
+    def _gauges():
+        """Two point features inside the two-triangle quad."""
+        from pyramids.feature import FeatureCollection
+
+        gauges = FeatureCollection.from_xyz([0.7, 0.3], [0.2, 0.8], crs=4326)
+        gauges["name"] = ["a", "b"]
+        return gauges
+
+    def test_it_answers_a_sampling_dataset(self):
+        """The return type is the one #1758 introduced."""
+        from pyramids.feature.series import SamplingDataset
+
+        mesh = _mesh([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]], stamps=[0.0, 1.0, 2.0])
+
+        out = mesh.analysis.extract_series(self._gauges(), "d")
+
+        assert isinstance(out, SamplingDataset), type(out)
+
+    def test_one_series_per_feature_per_step(self):
+        """Two gauges over three steps give a (3, 2) block."""
+        mesh = _mesh([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]], stamps=[0.0, 1.0, 2.0])
+
+        out = mesh.analysis.extract_series(self._gauges(), "d")
+
+        assert np.asarray(out["d"].data).shape == (3, 2), np.asarray(
+            out["d"].data
+        ).shape
+
+    def test_the_axis_carries_the_time_stamps(self):
+        """The series axis is the mesh's own time coordinate."""
+        mesh = _mesh([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]], stamps=[0.0, 1.0, 2.0])
+
+        out = mesh.analysis.extract_series(self._gauges(), "d")
+
+        np.testing.assert_allclose(np.asarray(out.axis), [0.0, 1.0, 2.0])
+
+    def test_the_features_become_the_stations(self):
+        """The sampled geometries are carried as stations."""
+        mesh = _mesh([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]], stamps=[0.0, 1.0, 2.0])
+
+        out = mesh.analysis.extract_series(self._gauges(), "d")
+
+        assert out.stations is not None and len(out.stations) == 2
+
+    def test_an_unknown_variable_is_refused(self):
+        """Extracting a name the mesh does not carry is an error."""
+        mesh = _mesh([[1.0, 10.0], [2.0, 20.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(KeyError):
+            mesh.analysis.extract_series(self._gauges(), "absent")
