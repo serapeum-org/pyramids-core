@@ -11,8 +11,9 @@ palette write), and the flat ``Dataset`` methods delegate to this accessor.
 ``plot`` and ``animate`` are exposed here too, but for now forward to the flat
 ``Dataset.plot`` / ``Dataset.animate`` implementations: those carry a large, rich signature
 plus backend-routing and band-resolution logic that is relocated into this engine as part of
-the later first-party migration (the step that also deprecated the flat facades). ``ds.plot``
-was removed at 0.90.0 (#1645), so ``ds.glyph.plot`` is the entry point.
+the later first-party migration. ``ds.plot`` and ``ds.animate`` SURVIVED the 0.90.0 removal
+(#1645) because they never carried a deprecation warning -- they delegate here and remain
+supported entry points, and ``plot`` is required by ``pyramids.base.protocols.SpatialObject``.
 """
 
 from __future__ import annotations

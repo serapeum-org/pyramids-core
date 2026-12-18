@@ -191,7 +191,6 @@ and `MeshDataset` from 182 to 65. The replacement is always the same shape — i
 | `ds.gcps`, `ds.set_gcps`, `ds.rpcs`, `ds.orthorectify(...)` | `ds.georef.<same name>` |
 | `ds.to_cog(...)`, `ds.is_cog`, `ds.read_part(...)`, `ds.preview()` | `ds.cog.<same name>` |
 | `ds.slope()`, `ds.aspect()`, `ds.hillshade()` | `ds.terrain.<same name>()` |
-| `ds.plot(...)`, `ds.animate(...)` | `ds.glyph.<same name>(...)` |
 | `ds.to_polygons(...)`, `ds.to_geodataframe(...)` | `ds.vector.<same name>(...)` |
 
 A handful are renames rather than relocations, so search for these by name:
@@ -212,6 +211,10 @@ A handful are renames rather than relocations, so search for these by name:
   becomes `order_regex=`, and the two are mutually exclusive. `start`/`end` take `datetime` objects now,
   not strings.
 - `DatasetCollection.to_cog_stack(...)` → `DatasetCollection.to_file(..., driver="cog")`.
+
+`ds.plot(...)` and `ds.animate(...)` are NOT affected: they never carried a deprecation warning,
+so the removal left them in place as supported entry points that delegate to `ds.glyph`. `plot` is
+also required by `pyramids.base.protocols.SpatialObject`.
 
 On `NetCDFBase` the xarray aliases are gone: `attrs` → `global_attributes`, `data_vars` → `variables`,
 `dims` and `sizes` → `dimension_sizes`. `NetCDFBase` itself still declares its own 188-member surface — it
