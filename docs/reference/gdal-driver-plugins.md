@@ -110,6 +110,50 @@ Windows PE binds imports by DLL name; on both, the call declines and does nothin
 [Leaving the host's GDAL alone](#leaving-the-hosts-gdal-alone) — widening the scope is a process-global GDAL
 change, so a host-managed environment keeps it.
 
+### Dependent DLL resolution on Windows
+
+The same `dlopen`-by-libgdal problem has a different shape on Windows. GDAL loads the plugin with a plain
+`LoadLibrary`, and Windows PE has no `$ORIGIN` / `@loader_path` — so the plugin's **dependent** DLLs are resolved
+through the standard search order, which does not include the plugin's own directory. A runtime library shipped
+*beside* the plugin (the Arrow DLLs next to `ogr_Parquet.dll`) is therefore invisible at load, and it fails with:
+
+```console
+ERROR 1: Can't load requested DLL: ...\site-packages\<dist>\gdalplugins\ogr_Parquet.dll
+126: The specified module could not be found.
+```
+
+Error 126 names the **plugin**, not the dependency it could not find, which makes it read like a missing plugin
+rather than a missing library.
+
+`import pyramids` now puts each companion plugin directory on `%PATH%` before GDAL loads the plugin, so those
+siblings resolve. Core has to do this: the discovery scan never imports your package (see
+[Registering a plugin directory](#registering-a-plugin-directory)), so a companion gets no import-time hook of
+its own on that path. It is prepended once per process, no-ops when there are no companions, no-ops off Windows,
+and — like everything else here — no-ops under
+[`PYRAMIDS_MANAGE_GDAL_ENV=0`](#leaving-the-hosts-gdal-alone).
+
+!!! note "When the load actually happens"
+    A plugin GDAL loads eagerly is resolved during `gdal.AllRegister()`. A **deferred** plugin (GDAL >= 3.9, and
+    these wheels ship 3.13) is registered from its metadata first — `ogr.GetDriverByName(...)` returns a driver
+    with the dependent DLLs still unresolvable — and is only fully loaded at its first real use, which is where
+    the 126 then surfaces. Core registers the directory before `AllRegister` because that is the earliest point
+    either kind of load can happen; if you are diagnosing a 126, note that for a deferred plugin it arrives at
+    the first driver call, not at import.
+
+!!! warning "Put the dependent DLLs in the plugin directory itself"
+    Only the **plugin directory** — the one your entry point resolves to — goes on `%PATH%`. A delvewheel-style
+    `<dist>.libs/` sibling does **not**, so dependent libraries placed there will still not be found. Ship them
+    next to the `.dll` the entry point points at.
+
+!!! note "`os.add_dll_directory` is not a substitute"
+    A directory passed to `os.add_dll_directory` is only searched under the `LOAD_LIBRARY_SEARCH_USER_DIRS` flag,
+    which GDAL's plugin loader does not pass — so it does nothing for a GDAL-loaded plugin. The `%PATH%` prepend
+    is the half that works; core takes a handle as well, for ordinary ctypes-style loads of the same directory.
+    Two further gotchas seen in practice: an import library built with `lib /def` and no `LIBRARY` statement
+    records `gdal.dll`, but the wheels ship a content-hashed `gdal-<hash>.dll`; and Arrow's Windows DLLs import
+    `MSVCP140_ATOMIC_WAIT.dll`, a VC++ redist component that is present on the CI runners but may not be on a
+    user's machine.
+
 ## Registering a plugin directory
 
 Declare the entry point in your distribution's `pyproject.toml`. The **value is a module name**, optionally

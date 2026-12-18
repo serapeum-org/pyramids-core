@@ -65,7 +65,10 @@ import yaml
 from osgeo import gdal, ogr
 
 from pyramids import __path__ as root_path
-from pyramids.base._bootstrap import gdal_env_is_host_managed
+from pyramids.base._bootstrap import (
+    gdal_env_is_host_managed,
+    register_companion_dll_dirs,
+)
 from pyramids.base._gdal_plugins import companion_plugin_dirs, compose_driver_path
 from pyramids.base.remote import redact_credentials
 
@@ -742,6 +745,11 @@ class Config:
                         "cleared GDAL_DRIVER_PATH=%r: no directory on it exists",
                         removed,
                     )
+            # On Windows a companion plugin's dependent DLLs sit beside it and `LoadLibrary`
+            # resolves them through %PATH%, which nothing has put them on -- do that before GDAL
+            # loads the plugin, or the load fails with error 126 (#1841). Registering here covers
+            # both an eager load during AllRegister and a deferred plugin's load at first use.
+            register_companion_dll_dirs(companion_dirs)
             # `gdal.AllRegister()` dlopens every plugin on the composed path. Guard it so an
             # unloadable companion plugin degrades to "that driver is unavailable", never to an
             # unimportable package (#1810).

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from pyramids.base import _gdal_plugins
+from pyramids.base import _bootstrap, _gdal_plugins
 from pyramids.base import config as config_module
 from pyramids.base._gdal_plugins import (
     DEFAULT_PLUGIN_SUBDIR,
@@ -33,6 +33,13 @@ from pyramids.base._gdal_plugins import (
 from pyramids.base.config import Config
 
 pytestmark = pytest.mark.core
+
+
+class _DummyHandle:
+    """Stand-in for the opaque handle `os.add_dll_directory` returns."""
+
+    def close(self) -> None:
+        """Match the real handle's only method; nothing to release in a test."""
 
 
 class _FakeEntryPoint:
@@ -1201,4 +1208,231 @@ class TestNothingEscapesDuringImport:
 
         assert composed == str(tmp_path), (
             f"the path must survive a failing realpath; got {composed!r}"
+        )
+
+
+class TestCompanionDirsReachTheWindowsDllSearchPath:
+    """A companion plugin's own directory must be on `%PATH%` when GDAL loads it (#1841).
+
+    GDAL loads a plugin from `GDAL_DRIVER_PATH` with a plain `LoadLibrary`, which resolves the
+    plugin's *dependent* DLLs through `%PATH%` and the standard search order -- not
+    through `os.add_dll_directory`, whose directories are only consulted under
+    `LOAD_LIBRARY_SEARCH_USER_DIRS`, a flag GDAL's loader does not pass (the reason
+    `_register_windows_dll_dirs` prepends to `%PATH%` as well as taking a handle). Windows has no
+    `$ORIGIN`/`@loader_path`, so a runtime DLL shipped *beside* the plugin is invisible unless its
+    directory is on the path, and the load fails with error 126 naming the plugin rather than the
+    dependency it could not find.
+
+    Core composes companion directories onto `GDAL_DRIVER_PATH` and `AllRegister`s them without
+    importing the companion distribution (#1810 containment), so the companion gets no import-time
+    hook to configure this itself -- core is the only place that can.
+
+    These run on every platform: the helper's `sys.platform` guard and `os.add_dll_directory` are
+    both patched, so the `%PATH%` contract is asserted on Linux and macOS too rather than skipped
+    where the behaviour cannot be observed natively.
+    """
+
+    @staticmethod
+    def _fake_windows(monkeypatch) -> list[str]:
+        """Make the helper take its Windows branch anywhere, and record the handles it requests.
+
+        Returns the list each `os.add_dll_directory` call appends its argument to.
+        """
+        added: list[str] = []
+        monkeypatch.setattr(_bootstrap, "_COMPANION_DLL_HANDLES", [])
+        monkeypatch.setattr(_bootstrap, "_COMPANION_DLL_DIRS_REGISTERED", set())
+        monkeypatch.setattr(_bootstrap.sys, "platform", "win32")
+        monkeypatch.setattr(
+            _bootstrap.os,
+            "add_dll_directory",
+            lambda path: added.append(path) or _DummyHandle(),
+            raising=False,
+        )
+        return added
+
+    def test_each_companion_dir_is_prepended_to_path(self, monkeypatch, tmp_path):
+        """Every companion directory lands on `%PATH%`, which is what `LoadLibrary` reads.
+
+        Test scenario:
+            Two companion directories are handed to the helper. Without the fix neither reaches
+            `%PATH%` and the plugin's sibling runtime DLLs cannot be resolved at load.
+        """
+        first = tmp_path / "first"
+        second = tmp_path / "second"
+        first.mkdir()
+        second.mkdir()
+        monkeypatch.setenv("PATH", "/existing")
+        self._fake_windows(monkeypatch)
+
+        _bootstrap.register_companion_dll_dirs((first, second))
+
+        parts = os.environ["PATH"].split(os.pathsep)
+        assert str(first) in parts, (
+            f"{first} is not on %PATH%, so a runtime DLL shipped beside the plugin cannot be "
+            f"resolved when AllRegister LoadLibrary's it (#1841)"
+        )
+        assert str(second) in parts
+        assert "/existing" in parts, (
+            "the inherited PATH must be preserved, not replaced"
+        )
+
+    def test_a_handle_is_taken_so_the_directory_outlives_the_call(
+        self, monkeypatch, tmp_path
+    ):
+        """`add_dll_directory` is also called, matching `_register_windows_dll_dirs`.
+
+        Test scenario:
+            The handle is not what fixes a GDAL-loaded plugin -- `%PATH%` is -- but it is taken for
+            the same reason core takes one for its own libs dir: a ctypes-style load of the same
+            directory does honour it. Dropping the call silently narrows that.
+        """
+        companion = tmp_path / "companion"
+        companion.mkdir()
+        monkeypatch.setenv("PATH", "")
+        added = self._fake_windows(monkeypatch)
+
+        _bootstrap.register_companion_dll_dirs((companion,))
+
+        assert added == [str(companion)]
+
+    def test_a_repeat_registration_takes_no_second_handle(self, monkeypatch, tmp_path):
+        """A directory already registered is skipped entirely on the next `Config()`.
+
+        Test scenario:
+            More than one `Config` per process is normal here -- the suite builds several and
+            `config.py` says so outright -- so without a registry of what has already been
+            registered the module-level handle list grows by `len(companion_dirs)` on every
+            construction, and the process DLL search list collects duplicate entries. The
+            `%PATH%` guard alone does not prevent that: it is checked after the handle is taken.
+        """
+        companion = tmp_path / "companion"
+        companion.mkdir()
+        monkeypatch.setenv("PATH", "")
+        added = self._fake_windows(monkeypatch)
+
+        _bootstrap.register_companion_dll_dirs((companion,))
+        _bootstrap.register_companion_dll_dirs((companion,))
+
+        assert added == [str(companion)], (
+            f"expected one handle for a directory registered twice, got {len(added)}"
+        )
+        assert len(_bootstrap._COMPANION_DLL_HANDLES) == 1
+
+    def test_a_dir_already_on_path_still_gets_its_handle(self, monkeypatch, tmp_path):
+        """A conda activation having put the dir on `%PATH%` must not cost it its handle.
+
+        Test scenario:
+            This is why the registry is a separate check rather than folding the handle inside
+            the `%PATH%` guard: the directory can already be on `%PATH%` for reasons that have
+            nothing to do with this function, and it still needs registering once.
+        """
+        companion = tmp_path / "companion"
+        companion.mkdir()
+        monkeypatch.setenv("PATH", str(companion))
+        added = self._fake_windows(monkeypatch)
+
+        _bootstrap.register_companion_dll_dirs((companion,))
+
+        assert added == [str(companion)]
+
+    def test_a_directory_already_on_path_is_not_duplicated(self, monkeypatch, tmp_path):
+        """Re-registering is idempotent, so repeated `Config()` cannot grow `%PATH%` without bound.
+
+        Test scenario:
+            The test suite and any host calling `Config(level=...)` after import construct more
+            than one `Config`, so the helper runs repeatedly in one process.
+        """
+        companion = tmp_path / "companion"
+        companion.mkdir()
+        monkeypatch.setenv("PATH", str(companion))
+        self._fake_windows(monkeypatch)
+
+        _bootstrap.register_companion_dll_dirs((companion,))
+
+        assert os.environ["PATH"].split(os.pathsep).count(str(companion)) == 1
+
+    def test_it_no_ops_off_windows(self, monkeypatch, tmp_path):
+        """Nothing is touched on Linux or macOS, where siblings resolve via rpath.
+
+        Test scenario:
+            The guard is what keeps this additive. Linux and macOS resolve a plugin's siblings
+            through `$ORIGIN`/`@loader_path`, so prepending to `PATH` there would change an
+            environment every subprocess inherits for no benefit.
+        """
+        companion = tmp_path / "companion"
+        companion.mkdir()
+        monkeypatch.setenv("PATH", "/existing")
+        monkeypatch.setattr(_bootstrap.sys, "platform", "linux")
+
+        _bootstrap.register_companion_dll_dirs((companion,))
+
+        assert os.environ["PATH"] == "/existing"
+
+    def test_no_companions_is_a_no_op(self, monkeypatch):
+        """An install with no companion distribution leaves `%PATH%` exactly as it was."""
+        monkeypatch.setenv("PATH", "/existing")
+        self._fake_windows(monkeypatch)
+
+        _bootstrap.register_companion_dll_dirs(())
+
+        assert os.environ["PATH"] == "/existing"
+
+    def test_config_registers_the_companion_dirs_it_is_about_to_load(
+        self, monkeypatch, tmp_path
+    ):
+        """`Config()` wires the companion dirs through the helper before `AllRegister` runs them.
+
+        Test scenario:
+            The unit tests above pin the helper; this pins that the helper is actually reached from
+            the registration path, which is the half a reader cannot verify from the helper alone.
+            Asserting the call order matters: `AllRegister` is the earliest point at which GDAL
+            can load a plugin, so registering after it risks being too late. (For a deferred
+            plugin the full load lands later still, at first use; before `AllRegister` is correct
+            for either kind.)
+        """
+        bundled = tmp_path / "bundled"
+        bundled.mkdir()
+        companion_pkg = tmp_path / "companion_pkg"
+        companion = companion_pkg / DEFAULT_PLUGIN_SUBDIR
+        companion.mkdir(parents=True)
+        events: list[str] = []
+
+        monkeypatch.delenv("PYRAMIDS_KEEP_GDAL_ENV", raising=False)
+        monkeypatch.setattr(
+            Config, "_bundled_plugin_dir", staticmethod(lambda: bundled)
+        )
+        monkeypatch.setattr(Config, "dynamic_env_variables", lambda self: None)
+        monkeypatch.setattr(_gdal_plugins, "_module_dir", lambda name: companion_pkg)
+        monkeypatch.setattr(
+            _gdal_plugins,
+            "entry_points",
+            lambda group: [_FakeEntryPoint("companion", "companionpkg")],
+        )
+        clear_companion_plugin_dir_cache()
+        monkeypatch.setattr(
+            config_module,
+            "register_companion_dll_dirs",
+            lambda dirs: events.append(f"register:{[str(d) for d in dirs]}"),
+        )
+        monkeypatch.setattr(
+            config_module.gdal, "AllRegister", lambda: events.append("AllRegister")
+        )
+        # Keep the composed path out of the rest of the session, the way every sibling
+        # `Config`-constructing test in this file does: `SetConfigOption` is a real call into
+        # GDAL that `monkeypatch` cannot undo, and `GDAL_DRIVER_PATH` is not covered by any
+        # autouse fixture (`tests/conftest.py` isolates the companion cache and `GDAL_DATA`,
+        # not this one). See the same reasoning spelled out at the top of this file.
+        monkeypatch.setattr(config_module.gdal, "SetConfigOption", lambda *a: None)
+        monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
+
+        Config()
+
+        assert f"register:{[str(companion)]}" in events, (
+            f"Config() did not put the companion dirs on the DLL search path; events={events}"
+        )
+        assert events.index(f"register:{[str(companion)]}") < events.index(
+            "AllRegister"
+        ), (
+            f"the dirs must be registered BEFORE AllRegister, the earliest point GDAL can load "
+            f"a plugin; events={events}"
         )
