@@ -1884,6 +1884,83 @@ class _MeshSelection(_MeshEngine):
             )
         return cast("MeshDataset", self.interp_time(coords["time"], method=method))
 
+    def pad(
+        self,
+        *,
+        mode: str = "constant",
+        constant_values: Any = None,
+        **pad_width: Any,
+    ) -> MeshDataset:
+        """Extend the time axis with a constant fill.
+
+        Adds `(before, after)` steps to the time axis of every temporal variable, continuing
+        the axis's own spacing for the new stamps. `NetCDFBase.selection.pad` carries the same
+        member, which is the divergence #1840 records.
+
+        Only `time=` is accepted. A mesh's element axes (`node`, `face`, `edge`) cannot be
+        padded -- new steps along them would be elements with no position and no connectivity,
+        which is a remesh rather than a pad.
+
+        Args:
+            mode: Only `"constant"` is supported, as on the NetCDF side.
+            constant_values: The fill; `None` uses the variable's declared no-data value,
+                falling back to NaN.
+            **pad_width: Exactly one pair, `time=(before, after)` or `time=n` for both sides.
+
+        Returns:
+            MeshDataset: A new dataset whose time axis is longer; the existing steps are
+            unchanged.
+
+        Raises:
+            ValueError: If `mode` is not `"constant"`, if `pad_width` is not exactly one
+                `time=` pair, or if a width is negative.
+
+        Examples:
+            - Two steps padded by one on each side, filled with zero:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> out = mesh.selection.pad(time=(1, 1), constant_values=0.0)
+                >>> np.asarray(out["d"].data)[:, 0].tolist()
+                [0.0, 1.0, 2.0, 0.0]
+
+                ```
+        """
+        if mode != "constant":
+            raise ValueError(
+                f"pad: only mode='constant' is supported, got {mode!r} -- the same limit "
+                f"`NetCDFBase.selection.pad` carries."
+            )
+        if list(pad_width) != ["time"]:
+            raise ValueError(
+                f"pad: a mesh pads along `time` only, so exactly one `time=` width is "
+                f"expected; got {sorted(pad_width) or 'no dimension'}. Padding an element "
+                f"axis would invent elements with no position or connectivity."
+            )
+        width = pad_width["time"]
+        pair = (width, width) if isinstance(width, int) else tuple(width)
+        if len(pair) != 2:
+            raise ValueError(
+                f"pad: time= takes an int or a (before, after) pair, got {width!r}."
+            )
+        before, after = (int(pair[0]), int(pair[1]))
+        if before < 0 or after < 0:
+            raise ValueError(
+                f"pad: widths count steps to ADD, so they cannot be negative; got "
+                f"({before}, {after}). Use `isel` or `thin` to drop steps."
+            )
+        return cast(
+            "MeshDataset", self._ds._pad_time_impl(before, after, constant_values)
+        )
+
 
 class MeshCumulativeAccessor:
     """What :meth:`_MeshSelection.cumulative` hands back: `sum()` and `prod()` along time.

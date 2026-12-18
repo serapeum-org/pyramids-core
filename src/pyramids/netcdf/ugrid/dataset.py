@@ -3952,6 +3952,61 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             new_vars[name] = collapsed
         return self._rebuild(new_vars)
 
+    def _pad_time_impl(
+        self,
+        before: int,
+        after: int,
+        constant_values: Any = None,
+    ) -> MeshDataset:
+        """Extend every temporal variable's time axis with a constant fill.
+
+        Args:
+            before: Steps to prepend.
+            after: Steps to append.
+            constant_values: The fill; `None` uses each variable's declared no-data value,
+                falling back to NaN.
+
+        Returns:
+            MeshDataset: A new dataset whose time axis is longer by `before + after`.
+
+        Raises:
+            ValueError: If a temporal variable has no loaded data.
+        """
+        self._require_temporal("pad")
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            if not var.has_time:
+                new_vars[name] = var
+                continue
+            axis = cast("int", var.time_axis_index)
+            data = var.data
+            if data is None:
+                raise ValueError(f"Variable {name!r} has no loaded data to pad.")
+            fill = constant_values
+            if fill is None:
+                fill = var.nodata if var.nodata is not None else np.nan
+            widths = [(0, 0)] * np.asarray(data).ndim
+            widths[axis] = (before, after)
+            padded = np.pad(
+                np.asarray(data, dtype="float64"),
+                widths,
+                mode="constant",
+                constant_values=float(fill),
+            )
+            moved = var.with_data(
+                padded,
+                # A static mask describes the elements, not the steps, so a longer time axis
+                # leaves it valid; a per-step mask cannot follow the new steps. The same carry
+                # `interp_like` and `coarsen` use.
+                active=None if var.active_has_time else _KEEP_ACTIVE,
+            )
+            moved.attributes = {
+                **var.attributes,
+                "time_values": _padded_stamps(_variable_time_coord(var), before, after),
+            }
+            new_vars[name] = moved
+        return self._rebuild(new_vars)
+
     def _coarsen_impl(
         self,
         window: int,
@@ -5450,6 +5505,28 @@ def _apply_active_mask(
             # transpose it to (element, time) before reshaping into the broadcast target.
             reshaped = mask.T
     return np.where(reshaped.reshape(target), masked, np.nan)
+
+
+def _padded_stamps(coord: Any, before: int, after: int) -> list[float]:
+    """Extend a time coordinate by `before`/`after` steps, continuing its own spacing.
+
+    Args:
+        coord: The existing stamps.
+        before: Steps to prepend.
+        after: Steps to append.
+
+    Returns:
+        list[float]: The extended stamps.
+    """
+    stamps = [float(v) for v in coord]
+    # One step defines the spacing to continue; an irregular axis uses its first and last gap,
+    # which is what `np.diff` reports at either end. A single-step axis has no spacing to read,
+    # so the new stamps step by 1.0 -- positional, like the rest of the mesh's fallbacks.
+    lead = stamps[1] - stamps[0] if len(stamps) > 1 else 1.0
+    tail = stamps[-1] - stamps[-2] if len(stamps) > 1 else 1.0
+    head = [stamps[0] - lead * (before - i) for i in range(before)]
+    foot = [stamps[-1] + tail * (i + 1) for i in range(after)]
+    return head + stamps + foot
 
 
 def _transformed_variable(

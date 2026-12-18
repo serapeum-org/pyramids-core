@@ -144,3 +144,62 @@ class TestInterp:
 
         with pytest.raises(ValueError, match=r"(?i)time"):
             mesh.selection.interp(time=[0.5], layer=[1.0])
+
+
+class TestPad:
+    """`mesh.selection.pad(time=...)` — extend the time axis with a constant fill."""
+
+    def test_it_extends_the_axis_on_both_sides(self):
+        """`time=1` adds one step before and one after."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        out = mesh.selection.pad(time=1)
+
+        assert len(_col0(out)) == 4, _col0(out)
+
+    def test_an_asymmetric_pair_is_honoured(self):
+        """`time=(2, 0)` adds two steps before and none after."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        out = mesh.selection.pad(time=(2, 0))
+
+        series = _col0(out)
+        assert len(series) == 4, series
+        assert series[2:] == [1.0, 2.0], series
+
+    def test_the_fill_is_the_constant_when_given(self):
+        """`constant_values=-1` fills the new steps with -1."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        series = _col0(mesh.selection.pad(time=(1, 0), constant_values=-1.0))
+
+        assert series[0] == -1.0, series
+
+    def test_the_original_values_are_untouched(self):
+        """Padding adds steps; it does not alter the ones already there."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        series = _col0(mesh.selection.pad(time=(1, 1), constant_values=0.0))
+
+        assert series[1:3] == [1.0, 2.0], series
+
+    def test_a_mode_other_than_constant_is_refused(self):
+        """Only a constant fill is supported, as on the NetCDF side."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)constant"):
+            mesh.selection.pad(mode="reflect", time=1)
+
+    def test_a_dimension_other_than_time_is_refused(self):
+        """A mesh's element axis cannot be padded -- it would invent elements."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)time"):
+            mesh.selection.pad(face=1)
+
+    def test_a_negative_width_is_refused(self):
+        """Padding cannot remove steps."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError):
+            mesh.selection.pad(time=-1)
