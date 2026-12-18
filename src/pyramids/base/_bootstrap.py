@@ -233,6 +233,27 @@ def register_companion_dll_dirs(dirs: Iterable[Path]) -> None:
 
     Args:
         dirs: The companion plugin directories, from ``companion_plugin_dirs()``.
+
+    Examples:
+        - An install with no companion distribution is left completely alone, on every platform:
+            ```python
+            >>> import os
+            >>> from pyramids.base._bootstrap import register_companion_dll_dirs
+            >>> before = os.environ.get("PATH", "")
+            >>> register_companion_dll_dirs(()) is None
+            True
+            >>> os.environ.get("PATH", "") == before
+            True
+
+            ```
+        - On Windows each directory is prepended, so the plugin's siblings resolve at load:
+            ```python
+            >>> from pathlib import Path  # doctest: +SKIP
+            >>> register_companion_dll_dirs([Path("C:/site-packages/pyramids_lazy/gdalplugins")])  # doctest: +SKIP
+            >>> os.environ["PATH"].split(os.pathsep)[0]  # doctest: +SKIP
+            'C:\\site-packages\\pyramids_lazy\\gdalplugins'
+
+            ```
     """
     if sys.platform == "win32":
         for directory in dirs:
