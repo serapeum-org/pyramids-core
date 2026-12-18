@@ -1,8 +1,8 @@
 """Bands engine.
 
 Owns the Bands family of operations on a Dataset. Accessed as
-``ds.bands``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.bands.<method>(...)`` are equivalent.
+``ds.bands``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the
+engine is now the only spelling.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ class _Bands(_Engine["Dataset"]):
         :func:`pyramids.dataset.ops.units.convert_array` and records the new unit on the
         result (a new in-memory ``float64`` Dataset; the source is untouched). No-data
         cells, found in the stored counts, keep their declared ``no_data_value``. See
-        :meth:`Dataset.convert_units` for the full contract.
+        :meth:`pyramids.dataset.engines.bands._Bands.convert_units` for the full contract.
         """
         # Inline import: Dataset lives in the sibling module that imports this engine,
         # so a top-level import would close the dataset <-> engines cycle.
@@ -850,6 +850,11 @@ class _Bands(_Engine["Dataset"]):
 
               ```
         """
+        # The flat `Dataset.band_color` setter this replaced called `_require_writable` before
+        # writing; the engine setter did not, so removing the facade in 0.90.0 (#1645) left a
+        # read-only dataset PAM-spilling instead of raising -- the ARC-6 guarantee that
+        # `TestReadOnlyMetadataSetters` pins. `scale`, `offset` and `band_units` already guard.
+        self._ds._require_writable("set band colors")
         for key, val in values.items():
             # `>= band_count`, via the shared check: the old `key > band_count`
             # let index 1 through on a 1-band dataset (indices are 0-based) and
@@ -1061,7 +1066,7 @@ class _Bands(_Engine["Dataset"]):
         """Relabel each band's unit.
 
         This only relabels; it does not convert the stored values — see
-        :meth:`Dataset.convert_units` for a value-transforming conversion.
+        :meth:`pyramids.dataset.engines.bands._Bands.convert_units` for a value-transforming conversion.
 
         Raises:
             ReadOnlyError: The dataset is a read-only on-disk file.
@@ -1131,7 +1136,7 @@ class _Bands(_Engine["Dataset"]):
         A fast 16-bit image checksum, handy for cheap equality/integrity checks,
         caching keys, and tests. It is not cryptographic: equal checksums are
         strong evidence of equal data but not a guarantee -- use
-        :meth:`Dataset.equals` for an exact comparison.
+        :meth:`pyramids.dataset.engines.analysis._Analysis.equals` for an exact comparison.
 
         Args:
             band: A 0-based band index to checksum just that band, or ``None``
@@ -1374,6 +1379,11 @@ class _Bands(_Engine["Dataset"]):
 
               ```
         """
+        # The flat `Dataset.color_table` setter this replaced called `_require_writable` before
+        # writing; the engine setter did not, so removing the facade in 0.90.0 (#1645) left a
+        # read-only dataset PAM-spilling instead of raising -- the ARC-6 guarantee that
+        # `TestReadOnlyMetadataSetters` pins. `scale`, `offset` and `band_units` already guard.
+        self._ds._require_writable("set the color table")
         if not isinstance(df, DataFrame):
             raise TypeError(f"df should be a DataFrame not {type(df)}")
 

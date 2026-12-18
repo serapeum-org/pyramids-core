@@ -18,6 +18,7 @@ import pytest
 
 from pyramids.netcdf.ugrid.connectivity import Connectivity
 from pyramids.netcdf.ugrid.dataset import MeshDataset
+from pyramids.netcdf.ugrid.engines.glyph import _MeshGlyph
 from pyramids.netcdf.ugrid.mesh import Mesh2d
 from pyramids.netcdf.ugrid.models import MeshVariable
 
@@ -106,8 +107,12 @@ class TestRendering:
 
     def test_the_method_exists_on_the_class(self):
         """`MeshDataset` advertises the member the issue reported missing."""
-        assert hasattr(MeshDataset, "plot_vector_field"), (
-            "MeshDataset should expose plot_vector_field (issue #1373)"
+        assert hasattr(_MeshGlyph, "plot_vector_field"), (
+            "the mesh must expose plot_vector_field (issue #1373); 0.90.0 moved it off the flat "
+            "surface onto `mesh.glyph`, so it is checked on the engine that owns it"
+        )
+        assert not hasattr(MeshDataset, "plot_vector_field"), (
+            "the flat alias was removed at 0.90.0 (#1645) and must not come back"
         )
 
     def test_a_face_field_renders_as_a_quiver(self, velocity):

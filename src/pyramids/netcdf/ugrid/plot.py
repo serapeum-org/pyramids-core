@@ -350,7 +350,7 @@ def plot_mesh_outline(
             to `"black"`.
         linewidth: Edge line width in points. Defaults to `0.3`.
         basemap: ``True`` or a web-tile provider name, drawing a tile backdrop under the
-            wireframe exactly as :meth:`MeshDataset.plot` does. ``None`` (default) draws none.
+            wireframe exactly as :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot` does. ``None`` (default) draws none.
             Before issue #1354 this fell through to the line collection and raised
             ``LineCollection.set() got an unexpected keyword argument 'basemap'``.
         basemap_epsg: Dataset EPSG code for the tile fetch, combined with

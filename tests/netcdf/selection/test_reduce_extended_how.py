@@ -935,7 +935,7 @@ class TestReduceOnADerivedVariable:
         view = (
             NetCDFBase.read_file(str(ERA5_T2M))
             .get_variable("t2m")
-            .warped_view(3857, cell_size=50000.0)
+            .to_crs(3857, cell_size=50000.0, multithread=True)
         )
         result = view.coarsen("valid_time", 12)
         # #1241: the single coarsen window is kept as a size-1 axis; squeeze to the eager-mean layout.
@@ -1030,13 +1030,13 @@ class TestReadsAsItsStore:
         """
         variable = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m")
         prepare(variable)
-        variable.fill(1.0, inplace=True)
+        variable.analysis.fill_domain(1.0, inplace=True)
         assert variable._store_raster is None, variable._store_raster
 
     def test_a_geostationary_in_place_fill_drops_its_memory_copy(self):
         """The geostationary `CMI`, copied into memory by `get_variable`, lets that copy go."""
         variable = NetCDFBase.read_file(str(GEOS)).get_variable("CMI")
-        variable.fill(0.0, inplace=True)
+        variable.analysis.fill_domain(0.0, inplace=True)
         assert variable._store_raster is None, variable._store_raster
 
     def test_a_swap_to_the_same_raster_keeps_the_record(self):

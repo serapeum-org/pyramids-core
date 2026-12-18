@@ -26,13 +26,6 @@ def test_variables_exposes_the_mutation_methods(nc: NetCDFBase):
         assert callable(getattr(nc.variables, name)), name
 
 
-def test_varops_alias_warns_and_returns_the_internal_engine(nc: NetCDFBase):
-    with pytest.warns(DeprecationWarning, match=r"`nc.varops`.*`nc.variables`"):
-        alias = nc.varops
-    assert isinstance(alias, _Variables)
-    assert alias._ds is nc
-
-
 def test_item_assignment_is_still_refused(nc: NetCDFBase):
     name = nc.variable_names[0]
     with pytest.raises(TypeError):

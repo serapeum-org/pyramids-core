@@ -121,7 +121,9 @@ class TestReadPart:
         Test scenario:
             The dataset bbox at no explicit output size yields (100, 100).
         """
-        arr = ramp_4326.cog.read_part(tuple(ramp_4326.bbox), bbox_crs=4326, band=0)
+        arr = ramp_4326.cog.read_part(
+            tuple(ramp_4326.total_bounds), bbox_crs=4326, band=0
+        )
         assert arr.shape == (100, 100), f"unexpected shape {arr.shape}"
 
     def test_decimated_output_shape(self, ramp_4326):
@@ -134,7 +136,11 @@ class TestReadPart:
             Requesting 25x25 over the full bbox returns a 25x25 array.
         """
         arr = ramp_4326.cog.read_part(
-            tuple(ramp_4326.bbox), dst_width=25, dst_height=25, bbox_crs=4326, band=0
+            tuple(ramp_4326.total_bounds),
+            dst_width=25,
+            dst_height=25,
+            bbox_crs=4326,
+            band=0,
         )
         assert arr.shape == (25, 25), f"unexpected shape {arr.shape}"
 
@@ -149,7 +155,7 @@ class TestReadPart:
             single-band read to 2-D (rows, cols) — a multiband source would
             instead yield (bands, rows, cols).
         """
-        arr = ramp_4326.cog.read_part(tuple(ramp_4326.bbox), bbox_crs=4326)
+        arr = ramp_4326.cog.read_part(tuple(ramp_4326.total_bounds), bbox_crs=4326)
         assert arr.shape == (100, 100), f"unexpected shape {arr.shape}"
 
     def test_invalid_resampling_raises(self, ramp_4326):
@@ -161,7 +167,7 @@ class TestReadPart:
         Test scenario:
             resampling='bogus' is rejected before any read.
         """
-        bbox = tuple(ramp_4326.bbox)
+        bbox = tuple(ramp_4326.total_bounds)
         with pytest.raises(ValueError, match="unknown resampling"):
             ramp_4326.cog.read_part(bbox, resampling="bogus")
 
@@ -175,10 +181,10 @@ class TestReadPart:
             read paths.
         """
         via_alias = ramp_4326.cog.read_part(
-            tuple(ramp_4326.bbox), bbox_crs=4326, resampling="nearest neighbor"
+            tuple(ramp_4326.total_bounds), bbox_crs=4326, resampling="nearest neighbor"
         )
         via_short = ramp_4326.cog.read_part(
-            tuple(ramp_4326.bbox), bbox_crs=4326, resampling="nearest"
+            tuple(ramp_4326.total_bounds), bbox_crs=4326, resampling="nearest"
         )
         np.testing.assert_array_equal(
             via_alias, via_short, err_msg="'nearest neighbor' must equal 'nearest'"
@@ -316,7 +322,9 @@ class TestReadPart:
             path too. It must name the offending argument instead.
         """
         with pytest.raises(ValueError, match="must be a positive pixel count"):
-            ramp_4326.cog.read_part(tuple(ramp_4326.bbox), bbox_crs=4326, band=0, **bad)
+            ramp_4326.cog.read_part(
+                tuple(ramp_4326.total_bounds), bbox_crs=4326, band=0, **bad
+            )
 
 
 class TestReadPartReturnTransform:
@@ -700,31 +708,6 @@ class TestReadPartFacadeTyping:
         """
         assert len(get_overloads(_COG.read_part)) == 3, (
             "COG.read_part must keep its narrowing @overload stubs"
-        )
-
-    def test_the_facade_advertises_the_engine_union_not_any(self):
-        """`Dataset.read_part` must return the engine's union, never `Any`.
-
-        Test scenario:
-            The facade delegates through `*args, **kwargs`, which erases to `Any`
-            unless the method carries an explicit return annotation. It must
-            declare the same union `COG.read_part` returns -- kept here as a
-            single annotation rather than a duplicated `@overload` block (which
-            only tripped the duplication gate) -- so the public entry point stays
-            type-safe and cannot drift to `Any` or to a different return type
-            than the engine.
-        """
-        engine_return = inspect.signature(_COG.read_part).return_annotation
-        facade_return = inspect.signature(Dataset.read_part).return_annotation
-
-        assert facade_return not in (inspect.Signature.empty, "Any", None), (
-            "Dataset.read_part must keep an explicit (non-Any) return annotation"
-        )
-        assert "".join(facade_return.split()) == "".join(engine_return.split()), (
-            "Dataset.read_part must return the same union as COG.read_part"
-        )
-        assert not get_overloads(Dataset.read_part), (
-            "the facade should not re-declare the engine's overloads (duplication)"
         )
 
 

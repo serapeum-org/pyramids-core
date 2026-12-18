@@ -636,7 +636,7 @@ class TestContainerSummary:
             classic.close()
         mdim = NetCDFBase.read_file(path)
         try:
-            expected = len(mdim.meta_data.global_attributes or {})
+            expected = len(mdim.metadata.global_attributes or {})
         finally:
             mdim.close()
         assert counted == expected, (

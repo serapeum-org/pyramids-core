@@ -734,7 +734,7 @@ class TestReplaceRaster:
         """
         nc = _make_3d_nc()
         _ = nc.variables
-        _ = nc.meta_data
+        _ = nc.metadata
         assert nc._cached_variables is not None
         assert nc._cached_meta_data is not None
         nc._replace_raster(nc._raster)
@@ -754,7 +754,7 @@ class TestInvalidateCaches:
         """
         nc = _make_3d_nc()
         _ = nc.variables
-        _ = nc.meta_data
+        _ = nc.metadata
         nc._invalidate_caches()
         assert nc._cached_variables is None, "variables cache not cleared"
         assert nc._cached_meta_data is None, "meta_data cache not cleared"

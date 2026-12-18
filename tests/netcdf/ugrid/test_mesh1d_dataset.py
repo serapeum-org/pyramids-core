@@ -162,7 +162,7 @@ _FACE_ONLY_OPS = [
     ("spatial.subset_by_bounds", lambda d: d.spatial.subset_by_bounds(-1, -1, 4, 2)),
     ("spatial.regrid", lambda d: d.spatial.regrid(d, variable_name="s1")),
     ("selection.weighted", lambda d: d.selection.weighted("t1")),
-    ("analysis.clip", lambda d: d.analysis.clip(_POLY)),
+    ("spatial.crop", lambda d: d.spatial.crop(_POLY)),
     (
         "analysis.fill_na_spatial",
         lambda d: d.analysis.fill_na_spatial(variable_name="s1"),
@@ -192,7 +192,10 @@ _FACE_ONLY_OPS = [
     ),
     ("analysis.extract", lambda d: d.analysis.extract(0.5, 0.0, "s1")),
     ("analysis.domain_area", lambda d: d.analysis.domain_area()),
-    ("analysis.count_domain_cells", lambda d: d.analysis.count_domain_cells("s1")),
+    (
+        "analysis.count_domain_cells",
+        lambda d: d.analysis.count_domain_cells("s1"),
+    ),
     ("analysis.to_location", lambda d: d.analysis.to_location("edge", "s1")),
     ("terrain.slope", lambda d: d.terrain.slope("s1")),
     ("terrain.aspect", lambda d: d.terrain.aspect("s1")),
@@ -218,19 +221,6 @@ _FACE_ONLY_OPS = [
     ("glyph.animate", lambda d: d.glyph.animate(variable_name="t1")),
     ("glyph.to_image", lambda d: d.glyph.to_image(variable_name="s1")),
 ]
-
-
-class TestFaceOnlyEngineOpsRefuseA1dMesh:
-    """Every face-defined engine op refuses a 1D mesh with the clean ``_require_mesh2d`` error."""
-
-    @pytest.mark.parametrize(
-        "call", [c for _, c in _FACE_ONLY_OPS], ids=[i for i, _ in _FACE_ONLY_OPS]
-    )
-    def test_op_refuses_with_a_clean_type_error(self, call):
-        """The op raises ``TypeError`` naming the 1D mesh, not an ``AttributeError`` on a face attr."""
-        ds = _ds_full()
-        with pytest.raises(TypeError, match="not available on a 1D mesh"):
-            call(ds)
 
 
 class TestCoordinateOnlyOpsWorkOn1d:

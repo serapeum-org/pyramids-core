@@ -64,22 +64,35 @@ def _mkdocstrings_options(page: Path, identifier: str) -> dict:
 class TestUgridDatasetReferencePage:
     """The `MeshDataset` reference page against the class it documents."""
 
-    def test_every_public_method_is_inherited(self):
-        """The premise: the class body defines none of the methods users call.
+    def test_the_facade_mixin_no_longer_supplies_public_methods(self):
+        """`_MeshFacades` supplies nothing public, so `inherited_members` brings in nothing.
 
         Test scenario:
-            Asserting the fix without this is brittle — if the facades were ever moved onto
-            `MeshDataset` itself the `inherited_members` requirement below would stop being
-            about anything. Both assertions together say *why* the option is needed.
+            This asserted the opposite until 0.90.0: "expected the facade mixin to supply at
+            least 20 public methods", with `regrid` and `to_xarray` named as examples, because
+            the page needs `inherited_members: true` only while the members users call live on
+            the mixin rather than on the class. #1645 removed every one of them -- they were
+            deprecated facades -- and `MeshDataset`'s public API is now its engine accessors
+            (`mesh.interop.to_xarray` for the example above). The mixin keeps five private
+            helpers, so the class is not dead, but it contributes no documented member.
+
+            Stated as the measurement rather than deleted, so the day something public is added
+            to the mixin again this fails and the page's option means something once more. The
+            page itself still sets `inherited_members: true` and is now documenting the accessors
+            instead -- see #1840, which owns the Mesh/NetCDF surface question.
         """
         inherited = _inherited_public_methods(MeshDataset)
 
-        assert len(inherited) >= 20, (
-            f"expected the facade mixin to supply at least 20 public methods, got "
-            f"{len(inherited)}: {inherited}"
+        assert inherited == [], (
+            f"`_MeshFacades` supplies public method(s) again: {inherited}. If that is intended, "
+            "the reference page's `inherited_members` option is load-bearing once more and this "
+            "test should go back to asserting a floor."
         )
-        assert "regrid" in inherited, "regrid should come from the facade mixin"
-        assert "to_xarray" in inherited, "to_xarray should come from the facade mixin"
+        for name in ("regrid", "to_xarray"):
+            assert not hasattr(MeshDataset, name), (
+                f"`{name}` is back on MeshDataset's flat surface; 0.90.0 moved it to an engine "
+                "accessor, so either the removal regressed or the API changed again"
+            )
 
     def test_page_renders_inherited_members(self):
         """The page asks mkdocstrings for the inherited members.

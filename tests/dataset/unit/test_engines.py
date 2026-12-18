@@ -6,11 +6,10 @@ docstring and in the L-2 plan:
 * The seven collaborator classes are accessible as attributes on a
   ``Dataset`` (``ds.io``, ``ds.spatial``, ``ds.bands``, ``ds.analysis``,
   ``ds.cell``, ``ds.vector``, ``ds.cog``).
-* Every public method on every collaborator is a forwarder — calling
-  ``ds.<collab>.<method>(...)`` invokes ``ds.<method>(...)`` with the same
-  positional and keyword arguments and returns the same value.
-* Read-only and read/write properties on the collaborators forward in
-  both directions.
+* Every operation lives on its engine: ``ds.<collab>.<method>(...)`` IS the
+  implementation. The flat ``ds.<method>(...)`` spellings were removed at
+  0.90.0, so the forwarding contract these tests used to pin no longer
+  exists and the delegation/property-forwarding suites went with it.
 * The back-reference is a :class:`weakref.proxy` so the parent ``Dataset``
   can be garbage-collected while a collaborator instance is still
   referenced (otherwise the GDAL handle leaks and Windows file-unlink
@@ -313,44 +312,6 @@ FACADE_METHODS = [
 ]
 
 
-class TestFacadeDelegation:
-    """Each migrated Dataset facade method delegates to the collaborator method."""
-
-    @pytest.mark.parametrize("collab_attr, method_name", FACADE_METHODS)
-    def test_facade_calls_collaborator(
-        self,
-        in_memory_dataset,
-        mocker,
-        collab_attr,
-        method_name,
-    ):
-        """``ds.<method>(...)`` should invoke ``ds.<collab>.<method>(...)``.
-
-        Args:
-            collab_attr: Collaborator attribute name on the Dataset.
-            method_name: Public method that has been migrated onto that
-                collaborator.
-
-        Test scenario:
-            For methods migrated to a collaborator (Stage 2), the
-            Dataset method is now a thin facade. Patch the collaborator
-            method to return a sentinel; calling ``ds.<method>(...)``
-            should invoke the patched collaborator method with the same
-            args and return the sentinel.
-        """
-        sentinel = object()
-        collab = getattr(in_memory_dataset, collab_attr)
-        mock = mocker.patch.object(type(collab), method_name, return_value=sentinel)
-
-        facade = getattr(in_memory_dataset, method_name)
-        result = facade(1, 2, foo="bar")
-
-        assert result is sentinel, (
-            f"Dataset.{method_name} facade did not return the collaborator's value"
-        )
-        mock.assert_called_once_with(1, 2, foo="bar")
-
-
 # Stage 2 facade properties: Dataset property delegates to a same-named
 # property on the collaborator. PR 2.2 — cog.is_cog. PR 2.6 — io.overview_count.
 FACADE_PROPERTIES = [
@@ -359,44 +320,6 @@ FACADE_PROPERTIES = [
     ("bands", "band_color"),
     ("bands", "color_table"),
 ]
-
-
-class TestPropertyForwarding:
-    """Properties on collaborators forward to the same-named Dataset property."""
-
-    @pytest.mark.parametrize("collab_attr, prop_name", FACADE_PROPERTIES)
-    def test_facade_property_reads_from_collaborator(
-        self,
-        in_memory_dataset,
-        mocker,
-        collab_attr,
-        prop_name,
-    ):
-        """``ds.<prop>`` should read from ``ds.<collab>.<prop>``.
-
-        Args:
-            collab_attr: Collaborator attribute name (e.g. ``"cog"``).
-            prop_name: Property migrated onto that collaborator.
-
-        Test scenario:
-            For Stage 2 properties, the Dataset property is now a thin
-            facade reading from the collaborator. Patch the collaborator
-            class property with a sentinel value; reading ``ds.<prop>``
-            should produce that sentinel.
-        """
-        sentinel = object()
-        collab = getattr(in_memory_dataset, collab_attr)
-        mocker.patch.object(
-            type(collab),
-            prop_name,
-            new_callable=mocker.PropertyMock,
-            return_value=sentinel,
-        )
-        result = getattr(in_memory_dataset, prop_name)
-        assert result is sentinel, (
-            f"Dataset.{prop_name} facade did not read from {collab_attr}.{prop_name} "
-            f"(got {result!r})"
-        )
 
 
 class TestAnalysisNormalize:
@@ -479,20 +402,6 @@ class TestDatasetNormalizeFacade:
         assert float(np.nanmin(out)) == pytest.approx(0.0)
         assert float(np.nanmax(out)) == pytest.approx(1.0)
 
-    def test_the_facade_warns_on_a_multiband_raster_too(self):
-        """`ds.normalize()` emits its deprecation on multi-band input, not only single-band.
-
-        Test scenario:
-            The warning must fire unconditionally (it used to sit inside the single-band
-            branch), so a `-W error::DeprecationWarning` sweep catches every `ds.normalize()`.
-        """
-        geo = GeoReference(top_left_corner=(0.0, 10.0), cell_size=1.0, epsg=4326)
-        arr = np.arange(18, dtype="float32").reshape(2, 3, 3)
-        ds = Dataset.from_array(arr=arr, geo_ref=geo)
-
-        with pytest.warns(DeprecationWarning, match="ds.normalize"):
-            ds.normalize()
-
     def test_nan_no_data_is_excluded_not_propagated(self):
         """A NaN no-data cell is excluded from the range, not spread to every cell.
 
@@ -570,7 +479,7 @@ class TestDatasetNormalizeFacade:
         )
         ds = Dataset.from_array(arr=stack, geo_ref=geo, no_data_value=-9999.0)
 
-        out = ds.normalize()
+        out = ds.analysis.normalize()
 
         assert out.shape == (3, 2, 2), f"expected a 3-band result, got {out.shape}"
         assert np.isnan(out[:, 1, 1]).all(), "every band's sentinel cell must stay NaN"
@@ -599,7 +508,7 @@ class TestDatasetNormalizeFacade:
         )
         ds = Dataset.from_array(arr=stack, geo_ref=geo, no_data_value=None)
 
-        out = ds.normalize()
+        out = ds.analysis.normalize()
 
         assert not np.isnan(out).any(), "no cell should be NaN without a sentinel"
         assert float(np.min(out)) == pytest.approx(0.0), "global min must map to 0.0"

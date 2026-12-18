@@ -213,7 +213,7 @@ def _cmd_to_polygons(args: argparse.Namespace) -> int:
 
 
 def _cmd_to_raster(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster export raster`` — write a raster via :meth:`Dataset.to_file`.
+    """Handle ``pyramids raster export raster`` — write a raster via :meth:`pyramids.dataset.engines.io._IO.to_file`.
 
     Unlike ``pyramids raster convert`` it exposes the tile length and raw GDAL creation
     options. ``--band`` is forwarded as

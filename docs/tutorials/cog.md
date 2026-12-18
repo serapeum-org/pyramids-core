@@ -7,16 +7,16 @@ the pixels they need via HTTP range requests. pyramids provides:
 - `Dataset.to_cog()` — write a COG with full control over the GDAL
   COG driver's option surface (band subset, dtype cast, NoData,
   named profiles, tags/colourmap).
-- `Dataset.to_cog_bytes()` — encode a COG to an in-memory `bytes`
+- `Dataset.cog.to_cog_bytes()` — encode a COG to an in-memory `bytes`
   buffer for direct object-store upload (no temp file).
 - `Dataset.cog_info()` — structured inspection (compression,
   predictor, blocksize, the overview pyramid, tags).
-- `Dataset.is_cog` / `Dataset.validate_cog()` — validate a file.
-- `Dataset.read_part()` / `preview()` / `point()` / `read_tile()` —
+- `Dataset.cog.is_cog` / `Dataset.cog.validate_cog()` — validate a file.
+- `Dataset.cog.read_part()` / `preview()` / `point()` / `read_tile()` —
   overview-decimated partial reads, ideal over `/vsicurl/`.
 - `Dataset.read_file(url)` — transparently open COGs from S3, GCS,
   Azure, and HTTPS via GDAL's virtual filesystem.
-- `DatasetCollection.to_cog_stack()` — export a temporal stack as a
+- `DatasetCollection.to_file(..., driver="cog")` — export a temporal stack as a
   COG-per-slice directory.
 - `pyramids raster cog create|validate|info` — a command-line interface.
 
@@ -25,7 +25,7 @@ the pixels they need via HTTP range requests. pyramids provides:
 > for float) and the **overview resampling** (`mode` for categorical
 > sources — integer dtype or a colour table — and `average` for
 > continuous float). Pass either explicitly to override. The same
-> policy backs the `write_cog(...)` facade, so a direct `ds.to_cog(...)`
+> policy backs the `write_cog(...)` facade, so a direct `ds.cog.to_cog(...)`
 > and `write_cog(ds, ...)` produce identical output.
 
 !!! warning "Behavior change — default `to_cog` output"
@@ -381,8 +381,9 @@ from pyramids.dataset import DatasetCollection, cog
 
 dc = DatasetCollection.from_files("path/to/folder")
 
-paths = dc.to_cog_stack(
+paths = dc.to_file(
     "out_cogs/",
+    driver="cog",
     pattern="B04_{i:04d}.tif",   # filename template
     name="B04",
     compression=cog.Compression(compress="ZSTD"),

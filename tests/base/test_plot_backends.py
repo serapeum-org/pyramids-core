@@ -500,7 +500,7 @@ def test_ugrid_plot_drops_default_cmap_on_backend(
     recorder = _Recorder()
     monkeypatch.setattr(_plot_backends, "_CACHE", {"web": recorder})
     mesh = _ugrid_dataset()
-    mesh.plot("depth", backend="web")
+    mesh.glyph.plot("depth", backend="web")
     assert recorder.backend == "web"
     assert "cmap" not in recorder.kwargs
 
@@ -512,7 +512,7 @@ def test_ugrid_plot_forwards_explicit_cmap_on_backend(
     recorder = _Recorder()
     monkeypatch.setattr(_plot_backends, "_CACHE", {"web": recorder})
     mesh = _ugrid_dataset()
-    mesh.plot("depth", backend="web", cmap="jet")
+    mesh.glyph.plot("depth", backend="web", cmap="jet")
     assert recorder.kwargs["cmap"] == "jet"
 
 
@@ -524,7 +524,7 @@ def test_ugrid_plot_rejects_render_group_on_backend(
     monkeypatch.setattr(_plot_backends, "_CACHE", {"web": recorder})
     mesh = _ugrid_dataset()
     with pytest.raises(ValueError, match="only apply to backend='matplotlib'"):
-        mesh.plot("depth", backend="web", contour=object())
+        mesh.glyph.plot("depth", backend="web", contour=object())
     assert recorder.backend is None
 
 
@@ -535,7 +535,7 @@ def test_ugrid_animate_routes_with_animate_flag(
     recorder = _Recorder()
     monkeypatch.setattr(_plot_backends, "_CACHE", {"web": recorder})
     mesh = _ugrid_dataset()
-    mesh.animate("depth", backend="web", interval=150)
+    mesh.glyph.animate("depth", backend="web", interval=150)
     assert recorder.backend == "web"
     assert recorder.kwargs["animate"] is True
     assert recorder.kwargs["interval"] == 150
@@ -595,7 +595,7 @@ def test_backend_forward_drops_non_none_signature_defaults(
     _single_band_dataset().animate(backend="web")
     assert "interval" not in recorder.kwargs
     recorder.backend = None
-    _ugrid_dataset().animate("depth", backend="web")
+    _ugrid_dataset().glyph.animate("depth", backend="web")
     assert "interval" not in recorder.kwargs
 
 

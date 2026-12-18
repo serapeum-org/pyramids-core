@@ -98,7 +98,7 @@ class TestTheDomainIsEveryCellButTheSentinel:
             near cells were preserved as though they were no-data while the
             rest of the band was overwritten.
         """
-        filled = _band(_NEAR, -9999.0).fill(3.0).io.read_array()
+        filled = _band(_NEAR, -9999.0).analysis.fill_domain(3.0).io.read_array()
 
         assert filled[0, 1] == 3.0, "-9998.95 was treated as no-data"
         assert filled[1, 0] == 3.0, "-9999.05 was treated as no-data"

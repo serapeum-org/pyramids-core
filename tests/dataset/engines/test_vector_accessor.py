@@ -34,13 +34,6 @@ def test_vector_accessor_is_a_vector_engine(labelled: Dataset):
 def test_flat_to_polygons_matches_accessor(labelled: Dataset):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
-        flat = labelled.to_polygons()
+        flat = labelled.vector.to_polygons()
     accessor = labelled.vector.to_polygons()
     assert len(flat) == len(accessor)
-
-
-def test_vectorize_alias_warns_and_returns_the_vector_engine(labelled: Dataset):
-    with pytest.warns(DeprecationWarning, match="ds.vectorize.*use.*ds.vector"):
-        alias = labelled.vectorize
-    assert isinstance(alias, _Vector)
-    assert alias._ds is labelled

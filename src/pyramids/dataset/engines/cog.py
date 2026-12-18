@@ -1,8 +1,8 @@
 """COG engine.
 
 Owns the COG family of operations on a Dataset. Accessed as
-``ds.cog``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.cog.<method>(...)`` are equivalent.
+``ds.cog``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the engine
+is now the only spelling.
 """
 
 from __future__ import annotations
@@ -178,8 +178,8 @@ class _COG(_Engine["Dataset"]):
     """Cloud Optimized GeoTIFF read/write/validate operations for `Dataset`.
 
     Owns the real implementations of `to_cog`, `is_cog` (property),
-    and `validate_cog`. `Dataset` exposes a same-named facade for each
-    so `ds.to_cog(...)` and `ds.cog.to_cog(...)` are equivalent.
+    and `validate_cog`. The same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so
+    the engine is now the only spelling.
 
     `to_cog` is the **single owner of COG write policy**: it applies the
     house defaults, resolves the dtype-aware predictor and overview
@@ -1325,7 +1325,7 @@ class _COG(_Engine["Dataset"]):
         `no_data_value` on an `unpack=False` read instead.
 
         This is a convenience for one coordinate and delegates to
-        :meth:`Dataset.sample` per call; to sample many points at once use
+        :meth:`pyramids.dataset.engines.analysis._Analysis.sample` per call; to sample many points at once use
         `sample` directly (one batched read instead of one per point).
 
         Args:

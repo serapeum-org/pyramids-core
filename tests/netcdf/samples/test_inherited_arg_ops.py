@@ -64,7 +64,7 @@ def test_rowcol_and_xy_roundtrip(tos):
     "ignore:.*(nearest_cell|map_to_array_coordinates).*:DeprecationWarning"
 )
 def test_map_to_array_coordinates(tos):
-    assert tos.map_to_array_coordinates(_points(tos)) is not None
+    assert tos.cell.rowcol(_points(tos)) is not None
 
 
 def test_sample_points(tos):
@@ -72,7 +72,7 @@ def test_sample_points(tos):
 
 
 def test_read_part_window(tos):
-    assert tos.cog.read_part(tuple(tos.bbox)) is not None
+    assert tos.cog.read_part(tuple(tos.total_bounds)) is not None
 
 
 def test_sieve(tos):
@@ -115,7 +115,7 @@ def test_focal_apply(tos):
 
 
 def test_fill(tos):
-    assert isinstance(tos.fill(0), NetCDFBase)
+    assert isinstance(tos.analysis.fill_domain(0), NetCDFBase)
 
 
 def test_to_stac_item(tos):

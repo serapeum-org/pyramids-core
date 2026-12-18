@@ -1,8 +1,8 @@
 """Vectorize engine.
 
 Owns the Vectorize family of operations on a Dataset. Accessed as
-``ds.vector``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.vector.<method>(...)`` are equivalent.
+``ds.vector``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the
+engine is now the only spelling.
 """
 
 from __future__ import annotations
@@ -70,8 +70,8 @@ class _Vector(_Engine["Dataset"]):
     """Raster-to-vector operations on a Dataset.
 
     Owns vectorization, clustering, contouring and translate. Accessed as ``ds.vector``;
-    the Dataset exposes same-named facade methods so ``ds.to_polygons(...)`` and
-    ``ds.vector.to_polygons(...)`` are equivalent.
+    the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the engine is now
+    the only spelling.
     """
 
     def _band_to_polygon(self, band: int, col_name: str) -> GeoDataFrame:
@@ -242,7 +242,7 @@ class _Vector(_Engine["Dataset"]):
         (or corner) or a polygon covering the cell — plus, when `values=True`, one column per
         selected band (`Band_N`, or the band's name) holding its physical value. This is the vector/GIS
         view of the raster; for the coordinate-keyed, invertible pandas frame use
-        :meth:`Dataset.to_dataframe`. Values are physical, as `read_array` returns them: a
+        :meth:`pyramids.dataset.engines.io._IO.to_dataframe`. Values are physical, as `read_array` returns them: a
         CF-packed band (`scale_factor` / `add_offset`) is unpacked, and a cell holding band 0's
         no-data sentinel is dropped, matched in those physical units, identically on the tiled
         and whole-array paths.
@@ -1210,17 +1210,3 @@ class _Vector(_Engine["Dataset"]):
             gdf = gpd.GeoDataFrame(pd.concat(gdfs, ignore_index=True))
 
         return gdf
-
-    def cluster2(self, band: int | list[int] | None = None) -> GeoDataFrame:
-        """Deprecated alias for :meth:`to_polygons`.
-
-        .. deprecated::
-            ``cluster2`` was renamed to :meth:`to_polygons` for clarity. This alias forwards to
-            :meth:`to_polygons` and will be removed in a future release.
-        """
-        warnings.warn(
-            "cluster2 is deprecated and will be removed in a future release; use to_polygons instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.to_polygons(band=band)

@@ -168,13 +168,6 @@ class TestBandSelectionAndTheFacade:
             ds.analysis.data_extent(band=1), np.array([3.0, 0.0, 4.0, 1.0])
         )
 
-    def test_the_facade_delegates_to_the_engine(self):
-        """`ds.data_extent()` returns what `ds.analysis.data_extent()` returns."""
-        values = np.full((4, 4), -9999.0, dtype="float32")
-        values[1:3, 1:3] = 5.0
-        ds = _raster(values, no_data_value=-9999.0)
-        assert np.array_equal(ds.data_extent(), ds.analysis.data_extent())
-
     def test_a_band_index_the_dataset_lacks_is_refused(self):
         """An out-of-range band raises `ValueError`, naming neither tuple nor index."""
         ds = _raster(np.ones((4, 4), dtype="float32"), no_data_value=-9999.0)

@@ -182,7 +182,7 @@ def read_kwargs(
     ``allow_antimeridian=True`` is the one deliberate difference from what the
     old copy did, and it is a **behaviour change** relative to ``origin/main``:
     a ``west > east`` bbox used to be refused as inverted, and is now read as a
-    box crossing the 180 degree seam, exactly as :meth:`Dataset.crop` reads it.
+    box crossing the 180 degree seam, exactly as :meth:`pyramids.dataset.engines.spatial._Spatial.crop` reads it.
     The ordering rule on the Y axis is untouched — there is no seam in latitude,
     so ``miny >= maxy`` is still an error — and so is ``minx == maxx``, a
     zero-width box either way.
@@ -328,7 +328,7 @@ def merge_seam_halves(
 
     Concatenating two feature sets is the whole of the "stitch" a vector read
     needs — there is no grid to re-assemble, as there is for
-    :meth:`Dataset.crop`. What it does need is the two things a plain concat
+    :meth:`pyramids.dataset.engines.spatial._Spatial.crop`. What it does need is the two things a plain concat
     gets wrong:
 
     * **Duplicates.** The halves are disjoint boxes, but a feature that actually

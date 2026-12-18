@@ -336,7 +336,7 @@ class Mesh1d:
     ) -> None:
         """Write this 1D network to UGRID NetCDF (issue #1700).
 
-        The 1D counterpart of :meth:`MeshDataset.to_file`. A :class:`Mesh1d` holds a
+        The 1D counterpart of :meth:`pyramids.netcdf.ugrid.engines.io._MeshIO.to_file`. A :class:`Mesh1d` holds a
         topology with no data variables, so this writes the nodes, the edge-node
         connectivity (``topology_dimension: 1``) and the CRS. It wraps the mesh in a
         topology-only :class:`MeshDataset` and delegates, so the serialisation is the same

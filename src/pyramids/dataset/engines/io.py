@@ -1,8 +1,8 @@
 """IO engine.
 
 Owns the IO family of operations on a Dataset. Accessed as
-``ds.io``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.io.<method>(...)`` are equivalent.
+``ds.io``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the engine
+is now the only spelling.
 """
 
 from __future__ import annotations
@@ -69,6 +69,7 @@ from pyramids.dataset.window import Window
 from pyramids.feature import FeatureCollection
 
 if TYPE_CHECKING:
+    from pyramids.dataset._stac import BandMetadata, Footprint, StacExtensions
     from pyramids.dataset.dataset import Dataset
 
 from pyramids.base.georeference import GeoReference
@@ -485,13 +486,11 @@ class _IO(_Engine["Dataset"]):
     Owns the reads (`read_array`, `read_windows`, `get_tile`,
     `get_block_arrangement`), the writes (`write_array`, `write_target`,
     `write_lock`, `to_file`, `to_bytes`,
-    `to_xyz`, `to_terrain_rgb`; plus the deprecated `to_raster` alias of
-    `to_file`), the block-wise passes
-    (`stream_transform`, `stream_reduce`, `map_blocks`) and the overview family
+    `to_xyz`, `to_terrain_rgb`), the block-wise passes
+    (`stream_transform`, `stream_reduce`) and the overview family
     (`overview_count`, `create_overviews`, `recreate_overviews`, `get_overview`,
-    `get_overview_dataset`, `read_overview_array`). `Dataset` exposes a
-    same-named facade for each, so `ds.read_array(...)` and
-    `ds.io.read_array(...)` are equivalent.
+    `get_overview_dataset`, `read_overview_array`). The same-named facades on ``Dataset`` were
+    removed at 0.90.0 (#1645), so the engine is now the only spelling.
 
     By default `read_array` returns every cell of the band -- unpacked to
     physical units when the band declares CF packing, the stored values with
@@ -2394,7 +2393,7 @@ class _IO(_Engine["Dataset"]):
         return df
 
     def to_zarr(self, store, *, chunks=None, **kwargs):
-        """Serialise this Dataset to a Zarr store. See :meth:`Dataset.to_zarr` for the contract."""
+        """Serialise this Dataset to a Zarr store. See :meth:`pyramids.dataset.engines.io._IO.to_zarr` for the contract."""
         # Inline to defer the optional lazy compute backend (pyramids-lazy); it raises the
         # branded OptionalPackageDoesNotExist when no backend is installed.
         from pyramids.base._compute_backend import require_compute_backend
@@ -2404,12 +2403,62 @@ class _IO(_Engine["Dataset"]):
             self._ds, store, chunks=resolved_chunks, **kwargs
         )
 
-    def to_stac_item(self, *args, **kwargs):
-        """Describe this raster as a STAC Item dict. See :meth:`Dataset.to_stac_item`."""
+    def to_stac_item(
+        self,
+        item_id: str,
+        *,
+        asset_href: str,
+        datetime: str | None = None,
+        start_datetime: str | None = None,
+        end_datetime: str | None = None,
+        asset_key: str = "data",
+        asset_media_type: str | None = None,
+        asset_roles: Sequence[str] = ("data",),
+        bands: BandMetadata | None = None,
+        footprint: Footprint | None = None,
+        extensions: StacExtensions | None = None,
+    ) -> dict:
+        """Describe this raster as a STAC Item dict (proj + raster extensions).
+
+        Thin forwarder to :func:`pyramids.dataset._stac.to_stac_item`. The keywords are spelled
+        out rather than taken as `**kwargs`: the removed flat `Dataset.to_stac_item` carried this
+        signature and the engine method was the untyped passthrough behind it, so after #1645 the
+        only public entry point advertised nothing. `TestTheMethodForwardsEveryKeyword` pins that
+        every keyword of the free function is reachable here.
+
+        Args:
+            item_id: The STAC Item id.
+            asset_href: Href recorded for the asset.
+            datetime: Item datetime, ISO-8601. Mutually exclusive with the range below.
+            start_datetime: Start of the item's time range.
+            end_datetime: End of the item's time range.
+            asset_key: Key the asset is filed under. Defaults to `"data"`.
+            asset_media_type: Media type recorded for the asset.
+            asset_roles: Roles recorded for the asset. Defaults to `("data",)`.
+            bands: Per-band metadata for the raster extension.
+            footprint: Override for the computed footprint.
+            extensions: Extra STAC extensions to declare.
+
+        Returns:
+            dict: Plain STAC-JSON (pystac is not required).
+        """
         # Inline to avoid the dataset <-> stac import cycle at load time.
         from pyramids.dataset._stac import to_stac_item
 
-        return to_stac_item(self._ds, *args, **kwargs)
+        return to_stac_item(
+            self._ds,
+            item_id,
+            asset_href=asset_href,
+            datetime=datetime,
+            start_datetime=start_datetime,
+            end_datetime=end_datetime,
+            asset_key=asset_key,
+            asset_media_type=asset_media_type,
+            asset_roles=asset_roles,
+            bands=bands,
+            footprint=footprint,
+            extensions=extensions,
+        )
 
     def _flatten_cells(
         self,
@@ -2504,7 +2553,7 @@ class _IO(_Engine["Dataset"]):
     ) -> pd.DataFrame:
         """Hand the raster to pandas, one row per cell on a ``(band, y, x)`` MultiIndex.
 
-        See :meth:`Dataset.to_dataframe` for the full contract.
+        See :meth:`pyramids.dataset.engines.io._IO.to_dataframe` for the full contract.
         """
         ds = self._ds
         selected = normalize_band_selection(
@@ -2884,69 +2933,6 @@ class _IO(_Engine["Dataset"]):
             except RuntimeError:
                 pass
         return payload
-
-    def to_raster(
-        self,
-        path: str | Path,
-        band: int = 0,
-        tile_length: int | None = None,
-        creation_options: list[str] | None = None,
-        driver: str | None = None,
-        *,
-        compute: bool = True,
-        lock: Any = None,
-        reopen: bool = True,
-    ) -> Any:
-        """Deprecated alias of :meth:`to_file`.
-
-        .. deprecated::
-            ``to_raster`` is a redundant second name for :meth:`to_file` and will
-            be removed in a future release. Call :meth:`to_file` instead; the
-            arguments are identical.
-
-        Forwards every argument to :meth:`to_file`; see that method's
-        documentation for the full contract.
-
-        Args:
-            path: Destination raster path.
-            band: Zero-based band index (selects a single band for ASCII-grid drivers only).
-            tile_length: Internal tile size in pixels, or ``None`` for the driver default.
-            creation_options: GDAL creation options as ``"KEY=VALUE"`` strings, or ``None``.
-            driver: GDAL driver short name, or ``None`` to infer it from ``path``.
-            compute: Write eagerly (``True``) or, for a lazy dataset, return a delayed write.
-            lock: Optional lock for parallel delayed writes.
-            reopen: Reopen the written file and return the resulting dataset (``True``), or
-                return ``None`` after writing (``False``).
-
-        Returns:
-            Whatever :meth:`to_file` returns: ``None`` for an eager write, or a delayed
-            write object when ``compute=False``.
-
-        Examples:
-            - Write a dataset to a GeoTIFF (use the canonical ``to_file``):
-
-              ```python
-              >>> from pyramids.dataset import Dataset
-              >>> ds = Dataset.read_file("in.tif")  # doctest: +SKIP
-              >>> ds.io.to_file("out.tif")  # doctest: +SKIP
-
-              ```
-        """
-        warnings.warn(
-            "`to_raster` is deprecated and will be removed in a future release; use `to_file`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.to_file(
-            path,
-            band=band,
-            tile_length=tile_length,
-            creation_options=creation_options,
-            driver=driver,
-            compute=compute,
-            lock=lock,
-            reopen=reopen,
-        )
 
     def _tile_offsets(self, size: int = 256) -> Generator:
         """Dataset square window size/offsets.
@@ -3746,21 +3732,6 @@ class _IO(_Engine["Dataset"]):
                         )
             result = dst_obj
         return result
-
-    def map_blocks(self, *args: Any, **kwargs: Any) -> Any:
-        """Deprecated alias — use :meth:`Analysis.map_blocks`.
-
-        `map_blocks` moved from the `io` engine to `analysis` (#1690). This alias keeps
-        `ds.io.map_blocks(...)` working, emitting a `DeprecationWarning`, until it is
-        removed in 0.90.0.
-        """
-        warnings.warn(
-            "`ds.io.map_blocks` is deprecated and will be removed in 0.90.0; use "
-            "`ds.analysis.map_blocks`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._ds.analysis.map_blocks(*args, **kwargs)
 
     def to_xyz(
         self,

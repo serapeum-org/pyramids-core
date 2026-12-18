@@ -721,34 +721,6 @@ class TestToFileBlockSize:
 class TestMapBlocks:
     """Tests for the map_blocks method (block-by-block processing)."""
 
-    def test_map_blocks_canonical_on_analysis_io_alias_warns(self):
-        """map_blocks is canonical on the analysis engine; io.map_blocks is a deprecated alias.
-
-        The method moved from the ``io`` engine to ``analysis`` (#1690). The canonical
-        ``ds.analysis.map_blocks`` fires no warning; ``ds.io.map_blocks`` warns and returns
-        the same result.
-        """
-        arr = np.arange(1, 37, dtype=np.float32).reshape(6, 6)
-        ds = Dataset.from_array(
-            arr,
-            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=1.0, epsg=4326),
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            canonical = ds.analysis.map_blocks(lambda tile: tile * 2, tile_size=3)
-        with pytest.warns(DeprecationWarning, match="analysis.map_blocks"):
-            aliased = ds.io.map_blocks(lambda tile: tile * 2, tile_size=3)
-        np.testing.assert_array_almost_equal(
-            canonical.io.read_array(),
-            arr * 2,
-            err_msg="canonical map_blocks should double",
-        )
-        np.testing.assert_array_almost_equal(
-            aliased.io.read_array(),
-            canonical.io.read_array(),
-            err_msg="deprecated io.map_blocks must match the canonical result",
-        )
-
     def test_map_blocks_doubles_values(self):
         """map_blocks should apply the function to every tile.
 

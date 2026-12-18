@@ -122,7 +122,7 @@ class TestVariableRouting:
             Cropping the variable to its own bounding box keeps every cell and must
             return a Variable (consistent-return-type contract).
         """
-        cropped = variable.crop(bbox=variable.bbox)
+        cropped = variable.crop(bbox=variable.total_bounds)
         assert isinstance(cropped, Variable), f"crop returned {type(cropped)}"
 
     def test_subset_returns_variable(self, container):
@@ -133,32 +133,6 @@ class TestVariableRouting:
         """
         sub = container.selection.subset("values", time=0)
         assert isinstance(sub, Variable), f"subset returned {type(sub)}"
-
-
-class TestDirectConstructionDeprecation:
-    """Direct base NetCDFBase construction is deprecated; subclass construction is silent."""
-
-    def test_direct_base_construction_warns(self, container):
-        """Constructing the base ``NetCDFBase`` directly emits a DeprecationWarning.
-
-        Test scenario:
-            ``NetCDFBase(gdal_dataset)`` is the deprecated path; it must warn and point at the
-            typed entry points.
-        """
-        with pytest.warns(DeprecationWarning, match="Directly constructing NetCDFBase"):
-            NetCDFBase(container._raster)
-
-    def test_subclass_construction_is_silent(self, container):
-        """Constructing a subclass directly does not warn.
-
-        Test scenario:
-            ``NetCDF(gdal_dataset)`` / ``Variable(...)`` are the canonical
-            types; their construction must be warning-free even under ``error`` filtering.
-        """
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            c = NetCDF(container._raster)
-            assert isinstance(c, NetCDFBase)
 
 
 class TestTypePreservation:

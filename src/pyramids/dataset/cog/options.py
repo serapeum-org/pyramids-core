@@ -1227,7 +1227,7 @@ def merge_options(
 
     Accepts `extra` as either a mapping `{'KEY': value}` or the legacy
     list form `['KEY=VALUE',...]` used by
-    :meth:`pyramids.dataset.Dataset.to_file`. All keys in the returned
+    :meth:`pyramids.dataset.engines.io._IO.to_file`. All keys in the returned
     dict are uppercased; `None` values from either source are dropped.
 
     Args:

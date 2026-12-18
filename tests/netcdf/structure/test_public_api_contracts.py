@@ -39,31 +39,6 @@ def small_nc():
     )
 
 
-class TestVariableNamesDeprecation:
-    """API-3: variable_names property canonical, get_variable_names() deprecated."""
-
-    def test_property_does_not_warn(self, small_nc):
-        """The ``variable_names`` property returns the names without warning.
-
-        Test scenario:
-            Reading the property under ``simplefilter('error')`` must not raise.
-        """
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            names = small_nc.variable_names
-        assert "t" in names, f"expected 't' in {names}"
-
-    def test_method_warns(self, small_nc):
-        """``get_variable_names()`` warns but returns the same names.
-
-        Test scenario:
-            The deprecated method emits a DeprecationWarning and matches the property.
-        """
-        with pytest.warns(DeprecationWarning, match="get_variable_names"):
-            names = small_nc.get_variable_names()
-        assert names == small_nc.variable_names, "deprecated method must match property"
-
-
 class TestDimensionModelRename:
     """API-6: ClassicDim* canonical names, old names deprecated aliases."""
 
@@ -135,17 +110,6 @@ class TestNormalizeBackend:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             assert _normalize_backend(backend) == backend, "canonical value changed"
-
-    def test_kerchunk_alias_warns_and_maps_to_legacy(self):
-        """``'kerchunk'`` warns and normalises to ``'legacy'``.
-
-        Test scenario:
-            The deprecated alias maps to legacy with a DeprecationWarning.
-        """
-        with pytest.warns(DeprecationWarning, match="backend='kerchunk'"):
-            assert _normalize_backend("kerchunk") == "legacy", (
-                "alias must map to legacy"
-            )
 
     def test_unknown_backend_raises(self):
         """An unrecognised backend raises ``ValueError``.

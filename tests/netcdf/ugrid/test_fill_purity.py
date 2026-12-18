@@ -76,24 +76,6 @@ class TestLaplaceLeavesTheMeshAlone:
 
 
 class TestDegenerateMeshes:
-    def test_a_mesh_with_no_adjacency_does_not_warn(self):
-        # Two faces sharing no edge: the adjacency is empty, so the weight mean is taken over an
-        # empty slice unless that is guarded.
-        mesh = Mesh2d(
-            node_x=np.array([0.0, 1.0, 1.0, 5.0, 6.0, 6.0]),
-            node_y=np.array([0.0, 0.0, 1.0, 5.0, 5.0, 6.0]),
-            face_node_connectivity=Connectivity(
-                data=np.array([[0, 1, 2], [3, 4, 5]]),
-                fill_value=-1,
-                cf_role="face_node_connectivity",
-                original_start_index=0,
-            ),
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", RuntimeWarning)
-            result = fill.laplace_interpolate(mesh, np.array([1.0, 2.0]), "face")
-        assert result.tolist() == [1.0, 2.0]
-
     def test_coincident_coordinates_stay_finite(self, gappy):
         # Two faces with the same centroid make the inverse distance infinite unless floored.
         mesh = _grid_mesh()

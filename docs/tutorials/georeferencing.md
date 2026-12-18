@@ -59,7 +59,7 @@ pyramids raster georeference raw.tif out.tif \
 ## Rational polynomial coefficients (orthorectification)
 
 High-resolution satellite scenes ship ~90 RPC coefficients describing the sensor geometry. Read them
-with `ds.rpcs`, attach them with `set_rpcs`, and remove terrain distortion with `orthorectify` —
+with `ds.georef.rpcs`, attach them with `set_rpcs`, and remove terrain distortion with `orthorectify` —
 ideally against a DEM:
 
 ```python

@@ -844,7 +844,7 @@ def to_geoparquet(items: Any, path: str | Path, *, spec: bool = False) -> None:
     Args:
         items: Iterable of STAC Items (`pystac.Item` objects with `to_dict()`,
             or raw STAC-JSON dicts — e.g. from
-            :meth:`pyramids.dataset.Dataset.to_stac_item`).
+            :meth:`pyramids.dataset.engines.io._IO.to_stac_item`).
         path: Destination `.parquet` path.
         spec: Write the interoperable STAC-GeoParquet 1.1 layout (flattened
             property columns, WKB geometry in OGC:CRS84, `bbox` struct,
@@ -1030,7 +1030,7 @@ def to_geoparquet_spec(items: Any, path: str | Path) -> None:
     Args:
         items: Iterable of STAC Items (`pystac.Item` objects with `to_dict()`,
             or raw STAC-JSON dicts — e.g. from
-            :meth:`pyramids.dataset.Dataset.to_stac_item`).
+            :meth:`pyramids.dataset.engines.io._IO.to_stac_item`).
         path: Destination `.parquet` path.
 
     Raises:

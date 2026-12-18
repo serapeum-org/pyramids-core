@@ -58,7 +58,7 @@ scalar before applying it if it came from a computation.
 
 The operands must already share a grid; `combine` never resamples. Use
 [`align`](spatial.md) first when they do not, and
-`ds.same_grid(other)` to ask before trying:
+`ds.spatial.same_grid(other)` to ask before trying:
 
 ```python
 if not surface.spatial.same_grid(bare):
@@ -380,10 +380,10 @@ slope_lazy  = dem.slope(chunks=(1024, 1024))       # dask.array.Array
 
 | Method                                  | Dask path gated on `chunks=`            |
 |-----------------------------------------|-----------------------------------------|
-| `ds.focal_mean`                         | Yes                                     |
-| `ds.focal_std`                          | Yes (two-pass numerically stable)       |
-| `ds.focal_apply(func, ...)`             | Yes (user kernel)                       |
-| `ds.slope`, `ds.aspect`, `ds.hillshade` | Yes                                     |
+| `ds.analysis.focal_mean`                         | Yes                                     |
+| `ds.analysis.focal_std`                          | Yes (two-pass numerically stable)       |
+| `ds.analysis.focal_apply(func, ...)`             | Yes (user kernel)                       |
+| `ds.terrain.slope`, `ds.terrain.aspect`, `ds.terrain.hillshade` | Yes                                     |
 | `ds.zonal_stats(fc, ...)`               | Eager FC required — call `.compute()`   |
 
 See [Lazy rasters](../../tutorials/lazy/lazy-raster.md#neighborhood-ops-focal_-slope-aspect-hillshade)

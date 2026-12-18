@@ -7,7 +7,7 @@ Overview:
 - Open NetCDF files as MDArray-backed datasets
 - Traverse groups, arrays, dimensions, and attributes
 - Produce a JSON-serializable metadata object
-- Keep compatibility with the existing dimension parser exposed via `NetCDF.meta_data`
+- Keep compatibility with the existing dimension parser exposed via `NetCDF.metadata`
 
 ## Pipeline
 
@@ -74,7 +74,7 @@ Shape:
 - `attrs`: `dict[str, dict[str, str]]`
 - `values`: `dict[str, list[int | float | str]] | None`
 
-This mirrors `nc.meta_data` and provides a compact CF-friendly view.
+This mirrors `nc.metadata` and provides a compact CF-friendly view.
 
 ## Notes
 

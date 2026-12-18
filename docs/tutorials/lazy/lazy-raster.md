@@ -141,12 +141,12 @@ only thing that changes is the halo bookkeeping.
 
 | Method                                                   | Kernel                                       |
 |----------------------------------------------------------|----------------------------------------------|
-| `ds.focal_mean(radius)`                                  | `uniform_filter` — box mean                  |
-| `ds.focal_std(radius)`                                   | Two-pass stable std (L4)                     |
-| `ds.focal_apply(func, radius)`                           | `generic_filter` with user `func`            |
-| `ds.slope(units="degrees")` / `"percent"`                | Centered gradient magnitude                  |
-| `ds.aspect()`                                            | Centered gradient direction (west-facing 0°) |
-| `ds.hillshade(azimuth=315.0, altitude=45.0)`             | Horn's formula                               |
+| `ds.analysis.focal_mean(radius)`                                  | `uniform_filter` — box mean                  |
+| `ds.analysis.focal_std(radius)`                                   | Two-pass stable std (L4)                     |
+| `ds.analysis.focal_apply(func, radius)`                           | `generic_filter` with user `func`            |
+| `ds.terrain.slope(units="degrees")` / `"percent"`                | Centered gradient magnitude                  |
+| `ds.terrain.aspect()`                                            | Centered gradient direction (west-facing 0°) |
+| `ds.terrain.hillshade(azimuth=315.0, altitude=45.0)`             | Horn's formula                               |
 
 ```python
 from pyramids.dataset import Dataset
@@ -178,7 +178,7 @@ from pyramids.dataset import Dataset
 
 ds = Dataset.read_file("dem.tif")
 # max over a 5x5 window, run lazily
-big_max = ds.focal_apply(np.max, radius=2, chunks=(512, 512))
+big_max = ds.analysis.focal_apply(np.max, radius=2, chunks=(512, 512))
 ```
 
 `func` receives a 1-D flat array of window values and returns one

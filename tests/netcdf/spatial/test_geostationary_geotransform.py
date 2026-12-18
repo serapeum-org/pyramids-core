@@ -120,7 +120,7 @@ class TestGeostationaryGeotransform:
 
     def test_to_crs_is_non_degenerate(self, goes_cube: NetCDFBase):
         warped = goes_cube.to_crs(4326)
-        minx, miny, maxx, maxy = warped.bbox
+        minx, miny, maxx, maxy = warped.total_bounds
         assert maxx - minx > 1.0, f"degenerate width: {warped.bbox}"
         assert maxy - miny > 1.0, f"degenerate height: {warped.bbox}"
 

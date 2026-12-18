@@ -81,7 +81,7 @@ paired with a topology loaded from somewhere else. Such a driver declares `needs
 
 ```python
 mesh = MeshDataset.read_file("domain.2dm")
-result = mesh.attach_data("velocity.dat")
+result = mesh.variables.attach_data("velocity.dat")
 ```
 
 `read_data` returns **only the variables it read**, as a `dict[str, MeshVariable]` —

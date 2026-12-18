@@ -80,7 +80,7 @@ class _MeshSpatial(_MeshEngine):
     ) -> MeshDataset:
         """Crop the mesh to a polygon mask or a bbox — the unstructured-mesh analogue of crop.
 
-        The mesh equivalent of :meth:`pyramids.dataset.Dataset.crop` / :meth:`NetCDFBase.crop`. Rather
+        The mesh equivalent of :meth:`pyramids.dataset.engines.spatial._Spatial.crop` / :meth:`NetCDFBase.crop`. Rather
         than warping a raster, it selects the **faces** that fall inside the region (renumbering the
         node connectivity for the resulting sub-mesh) and keeps the data on the surviving elements.
         This is THE mesh spatial-subset method, named ``crop`` to match the raster
@@ -179,39 +179,6 @@ class _MeshSpatial(_MeshEngine):
                 "crop requires a `mask` (polygon) or a `bbox` (west, south, east, north) tuple"
             )
         return result
-
-    def subset_by_bounds(
-        self,
-        xmin: float,
-        ymin: float,
-        xmax: float,
-        ymax: float,
-    ) -> MeshDataset:
-        """Subset mesh to faces within a bounding box.
-
-        Args:
-            xmin: Minimum x-coordinate.
-            ymin: Minimum y-coordinate.
-            xmax: Maximum x-coordinate.
-            ymax: Maximum y-coordinate.
-
-        Returns:
-            New MeshDataset with subset mesh and data.
-
-        .. deprecated::
-            Use :meth:`crop` with ``bbox=(xmin, ymin, xmax, ymax)`` instead; removed at
-            0.90.0 with the flat facades (#1688).
-        """
-        warnings.warn(
-            "`mesh.spatial.subset_by_bounds(xmin, ymin, xmax, ymax)` is deprecated and will "
-            "be removed in 0.90.0; use `mesh.spatial.crop(bbox=(xmin, ymin, xmax, ymax))`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        # Deferred for 1D meshes alongside `crop` (#1652); the subsetter is face-based.
-        self._ds._require_mesh2d("subsetting by a bounding box (subset_by_bounds)")
-        mesh, data_variables = subset_by_bounds(self._ds, xmin, ymin, xmax, ymax)
-        return self._ds._wrap_subset(mesh, data_variables)
 
     def to_crs(
         self,

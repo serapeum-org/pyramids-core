@@ -156,11 +156,10 @@ class TestPlotAnimationAxisValues:
         This is the issue #693 scenario: ``read_multiple_files`` parses the dates
         from the file names, and ``plot`` uses them as the frame labels.
         """
-        cube = DatasetCollection.read_multiple_files(
+        cube = DatasetCollection.from_files(
             _dated_files(tmp_path),
-            date=True,
-            regex_string=r"\d{8}",
-            file_name_data_fmt="%Y%m%d",
+            date_regex=r"\d{8}",
+            date_format="%Y%m%d",
         )
         with patch("pyramids.dataset.collection.render_array") as render:
             cube.plot(band=0)
@@ -174,11 +173,10 @@ class TestPlotAnimationAxisValues:
 class TestTimeAxis:
     def test_read_multiple_files_parses_time_without_order(self, tmp_path):
         """``file_name_data_fmt`` alone populates ``time`` (no ``with_order``)."""
-        cube = DatasetCollection.read_multiple_files(
+        cube = DatasetCollection.from_files(
             _dated_files(tmp_path),
-            date=True,
-            regex_string=r"\d{8}",
-            file_name_data_fmt="%Y%m%d",
+            date_regex=r"\d{8}",
+            date_format="%Y%m%d",
         )
         assert cube.time == [
             dt.datetime(2000, 1, 1),
@@ -189,12 +187,10 @@ class TestTimeAxis:
     def test_read_multiple_files_with_order_sorts_time(self, tmp_path):
         """``with_order`` sorts files by date and the time axis follows."""
         files = _dated_files(tmp_path, years=(2002, 2000, 2001))
-        cube = DatasetCollection.read_multiple_files(
+        cube = DatasetCollection.from_files(
             files,
-            with_order=True,
-            date=True,
-            regex_string=r"\d{8}",
-            file_name_data_fmt="%Y%m%d",
+            date_regex=r"\d{8}",
+            date_format="%Y%m%d",
         )
         assert cube.time == [
             dt.datetime(2000, 1, 1),
@@ -209,11 +205,10 @@ class TestTimeAxis:
         """
         noisy = tmp_path / "12345678_run"  # an 8-digit run in the PATH, not the name
         noisy.mkdir()
-        cube = DatasetCollection.read_multiple_files(
+        cube = DatasetCollection.from_files(
             _dated_files(noisy, years=(2000, 2001)),
-            date=True,
-            regex_string=r"\d{8}",
-            file_name_data_fmt="%Y%m%d",
+            date_regex=r"\d{8}",
+            date_format="%Y%m%d",
         )
         assert cube.time == [dt.datetime(2000, 1, 1), dt.datetime(2001, 1, 1)]
         assert all(type(t) is dt.datetime for t in cube.time), "plain datetime"
@@ -221,28 +216,26 @@ class TestTimeAxis:
     def test_start_end_filter_keeps_time_axis_aligned(self, tmp_path):
         """start/end filtering (without with_order) keeps files and time aligned.
 
-        This combination (``file_name_data_fmt`` + ``start``/``end`` but no
-        ``with_order``) is newly enabled by the date-parse rework; the filtered
-        time axis must match the filtered files in order and length.
+        This combination (``date_format`` + ``start``/``end`` with no ordering
+        regex) must keep the filtered time axis matching the filtered files in
+        order and length.
         """
         files = _dated_files(tmp_path, years=(2000, 2001, 2002, 2003))
-        cube = DatasetCollection.read_multiple_files(
+        cube = DatasetCollection.from_files(
             files,
-            date=True,
-            regex_string=r"\d{8}",
-            file_name_data_fmt="%Y%m%d",
-            start="20010101",
-            end="20020101",
-            fmt="%Y%m%d",
+            date_regex=r"\d{8}",
+            date_format="%Y%m%d",
+            # `from_files` types start/end as `datetime | int | None`; the removed
+            # `read_multiple_files` parsed a string for you (#1645).
+            start=dt.datetime(2001, 1, 1),
+            end=dt.datetime(2002, 1, 1),
         )
         assert cube.time == [dt.datetime(2001, 1, 1), dt.datetime(2002, 1, 1)]
         assert len(cube.time) == cube.time_length == 2
 
     def test_read_multiple_files_without_format_has_no_time_axis(self, tmp_path):
         """A default read (no format) leaves ``time`` unset — non-breaking."""
-        cube = DatasetCollection.read_multiple_files(
-            _dated_files(tmp_path), with_order=False
-        )
+        cube = DatasetCollection.from_files(_dated_files(tmp_path))
         assert cube.time is None
 
     def test_constructor_time_length_mismatch_raises(self):

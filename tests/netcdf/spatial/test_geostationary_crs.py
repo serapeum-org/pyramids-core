@@ -135,9 +135,9 @@ class TestGeostationaryCRS:
         """`to_crs(4326)` reprojects straight from the read CRS — no hand-built
         WKT, no `set_crs` — and yields a non-degenerate extent."""
         warped = geos_cube.to_crs(4326)
-        minx, miny, maxx, maxy = warped.bbox
-        assert maxx - minx > 0.1, f"degenerate width: {warped.bbox}"
-        assert maxy - miny > 0.1, f"degenerate height: {warped.bbox}"
+        minx, miny, maxx, maxy = warped.total_bounds
+        assert maxx - minx > 0.1, f"degenerate width: {warped.total_bounds}"
+        assert maxy - miny > 0.1, f"degenerate height: {warped.total_bounds}"
 
 
 class TestGeostationaryFromBytes:
@@ -180,8 +180,8 @@ class TestGeostationaryFromBytes:
     def test_from_bytes_to_crs_matches_on_disk_footprint(self, tmp_path):
         """to_crs(4326) yields the real footprint, not the sub-satellite nadir point it collapsed to."""
         on_disk, from_bytes = self._pair(tmp_path)
-        a = on_disk.to_crs(4326).bbox
-        b = from_bytes.to_crs(4326).bbox
+        a = on_disk.to_crs(4326).total_bounds
+        b = from_bytes.to_crs(4326).total_bounds
         assert b[2] - b[0] > 0.1, f"degenerate (nadir-collapsed) width: {b}"
         assert b[3] - b[1] > 0.1, f"degenerate (nadir-collapsed) height: {b}"
         np.testing.assert_allclose(

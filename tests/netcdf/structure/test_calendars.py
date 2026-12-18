@@ -131,7 +131,7 @@ class TestConvertCalendarRestampsTheAxis:
         """
         cube = _cube([0.0, 1.0, 2.0], "360_day")
 
-        assert _calendar_of(cube.convert_calendar("noleap")) == "noleap"
+        assert _calendar_of(cube.selection.convert_calendar("noleap")) == "noleap"
 
     def test_the_units_are_kept_so_the_offsets_stay_comparable(self):
         """Only the calendar moves; the epoch and the unit do not.
@@ -141,7 +141,7 @@ class TestConvertCalendarRestampsTheAxis:
         """
         cube = _cube([0.0, 1.0, 2.0], "360_day")
 
-        converted = cube.convert_calendar("noleap")
+        converted = cube.selection.convert_calendar("noleap")
 
         assert (
             converted.get_variable("t")._resolved_band_dim_time_attrs()["time"][0]
@@ -156,7 +156,7 @@ class TestConvertCalendarRestampsTheAxis:
         """
         cube = _cube([0.0, 1.0, 2.0], "360_day", values=[5.0, 6.0, 7.0])
 
-        assert _series(cube.convert_calendar("noleap")) == [5.0, 6.0, 7.0]
+        assert _series(cube.selection.convert_calendar("noleap")) == [5.0, 6.0, 7.0]
 
     def test_the_same_dates_keep_the_same_offsets(self):
         """With one epoch and one unit, a date that exists in both calendars lands on the
@@ -167,7 +167,7 @@ class TestConvertCalendarRestampsTheAxis:
         """
         cube = _cube([0.0, 1.0, 2.0], "360_day")
 
-        assert _stamps(cube.convert_calendar("noleap")) == [0.0, 1.0, 2.0]
+        assert _stamps(cube.selection.convert_calendar("noleap")) == [0.0, 1.0, 2.0]
 
     def test_a_date_that_moves_gets_a_new_offset(self):
         """Where the calendars disagree about the length of a month, the number changes.
@@ -182,7 +182,7 @@ class TestConvertCalendarRestampsTheAxis:
         assert str(source[0])[:10] == "2001-03-01", "precondition"
         cube = _cube([0.0, 60.0], "360_day")
 
-        assert _stamps(cube.convert_calendar("noleap")) == [0.0, 59.0]
+        assert _stamps(cube.selection.convert_calendar("noleap")) == [0.0, 59.0]
 
     def test_it_works_on_a_single_variable(self):
         """A variable receiver answers a variable declaring the target calendar.
@@ -211,7 +211,7 @@ class TestConvertCalendarRestampsTheAxis:
         cube = _cube([0.0, 1.0, 2.0], "360_day", values=[5.0, 6.0, 7.0])
         path = tmp_path / "converted.nc"
 
-        cube.convert_calendar("noleap").to_file(str(path))
+        cube.selection.convert_calendar("noleap").to_file(str(path))
         read_back = NetCDFBase.read_file(str(path))
 
         assert _calendar_of(read_back) == "noleap"
@@ -240,7 +240,7 @@ class TestConvertCalendarDropsImpossibleDates:
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            converted = cube.convert_calendar("noleap")
+            converted = cube.selection.convert_calendar("noleap")
 
         assert _series(converted) == [1.0, 3.0]
 
@@ -262,7 +262,7 @@ class TestConvertCalendarDropsImpossibleDates:
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            converted = cube.convert_calendar("360_day")
+            converted = cube.selection.convert_calendar("360_day")
 
         assert _series(converted) == [1.0]
 
@@ -275,7 +275,7 @@ class TestConvertCalendarDropsImpossibleDates:
         cube = _cube([59.0], "all_leap")
 
         with pytest.raises(ValueError, match="would drop every step"):
-            cube.convert_calendar("noleap")
+            cube.selection.convert_calendar("noleap")
 
     def test_align_on_year_drops_nothing(self):
         """The lossless alignment: the position in the year is always expressible.
@@ -286,7 +286,7 @@ class TestConvertCalendarDropsImpossibleDates:
         """
         cube = _cube([58.0, 59.0, 60.0], "all_leap", values=[1.0, 2.0, 3.0])
 
-        converted = cube.convert_calendar("noleap", align_on="year")
+        converted = cube.selection.convert_calendar("noleap", align_on="year")
 
         assert _series(converted) == [1.0, 2.0, 3.0]
         assert _calendar_of(converted) == "noleap"
@@ -300,7 +300,7 @@ class TestConvertCalendarDropsImpossibleDates:
         """
         cube = _cube([0.0, 180.0], "360_day")
 
-        stamps = _stamps(cube.convert_calendar("noleap", align_on="year"))
+        stamps = _stamps(cube.selection.convert_calendar("noleap", align_on="year"))
 
         assert stamps[0] == pytest.approx(0.0, abs=1e-6)
         assert stamps[1] == pytest.approx(182.5, abs=1.0)
@@ -318,7 +318,7 @@ class TestConvertCalendarRefusals:
         cube = _cube([0.0, 1.0], "standard")
 
         with pytest.raises(ValueError, match="martian"):
-            cube.convert_calendar("martian")
+            cube.selection.convert_calendar("martian")
 
     def test_an_unknown_alignment_is_refused(self):
         """Only the two documented alignments exist.
@@ -329,7 +329,7 @@ class TestConvertCalendarRefusals:
         cube = _cube([0.0, 1.0], "standard")
 
         with pytest.raises(ValueError, match="align_on"):
-            cube.convert_calendar("noleap", align_on="whenever")
+            cube.selection.convert_calendar("noleap", align_on="whenever")
 
     def test_a_cube_without_cf_time_units_is_refused(self):
         """Offsets cannot be decoded without the units that count them.
@@ -347,7 +347,7 @@ class TestConvertCalendarRefusals:
         )
 
         with pytest.raises(ValueError, match="CF time units"):
-            cube.convert_calendar("noleap")
+            cube.selection.convert_calendar("noleap")
 
     def test_an_unknown_dimension_is_refused(self):
         """A name that is not a dimension of the cube.
@@ -358,7 +358,7 @@ class TestConvertCalendarRefusals:
         cube = _cube([0.0, 1.0], "standard")
 
         with pytest.raises(ValueError, match="nope"):
-            cube.convert_calendar("noleap", dim="nope")
+            cube.selection.convert_calendar("noleap", dim="nope")
 
     def test_units_that_look_like_cf_time_but_do_not_parse_are_refused(self):
         """The gap between "looks like CF time" and "cftime can read it".
@@ -373,7 +373,7 @@ class TestConvertCalendarRefusals:
         cube = _cube([0.0, 1.0], "standard", units="days since banana")
 
         with pytest.raises(ValueError, match="could not decode 'time'"):
-            cube.convert_calendar("noleap")
+            cube.selection.convert_calendar("noleap")
 
 
 class TestInterpCalendar:
@@ -508,7 +508,7 @@ class TestThePairDividesTheWork:
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            converted = cube.convert_calendar("noleap")
+            converted = cube.selection.convert_calendar("noleap")
         interpolated = cube.interp_calendar(onto)
 
         assert len(_series(converted)) == 2
@@ -524,7 +524,7 @@ class TestThePairDividesTheWork:
         cube = _cube([0.0, 180.0, 359.0], "360_day", values=[0.0, 10.0, 20.0])
         onto = _cube([90.0, 270.0], "noleap", values=[0.0, 0.0])
 
-        assert _series(cube.convert_calendar("noleap")) == [0.0, 10.0, 20.0]
+        assert _series(cube.selection.convert_calendar("noleap")) == [0.0, 10.0, 20.0]
         assert _series(cube.interp_calendar(onto)) != [0.0, 10.0, 20.0]
 
 
@@ -807,7 +807,7 @@ class TestConvertCalendarKeepsPrecision:
         offset = 0.5 + 50e-3 / 86400.0
         cube = _cube([offset], "all_leap")
 
-        converted = cube.convert_calendar("noleap")
+        converted = cube.selection.convert_calendar("noleap")
 
         decoded = cftime.num2date(
             _stamps(converted), UNITS, "noleap", only_use_cftime_datetimes=True
@@ -828,7 +828,7 @@ class TestConvertCalendarKeepsPrecision:
         """
         cube = _cube([0.0, 359.0], "360_day")
 
-        converted = cube.convert_calendar("noleap", align_on="year")
+        converted = cube.selection.convert_calendar("noleap", align_on="year")
 
         decoded = cftime.num2date(
             _stamps(converted), UNITS, "noleap", only_use_cftime_datetimes=True
@@ -930,7 +930,7 @@ class TestConvertCalendarGuardsItsEpoch:
         cube = _cube([0.0, 1.0], "all_leap", units="days since 2001-02-29")
 
         with pytest.raises(ValueError, match=r"convert_calendar\(\) cannot count"):
-            cube.convert_calendar("noleap")
+            cube.selection.convert_calendar("noleap")
 
     def test_a_valid_epoch_still_converts(self):
         """The guard must not reject the ordinary case.
@@ -940,7 +940,7 @@ class TestConvertCalendarGuardsItsEpoch:
         """
         cube = _cube([0.0, 1.0], "all_leap")
 
-        assert _calendar_of(cube.convert_calendar("noleap")) == "noleap"
+        assert _calendar_of(cube.selection.convert_calendar("noleap")) == "noleap"
 
 
 class TestAlignOnYearStaysMonotonic:
@@ -1178,9 +1178,9 @@ class TestCubeAndMeshShareOneCalendarPlan:
             units="days since 2000-02-29",
         )
         with pytest.raises(ValueError) as cube_raised:
-            cube.convert_calendar("noleap")
+            cube.selection.convert_calendar("noleap")
         with pytest.raises(ValueError) as mesh_raised:
-            mesh.convert_calendar("noleap")
+            mesh.selection.convert_calendar("noleap")
         assert self._REMEDY in str(cube_raised.value)
         assert self._REMEDY in str(mesh_raised.value), (
             "the mesh must carry the cube's remedy clause verbatim, em-dash and all"

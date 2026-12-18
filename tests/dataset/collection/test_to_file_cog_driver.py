@@ -137,19 +137,3 @@ class TestToFileGuards:
         )
         assert len(paths) == collection.time_length
         assert all(Path(p).exists() for p in paths)
-
-
-class TestToCogStackDeprecated:
-    """`to_cog_stack` is kept as a deprecated facade preserving its exact filenames."""
-
-    def test_emits_deprecation_warning(self, collection, tmp_path):
-        """Calling `to_cog_stack` warns that `to_file(driver="cog")` is the replacement."""
-        with pytest.warns(DeprecationWarning, match="to_file"):
-            collection.to_cog_stack(str(tmp_path / "dep"))
-
-    def test_default_filenames_preserved(self, collection, tmp_path):
-        """The facade keeps its `slice_0000.tif` naming and collision-safe default."""
-        with pytest.warns(DeprecationWarning):
-            paths = collection.to_cog_stack(str(tmp_path / "names"))
-        assert paths[0].name == "slice_0000.tif"
-        assert paths[1].name == "slice_0001.tif"

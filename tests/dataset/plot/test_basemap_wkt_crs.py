@@ -54,7 +54,7 @@ def _wkt_mesh():
         data_locations={"d": "face"},
         epsg=28992,
     )
-    ds.set_crs(crs=_WKT)
+    ds.spatial.set_crs(crs=_WKT)
     return ds
 
 

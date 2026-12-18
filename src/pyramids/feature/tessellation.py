@@ -184,7 +184,7 @@ def fishnet_cells(
     Note:
         **A ``minx > maxx`` bounds is refused, deliberately, and this is settled — not an oversight.**
         Elsewhere in pyramids a ``west > east`` box is read as crossing the 180 degree seam:
-        :meth:`Dataset.crop` splits and stitches it, and the OGC readers
+        :meth:`pyramids.dataset.engines.spatial._Spatial.crop` splits and stitches it, and the OGC readers
         (:func:`pyramids.feature._ogc.read_kwargs`) split it into two requests and union the features.
         A fishnet is refused instead, for four reasons that do not apply to either of those:
 

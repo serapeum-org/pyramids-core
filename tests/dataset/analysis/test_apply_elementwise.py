@@ -293,28 +293,3 @@ class TestApplyMultiBand:
         explicit = ds.analysis.apply(lambda v: v + 1, band=0).io.read_array()
         assert default.shape == (3, 3), f"single band stays 2-D, got {default.shape}"
         np.testing.assert_array_equal(default, explicit)
-
-
-class TestApplyElementwiseDeprecation:
-    """``elementwise=`` is deprecated in favour of ``map_blocks`` (#1690)."""
-
-    def test_elementwise_true_warns_and_points_at_map_blocks(self):
-        """Passing ``elementwise=True`` emits a DeprecationWarning naming ``map_blocks``."""
-        arr = np.full((4, 4), 3.0, dtype="float64")
-        ds = Dataset.from_array(
-            arr,
-            geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
-        )
-        with pytest.warns(DeprecationWarning, match="map_blocks"):
-            ds.analysis.apply(lambda v: v * 2, elementwise=True)
-
-    def test_default_apply_does_not_warn(self):
-        """The whole-array default (no ``elementwise=``) fires no DeprecationWarning."""
-        arr = np.full((4, 4), 3.0, dtype="float64")
-        ds = Dataset.from_array(
-            arr,
-            geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            ds.analysis.apply(lambda v: v * 2)

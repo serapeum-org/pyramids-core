@@ -542,7 +542,11 @@ def _weight_values(var: NetCDFBase, weights: Any) -> np.ndarray:
                 f"Pass an array or a NetCDFBase for anything else."
             )
         values = _area_weights(var)
-    elif hasattr(weights, "read_array"):
+    # `_read_array` is the internal polymorphic read `_raster_weights` itself calls, and the
+    # discriminator has to agree with it: a `Dataset` of weights lost its flat `read_array`
+    # in 0.90.0 (#1645) while keeping `_read_array`, so testing the public name sent a
+    # GeoTIFF of weights down the scalar branch and into `float(<Dataset>)`.
+    elif hasattr(weights, "_read_array"):
         values = _raster_weights(var, weights)
     else:
         values = np.asarray(weights, dtype="float64")

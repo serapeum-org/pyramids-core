@@ -26,7 +26,7 @@ The two protocols map onto GDAL differently:
   the WCS reader windows a coverage.
 
 Both readers accept a bbox that **crosses the antimeridian** (``minx > maxx``,
-e.g. ``(170, -10, -170, 10)``), the same wrap :meth:`Dataset.crop` accepts: the
+e.g. ``(170, -10, -170, 10)``), the same wrap :meth:`pyramids.dataset.engines.spatial._Spatial.crop` accepts: the
 request is split at the 180 degree seam, each half is fetched on its own, and the
 two are stitched back into one raster that keeps the west half's geotransform, so
 longitude runs on past the seam (``170 .. 180`` then ``180 .. 190``). See
@@ -512,7 +512,7 @@ def _merge_lon_halves(
     past the seam (``170 .. 180`` then ``180 .. 190``) instead of jumping back to
     -180 mid-raster — the same convention
     :func:`pyramids.dataset.engines.spatial._stitch_lon_halves` gives a stitched
-    :meth:`Dataset.crop`. The pixels are copied as raw bytes, and the west half's
+    :meth:`pyramids.dataset.engines.spatial._Spatial.crop`. The pixels are copied as raw bytes, and the west half's
     band descriptions, metadata, units, no-data value, colour interpretation and
     **colour table** are copied with them, so the same layer renders identically
     whether or not the request happened to cross the seam.
@@ -727,7 +727,7 @@ def from_wms(
 
     Changed from the previous behaviour: a bbox crossing the antimeridian
     (``minx > maxx``) used to be refused as inverted, the way every ``minx > maxx``
-    bbox was. It is now read as a wrap, matching :meth:`Dataset.crop` — two
+    bbox was. It is now read as a wrap, matching :meth:`pyramids.dataset.engines.spatial._Spatial.crop` — two
     ``GetMap`` requests either side of the 180 degree seam, stitched into one
     raster that keeps the west half's geotransform (so its bbox reads e.g.
     ``170 .. 190``). :func:`_seam_windows` documents how the requested pixel width
@@ -805,7 +805,7 @@ def from_wmts(
 
     Changed from the previous behaviour: a bbox crossing the antimeridian
     (``minx > maxx``) used to be refused as inverted. It is now read as a wrap,
-    matching :meth:`Dataset.crop` — the pyramid is windowed either side of the 180
+    matching :meth:`pyramids.dataset.engines.spatial._Spatial.crop` — the pyramid is windowed either side of the 180
     degree seam and the two crops are stitched, keeping the west half's
     geotransform. A wrapping read pins both halves to one resolution (the layer's
     own when ``resolution`` is ``None``) so they land on a single grid; a

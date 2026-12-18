@@ -110,14 +110,24 @@ class TestRasterLikeNegative:
         """A numpy array is not a raster object."""
         assert not isinstance(np.zeros((4, 4)), RasterLike)
 
-    def test_read_only_object_without_operations_is_not_raster_like(self):
-        """An object with only the read surface (no crop/to_crs/... operations) is not RasterLike.
+    def test_an_object_missing_a_required_member_is_not_raster_like(self):
+        """`RasterLike` is satisfied by the read surface plus three methods -- miss one and it fails.
 
-        Locks the complete-dataset-surface contract: the raster operations are
-        required members, not just the geo/grid read properties.
+        Test scenario:
+            This asserted something else until 0.90.0: "the raster operations are required
+            members, not just the geo/grid read properties", with a fixture ending
+            `# deliberately NO crop / to_crs / overlay / extract / overview ops`. #1645 removed
+            exactly those twelve stubs from the protocol, so the claim stopped being true while
+            the test kept passing -- it lacked `from_array` as well, and that alone was enough to
+            fail the check. Measured: the same fixture plus a bare `from_array` classmethod and
+            still no operations satisfies `RasterLike`.
+
+            So the negative case is restated against a member the protocol really does require.
+            `test_operations_are_not_required_members` below pins the other half, so the contract
+            cannot be misread as the old one again.
         """
 
-        class _ReadOnly:
+        class _MissingConstructor:
             epsg = 4326
             total_bounds = None
             top_left_corner = None
@@ -131,18 +141,72 @@ class TestRasterLikeNegative:
             columns = 1
             band_count = 1
 
-            def read_array(self, *a, **k): ...
-
             def read_file(self, *a, **k): ...
-
-            def to_file(self, *a, **k): ...
 
             def plot(self, *a, **k): ...
 
-            # deliberately NO crop / to_crs / overlay / extract / overview ops
+            # no `from_array`, which RasterLike declares
 
-        assert not isinstance(_ReadOnly(), RasterLike), (
-            "an object lacking the raster operations must not satisfy RasterLike"
+        assert not isinstance(_MissingConstructor(), RasterLike), (
+            "an object without `from_array` must not satisfy RasterLike"
+        )
+
+    def test_an_object_missing_the_read_surface_is_not_raster_like(self):
+        """The declared data attributes are enforced too, not just the methods."""
+
+        class _MethodsOnly:
+            @classmethod
+            def from_array(cls, *a, **k): ...
+
+            def read_file(self, *a, **k): ...
+
+            def plot(self, *a, **k): ...
+
+        assert not isinstance(_MethodsOnly(), RasterLike), (
+            "an object with the methods but none of the geo/grid attributes must not satisfy "
+            "RasterLike"
+        )
+
+    def test_operations_are_not_required_members(self):
+        """After 0.90.0 the raster operations are reached through the engines, not the protocol.
+
+        Test scenario:
+            The inverse of the two above, stated so the removal is explicit rather than implied
+            by an absence: an object carrying the read surface and the three methods satisfies
+            `RasterLike` with no `crop`, `to_crs`, `overlay`, `extract` or overview member on it
+            at all. Those live on `ds.spatial` / `ds.analysis` / `ds.io` now. If they are ever
+            made required again, this test fails and says where to look.
+        """
+
+        class _NoOperations:
+            epsg = 4326
+            total_bounds = None
+            top_left_corner = None
+            geotransform = None
+            raster = None
+            no_data_value = None
+            shape = None
+            crs = None
+            cell_size = 1.0
+            rows = 1
+            columns = 1
+            band_count = 1
+
+            @classmethod
+            def from_array(cls, *a, **k): ...
+
+            def read_file(self, *a, **k): ...
+
+            def plot(self, *a, **k): ...
+
+        instance = _NoOperations()
+        for operation in ("crop", "to_crs", "overlay", "extract", "create_overviews"):
+            assert not hasattr(instance, operation), (
+                f"fixture must not carry {operation}"
+            )
+        assert isinstance(instance, RasterLike), (
+            "the read surface plus from_array/read_file/plot is the whole of RasterLike now; if "
+            "this fails, an operation was added back to the protocol"
         )
 
     def test_vector_spatial_object_is_not_raster_like(self):

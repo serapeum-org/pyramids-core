@@ -77,7 +77,7 @@ Install: `pip install 'pyramids-lazy'`.
 
 ## Terrain-RGB — `to_terrain_rgb(...)`
 
-`Dataset.to_terrain_rgb(path)` encodes a single-band elevation raster (a DEM in
+`Dataset.io.to_terrain_rgb(path)` encodes a single-band elevation raster (a DEM in
 metres) into terrain-RGB so browser/GPU engines (MapLibre `raster-dem`,
 deck.gl, Cesium) can decode elevation and render 3-D terrain. The elevation is
 packed into the R/G/B channels; no-data pixels become fully transparent

@@ -635,22 +635,6 @@ class TestToCrsCanonicalParameter:
         assert result.ok, result.failures
         assert result.outputs[0].epsg == 3857, result.outputs[0].epsg
 
-    def test_crs_runs_without_any_deprecation(self):
-        """The canonical ``crs`` spelling runs with no deprecation at all.
-
-        Test scenario:
-            A ``crs=`` pipeline emits no ``DeprecationWarning`` — the runner does
-            not touch the deprecated engine path.
-        """
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            result = run(
-                Pipeline([("to_crs", {"crs": 3857})]), self._raster(), on_error="raise"
-            )
-        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
-        assert not deprecations, [str(w.message) for w in deprecations]
-        assert result.outputs[0].epsg == 3857, result.outputs[0].epsg
-
     def test_to_epsg_warns_but_not_from_a_pyramids_engine_frame(self):
         """An old ``to_epsg`` spec warns, runs, and the warning is actionable.
 

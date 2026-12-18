@@ -1,8 +1,8 @@
 """Spatial engine.
 
 Owns the Spatial family of operations on a Dataset. Accessed as
-``ds.spatial``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.spatial.<method>(...)`` are equivalent.
+``ds.spatial``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the
+engine is now the only spelling.
 """
 
 from __future__ import annotations
@@ -582,9 +582,8 @@ class _Spatial(_Engine["Dataset"]):
     """Mixin providing CRS, resampling, alignment and cropping operations for Dataset.
 
     Owns `set_crs`, `to_crs`, `warped_view`, `wrap_longitude`, `resample`,
-    `fill_gaps`, `same_grid`, `align` and `crop`. `Dataset` exposes a same-named
-    facade for each, so `ds.crop(...)` and `ds.spatial.crop(...)` are
-    equivalent.
+    `fill_gaps`, `same_grid`, `align` and `crop`. The same-named facades on ``Dataset`` were
+    removed at 0.90.0 (#1645), so the engine is now the only spelling.
 
     `crop` is the **single owner of the crop fill policy**: a rectangular array
     has no way to hold an absent cell, so the cells a mask excludes need a
@@ -864,6 +863,16 @@ class _Spatial(_Engine["Dataset"]):
                 )
             dst_obj = self._reproject_with_ReprojectImage(dst_sr, resampling_method)
         else:
+            # A root MDIM container has no single raster to warp: GDAL fails deep inside
+            # `gdal.Warp` with "Input file ... not recognised". `warped_view` guarded this and
+            # named the way through; it was removed in 0.90.0 (#1645) having pointed callers
+            # here, so the guard belongs on this path rather than disappearing with it.
+            if getattr(self._ds, "_is_root_container", False):
+                raise ValueError(
+                    "the lazy reprojection works on a single variable, not a root NetCDF "
+                    "container -- call get_variable(<name>) first and reproject that, or call "
+                    "to_crs() on the container itself, which fans out per variable."
+                )
             # cell_size may be a scalar (square) or an (x_res, y_res) pair (non-square output).
             x_res, y_res = _resolve_resolution(cell_size)
             _validate_warp_bbox(bbox)
@@ -885,114 +894,6 @@ class _Spatial(_Engine["Dataset"]):
             )
 
         return dst_obj
-
-    def warped_view(
-        self,
-        crs: int | str | Any,
-        method: str = DEFAULT_RESAMPLING,
-        *,
-        cell_size: float | tuple[float, float] | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
-    ) -> Dataset:
-        """Return a lazy, reprojected **view** of the dataset (no pixels warped yet).
-
-        .. deprecated::
-            Use ``to_crs(crs, ..., multithread=True)``; its default
-            (``maintain_alignment=False``) already returns the same lazy read-only warped
-            VRT, and only ``maintain_alignment=True`` materialises the result. Removed in
-            0.90.0.
-
-        Builds an in-memory warped VRT: nothing is resampled until a window is
-        read, and a windowed read warps **only that window**. This is the lazy
-        counterpart of :meth:`to_crs` — prefer it for tile serving, partial
-        reads of reprojected data, and chained virtual pipelines; prefer
-        :meth:`to_crs` when you will consume the whole reprojected raster.
-
-        The returned Dataset keeps a reference to its source, so the source
-        handle cannot be garbage-collected underneath the view.
-
-        Note:
-            The view captures its source **by handle, not by value**: the VRT
-            re-reads the source's geotransform, projection, and pixels lazily on
-            each windowed read. Mutating the source in place after the view is
-            built (for example :meth:`set_crs` or anything that rewrites the
-            geotransform) leaves the view reading from the now-changed source and
-            is undefined. Treat the source as read-only for the lifetime of the
-            view, or rebuild the view after mutating the source.
-
-        Args:
-            crs: Target CRS in any form :meth:`pyproj.CRS.from_user_input`
-                accepts (EPSG int, ``"EPSG:3857"``, WKT, PROJ4, pyproj CRS).
-            method: Resampling method used when windows are read. Any name
-                accepted by :func:`pyramids.base._utils.resolve_resampling`
-                (case- and whitespace-insensitive). Default is
-                ``"nearest neighbor"``.
-            cell_size: Optional output pixel size in target-CRS units. A scalar
-                applies to both axes (square cells); an ``(x_res, y_res)`` pair
-                gives non-square cells. ``None`` lets GDAL pick the size that
-                preserves the source resolution.
-            bbox: Optional ``(min_x, min_y, max_x, max_y)`` output extent in
-                the **target** CRS; ``None`` covers the warped source extent.
-
-        Returns:
-            Dataset: A read-only, VRT-backed reprojected view.
-
-        Raises:
-            CRSError: ``crs`` cannot be interpreted as a CRS, or the **source** raster has no
-                CRS to reproject from (the ``require_crs_spec`` guard shared with
-                :meth:`to_crs`; ``CRSError`` is a :class:`ValueError` subclass).
-            TypeError: ``method`` is not a string.
-            ValueError: ``method`` is not a supported resampling method, or an invalid ``bbox``
-                was given.
-            RuntimeError: GDAL could not build the warped VRT.
-
-        Examples:
-            - A view reports the warped CRS without materialising pixels, and
-              a windowed read matches the eager reprojection:
-                ```python
-                >>> import numpy as np
-                >>> from pyramids.dataset import Dataset, GeoReference
-                >>> src = Dataset.from_array(
-                ...     np.random.rand(8, 8).astype("float32"),
-                ...     geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=0.01, epsg=4326),
-                ... )
-                >>> view = src.spatial.to_crs(3857, multithread=True)
-                >>> view.epsg
-                3857
-                >>> eager = src.spatial.to_crs(3857)
-                >>> bool(np.allclose(view.io.read_array(), eager.io.read_array()))
-                True
-
-                ```
-            - The view holds its source alive (safe to drop the original):
-                ```python
-                >>> import numpy as np
-                >>> from pyramids.dataset import Dataset
-                >>> src = Dataset.from_array(
-                ...     np.ones((4, 4), dtype="float32"),
-                ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=0.01, epsg=4326),
-                ... )
-                >>> view = src.spatial.to_crs(3857, multithread=True)
-                >>> del src
-                >>> view.io.read_array().shape == (view.rows, view.columns)
-                True
-
-                ```
-
-        See Also:
-            Spatial.to_crs: The reprojection this delegates to. Its default
-                (``maintain_alignment=False``) also returns a lazy read-only VRT -- the same
-                construction as here, minus ``bbox``/``multithread``; only
-                ``maintain_alignment=True`` materialises the result.
-        """
-        warnings.warn(
-            "`warped_view` is deprecated and will be removed in 0.90.0; use "
-            "`to_crs(crs, ..., multithread=True)` — its default (maintain_alignment=False) "
-            "already returns the same lazy read-only warped VRT.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._warped_view_impl(crs, method, cell_size=cell_size, bbox=bbox)
 
     def _warped_view_impl(
         self,
@@ -2737,7 +2638,7 @@ class _Spatial(_Engine["Dataset"]):
 
         Semantics: the crop keeps **every pixel the box overlaps** — the cells from
         ``floor`` of the west/north edges to ``ceil`` of the east/south edges in
-        pixel space — the same all-touched convention :meth:`Dataset.read_array`
+        pixel space — the same all-touched convention :meth:`pyramids.dataset.engines.io._IO.read_array`
         uses for its ``bbox=`` argument. The ``bbox=`` crop's warp fallback
         (reprojection / rotated grids) is run with an all-touched cutline so it
         keeps the same cells; only a user-supplied polygon ``mask=`` keeps GDAL's

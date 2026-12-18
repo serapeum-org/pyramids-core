@@ -47,7 +47,7 @@ def _make_geoloc_dataset(tmp_path, *, drop_x=False) -> Dataset:
     }
     if drop_x:
         del domain["X_DATASET"]
-    ds.set_meta_data(domain, domain="GEOLOCATION")
+    ds.set_metadata(domain, domain="GEOLOCATION")
     return ds
 
 
@@ -97,11 +97,6 @@ class TestGeolocate:
             to_epsg=4326, cell_size=0.5
         )
         assert out.geotransform[1] == pytest.approx(0.5)
-
-    def test_facade_parity(self, tmp_path):
-        """`ds.geolocate` mirrors `ds.georef.geolocate`."""
-        ds = _make_geoloc_dataset(tmp_path)
-        assert ds.geolocate(to_epsg=4326).epsg == ds.georef.geolocate(to_epsg=4326).epsg
 
     def test_no_domain_raises(self):
         """geolocate on a plain raster raises GeolocationArrayError."""

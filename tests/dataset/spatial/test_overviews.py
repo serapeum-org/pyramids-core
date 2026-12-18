@@ -341,9 +341,11 @@ class TestCreateOverviewsPathlessGuard:
         finally:
             dataset.close()
 
-    @pytest.mark.parametrize("method", ["to_crs", "warped_view"])
+    @pytest.mark.parametrize(
+        "multithread", [False, True], ids=["to_crs", "to_crs_multithread"]
+    )
     def test_pathless_warped_vrt_still_builds_overviews(
-        self, tmp_path, monkeypatch, method
+        self, tmp_path, monkeypatch, multithread
     ):
         """A warped VRT has no path either, but holds its overviews in RAM.
 
@@ -353,11 +355,11 @@ class TestCreateOverviewsPathlessGuard:
             nothing is written to the working directory.
         """
         monkeypatch.chdir(tmp_path)
-        source = _overviewed_raster(tmp_path, f"warped_src_{method}.tif")
+        source = _overviewed_raster(tmp_path, f"warped_src_{multithread}.tif")
         dataset = Dataset.read_file(source)
         view = None
         try:
-            view = getattr(dataset, method)(3857)
+            view = dataset.spatial.to_crs(3857, multithread=multithread)
             assert view.driver_type == "vrt", "precondition: the warped view is a VRT"
             assert not view.raster.GetDescription(), "precondition: it has no path"
             view.io.create_overviews("average", overview_levels=[2])
@@ -767,7 +769,7 @@ class TestCreateOverviewsPathlessGuard:
             level = dataset.io.get_overview_dataset(overview_index=0)
             caught = None
             try:
-                getattr(level, method)()
+                getattr(level.io, method)()
             except PyramidsError as error:
                 caught = error
             assert isinstance(caught, OverviewTargetError), (
@@ -840,7 +842,7 @@ class TestCreateOverviewsPathlessGuard:
             )
             with warnings.catch_warnings(record=True) as recorded:
                 warnings.simplefilter("always")
-                dataset.recreate_overviews(resampling_method="average")
+                dataset.io.recreate_overviews(resampling_method="average")
             assert not [w for w in recorded if issubclass(w.category, UserWarning)], (
                 f"the path-ful VRT should regenerate silently, got {recorded}"
             )
@@ -1271,7 +1273,7 @@ class TestCreateOverviewsPathlessGuard:
         )
         view = None
         try:
-            view = dataset.spatial.warped_view(3857)
+            view = dataset.spatial.to_crs(3857, multithread=True)
             assert view.io.overview_count == [0], (
                 f"precondition: the view has no levels, {view.overview_count}"
             )
@@ -1302,7 +1304,7 @@ class TestCreateOverviewsPathlessGuard:
             with warnings.catch_warnings(record=True) as recorded:
                 warnings.simplefilter("always")
                 with pytest.raises(OverviewTargetError, match="nowhere to go"):
-                    wrapper.recreate_overviews()
+                    wrapper.io.recreate_overviews()
             assert not [w for w in recorded if issubclass(w.category, UserWarning)], (
                 f"the dead advice must not be emitted, got {[str(w.message) for w in recorded]}"
             )
@@ -1961,7 +1963,7 @@ class TestRecreateOverviewsContract:
             dataset.io.create_overviews(overview_levels=[2])
             with warnings.catch_warnings(record=True) as recorded:
                 warnings.simplefilter("always")
-                dataset.recreate_overviews()
+                dataset.io.recreate_overviews()
             user_warnings = [w for w in recorded if issubclass(w.category, UserWarning)]
             assert not user_warnings, (
                 f"happy path should not warn, got {[str(w.message) for w in user_warnings]}"
@@ -2364,7 +2366,7 @@ class TestGetOverviewDataset:
             dataset.attach_gdal_env({"AWS_REQUEST_PAYER": "requester"})
             with warnings.catch_warnings(record=True) as recorded:
                 warnings.simplefilter("always")
-                local_level = dataset.get_overview_dataset()
+                local_level = dataset.io.get_overview_dataset()
             assert not [w for w in recorded if "cloud credentials" in str(w.message)], (
                 "a local parent must not warn, even carrying an env"
             )
@@ -2376,7 +2378,7 @@ class TestGetOverviewDataset:
             dataset.attach_gdal_env(None)
             with warnings.catch_warnings(record=True) as recorded:
                 warnings.simplefilter("always")
-                without_env = dataset.get_overview_dataset()
+                without_env = dataset.io.get_overview_dataset()
             assert not [w for w in recorded if "cloud credentials" in str(w.message)], (
                 "no credentials means nothing can be stranded"
             )
@@ -2710,7 +2712,7 @@ class TestGetOverviewDataset:
             np.zeros((32, 32), dtype="float32"),
             geo_ref=GeoReference(top_left_corner=(0.0, 32.0), cell_size=1.0, epsg=4326),
         )
-        described.meta_data = {"units": "K", "source": "reanalysis"}
+        described.metadata = {"units": "K", "source": "reanalysis"}
         bare = Dataset.from_array(
             np.zeros((32, 32), dtype="float32"),
             geo_ref=GeoReference(top_left_corner=(0.0, 32.0), cell_size=1.0, epsg=4326),
@@ -2721,12 +2723,12 @@ class TestGetOverviewDataset:
             bare.io.create_overviews(overview_levels=[2])
             described_level = described.io.get_overview_dataset()
             expected = {"units": "K", "source": "reanalysis"}
-            assert described_level.meta_data == expected, (
-                f"dataset metadata lost: {described_level.meta_data}"
+            assert described_level.metadata == expected, (
+                f"dataset metadata lost: {described_level.metadata}"
             )
             bare_level = bare.io.get_overview_dataset()
-            assert bare_level.meta_data == {}, (
-                f"a metadata-less parent must not gain any: {bare_level.meta_data}"
+            assert bare_level.metadata == {}, (
+                f"a metadata-less parent must not gain any: {bare_level.metadata}"
             )
         finally:
             for handle in (described_level, bare_level):

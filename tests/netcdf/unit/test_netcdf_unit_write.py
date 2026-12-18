@@ -54,7 +54,7 @@ class TestNoDataValueSetter:
 
 
 class TestMetaDataSetter:
-    """Tests for NetCDFBase.meta_data setter."""
+    """Tests for NetCDFBase.metadata setter."""
 
     def test_setter_with_dict(self):
         """Verify meta_data setter accepts a plain dict and sets items.
@@ -63,7 +63,7 @@ class TestMetaDataSetter:
         calling SetMetadataItem for each key.
         """
         nc = make_2d_nc()
-        nc.meta_data = {"source": "test", "version": "1.0"}
+        nc.metadata = {"source": "test", "version": "1.0"}
         gdal_meta = nc._raster.GetMetadata()
         assert gdal_meta.get("source") == "test", (
             f"Expected 'test', got {gdal_meta.get('source')}"
@@ -88,7 +88,7 @@ class TestMetaDataSetter:
             structural=None,
             created_with={"gdal": "3.12"},
         )
-        nc.meta_data = custom_meta
+        nc.metadata = custom_meta
         assert nc._cached_meta_data is custom_meta, (
             "Expected _cached_meta_data to be the assigned object"
         )

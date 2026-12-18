@@ -365,7 +365,7 @@ class TestCoordinateDerivedGeotransform:
         )
         var = NetCDFBase.read_file(path).get_variable("Band1")
         assert var._md_x_flipped is True
-        assert var.bbox == pytest.approx([20.0, 6.0, 30.0, 10.0])
+        assert var.total_bounds == pytest.approx([20.0, 6.0, 30.0, 10.0])
 
 
 class TestClassicDriverNotUsedForPixels:

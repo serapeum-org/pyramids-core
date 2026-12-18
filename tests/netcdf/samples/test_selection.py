@@ -71,7 +71,9 @@ class TestAntimeridianCrop:
         strip = var.crop(bbox=(170.0, -10.0, -170.0, 10.0))
         assert isinstance(strip, NetCDFBase), "result stays a NetCDF variable"
         assert strip.shape == (1, 20, 20), "20 lat x 20 lon strip"
-        assert strip.bbox == pytest.approx([170.0, -10.0, 190.0, 10.0]), "past seam"
+        assert strip.total_bounds == pytest.approx([170.0, -10.0, 190.0, 10.0]), (
+            "past seam"
+        )
         expected = np.concatenate([arr[80:100, 350:360], arr[80:100, 0:10]], axis=-1)
         got = np.asarray(strip.read_array())
         assert np.array_equal(got, expected), "seam values preserved"
@@ -123,7 +125,9 @@ class TestAntimeridianCrop:
         for name, src in (("v", v_arr), ("w", w_arr)):
             var = cropped.get_variable(name)
             assert var.shape == (1, 20, 20), f"{name} strip shape"
-            assert var.bbox == pytest.approx([170.0, -10.0, 190.0, 10.0]), "past seam"
+            assert var.total_bounds == pytest.approx([170.0, -10.0, 190.0, 10.0]), (
+                "past seam"
+            )
             expected = np.concatenate(
                 [src[80:100, 350:360], src[80:100, 0:10]], axis=-1
             )
@@ -159,8 +163,10 @@ class TestAntimeridianCrop:
             variable_name="v",
         )  # lon 170..180 only (west side of the seam)
         strip = nc.get_variable("v").crop(bbox=(175.0, -10.0, -170.0, 10.0))
-        assert strip.bbox[0] == pytest.approx(175.0), "west edge kept"
-        assert strip.bbox[2] == pytest.approx(180.0), "only the west half (no wrap)"
+        assert strip.total_bounds[0] == pytest.approx(175.0), "west edge kept"
+        assert strip.total_bounds[2] == pytest.approx(180.0), (
+            "only the west half (no wrap)"
+        )
 
     def test_chunks_rejected_on_container(self):
         """``chunks`` is unsupported for an antimeridian container crop (eager merge)."""

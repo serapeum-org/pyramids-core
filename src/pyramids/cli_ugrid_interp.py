@@ -12,7 +12,7 @@ mesh, applies one along-time / along-value transform, and writes a new mesh file
 - and the per-variable value transforms (``convert-units``, ``shift``, ``dropna``).
 
 Each command maps 1:1 onto an existing ``MeshDataset`` method; no mesh logic lives here. The
-output is written with :meth:`MeshDataset.to_file`. Two theme methods have no CLI surface:
+output is written with :meth:`pyramids.netcdf.ugrid.engines.io._MeshIO.to_file`. Two theme methods have no CLI surface:
 ``curvefit`` takes a Python callable (``func``) a shell cannot supply, and ``polyfit`` returns
 a variable on a ``coefficient`` dimension that ``MeshDataset.to_file`` cannot yet serialize
 (it raises ``RuntimeError: Illegal numpy array rank 2``), so there is no mesh file to write.

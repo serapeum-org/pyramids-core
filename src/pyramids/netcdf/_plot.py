@@ -1762,7 +1762,7 @@ class NetCDFPlot:
         1. Explicit user ``coords=``. Accepts a length-2 sequence of
            variable-name strings *or* numpy arrays.
         2. A ``_curvilinear_coords`` attribute stored on the dataset —
-           set by :meth:`NetCDFBase._crop_curvilinear` so a cropped
+           set by :meth:`pyramids.netcdf.engines.selection._Selection._crop_curvilinear` so a cropped
            curvilinear subset replots on its windowed 2-D coordinates.
         3. The variable's CF ``coordinates`` attribute, which lists
            the auxiliary coord variables for the data variable.

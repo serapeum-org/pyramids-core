@@ -54,7 +54,7 @@ def tiny_tif(tmp_path) -> str:
 def _read_on_subprocess(payload: bytes) -> tuple[int, int, float]:
     """Worker that unpickles + reads; runs in a forked process."""
     ds = pickle.loads(payload)
-    arr = ds.read_array()
+    arr = ds.io.read_array()
     return (ds.rows, ds.columns, float(arr[0, 0]))
 
 

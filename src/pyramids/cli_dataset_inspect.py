@@ -8,20 +8,20 @@ over an existing :class:`~pyramids.dataset.Dataset` call and registers itself as
 
 Commands registered by :func:`add_dataset_inspect_commands`:
 
-- ``stats`` → :meth:`Dataset.stats`
-- ``histogram`` → :meth:`Dataset.get_histogram`
-- ``get-metadata`` → :meth:`Dataset.get_meta_data`
-- ``get-attribute-table`` → :meth:`Dataset.get_attribute_table`
-- ``set-attribute-table`` → :meth:`Dataset.set_attribute_table` (edits the raster
+- ``stats`` → :meth:`pyramids.dataset.engines.analysis._Analysis.stats`
+- ``histogram`` → :meth:`pyramids.dataset.engines.analysis._Analysis.get_histogram`
+- ``get-metadata`` → :attr:`pyramids.dataset.Dataset.metadata`
+- ``get-attribute-table`` → :meth:`pyramids.dataset.engines.bands._Bands.get_attribute_table`
+- ``set-attribute-table`` → :meth:`pyramids.dataset.engines.bands._Bands.set_attribute_table` (edits the raster
   **in place** — the attribute table is written into the file, so there is no
   output path and no ``--overwrite``)
-- ``mask-flags`` → :meth:`Dataset.mask_flags`
-- ``footprint`` → :meth:`Dataset.footprint`
-- ``cell-area`` → :meth:`Dataset.cell_area`
-- ``domain-area`` → :meth:`Dataset.domain_area`
-- ``count-domain-cells`` → :meth:`Dataset.count_domain_cells`
-- ``same-grid`` → :meth:`Dataset.same_grid`
-- ``checksum`` → :meth:`Dataset.checksum`
+- ``mask-flags`` → :meth:`pyramids.dataset.engines.analysis._Analysis.mask_flags`
+- ``footprint`` → :meth:`pyramids.dataset.engines.analysis._Analysis.footprint`
+- ``cell-area`` → :meth:`pyramids.dataset.engines.cell._Cell.cell_area`
+- ``domain-area`` → :meth:`pyramids.dataset.engines.analysis._Analysis.domain_area`
+- ``count-domain-cells`` → :meth:`pyramids.dataset.engines.analysis._Analysis.count_domain_cells`
+- ``same-grid`` → :meth:`pyramids.dataset.engines.spatial._Spatial.same_grid`
+- ``checksum`` → :meth:`pyramids.dataset.engines.bands._Bands.checksum`
 
 No methods are deferred — each of the twelve is a natural one-shot verb.
 """

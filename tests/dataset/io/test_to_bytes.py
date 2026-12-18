@@ -289,16 +289,6 @@ class TestToBytes:
             restored.io.read_array(), arr, err_msg="multi-band values changed"
         )
 
-    def test_facade_delegates_to_engine(self, ramp_dataset):
-        """Dataset.to_bytes and IO.to_bytes return identical payloads.
-
-        Test scenario:
-            The facade is a pure delegation of the engine method.
-        """
-        assert ramp_dataset.to_bytes() == ramp_dataset.io.to_bytes(), (
-            "facade and engine outputs differ"
-        )
-
     def test_concurrent_to_bytes_are_independent(self):
         """Parallel to_bytes calls do not cross-contaminate (M2).
 

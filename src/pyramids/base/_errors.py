@@ -358,7 +358,7 @@ class ContainerRasterWarning(UserWarning):
 class NoDataCollisionWarning(UserWarning):
     """Pyramids-emitted warning that a no-data sentinel also occurs as real data.
 
-    Emitted by :meth:`pyramids.dataset.Dataset.combine` when the caller's
+    Emitted by :meth:`pyramids.dataset.engines.analysis._Analysis.combine` when the caller's
     explicit ``no_data_value=`` is a value the combining function actually
     produced. Every such cell reads back as a gap, so the raster looks
     partly — or entirely — empty to any consumer that honours the sentinel,
@@ -376,7 +376,7 @@ class NoDataCollisionWarning(UserWarning):
 class DtypeNarrowingWarning(UserWarning):
     """Pyramids-emitted warning that a write will not preserve the band dtype.
 
-    Emitted by :meth:`pyramids.dataset.Dataset.to_file` when the driver it
+    Emitted by :meth:`pyramids.dataset.engines.io._IO.to_file` when the driver it
     resolves for the destination — from the path extension, or from an explicit
     `driver=` — cannot store the source dtype. GDAL's `CreateCopy`
     substitutes the nearest type it does support rather than refusing — a
@@ -395,7 +395,7 @@ class DtypeNarrowingWarning(UserWarning):
     Two paths sit outside the check by construction: an `.asc` destination
     never reaches a GDAL driver (the ascii writer emits full precision through
     `str()`), and `driver="COG"` delegates to
-    :meth:`pyramids.dataset.Dataset.to_cog` before the check runs.
+    :meth:`pyramids.dataset.engines.cog._COG.to_cog` before the check runs.
 
     Writing an 8-bit image to PNG or JPEG is a legitimate thing to do, so this
     warns rather than raising. Silence it once the conversion is deliberate::

@@ -312,7 +312,7 @@ class TestCogEngineResamplingNames:
             ``"Sinc"`` is lowercased to ``"sinc"`` which is not registered;
             the error lists the valid choices.
         """
-        bbox = tuple(ramp.bbox)
+        bbox = tuple(ramp.total_bounds)
         with pytest.raises(ValueError, match="unknown resampling") as exc:
             ramp.cog.read_part(bbox, bbox_crs=4326, resampling="Sinc")
         assert "bilinear" in str(exc.value), (
@@ -326,7 +326,7 @@ class TestCogEngineResamplingNames:
             Passing a raw GDAL constant (int) must produce a clear TypeError,
             not an AttributeError from the normalisation.
         """
-        bbox = tuple(ramp.bbox)
+        bbox = tuple(ramp.total_bounds)
         with pytest.raises(TypeError, match="must be a string"):
             ramp.cog.read_part(bbox, bbox_crs=4326, resampling=1)
 

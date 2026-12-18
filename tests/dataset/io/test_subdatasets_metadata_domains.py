@@ -334,44 +334,30 @@ class TestMetadataDomains:
 
     def test_default_domain_matches_meta_data(self, plain):
         """`get_meta_data()` equals `meta_data` on a plain Dataset."""
-        assert plain.get_meta_data() == plain.meta_data, "default domain must match"
+        assert plain.get_metadata() == plain.metadata, "default domain must match"
 
     def test_read_named_domain(self, plain):
         """A named domain reads as a dict (empty if absent)."""
-        result = plain.get_meta_data("IMAGE_STRUCTURE")
+        result = plain.get_metadata("IMAGE_STRUCTURE")
         assert isinstance(result, dict), f"expected a dict, got {type(result)}"
 
     def test_meta_data_domains_is_list_of_str(self, plain):
         """`meta_data_domains` is a list of domain names (None normalised away)."""
-        domains = plain.meta_data_domains
+        domains = plain.metadata_domains
         assert isinstance(domains, list), "meta_data_domains must be a list"
         assert all(isinstance(d, str) for d in domains), "entries must be str"
 
-    def test_public_name_is_metadata_domains_with_deprecated_alias(self, plain):
-        """`metadata_domains` is the canonical name; `meta_data_domains` stays as alias.
-
-        The naming cleanup (#1462) made the one-word `metadata_domains` canonical,
-        consistent with the `metadata` / `get_metadata` siblings. The old two-word
-        `meta_data_domains` is kept as a deprecation-warning alias, so both resolve.
-        """
-        assert hasattr(plain, "metadata_domains"), (
-            "metadata_domains is the canonical public name"
-        )
-        assert hasattr(plain, "meta_data_domains"), (
-            "meta_data_domains is kept as a deprecated alias"
-        )
-
     def test_set_meta_data_round_trips_a_custom_domain(self, plain):
         """A custom domain can be written and read back, and appears in the list."""
-        plain.set_meta_data({"A": "1", "B": "2"}, domain="MYDOMAIN")
-        assert plain.get_meta_data("MYDOMAIN") == {"A": "1", "B": "2"}, "round-trip"
-        assert "MYDOMAIN" in plain.meta_data_domains, "written domain must be listed"
+        plain.set_metadata({"A": "1", "B": "2"}, domain="MYDOMAIN")
+        assert plain.get_metadata("MYDOMAIN") == {"A": "1", "B": "2"}, "round-trip"
+        assert "MYDOMAIN" in plain.metadata_domains, "written domain must be listed"
 
     def test_set_meta_data_replaces_the_domain(self, plain):
         """The setter replaces a domain's metadata rather than merging."""
-        plain.set_meta_data({"A": "1", "B": "2"}, domain="D")
-        plain.set_meta_data({"C": "3"}, domain="D")
-        assert plain.get_meta_data("D") == {"C": "3"}, "set_meta_data must replace"
+        plain.set_metadata({"A": "1", "B": "2"}, domain="D")
+        plain.set_metadata({"C": "3"}, domain="D")
+        assert plain.get_metadata("D") == {"C": "3"}, "set_meta_data must replace"
 
     def test_set_meta_data_rejects_default_domain(self, plain):
         """set_meta_data refuses the default domain (it would drop GDAL-managed keys).
@@ -381,43 +367,41 @@ class TestMetadataDomains:
         points callers at the merging meta_data setter instead.
         """
         with pytest.raises(ValueError, match="named domains only"):
-            plain.set_meta_data({"X": "1"})
+            plain.set_metadata({"X": "1"})
 
     def test_get_meta_data_xml_domain_returns_list(self, plain):
         """An xml:* domain returns a list of XML strings, mirroring GDAL."""
         plain._raster.SetMetadata(["<root>hi</root>"], "xml:TEST")
-        result = plain.get_meta_data("xml:TEST")
+        result = plain.get_metadata("xml:TEST")
         assert result == ["<root>hi</root>"], (
             f"xml domain must be a list, got {result!r}"
         )
 
     def test_set_meta_data_writes_xml_domain_as_list(self, plain):
         """An xml:* domain round-trips through set_meta_data as a single-element list."""
-        plain.set_meta_data(["<root>v</root>"], domain="xml:FOO")
-        result = plain.get_meta_data("xml:FOO")
+        plain.set_metadata(["<root>v</root>"], domain="xml:FOO")
+        result = plain.get_metadata("xml:FOO")
         assert result == ["<root>v</root>"], (
             f"xml domain must round-trip, got {result!r}"
         )
 
     def test_set_meta_data_empty_dict_empties_keys_but_keeps_domain(self, plain):
         """Assigning {} empties a domain's keys while the domain name stays listed."""
-        plain.set_meta_data({"A": "1"}, domain="D")
-        plain.set_meta_data({}, domain="D")
-        assert plain.get_meta_data("D") == {}, (
-            "an empty dict must empty the domain keys"
-        )
-        assert "D" in plain.meta_data_domains, "the emptied domain name is still listed"
+        plain.set_metadata({"A": "1"}, domain="D")
+        plain.set_metadata({}, domain="D")
+        assert plain.get_metadata("D") == {}, "an empty dict must empty the domain keys"
+        assert "D" in plain.metadata_domains, "the emptied domain name is still listed"
 
     def test_meta_data_domains_normalizes_none(self, plain, mocker):
         """A GDAL handle returning None for the domain list normalises to []."""
         mocker.patch.object(plain._raster, "GetMetadataDomainList", return_value=None)
-        assert plain.meta_data_domains == [], "None must normalise to an empty list"
+        assert plain.metadata_domains == [], "None must normalise to an empty list"
 
     def test_meta_data_setter_still_merges(self, plain):
         """The existing `meta_data` setter is unchanged (per-key merge)."""
-        plain.meta_data = {"A": "1"}
-        plain.meta_data = {"B": "2"}
-        assert plain.get_meta_data() == {"A": "1", "B": "2"}, "meta_data still merges"
+        plain.metadata = {"A": "1"}
+        plain.metadata = {"B": "2"}
+        assert plain.get_metadata() == {"A": "1", "B": "2"}, "meta_data still merges"
 
     def test_set_meta_data_read_only_raises(self, tmp_path):
         """Writing metadata on a read-only on-disk dataset raises ReadOnlyError."""
@@ -428,4 +412,4 @@ class TestMetadataDomains:
         ).io.to_file(str(path))
         ds = Dataset.read_file(str(path), read_only=True)
         with pytest.raises(ReadOnlyError, match="read-only"):
-            ds.set_meta_data({"A": "1"}, domain="D")
+            ds.set_metadata({"A": "1"}, domain="D")

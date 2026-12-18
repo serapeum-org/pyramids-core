@@ -12,7 +12,7 @@ on; the cleopatra optional dependency is checked via `pyramids.base._utils.requi
 ```mermaid
 flowchart LR
     U["MeshDataset.plot(var)"] --> MR["mesh_render<br/>(_plot_helpers.py)"]
-    O["MeshDataset.plot_outline()"] --> PMO["plot_mesh_outline(mesh)"]
+    O["MeshDataset.glyph.plot_outline()"] --> PMO["plot_mesh_outline(mesh)"]
     MR --> PMD["plot_mesh_data(mesh, data, location)"]
     PMD --> G(["cleopatra MeshGlyph"])
     PMO --> G

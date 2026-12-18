@@ -91,7 +91,7 @@ class TestBandFilesDownloadStackPersist:
             300,
         ], "per-band values changed on round-trip"
 
-        minx, miny, maxx, maxy = reloaded.bbox
+        minx, miny, maxx, maxy = reloaded.total_bounds
         sub = box(minx, (miny + maxy) / 2, (minx + maxx) / 2, maxy)
         mask = gpd.GeoDataFrame(geometry=[sub], crs=reloaded.epsg)
         cropped = reloaded.spatial.crop(mask)

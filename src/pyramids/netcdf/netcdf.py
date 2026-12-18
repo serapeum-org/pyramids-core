@@ -485,7 +485,7 @@ class _LazyVariableDict(dict):
         return [(k, self[k]) for k in self._names]
 
     def add(self, *args: Any, **kwargs: Any) -> Any:
-        """Add a new variable to the container. See :meth:`NetCDFBase.add_variable`.
+        """Add a new variable to the container. See :meth:`pyramids.netcdf.engines.variables._Variables.add_variable`.
 
         The read-through mapping is a snapshot; after a mutation, re-read ``nc.variables``
         to see the change (item assignment ``variables[name] = ...`` is refused by design).
@@ -493,15 +493,15 @@ class _LazyVariableDict(dict):
         return self._nc._varops.add_variable(*args, **kwargs)
 
     def set(self, *args: Any, **kwargs: Any) -> Any:
-        """Create or overwrite a variable. See :meth:`NetCDFBase.set_variable`."""
+        """Create or overwrite a variable. See :meth:`pyramids.netcdf.engines.variables._Variables.set_variable`."""
         return self._nc._varops.set_variable(*args, **kwargs)
 
     def remove(self, *args: Any, **kwargs: Any) -> Any:
-        """Remove a variable by name. See :meth:`NetCDFBase.remove_variable`."""
+        """Remove a variable by name. See :meth:`pyramids.netcdf.engines.variables._Variables.remove_variable`."""
         return self._nc._varops.remove_variable(*args, **kwargs)
 
     def rename(self, *args: Any, **kwargs: Any) -> Any:
-        """Rename a variable. See :meth:`NetCDFBase.rename_variable`."""
+        """Rename a variable. See :meth:`pyramids.netcdf.ugrid.engines.variables._MeshVariables.rename_variable`."""
         return self._nc._varops.rename_variable(*args, **kwargs)
 
 
@@ -2461,7 +2461,7 @@ class _NetCDFIO(_IO):
         Every other read falls through to the base ``_IO`` implementation unchanged.
         """
         if kwargs.get("chunks") is not None and not self._ds._file_name:
-            return self._ds.read_array(None, *args, **kwargs)
+            return self._ds._read_array(None, *args, **kwargs)
         return super().read_array(*args, **kwargs)
 
 
@@ -4007,254 +4007,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return self._get_variable_names()
 
     @property
-    def data_vars(self) -> _LazyVariableDict:
-        """xarray's name for :attr:`variables` — a **mapping**, as xarray's is.
-
-        Deliberately not an alias of :attr:`variable_names`, which is a *list*, for the
-        reason :attr:`dims` gives at length: aliasing a mapping name onto a list is the
-        `variables`-shaped collision this class is trying to avoid, and `data_vars` is the
-        spelling a reader arriving from xarray reaches for first. `ds.data_vars["t2m"]` and
-        `ds.data_vars.items()` both work in xarray, and both work here.
-
-        Iterating it still yields the names, so `list(nc.data_vars)` and `len(nc.data_vars)`
-        read the same as they would against a list.
-
-        **Read-through, not writable.** `nc.data_vars["x"] = ...` raises `TypeError`: the
-        mapping caches what it has loaded, so a write would be visible to `nc["x"]` and
-        invisible to `in`, `len` and iteration. Use `add_variable` / `set_variable` /
-        `remove_variable`.
-
-        **Differs from xarray** in what the values are: each is a `NetCDFBase` subset or a
-        `LabeledArray`, where xarray's are `DataArray`s.
-
-        Returns:
-            _LazyVariableDict: Name to variable, loading each on first access.
-
-        Examples:
-            - Iterating yields the names, as it does in xarray:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> list(nc.variables)
-              ['area', 'msk_rgn', 'pr', 'tas', 'ua']
-              >>> len(nc.variables)
-              5
-
-              ```
-            - Indexing reaches the variable, which is what the list form could not do:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> nc.variables["ua"].band_count
-              17
-
-              ```
-            - So does `items()`, for a pass over names and variables together:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> [name for name, var in nc.variables.items() if var.band_count > 1]
-              ['ua']
-
-              ```
-
-        See Also:
-            NetCDFBase.variables: The canonical member.
-            NetCDFBase.variable_names: The names alone, as a list.
-            NetCDFBase.dtypes: The same names, mapped to their types.
-        """
-        warnings.warn(
-            "`data_vars` is deprecated and will be removed in a future release; use "
-            "`variables`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.variables
-
-    @property
-    def dims(self) -> dict[str, int]:
-        """Dimension name to length — a **mapping**, as xarray's `Dataset.dims` is.
-
-        Deliberately not an alias of :attr:`dimension_names`, which is a *list*. Aliasing a
-        mapping name onto a list would be a second `variables`-shaped collision: a reader
-        coming from xarray writes `nc.dims["time"]` and would silently get a list index.
-        The list keeps its own name; this returns what the xarray spelling promises, which
-        makes it an alias of :attr:`dimension_sizes` — the same mapping under xarray's name
-        for it, built afresh on every call rather than handed out as one shared object.
-
-        **Differs from xarray** in two ways, and the second is a moving target:
-
-        - It is a plain `dict` where xarray hands back a frozen mapping, so a write —
-          `nc.dims["lat"] = 1` — succeeds against that throwaway and is silently discarded
-          rather than raising. Change an axis through the store, not through this.
-        - **xarray is deprecating `Dataset.dims` as a mapping.** As of 2026.7.0 it returns
-          a `FrozenMappingWarningOnValuesAccess` that warns when the *values* are read, on
-          its way to returning a set of dimension *names*. When that lands, the member this
-          one is named after will be closer to :attr:`dimension_names` than to this.
-          :attr:`sizes` is the spelling that stays a name-to-length mapping on both sides,
-          and is the one to reach for in code meant to last.
-
-        This member is not following it: `dims` as a mapping is what a reader arriving
-        today expects, and matching a set of names would bring straight back the collision
-        the name was chosen to avoid.
-
-        Inherits :attr:`dimension_sizes`' contract on a **variable subset**, where it is `{}`:
-        a subset has no root group to enumerate dimensions from. :attr:`dimension_names` falls
-        back to the names cached when the subset was built and so still reports them, which is
-        the one place the two disagree about more than their shape.
-
-        A **classic** container (`open_as_multi_dimensional=False`) has no root group either,
-        so it is `{}` there too however many variables the store holds — and there
-        :attr:`dimension_names` has no cache to fall back on and answers `None`.
-
-        Returns:
-            dict[str, int]: Dimension name to its length. `{}` on a variable subset and on a
-            classic container.
-
-        Examples:
-            - Keys are the names, values the lengths:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> nc.dimension_sizes["time"], sorted(nc.dimension_sizes) == sorted(nc.dimension_names)
-              (4, True)
-
-              ```
-            - A variable subset reports none, while its names survive:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> nc["temperature"].dimension_sizes
-              {}
-              >>> nc["temperature"].dimension_names[:2]
-              ['time', 'pressure_level']
-
-              ```
-
-        See Also:
-            NetCDFBase.dimension_sizes: The canonical member, and where the subset rule comes from.
-            NetCDFBase.dimension_names: The names alone, as a list.
-        """
-        warnings.warn(
-            "`dims` is deprecated and will be removed in a future release; use "
-            "`dimension_sizes`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.dimension_sizes
-
-    @property
-    def sizes(self) -> dict[str, int]:
-        """xarray's other name for :attr:`dimension_sizes`. Read-only alias.
-
-        **Differs from xarray** in the same way :attr:`dims` does: a plain `dict`, not a
-        `Frozen`, so a write is silently discarded rather than refused. It is also `{}`
-        wherever `dims` is — on a variable subset and on a classic container, neither of
-        which has a root group to enumerate dimensions from.
-
-        Returns:
-            dict[str, int]: Dimension name to its length. `{}` on a variable subset and on a
-            classic container.
-
-        Examples:
-            - Look up one axis's length:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> nc.dimension_sizes["plev"], nc.dimension_sizes["lat"]
-              (17, 128)
-
-              ```
-            - Size the grid a variable is defined on:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> nc.dimension_sizes["lat"] * nc.dimension_sizes["lon"]
-              30
-
-              ```
-
-        See Also:
-            NetCDFBase.dimension_sizes: The canonical member.
-            NetCDFBase.dims: The same mapping, under xarray's other name for it.
-        """
-        warnings.warn(
-            "`sizes` is deprecated and will be removed in a future release; use "
-            "`dimension_sizes`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.dimension_sizes
-
-    @property
-    def attrs(self) -> dict[str, Any]:
-        """xarray's name for :attr:`global_attributes`. Read-only alias.
-
-        On a **classic** container (`open_as_multi_dimensional=False`) there is no root group
-        to read, and :attr:`global_attributes` falls back to GDAL's `GetMetadata()`. What
-        comes back then is not the root group's attribute list: the global attributes are
-        prefixed (`NC_GLOBAL#Conventions`), every variable's own attributes are folded in
-        under their own prefix (`temperature#units`), and GDAL's synthetic `NETCDF_DIM_*`
-        entries are added. Key by the prefixed spelling there, or open the store in MDIM mode.
-
-        Returns:
-            dict[str, Any]: The root group's attributes, or GDAL's whole metadata dictionary
-            on a classic container.
-
-        Examples:
-            - Read the root group's attributes:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
-              >>> nc.global_attributes
-              {'Conventions': 'CF-1.6'}
-
-              ```
-            - Ask a busier store which convention it follows:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__12v__1d4-2d5-3d2-4d1__y-asc.nc")
-              >>> nc.global_attributes["Conventions"]
-              'CF-1.0'
-              >>> len(nc.global_attributes) > 10
-              True
-
-              ```
-            - The same store read classically answers under GDAL's prefixed keys instead:
-
-              ```python
-              >>> from pyramids.netcdf import NetCDFBase
-              >>> nc = NetCDFBase.read_file(
-              ...     "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc",
-              ...     open_as_multi_dimensional=False,
-              ... )
-              >>> nc.global_attributes["NC_GLOBAL#Conventions"], nc.global_attributes["temperature#units"]
-              ('CF-1.6', 'K')
-
-              ```
-
-        See Also:
-            NetCDFBase.global_attributes: The canonical member, and the setters
-                `set_global_attribute` / `delete_global_attribute`.
-        """
-        warnings.warn(
-            "`attrs` is deprecated and will be removed in a future release; use "
-            "`global_attributes`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.global_attributes
-
-    @property
     def coords(self) -> dict[str, np.typing.NDArray]:
         """Every dimension's stored coordinate, as `{name: ndarray}`.
 
@@ -5160,24 +4912,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return self.variables.items()
 
     @property
-    def varops(self) -> _Variables:
-        """Deprecated alias for the variable-mutation surface, now on :attr:`variables`.
-
-        The separate ``varops`` engine is gone: read and mutate the variable collection
-        through one accessor -- ``nc.variables["t2m"]`` to read, ``nc.variables.add(...)`` /
-        ``.remove(...)`` / ``.rename(...)`` / ``.set(...)`` to mutate. This alias forwards to
-        the internal engine and will be removed in a future release.
-        """
-        warnings.warn(
-            "`nc.varops` is deprecated and will be removed in a future release; use "
-            "`nc.variables` (read via `nc.variables[name]`, mutate via "
-            "`nc.variables.add/remove/rename/set`).",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._varops
-
-    @property
     def variables(self) -> _LazyVariableDict:
         """All data variables as a lazy dict of `{name: subset}`.
 
@@ -5447,7 +5181,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         The cube could already animate, but only through ``plot(animate=...)``, where the
         capability is easy to miss. This is the same path under the name the other classes use
-        (:meth:`Dataset.animate`, :meth:`MeshDataset.animate`,
+        (:meth:`Dataset.animate`, :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`,
         :meth:`DatasetCollection.animate`), so one name finds it everywhere.
 
         The signature deliberately replaces the inherited raster one: a cube's frames come
@@ -5465,7 +5199,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             cleopatra.glyphs.gridded.array_glyph.ArrayGlyph: The glyph, whose ``anim``
             attribute is the :class:`matplotlib.animation.FuncAnimation` — save with
             ``glyph.anim.save("out.gif")``. Note this differs from
-            :meth:`MeshDataset.animate`, which returns the ``FuncAnimation`` itself: the two
+            :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`, which returns the ``FuncAnimation`` itself: the two
             cleopatra glyph families return different objects and pyramids passes each through
             rather than wrapping one to look like the other. **Keep a reference to it** —
             matplotlib warns and stops an animation held only as a temporary.
@@ -6350,7 +6084,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 ```
 
         See Also:
-            - :meth:`pyramids.dataset.Dataset.read_array`: the same
+            - :meth:`pyramids.dataset.engines.io._IO.read_array`: the same
               `bbox=` / `epsg=` surface for plain rasters.
             - :meth:`crop`: clip the whole dataset by bbox.
         """
@@ -9135,6 +8869,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         maintain_alignment: bool = False,
         path: str | Path | None = None,
         *,
+        cell_size: float | tuple[float, float] | None = None,
+        bbox: tuple[float, float, float, float] | None = None,
+        multithread: bool = False,
         to_epsg: int | str | Any = None,
     ) -> NetCDFBase:
         """Reproject the dataset to a different CRS.
@@ -9146,7 +8883,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Args:
             crs: Target CRS in any form (EPSG int, authority string, WKT, PROJ4, pyproj CRS).
-            to_epsg: Deprecated alias of `crs` (removed in 0.90.0); passing both raises.
+            to_epsg: Deprecated alias of `crs`, slated for removal; passing both raises.
             method: Resampling method. Defaults to `"nearest neighbor"`.
             maintain_alignment: If True, keep the same number of rows
                 and columns. Defaults to False.
@@ -9154,9 +8891,29 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 straight to that file one slab at a time (so the whole cube is never resident) and a
                 **file-backed** `NetCDFBase` reading it is returned; `None` (default) builds the result
                 in memory.
+            cell_size: Output pixel size in target-CRS units, a scalar for a square pixel or an
+                `(x_res, y_res)` pair. `None` (default) keeps the source resolution. Not supported
+                with `maintain_alignment=True`, which raises rather than ignoring it. On a root
+                container the value reaches every variable, but the container's own `cell_size`
+                stays at its placeholder — read a variable to see the result.
+            bbox: Output extent `(min_x, min_y, max_x, max_y)` in the **target** CRS. `None`
+                (default) covers the warped source extent. Not supported with
+                `maintain_alignment=True`. On a root container the extent is a union over the
+                variables, so it need not equal the rectangle passed.
+            multithread: Pass GDAL's warper a thread pool. Defaults to False. Consulted only on
+                the default (lazy, VRT-backed) path; `maintain_alignment=True` does not warp, so
+                it is accepted and has no effect there. `multithread=True` is what the removed
+                `warped_view` pinned.
 
         Returns:
             NetCDFBase: Reprojected container or variable subset.
+
+        Raises:
+            ValueError: Both `crs` and `to_epsg` were passed; or `cell_size`/`bbox` was combined
+                with `maintain_alignment=True`; or the lazy warp was asked of a root container
+                through `spatial.to_crs` (call `to_crs` on the container instead, which fans out
+                per variable).
+            TypeError: Neither `crs` nor `to_epsg` was given.
 
         Notes:
             The result sits on a **new grid**, so its spatial axes are named `y` / `x`
@@ -9201,12 +8958,19 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if crs is None:
             raise TypeError("to_crs() missing the required CRS argument `crs`")
         if self._is_root_container:
+            # The fan-out dict is built by hand, so a keyword added to this signature does not
+            # reach the per-variable calls unless it is added here too. `cell_size`, `bbox` and
+            # `multithread` arrived with #1645 and were dropped here, which returned the source
+            # resolution with no error and no warning while a variable honoured the same call.
             result = self._apply_to_all_variables(
                 "to_crs",
                 {
                     "crs": crs,
                     "method": method,
                     "maintain_alignment": maintain_alignment,
+                    "cell_size": cell_size,
+                    "bbox": bbox,
+                    "multithread": multithread,
                 },
                 path=path,
             )
@@ -9214,94 +8978,21 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # to_crs warps the backing raster; a multidim view can't be window-read by GDAL >= 3.13,
             # so materialize it first (mirrors resample).
             self._materialize_md_view()
+            # cell_size/bbox/multithread reach the lazy VRT branch of the engine. They arrive
+            # here because `warped_view` -- removed in 0.90.0 (#1645) -- was the only member that
+            # paired them with the NetCDF labelling below, and its deprecation notice sent callers
+            # to `to_crs`. Without them a warped variable came back with no band dimensions and
+            # `coarsen()` refused it.
             result = self.spatial.to_crs(
                 crs=crs,
                 method=method,
                 maintain_alignment=maintain_alignment,
+                cell_size=cell_size,
+                bbox=bbox,
+                multithread=multithread,
             )
             result = self._preserve_netcdf_metadata(result)._persist_to(path)
         return cast("NetCDFBase", result)
-
-    def warped_view(
-        self,
-        crs: int | str | Any,
-        method: str = DEFAULT_RESAMPLING,
-        *,
-        cell_size: float | None = None,
-        bbox: tuple[float, float, float, float] | None = None,
-    ) -> NetCDFBase:
-        """Return a lazy, reprojected view of a **variable subset**.
-
-        .. deprecated::
-            Use ``to_crs(crs, ..., multithread=True)``; its default
-            (``maintain_alignment=False``) already returns the same lazy read-only warped
-            VRT. Removed in 0.90.0.
-
-        Re-wraps the VRT-backed result as `NetCDFBase`, preserving the variable-subset
-        metadata (band dims, scale/offset, parent reference) so `sel()` and
-        `read_array(unpack=True)` keep working on the view. The warp itself is built by
-        the spatial engine's internal body rather than by the deprecated
-        :meth:`pyramids.dataset.Dataset.warped_view` facade, so calling this emits one
-        deprecation — this one — and not a second attributed to pyramids itself.
-
-        A **root MDIM container** cannot be viewed lazily: a warped VRT is a
-        classic single-variable raster, and warping every variable eagerly
-        would contradict the lazy contract. Use :meth:`get_variable` to pick a
-        variable first, or :meth:`to_crs` for an eager whole-container warp.
-
-        Args:
-            crs: Target CRS in any form :meth:`pyproj.CRS.from_user_input`
-                accepts (EPSG int, ``"EPSG:3857"``, WKT, PROJ4, pyproj CRS).
-            method: Resampling method used when windows are read. Defaults to
-                ``"nearest neighbor"``.
-            cell_size: Optional output pixel size in target-CRS units (applied
-                to both axes). ``None`` keeps the source resolution.
-            bbox: Optional ``(min_x, min_y, max_x, max_y)`` output extent in
-                the **target** CRS; ``None`` covers the warped source extent.
-
-        Returns:
-            NetCDFBase: A read-only, VRT-backed reprojected view of the variable.
-
-        Raises:
-            ValueError: Called on a root MDIM container instead of a variable
-                subset.
-
-        See Also:
-            NetCDFBase.to_crs: The eager reprojection (handles whole containers).
-        """
-        if self._is_root_container:
-            raise ValueError(
-                "warped_view works on a single variable, not a root NetCDFBase "
-                "container — call get_variable(<name>) first and warp that, "
-                "or use to_crs() for an eager whole-container reprojection."
-            )
-        # This override shadows `Dataset.warped_view`, so the base facade's deprecation is never
-        # reached and the notice has to be raised here. It used to arrive by accident, from
-        # `Spatial.warped_view` one frame down, which also meant it was attributed to this file
-        # rather than to the caller (#1698).
-        warnings.warn(
-            "`warped_view` is deprecated and will be removed in 0.90.0; use "
-            "`to_crs(crs, ..., multithread=True)` (warped_view is itself deprecated).",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        # warped_view builds a VRT over self.raster and warps it with windowed reads. A bottom-up
-        # variable's raster is a reversed AsClassicDataset view, which cannot service those reads
-        # (arrayStartIdx), and a geostationary view carries a raw scan-angle geotransform. Materialize
-        # first so the warp sees a plain MEM raster with the corrected geotransform.
-        self._materialize_md_view()
-        pinned = self.spatial._warped_view_impl(
-            crs, method, cell_size=cell_size, bbox=bbox
-        )
-        result = self._preserve_netcdf_metadata(pinned)
-        # `_warped_view_impl` builds the view through `self._ds.__class__`, so
-        # `pinned` is already a NetCDFBase and `_preserve_netcdf_metadata` returns it
-        # unchanged -- the pin it set is already on `result`. Re-pinning only if
-        # that ever stops holding keeps the guarantee (the VRT must not outlive
-        # the handle it reads through) without a self-assignment today.
-        if result is not pinned:
-            result._warp_source = pinned._warp_source
-        return result
 
     def _materialize_md_view(self) -> None:
         """Replace a multidimensional ``AsClassicDataset`` view with a window-readable MEM raster.
@@ -10229,26 +9920,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             parallel=parallel,
             preprocess=preprocess,
         )
-
-    @property
-    def meta_data(self) -> NetCDFMetadata:
-        """Deprecated alias for :attr:`metadata`."""
-        warnings.warn(
-            "`meta_data` is deprecated and will be removed in a future release; use `metadata`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.metadata
-
-    @meta_data.setter
-    def meta_data(self, value: dict[str, str] | NetCDFMetadata) -> None:
-        """Deprecated alias for the :attr:`metadata` setter."""
-        warnings.warn(
-            "`meta_data` is deprecated and will be removed in a future release; use `metadata`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        self.metadata = value
 
     @property
     def metadata(self) -> NetCDFMetadata:
@@ -14895,16 +14566,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             self._drop_cf_history()
         self._invalidate_caches()
 
-    def set_variable(self, *args, **kwargs):
-        """Facade — :meth:`Variables.set_variable <pyramids.netcdf.engines.variables.Variables.set_variable>`."""
-        warnings.warn(
-            "`nc.set_variable` is deprecated and will be removed in a future release; use "
-            "`nc.variables.set`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._varops.set_variable(*args, **kwargs)
-
     def crop_variable(
         self, variable_name: str, mask: Any, touch: bool = True
     ) -> NetCDFBase:
@@ -15037,36 +14698,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self.variables.set(variable_name, resampled)
         return self
 
-    def add_variable(self, *args, **kwargs):
-        """Facade — :meth:`Variables.add_variable <pyramids.netcdf.engines.variables.Variables.add_variable>`."""
-        warnings.warn(
-            "`nc.add_variable` is deprecated and will be removed in a future release; use "
-            "`nc.variables.add`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._varops.add_variable(*args, **kwargs)
-
-    def remove_variable(self, *args, **kwargs):
-        """Facade — :meth:`remove_variable <pyramids.netcdf.engines.variables.Variables.remove_variable>`."""
-        warnings.warn(
-            "`nc.remove_variable` is deprecated and will be removed in a future release; use "
-            "`nc.variables.remove`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._varops.remove_variable(*args, **kwargs)
-
-    def rename_variable(self, *args, **kwargs):
-        """Facade — :meth:`rename_variable <pyramids.netcdf.engines.variables.Variables.rename_variable>`."""
-        warnings.warn(
-            "`nc.rename_variable` is deprecated and will be removed in a future release; use "
-            "`nc.variables.rename`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._varops.rename_variable(*args, **kwargs)
-
     def to_xarray(
         self, chunks: dict | str | int | None = None, *, decode_times: bool = True
     ) -> Any:
@@ -15136,16 +14767,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 CF units this put in its `encoding`.
         """
         return self.interop.to_xarray(chunks, decode_times=decode_times)
-
-    def subset(self, *args, **kwargs) -> NetCDFBase:
-        """Facade — :meth:`Selection.subset <pyramids.netcdf.engines.selection.Selection.subset>`."""
-        warnings.warn(
-            "`nc.subset` is deprecated and will be removed in a future release; use "
-            "`nc.selection.subset`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.selection.subset(*args, **kwargs)
 
     @staticmethod
     def _plan_band_slices(
@@ -15674,7 +15295,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 class Variable(NetCDFBase):
     """A single variable extracted from a NetCDFBase container — always a valid raster.
 
-    Returned by :meth:`NetCDFBase.get_variable`, :meth:`NetCDFBase.subset`, :meth:`NetCDFBase.sel`,
+    Returned by :meth:`NetCDFBase.get_variable`, :meth:`pyramids.netcdf.engines.selection._Selection.subset`, :meth:`NetCDFBase.sel`,
     and the spatial operations (``crop`` / ``to_crs`` / ``resample``) when called on a
     variable subset. A ``Variable`` *is* a raster (``band_count >= 1``), so every
     operation inherited from :class:`~pyramids.dataset.Dataset` — ``read_array``,

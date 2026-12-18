@@ -251,7 +251,9 @@ class TestNcCrop:
 
     def _centered_bbox(self):
         """A centered quarter-extent bbox inside the file's valid data."""
-        minx, miny, maxx, maxy = (float(v) for v in NetCDFBase.read_file(str(_NC)).bbox)
+        minx, miny, maxx, maxy = (
+            float(v) for v in NetCDFBase.read_file(str(_NC)).total_bounds
+        )
         cx, cy = (minx + maxx) / 2, (miny + maxy) / 2
         dx, dy = (maxx - minx) / 4, (maxy - miny) / 4
         return [cx - dx, cy - dy, cx + dx, cy + dy]
@@ -259,10 +261,10 @@ class TestNcCrop:
     def test_crop_changes_the_spatial_extent(self, tmp_path):
         """--bbox produces an output whose bounds differ from the source (not a copy)."""
         out = str(tmp_path / "crop.nc")
-        source_bbox = list(NetCDFBase.read_file(str(_NC)).bbox)
+        source_bbox = list(NetCDFBase.read_file(str(_NC)).total_bounds)
         bbox = [str(v) for v in self._centered_bbox()]
         assert main(["nc", "crop", str(_NC), out, "--bbox", *bbox]) == 0
-        assert list(NetCDFBase.read_file(out).bbox) != source_bbox, (
+        assert list(NetCDFBase.read_file(out).total_bounds) != source_bbox, (
             "crop must change the spatial extent, not copy the source"
         )
 

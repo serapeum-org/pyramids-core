@@ -1,6 +1,6 @@
 """Grouped option objects for the two public STAC entry points.
 
-:meth:`pyramids.dataset.Dataset.to_stac_item` and
+:meth:`pyramids.dataset.engines.io._IO.to_stac_item` and
 :meth:`pyramids.dataset.DatasetCollection.from_stac` each grew past twenty
 keyword arguments, most of which are only meaningful next to two or three of
 their neighbours. The options that travel together are gathered here, one
@@ -58,7 +58,7 @@ class BandMetadata:
     born together, are forwarded as a block and are read at a single point per
     band; `with_eo` joins them because it is the third opt-in band block. They
     share one property no other
-    :meth:`~pyramids.dataset.Dataset.to_stac_item` option has — each asks GDAL
+    :meth:`~pyramids.dataset.engines.io._IO.to_stac_item` option has — each asks GDAL
     to look at the raster's bands, and each degrades by omitting its field
     with a warning rather than failing the Item — so they are one concept: how
     much band measuring this Item pays for.
@@ -142,7 +142,7 @@ class Footprint:
     """How an Item's geometry and bbox are derived from a dataset's extent.
 
     The six `footprint*` / geometry keywords of
-    :meth:`~pyramids.dataset.Dataset.to_stac_item` are born together, are never
+    :meth:`~pyramids.dataset.engines.io._IO.to_stac_item` are born together, are never
     read apart, and are consumed at a single point — the
     one step that turns a dataset into `(geometry, bbox)`. The two readings of
     the mode, the no-EPSG fallback and the antimeridian split all read nothing
@@ -237,7 +237,7 @@ class Footprint:
 
 @dataclass(frozen=True)
 class StacExtensions:
-    """Which STAC extension blocks :meth:`~pyramids.dataset.Dataset.to_stac_item` stamps onto the Item.
+    """Which STAC extension blocks :meth:`~pyramids.dataset.engines.io._IO.to_stac_item` stamps onto the Item.
 
     Both flags answer the same question — which extension's fields are
     populated and whose schema is appended to `stac_extensions` — and neither

@@ -1063,13 +1063,13 @@ class TestMapToArrayCoordinates:
     def test_invalid_input_type_raises(self, single_band_dataset):
         """nearest_cell with bad input type raises TypeError."""
         with pytest.raises(TypeError, match="GeoDataFrame"):
-            single_band_dataset.cell.nearest_cell(12345)
+            single_band_dataset.cell.rowcol(12345)
 
     def test_dataframe_missing_xy_raises(self, single_band_dataset):
         """nearest_cell with DataFrame lacking x,y raises ValueError."""
         df = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
         with pytest.raises(ValueError, match="'x' and 'y'"):
-            single_band_dataset.cell.nearest_cell(df)
+            single_band_dataset.cell.rowcol(df)
 
     def test_get_cell_coords_matches_transform_apply_on_a_rotated_grid(self):
         """get_cell_coords applies the full affine, so a rotated geotransform matches apply().
@@ -1104,9 +1104,9 @@ class TestMapToArrayCoordinates:
         df = pd.DataFrame({"x": xs, "y": ys})
         gdf = GeoDataFrame(geometry=[Point(x, y) for x, y in zip(xs, ys)], crs=4326)
         fc = FeatureCollection(gdf)
-        from_df = ds.cell.nearest_cell(df).tolist()
-        from_gdf = ds.cell.nearest_cell(gdf).tolist()
-        from_fc = ds.cell.nearest_cell(fc).tolist()
+        from_df = ds.cell.rowcol(df).tolist()
+        from_gdf = ds.cell.rowcol(gdf).tolist()
+        from_fc = ds.cell.rowcol(fc).tolist()
         assert from_df == from_gdf == from_fc == [[0, 0], [2, 2]]
 
     def test_map_to_array_nonsquare_roundtrip(self):
@@ -1124,7 +1124,7 @@ class TestMapToArrayCoordinates:
         rows, cols = [0, 1, 3], [0, 1, 2]
         x, y = ds.cell.xy(rows, cols, center=True)
         df = pd.DataFrame({"x": x, "y": y})
-        indices = ds.cell.nearest_cell(df)
+        indices = ds.cell.rowcol(df)
         assert indices.tolist() == [
             [0, 0],
             [1, 1],
@@ -1609,20 +1609,6 @@ class TestCluster2BandNone:
         gdf = ds.vector.to_polygons(band=[0])
         assert gdf is not None, "to_polygons with list band should work"
 
-    def test_cluster2_deprecated_alias_warns_and_forwards(self):
-        """cluster2 is a deprecated alias that warns and returns the same result as to_polygons."""
-        arr = np.array([[1, 1, 2], [2, 3, 3]], dtype=np.int32)
-        ds = Dataset.from_array(
-            arr,
-            no_data_value=-9999,
-            geo_ref=GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326),
-        )
-        with pytest.warns(DeprecationWarning, match="cluster2 is deprecated"):
-            legacy = ds.vector.cluster2()
-        assert len(legacy) == len(ds.vector.to_polygons()), (
-            "cluster2 should forward to to_polygons"
-        )
-
 
 class TestWrapLongitudeInplace:
     """Tests for wrap_longitude inplace path."""
@@ -1676,7 +1662,7 @@ class TestMapToArrayFeatureCollection:
             crs="EPSG:4326",
         )
         fc = FeatureCollection(pts)
-        result = single_band_dataset.cell.nearest_cell(fc)
+        result = single_band_dataset.cell.rowcol(fc)
         assert result is not None, "Should return array indices"
         assert result.shape[0] == 2, "Should have 2 points"
 

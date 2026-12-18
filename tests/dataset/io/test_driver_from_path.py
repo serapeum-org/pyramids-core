@@ -339,7 +339,7 @@ class TestToFileMatchesTheConstructors:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            float_raster.to_file(str(tmp_path / "narrow.png"))
+            float_raster.io.to_file(str(tmp_path / "narrow.png"))
         narrowing = [w for w in caught if issubclass(w.category, DtypeNarrowingWarning)]
         assert narrowing, "a lossy dtype conversion must warn"
         message = str(narrowing[0].message)
@@ -361,7 +361,7 @@ class TestToFileMatchesTheConstructors:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            byte_raster.to_file(str(tmp_path / "fine.png"))
+            byte_raster.io.to_file(str(tmp_path / "fine.png"))
         assert not [
             w for w in caught if issubclass(w.category, DtypeNarrowingWarning)
         ], "a dtype the driver carries must not warn"
@@ -584,7 +584,7 @@ class TestTheNarrowingWarningDoesNotCryWolf:
         ds = Dataset.from_array(array, geo_ref=GEO_REF)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            ds.to_file(str(tmp_path / f"out.{extension}"))
+            ds.io.to_file(str(tmp_path / f"out.{extension}"))
         narrowing = [w for w in caught if issubclass(w.category, DtypeNarrowingWarning)]
         assert not narrowing, (
             f"{array.dtype} -> .{extension} is lossless but warned: "
@@ -621,7 +621,7 @@ class TestTheNarrowingWarningDoesNotCryWolf:
         )
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            ds.to_file(str(tmp_path / "lossy.png"))
+            ds.io.to_file(str(tmp_path / "lossy.png"))
         narrowing = [w for w in caught if issubclass(w.category, DtypeNarrowingWarning)]
         assert narrowing, "float32 -> PNG must still warn"
         assert "Float32" in str(narrowing[0].message)
@@ -642,7 +642,7 @@ class TestTheNarrowingWarningDoesNotCryWolf:
         )
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            ds.to_file(str(tmp_path / "blame.png"))
+            ds.io.to_file(str(tmp_path / "blame.png"))
         narrowing = [w for w in caught if issubclass(w.category, DtypeNarrowingWarning)]
         assert narrowing, "expected the narrowing warning"
         blamed = Path(narrowing[0].filename).name
@@ -732,7 +732,7 @@ class TestEveryWriterAgreesOnAReferenceOnlyFormat:
 
     @pytest.mark.parametrize(
         "writer",
-        ["to_file", "copy", "translate"],
+        ["io.to_file", "copy", "vector.translate"],
     )
     def test_a_vrt_destination_is_refused(self, float_raster, tmp_path, writer):
         """No public writer produces a `.vrt`.
@@ -751,7 +751,9 @@ class TestEveryWriterAgreesOnAReferenceOnlyFormat:
             rather than the resolver, which is how that gap survived.
         """
         out = tmp_path / f"{writer}.vrt"
-        method = getattr(float_raster, writer)
+        method = float_raster
+        for _part in writer.split("."):
+            method = getattr(method, _part)
         # Bound outside the block so only the call under test can throw inside
         # it -- `to_file` takes the path positionally, the other two by keyword.
         call = (

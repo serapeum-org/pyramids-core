@@ -368,7 +368,7 @@ class TestDatasetPlotFigAx:
 
         glyph = dataset.plot(fig=fig, ax=ax)
 
-        xmin, _, xmax, _ = dataset.bbox
+        xmin, _, xmax, _ = dataset.total_bounds
         assert glyph.ax.get_xlim() == pytest.approx((xmin, xmax)), (
             "the panel must span the raster bbox, not the 0..ncols pixel range"
         )
@@ -520,7 +520,7 @@ class TestNetCDFPlotFigAx:
 
         glyph = netcdf.plot(variable="t2m", fig=fig, ax=ax)
 
-        xmin, _, xmax, _ = netcdf.get_variable("t2m").bbox
+        xmin, _, xmax, _ = netcdf.get_variable("t2m").total_bounds
         assert glyph.ax.get_xlim() == pytest.approx((xmin, xmax)), (
             "the panel must span the variable bbox, not the 0..ncols pixel range"
         )

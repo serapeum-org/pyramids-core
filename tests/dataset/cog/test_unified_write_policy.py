@@ -251,7 +251,7 @@ class TestToCogResamplingGuardrail:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            int_dataset.to_cog(tmp_path / "i.tif")
+            int_dataset.cog.to_cog(tmp_path / "i.tif")
         categorical = [w for w in caught if "categorical" in str(w.message).lower()]
         assert not categorical, f"default int write must not warn, got {categorical}"
 
@@ -286,7 +286,7 @@ class TestToCogResamplingGuardrail:
         """
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            out = float_dataset.to_cog(tmp_path / "f.tif")
+            out = float_dataset.cog.to_cog(tmp_path / "f.tif")
         categorical = [w for w in caught if "categorical" in str(w.message).lower()]
         assert not categorical, "float default must not warn"
         assert float_dataset.read_file(str(out)).cog.validate_cog().is_valid, (

@@ -860,10 +860,6 @@ class _ColIO(_CollectionEngine):
         """Write the stack to a Zarr store. See :meth:`DatasetCollection.to_zarr`."""
         return self._dc.to_zarr(*args, **kwargs)
 
-    def to_cog_stack(self, *args: Any, **kwargs: Any) -> Any:
-        """Write the stack as a directory of COGs. See :meth:`DatasetCollection.to_cog_stack`."""
-        return self._dc.to_cog_stack(*args, **kwargs)
-
     def to_netcdf(self, *args: Any, **kwargs: Any) -> Any:
         """Write the stack to a NetCDF file. See :meth:`DatasetCollection.to_netcdf`."""
         return self._dc.to_netcdf(*args, **kwargs)
@@ -3431,7 +3427,7 @@ class DatasetCollection(CFHistoryMixin):
         in-memory per-timestep `Dataset`s (`datasets=`, or the legacy
         replicate-base `DatasetCollection(src, time_length=N)`) — rather than
         `from_files` / `from_zarr`. Each scene's physical array
-        (:meth:`Dataset.read_array`, unpacked, like the file-backed path) is read
+        (:meth:`pyramids.dataset.engines.io._IO.read_array`, unpacked, like the file-backed path) is read
         **eagerly** and wrapped as one whole-scene chunk, then stacked over the
         time axis; only the stack is lazy. So `resample` and the grouped
         reducers run on the resident stack with no on-disk round-trip for
@@ -4566,121 +4562,12 @@ class DatasetCollection(CFHistoryMixin):
         member_paths = [f"{dir_vsi}/{m}" for m in members]
         return cls.from_files(member_paths, meta=meta, open_options=open_options)
 
-    @classmethod
-    def read_multiple_files(
-        cls,
-        path: str | Path | list[str | Path],
-        with_order: bool = False,
-        regex_string: str = r"\d{4}.\d{2}.\d{2}",
-        date: bool = True,
-        file_name_data_fmt: str | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        fmt: str = "%Y-%m-%d",
-        glob: str = _DEFAULT_GLOB,
-    ) -> DatasetCollection:
-        r"""Deprecated (to be removed in 0.90.0) — use :meth:`from_files`.
-
-        A thin, behaviour-preserving shim. The old date knobs map onto
-        :meth:`from_files`' ``date_format`` / ``date_regex`` / ``start`` / ``end``;
-        the legacy numeric mode (``date=False`` — order by a number in the name) is
-        resolved here and forwarded as a pre-sorted list.
-
-        Args:
-            path: Folder (globbed with ``glob``) or an explicit list of files.
-            with_order: Sort the timesteps by the key in the file names.
-            regex_string: Regex locating the date/number in each file name.
-            date: ``True`` parses the match as a date (needs ``file_name_data_fmt``);
-                ``False`` parses it as an integer order key.
-            file_name_data_fmt: ``strptime`` format for the matched date.
-            start: Inclusive start (date string parsed with ``fmt``, or an int in the
-                numeric mode).
-            end: Inclusive end; see ``start``.
-            fmt: Format for ``start`` / ``end`` in the date mode.
-            glob: :mod:`fnmatch` pattern used when ``path`` is a folder.
-
-        Returns:
-            DatasetCollection: The assembled collection.
-
-        Raises:
-            TypeError: ``path`` is not a str / Path / list.
-            ValueError: ``with_order`` and ``date`` without ``file_name_data_fmt``,
-                or ``start`` / ``end`` given in a mode that cannot parse a key.
-            FileNotFoundError: a folder that does not exist or matched nothing, or a
-                ``start`` / ``end`` range that excludes every file.
-        """
-        warnings.warn(
-            "DatasetCollection.read_multiple_files is deprecated and will be removed in "
-            "0.90.0; use from_files(path, glob=..., date_format=...) instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        if not isinstance(path, (str, Path, list)):
-            raise TypeError(
-                f"path input should be string/Path/list type, given: {type(path)}"
-            )
-        if date and file_name_data_fmt is not None:
-            resolved = cls._resolve_files(path, glob)
-            dates = [
-                cls._parse_date(Path(f).name, regex_string, file_name_data_fmt)
-                for f in resolved
-            ]
-            if with_order:  # old shim sorts only when with_order is set (M3)
-                order = sorted(range(len(resolved)), key=dates.__getitem__)
-                resolved = [resolved[i] for i in order]
-                dates = [dates[i] for i in order]
-            start_dt = datetime.strptime(start, fmt) if start is not None else None
-            end_dt = datetime.strptime(end, fmt) if end is not None else None
-            if start_dt is not None or end_dt is not None:
-                kept = [
-                    (f, d)
-                    for f, d in zip(resolved, dates)
-                    if (start_dt is None or d >= start_dt)
-                    and (end_dt is None or d <= end_dt)
-                ]
-                if not kept:
-                    raise FileNotFoundError(_EMPTY_RANGE_MSG)
-                resolved = [f for f, _ in kept]
-                dates = [d for _, d in kept]
-            return cls._build(resolved, dates, meta=None, gdal_env=None, validate=False)
-        if with_order and date:
-            raise ValueError(
-                "An ordered read (with_order=True) needs a date format; "
-                "pass file_name_data_fmt."
-            )
-        if with_order and not date:
-            resolved = cls._resolve_files(path, glob)
-            nums = [cls._parse_number(Path(f).name, regex_string) for f in resolved]
-            order = sorted(range(len(resolved)), key=nums.__getitem__)
-            resolved = [resolved[i] for i in order]
-            nums = [nums[i] for i in order]
-            start_i = int(start) if start is not None else None
-            end_i = int(end) if end is not None else None
-            if start_i is not None or end_i is not None:
-                kept_nums = [
-                    (f, n)
-                    for f, n in zip(resolved, nums)
-                    if (start_i is None or n >= start_i)
-                    and (end_i is None or n <= end_i)
-                ]
-                if not kept_nums:
-                    raise FileNotFoundError(_EMPTY_RANGE_MSG)
-                resolved = [f for f, _ in kept_nums]
-                nums = [n for _, n in kept_nums]
-            return cls._build(resolved, nums, meta=None, gdal_env=None, validate=False)
-        if start is not None or end is not None:
-            raise ValueError(
-                "start/end filtering needs a date format (pass file_name_data_fmt) "
-                "or the numeric mode (with_order=True, date=False)."
-            )
-        return cls.from_files(path, glob=glob)
-
     @property
     def values(self) -> np.typing.NDArray:
         """Materialise the per-timestep arrays as a 3D numpy cube.
 
         **Derived, not cached.** Every access reads each timestep's
-        first band via :meth:`Dataset.read_array` and stacks the
+        first band via :meth:`pyramids.dataset.engines.io._IO.read_array` and stacks the
         result into ``(time, rows, cols)``. There is no stored cube
         that can drift from the canonical :attr:`datasets` source;
         callers that want repeated access should hold the returned
@@ -4918,7 +4805,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Consistent with :meth:`iloc` and :meth:`last`, which also return ``Dataset``
         handles. Pixel values are not loaded; call
-        :meth:`~pyramids.dataset.Dataset.read_array` on the result for the 2-D array.
+        :meth:`~pyramids.dataset.engines.io._IO.read_array` on the result for the 2-D array.
 
         Returns:
             Dataset: The lazy ``Dataset`` at position ``0``. Equivalent to ``iloc(0)``.
@@ -4932,7 +4819,7 @@ class DatasetCollection(CFHistoryMixin):
 
         Consistent with :meth:`iloc` and :meth:`first`, which also return ``Dataset``
         handles. Pixel values are not loaded; call
-        :meth:`~pyramids.dataset.Dataset.read_array` on the result for the 2-D array.
+        :meth:`~pyramids.dataset.engines.io._IO.read_array` on the result for the 2-D array.
 
         Returns:
             Dataset: The lazy ``Dataset`` at position ``-1``. Equivalent to ``iloc(-1)``.
@@ -5133,7 +5020,7 @@ class DatasetCollection(CFHistoryMixin):
         :meth:`plot` on a collection **is** the animation — it renders the stack of band
         slices as frames rather than a single picture. This is that method under the name the
         other classes use (:meth:`Dataset.animate`, :meth:`NetCDFBase.animate`,
-        :meth:`MeshDataset.animate`), so the capability is discoverable by one name across
+        :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.animate`), so the capability is discoverable by one name across
         the four; the arguments and conventions are :meth:`plot`'s, documented there.
 
         Args:
@@ -5570,7 +5457,7 @@ class DatasetCollection(CFHistoryMixin):
         """Write every timestep of the collection to disk, one file per step.
 
         Each timestep is streamed straight to its output file via
-        :meth:`Dataset.to_file`, whose GDAL ``CreateCopy`` makes no extra full
+        :meth:`pyramids.dataset.engines.io._IO.to_file`, whose GDAL ``CreateCopy`` makes no extra full
         copy: a file-backed slice is read block-by-block (peak ~one block, never
         a whole scene), and an already-in-memory slice is copied once by
         ``CreateCopy`` instead of three times by the old
@@ -5591,7 +5478,7 @@ class DatasetCollection(CFHistoryMixin):
                 Output driver, given either as a catalog key (`"geotiff"`
                 (default), `"ascii"`, `"cog"`) or as the GDAL short name for the
                 same entry (`"GTiff"`, `"AAIGrid"`, `"COG"`) — the two spellings
-                are accepted interchangeably, as :meth:`Dataset.to_file` already
+                are accepted interchangeably, as :meth:`pyramids.dataset.engines.io._IO.to_file` already
                 does. Both `"cog"` and `"COG"` route each slice through the COG
                 writer (:meth:`pyramids.dataset.engines.COG.to_cog`), naming the
                 files `.tif` (a COG is a GeoTIFF) — making `"cog"` a first-class
@@ -5867,103 +5754,6 @@ class DatasetCollection(CFHistoryMixin):
                 )
         return [str(out_dir / f"{i}.{ext}") for i in range(self.time_length)]
 
-    def to_cog_stack(
-        self,
-        directory: str | Path,
-        *,
-        pattern: str = "{name}_{i:04d}.tif",
-        name: str = "slice",
-        overwrite: bool = False,
-        **cog_kwargs: Any,
-    ) -> list[Path]:
-        """Export each time slice of the collection as an individual COG.
-
-        .. deprecated::
-            Use :meth:`to_file` with ``driver="cog"`` instead; this method now forwards to it
-            and will be removed in a future release.
-
-        Args:
-            directory: Output directory; created if missing.
-            pattern: Filename template. Placeholders:
-
-                - `{name}` — the `name` argument (default `'slice'`);
-                - `{i}` — zero-padded integer index.
-
-                The `{t}` placeholder is reserved for a future task
-                that adds a time-coordinate axis; using it now raises
-                :class:`ValueError`.
-            name: Replacement for the `{name}` placeholder.
-            overwrite: If `False`, raise :class:`FileExistsError`
-                when a target path already exists.
-            **cog_kwargs: Forwarded verbatim to
-                :meth:`pyramids.dataset.engines.COG.to_cog`.
-
-        Returns:
-            List of written file paths, in temporal (index) order.
-
-        Raises:
-            ValueError: `{t}` placeholder used but no time coord is
-                available.
-            FileExistsError: `overwrite=False` and a target path exists.
-
-        Examples:
-            - Default naming — one COG per slice:
-                ```python
-                >>> dc.to_cog_stack("out/", compression="zstd")  # doctest: +SKIP
-                [PosixPath('out/slice_0000.tif'), ..., PosixPath('out/slice_0002.tif')]
-
-                ```
-            - Custom filename pattern and name prefix:
-                ```python
-                >>> dc.to_cog_stack(  # doctest: +SKIP
-                ...     "band4/",
-                ...     pattern="B04_{i:03d}.tif",
-                ...     name="B04",
-                ... )
-                [PosixPath('band4/B04_000.tif'), ...]
-
-                ```
-            - Overwrite existing outputs and forward COG options:
-                ```python
-                >>> from pyramids.dataset import cog  # doctest: +SKIP
-                >>> dc.to_cog_stack(  # doctest: +SKIP
-                ...     "out/",
-                ...     overwrite=True,
-                ...     compression="deflate",
-                ...     layout=cog.Layout(blocksize=256),
-                ... )
-
-                ```
-        """
-        warnings.warn(
-            "DatasetCollection.to_cog_stack is deprecated and will be removed in a future "
-            "release; use to_file(directory, driver='cog', pattern=..., name=..., "
-            "overwrite=...) instead — to_file now accepts the COG driver like "
-            "ds.io.to_file(driver='COG'). Note: to_file requires every COG target to end "
-            "in .tif/.tiff (a COG is a GeoTIFF), so a non-.tif pattern that this method "
-            "previously accepted now raises ValueError.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        # Guard the reserved {t} placeholder before forwarding so the message is identical
-        # whether to_cog_stack or to_file raises it.
-        if "{t}" in pattern:
-            raise ValueError(
-                "{t} placeholder not yet supported; DatasetCollection has "
-                "no time-axis coord. Use {i} for integer index."
-            )
-        # Forward with to_cog_stack's own defaults (pattern="{name}_{i:04d}.tif",
-        # overwrite=False) passed explicitly, so its exact filenames and collision-safety are
-        # reproduced through the unified writer.
-        return self.to_file(
-            directory,
-            driver="cog",
-            pattern=pattern,
-            name=name,
-            overwrite=overwrite,
-            **cog_kwargs,
-        )
-
     def _write_stack(
         self,
         targets: Sequence[str | Path],
@@ -6232,7 +6022,7 @@ class DatasetCollection(CFHistoryMixin):
             method (str):
                 Resampling method applied to every timestep, case-insensitive. Default is "nearest neighbor",
                 so existing behaviour is unchanged. Accepts the same algorithm names as
-                :meth:`Dataset.align` / :meth:`Dataset.to_crs`. Keyword-only.
+                :meth:`pyramids.dataset.engines.spatial._Spatial.align` / :meth:`pyramids.dataset.engines.spatial._Spatial.to_crs`. Keyword-only.
             compute (bool):
                 If True (default), align every timestep eagerly. If False, defer the
                 whole align into one `dask.delayed.Delayed` that builds the aligned
@@ -6606,48 +6396,6 @@ class DatasetCollection(CFHistoryMixin):
         return self._apply_operator(
             _named_op("analysis.apply", ufunc), inplace=inplace, compute=compute
         )
-
-    def overlay(
-        self,
-        classes_map,
-        exclude_value: float | int | None = None,
-    ) -> dict[float, list[float]]:
-        """Deprecated alias — group every dataset's values by a class raster.
-
-        .. deprecated::
-            Superseded by :meth:`_Analysis.zonal_stats`, which accepts a categorical raster as its zones. Call
-            ``ds.analysis.zonal_stats(classes_map, raw_values=True)`` per dataset instead. This alias still returns the
-            merged ``dict[class, list]`` and will be removed in 0.90.0.
-
-        Args:
-            classes_map (Dataset):
-                The aligned class raster whose distinct values define the zones.
-            exclude_value (float | int, optional):
-                A physical value to drop from the extracted values. Defaults to None.
-
-        Returns:
-            dict[float, list[float]]:
-                Each class value mapped to the list of values across the collection that fall inside it.
-        """
-        warnings.warn(
-            "`overlay` is deprecated and will be removed in 0.90.0; use "
-            "`Dataset.zonal_stats(classes_map, raw_values=True)` per dataset.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        values: dict[Any, list[float]] = {}
-        for ds in self.datasets:
-            gdf = ds.analysis.zonal_stats(
-                classes_map,
-                stats=("count",),
-                exclude_value=exclude_value,
-                raw_values=True,
-            )
-            for class_i, vals in zip(gdf.index, gdf["raw_values"]):
-                if len(vals):
-                    values.setdefault(class_i, []).extend(list(vals))
-
-        return values
 
 
 # CF `history` provenance (#1706): stamp every data-transforming cube op that returns a

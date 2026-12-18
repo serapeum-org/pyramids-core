@@ -2,7 +2,7 @@
 
 Thin wrappers over :class:`pyramids.netcdf.ugrid.MeshDataset`'s selection and subset
 members. Each command reads a mesh with :meth:`MeshDataset.read_file`, applies one
-member, and writes the resulting mesh to a fresh path with :meth:`MeshDataset.to_file`
+member, and writes the resulting mesh to a fresh path with :meth:`pyramids.netcdf.ugrid.engines.io._MeshIO.to_file`
 (the source is only read) — so every command is a writer guarded by ``refuse_existing`` /
 ``--overwrite``. No mesh logic lives here; each verb maps 1:1 onto an existing method.
 

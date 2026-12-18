@@ -342,7 +342,7 @@ class TestTheRefusalsAddedAfterReview:
             are now refused up front, with the message the rest of the package
             already uses for a bad band.
         """
-        counter = getattr(_global_grid(), method)
+        counter = getattr(_global_grid().analysis, method)
 
         with pytest.raises(ValueError, match="out of range for a 1-band"):
             counter(band=band)

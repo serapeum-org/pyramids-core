@@ -39,38 +39,6 @@ def test_accessor_is_an_interop_engine():
     assert isinstance(mesh.interop, _MeshInterop)
 
 
-def test_to_dataframe_accessor_matches_flat_facade():
-    """``mesh.interop.to_dataframe()`` equals the deprecated ``mesh.to_dataframe()``."""
-    import pandas as pd
-
-    mesh = _mesh()
-    with pytest.warns(DeprecationWarning, match="mesh.to_dataframe"):
-        flat = mesh.to_dataframe()
-    pd.testing.assert_frame_equal(mesh.interop.to_dataframe(), flat)
-
-
-def test_to_xarray_accessor_matches_flat_facade():
-    """``mesh.interop.to_xarray()`` equals the deprecated ``mesh.to_xarray()``."""
-    pytest.importorskip("xarray")
-    mesh = _mesh()
-    with pytest.warns(DeprecationWarning, match="mesh.to_xarray"):
-        flat = mesh.to_xarray()
-    assert mesh.interop.to_xarray().identical(flat)
-
-
-def test_to_dask_dataframe_accessor_matches_flat_facade():
-    """``mesh.interop.to_dask_dataframe()`` equals the deprecated ``mesh.to_dask_dataframe()``."""
-    pytest.importorskip("dask.dataframe")
-    import pandas as pd
-
-    mesh = _mesh()
-    with pytest.warns(DeprecationWarning, match="mesh.to_dask_dataframe"):
-        lazy_flat = mesh.to_dask_dataframe(npartitions=2)
-    flat = lazy_flat.compute()
-    accessor = mesh.interop.to_dask_dataframe(npartitions=2).compute()
-    pd.testing.assert_frame_equal(accessor, flat)
-
-
 def test_npartitions_forwarded_through_accessor():
     """The ``npartitions`` argument reaches the engine."""
     pytest.importorskip("dask.dataframe")
@@ -83,13 +51,3 @@ def test_to_dask_dataframe_rejects_bad_npartitions():
     mesh = _mesh()
     with pytest.raises(ValueError, match="npartitions=0"):
         mesh.interop.to_dask_dataframe(npartitions=0)
-
-
-def test_accessor_form_does_not_warn():
-    """The engine call is the non-deprecated path -- no ``DeprecationWarning``."""
-    pytest.importorskip("xarray")
-    mesh = _mesh()
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        mesh.interop.to_dataframe()
-        mesh.interop.to_xarray()

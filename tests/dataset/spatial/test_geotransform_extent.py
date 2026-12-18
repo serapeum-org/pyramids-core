@@ -243,11 +243,11 @@ class TestDatasetBboxAndAxes:
             both axes and equal the shared `transform.extent` derivation.
         """
         ds = _ramp_dataset(SOUTH_UP)
-        min_x, min_y, max_x, max_y = ds.bbox
+        min_x, min_y, max_x, max_y = ds.total_bounds
 
         assert min_y < max_y, f"y came back inverted: {(min_y, max_y)}"
         assert min_x < max_x, f"x came back inverted: {(min_x, max_x)}"
-        assert list(ds.bbox) == pytest.approx([0.0, 0.0, 8.0, 8.0])
+        assert list(ds.total_bounds) == pytest.approx([0.0, 0.0, 8.0, 8.0])
 
     def test_an_east_left_bbox_is_not_inverted(self):
         """A negative `geotransform[1]` yields a min-before-max bbox.
@@ -257,7 +257,7 @@ class TestDatasetBboxAndAxes:
             returned `[8, 0, 0, 8]` (xmin > xmax). The bbox must be normalised.
         """
         ds = _ramp_dataset(GeoTransform(8.0, -1.0, 0.0, 8.0, 0.0, -1.0))
-        min_x, min_y, max_x, max_y = ds.bbox
+        min_x, min_y, max_x, max_y = ds.total_bounds
 
         assert (min_x, min_y, max_x, max_y) == pytest.approx((0.0, 0.0, 8.0, 8.0))
 
@@ -327,7 +327,7 @@ class TestDatasetBboxAndAxes:
         """
         ds = _ramp_dataset(GeoTransform(0.0, 1.0, 0.0, 8.0, 0.0, -1.0))
 
-        assert list(ds.bbox) == pytest.approx([0.0, 0.0, 8.0, 8.0])
+        assert list(ds.total_bounds) == pytest.approx([0.0, 0.0, 8.0, 8.0])
         np.testing.assert_allclose(np.asarray(ds.y)[:4], [7.5, 6.5, 5.5, 4.5])
 
     def test_a_rotated_grid_bbox_contains_every_corner(self):
@@ -346,8 +346,8 @@ class TestDatasetBboxAndAxes:
             arr=arr, geo_ref=GeoReference(geo=tuple(rot), epsg=3857)
         )
 
-        min_x, min_y, max_x, max_y = ds.bbox
-        assert list(ds.bbox) == pytest.approx([10.0, 12.8, 25.0, 27.2])
+        min_x, min_y, max_x, max_y = ds.total_bounds
+        assert list(ds.total_bounds) == pytest.approx([10.0, 12.8, 25.0, 27.2])
         xs, ys = rot.apply([0, 12, 0, 12], [0, 0, 9, 9])
         assert min_x <= xs.min(), "the west corner fell outside the bbox"
         assert max_x >= xs.max(), "the east corner fell outside the bbox"

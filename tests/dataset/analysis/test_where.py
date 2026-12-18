@@ -615,14 +615,14 @@ class TestTheResultKeepsItsIdentity:
         """
         raster = _raster()
         raster.band_names = ["reflectance"]
-        raster.meta_data = {"source": "sentinel"}
+        raster.metadata = {"source": "sentinel"}
         return raster
 
     def test_where_keeps_the_band_names(self):
         """The docstring promises the band names travel, as they do through an operator.
 
         Test scenario:
-            `r + 1` answered `['reflectance']` while `r.where(r > 2)` answered `['Band_1']`:
+            `r + 1` answered `['reflectance']` while `r.analysis.where(r > 2)` answered `['Band_1']`:
             `_combine` assigns the names and the tags before labelling, and `where` skipped
             both assignments.
         """
@@ -630,7 +630,7 @@ class TestTheResultKeepsItsIdentity:
 
     def test_where_keeps_the_metadata(self):
         """A result that has forgotten its scene is harder to use than the array it came from."""
-        assert self._labelled().analysis.where(VALUES > 2).meta_data == {
+        assert self._labelled().analysis.where(VALUES > 2).metadata == {
             "source": "sentinel"
         }
 
@@ -640,17 +640,17 @@ class TestTheResultKeepsItsIdentity:
         assert (
             labelled.analysis.where(VALUES > 2).band_names == (labelled + 1).band_names
         )
-        assert labelled.analysis.where(VALUES > 2).meta_data == (labelled + 1).meta_data
+        assert labelled.analysis.where(VALUES > 2).metadata == (labelled + 1).metadata
 
     def test_fillna_keeps_them_too(self):
         """`fillna` writes to the gaps; it does not rename the band."""
         assert self._labelled().analysis.fillna(0.0).band_names == ["reflectance"]
-        assert self._labelled().analysis.fillna(0.0).meta_data == {"source": "sentinel"}
+        assert self._labelled().analysis.fillna(0.0).metadata == {"source": "sentinel"}
 
     def test_the_null_flags_keep_them_too(self):
         """A flag band still describes the band it flags."""
         assert self._labelled().analysis.isnull().band_names == ["reflectance"]
-        assert self._labelled().analysis.notnull().meta_data == {"source": "sentinel"}
+        assert self._labelled().analysis.notnull().metadata == {"source": "sentinel"}
 
     @pytest.mark.parametrize(
         "member",
@@ -677,7 +677,7 @@ class TestTheResultKeepsItsIdentity:
             dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
         ).get_variable("t")
         arguments = {"where": (np.ones((2, 2, 2), dtype=bool),), "fillna": (0.0,)}
-        result = getattr(variable, member)(*arguments.get(member, ()))
+        result = getattr(variable.analysis, member)(*arguments.get(member, ()))
         with pytest.raises(ValueError, match="rebuilt in memory"):
             result.read_array(chunks="auto")
 
@@ -718,7 +718,7 @@ class TestTheResultKeepsItsIdentity:
             dims=ExtraDimensions(name="time", values=[0.0, 6.0]),
         ).get_variable("t")
         arguments = {"where": (np.ones((2, 2, 2), dtype=bool),), "fillna": (0.0,)}
-        result = getattr(variable, member)(*arguments.get(member, ()))
+        result = getattr(variable.analysis, member)(*arguments.get(member, ()))
         assert list(result.to_dataframe().columns) == ["t"]
         assert list(result.to_dataframe(variables="t").columns) == ["t"]
 
@@ -905,7 +905,7 @@ class TestTheResultKeepsItsType:
         Test scenario:
             The fill went in as a Python float, so `np.where` promoted the whole result to
             float64: a `float32` raster doubled and a `uint8` one octupled, undocumented.
-            It also made `raster.where(raster.notnull())` — advertised as a no-op — change
+            It also made `raster.analysis.where(raster.notnull())` — advertised as a no-op — change
             the type.
 
             A float band needs no sentinel, since it can hold NaN at its own width; an
@@ -1067,7 +1067,7 @@ class TestAContainerIsRefusedByName:
             "equals": (container,),
             "identical": (container,),
         }
-        call = getattr(container, member)
+        call = getattr(container.analysis, member)
         given = arguments.get(member, ())
         with pytest.raises(ValueError, match=rf"^{member}\(\) works on a raster"):
             call(*given)

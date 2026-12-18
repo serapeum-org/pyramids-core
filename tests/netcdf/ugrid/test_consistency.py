@@ -141,26 +141,6 @@ class TestModuleExports:
         assert name in ugrid.__all__
         assert hasattr(ugrid, name)
 
-    @pytest.mark.parametrize(
-        "old, new",
-        [
-            ("UgridDataset", "MeshDataset"),
-            ("Network1d", "Mesh1d"),
-            ("UgridMetadata", "MeshMetadata"),
-        ],
-    )
-    def test_the_old_name_still_imports_with_a_deprecation_warning(self, old, new):
-        """Each renamed class keeps a deprecated alias so callers do not break.
-
-        Test scenario:
-            The UGRID/hydrodynamic names were renamed to the general-mesh names. Accessing
-            the old name off the package must still return the new class and emit a
-            `DeprecationWarning`, so existing imports keep working for one release.
-        """
-        with pytest.warns(DeprecationWarning, match=new):
-            obj = getattr(ugrid, old)
-        assert obj is getattr(ugrid, new), f"{old} must alias {new}"
-
     def test_the_old_network_attribute_on_the_package_warns(self):
         """`ugrid.network` attribute access warns and still resolves `Network1d` (R1 M2, R2 M3).
 

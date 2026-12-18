@@ -96,7 +96,7 @@ class TestTheTwoRenderersMaskTheSameCells:
         dataset = _band(_ALL_SENTINEL)
 
         with pytest.raises(ValueError, match=r"no valid \(non-nodata\) pixels"):
-            dataset.to_image(band=0)
+            dataset.analysis.to_image(band=0)
 
     def test_the_two_refusals_are_about_the_same_thing(self):
         """Both name the band and say masking left nothing.
@@ -109,7 +109,7 @@ class TestTheTwoRenderersMaskTheSameCells:
         with pytest.raises(ValueError) as histogram:
             dataset.glyph.histogram(band=0)
         with pytest.raises(ValueError) as image:
-            dataset.to_image(band=0)
+            dataset.analysis.to_image(band=0)
 
         assert "Band 0" in str(histogram.value)
         assert "Band 0" in str(image.value)
@@ -147,7 +147,7 @@ class TestNeitherRendererDropsCellsNearTheSentinel:
             distinct colours appear: masking the two near-sentinel cells would
             render three of the four alike.
         """
-        image = _band(_NEAR_SENTINEL).to_image(band=0)
+        image = _band(_NEAR_SENTINEL).analysis.to_image(band=0)
         pixels = list(image.convert("RGBA").getdata())
 
         assert image.size == (2, 2), f"the fixture changed shape: {image.size}"
@@ -172,7 +172,7 @@ class TestRealDataIsStillDrawn:
         """
         from PIL import Image
 
-        image = _band(_REAL_DATA).to_image(band=0)
+        image = _band(_REAL_DATA).analysis.to_image(band=0)
 
         assert isinstance(image, Image.Image)
         assert image.size == (2, 2)

@@ -877,7 +877,7 @@ class TestStreamingRespectsTheDestination:
                 [1, 1],
                 id="stream_transform",
             ),
-            pytest.param(lambda ds: ds.fill(7), [7, 7], id="fill"),
+            pytest.param(lambda ds: ds.analysis.fill_domain(7), [7, 7], id="fill"),
         ],
     )
     def test_a_one_band_raster_without_a_sentinel_still_streams(
@@ -1974,7 +1974,9 @@ class TestAnInPlaceComputeSpendsThePacking:
             pytest.param(
                 lambda v: v.analysis.apply(lambda a: a, inplace=True), 2.5, id="apply"
             ),
-            pytest.param(lambda v: v.fill(7.0, inplace=True), 7.0, id="fill"),
+            pytest.param(
+                lambda v: v.analysis.fill_domain(7.0, inplace=True), 7.0, id="fill"
+            ),
         ],
     )
     def test_the_values_are_not_unpacked_a_second_time(self, operation, expected):
@@ -2023,7 +2025,11 @@ class TestAnInPlaceComputeSpendsThePacking:
                 [2.5, 3.5],
                 id="apply",
             ),
-            pytest.param(lambda ds: ds.fill(7.0, inplace=True), [7.0, 7.0], id="fill"),
+            pytest.param(
+                lambda ds: ds.analysis.fill_domain(7.0, inplace=True),
+                [7.0, 7.0],
+                id="fill",
+            ),
         ],
     )
     def test_a_plain_packed_dataset_reads_back_once_unpacked(self, operation, expected):

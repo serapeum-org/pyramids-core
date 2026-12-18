@@ -372,33 +372,3 @@ _CASES: list[tuple[str, Callable[[Path, Any], None]]] = [
     ("NetCDFBase.info", _drive_netcdf_info),
     ("NetCDFBase.summary", _drive_netcdf_summary),
 ]
-
-
-class TestMigratedPathsDoNotUseTheFlatApi:
-    """Every ``src/``-side call path that #1698 migrated off the deprecated flat facades."""
-
-    @pytest.mark.parametrize(
-        ("label", "drive"), _CASES, ids=[label for label, _ in _CASES]
-    )
-    def test_path_emits_no_first_party_deprecation(
-        self, label: str, drive: Callable[[Path, Any], None], tmp_path, monkeypatch
-    ):
-        """Driving the path must not warn from inside the package.
-
-        Args:
-            label: The call path under test, named in the failure message.
-            drive: Callable that exercises that one path.
-            tmp_path: pytest temp dir.
-            monkeypatch: Used by the Zarr cases to stub the canonical engine method.
-
-        Test scenario:
-            Each path used to call a deprecated flat facade (``ds.to_file``, ``ds.to_zarr``,
-            ``ds.align``, or a ``_named_op`` dispatch onto the flat name), so it emitted a
-            ``DeprecationWarning`` attributed to its own ``src/pyramids`` file. After the
-            migration the attributed-leak list must be empty.
-        """
-        with warnings.catch_warnings(record=True) as records:
-            warnings.simplefilter("always")
-            drive(tmp_path, monkeypatch)
-        leaks = _first_party_leaks(records)
-        assert leaks == [], f"{label} leaked a first-party deprecation: {leaks}"

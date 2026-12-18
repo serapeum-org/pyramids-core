@@ -30,6 +30,18 @@ This catches the deprecations; the hard behavior changes do **not** warn — sea
 
 ### unreleased
 
+**`RasterLike` and `SpatialObject` no longer require the raster operations.** The structural types in
+`pyramids.base.protocols` declared twelve members that moved to the engines — `crop`, `to_crs`, `overlay`,
+`extract`, `read_array`, `to_file`, `change_no_data_value` and the overview family — so `Dataset` had
+stopped satisfying its own published protocol. Those stubs are removed. What is required now:
+
+- `SpatialObject`: the geo attributes plus `read_file` and `plot`.
+- `RasterLike`: those plus the grid attributes and `from_array`.
+
+If you wrote `isinstance(obj, RasterLike)` as a way of asking "can I crop this?", it no longer answers that
+question — check the engine you need instead (`hasattr(obj, "spatial")`). Code that implemented the protocol
+by hand can drop the operation stubs.
+
 **`abfs://` now means Azure Data Lake Storage Gen2, not Blob.** It mapped to GDAL's `/vsiaz/` (Blob) and now maps
 to `/vsiadls/` (Gen2), matching what `abfs` means everywhere else in the Azure and Hadoop ecosystems — it is the
 Azure Blob *File System* driver, which is Gen2.
@@ -166,6 +178,49 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**The flat method surface is gone; the engine accessors are the API.** Every member that forwarded to an
+engine has been removed, along with the xarray-named aliases. `Dataset` went from 200 public members to 70
+and `MeshDataset` from 182 to 65. The replacement is always the same shape — insert the engine:
+
+| was | now |
+|-----|-----|
+| `ds.crop(...)`, `ds.align(...)`, `ds.to_crs(...)` | `ds.spatial.crop(...)` and friends |
+| `ds.read_array(...)`, `ds.to_file(...)`, `ds.to_bytes()` | `ds.io.read_array(...)` and friends |
+| `ds.where(...)`, `ds.fillna(...)`, `ds.clip(...)`, `ds.astype(...)` | `ds.analysis.<same name>(...)` |
+| `ds.scale`, `ds.offset`, `ds.band_units`, `ds.color_table` | `ds.bands.<same name>` |
+| `ds.gcps`, `ds.set_gcps`, `ds.rpcs`, `ds.orthorectify(...)` | `ds.georef.<same name>` |
+| `ds.to_cog(...)`, `ds.is_cog`, `ds.read_part(...)`, `ds.preview()` | `ds.cog.<same name>` |
+| `ds.slope()`, `ds.aspect()`, `ds.hillshade()` | `ds.terrain.<same name>()` |
+| `ds.to_polygons(...)`, `ds.to_geodataframe(...)` | `ds.vector.<same name>(...)` |
+
+A handful are renames rather than relocations, so search for these by name:
+
+- `ds.bbox` → **`ds.total_bounds`**. Note the type: `bbox` returned a plain `list`, `total_bounds` returns a
+  NumPy `ndarray`. Indexing and unpacking are unaffected, but `ds.total_bounds == [a, b, c, d]` compares
+  elementwise and yields an array — wrap it in `list(...)` if you were comparing for equality.
+- `ds.meta_data` → `ds.metadata`, `ds.set_meta_data(...)` → `ds.set_metadata(...)`,
+  `ds.get_meta_data(...)` → `ds.get_metadata(...)`, `ds.band_meta_data` → `ds.bands.metadata`.
+- `ds.nearest_cell(...)` and `ds.map_to_array_coordinates(...)` → `ds.cell.rowcol(points, clip=True)`.
+  Pass `clip=True` explicitly: the old members clamped to the grid, `rowcol` does not by default.
+- `ds.select_bands([...])` → `ds.bands.select([...])`.
+- `ds.warped_view(crs)` → `ds.to_crs(crs, ..., multithread=True)`. On a `NetCDFBase` container, call
+  `to_crs` on the container itself; `spatial.to_crs` refuses a root container because the lazy warp needs a
+  single variable.
+- `DatasetCollection.read_multiple_files(...)` → `DatasetCollection.from_files(...)`. This is not a kwarg
+  rename: `with_order=True` with a `file_name_data_fmt` becomes `date_format=`, ordering without dates
+  becomes `order_regex=`, and the two are mutually exclusive. `start`/`end` take `datetime` objects now,
+  not strings.
+- `DatasetCollection.to_cog_stack(...)` → `DatasetCollection.to_file(..., driver="cog")`.
+
+`ds.plot(...)` and `ds.animate(...)` are NOT affected: they never carried a deprecation warning,
+so the removal left them in place as supported entry points that delegate to `ds.glyph`. `plot` is
+also required by `pyramids.base.protocols.SpatialObject`.
+
+On `NetCDFBase` the xarray aliases are gone: `attrs` → `global_attributes`, `data_vars` → `variables`,
+`dims` and `sizes` → `dimension_sizes`. `NetCDFBase` itself still declares its own 188-member surface — it
+was never a facade layer — so only the aliases above change there. The resulting asymmetry between
+`NetCDFBase` and `MeshDataset` is tracked in #1840.
+
 **An ODIM_H5 granule's `no_data_value` is now the sentinel it declares, not `None` (issue #1801).**
 GDAL's generic HDF5 driver has no ODIM_H5 reader, so it never promoted `/datasetN/dataM/what`'s
 `nodata` attribute to the band. `Dataset.read_file` now reads it out of the flattened
@@ -271,15 +326,15 @@ default: `array_to_map_coordinates` defaulted to cell corners, `xy` defaults to 
 
 | Old name | New name |
 |---|---|
-| `fill` | `fill_domain` (writes the data cells; `fillna` still writes the gaps) |
-| `map_to_array_coordinates` | `nearest_cell` (itself superseded — see the #1693 entry above) |
-| `array_to_map_coordinates` | **removed** — use `xy` |
+| `fill` | `analysis.fill_domain` (writes the data cells; `analysis.fillna` still writes the gaps) |
+| `map_to_array_coordinates` | `cell.rowcol(points, clip=True)` — via `nearest_cell`, also removed at 0.90.0 |
+| `array_to_map_coordinates` | **removed** — use `cell.xy` |
 | `meta_data` | `metadata` |
 | `meta_data_domains` | `metadata_domains` |
 | `get_meta_data` | `get_metadata` |
 | `set_meta_data` | `set_metadata` |
-| `band_meta_data` | `band_metadata` |
-| `bbox` | `total_bounds` (returns a NumPy array; `bbox` still returns a plain `list`) |
+| `band_meta_data` | `bands.metadata` — went via `band_metadata`, itself removed at 0.90.0 |
+| `bbox` | `total_bounds` — a NumPy array where `bbox` returned a `list`; `bbox` went at 0.90.0 |
 
 `total_bounds` is now an abstract property on `RasterBase`; any third-party subclass that implemented only `bbox`
 must also provide `total_bounds`.

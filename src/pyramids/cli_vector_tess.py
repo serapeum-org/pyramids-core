@@ -348,7 +348,7 @@ def _cmd_vector_interpolate_to_raster(args: argparse.Namespace) -> int:
 
     Reads ``--column`` as the z-value at each point and interpolates it onto a
     continuous raster surface with ``gdal.Grid`` (inverse-distance weighting). The
-    output is a single-band GeoTIFF written through :meth:`Dataset.to_file`.
+    output is a single-band GeoTIFF written through :meth:`pyramids.dataset.engines.io._IO.to_file`.
 
     Args:
         args: Parsed args with ``src``, ``output``, ``layer``, ``column``, ``method``,

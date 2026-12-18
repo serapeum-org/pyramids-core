@@ -3,7 +3,7 @@
 A :class:`Window` names a rectangular block of pixels by column/row offset and
 size — **x-first**, matching GDAL's ``ReadAsArray(xoff, yoff, xsize, ysize)``
 argument order. It is accepted everywhere pyramids takes a window
-(:meth:`Dataset.read_array`, :meth:`Dataset.write_array`,
+(:meth:`pyramids.dataset.engines.io._IO.read_array`, :meth:`pyramids.dataset.engines.io._IO.write_array`,
 :meth:`Dataset.iter_blocks`) and replaces the two historical bare-sequence
 forms, whose axis orders disagreed (the read list was x-first, the write tuple
 y-first).

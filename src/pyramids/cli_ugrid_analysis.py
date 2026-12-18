@@ -12,7 +12,7 @@ fitting (``polyfit``, ``curvefit``), and iso-value tracing (``contour``). No mes
 logic lives here — each handler maps onto one existing method; the top-level
 parser only wires them together.
 
-The method :meth:`MeshDataset.extract` samples variable values at arbitrary
+The method :meth:`pyramids.netcdf.ugrid.engines.analysis._MeshAnalysis.extract` samples variable values at arbitrary
 ``(x, y)`` coordinates, but the ``mesh`` group already ships an ``extract`` verb
 that *rasterizes* a mesh variable onto a grid (``cli_ugrid.py``). To avoid the
 clash, the coordinate sampler is exposed here as ``sample-point``.
@@ -199,7 +199,7 @@ def _cmd_focal_std(args: argparse.Namespace) -> int:
 def _cmd_focal_reduce(args: argparse.Namespace) -> int:
     """Handle ``mesh focal-reduce`` — aggregate each face's neighbourhood with a named reducer.
 
-    The arbitrary-callable escape hatch of :meth:`MeshDataset.focal_apply`, surfaced for the
+    The arbitrary-callable escape hatch of :meth:`pyramids.netcdf.ugrid.engines.analysis._MeshAnalysis.focal_apply`, surfaced for the
     shell: ``--reducer`` selects one of the named reducers (median, min, max, sum, range, var),
     since a callable has no command-line form. ``mean`` / ``std`` keep their own faster verbs.
 
@@ -474,7 +474,7 @@ def _points_frame(x: list[float], y: list[float], values: np.ndarray) -> pd.Data
 def _cmd_sample_point(args: argparse.Namespace) -> int:
     """Handle ``mesh sample-point`` — values at arbitrary ``(x, y)`` coordinates.
 
-    Wraps :meth:`MeshDataset.extract`; named ``sample-point`` because the ``mesh``
+    Wraps :meth:`pyramids.netcdf.ugrid.engines.analysis._MeshAnalysis.extract`; named ``sample-point`` because the ``mesh``
     group's ``extract`` verb already rasterizes a variable onto a grid.
 
     Args:
@@ -1020,7 +1020,7 @@ def _parse_p0(raw: str | None) -> list[float] | None:
 def _cmd_curvefit(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh curvefit`` — fit a named model per element along time.
 
-    The arbitrary-callable escape hatch of :meth:`MeshDataset.curvefit`, surfaced for the shell:
+    The arbitrary-callable escape hatch of :meth:`pyramids.netcdf.ugrid.engines.selection._MeshSelection.curvefit`, surfaced for the shell:
     ``--model`` selects one of the named models (:data:`CURVE_MODELS`), since the model callable
     has no command-line form. The time axis is replaced by a ``parameter`` axis carrying the
     fitted parameters; an element whose fit does not converge yields ``NaN`` parameters.

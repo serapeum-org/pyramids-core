@@ -40,7 +40,7 @@ def test_only_the_five_engines_are_exposed(cube: DatasetCollection):
     "engine, methods",
     [
         ("spatial", ("align", "crop", "to_crs")),
-        ("io", ("to_file", "to_zarr", "to_cog_stack", "to_netcdf", "close")),
+        ("io", ("to_file", "to_zarr", "to_netcdf", "close")),
         ("glyph", ("plot", "animate")),
         ("analysis", ("apply", "merge")),
         (

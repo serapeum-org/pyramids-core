@@ -11,8 +11,9 @@ palette write), and the flat ``Dataset`` methods delegate to this accessor.
 ``plot`` and ``animate`` are exposed here too, but for now forward to the flat
 ``Dataset.plot`` / ``Dataset.animate`` implementations: those carry a large, rich signature
 plus backend-routing and band-resolution logic that is relocated into this engine as part of
-the later first-party migration (the step that also deprecates the flat facades). Until then
-``ds.glyph.plot`` and ``ds.plot`` are equivalent entry points.
+the later first-party migration. ``ds.plot`` and ``ds.animate`` SURVIVED the 0.90.0 removal
+(#1645) because they never carried a deprecation warning -- they delegate here and remain
+supported entry points, and ``plot`` is required by ``pyramids.base.protocols.SpatialObject``.
 """
 
 from __future__ import annotations
@@ -39,15 +40,15 @@ class _Glyph(_Engine["Dataset"]):
         return self._ds.animate(*args, **kwargs)
 
     def histogram(self, *args: Any, **kwargs: Any) -> Any:
-        """Plot the band value histogram. See :meth:`Dataset.plot_histogram`."""
+        """Plot the band value histogram. See :meth:`pyramids.dataset.engines.analysis._Analysis.plot_histogram`."""
         return self._ds.analysis.plot_histogram(*args, **kwargs)
 
     def vector_field(self, *args: Any, **kwargs: Any) -> Any:
-        """Plot a two-band raster as a vector field. See :meth:`Dataset.plot_vector_field`."""
+        """Plot a two-band raster as a vector field. See :meth:`pyramids.dataset.engines.analysis._Analysis.plot_vector_field`."""
         return self._ds.analysis.plot_vector_field(*args, **kwargs)
 
     def set_color_ramp(self, *args: Any, **kwargs: Any) -> None:
-        """Write a colour ramp onto a band's palette. See :meth:`Dataset.set_color_ramp`.
+        """Write a colour ramp onto a band's palette. See :meth:`pyramids.dataset.engines.glyph._Glyph.set_color_ramp`.
 
         Raises:
             ReadOnlyError: The dataset is opened read-only on-disk.

@@ -7,8 +7,8 @@ reads.
 - **Inspect** — `cog_info` reads only headers/metadata (compression, predictor, blocksize,
   dtype, CRS/bounds/resolution, the overview pyramid, per-band tags, colour table) and
   returns a frozen `COGInfo`. Cheap even for a large remote COG.
-- **Validate** — `validate` returns a `ValidationReport` (usable as a bool); `Dataset.is_cog`
-  is a fast metadata-only probe and `Dataset.validate_cog` is the authoritative check.
+- **Validate** — `validate` returns a `ValidationReport` (usable as a bool); `Dataset.cog.is_cog`
+  is a fast metadata-only probe and `Dataset.cog.validate_cog` is the authoritative check.
 - **Partial reads** — `read_part` / `preview` / `point` / `read_tile` request a smaller
   output size so GDAL serves from the nearest overview, fetching only the relevant byte
   ranges over `/vsicurl/`.

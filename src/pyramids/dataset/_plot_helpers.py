@@ -1190,7 +1190,7 @@ def mesh_render(
     backend abstraction, one entry point per cleopatra glyph" — so the
     raster facade (:meth:`pyramids.dataset.Dataset.plot`,
     :meth:`pyramids.netcdf.NetCDFBase.plot`) and the mesh facade
-    (:meth:`pyramids.netcdf.ugrid.dataset.MeshDataset.plot`) now share
+    (:meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot`) now share
     the same dispatch shape.
 
     Args:

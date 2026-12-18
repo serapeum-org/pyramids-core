@@ -58,7 +58,7 @@ class TestFromBytesDownloadCropPersist:
         ds = Dataset.from_bytes(data, name="downloaded-scene")
         vsi_path = ds._vsimem_path
 
-        minx, miny, maxx, maxy = ds.bbox
+        minx, miny, maxx, maxy = ds.total_bounds
         mask = gpd.GeoDataFrame(geometry=[box(minx, miny, maxx, maxy)], crs=ds.epsg)
         cropped = ds.spatial.crop(mask)
 

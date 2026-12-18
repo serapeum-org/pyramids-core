@@ -1009,7 +1009,7 @@ def _storable_marker(
     covers are still written, and leaving them undeclared turns them into ordinary
     data -- on an integer mosaic a literal `0`, indistinguishable from a real
     measurement and pulled straight into
-    :meth:`~pyramids.dataset.Dataset.stats`. So a marker is settled on whenever
+    :meth:`~pyramids.dataset.engines.analysis._Analysis.stats`. So a marker is settled on whenever
     there is something for it to mark, in four questions asked in this order:
 
     1. **What did the sources declare**, when the mosaic's dtype can store it? It
@@ -1304,7 +1304,7 @@ def merge_rasters(
             is something for it to mark: a mosaic generally has pixels no source
             covers, and leaving those undeclared makes them read as real data --
             a literal `0` on an integer mosaic, which then poisons
-            :meth:`~pyramids.dataset.Dataset.stats`. The reduction methods
+            :meth:`~pyramids.dataset.engines.analysis._Analysis.stats`. The reduction methods
             write Float64 and take ``NaN``, which no real cell can hold,
             whatever the sources' footprints — except ``method="count"``, whose
             uncovered cells hold a real ``0`` and which therefore declares no
@@ -1454,7 +1454,7 @@ def merge_rasters(
             A bbox must be ordered ``west < east`` and ``south < north``. A window
             crossing the antimeridian (``west > east``) is rejected rather than
             silently reinterpreted as its own complement; split it and merge the
-            two halves. :meth:`pyramids.dataset.Dataset.crop` handles the seam
+            two halves. :meth:`pyramids.dataset.engines.spatial._Spatial.crop` handles the seam
             directly, but a mosaic is composited on one grid, which a seam-crossing
             window would not have.
 

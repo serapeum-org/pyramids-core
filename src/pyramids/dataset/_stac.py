@@ -1579,7 +1579,7 @@ def _nan_array(dataset: Any) -> np.ndarray:
     Returns:
         The dataset's values as a plain (unmasked) `float64` array, with every
         masked cell replaced by `NaN`. The shape is whatever
-        :meth:`Dataset.read_array` returns for that raster.
+        :meth:`pyramids.dataset.engines.io._IO.read_array` returns for that raster.
     """
     values = np.ma.asanyarray(dataset.io.read_array(masked=True)).astype("float64")
     return np.ma.filled(values, np.nan)
@@ -3464,7 +3464,7 @@ def _data_footprint_4326(
 ) -> _Footprint:
     """Build the valid-pixel footprint of a dataset in EPSG:4326.
 
-    Uses :meth:`pyramids.dataset.Dataset.footprint` (the polygonised non-nodata
+    Uses :meth:`pyramids.dataset.engines.analysis._Analysis.footprint` (the polygonised non-nodata
     mask, in the dataset CRS), densifies it in native units, reprojects it
     through the same path as the bbox ring, then optionally simplifies it in
     degrees. Multi-part coverage stays a `MultiPolygon` — it is never merged to

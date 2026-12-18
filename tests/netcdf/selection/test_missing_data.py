@@ -98,7 +98,9 @@ class TestFillna:
             The two names are one letter apart and do opposite things, which is the whole
             reason the plan called the naming a risk.
         """
-        filled = np.asarray(self._raster().fill(0.0).io.read_array(), dtype="float64")
+        filled = np.asarray(
+            self._raster().analysis.fill_domain(0.0).io.read_array(), dtype="float64"
+        )
         assert_allclose(filled, np.array([[0.0, NDV], [0.0, 0.0]]))
 
     def test_the_grid_survives(self):

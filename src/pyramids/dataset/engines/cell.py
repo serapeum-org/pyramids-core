@@ -1,14 +1,13 @@
 """Cell engine.
 
 Owns the Cell family of operations on a Dataset. Accessed as
-``ds.cell``; the Dataset exposes same-named facade methods so
-``ds.<method>(...)`` and ``ds.cell.<method>(...)`` are equivalent.
+``ds.cell``; the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the engine
+is now the only spelling.
 """
 
 from __future__ import annotations
 
-import warnings
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import geopandas as gpd
 import numpy as np
@@ -45,9 +44,8 @@ class _Cell(_Engine["Dataset"]):
     `Dataset.to_geodataframe`), and the coordinate conversions `rowcol`
     (map coordinates or a point table -> array indices) and `xy` (its inverse).
     `nearest_cell` and `map_to_array_coordinates` are deprecated aliases of
-    `rowcol(points, clip=True)`, removed in 0.90.0. `Dataset` exposes a same-named
-    facade for the public methods, so `ds.get_cell_coords(...)` and
-    `ds.cell.get_cell_coords(...)` are equivalent.
+    `rowcol(points, clip=True)`, removed in 0.90.0. The same-named facades on ``Dataset`` were
+    removed at 0.90.0 (#1645), so the engine is now the only spelling.
     """
 
     def xy(
@@ -59,7 +57,7 @@ class _Cell(_Engine["Dataset"]):
     ) -> tuple[Any, Any]:
         """Map array indices ``(row, col)`` to map coordinates ``(x, y)``.
 
-        See :meth:`Dataset.xy` for the full contract (scalar in, scalar out; sequence in,
+        See :meth:`pyramids.dataset.engines.cell._Cell.xy` for the full contract (scalar in, scalar out; sequence in,
         two lists out).
         """
         # np.ndim == 0 treats Python scalars, NumPy scalars, and 0-d arrays alike.
@@ -692,7 +690,7 @@ class _Cell(_Engine["Dataset"]):
     def _cell_polygons(self, domain_only: bool = False) -> GeoDataFrame:
         """Get a polygon shapely geometry for the raster cells.
 
-        Private core behind :meth:`Dataset.to_geodataframe` (``geometry="polygon",
+        Private core behind :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe` (``geometry="polygon",
         values=False``). Returns a ``GeoDataFrame`` with ``geometry`` + ``id`` columns.
 
         Args:
@@ -781,7 +779,7 @@ class _Cell(_Engine["Dataset"]):
     ) -> GeoDataFrame:
         """Get a point shapely geometry for the raster cells center point.
 
-        Private core behind :meth:`Dataset.to_geodataframe` (``geometry="point",
+        Private core behind :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe` (``geometry="point",
         values=False``). Returns a ``GeoDataFrame`` with ``geometry`` + ``id`` columns.
 
         Args:
@@ -868,51 +866,3 @@ class _Cell(_Engine["Dataset"]):
         self._attach_crs(gdf)
         gdf["id"] = gdf.index
         return gdf
-
-    def map_to_array_coordinates(self, points):
-        """Deprecated alias for :meth:`rowcol`.
-
-        Renamed to `nearest_cell` once, and now folded into `rowcol`, which answers the
-        same question for every input form. Removed in 0.90.0.
-        """
-        warnings.warn(
-            "`map_to_array_coordinates` is deprecated and will be removed in 0.90.0; "
-            "use `rowcol(points, clip=True)`.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.rowcol(points, clip=True)
-
-    def nearest_cell(
-        self,
-        points: GeoDataFrame | FeatureCollection | DataFrame,
-    ) -> np.typing.NDArray:
-        """Deprecated alias for :meth:`rowcol`.
-
-        `rowcol` now takes a point table directly and returns the same `(N, 2)` index
-        array, so this method is a strict subset of it. Folding it in also fixed two
-        defects it had: a coordinate lying exactly on a cell boundary landed in the
-        neighbouring cell, and a rotated grid was mis-indexed, because the per-axis
-        coordinate search cannot represent a sheared lattice (#1693).
-
-        Removed in 0.90.0 -- use `rowcol(points, clip=True)`, where `clip=True` keeps
-        this method's behaviour of reporting the nearest edge cell for a point that
-        falls outside the grid.
-
-        Args:
-            points: A point `FeatureCollection` / `GeoDataFrame`, or a `DataFrame`
-                carrying `x` and `y` columns.
-
-        Returns:
-            np.ndarray: An `(N, 2)` array of `[row, col]` indices.
-        """
-        warnings.warn(
-            "`nearest_cell` is deprecated and will be removed in 0.90.0; use "
-            "`rowcol(points, clip=True)` -- one method for coordinates and point "
-            "tables alike.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        # The table branch of `rowcol` always returns the (N, 2) array; narrow the
-        # method's declared union for this alias's own annotation.
-        return cast("np.typing.NDArray", self.rowcol(points, clip=True))

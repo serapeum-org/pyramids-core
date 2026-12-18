@@ -140,9 +140,9 @@ class _Selection(_Engine["NetCDFBase"]):
     :meth:`diff`, :meth:`cumsum`, :meth:`shift`, the four extremum locators
     :meth:`argmin` / :meth:`argmax` / :meth:`idxmin` / :meth:`idxmax`, and
     :meth:`weighted` (the one member that can reduce the spatial axes).
-    `NetCDFBase` wires one instance per container as
-    `nc.selection` and exposes thin façades, so `nc.crop(...)` and
-    `nc.selection.crop(...)` are equivalent.
+    `NetCDFBase` wires one instance per container as `nc.selection`. The thin
+    facades it used to expose alongside -- `nc.crop(...)` and the rest -- were
+    removed at 0.90.0 (#1645).
 
     Each method reaches the container through the weakref-proxied
     back-reference :attr:`_ds` inherited from
@@ -168,7 +168,7 @@ class _Selection(_Engine["NetCDFBase"]):
         On a **root MDIM container** this crops every variable and
         returns a new in-memory NetCDFBase container with the cropped
         results. On a **variable subset** it delegates to the parent
-        :meth:`pyramids.dataset.Dataset.crop` and re-wraps the result
+        :meth:`pyramids.dataset.engines.spatial._Spatial.crop` and re-wraps the result
         as :class:`NetCDFBase` to preserve variable metadata
         (``_band_dim_name``, ``_band_dim_values``, :meth:`sel`).
 
@@ -276,7 +276,7 @@ class _Selection(_Engine["NetCDFBase"]):
                 ```
 
         See Also:
-            - :meth:`pyramids.dataset.Dataset.crop`: same ``bbox=`` /
+            - :meth:`pyramids.dataset.engines.spatial._Spatial.crop`: same ``bbox=`` /
               ``epsg=`` surface for plain rasters.
             - :meth:`pyramids.feature.FeatureCollection.from_bbox`: the
               shared primitive that builds the one-row FC.
@@ -702,7 +702,7 @@ class _Selection(_Engine["NetCDFBase"]):
         """Crop a curvilinear (2-D coordinate) variable by masking on its lon/lat arrays.
 
         Curvilinear grids have 2-D ``lon(y, x)`` / ``lat(y, x)`` coordinates and no single affine
-        geotransform, so the cutline warp used by :meth:`pyramids.dataset.Dataset.crop` cannot clip
+        geotransform, so the cutline warp used by :meth:`pyramids.dataset.engines.spatial._Spatial.crop` cannot clip
         them. Instead, test each cell's ``(lon, lat)`` against the polygon, set the cells whose
         centre falls outside it to no-data, and trim to the bounding ``(row, col)`` index window of
         the inside cells. The result keeps its windowed 2-D coordinate arrays (stored as

@@ -181,7 +181,7 @@ class TestUnitSlotIsFoldedIn:
         """
         nc = NetCDFBase.read_file(cf_time_path)
         try:
-            attrs = nc.meta_data.get_dimension("time").attrs
+            attrs = nc.metadata.get_dimension("time").attrs
             assert attrs.get("units") == TIME_UNITS, (
                 f"expected the CF units in dimension attrs, got {dict(attrs)}"
             )
@@ -236,7 +236,7 @@ class TestUnitSlotIsFoldedIn:
         )
         nc = NetCDFBase.read_file(cf_time_path)
         try:
-            attrs = nc.meta_data.get_dimension("time").attrs
+            attrs = nc.metadata.get_dimension("time").attrs
             assert attrs.get("units") == TIME_UNITS, (
                 "units must not depend on the classic top-up, which the HDF5 driver leaves empty"
             )
@@ -265,7 +265,7 @@ class TestNonTemporalDimension:
         """
         nc = NetCDFBase.read_file(cf_time_path)
         try:
-            assert nc.meta_data.get_dimension("lat").attrs.get("units") == (
+            assert nc.metadata.get_dimension("lat").attrs.get("units") == (
                 "degrees_north"
             ), (
                 "the fixture's lat must carry non-temporal units for this to mean anything"
@@ -403,7 +403,7 @@ class TestOtherCfConsumers:
             data_variables={"h": variable},
             global_attributes={"Conventions": "CF-1.8 UGRID-1.0"},
             topology_info=topology,
-        ).to_file(path)
+        ).io.to_file(path)
         assert MeshDataset.read_file(path)["h"].units == "m", (
             "the mesh variable's units must survive the round trip"
         )

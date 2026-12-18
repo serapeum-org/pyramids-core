@@ -343,7 +343,9 @@ class TestRowCol:
         `nearest_cell` is a deprecated alias of `rowcol(points, clip=True)` now, so this
         pins the alias against the canonical method during the deprecation window.
         """
-        engine = unit_dataset.cell.nearest_cell(DataFrame({"x": [2.5], "y": [1.5]}))
+        engine = unit_dataset.cell.rowcol(
+            DataFrame({"x": [2.5], "y": [1.5]}), clip=True
+        )
         assert unit_dataset.cell.rowcol(2.5, 1.5) == (
             int(engine[0, 0]),
             int(engine[0, 1]),
@@ -399,7 +401,7 @@ class TestNearestCellMatchesRowCol:
             ``[0, 1, 2, 3]``.
         """
         corners = unit_dataset.cell.get_cell_coords(location="corner")[:4]
-        located = unit_dataset.cell.nearest_cell(
+        located = unit_dataset.cell.rowcol(
             DataFrame({"x": corners[:, 0], "y": corners[:, 1]})
         )
         assert located[:, 1].tolist() == [0, 1, 2, 3], (
@@ -419,9 +421,7 @@ class TestNearestCellMatchesRowCol:
         for row in range(4):
             for col in range(4):
                 x, y = rotated_dataset.cell.xy(row, col)
-                located = rotated_dataset.cell.nearest_cell(
-                    DataFrame({"x": [x], "y": [y]})
-                )
+                located = rotated_dataset.cell.rowcol(DataFrame({"x": [x], "y": [y]}))
                 assert (int(located[0, 0]), int(located[0, 1])) == (row, col), (
                     f"rotated round-trip broke at {(row, col)}: got {located[0].tolist()}"
                 )
@@ -433,7 +433,7 @@ class TestNearestCellMatchesRowCol:
         xs = [1.0, 2.0, 0.5, -1.0, 9.0, 2.5]
         ys = [3.5, 2.0, 3.0, 5.0, -9.0, 1.5]
         rows, cols = unit_dataset.cell.rowcol(xs, ys, clip=True)
-        located = unit_dataset.cell.nearest_cell(DataFrame({"x": xs, "y": ys}))
+        located = unit_dataset.cell.rowcol(DataFrame({"x": xs, "y": ys}), clip=True)
         assert located[:, 0].tolist() == rows, (
             f"rows differ: {located[:, 0].tolist()} vs {rows}"
         )

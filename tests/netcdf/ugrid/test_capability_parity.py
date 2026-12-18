@@ -253,41 +253,6 @@ class TestInterpLikeMethod:
             source.selection.interp_like(target, method="sorcery")
 
 
-class TestTheDeprecatedFacadesForwardTheNewOptions:
-    """`mesh.<verb>` is deprecated (removed 0.90.0) but must still carry the new option.
-
-    A facade that silently dropped a keyword would be worse than one that raised: the caller's
-    `label=`/`fill_value=` would be ignored and the default returned as if it had been honoured.
-    """
-
-    def test_diff_forwards_label(self):
-        mesh = _with_times(
-            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
-        )
-        with pytest.warns(DeprecationWarning):
-            out = mesh.diff(label="lower")
-        assert out["d"].attributes["time_values"] == [10.0, 20.0]
-
-    def test_shift_forwards_fill_value(self, mesh):
-        with pytest.warns(DeprecationWarning):
-            out = mesh.shift(1, fill_value=-99.0)
-        np.testing.assert_allclose(np.asarray(out["d"].data)[0], [-99.0, -99.0])
-
-    def test_coarsen_forwards_boundary(self, mesh):
-        with pytest.warns(DeprecationWarning):
-            out = mesh.coarsen(window=2, boundary="trim")
-        np.testing.assert_allclose(np.asarray(out["d"].data), [[2.0, 3.0]])
-
-    def test_interp_like_forwards_method(self):
-        source = _with_times(
-            np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), [10.0, 20.0, 30.0]
-        )
-        target = _with_times(np.array([[0.0, 0.0], [0.0, 0.0]]), [10.0, 30.0])
-        with pytest.warns(DeprecationWarning):
-            out = source.interp_like(target, method="nearest")
-        assert out is not None
-
-
 class TestInterpLikeMethodActuallyInterpolates:
     """`method` must change the maths, not merely be accepted.
 
@@ -350,59 +315,3 @@ class TestInterpLikeMethodActuallyInterpolates:
         for method in ("linear", "nearest", "zero", "slinear", "quadratic", "cubic"):
             out = source.selection.interp_like(target, method=method)["d"].data
             assert np.asarray(out).shape == (2, 2), method
-
-
-class TestToCrsAcceptsCrsAndDeprecatesToEpsg:
-    """`to_crs`'s only parameter was the spelling NetCDFBase deletes at 0.90.0 (#1816).
-
-    `NetCDFBase.to_crs` documents `to_epsg` as "Deprecated alias of `crs` (removed in 0.90.0);
-    passing both raises" (`netcdf.py:9149`), so the mesh's sole parameter was the one going away.
-    `crs` is now the primary spelling and `to_epsg` keeps working with a warning, matching the
-    twin's own handling rather than inventing a third convention.
-    """
-
-    @pytest.fixture
-    def projected(self) -> MeshDataset:
-        """A mesh with a CRS, so reprojection has somewhere to go from."""
-        mesh = MeshDataset.from_arrays(
-            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
-            node_y=np.array([50.0, 50.0, 51.0, 51.0]),
-            face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
-            data={"d": np.array([1.0, 2.0])},
-            data_locations={"d": "face"},
-            epsg=4326,
-        )
-        return mesh
-
-    def test_crs_is_accepted_positionally(self, projected):
-        """The new primary spelling, matching `NetCDFBase.to_crs(crs=...)`."""
-        assert projected.spatial.to_crs(3857) is not None
-
-    def test_crs_is_accepted_by_keyword(self, projected):
-        assert projected.spatial.to_crs(crs=3857) is not None
-
-    def test_to_epsg_still_works(self, projected):
-        """Deprecated is not removed -- 0.90.0 deletes it, not this change."""
-        with pytest.warns(DeprecationWarning, match=r"`to_epsg=` is deprecated"):
-            assert projected.spatial.to_crs(to_epsg=3857) is not None
-
-    def test_the_warning_names_crs_as_the_replacement(self, projected):
-        with pytest.warns(DeprecationWarning, match=r"use `crs=`"):
-            projected.spatial.to_crs(to_epsg=3857)
-
-    def test_passing_both_raises(self, projected):
-        """Mirrors the twin: "pass either `crs` or `to_epsg`, not both"."""
-        with pytest.raises(ValueError, match=r"not both"):
-            projected.spatial.to_crs(crs=3857, to_epsg=3857)
-
-    def test_passing_neither_raises(self, projected):
-        with pytest.raises(TypeError, match=r"(?i)missing the required CRS argument"):
-            projected.spatial.to_crs()
-
-    def test_both_spellings_give_the_same_result(self, projected):
-        """The alias must be an alias, not a second code path."""
-        by_crs = projected.spatial.to_crs(3857)
-        with pytest.warns(DeprecationWarning):
-            by_epsg = projected.spatial.to_crs(to_epsg=3857)
-        np.testing.assert_allclose(by_crs.mesh.node_x, by_epsg.mesh.node_x)
-        np.testing.assert_allclose(by_crs.mesh.node_y, by_epsg.mesh.node_y)

@@ -87,7 +87,7 @@ class TestAnInPlaceChangeKeepsTheCarriedUnits:
         """
         result = NetCDFBase.read_file(str(ERA5_T2M)).get_variable("t2m") * 1.0
         units = dict(result._band_dim_time_attrs)
-        result.fill(1.0, inplace=True)
+        result.analysis.fill_domain(1.0, inplace=True)
         assert result._band_dim_time_attrs == units, result._band_dim_time_attrs
         day = result.sel(valid_time="2022-01-01")
         assert day.band_count == 4

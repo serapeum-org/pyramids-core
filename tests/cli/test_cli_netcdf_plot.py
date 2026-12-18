@@ -76,6 +76,27 @@ class TestNcPlot:
 class TestNcPlotHistogram:
     """`pyramids nc plot-histogram`."""
 
+    def test_refuses_a_variable_with_no_histogram(self, tmp_path, monkeypatch):
+        """A variable the glyph engine cannot histogram is refused with a non-zero exit, not a traceback.
+
+        Test scenario:
+            The guard is unreachable through a real file -- `get_variable` either raises for an
+            unknown name or returns a `Variable`, and every `Variable` carries
+            `glyph.histogram` -- so it is driven here with a stand-in. It is worth keeping and
+            worth covering: until 0.90.0 the guard tested the flat `plot_histogram`, which the
+            removal deleted, leaving it permanently true and the command refusing EVERY variable
+            with exit code 1 (#1645). A test that drives the refusal is what would have caught
+            that.
+        """
+        monkeypatch.setattr(
+            "pyramids.cli_netcdf_plot.NetCDFBase.get_variable",
+            lambda self, name: object(),
+        )
+        out = tmp_path / "hist.png"
+        rc = main(["nc", "plot", "plot-histogram", str(_NC), str(out), "--var", "tas"])
+        assert rc == 1, f"a refused histogram must exit non-zero, got {rc}"
+        assert not out.exists(), "a refused histogram must not leave a file behind"
+
     def test_writes_png(self, tmp_path):
         """plot-histogram saves a non-empty PNG of a variable's distribution."""
         out = tmp_path / "hist.png"
