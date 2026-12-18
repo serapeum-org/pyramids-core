@@ -123,7 +123,7 @@ both paths.
 | `fillna(value, variable_name)` | **(F)** | Replace missing values |
 | `isnull(variable_name)` | **(F)** | Boolean mask — `True` where missing |
 | `notnull(variable_name)` | **(F)** | Boolean mask — `True` where valid |
-| `clip_values(lower, upper, variable_name)` | **(F)** | Clamp values to `[lower, upper]` |
+| `clip(min, max, variable_name)` | **(F)** | Clamp values to `[min, max]` |
 | `round(decimals, variable_name)` | **(F)** | Round to N decimal places |
 | `astype(dtype, variable_name)` | **(F)** | Cast variable to a different dtype |
 | `isin(test_values, variable_name)` | **(F)** | Boolean mask for set membership |
@@ -160,7 +160,6 @@ both paths.
 | `aspect(variable_name)` | **(F)** | Per-face aspect, degrees clockwise from north |
 | `hillshade(azimuth, altitude, variable_name)` | **(F)** | Shaded relief in 0–255 |
 | `crop(mask, touch, bbox, variable_name)` | **(D)** | Crop to polygon or bbox |
-| `clip(mask, touch)` | **(D)** | Clip to polygon mask |
 | `subset_by_bounds(bbox, ...)` | **(D)** | Subset by bounding box |
 | `extract(x, y, variable_name)` | **(F)** | Sample values at (x, y) via STRtree |
 | `sample_random(n, variable_name, seed)` | **(F)** | Draw N random spatial samples |

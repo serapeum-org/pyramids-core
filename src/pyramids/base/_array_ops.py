@@ -427,8 +427,9 @@ def clip_values(
         upper: Maximum allowed value, or ``None`` for no upper bound.
         domain: True where a cell holds data; its gaps are preserved.
         sentinel: The no-data value a gap is re-marked with, and the one the result declares.
-        operation: The caller's own spelling, carried into the error messages so the raster
-            says ``clip()`` and the mesh ``clip_values()``.
+        operation: The caller's own spelling, carried into the error messages. Both the
+            raster and the mesh now say ``clip()``; a caller still on the deprecated
+            ``clip_values`` alias reaches this through it.
 
     Returns:
         tuple: the clipped array (fresh), and the sentinel the result declares.

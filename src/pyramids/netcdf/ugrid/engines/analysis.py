@@ -1,7 +1,7 @@
 """Analysis engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.analysis``).
 
 Owns the per-element analysis family -- the cell-wise transforms (``apply`` / ``astype`` /
-``round`` / ``clip_values`` / ``fillna`` / ``where`` / ``isin`` / ``isnull`` / ``notnull``), the
+``round`` / ``clip`` / ``fillna`` / ``where`` / ``isin`` / ``isnull`` / ``notnull``), the
 value comparisons (``equals`` / ``identical``), the focal (neighbourhood) aggregations
 (``focal_mean`` / ``focal_std`` / ``focal_apply``), the morphology / coverage helpers (``sieve`` /
 ``proximity`` / ``footprint``), the spatial fillers (``fill_na_spatial`` / ``laplace_interpolate``),
@@ -178,7 +178,7 @@ class _MeshAnalysis(_MeshEngine):
             MeshDataset: A new dataset with rounded values.
 
         See Also:
-            clip_values: Clamp values to a range.
+            clip: Clamp values to a range.
 
         """
         var = self._ds._facade_variable("round", variable_name)
@@ -268,7 +268,7 @@ class _MeshAnalysis(_MeshEngine):
             MeshDataset: A new dataset with the unselected elements masked.
 
         See Also:
-            clip_values: Clamp values to a range instead of masking outside it.
+            clip: Clamp values to a range instead of masking outside it.
             masked_values: Apply the active mask to the values, on demand.
         """
         var = self._ds._facade_variable("where", variable_name)

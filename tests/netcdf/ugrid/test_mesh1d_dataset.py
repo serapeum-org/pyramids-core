@@ -265,10 +265,10 @@ class TestTopologyAgnosticOpsWorkOn1d:
         out = ds.analysis.round(0, "s1")
         np.testing.assert_array_equal(np.asarray(out["s1"].data), [1.0, 2.0, 3.0, 4.0])
 
-    def test_clip_values_clamps_node_values(self):
-        """``clip_values`` clamps the node field to ``[lower, upper]``."""
+    def test_clip_clamps_node_values(self):
+        """``clip`` clamps the node field to ``[min, max]``."""
         ds = _ds_full()
-        out = ds.analysis.clip_values(1.5, 3.0, "s1")
+        out = ds.analysis.clip(1.5, 3.0, "s1")
         np.testing.assert_array_equal(np.asarray(out["s1"].data), [1.5, 2.0, 3.0, 3.0])
 
     def test_where_masks_node_values(self):

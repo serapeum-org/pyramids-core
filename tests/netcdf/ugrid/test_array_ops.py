@@ -67,15 +67,15 @@ class TestNotnull:
         np.testing.assert_array_equal(result["depth"].data, [True, False])
 
 
-class TestClipValues:
+class TestClip:
     def test_clamps_values(self):
         ds = _make_ds(np.array([5.0, 25.0]))
-        result = ds.analysis.clip_values(8.0, 22.0)
+        result = ds.analysis.clip(8.0, 22.0)
         np.testing.assert_array_equal(result["depth"].data, [8.0, 22.0])
 
     def test_within_range_unchanged(self):
         ds = _make_ds(np.array([10.0, 20.0]))
-        result = ds.analysis.clip_values(0.0, 100.0)
+        result = ds.analysis.clip(0.0, 100.0)
         np.testing.assert_array_equal(result["depth"].data, [10.0, 20.0])
 
 
@@ -195,7 +195,7 @@ class TestCellwiseKernelsHonourTheSentinel:
     """
 
     def test_clip_preserves_the_gap(self):
-        out = _make_ds(np.array([5.0, -9999.0]), nodata=-9999.0).analysis.clip_values(
+        out = _make_ds(np.array([5.0, -9999.0]), nodata=-9999.0).analysis.clip(
             8.0, 22.0
         )
         assert out["depth"].data.tolist() == [8.0, -9999.0]  # was [8.0, 8.0]
@@ -211,7 +211,7 @@ class TestCellwiseKernelsHonourTheSentinel:
     def test_clip_validates_its_bounds(self, lower, upper, exc):
         ds = _make_ds(np.array([5.0, 25.0]))
         with pytest.raises(exc):
-            ds.analysis.clip_values(lower, upper)
+            ds.analysis.clip(lower, upper)
 
     def test_round_preserves_a_fractional_sentinel(self):
         out = _make_ds(np.array([5.0, -9999.5]), nodata=-9999.5).analysis.round(0)
