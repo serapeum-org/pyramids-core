@@ -981,10 +981,19 @@ jobs:
       # Deliberately LAST in the job: it installs pyramids-lazy, and the step above asserts the
       # bare-wheel `core` contract in an extras-free environment. Installing a companion before
       # it would quietly destroy exactly what that step exists to prove.
+      #
+      # This does NOT run on pull requests: build-windows-wheels is excluded from the PR arm
+      # (#1649), so test-wheels is skipped there. It guards the push-to-main, github-release and
+      # workflow_dispatch arms -- i.e. it runs before a release, which is when a wheel's
+      # companion story actually matters.
+      #
+      # The version is pinned deliberately: an unpinned install is both non-deterministic for a
+      # release gate and a SonarCloud githubactions:S8544 finding. Bump it when pyramids-lazy
+      # publishes a release whose plugin should be the one under test.
       - name: Install a real companion plugin
         if: runner.os == 'Windows'
         run: |
-          pip install "pyramids-lazy[parquet]" --only-binary=:all:
+          pip install "pyramids-lazy[parquet]==0.6.0" --only-binary=:all:
 
       - name: Verify the companion plugin is reachable
         if: runner.os == 'Windows'
