@@ -125,11 +125,20 @@ ERROR 1: Can't load requested DLL: ...\site-packages\<dist>\gdalplugins\ogr_Parq
 Error 126 names the **plugin**, not the dependency it could not find, which makes it read like a missing plugin
 rather than a missing library.
 
-`import pyramids` now puts each companion plugin directory on `%PATH%` before `gdal.AllRegister()` loads it, so
-those siblings resolve. Core has to do this: the discovery scan never imports your package (see
+`import pyramids` now puts each companion plugin directory on `%PATH%` before GDAL loads the plugin, so those
+siblings resolve. Core has to do this: the discovery scan never imports your package (see
 [Registering a plugin directory](#registering-a-plugin-directory)), so a companion gets no import-time hook of
-its own on that path. It is prepended once per process, no-ops when there are no companions, and no-ops off
-Windows.
+its own on that path. It is prepended once per process, no-ops when there are no companions, no-ops off Windows,
+and — like everything else here — no-ops under
+[`PYRAMIDS_MANAGE_GDAL_ENV=0`](#leaving-the-hosts-gdal-alone).
+
+!!! note "When the load actually happens"
+    A plugin GDAL loads eagerly is resolved during `gdal.AllRegister()`. A **deferred** plugin (GDAL >= 3.9, and
+    these wheels ship 3.13) is registered from its metadata first — `ogr.GetDriverByName(...)` returns a driver
+    with the dependent DLLs still unresolvable — and is only fully loaded at its first real use, which is where
+    the 126 then surfaces. Core registers the directory before `AllRegister` because that is the earliest point
+    either kind of load can happen; if you are diagnosing a 126, note that for a deferred plugin it arrives at
+    the first driver call, not at import.
 
 !!! warning "Put the dependent DLLs in the plugin directory itself"
     Only the **plugin directory** — the one your entry point resolves to — goes on `%PATH%`. A delvewheel-style

@@ -216,11 +216,14 @@ _COMPANION_DLL_DIRS_REGISTERED: set[str] = set()
 
 
 def register_companion_dll_dirs(dirs: Iterable[Path]) -> None:
-    """Put each companion GDAL plugin directory on the Windows DLL search path (#1841).
+    r"""Put each companion GDAL plugin directory on the Windows DLL search path (#1841).
 
-    `gdal.AllRegister()` dlopens every plugin on ``GDAL_DRIVER_PATH`` with a plain
-    ``LoadLibrary``, which resolves the plugin's *dependent* DLLs through ``%PATH%`` and the
-    standard search order. Windows has no ``$ORIGIN``/``@loader_path``, so a runtime library
+    GDAL loads a plugin from ``GDAL_DRIVER_PATH`` with a plain ``LoadLibrary``, which resolves
+    the plugin's *dependent* DLLs through ``%PATH%`` and the standard search order. When that load
+    happens depends on the plugin: an eagerly-loaded one is resolved during
+    ``gdal.AllRegister()``, while a deferred plugin (GDAL >= 3.9) registers from metadata first and
+    is only fully loaded at its first real use. Registering before ``AllRegister`` is correct for
+    either, because it is the earliest point at which the load can occur. Windows has no ``$ORIGIN``/``@loader_path``, so a runtime library
     shipped *beside* the plugin -- the Arrow DLLs next to ``ogr_Parquet.dll``, say -- is invisible
     to that load and it fails with error 126, naming the plugin rather than the dependency it could
     not find.
@@ -260,8 +263,8 @@ def register_companion_dll_dirs(dirs: Iterable[Path]) -> None:
             ```python
             >>> from pathlib import Path  # doctest: +SKIP
             >>> register_companion_dll_dirs([Path("C:/site-packages/pyramids_lazy/gdalplugins")])  # doctest: +SKIP
-            >>> os.environ["PATH"].split(os.pathsep)[0]  # doctest: +SKIP
-            'C:\\site-packages\\pyramids_lazy\\gdalplugins'
+            >>> print(os.environ["PATH"].split(os.pathsep)[0])  # doctest: +SKIP
+            C:\site-packages\pyramids_lazy\gdalplugins
 
             ```
     """

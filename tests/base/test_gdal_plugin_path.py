@@ -1212,10 +1212,10 @@ class TestNothingEscapesDuringImport:
 
 
 class TestCompanionDirsReachTheWindowsDllSearchPath:
-    """A companion plugin's own directory must be on `%PATH%` when `AllRegister` loads it (#1841).
+    """A companion plugin's own directory must be on `%PATH%` when GDAL loads it (#1841).
 
-    `AllRegister` dlopens each plugin on `GDAL_DRIVER_PATH` with a plain `LoadLibrary`, which
-    resolves the plugin's *dependent* DLLs through `%PATH%` and the standard search order -- not
+    GDAL loads a plugin from `GDAL_DRIVER_PATH` with a plain `LoadLibrary`, which resolves the
+    plugin's *dependent* DLLs through `%PATH%` and the standard search order -- not
     through `os.add_dll_directory`, whose directories are only consulted under
     `LOAD_LIBRARY_SEARCH_USER_DIRS`, a flag GDAL's loader does not pass (the reason
     `_register_windows_dll_dirs` prepends to `%PATH%` as well as taking a handle). Windows has no
@@ -1385,8 +1385,10 @@ class TestCompanionDirsReachTheWindowsDllSearchPath:
         Test scenario:
             The unit tests above pin the helper; this pins that the helper is actually reached from
             the registration path, which is the half a reader cannot verify from the helper alone.
-            Asserting the call order matters: registering after `AllRegister` would be too late,
-            because the `LoadLibrary` has already happened.
+            Asserting the call order matters: `AllRegister` is the earliest point at which GDAL
+            can load a plugin, so registering after it risks being too late. (For a deferred
+            plugin the full load lands later still, at first use; before `AllRegister` is correct
+            for either kind.)
         """
         bundled = tmp_path / "bundled"
         bundled.mkdir()
@@ -1431,5 +1433,6 @@ class TestCompanionDirsReachTheWindowsDllSearchPath:
         assert events.index(f"register:{[str(companion)]}") < events.index(
             "AllRegister"
         ), (
-            f"the dirs must be registered BEFORE AllRegister LoadLibrary's them; events={events}"
+            f"the dirs must be registered BEFORE AllRegister, the earliest point GDAL can load "
+            f"a plugin; events={events}"
         )

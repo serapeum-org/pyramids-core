@@ -746,8 +746,9 @@ class Config:
                         removed,
                     )
             # On Windows a companion plugin's dependent DLLs sit beside it and `LoadLibrary`
-            # resolves them through %PATH%, which nothing has put them on -- do that before
-            # AllRegister dlopens them, or the load fails with error 126 (#1841).
+            # resolves them through %PATH%, which nothing has put them on -- do that before GDAL
+            # loads the plugin, or the load fails with error 126 (#1841). Registering here covers
+            # both an eager load during AllRegister and a deferred plugin's load at first use.
             register_companion_dll_dirs(companion_dirs)
             # `gdal.AllRegister()` dlopens every plugin on the composed path. Guard it so an
             # unloadable companion plugin degrades to "that driver is unavailable", never to an
