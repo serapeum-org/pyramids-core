@@ -110,28 +110,34 @@ class TestReadFileCfMissingValue:
             f"a plain raster must keep its own nodata, got {dataset.no_data_value}"
         )
 
-    def test_a_mixed_band_raster_skips_both_kinds_of_band(self, tmp_path):
-        """Bands needing nothing are stepped over: one already set, one declaring nothing.
+    def test_it_promotes_per_band_across_a_mixed_raster(self, tmp_path):
+        """Each band is judged on its own: one already set, one promoted, one declaring nothing.
 
-        Band 1 carries its own no-data and band 2 carries neither that nor `missing_value`,
-        so the loop takes its skip edge for each reason in turn and leaves both exactly as
-        GDAL reported them. A VRT is the carrier because GTiff stores a single no-data for
-        the whole file -- setting band 1's would set band 2's too and the mixed state could
-        not be expressed.
+        Band 1 carries its own no-data, band 2 declares `missing_value`, and band 3 declares
+        nothing, so the loop promotes exactly one band and takes its skip edge for each of the
+        two reasons in turn. Band 2 is the one that matters: GDAL numbers bands from 1 while
+        the no-data list is indexed from 0, so a promotion landing on any band but the first
+        is what exercises that mapping -- an off-by-one would put the sentinel on band 1 or
+        raise, and a single-band fixture could not tell.
+
+        A VRT is the carrier because GTiff stores a single no-data for the whole file: setting
+        band 1's would set every band's and the mixed state could not be expressed.
         """
         base = tmp_path / "base.tif"
         raster = gdal.GetDriverByName("GTiff").Create(
-            str(base), 4, 4, 2, gdal.GDT_Float32
+            str(base), 4, 4, 3, gdal.GDT_Float32
         )
-        raster.GetRasterBand(1).WriteArray(np.zeros((4, 4), dtype="float32"))
-        raster.GetRasterBand(2).WriteArray(np.ones((4, 4), dtype="float32"))
+        for index in (1, 2, 3):
+            raster.GetRasterBand(index).WriteArray(
+                np.full((4, 4), float(index), dtype="float32")
+            )
         raster.FlushCache()
         raster = None
 
-        def _band(index: int, no_data: str) -> str:
+        def _band(index: int, inner: str) -> str:
             return (
-                f'  <VRTRasterBand dataBand="{index}" band="{index}" dataType="Float32">\n'
-                f"    {no_data}<SimpleSource>"
+                f'  <VRTRasterBand band="{index}" dataType="Float32">\n'
+                f"    {inner}<SimpleSource>"
                 f'<SourceFilename relativeToVRT="0">{base}</SourceFilename>\n'
                 f"    <SourceBand>{index}</SourceBand></SimpleSource>\n"
                 "  </VRTRasterBand>"
@@ -142,14 +148,20 @@ class TestReadFileCfMissingValue:
             '<VRTDataset rasterXSize="4" rasterYSize="4">\n'
             + _band(1, "<NoDataValue>-1</NoDataValue>\n    ")
             + "\n"
-            + _band(2, "")
+            + _band(
+                2,
+                '<Metadata><MDI key="missing_value">-8888</MDI></Metadata>\n    ',
+            )
+            + "\n"
+            + _band(3, "")
             + "\n</VRTDataset>\n"
         )
 
         dataset = Dataset.read_file(str(vrt))
 
-        assert dataset.no_data_value == (-1.0, None), (
-            f"band 1 keeps its no-data and band 2 stays unset, got {dataset.no_data_value}"
+        assert dataset.no_data_value == (-1.0, -8888.0, None), (
+            "band 1 keeps its own, band 2 is promoted, band 3 stays unset, got "
+            f"{dataset.no_data_value}"
         )
 
 
