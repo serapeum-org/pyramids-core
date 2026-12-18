@@ -43,6 +43,56 @@ class _MeshIO(_MeshEngine):
 
     __slots__ = ()
 
+    def write_array(self, variable: str, array: np.ndarray) -> None:
+        """Replace a variable's values in place.
+
+        The mesh counterpart of `NetCDFBase.write_array`, which writes a block of pixels into a
+        band. A mesh has no pixel grid, so there is no `top_left_corner`, `window` or `band` to
+        target -- a variable's values are an element-indexed array, written whole.
+
+        Args:
+            variable: The data variable to write into.
+            array: The replacement values, of the variable's current shape.
+
+        Raises:
+            KeyError: If the dataset carries no variable of that name.
+            ValueError: If `array`'s shape does not match the variable's.
+
+        Examples:
+            - Two faces over two steps, replaced:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> mesh.io.write_array("d", np.array([[7.0, 7.0], [8.0, 8.0]]))
+                >>> np.asarray(mesh["d"].data)[:, 0].tolist()
+                [7.0, 8.0]
+
+                ```
+        """
+        variables = self._ds._data_variables
+        if variable not in variables:
+            raise KeyError(
+                f"write_array: the dataset carries no variable {variable!r}; it has "
+                f"{sorted(variables)}."
+            )
+        var = variables[variable]
+        current = np.asarray(var.data).shape
+        incoming = np.asarray(array).shape
+        if incoming != current:
+            raise ValueError(
+                f"write_array: variable {variable!r} has shape {current}, so the array must "
+                f"match it; got {incoming}."
+            )
+        variables[variable] = var.with_data(np.asarray(array))
+
     def to_xyz(self, variable: str | None = None) -> DataFrame:
         """Each element's centre and value, one row per element per step.
 

@@ -2146,6 +2146,52 @@ class _MeshSelection(_MeshEngine):
             self._ds._groupby_bins_impl(bins, how, right, include_lowest, skipna, q),
         )
 
+    def update(self, other: Any) -> None:
+        """Write another dataset's variables into this one, in place.
+
+        xarray's `Dataset.update`: every variable in `other` is written into this dataset,
+        replacing one of the same name and adding one that is new. The mesh topology is
+        untouched -- only the data variables move. `NetCDFBase.selection.update` carries the
+        same member.
+
+        Unlike :meth:`~pyramids.netcdf.ugrid.MeshDataset.merge`, which answers a new dataset,
+        this mutates the receiver and returns `None`, which is the xarray contract.
+
+        Args:
+            other: The dataset whose variables are written in.
+
+        Raises:
+            TypeError: If `other` is not a `MeshDataset`.
+
+        Examples:
+            - An existing name takes the incoming values:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> def build(values):
+                ...     return MeshDataset.from_arrays(
+                ...         node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...         node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...         face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...         data={"d": np.array(values)},
+                ...         data_locations={"d": "face"},
+                ...     )
+                >>> target = build([[1.0, 1.0], [2.0, 2.0]])
+                >>> target.selection.update(build([[9.0, 9.0], [8.0, 8.0]]))
+                >>> np.asarray(target["d"].data)[:, 0].tolist()
+                [9.0, 8.0]
+
+                ```
+        """
+        if not isinstance(other, type(self._ds)):
+            raise TypeError(
+                f"update: expected a MeshDataset to merge in, got "
+                f"{type(other).__name__}."
+            )
+        for name, var in other._data_variables.items():
+            self._ds._data_variables[name] = var
+
 
 _ROLLING_EXP_HOWS = ("mean", "sum", "std", "var")
 

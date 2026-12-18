@@ -482,3 +482,68 @@ class TestGroupbyBins:
 
         with pytest.raises(ValueError):
             mesh.selection.groupby_bins(0)
+
+
+class TestUpdate:
+    """`mesh.selection.update(other)` — write another dataset's variables in, in place."""
+
+    def test_a_new_variable_is_added(self):
+        """A variable the receiver lacks is written in."""
+        target = _mesh([[1.0, 1.0], [2.0, 2.0]])
+        source = MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=FACES,
+            data={"other": np.array([[9.0, 9.0], [9.0, 9.0]])},
+            data_locations={"other": "face"},
+        )
+
+        target.selection.update(source)
+
+        assert "other" in target.variables
+
+    def test_an_existing_variable_is_replaced(self):
+        """A name already present takes the incoming values."""
+        target = _mesh([[1.0, 1.0], [2.0, 2.0]])
+        source = _mesh([[9.0, 9.0], [8.0, 8.0]])
+
+        target.selection.update(source)
+
+        assert _col0(target) == [9.0, 8.0]
+
+    def test_it_returns_none(self):
+        """Like xarray's `Dataset.update`, it mutates and returns nothing."""
+        target = _mesh([[1.0, 1.0], [2.0, 2.0]])
+
+        assert target.selection.update(_mesh([[3.0, 3.0], [4.0, 4.0]])) is None
+
+    def test_a_non_mesh_is_refused(self):
+        """Only another mesh dataset can be merged in."""
+        with pytest.raises(TypeError):
+            _mesh([[1.0, 1.0]]).selection.update(object())
+
+
+class TestWriteArray:
+    """`mesh.io.write_array(name, array)` — replace a variable's values."""
+
+    def test_the_values_are_replaced(self):
+        """The named variable takes the new array."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]])
+
+        mesh.io.write_array("d", np.array([[7.0, 7.0], [8.0, 8.0]]))
+
+        assert _col0(mesh) == [7.0, 8.0]
+
+    def test_a_shape_mismatch_is_refused(self):
+        """An array of the wrong shape cannot replace the values."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]])
+
+        with pytest.raises(ValueError, match=r"(?i)shape"):
+            mesh.io.write_array("d", np.array([[1.0, 2.0, 3.0]]))
+
+    def test_an_unknown_variable_is_refused(self):
+        """Writing to a name the dataset does not carry is an error."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]])
+
+        with pytest.raises(KeyError):
+            mesh.io.write_array("absent", np.array([[1.0, 1.0], [2.0, 2.0]]))
