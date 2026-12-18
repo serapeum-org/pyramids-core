@@ -127,6 +127,15 @@ class _MeshAnalysis(_MeshEngine):
         Returns:
             MeshDataset: A new dataset with clamped values.
 
+        Raises:
+            ValueError: Neither bound is given, `min` is above `max` -- numpy would quietly
+                set every cell to `max` there -- or a bound is NaN, which compares false
+                against everything and would leave every cell NaN and unflagged.
+            TypeError: A bound is not a real number. This is also what a pre-0.90.0
+                `clip(polygon)` gets, so the spatial call fails loudly rather than reading
+                the geometry as `min`.
+            KeyError: `variable_name` is not a data variable of this dataset.
+
         See Also:
             round: Round values to a number of decimal places.
             pyramids.netcdf.ugrid.engines.spatial._MeshSpatial.crop: Subset the geometry.
