@@ -31,6 +31,7 @@ import sysconfig
 import warnings
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 # Captured at import time, BEFORE pyramids puts its vendored osgeo on sys.path and before
 # any `from osgeo import ...` runs downstream: `pyramids/__init__.py` imports this module
@@ -203,8 +204,15 @@ def _register_windows_dll_dirs(pkg_dir: Path) -> None:  # pragma: no cover
 
 # Handles from `os.add_dll_directory()` for companion plugin directories (#1841). Anchored at
 # module scope for the same reason as `_DLL_HANDLE`: letting a handle be collected drops the
-# directory off the DLL search path mid-process. Companions are a list, so this is a list.
-_COMPANION_DLL_HANDLES: list = []
+# directory off the DLL search path mid-process. Companions are a list, so this is a list. The
+# handle type is an opaque Windows-only object with no portable annotation, hence `Any`.
+_COMPANION_DLL_HANDLES: list[Any] = []
+
+# The companion directories already registered, so a second `Config()` in the same process does
+# not take a duplicate handle for a directory that is already on the search path. Kept separate
+# from the `%PATH%` membership check below on purpose: the directory may already be on `%PATH%`
+# for unrelated reasons (a conda activation), and it still needs its handle the first time.
+_COMPANION_DLL_DIRS_REGISTERED: set[str] = set()
 
 
 def register_companion_dll_dirs(dirs: Iterable[Path]) -> None:
@@ -229,7 +237,9 @@ def register_companion_dll_dirs(dirs: Iterable[Path]) -> None:
     ctypes-style load of the same directory does.
 
     No-ops off Windows, where a plugin's siblings already resolve through ``$ORIGIN`` /
-    ``@loader_path``, and when there are no companions at all.
+    ``@loader_path``, and when there are no companions at all. Registering the same directory
+    again is also a no-op: more than one ``Config`` per process is normal, so a directory already
+    registered takes neither a second handle nor a second ``%PATH%`` entry.
 
     Args:
         dirs: The companion plugin directories, from ``companion_plugin_dirs()``.
@@ -258,6 +268,9 @@ def register_companion_dll_dirs(dirs: Iterable[Path]) -> None:
     if sys.platform == "win32":
         for directory in dirs:
             candidate = str(directory)
+            if candidate in _COMPANION_DLL_DIRS_REGISTERED:
+                continue
+            _COMPANION_DLL_DIRS_REGISTERED.add(candidate)
             _COMPANION_DLL_HANDLES.append(os.add_dll_directory(candidate))
             path = os.environ.get("PATH", "")
             if candidate not in path.split(os.pathsep):

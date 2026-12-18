@@ -1239,6 +1239,8 @@ class TestCompanionDirsReachTheWindowsDllSearchPath:
         Returns the list each `os.add_dll_directory` call appends its argument to.
         """
         added: list[str] = []
+        monkeypatch.setattr(_bootstrap, "_COMPANION_DLL_HANDLES", [])
+        monkeypatch.setattr(_bootstrap, "_COMPANION_DLL_DIRS_REGISTERED", set())
         monkeypatch.setattr(_bootstrap.sys, "platform", "win32")
         monkeypatch.setattr(
             _bootstrap.os,
@@ -1287,6 +1289,46 @@ class TestCompanionDirsReachTheWindowsDllSearchPath:
         companion = tmp_path / "companion"
         companion.mkdir()
         monkeypatch.setenv("PATH", "")
+        added = self._fake_windows(monkeypatch)
+
+        _bootstrap.register_companion_dll_dirs((companion,))
+
+        assert added == [str(companion)]
+
+    def test_a_repeat_registration_takes_no_second_handle(self, monkeypatch, tmp_path):
+        """A directory already registered is skipped entirely on the next `Config()`.
+
+        Test scenario:
+            More than one `Config` per process is normal here -- the suite builds several and
+            `config.py` says so outright -- so without a registry of what has already been
+            registered the module-level handle list grows by `len(companion_dirs)` on every
+            construction, and the process DLL search list collects duplicate entries. The
+            `%PATH%` guard alone does not prevent that: it is checked after the handle is taken.
+        """
+        companion = tmp_path / "companion"
+        companion.mkdir()
+        monkeypatch.setenv("PATH", "")
+        added = self._fake_windows(monkeypatch)
+
+        _bootstrap.register_companion_dll_dirs((companion,))
+        _bootstrap.register_companion_dll_dirs((companion,))
+
+        assert added == [str(companion)], (
+            f"expected one handle for a directory registered twice, got {len(added)}"
+        )
+        assert len(_bootstrap._COMPANION_DLL_HANDLES) == 1
+
+    def test_a_dir_already_on_path_still_gets_its_handle(self, monkeypatch, tmp_path):
+        """A conda activation having put the dir on `%PATH%` must not cost it its handle.
+
+        Test scenario:
+            This is why the registry is a separate check rather than folding the handle inside
+            the `%PATH%` guard: the directory can already be on `%PATH%` for reasons that have
+            nothing to do with this function, and it still needs registering once.
+        """
+        companion = tmp_path / "companion"
+        companion.mkdir()
+        monkeypatch.setenv("PATH", str(companion))
         added = self._fake_windows(monkeypatch)
 
         _bootstrap.register_companion_dll_dirs((companion,))
