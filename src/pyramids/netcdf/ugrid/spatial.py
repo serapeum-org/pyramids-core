@@ -294,7 +294,7 @@ def clip_mesh(
 
     Returns:
         tuple: ``(mesh, data_variables)`` for the clipped faces — wrap with
-        ``mesh.spatial.crop(mask)``, the public entry point (``clip`` is a deprecated alias).
+        ``mesh.spatial.crop(mask)``, the only public entry point since 0.90.0.
     """
     mesh = dataset.mesh
 
@@ -342,7 +342,7 @@ def subset_by_bounds(
     Returns:
         tuple: ``(mesh, data_variables)`` for the faces whose centroids fall in the box —
         wrap with ``mesh.spatial.crop(bbox=...)``, the public entry point
-        (``subset_by_bounds`` is a deprecated alias).
+        (the ``subset_by_bounds`` accessor was removed in that break).
     """
     mesh = dataset.mesh
     cx, cy = mesh.face_centroids

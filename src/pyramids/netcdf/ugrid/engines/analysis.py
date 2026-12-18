@@ -7,10 +7,10 @@ value comparisons (``equals`` / ``identical``), the focal (neighbourhood) aggreg
 ``proximity`` / ``footprint``), the spatial fillers (``fill_na_spatial`` / ``laplace_interpolate``),
 the sampling / extraction family (``sample`` / ``sample_line`` / ``sample_random`` / ``extract`` /
 ``zonal_stats``), the domain descriptors (``get_histogram`` / ``domain_area`` /
-``count_domain_cells`` / ``masked_values``), the topology clip (``clip``) and the whole-axis time
-reductions (``max`` / ``min`` / ``mean`` / ``std`` / ``sum`` / ``var``). It mirrors the raster
-``Dataset`` analysis surface; the flat ``mesh.<name>`` methods remain as deprecating facades that
-delegate here.
+``count_domain_cells`` / ``masked_values``) and the whole-axis time reductions
+(``max`` / ``min`` / ``mean`` / ``std`` / ``sum`` / ``var``). It mirrors the raster ``Dataset``
+analysis surface. The spatial clip this engine used to carry was removed at 0.90.0 and its polygon
+path lives on ``mesh.spatial.crop``; ``clip`` here is the value clamp (#1687).
 
 Most methods carry their body here, pulling what they need from the mesh-local kernels
 (:mod:`~pyramids.netcdf.ugrid.analysis`, :mod:`~pyramids.netcdf.ugrid.focal`,
