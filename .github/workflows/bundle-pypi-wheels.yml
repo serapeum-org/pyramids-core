@@ -972,6 +972,24 @@ jobs:
           pytest -q -o "pythonpath=" --timeout=60 --timeout-method=thread
           -n auto --dist loadfile -m "core and not vfs and not slow and not live" tests/
 
+      # The one place a real companion GDAL plugin can be exercised: it links against the
+      # wheel's vendored gdal-<hash>.dll, which exists only in an installed platform wheel --
+      # every pixi/conda env ships a plain gdal.dll instead, so no tests.yml leg can reach this
+      # path, which is why #1841 reproduced only on published wheels. Windows-only because the
+      # defect is the Windows DLL search order; the other OSes resolve siblings via rpath.
+      #
+      # Deliberately LAST in the job: it installs pyramids-lazy, and the step above asserts the
+      # bare-wheel `core` contract in an extras-free environment. Installing a companion before
+      # it would quietly destroy exactly what that step exists to prove.
+      - name: Install a real companion plugin
+        if: runner.os == 'Windows'
+        run: |
+          pip install "pyramids-lazy[parquet]" --only-binary=:all:
+
+      - name: Verify the companion plugin is reachable
+        if: runner.os == 'Windows'
+        run: python ci/verify-companion-plugin.py
+
   # test-wheels' Alpine arm (#333 Definition of Done). A sibling job rather than
   # rows in the test-wheels matrix because that job runs natively on the runner
   # via actions/setup-python, which ships no musl build — a musllinux wheel can
