@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8162,7 +8162,7 @@
 <p>Top-level I/O and array utilities exported from <code>pyramids</code>.</p>
 <h2 id="memoryfile"><a class="toclink" href="#memoryfile">MemoryFile</a><a class="headerlink" href="#memoryfile" title="Permanent link">#</a></h2>
 <p>An in-memory, <code>/vsimem</code>-backed raster file handle. Stage a raster by handing it encoded bytes
-(<code>MemoryFile(ds.to_bytes())</code> or <code>write()</code>), open it as a <code>Dataset</code>, or read its bytes back; the buffer is
+(<code>MemoryFile(ds.io.to_bytes())</code> or <code>write()</code>), open it as a <code>Dataset</code>, or read its bytes back; the buffer is
 unlinked on exit.</p>
 
 
@@ -8189,7 +8189,7 @@ unlinked when the handle is closed (or when the object is garbage-collected,
 via :func:<code>weakref.finalize</code>).</p>
 <p>It mirrors the common in-memory raster-file-handle pattern, yielding a pyramids
 :class:<code>~pyramids.dataset.Dataset</code>. For a plain whole-buffer round-trip see
-:meth:<code>Dataset.from_bytes</code> / :meth:<code>Dataset.to_bytes</code>.</p>
+:meth:<code>Dataset.from_bytes</code> / :meth:<code>pyramids.dataset.engines.io._IO.to_bytes</code>.</p>
 <p>Stage a raster by handing it encoded bytes -- <code>MemoryFile(ds.to_bytes())</code> or
 :meth:<code>write</code> -- not by writing to :attr:<code>name</code> with <code>Dataset.to_file</code> (which
 does not target VSI paths). :attr:<code>name</code> is still a real <code>/vsimem/</code> path for
@@ -8391,7 +8391,7 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 <a id="__codelineno-0-1578" name="__codelineno-0-1578"></a>
 <a id="__codelineno-0-1579" name="__codelineno-0-1579"></a><span class="sd">    It mirrors the common in-memory raster-file-handle pattern, yielding a pyramids</span>
 <a id="__codelineno-0-1580" name="__codelineno-0-1580"></a><span class="sd">    :class:`~pyramids.dataset.Dataset`. For a plain whole-buffer round-trip see</span>
-<a id="__codelineno-0-1581" name="__codelineno-0-1581"></a><span class="sd">    :meth:`Dataset.from_bytes` / :meth:`Dataset.to_bytes`.</span>
+<a id="__codelineno-0-1581" name="__codelineno-0-1581"></a><span class="sd">    :meth:`Dataset.from_bytes` / :meth:`pyramids.dataset.engines.io._IO.to_bytes`.</span>
 <a id="__codelineno-0-1582" name="__codelineno-0-1582"></a>
 <a id="__codelineno-0-1583" name="__codelineno-0-1583"></a><span class="sd">    Stage a raster by handing it encoded bytes -- ``MemoryFile(ds.to_bytes())`` or</span>
 <a id="__codelineno-0-1584" name="__codelineno-0-1584"></a><span class="sd">    :meth:`write` -- not by writing to :attr:`name` with ``Dataset.to_file`` (which</span>
@@ -8457,7 +8457,7 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 <a id="__codelineno-0-1644" name="__codelineno-0-1644"></a><span class="w">        </span><span class="sd">"""Write (or overwrite) the in-memory file's contents with raster bytes.</span>
 <a id="__codelineno-0-1645" name="__codelineno-0-1645"></a>
 <a id="__codelineno-0-1646" name="__codelineno-0-1646"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-1647" name="__codelineno-0-1647"></a><span class="sd">            data: Encoded raster bytes (e.g. from :meth:`Dataset.to_bytes`).</span>
+<a id="__codelineno-0-1647" name="__codelineno-0-1647"></a><span class="sd">            data: Encoded raster bytes (e.g. from :meth:`pyramids.dataset.engines.io._IO.to_bytes`).</span>
 <a id="__codelineno-0-1648" name="__codelineno-0-1648"></a><span class="sd">        """</span>
 <a id="__codelineno-0-1649" name="__codelineno-0-1649"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
 <a id="__codelineno-0-1650" name="__codelineno-0-1650"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">(</span><span class="nb">bytes</span><span class="p">,</span> <span class="nb">bytearray</span><span class="p">,</span> <span class="nb">memoryview</span><span class="p">)):</span>
@@ -8600,7 +8600,7 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Encoded raster bytes (e.g. from :meth:<code>Dataset.to_bytes</code>).</p>
+                <p>Encoded raster bytes (e.g. from :meth:<code>pyramids.dataset.engines.io._IO.to_bytes</code>).</p>
               </div>
             </td>
             <td>
@@ -8626,7 +8626,7 @@ the handle just reserves a <code>/vsimem/</code> path to be written by other cod
 <a id="__codelineno-0-1644" name="__codelineno-0-1644"></a><span class="w">    </span><span class="sd">"""Write (or overwrite) the in-memory file's contents with raster bytes.</span>
 <a id="__codelineno-0-1645" name="__codelineno-0-1645"></a>
 <a id="__codelineno-0-1646" name="__codelineno-0-1646"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1647" name="__codelineno-0-1647"></a><span class="sd">        data: Encoded raster bytes (e.g. from :meth:`Dataset.to_bytes`).</span>
+<a id="__codelineno-0-1647" name="__codelineno-0-1647"></a><span class="sd">        data: Encoded raster bytes (e.g. from :meth:`pyramids.dataset.engines.io._IO.to_bytes`).</span>
 <a id="__codelineno-0-1648" name="__codelineno-0-1648"></a><span class="sd">    """</span>
 <a id="__codelineno-0-1649" name="__codelineno-0-1649"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_check_open</span><span class="p">()</span>
 <a id="__codelineno-0-1650" name="__codelineno-0-1650"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">(</span><span class="nb">bytes</span><span class="p">,</span> <span class="nb">bytearray</span><span class="p">,</span> <span class="nb">memoryview</span><span class="p">)):</span>

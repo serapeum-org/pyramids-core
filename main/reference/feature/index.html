@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -13233,8 +13233,8 @@ vertex extraction, and CRS helpers on top.</p>
 <a id="__codelineno-0-387" name="__codelineno-0-387"></a><span class="sd">            mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)</span>
 <a id="__codelineno-0-388" name="__codelineno-0-388"></a><span class="sd">            cropped = dataset.crop(mask)</span>
 <a id="__codelineno-0-389" name="__codelineno-0-389"></a>
-<a id="__codelineno-0-390" name="__codelineno-0-390"></a><span class="sd">        Most callers do not need to build this themselves — :meth:`Dataset.crop`</span>
-<a id="__codelineno-0-391" name="__codelineno-0-391"></a><span class="sd">        and :meth:`Dataset.read_array` (via :meth:`pyramids.dataset.engines.io.IO.read_array`)</span>
+<a id="__codelineno-0-390" name="__codelineno-0-390"></a><span class="sd">        Most callers do not need to build this themselves — :meth:`pyramids.dataset.engines.spatial._Spatial.crop`</span>
+<a id="__codelineno-0-391" name="__codelineno-0-391"></a><span class="sd">        and :meth:`pyramids.dataset.engines.io._IO.read_array` (via :meth:`pyramids.dataset.engines.io.IO.read_array`)</span>
 <a id="__codelineno-0-392" name="__codelineno-0-392"></a><span class="sd">        accept the bbox/``epsg`` pair directly and call this helper internally.</span>
 <a id="__codelineno-0-393" name="__codelineno-0-393"></a>
 <a id="__codelineno-0-394" name="__codelineno-0-394"></a><span class="sd">        Args:</span>
@@ -13312,7 +13312,7 @@ vertex extraction, and CRS helpers on top.</p>
 <a id="__codelineno-0-466" name="__codelineno-0-466"></a><span class="w">        </span><span class="sd">"""Build a vector grid of square cell polygons over an arbitrary extent.</span>
 <a id="__codelineno-0-467" name="__codelineno-0-467"></a>
 <a id="__codelineno-0-468" name="__codelineno-0-468"></a><span class="sd">        The vector / arbitrary-bbox analogue of</span>
-<a id="__codelineno-0-469" name="__codelineno-0-469"></a><span class="sd">        :meth:`pyramids.dataset.Dataset.to_geodataframe` (``geometry="polygon", values=False``,</span>
+<a id="__codelineno-0-469" name="__codelineno-0-469"></a><span class="sd">        :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe` (``geometry="polygon", values=False``,</span>
 <a id="__codelineno-0-470" name="__codelineno-0-470"></a><span class="sd">        which is raster-aligned). Cells are full ``cell_size`` squares laid row-major from the lower-left corner of</span>
 <a id="__codelineno-0-471" name="__codelineno-0-471"></a><span class="sd">        ``bounds``; the grid has ``ceil(width / cell_size)`` columns and ``ceil(height / cell_size)`` rows, and</span>
 <a id="__codelineno-0-472" name="__codelineno-0-472"></a><span class="sd">        carries integer ``row`` / ``col`` index columns.</span>
@@ -13344,7 +13344,7 @@ vertex extraction, and CRS helpers on top.</p>
 <a id="__codelineno-0-498" name="__codelineno-0-498"></a><span class="sd">                ```</span>
 <a id="__codelineno-0-499" name="__codelineno-0-499"></a>
 <a id="__codelineno-0-500" name="__codelineno-0-500"></a><span class="sd">        See Also:</span>
-<a id="__codelineno-0-501" name="__codelineno-0-501"></a><span class="sd">            - :meth:`pyramids.dataset.Dataset.to_geodataframe`: the raster-aligned grid-cell</span>
+<a id="__codelineno-0-501" name="__codelineno-0-501"></a><span class="sd">            - :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe`: the raster-aligned grid-cell</span>
 <a id="__codelineno-0-502" name="__codelineno-0-502"></a><span class="sd">              equivalent (``geometry="polygon", values=False``).</span>
 <a id="__codelineno-0-503" name="__codelineno-0-503"></a><span class="sd">        """</span>
 <a id="__codelineno-0-504" name="__codelineno-0-504"></a>        <span class="n">polygons</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">_tess</span><span class="o">.</span><span class="n">fishnet_cells</span><span class="p">(</span>
@@ -14269,7 +14269,7 @@ vertex extraction, and CRS helpers on top.</p>
 <a id="__codelineno-0-1423" name="__codelineno-0-1423"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_read</span><span class="o">.</span><span class="n">VectorInfo</span><span class="p">:</span>
 <a id="__codelineno-0-1424" name="__codelineno-0-1424"></a><span class="w">        </span><span class="sd">"""Read a vector file's metadata without loading its geometry.</span>
 <a id="__codelineno-0-1425" name="__codelineno-0-1425"></a>
-<a id="__codelineno-0-1426" name="__codelineno-0-1426"></a><span class="sd">        The vector counterpart to :meth:`pyramids.dataset.Dataset.info`</span>
+<a id="__codelineno-0-1426" name="__codelineno-0-1426"></a><span class="sd">        The vector counterpart to :meth:`pyramids.dataset.engines.cog._COG.info`</span>
 <a id="__codelineno-0-1427" name="__codelineno-0-1427"></a><span class="sd">        for COGs: returns a :class:`~pyramids.feature.VectorInfo` with the</span>
 <a id="__codelineno-0-1428" name="__codelineno-0-1428"></a><span class="sd">        feature count, geometry type, CRS (EPSG), extent, field names,</span>
 <a id="__codelineno-0-1429" name="__codelineno-0-1429"></a><span class="sd">        layer name and driver — all via :func:`pyogrio.read_info`, so no</span>
@@ -17992,8 +17992,8 @@ windowed-reading it without writing out the polygon vertices by hand:</p>
 <div class="highlight"><pre><span></span><code>mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)
 cropped = dataset.crop(mask)
 </code></pre></div>
-<p>Most callers do not need to build this themselves — :meth:<code>Dataset.crop</code>
-and :meth:<code>Dataset.read_array</code> (via :meth:<code>pyramids.dataset.engines.io.IO.read_array</code>)
+<p>Most callers do not need to build this themselves — :meth:<code>pyramids.dataset.engines.spatial._Spatial.crop</code>
+and :meth:<code>pyramids.dataset.engines.io._IO.read_array</code> (via :meth:<code>pyramids.dataset.engines.io.IO.read_array</code>)
 accept the bbox/<code>epsg</code> pair directly and call this helper internally.</p>
 
 
@@ -18267,8 +18267,8 @@ a CRS is ambiguous).</p>
 <a id="__codelineno-0-387" name="__codelineno-0-387"></a><span class="sd">        mask = FeatureCollection.from_bbox((31.0, 30.0, 31.1, 30.1), epsg=4326)</span>
 <a id="__codelineno-0-388" name="__codelineno-0-388"></a><span class="sd">        cropped = dataset.crop(mask)</span>
 <a id="__codelineno-0-389" name="__codelineno-0-389"></a>
-<a id="__codelineno-0-390" name="__codelineno-0-390"></a><span class="sd">    Most callers do not need to build this themselves — :meth:`Dataset.crop`</span>
-<a id="__codelineno-0-391" name="__codelineno-0-391"></a><span class="sd">    and :meth:`Dataset.read_array` (via :meth:`pyramids.dataset.engines.io.IO.read_array`)</span>
+<a id="__codelineno-0-390" name="__codelineno-0-390"></a><span class="sd">    Most callers do not need to build this themselves — :meth:`pyramids.dataset.engines.spatial._Spatial.crop`</span>
+<a id="__codelineno-0-391" name="__codelineno-0-391"></a><span class="sd">    and :meth:`pyramids.dataset.engines.io._IO.read_array` (via :meth:`pyramids.dataset.engines.io.IO.read_array`)</span>
 <a id="__codelineno-0-392" name="__codelineno-0-392"></a><span class="sd">    accept the bbox/``epsg`` pair directly and call this helper internally.</span>
 <a id="__codelineno-0-393" name="__codelineno-0-393"></a>
 <a id="__codelineno-0-394" name="__codelineno-0-394"></a><span class="sd">    Args:</span>
@@ -18357,7 +18357,7 @@ a CRS is ambiguous).</p>
 
         <p>Build a vector grid of square cell polygons over an arbitrary extent.</p>
 <p>The vector / arbitrary-bbox analogue of
-:meth:<code>pyramids.dataset.Dataset.to_geodataframe</code> (<code>geometry="polygon", values=False</code>,
+:meth:<code>pyramids.dataset.engines.vectorize._Vector.to_geodataframe</code> (<code>geometry="polygon", values=False</code>,
 which is raster-aligned). Cells are full <code>cell_size</code> squares laid row-major from the lower-left corner of
 <code>bounds</code>; the grid has <code>ceil(width / cell_size)</code> columns and <code>ceil(height / cell_size)</code> rows, and
 carries integer <code>row</code> / <code>col</code> index columns.</p>
@@ -18491,7 +18491,7 @@ carries integer <code>row</code> / <code>col</code> index columns.</p>
 <details class="see-also" open>
   <summary>See Also</summary>
   <ul>
-<li>:meth:<code>pyramids.dataset.Dataset.to_geodataframe</code>: the raster-aligned grid-cell
+<li>:meth:<code>pyramids.dataset.engines.vectorize._Vector.to_geodataframe</code>: the raster-aligned grid-cell
   equivalent (<code>geometry="polygon", values=False</code>).</li>
 </ul>
 </details>
@@ -18560,7 +18560,7 @@ carries integer <code>row</code> / <code>col</code> index columns.</p>
 <a id="__codelineno-0-466" name="__codelineno-0-466"></a><span class="w">    </span><span class="sd">"""Build a vector grid of square cell polygons over an arbitrary extent.</span>
 <a id="__codelineno-0-467" name="__codelineno-0-467"></a>
 <a id="__codelineno-0-468" name="__codelineno-0-468"></a><span class="sd">    The vector / arbitrary-bbox analogue of</span>
-<a id="__codelineno-0-469" name="__codelineno-0-469"></a><span class="sd">    :meth:`pyramids.dataset.Dataset.to_geodataframe` (``geometry="polygon", values=False``,</span>
+<a id="__codelineno-0-469" name="__codelineno-0-469"></a><span class="sd">    :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe` (``geometry="polygon", values=False``,</span>
 <a id="__codelineno-0-470" name="__codelineno-0-470"></a><span class="sd">    which is raster-aligned). Cells are full ``cell_size`` squares laid row-major from the lower-left corner of</span>
 <a id="__codelineno-0-471" name="__codelineno-0-471"></a><span class="sd">    ``bounds``; the grid has ``ceil(width / cell_size)`` columns and ``ceil(height / cell_size)`` rows, and</span>
 <a id="__codelineno-0-472" name="__codelineno-0-472"></a><span class="sd">    carries integer ``row`` / ``col`` index columns.</span>
@@ -18592,7 +18592,7 @@ carries integer <code>row</code> / <code>col</code> index columns.</p>
 <a id="__codelineno-0-498" name="__codelineno-0-498"></a><span class="sd">            ```</span>
 <a id="__codelineno-0-499" name="__codelineno-0-499"></a>
 <a id="__codelineno-0-500" name="__codelineno-0-500"></a><span class="sd">    See Also:</span>
-<a id="__codelineno-0-501" name="__codelineno-0-501"></a><span class="sd">        - :meth:`pyramids.dataset.Dataset.to_geodataframe`: the raster-aligned grid-cell</span>
+<a id="__codelineno-0-501" name="__codelineno-0-501"></a><span class="sd">        - :meth:`pyramids.dataset.engines.vectorize._Vector.to_geodataframe`: the raster-aligned grid-cell</span>
 <a id="__codelineno-0-502" name="__codelineno-0-502"></a><span class="sd">          equivalent (``geometry="polygon", values=False``).</span>
 <a id="__codelineno-0-503" name="__codelineno-0-503"></a><span class="sd">    """</span>
 <a id="__codelineno-0-504" name="__codelineno-0-504"></a>    <span class="n">polygons</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">cols</span> <span class="o">=</span> <span class="n">_tess</span><span class="o">.</span><span class="n">fishnet_cells</span><span class="p">(</span>
@@ -21432,7 +21432,7 @@ the file does not contain.</p>
     <div class="doc doc-contents ">
 
         <p>Read a vector file's metadata without loading its geometry.</p>
-<p>The vector counterpart to :meth:<code>pyramids.dataset.Dataset.info</code>
+<p>The vector counterpart to :meth:<code>pyramids.dataset.engines.cog._COG.info</code>
 for COGs: returns a :class:<code>~pyramids.feature.VectorInfo</code> with the
 feature count, geometry type, CRS (EPSG), extent, field names,
 layer name and driver — all via :func:<code>pyogrio.read_info</code>, so no
@@ -21707,7 +21707,7 @@ the file does not contain.</p>
 <a id="__codelineno-0-1423" name="__codelineno-0-1423"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_read</span><span class="o">.</span><span class="n">VectorInfo</span><span class="p">:</span>
 <a id="__codelineno-0-1424" name="__codelineno-0-1424"></a><span class="w">    </span><span class="sd">"""Read a vector file's metadata without loading its geometry.</span>
 <a id="__codelineno-0-1425" name="__codelineno-0-1425"></a>
-<a id="__codelineno-0-1426" name="__codelineno-0-1426"></a><span class="sd">    The vector counterpart to :meth:`pyramids.dataset.Dataset.info`</span>
+<a id="__codelineno-0-1426" name="__codelineno-0-1426"></a><span class="sd">    The vector counterpart to :meth:`pyramids.dataset.engines.cog._COG.info`</span>
 <a id="__codelineno-0-1427" name="__codelineno-0-1427"></a><span class="sd">    for COGs: returns a :class:`~pyramids.feature.VectorInfo` with the</span>
 <a id="__codelineno-0-1428" name="__codelineno-0-1428"></a><span class="sd">    feature count, geometry type, CRS (EPSG), extent, field names,</span>
 <a id="__codelineno-0-1429" name="__codelineno-0-1429"></a><span class="sd">    layer name and driver — all via :func:`pyogrio.read_info`, so no</span>

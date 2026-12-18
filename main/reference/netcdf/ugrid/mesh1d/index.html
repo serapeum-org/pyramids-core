@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10235,7 +10235,7 @@ writer the dataset path uses.</p>
 <a id="__codelineno-0-336" name="__codelineno-0-336"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-337" name="__codelineno-0-337"></a><span class="w">        </span><span class="sd">"""Write this 1D network to UGRID NetCDF (issue #1700).</span>
 <a id="__codelineno-0-338" name="__codelineno-0-338"></a>
-<a id="__codelineno-0-339" name="__codelineno-0-339"></a><span class="sd">        The 1D counterpart of :meth:`MeshDataset.to_file`. A :class:`Mesh1d` holds a</span>
+<a id="__codelineno-0-339" name="__codelineno-0-339"></a><span class="sd">        The 1D counterpart of :meth:`pyramids.netcdf.ugrid.engines.io._MeshIO.to_file`. A :class:`Mesh1d` holds a</span>
 <a id="__codelineno-0-340" name="__codelineno-0-340"></a><span class="sd">        topology with no data variables, so this writes the nodes, the edge-node</span>
 <a id="__codelineno-0-341" name="__codelineno-0-341"></a><span class="sd">        connectivity (``topology_dimension: 1``) and the CRS. It wraps the mesh in a</span>
 <a id="__codelineno-0-342" name="__codelineno-0-342"></a><span class="sd">        topology-only :class:`MeshDataset` and delegates, so the serialisation is the same</span>
@@ -12228,7 +12228,7 @@ own); or the driver returned a surface mesh rather than a network.</p>
     <div class="doc doc-contents ">
 
         <p>Write this 1D network to UGRID NetCDF (issue #1700).</p>
-<p>The 1D counterpart of :meth:<code>MeshDataset.to_file</code>. A :class:<code>Mesh1d</code> holds a
+<p>The 1D counterpart of :meth:<code>pyramids.netcdf.ugrid.engines.io._MeshIO.to_file</code>. A :class:<code>Mesh1d</code> holds a
 topology with no data variables, so this writes the nodes, the edge-node
 connectivity (<code>topology_dimension: 1</code>) and the CRS. It wraps the mesh in a
 topology-only :class:<code>MeshDataset</code> and delegates, so the serialisation is the same
@@ -12433,7 +12433,7 @@ here makes it discoverable and type-checked.</p>
 <a id="__codelineno-0-336" name="__codelineno-0-336"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <a id="__codelineno-0-337" name="__codelineno-0-337"></a><span class="w">    </span><span class="sd">"""Write this 1D network to UGRID NetCDF (issue #1700).</span>
 <a id="__codelineno-0-338" name="__codelineno-0-338"></a>
-<a id="__codelineno-0-339" name="__codelineno-0-339"></a><span class="sd">    The 1D counterpart of :meth:`MeshDataset.to_file`. A :class:`Mesh1d` holds a</span>
+<a id="__codelineno-0-339" name="__codelineno-0-339"></a><span class="sd">    The 1D counterpart of :meth:`pyramids.netcdf.ugrid.engines.io._MeshIO.to_file`. A :class:`Mesh1d` holds a</span>
 <a id="__codelineno-0-340" name="__codelineno-0-340"></a><span class="sd">    topology with no data variables, so this writes the nodes, the edge-node</span>
 <a id="__codelineno-0-341" name="__codelineno-0-341"></a><span class="sd">    connectivity (``topology_dimension: 1``) and the CRS. It wraps the mesh in a</span>
 <a id="__codelineno-0-342" name="__codelineno-0-342"></a><span class="sd">    topology-only :class:`MeshDataset` and delegates, so the serialisation is the same</span>

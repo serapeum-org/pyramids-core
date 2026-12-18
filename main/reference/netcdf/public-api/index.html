@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8104,15 +8104,17 @@
 
 <h1 id="netcdfbase-the-shared-netcdf-public-api"><a class="toclink" href="#netcdfbase-the-shared-netcdf-public-api"><code>NetCDFBase</code> — the shared NetCDF public API</a><a class="headerlink" href="#netcdfbase-the-shared-netcdf-public-api" title="Permanent link">#</a></h1>
 <p>A one-line map of every public member the <code>NetCDFBase</code> base class itself defines — inherited unchanged by both
-concrete types, <code>NetCDF</code> (the container) and <code>Variable</code> — 147 in all: 106 methods, 32 properties,
+concrete types, <code>NetCDF</code> (the container) and <code>Variable</code> — 135 in all: 100 methods, 26 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (<code>__getitem__</code>, <code>__contains__</code>, <code>__iter__</code>,
 <code>__len__</code>). <code>concat</code> and <code>merge</code> are counted among the methods: each is callable on the class
 (<code>NetCDF.concat([a, b], dim)</code>) and on a cube (<code>a.concat([b], dim)</code>, which joins the
 receiver first). For the full signatures, arguments and examples, see the rendered
 <a href="../">NetCDF Class</a> reference; this page is the index you scan to find the member you want.</p>
-<p><code>NetCDFBase</code> extends <code>Dataset</code>, so it also inherits a further 163 public members it does not redefine — band
-handling, the COG surface, the missing-data members (<code>where</code>, <code>fillna</code>, <code>isnull</code>, <code>notnull</code>, <code>equals</code>,
-<code>identical</code>), the cell-wise members (<code>clip</code>, <code>round</code>, <code>astype</code>, <code>isin</code>) and the rest of the raster API.
+<p><code>NetCDFBase</code> extends <code>Dataset</code>, so it also inherits a further 53 public members it does not redefine — 40 of those are declared in <code>Dataset</code>'s own
+body and the remaining 12 come from <code>RasterBase</code>. The rest of the raster API is reached through the
+engine accessors rather than inherited flat: the missing-data members (<code>where</code>, <code>fillna</code>, <code>isnull</code>,
+<code>notnull</code>) and the cell-wise members (<code>clip</code>, <code>round</code>, <code>astype</code>, <code>isin</code>) live on <code>.analysis</code>, band handling
+on <code>.bands</code>, and the COG surface on <code>.cog</code>.
 147 of those are declared in <code>Dataset</code>'s own body and the
 remaining 15 come from <code>RasterBase</code> above it; the last one, <code>cf_history</code>, is the CF <code>history</code> provenance
 chain contributed by the <code>CFHistoryMixin</code> (shared with <code>DatasetCollection</code>). They live in the
@@ -8268,10 +8270,6 @@ docstring states where it diverges from the xarray member it echoes.</p>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><code>data_vars</code></td>
-<td><code>variables</code> under xarray's name — a mapping, so <code>nc.data_vars["t2m"]</code> works.</td>
-</tr>
 <tr>
 <td><code>dims</code></td>
 <td><code>{name: length}</code> — <strong>not</strong> <code>dimension_names</code>, a list. <code>sizes</code> is the durable spelling.</td>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8291,8 +8291,9 @@ Hold "Ctrl" to enable pan &amp; zoom
 </div>
 <p>Read, attach, and warp-from <strong>ground-control points</strong> and <strong>rational-polynomial coefficients</strong> to
 georeference raw / un-orthorectified imagery — the one case where a raster is not described by a simple
-affine geotransform. Accessed as <code>ds.georef</code>, with same-named facades on <code>Dataset</code> (<code>ds.gcps</code>,
-<code>ds.set_gcps</code>, <code>ds.georeference</code>, <code>ds.rpcs</code>, <code>ds.set_rpcs</code>, <code>ds.orthorectify</code>).</p>
+affine geotransform. Reached through <code>ds.georef</code> — <code>ds.georef.gcps</code>, <code>ds.georef.set_gcps</code>,
+<code>ds.georef.georeference</code>, <code>ds.georef.rpcs</code>, <code>ds.georef.set_rpcs</code>, <code>ds.georef.orthorectify</code>. The
+same-named facades on <code>Dataset</code> were removed at 0.90.0 (#1645); the accessor is the only spelling.</p>
 <p>Everything routes through GDAL — pyramids does not implement any sensor model itself.</p>
 
 

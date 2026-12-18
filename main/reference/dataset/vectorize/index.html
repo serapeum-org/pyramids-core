@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4521,17 +4521,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#pyramids.dataset.engines._Vector.cluster2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        cluster2
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -7977,17 +7966,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#pyramids.dataset.engines._Vector.cluster2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        cluster2
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -8079,8 +8057,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 
         <p>Raster-to-vector operations on a Dataset.</p>
 <p>Owns vectorization, clustering, contouring and translate. Accessed as <code>ds.vector</code>;
-the Dataset exposes same-named facade methods so <code>ds.to_polygons(...)</code> and
-<code>ds.vector.to_polygons(...)</code> are equivalent.</p>
+the same-named facades on <code>Dataset</code> were removed at 0.90.0 (#1645), so the engine is now
+the only spelling.</p>
 
 
 
@@ -9234,26 +9212,12 @@ the Dataset exposes same-named facade methods so <code>ds.to_polygons(...)</code
 <span class="normal"><a href="#__codelineno-0-1209">1209</a></span>
 <span class="normal"><a href="#__codelineno-0-1210">1210</a></span>
 <span class="normal"><a href="#__codelineno-0-1211">1211</a></span>
-<span class="normal"><a href="#__codelineno-0-1212">1212</a></span>
-<span class="normal"><a href="#__codelineno-0-1213">1213</a></span>
-<span class="normal"><a href="#__codelineno-0-1214">1214</a></span>
-<span class="normal"><a href="#__codelineno-0-1215">1215</a></span>
-<span class="normal"><a href="#__codelineno-0-1216">1216</a></span>
-<span class="normal"><a href="#__codelineno-0-1217">1217</a></span>
-<span class="normal"><a href="#__codelineno-0-1218">1218</a></span>
-<span class="normal"><a href="#__codelineno-0-1219">1219</a></span>
-<span class="normal"><a href="#__codelineno-0-1220">1220</a></span>
-<span class="normal"><a href="#__codelineno-0-1221">1221</a></span>
-<span class="normal"><a href="#__codelineno-0-1222">1222</a></span>
-<span class="normal"><a href="#__codelineno-0-1223">1223</a></span>
-<span class="normal"><a href="#__codelineno-0-1224">1224</a></span>
-<span class="normal"><a href="#__codelineno-0-1225">1225</a></span>
-<span class="normal"><a href="#__codelineno-0-1226">1226</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-69" name="__codelineno-0-69"></a><span class="k">class</span><span class="w"> </span><span class="nc">_Vector</span><span class="p">(</span><span class="n">_Engine</span><span class="p">[</span><span class="s2">"Dataset"</span><span class="p">]):</span>
+<span class="normal"><a href="#__codelineno-0-1212">1212</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-69" name="__codelineno-0-69"></a><span class="k">class</span><span class="w"> </span><span class="nc">_Vector</span><span class="p">(</span><span class="n">_Engine</span><span class="p">[</span><span class="s2">"Dataset"</span><span class="p">]):</span>
 <a id="__codelineno-0-70" name="__codelineno-0-70"></a><span class="w">    </span><span class="sd">"""Raster-to-vector operations on a Dataset.</span>
 <a id="__codelineno-0-71" name="__codelineno-0-71"></a>
 <a id="__codelineno-0-72" name="__codelineno-0-72"></a><span class="sd">    Owns vectorization, clustering, contouring and translate. Accessed as ``ds.vector``;</span>
-<a id="__codelineno-0-73" name="__codelineno-0-73"></a><span class="sd">    the Dataset exposes same-named facade methods so ``ds.to_polygons(...)`` and</span>
-<a id="__codelineno-0-74" name="__codelineno-0-74"></a><span class="sd">    ``ds.vector.to_polygons(...)`` are equivalent.</span>
+<a id="__codelineno-0-73" name="__codelineno-0-73"></a><span class="sd">    the same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so the engine is now</span>
+<a id="__codelineno-0-74" name="__codelineno-0-74"></a><span class="sd">    the only spelling.</span>
 <a id="__codelineno-0-75" name="__codelineno-0-75"></a><span class="sd">    """</span>
 <a id="__codelineno-0-76" name="__codelineno-0-76"></a>
 <a id="__codelineno-0-77" name="__codelineno-0-77"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_band_to_polygon</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">band</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">col_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GeoDataFrame</span><span class="p">:</span>
@@ -9424,7 +9388,7 @@ the Dataset exposes same-named facade methods so <code>ds.to_polygons(...)</code
 <a id="__codelineno-0-242" name="__codelineno-0-242"></a><span class="sd">        (or corner) or a polygon covering the cell — plus, when `values=True`, one column per</span>
 <a id="__codelineno-0-243" name="__codelineno-0-243"></a><span class="sd">        selected band (`Band_N`, or the band's name) holding its physical value. This is the vector/GIS</span>
 <a id="__codelineno-0-244" name="__codelineno-0-244"></a><span class="sd">        view of the raster; for the coordinate-keyed, invertible pandas frame use</span>
-<a id="__codelineno-0-245" name="__codelineno-0-245"></a><span class="sd">        :meth:`Dataset.to_dataframe`. Values are physical, as `read_array` returns them: a</span>
+<a id="__codelineno-0-245" name="__codelineno-0-245"></a><span class="sd">        :meth:`pyramids.dataset.engines.io._IO.to_dataframe`. Values are physical, as `read_array` returns them: a</span>
 <a id="__codelineno-0-246" name="__codelineno-0-246"></a><span class="sd">        CF-packed band (`scale_factor` / `add_offset`) is unpacked, and a cell holding band 0's</span>
 <a id="__codelineno-0-247" name="__codelineno-0-247"></a><span class="sd">        no-data sentinel is dropped, matched in those physical units, identically on the tiled</span>
 <a id="__codelineno-0-248" name="__codelineno-0-248"></a><span class="sd">        and whole-array paths.</span>
@@ -10392,20 +10356,6 @@ the Dataset exposes same-named facade methods so <code>ds.to_polygons(...)</code
 <a id="__codelineno-0-1210" name="__codelineno-0-1210"></a>            <span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">(</span><span class="n">gdfs</span><span class="p">,</span> <span class="n">ignore_index</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 <a id="__codelineno-0-1211" name="__codelineno-0-1211"></a>
 <a id="__codelineno-0-1212" name="__codelineno-0-1212"></a>        <span class="k">return</span> <span class="n">gdf</span>
-<a id="__codelineno-0-1213" name="__codelineno-0-1213"></a>
-<a id="__codelineno-0-1214" name="__codelineno-0-1214"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">cluster2</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GeoDataFrame</span><span class="p">:</span>
-<a id="__codelineno-0-1215" name="__codelineno-0-1215"></a><span class="w">        </span><span class="sd">"""Deprecated alias for :meth:`to_polygons`.</span>
-<a id="__codelineno-0-1216" name="__codelineno-0-1216"></a>
-<a id="__codelineno-0-1217" name="__codelineno-0-1217"></a><span class="sd">        .. deprecated::</span>
-<a id="__codelineno-0-1218" name="__codelineno-0-1218"></a><span class="sd">            ``cluster2`` was renamed to :meth:`to_polygons` for clarity. This alias forwards to</span>
-<a id="__codelineno-0-1219" name="__codelineno-0-1219"></a><span class="sd">            :meth:`to_polygons` and will be removed in a future release.</span>
-<a id="__codelineno-0-1220" name="__codelineno-0-1220"></a><span class="sd">        """</span>
-<a id="__codelineno-0-1221" name="__codelineno-0-1221"></a>        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-<a id="__codelineno-0-1222" name="__codelineno-0-1222"></a>            <span class="s2">"cluster2 is deprecated and will be removed in a future release; use to_polygons instead."</span><span class="p">,</span>
-<a id="__codelineno-0-1223" name="__codelineno-0-1223"></a>            <span class="ne">DeprecationWarning</span><span class="p">,</span>
-<a id="__codelineno-0-1224" name="__codelineno-0-1224"></a>            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-0-1225" name="__codelineno-0-1225"></a>        <span class="p">)</span>
-<a id="__codelineno-0-1226" name="__codelineno-0-1226"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">to_polygons</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -10924,7 +10874,7 @@ or <code>band</code> is out of range.</p>
 (or corner) or a polygon covering the cell — plus, when <code>values=True</code>, one column per
 selected band (<code>Band_N</code>, or the band's name) holding its physical value. This is the vector/GIS
 view of the raster; for the coordinate-keyed, invertible pandas frame use
-:meth:<code>Dataset.to_dataframe</code>. Values are physical, as <code>read_array</code> returns them: a
+:meth:<code>pyramids.dataset.engines.io._IO.to_dataframe</code>. Values are physical, as <code>read_array</code> returns them: a
 CF-packed band (<code>scale_factor</code> / <code>add_offset</code>) is unpacked, and a cell holding band 0's
 no-data sentinel is dropped, matched in those physical units, identically on the tiled
 and whole-array paths.</p>
@@ -11465,7 +11415,7 @@ is empty, out of range, or duplicated.</p>
 <a id="__codelineno-0-242" name="__codelineno-0-242"></a><span class="sd">    (or corner) or a polygon covering the cell — plus, when `values=True`, one column per</span>
 <a id="__codelineno-0-243" name="__codelineno-0-243"></a><span class="sd">    selected band (`Band_N`, or the band's name) holding its physical value. This is the vector/GIS</span>
 <a id="__codelineno-0-244" name="__codelineno-0-244"></a><span class="sd">    view of the raster; for the coordinate-keyed, invertible pandas frame use</span>
-<a id="__codelineno-0-245" name="__codelineno-0-245"></a><span class="sd">    :meth:`Dataset.to_dataframe`. Values are physical, as `read_array` returns them: a</span>
+<a id="__codelineno-0-245" name="__codelineno-0-245"></a><span class="sd">    :meth:`pyramids.dataset.engines.io._IO.to_dataframe`. Values are physical, as `read_array` returns them: a</span>
 <a id="__codelineno-0-246" name="__codelineno-0-246"></a><span class="sd">    CF-packed band (`scale_factor` / `add_offset`) is unpacked, and a cell holding band 0's</span>
 <a id="__codelineno-0-247" name="__codelineno-0-247"></a><span class="sd">    no-data sentinel is dropped, matched in those physical units, identically on the tiled</span>
 <a id="__codelineno-0-248" name="__codelineno-0-248"></a><span class="sd">    and whole-array paths.</span>
@@ -13231,56 +13181,6 @@ contiguous regions, not cluster centroids. For pixel-wise k-means classification
 <a id="__codelineno-0-1210" name="__codelineno-0-1210"></a>        <span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">(</span><span class="n">gdfs</span><span class="p">,</span> <span class="n">ignore_index</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 <a id="__codelineno-0-1211" name="__codelineno-0-1211"></a>
 <a id="__codelineno-0-1212" name="__codelineno-0-1212"></a>    <span class="k">return</span> <span class="n">gdf</span>
-</code></pre></div></td></tr></table></div>
-            </details>
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h4 id="pyramids.dataset.engines._Vector.cluster2" class="doc doc-heading"><a href="#pyramids.dataset.engines._Vector.cluster2" class="toclink">
-            <code class="highlight language-python"><span class="n">cluster2</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
-
-</a><a href="#pyramids.dataset.engines._Vector.cluster2" class="headerlink" title="Permanent link">#</a></h4>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Deprecated alias for :meth:<code>to_polygons</code>.</p>
-<p>.. deprecated::
-    <code>cluster2</code> was renamed to :meth:<code>to_polygons</code> for clarity. This alias forwards to
-    :meth:<code>to_polygons</code> and will be removed in a future release.</p>
-
-
-            <details class="mkdocstrings-source">
-              <summary>Source code in <code>src/pyramids/dataset/engines/vectorize.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1214">1214</a></span>
-<span class="normal"><a href="#__codelineno-0-1215">1215</a></span>
-<span class="normal"><a href="#__codelineno-0-1216">1216</a></span>
-<span class="normal"><a href="#__codelineno-0-1217">1217</a></span>
-<span class="normal"><a href="#__codelineno-0-1218">1218</a></span>
-<span class="normal"><a href="#__codelineno-0-1219">1219</a></span>
-<span class="normal"><a href="#__codelineno-0-1220">1220</a></span>
-<span class="normal"><a href="#__codelineno-0-1221">1221</a></span>
-<span class="normal"><a href="#__codelineno-0-1222">1222</a></span>
-<span class="normal"><a href="#__codelineno-0-1223">1223</a></span>
-<span class="normal"><a href="#__codelineno-0-1224">1224</a></span>
-<span class="normal"><a href="#__codelineno-0-1225">1225</a></span>
-<span class="normal"><a href="#__codelineno-0-1226">1226</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1214" name="__codelineno-0-1214"></a><span class="k">def</span><span class="w"> </span><span class="nf">cluster2</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">band</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GeoDataFrame</span><span class="p">:</span>
-<a id="__codelineno-0-1215" name="__codelineno-0-1215"></a><span class="w">    </span><span class="sd">"""Deprecated alias for :meth:`to_polygons`.</span>
-<a id="__codelineno-0-1216" name="__codelineno-0-1216"></a>
-<a id="__codelineno-0-1217" name="__codelineno-0-1217"></a><span class="sd">    .. deprecated::</span>
-<a id="__codelineno-0-1218" name="__codelineno-0-1218"></a><span class="sd">        ``cluster2`` was renamed to :meth:`to_polygons` for clarity. This alias forwards to</span>
-<a id="__codelineno-0-1219" name="__codelineno-0-1219"></a><span class="sd">        :meth:`to_polygons` and will be removed in a future release.</span>
-<a id="__codelineno-0-1220" name="__codelineno-0-1220"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1221" name="__codelineno-0-1221"></a>    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-<a id="__codelineno-0-1222" name="__codelineno-0-1222"></a>        <span class="s2">"cluster2 is deprecated and will be removed in a future release; use to_polygons instead."</span><span class="p">,</span>
-<a id="__codelineno-0-1223" name="__codelineno-0-1223"></a>        <span class="ne">DeprecationWarning</span><span class="p">,</span>
-<a id="__codelineno-0-1224" name="__codelineno-0-1224"></a>        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-0-1225" name="__codelineno-0-1225"></a>    <span class="p">)</span>
-<a id="__codelineno-0-1226" name="__codelineno-0-1226"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">to_polygons</span><span class="p">(</span><span class="n">band</span><span class="o">=</span><span class="n">band</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

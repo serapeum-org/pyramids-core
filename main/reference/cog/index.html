@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8433,7 +8433,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 </tr>
 <tr>
 <td>Encode to in-memory bytes</td>
-<td><code>Dataset.to_cog_bytes</code></td>
+<td><code>Dataset.cog.to_cog_bytes</code></td>
 <td>this page</td>
 </tr>
 <tr>
@@ -8453,7 +8453,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 </tr>
 <tr>
 <td>Validate</td>
-<td><code>validate</code> · <code>ValidationReport</code> · <code>Dataset.is_cog</code></td>
+<td><code>validate</code> · <code>ValidationReport</code> · <code>Dataset.cog.is_cog</code></td>
 <td><a href="read/">Read &amp; inspect</a></td>
 </tr>
 <tr>
@@ -8497,8 +8497,8 @@ overridden explicitly.</p>
 
         <p>Cloud Optimized GeoTIFF read/write/validate operations for <code>Dataset</code>.</p>
 <p>Owns the real implementations of <code>to_cog</code>, <code>is_cog</code> (property),
-and <code>validate_cog</code>. <code>Dataset</code> exposes a same-named facade for each
-so <code>ds.to_cog(...)</code> and <code>ds.cog.to_cog(...)</code> are equivalent.</p>
+and <code>validate_cog</code>. The same-named facades on <code>Dataset</code> were removed at 0.90.0 (#1645), so
+the engine is now the only spelling.</p>
 <p><code>to_cog</code> is the <strong>single owner of COG write policy</strong>: it applies the
 house defaults, resolves the dtype-aware predictor and overview
 resampling, and runs the <code>STATISTICS</code> retry. The
@@ -9899,8 +9899,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-178" name="__codelineno-0-178"></a><span class="w">    </span><span class="sd">"""Cloud Optimized GeoTIFF read/write/validate operations for `Dataset`.</span>
 <a id="__codelineno-0-179" name="__codelineno-0-179"></a>
 <a id="__codelineno-0-180" name="__codelineno-0-180"></a><span class="sd">    Owns the real implementations of `to_cog`, `is_cog` (property),</span>
-<a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="sd">    and `validate_cog`. `Dataset` exposes a same-named facade for each</span>
-<a id="__codelineno-0-182" name="__codelineno-0-182"></a><span class="sd">    so `ds.to_cog(...)` and `ds.cog.to_cog(...)` are equivalent.</span>
+<a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="sd">    and `validate_cog`. The same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so</span>
+<a id="__codelineno-0-182" name="__codelineno-0-182"></a><span class="sd">    the engine is now the only spelling.</span>
 <a id="__codelineno-0-183" name="__codelineno-0-183"></a>
 <a id="__codelineno-0-184" name="__codelineno-0-184"></a><span class="sd">    `to_cog` is the **single owner of COG write policy**: it applies the</span>
 <a id="__codelineno-0-185" name="__codelineno-0-185"></a><span class="sd">    house defaults, resolves the dtype-aware predictor and overview</span>
@@ -11046,7 +11046,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1325" name="__codelineno-0-1325"></a><span class="sd">        `no_data_value` on an `unpack=False` read instead.</span>
 <a id="__codelineno-0-1326" name="__codelineno-0-1326"></a>
 <a id="__codelineno-0-1327" name="__codelineno-0-1327"></a><span class="sd">        This is a convenience for one coordinate and delegates to</span>
-<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">        :meth:`Dataset.sample` per call; to sample many points at once use</span>
+<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">        :meth:`pyramids.dataset.engines.analysis._Analysis.sample` per call; to sample many points at once use</span>
 <a id="__codelineno-0-1329" name="__codelineno-0-1329"></a><span class="sd">        `sample` directly (one batched read instead of one per point).</span>
 <a id="__codelineno-0-1330" name="__codelineno-0-1330"></a>
 <a id="__codelineno-0-1331" name="__codelineno-0-1331"></a><span class="sd">        Args:</span>
@@ -13539,7 +13539,7 @@ callers can pass optional kwargs through unchanged.</p>
         <p>Merge default options with user-supplied extras; extras win.</p>
 <p>Accepts <code>extra</code> as either a mapping <code>{'KEY': value}</code> or the legacy
 list form <code>['KEY=VALUE',...]</code> used by
-:meth:<code>pyramids.dataset.Dataset.to_file</code>. All keys in the returned
+:meth:<code>pyramids.dataset.engines.io._IO.to_file</code>. All keys in the returned
 dict are uppercased; <code>None</code> values from either source are dropped.</p>
 
 
@@ -13727,7 +13727,7 @@ dict are uppercased; <code>None</code> values from either source are dropped.</p
 <a id="__codelineno-0-1227" name="__codelineno-0-1227"></a>
 <a id="__codelineno-0-1228" name="__codelineno-0-1228"></a><span class="sd">    Accepts `extra` as either a mapping `{'KEY': value}` or the legacy</span>
 <a id="__codelineno-0-1229" name="__codelineno-0-1229"></a><span class="sd">    list form `['KEY=VALUE',...]` used by</span>
-<a id="__codelineno-0-1230" name="__codelineno-0-1230"></a><span class="sd">    :meth:`pyramids.dataset.Dataset.to_file`. All keys in the returned</span>
+<a id="__codelineno-0-1230" name="__codelineno-0-1230"></a><span class="sd">    :meth:`pyramids.dataset.engines.io._IO.to_file`. All keys in the returned</span>
 <a id="__codelineno-0-1231" name="__codelineno-0-1231"></a><span class="sd">    dict are uppercased; `None` values from either source are dropped.</span>
 <a id="__codelineno-0-1232" name="__codelineno-0-1232"></a>
 <a id="__codelineno-0-1233" name="__codelineno-0-1233"></a><span class="sd">    Args:</span>

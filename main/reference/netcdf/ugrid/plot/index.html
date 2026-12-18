@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -7961,7 +7961,7 @@ Hold "Ctrl" to enable pan &amp; zoom
     </nav>
     <pre class="mermaid"><code>flowchart LR
     U["MeshDataset.plot(var)"] --&gt; MR["mesh_render&lt;br/&gt;(_plot_helpers.py)"]
-    O["MeshDataset.plot_outline()"] --&gt; PMO["plot_mesh_outline(mesh)"]
+    O["MeshDataset.glyph.plot_outline()"] --&gt; PMO["plot_mesh_outline(mesh)"]
     MR --&gt; PMD["plot_mesh_data(mesh, data, location)"]
     PMD --&gt; G(["cleopatra MeshGlyph"])
     PMO --&gt; G</code></pre> 
@@ -9087,7 +9087,7 @@ to <code>"black"</code>.</p>
             <td>
               <div class="doc-md-description">
                 <p><code>True</code> or a web-tile provider name, drawing a tile backdrop under the
-wireframe exactly as :meth:<code>MeshDataset.plot</code> does. <code>None</code> (default) draws none.
+wireframe exactly as :meth:<code>pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot</code> does. <code>None</code> (default) draws none.
 Before issue #1354 this fell through to the line collection and raised
 <code>LineCollection.set() got an unexpected keyword argument 'basemap'</code>.</p>
               </div>
@@ -9307,7 +9307,7 @@ MeshDataset.plot_outline: Dataset-level convenience method.</p>
 <a id="__codelineno-0-350" name="__codelineno-0-350"></a><span class="sd">            to `"black"`.</span>
 <a id="__codelineno-0-351" name="__codelineno-0-351"></a><span class="sd">        linewidth: Edge line width in points. Defaults to `0.3`.</span>
 <a id="__codelineno-0-352" name="__codelineno-0-352"></a><span class="sd">        basemap: ``True`` or a web-tile provider name, drawing a tile backdrop under the</span>
-<a id="__codelineno-0-353" name="__codelineno-0-353"></a><span class="sd">            wireframe exactly as :meth:`MeshDataset.plot` does. ``None`` (default) draws none.</span>
+<a id="__codelineno-0-353" name="__codelineno-0-353"></a><span class="sd">            wireframe exactly as :meth:`pyramids.netcdf.ugrid.engines.glyph._MeshGlyph.plot` does. ``None`` (default) draws none.</span>
 <a id="__codelineno-0-354" name="__codelineno-0-354"></a><span class="sd">            Before issue #1354 this fell through to the line collection and raised</span>
 <a id="__codelineno-0-355" name="__codelineno-0-355"></a><span class="sd">            ``LineCollection.set() got an unexpected keyword argument 'basemap'``.</span>
 <a id="__codelineno-0-356" name="__codelineno-0-356"></a><span class="sd">        basemap_epsg: Dataset EPSG code for the tile fetch, combined with</span>

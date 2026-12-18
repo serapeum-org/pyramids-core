@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8475,6 +8475,17 @@ every deprecated call site:</p>
 <p>This catches the deprecations; the hard behavior changes do <strong>not</strong> warn — search for them manually.</p>
 <h2 id="base"><a class="toclink" href="#base">base</a><a class="headerlink" href="#base" title="Permanent link">#</a></h2>
 <h3 id="unreleased"><a class="toclink" href="#unreleased">unreleased</a><a class="headerlink" href="#unreleased" title="Permanent link">#</a></h3>
+<p><strong><code>RasterLike</code> and <code>SpatialObject</code> no longer require the raster operations.</strong> The structural types in
+<code>pyramids.base.protocols</code> declared twelve members that moved to the engines — <code>crop</code>, <code>to_crs</code>, <code>overlay</code>,
+<code>extract</code>, <code>read_array</code>, <code>to_file</code>, <code>change_no_data_value</code> and the overview family — so <code>Dataset</code> had
+stopped satisfying its own published protocol. Those stubs are removed. What is required now:</p>
+<ul>
+<li><code>SpatialObject</code>: the geo attributes plus <code>read_file</code> and <code>plot</code>.</li>
+<li><code>RasterLike</code>: those plus the grid attributes and <code>from_array</code>.</li>
+</ul>
+<p>If you wrote <code>isinstance(obj, RasterLike)</code> as a way of asking "can I crop this?", it no longer answers that
+question — check the engine you need instead (<code>hasattr(obj, "spatial")</code>). Code that implemented the protocol
+by hand can drop the operation stubs.</p>
 <p><strong><code>abfs://</code> now means Azure Data Lake Storage Gen2, not Blob.</strong> It mapped to GDAL's <code>/vsiaz/</code> (Blob) and now maps
 to <code>/vsiadls/</code> (Gen2), matching what <code>abfs</code> means everywhere else in the Azure and Hadoop ecosystems — it is the
 Azure Blob <em>File System</em> driver, which is Gen2.</p>
@@ -8638,6 +8649,77 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 </table>
 <h2 id="dataset"><a class="toclink" href="#dataset">dataset</a><a class="headerlink" href="#dataset" title="Permanent link">#</a></h2>
 <h3 id="unreleased_1"><a class="toclink" href="#unreleased_1">unreleased</a><a class="headerlink" href="#unreleased_1" title="Permanent link">#</a></h3>
+<p><strong>The flat method surface is gone; the engine accessors are the API.</strong> Every member that forwarded to an
+engine has been removed, along with the xarray-named aliases. <code>Dataset</code> went from 200 public members to 70
+and <code>MeshDataset</code> from 182 to 65. The replacement is always the same shape — insert the engine:</p>
+<table>
+<thead>
+<tr>
+<th>was</th>
+<th>now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ds.crop(...)</code>, <code>ds.align(...)</code>, <code>ds.to_crs(...)</code></td>
+<td><code>ds.spatial.crop(...)</code> and friends</td>
+</tr>
+<tr>
+<td><code>ds.read_array(...)</code>, <code>ds.to_file(...)</code>, <code>ds.to_bytes()</code></td>
+<td><code>ds.io.read_array(...)</code> and friends</td>
+</tr>
+<tr>
+<td><code>ds.where(...)</code>, <code>ds.fillna(...)</code>, <code>ds.clip(...)</code>, <code>ds.astype(...)</code></td>
+<td><code>ds.analysis.&lt;same name&gt;(...)</code></td>
+</tr>
+<tr>
+<td><code>ds.scale</code>, <code>ds.offset</code>, <code>ds.band_units</code>, <code>ds.color_table</code></td>
+<td><code>ds.bands.&lt;same name&gt;</code></td>
+</tr>
+<tr>
+<td><code>ds.gcps</code>, <code>ds.set_gcps</code>, <code>ds.rpcs</code>, <code>ds.orthorectify(...)</code></td>
+<td><code>ds.georef.&lt;same name&gt;</code></td>
+</tr>
+<tr>
+<td><code>ds.to_cog(...)</code>, <code>ds.is_cog</code>, <code>ds.read_part(...)</code>, <code>ds.preview()</code></td>
+<td><code>ds.cog.&lt;same name&gt;</code></td>
+</tr>
+<tr>
+<td><code>ds.slope()</code>, <code>ds.aspect()</code>, <code>ds.hillshade()</code></td>
+<td><code>ds.terrain.&lt;same name&gt;()</code></td>
+</tr>
+<tr>
+<td><code>ds.to_polygons(...)</code>, <code>ds.to_geodataframe(...)</code></td>
+<td><code>ds.vector.&lt;same name&gt;(...)</code></td>
+</tr>
+</tbody>
+</table>
+<p>A handful are renames rather than relocations, so search for these by name:</p>
+<ul>
+<li><code>ds.bbox</code> → <strong><code>ds.total_bounds</code></strong>. Note the type: <code>bbox</code> returned a plain <code>list</code>, <code>total_bounds</code> returns a
+  NumPy <code>ndarray</code>. Indexing and unpacking are unaffected, but <code>ds.total_bounds == [a, b, c, d]</code> compares
+  elementwise and yields an array — wrap it in <code>list(...)</code> if you were comparing for equality.</li>
+<li><code>ds.meta_data</code> → <code>ds.metadata</code>, <code>ds.set_meta_data(...)</code> → <code>ds.set_metadata(...)</code>,
+  <code>ds.get_meta_data(...)</code> → <code>ds.get_metadata(...)</code>, <code>ds.band_meta_data</code> → <code>ds.bands.metadata</code>.</li>
+<li><code>ds.nearest_cell(...)</code> and <code>ds.map_to_array_coordinates(...)</code> → <code>ds.cell.rowcol(points, clip=True)</code>.
+  Pass <code>clip=True</code> explicitly: the old members clamped to the grid, <code>rowcol</code> does not by default.</li>
+<li><code>ds.select_bands([...])</code> → <code>ds.bands.select([...])</code>.</li>
+<li><code>ds.warped_view(crs)</code> → <code>ds.to_crs(crs, ..., multithread=True)</code>. On a <code>NetCDFBase</code> container, call
+  <code>to_crs</code> on the container itself; <code>spatial.to_crs</code> refuses a root container because the lazy warp needs a
+  single variable.</li>
+<li><code>DatasetCollection.read_multiple_files(...)</code> → <code>DatasetCollection.from_files(...)</code>. This is not a kwarg
+  rename: <code>with_order=True</code> with a <code>file_name_data_fmt</code> becomes <code>date_format=</code>, ordering without dates
+  becomes <code>order_regex=</code>, and the two are mutually exclusive. <code>start</code>/<code>end</code> take <code>datetime</code> objects now,
+  not strings.</li>
+<li><code>DatasetCollection.to_cog_stack(...)</code> → <code>DatasetCollection.to_file(..., driver="cog")</code>.</li>
+</ul>
+<p><code>ds.plot(...)</code> and <code>ds.animate(...)</code> are NOT affected: they never carried a deprecation warning,
+so the removal left them in place as supported entry points that delegate to <code>ds.glyph</code>. <code>plot</code> is
+also required by <code>pyramids.base.protocols.SpatialObject</code>.</p>
+<p>On <code>NetCDFBase</code> the xarray aliases are gone: <code>attrs</code> → <code>global_attributes</code>, <code>data_vars</code> → <code>variables</code>,
+<code>dims</code> and <code>sizes</code> → <code>dimension_sizes</code>. <code>NetCDFBase</code> itself still declares its own 188-member surface — it
+was never a facade layer — so only the aliases above change there. The resulting asymmetry between
+<code>NetCDFBase</code> and <code>MeshDataset</code> is tracked in #1840.</p>
 <p><strong>An ODIM_H5 granule's <code>no_data_value</code> is now the sentinel it declares, not <code>None</code> (issue #1801).</strong>
 GDAL's generic HDF5 driver has no ODIM_H5 reader, so it never promoted <code>/datasetN/dataM/what</code>'s
 <code>nodata</code> attribute to the band. <code>Dataset.read_file</code> now reads it out of the flattened
@@ -8749,15 +8831,15 @@ default: <code>array_to_map_coordinates</code> defaulted to cell corners, <code>
 <tbody>
 <tr>
 <td><code>fill</code></td>
-<td><code>fill_domain</code> (writes the data cells; <code>fillna</code> still writes the gaps)</td>
+<td><code>analysis.fill_domain</code> (writes the data cells; <code>analysis.fillna</code> still writes the gaps)</td>
 </tr>
 <tr>
 <td><code>map_to_array_coordinates</code></td>
-<td><code>nearest_cell</code> (itself superseded — see the #1693 entry above)</td>
+<td><code>cell.rowcol(points, clip=True)</code> — via <code>nearest_cell</code>, also removed at 0.90.0</td>
 </tr>
 <tr>
 <td><code>array_to_map_coordinates</code></td>
-<td><strong>removed</strong> — use <code>xy</code></td>
+<td><strong>removed</strong> — use <code>cell.xy</code></td>
 </tr>
 <tr>
 <td><code>meta_data</code></td>
@@ -8777,11 +8859,11 @@ default: <code>array_to_map_coordinates</code> defaulted to cell corners, <code>
 </tr>
 <tr>
 <td><code>band_meta_data</code></td>
-<td><code>band_metadata</code></td>
+<td><code>bands.metadata</code> — went via <code>band_metadata</code>, itself removed at 0.90.0</td>
 </tr>
 <tr>
 <td><code>bbox</code></td>
-<td><code>total_bounds</code> (returns a NumPy array; <code>bbox</code> still returns a plain <code>list</code>)</td>
+<td><code>total_bounds</code> — a NumPy array where <code>bbox</code> returned a <code>list</code>; <code>bbox</code> went at 0.90.0</td>
 </tr>
 </tbody>
 </table>

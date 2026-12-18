@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8115,7 +8115,7 @@ one per band, such as a VRT.</p>
 is something for it to mark: a mosaic generally has pixels no source
 covers, and leaving those undeclared makes them read as real data --
 a literal <code>0</code> on an integer mosaic, which then poisons
-:meth:<code>~pyramids.dataset.Dataset.stats</code>. The reduction methods
+:meth:<code>~pyramids.dataset.engines.analysis._Analysis.stats</code>. The reduction methods
 write Float64 and take <code>NaN</code>, which no real cell can hold,
 whatever the sources' footprints — except <code>method="count"</code>, whose
 uncovered cells hold a real <code>0</code> and which therefore declares no
@@ -8354,7 +8354,7 @@ means both methods return the same grid for the same arguments.</p>
 <p>A bbox must be ordered <code>west &lt; east</code> and <code>south &lt; north</code>. A window
 crossing the antimeridian (<code>west &gt; east</code>) is rejected rather than
 silently reinterpreted as its own complement; split it and merge the
-two halves. :meth:<code>pyramids.dataset.Dataset.crop</code> handles the seam
+two halves. :meth:<code>pyramids.dataset.engines.spatial._Spatial.crop</code> handles the seam
 directly, but a mosaic is composited on one grid, which a seam-crossing
 window would not have.</p>
 <p>For a lon/lat mosaic the window is rewritten into the mosaic's own
@@ -9351,7 +9351,7 @@ nothing.</p>
 <a id="__codelineno-0-1304" name="__codelineno-0-1304"></a><span class="sd">            is something for it to mark: a mosaic generally has pixels no source</span>
 <a id="__codelineno-0-1305" name="__codelineno-0-1305"></a><span class="sd">            covers, and leaving those undeclared makes them read as real data --</span>
 <a id="__codelineno-0-1306" name="__codelineno-0-1306"></a><span class="sd">            a literal `0` on an integer mosaic, which then poisons</span>
-<a id="__codelineno-0-1307" name="__codelineno-0-1307"></a><span class="sd">            :meth:`~pyramids.dataset.Dataset.stats`. The reduction methods</span>
+<a id="__codelineno-0-1307" name="__codelineno-0-1307"></a><span class="sd">            :meth:`~pyramids.dataset.engines.analysis._Analysis.stats`. The reduction methods</span>
 <a id="__codelineno-0-1308" name="__codelineno-0-1308"></a><span class="sd">            write Float64 and take ``NaN``, which no real cell can hold,</span>
 <a id="__codelineno-0-1309" name="__codelineno-0-1309"></a><span class="sd">            whatever the sources' footprints — except ``method="count"``, whose</span>
 <a id="__codelineno-0-1310" name="__codelineno-0-1310"></a><span class="sd">            uncovered cells hold a real ``0`` and which therefore declares no</span>
@@ -9501,7 +9501,7 @@ nothing.</p>
 <a id="__codelineno-0-1454" name="__codelineno-0-1454"></a><span class="sd">            A bbox must be ordered ``west &lt; east`` and ``south &lt; north``. A window</span>
 <a id="__codelineno-0-1455" name="__codelineno-0-1455"></a><span class="sd">            crossing the antimeridian (``west &gt; east``) is rejected rather than</span>
 <a id="__codelineno-0-1456" name="__codelineno-0-1456"></a><span class="sd">            silently reinterpreted as its own complement; split it and merge the</span>
-<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a><span class="sd">            two halves. :meth:`pyramids.dataset.Dataset.crop` handles the seam</span>
+<a id="__codelineno-0-1457" name="__codelineno-0-1457"></a><span class="sd">            two halves. :meth:`pyramids.dataset.engines.spatial._Spatial.crop` handles the seam</span>
 <a id="__codelineno-0-1458" name="__codelineno-0-1458"></a><span class="sd">            directly, but a mosaic is composited on one grid, which a seam-crossing</span>
 <a id="__codelineno-0-1459" name="__codelineno-0-1459"></a><span class="sd">            window would not have.</span>
 <a id="__codelineno-0-1460" name="__codelineno-0-1460"></a>

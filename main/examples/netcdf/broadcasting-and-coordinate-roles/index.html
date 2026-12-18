@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9652,12 +9652,12 @@ The variable itself was never moved or copied: only its role changed, and it sti
 </clipboard-copy>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="p">(</span>
-    <span class="s1">'lsp'</span> <span class="ow">in</span> <span class="n">promoted</span><span class="o">.</span><span class="n">data_vars</span><span class="p">,</span>
+    <span class="s1">'lsp'</span> <span class="ow">in</span> <span class="n">promoted</span><span class="o">.</span><span class="n">variables</span><span class="p">,</span>
     <span class="n">promoted</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="s1">'lsp'</span><span class="p">)</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span>
 <span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-15">(
-    'lsp' in promoted.data_vars,
+    'lsp' in promoted.variables,
     promoted.get_variable('lsp').shape,
 )</div>
 </div>
@@ -9668,14 +9668,6 @@ The variable itself was never moved or copied: only its role changed, and it sti
 <div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
 </div>
 <div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="application/vnd.jupyter.stderr" tabindex="0">
-<pre>/tmp/ipykernel_3281/906395820.py:2: DeprecationWarning: `data_vars` is deprecated and will be removed in a future release; use `variables`.
-  'lsp' in promoted.data_vars,
-</pre>
-</div>
-</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[15]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">

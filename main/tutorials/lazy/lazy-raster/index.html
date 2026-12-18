@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8263,27 +8263,27 @@ only thing that changes is the halo bookkeeping.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>ds.focal_mean(radius)</code></td>
+<td><code>ds.analysis.focal_mean(radius)</code></td>
 <td><code>uniform_filter</code> — box mean</td>
 </tr>
 <tr>
-<td><code>ds.focal_std(radius)</code></td>
+<td><code>ds.analysis.focal_std(radius)</code></td>
 <td>Two-pass stable std (L4)</td>
 </tr>
 <tr>
-<td><code>ds.focal_apply(func, radius)</code></td>
+<td><code>ds.analysis.focal_apply(func, radius)</code></td>
 <td><code>generic_filter</code> with user <code>func</code></td>
 </tr>
 <tr>
-<td><code>ds.slope(units="degrees")</code> / <code>"percent"</code></td>
+<td><code>ds.terrain.slope(units="degrees")</code> / <code>"percent"</code></td>
 <td>Centered gradient magnitude</td>
 </tr>
 <tr>
-<td><code>ds.aspect()</code></td>
+<td><code>ds.terrain.aspect()</code></td>
 <td>Centered gradient direction (west-facing 0°)</td>
 </tr>
 <tr>
-<td><code>ds.hillshade(azimuth=315.0, altitude=45.0)</code></td>
+<td><code>ds.terrain.hillshade(azimuth=315.0, altitude=45.0)</code></td>
 <td>Horn's formula</td>
 </tr>
 </tbody>
@@ -8312,7 +8312,7 @@ radius</code> on each axis</strong> to keep halos negligible.</p>
 <a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
 <a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"dem.tif"</span><span class="p">)</span>
 <a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="c1"># max over a 5x5 window, run lazily</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="n">big_max</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">focal_apply</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">,</span> <span class="n">radius</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">512</span><span class="p">))</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="n">big_max</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">focal_apply</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">,</span> <span class="n">radius</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">512</span><span class="p">))</span>
 </code></pre></div>
 <p><code>func</code> receives a 1-D flat array of window values and returns one
 scalar per window. <code>generic_filter</code> is pure-Python and slow — the

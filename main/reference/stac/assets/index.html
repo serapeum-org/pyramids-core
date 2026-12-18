@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -13676,19 +13676,19 @@ already owns:</p>
 <tbody>
 <tr>
 <td>:func:<code>read_item_part</code></td>
-<td>:meth:<code>pyramids.dataset.Dataset.read_part</code></td>
+<td>:meth:<code>pyramids.dataset.engines.cog._COG.read_part</code></td>
 </tr>
 <tr>
 <td>:func:<code>read_item_preview</code></td>
-<td>:meth:<code>pyramids.dataset.Dataset.preview</code></td>
+<td>:meth:<code>pyramids.dataset.engines.cog._COG.preview</code></td>
 </tr>
 <tr>
 <td>:func:<code>read_item_point</code></td>
-<td>:meth:<code>pyramids.dataset.Dataset.point</code></td>
+<td>:meth:<code>pyramids.dataset.engines.cog._COG.point</code></td>
 </tr>
 <tr>
 <td>:func:<code>read_item_feature</code></td>
-<td>:meth:<code>pyramids.dataset.Dataset.read_part</code></td>
+<td>:meth:<code>pyramids.dataset.engines.cog._COG.read_part</code></td>
 </tr>
 </tbody>
 </table>
@@ -13701,7 +13701,7 @@ window is pushed into GDAL's read rather than applied to an array afterwards.</p
 absent, and not planned here: XYZ/TMS tile serving, PNG/JPEG rendering,
 colormaps, and cross-asset band-math expressions. That stack is a dynamic tile
 server (rio-tiler's territory), not pyramids' mission. The one XYZ primitive
-pyramids does own — :meth:<code>pyramids.dataset.Dataset.read_tile</code>, which is a
+pyramids does own — :meth:<code>pyramids.dataset.engines.cog._COG.read_tile</code>, which is a
 <code>read_part</code> over Web-Mercator tile bounds — stays at the <code>Dataset</code> level, where
 it is a raster read rather than a serving layer.</p>
 
@@ -13738,7 +13738,7 @@ it is a raster read rather than a serving layer.</p>
 
         <p>Read a bbox window out of one asset of a STAC Item.</p>
 <p>Opens the asset through :func:<code>~pyramids.stac.load_asset</code> and delegates to
-:meth:<code>~pyramids.dataset.Dataset.read_part</code>, so the read is decimated from
+:meth:<code>~pyramids.dataset.engines.cog._COG.read_part</code>, so the read is decimated from
 the nearest overview and a COG over <code>/vsicurl/</code> fetches only the window's
 byte ranges.</p>
 
@@ -13863,7 +13863,7 @@ prefer over the canonical href.</p>
             <td>
               <div class="doc-md-description">
                 <p>Forwarded verbatim to
-:meth:<code>~pyramids.dataset.Dataset.read_part</code> — <code>dst_width</code>,
+:meth:<code>~pyramids.dataset.engines.cog._COG.read_part</code> — <code>dst_width</code>,
 <code>dst_height</code>, <code>resampling</code>, <code>band</code>, <code>return_transform</code>.</p>
               </div>
             </td>
@@ -14065,7 +14065,7 @@ into.</p>
 <a id="__codelineno-0-283" name="__codelineno-0-283"></a><span class="w">    </span><span class="sd">"""Read a bbox window out of one asset of a STAC Item.</span>
 <a id="__codelineno-0-284" name="__codelineno-0-284"></a>
 <a id="__codelineno-0-285" name="__codelineno-0-285"></a><span class="sd">    Opens the asset through :func:`~pyramids.stac.load_asset` and delegates to</span>
-<a id="__codelineno-0-286" name="__codelineno-0-286"></a><span class="sd">    :meth:`~pyramids.dataset.Dataset.read_part`, so the read is decimated from</span>
+<a id="__codelineno-0-286" name="__codelineno-0-286"></a><span class="sd">    :meth:`~pyramids.dataset.engines.cog._COG.read_part`, so the read is decimated from</span>
 <a id="__codelineno-0-287" name="__codelineno-0-287"></a><span class="sd">    the nearest overview and a COG over `/vsicurl/` fetches only the window's</span>
 <a id="__codelineno-0-288" name="__codelineno-0-288"></a><span class="sd">    byte ranges.</span>
 <a id="__codelineno-0-289" name="__codelineno-0-289"></a>
@@ -14080,7 +14080,7 @@ into.</p>
 <a id="__codelineno-0-298" name="__codelineno-0-298"></a><span class="sd">        alternate: `alternate-assets` key (or keys in preference order) to</span>
 <a id="__codelineno-0-299" name="__codelineno-0-299"></a><span class="sd">            prefer over the canonical href.</span>
 <a id="__codelineno-0-300" name="__codelineno-0-300"></a><span class="sd">        **read_options: Forwarded verbatim to</span>
-<a id="__codelineno-0-301" name="__codelineno-0-301"></a><span class="sd">            :meth:`~pyramids.dataset.Dataset.read_part` — `dst_width`,</span>
+<a id="__codelineno-0-301" name="__codelineno-0-301"></a><span class="sd">            :meth:`~pyramids.dataset.engines.cog._COG.read_part` — `dst_width`,</span>
 <a id="__codelineno-0-302" name="__codelineno-0-302"></a><span class="sd">            `dst_height`, `resampling`, `band`, `return_transform`.</span>
 <a id="__codelineno-0-303" name="__codelineno-0-303"></a>
 <a id="__codelineno-0-304" name="__codelineno-0-304"></a><span class="sd">    Returns:</span>
@@ -14136,7 +14136,7 @@ into.</p>
 
         <p>Read a whole-asset thumbnail for one asset of a STAC Item.</p>
 <p>Opens the asset through :func:<code>~pyramids.stac.load_asset</code> and delegates to
-:meth:<code>~pyramids.dataset.Dataset.preview</code>, which pulls from a coarse
+:meth:<code>~pyramids.dataset.engines.cog._COG.preview</code>, which pulls from a coarse
 overview where one exists — so previewing a large COG costs a few ranged
 requests rather than the whole file.</p>
 
@@ -14243,7 +14243,7 @@ prefer over the canonical href.</p>
             <td>
               <div class="doc-md-description">
                 <p>Forwarded verbatim to
-:meth:<code>~pyramids.dataset.Dataset.preview</code> — <code>resampling</code>, <code>band</code>.</p>
+:meth:<code>~pyramids.dataset.engines.cog._COG.preview</code> — <code>resampling</code>, <code>band</code>.</p>
               </div>
             </td>
             <td>
@@ -14393,7 +14393,7 @@ something with no windowed read (a 4-D Zarr cube).</p>
 <a id="__codelineno-0-349" name="__codelineno-0-349"></a><span class="w">    </span><span class="sd">"""Read a whole-asset thumbnail for one asset of a STAC Item.</span>
 <a id="__codelineno-0-350" name="__codelineno-0-350"></a>
 <a id="__codelineno-0-351" name="__codelineno-0-351"></a><span class="sd">    Opens the asset through :func:`~pyramids.stac.load_asset` and delegates to</span>
-<a id="__codelineno-0-352" name="__codelineno-0-352"></a><span class="sd">    :meth:`~pyramids.dataset.Dataset.preview`, which pulls from a coarse</span>
+<a id="__codelineno-0-352" name="__codelineno-0-352"></a><span class="sd">    :meth:`~pyramids.dataset.engines.cog._COG.preview`, which pulls from a coarse</span>
 <a id="__codelineno-0-353" name="__codelineno-0-353"></a><span class="sd">    overview where one exists — so previewing a large COG costs a few ranged</span>
 <a id="__codelineno-0-354" name="__codelineno-0-354"></a><span class="sd">    requests rather than the whole file.</span>
 <a id="__codelineno-0-355" name="__codelineno-0-355"></a>
@@ -14405,7 +14405,7 @@ something with no windowed read (a 4-D Zarr cube).</p>
 <a id="__codelineno-0-361" name="__codelineno-0-361"></a><span class="sd">        alternate: `alternate-assets` key (or keys in preference order) to</span>
 <a id="__codelineno-0-362" name="__codelineno-0-362"></a><span class="sd">            prefer over the canonical href.</span>
 <a id="__codelineno-0-363" name="__codelineno-0-363"></a><span class="sd">        **read_options: Forwarded verbatim to</span>
-<a id="__codelineno-0-364" name="__codelineno-0-364"></a><span class="sd">            :meth:`~pyramids.dataset.Dataset.preview` — `resampling`, `band`.</span>
+<a id="__codelineno-0-364" name="__codelineno-0-364"></a><span class="sd">            :meth:`~pyramids.dataset.engines.cog._COG.preview` — `resampling`, `band`.</span>
 <a id="__codelineno-0-365" name="__codelineno-0-365"></a>
 <a id="__codelineno-0-366" name="__codelineno-0-366"></a><span class="sd">    Returns:</span>
 <a id="__codelineno-0-367" name="__codelineno-0-367"></a><span class="sd">        numpy.ndarray: The downsampled array, `(rows, cols)` or</span>
@@ -14450,7 +14450,7 @@ something with no windowed read (a 4-D Zarr cube).</p>
 
         <p>Sample one asset of a STAC Item at a single coordinate.</p>
 <p>Opens the asset through :func:<code>~pyramids.stac.load_asset</code> and delegates to
-:meth:<code>~pyramids.dataset.Dataset.point</code>, which reads the single pixel
+:meth:<code>~pyramids.dataset.engines.cog._COG.point</code>, which reads the single pixel
 covering the coordinate.</p>
 
 
@@ -14574,7 +14574,7 @@ prefer over the canonical href.</p>
             <td>
               <div class="doc-md-description">
                 <p>Forwarded verbatim to
-:meth:<code>~pyramids.dataset.Dataset.point</code> — <code>band</code>.</p>
+:meth:<code>~pyramids.dataset.engines.cog._COG.point</code> — <code>band</code>.</p>
               </div>
             </td>
             <td>
@@ -14754,7 +14754,7 @@ into.</p>
 <a id="__codelineno-0-402" name="__codelineno-0-402"></a><span class="w">    </span><span class="sd">"""Sample one asset of a STAC Item at a single coordinate.</span>
 <a id="__codelineno-0-403" name="__codelineno-0-403"></a>
 <a id="__codelineno-0-404" name="__codelineno-0-404"></a><span class="sd">    Opens the asset through :func:`~pyramids.stac.load_asset` and delegates to</span>
-<a id="__codelineno-0-405" name="__codelineno-0-405"></a><span class="sd">    :meth:`~pyramids.dataset.Dataset.point`, which reads the single pixel</span>
+<a id="__codelineno-0-405" name="__codelineno-0-405"></a><span class="sd">    :meth:`~pyramids.dataset.engines.cog._COG.point`, which reads the single pixel</span>
 <a id="__codelineno-0-406" name="__codelineno-0-406"></a><span class="sd">    covering the coordinate.</span>
 <a id="__codelineno-0-407" name="__codelineno-0-407"></a>
 <a id="__codelineno-0-408" name="__codelineno-0-408"></a><span class="sd">    Args:</span>
@@ -14768,7 +14768,7 @@ into.</p>
 <a id="__codelineno-0-416" name="__codelineno-0-416"></a><span class="sd">        alternate: `alternate-assets` key (or keys in preference order) to</span>
 <a id="__codelineno-0-417" name="__codelineno-0-417"></a><span class="sd">            prefer over the canonical href.</span>
 <a id="__codelineno-0-418" name="__codelineno-0-418"></a><span class="sd">        **read_options: Forwarded verbatim to</span>
-<a id="__codelineno-0-419" name="__codelineno-0-419"></a><span class="sd">            :meth:`~pyramids.dataset.Dataset.point` — `band`.</span>
+<a id="__codelineno-0-419" name="__codelineno-0-419"></a><span class="sd">            :meth:`~pyramids.dataset.engines.cog._COG.point` — `band`.</span>
 <a id="__codelineno-0-420" name="__codelineno-0-420"></a>
 <a id="__codelineno-0-421" name="__codelineno-0-421"></a><span class="sd">    Returns:</span>
 <a id="__codelineno-0-422" name="__codelineno-0-422"></a><span class="sd">        numpy.ndarray: A 0-d array for a single band, or a `(bands,)` array</span>
@@ -14823,7 +14823,7 @@ outside the geometry keep their values. Masking is a separate operation —
 burn the geometry into a raster with
 :meth:<code>pyramids.dataset.Dataset.from_features</code>, wrapping it in a
 :class:<code>~pyramids.feature.FeatureCollection</code>, or clip the opened asset with
-:meth:<code>pyramids.dataset.Dataset.clip</code>, when the shape itself must be
+:meth:<code>pyramids.dataset.engines.analysis._Analysis.clip</code>, when the shape itself must be
 honoured.</p>
 
 
@@ -14948,7 +14948,7 @@ prefer over the canonical href.</p>
             <td>
               <div class="doc-md-description">
                 <p>Forwarded verbatim to
-:meth:<code>~pyramids.dataset.Dataset.read_part</code> — <code>dst_width</code>,
+:meth:<code>~pyramids.dataset.engines.cog._COG.read_part</code> — <code>dst_width</code>,
 <code>dst_height</code>, <code>resampling</code>, <code>band</code>, <code>return_transform</code>.</p>
               </div>
             </td>
@@ -15145,7 +15145,7 @@ something with no windowed read (a 4-D Zarr cube).</p>
 <a id="__codelineno-0-467" name="__codelineno-0-467"></a><span class="sd">    burn the geometry into a raster with</span>
 <a id="__codelineno-0-468" name="__codelineno-0-468"></a><span class="sd">    :meth:`pyramids.dataset.Dataset.from_features`, wrapping it in a</span>
 <a id="__codelineno-0-469" name="__codelineno-0-469"></a><span class="sd">    :class:`~pyramids.feature.FeatureCollection`, or clip the opened asset with</span>
-<a id="__codelineno-0-470" name="__codelineno-0-470"></a><span class="sd">    :meth:`pyramids.dataset.Dataset.clip`, when the shape itself must be</span>
+<a id="__codelineno-0-470" name="__codelineno-0-470"></a><span class="sd">    :meth:`pyramids.dataset.engines.analysis._Analysis.clip`, when the shape itself must be</span>
 <a id="__codelineno-0-471" name="__codelineno-0-471"></a><span class="sd">    honoured.</span>
 <a id="__codelineno-0-472" name="__codelineno-0-472"></a>
 <a id="__codelineno-0-473" name="__codelineno-0-473"></a><span class="sd">    Args:</span>
@@ -15160,7 +15160,7 @@ something with no windowed read (a 4-D Zarr cube).</p>
 <a id="__codelineno-0-482" name="__codelineno-0-482"></a><span class="sd">        alternate: `alternate-assets` key (or keys in preference order) to</span>
 <a id="__codelineno-0-483" name="__codelineno-0-483"></a><span class="sd">            prefer over the canonical href.</span>
 <a id="__codelineno-0-484" name="__codelineno-0-484"></a><span class="sd">        **read_options: Forwarded verbatim to</span>
-<a id="__codelineno-0-485" name="__codelineno-0-485"></a><span class="sd">            :meth:`~pyramids.dataset.Dataset.read_part` — `dst_width`,</span>
+<a id="__codelineno-0-485" name="__codelineno-0-485"></a><span class="sd">            :meth:`~pyramids.dataset.engines.cog._COG.read_part` — `dst_width`,</span>
 <a id="__codelineno-0-486" name="__codelineno-0-486"></a><span class="sd">            `dst_height`, `resampling`, `band`, `return_transform`.</span>
 <a id="__codelineno-0-487" name="__codelineno-0-487"></a>
 <a id="__codelineno-0-488" name="__codelineno-0-488"></a><span class="sd">    Returns:</span>
@@ -16728,7 +16728,7 @@ metadata, and the extra guards listed under <code>Raises</code>.</p>
               <div class="doc-md-description">
                 <p>Iterable of STAC Items (<code>pystac.Item</code> objects with <code>to_dict()</code>,
 or raw STAC-JSON dicts — e.g. from
-:meth:<code>pyramids.dataset.Dataset.to_stac_item</code>).</p>
+:meth:<code>pyramids.dataset.engines.io._IO.to_stac_item</code>).</p>
               </div>
             </td>
             <td>
@@ -16927,7 +16927,7 @@ when <code>spec=True</code>).</p>
 <a id="__codelineno-0-844" name="__codelineno-0-844"></a><span class="sd">    Args:</span>
 <a id="__codelineno-0-845" name="__codelineno-0-845"></a><span class="sd">        items: Iterable of STAC Items (`pystac.Item` objects with `to_dict()`,</span>
 <a id="__codelineno-0-846" name="__codelineno-0-846"></a><span class="sd">            or raw STAC-JSON dicts — e.g. from</span>
-<a id="__codelineno-0-847" name="__codelineno-0-847"></a><span class="sd">            :meth:`pyramids.dataset.Dataset.to_stac_item`).</span>
+<a id="__codelineno-0-847" name="__codelineno-0-847"></a><span class="sd">            :meth:`pyramids.dataset.engines.io._IO.to_stac_item`).</span>
 <a id="__codelineno-0-848" name="__codelineno-0-848"></a><span class="sd">        path: Destination `.parquet` path.</span>
 <a id="__codelineno-0-849" name="__codelineno-0-849"></a><span class="sd">        spec: Write the interoperable STAC-GeoParquet 1.1 layout (flattened</span>
 <a id="__codelineno-0-850" name="__codelineno-0-850"></a><span class="sd">            property columns, WKB geometry in OGC:CRS84, `bbox` struct,</span>
@@ -17297,7 +17297,7 @@ previous one.</p>
               <div class="doc-md-description">
                 <p>Iterable of STAC Items (<code>pystac.Item</code> objects with <code>to_dict()</code>,
 or raw STAC-JSON dicts — e.g. from
-:meth:<code>pyramids.dataset.Dataset.to_stac_item</code>).</p>
+:meth:<code>pyramids.dataset.engines.io._IO.to_stac_item</code>).</p>
               </div>
             </td>
             <td>
@@ -17548,7 +17548,7 @@ from_geoparquet_spec: The matching reader.</p>
 <a id="__codelineno-0-1030" name="__codelineno-0-1030"></a><span class="sd">    Args:</span>
 <a id="__codelineno-0-1031" name="__codelineno-0-1031"></a><span class="sd">        items: Iterable of STAC Items (`pystac.Item` objects with `to_dict()`,</span>
 <a id="__codelineno-0-1032" name="__codelineno-0-1032"></a><span class="sd">            or raw STAC-JSON dicts — e.g. from</span>
-<a id="__codelineno-0-1033" name="__codelineno-0-1033"></a><span class="sd">            :meth:`pyramids.dataset.Dataset.to_stac_item`).</span>
+<a id="__codelineno-0-1033" name="__codelineno-0-1033"></a><span class="sd">            :meth:`pyramids.dataset.engines.io._IO.to_stac_item`).</span>
 <a id="__codelineno-0-1034" name="__codelineno-0-1034"></a><span class="sd">        path: Destination `.parquet` path.</span>
 <a id="__codelineno-0-1035" name="__codelineno-0-1035"></a>
 <a id="__codelineno-0-1036" name="__codelineno-0-1036"></a><span class="sd">    Raises:</span>

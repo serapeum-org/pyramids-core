@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8464,7 +8464,7 @@ Hold "Ctrl" to enable pan &amp; zoom
   U-&gt;&gt;DS: ds.to_file("out.tif")
   DS-&gt;&gt;IO: io.to_file(...)
   IO--&gt;&gt;U: out.tif
-  U-&gt;&gt;DS: ds.to_cog("out.tif", compression="zstd")
+  U-&gt;&gt;DS: ds.cog.to_cog("out.tif", compression="zstd")
   DS-&gt;&gt;CG: cog.to_cog(...)
   CG--&gt;&gt;U: out.tif (COG)</code></pre> 
     

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8052,15 +8052,15 @@ back as a <code>LabeledArray</code>, which holds the values and their labels but
   See <a href="../reference/base/crs/">CRS helpers</a>.</li>
 <li><strong>Geotransform</strong> — the six-number affine mapping pixel (row, col) → map (x, y): <code>ds.geotransform</code>.</li>
 <li><strong>Cell size</strong> — pixel size in CRS units (<code>ds.cell_size</code>); resample with <code>ds.resample(...)</code>.</li>
-<li><strong>Bounds / bbox / extent</strong> — the raster's spatial envelope: <code>ds.bbox</code> (min-x, min-y, max-x, max-y).</li>
+<li><strong>Bounds / bbox / extent</strong> — the raster's spatial envelope: <code>ds.total_bounds</code> (min-x, min-y, max-x, max-y).</li>
 <li><strong>Band</strong> — one 2-D layer of a raster (<code>ds.band_count</code>, <code>ds.read_array(band=0)</code>). In a datacube the third axis
   is usually <strong>time</strong>, not bands; in a NetCDF a <strong>variable</strong> plays the role a band does in a GeoTIFF.</li>
 <li><strong>No-data value</strong> — the sentinel marking "no measurement" per band: <code>ds.no_data_value</code>. Masks derive from it
-  (<code>ds.mask_flags()</code>, <code>ds.read_masks()</code>).</li>
-<li><strong>Overview / image pyramid</strong> — decimated lower-resolution copies for fast zoom-out (<code>ds.create_overviews()</code>,
-  <code>ds.read_overview_array(...)</code>). (The library is named for these.)</li>
+  (<code>ds.analysis.mask_flags()</code>, <code>ds.analysis.read_masks()</code>).</li>
+<li><strong>Overview / image pyramid</strong> — decimated lower-resolution copies for fast zoom-out (<code>ds.io.create_overviews()</code>,
+  <code>ds.io.read_overview_array(...)</code>). (The library is named for these.)</li>
 <li><strong>COG</strong> — Cloud-Optimized GeoTIFF: a tiled+overviewed GeoTIFF laid out for HTTP range reads
-  (<code>ds.to_cog(...)</code>, <code>ds.validate_cog(...)</code>). See the <a href="../tutorials/cog/">COG guide</a>.</li>
+  (<code>ds.cog.to_cog(...)</code>, <code>ds.cog.validate_cog(...)</code>). See the <a href="../tutorials/cog/">COG guide</a>.</li>
 <li><strong>VSI / virtual filesystem</strong> — GDAL's URL layer. pyramids rewrites <code>s3://</code> / <code>gs://</code> / <code>az://</code> /
   <code>http(s)://</code> and zip/tar/gzip into GDAL <code>/vsi*/</code> paths automatically, so <code>read_file</code> opens cloud and archived
   data directly.</li>

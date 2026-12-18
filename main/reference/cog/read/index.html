@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8424,8 +8424,8 @@ reads.</p>
 <li><strong>Inspect</strong> — <code>cog_info</code> reads only headers/metadata (compression, predictor, blocksize,
   dtype, CRS/bounds/resolution, the overview pyramid, per-band tags, colour table) and
   returns a frozen <code>COGInfo</code>. Cheap even for a large remote COG.</li>
-<li><strong>Validate</strong> — <code>validate</code> returns a <code>ValidationReport</code> (usable as a bool); <code>Dataset.is_cog</code>
-  is a fast metadata-only probe and <code>Dataset.validate_cog</code> is the authoritative check.</li>
+<li><strong>Validate</strong> — <code>validate</code> returns a <code>ValidationReport</code> (usable as a bool); <code>Dataset.cog.is_cog</code>
+  is a fast metadata-only probe and <code>Dataset.cog.validate_cog</code> is the authoritative check.</li>
 <li><strong>Partial reads</strong> — <code>read_part</code> / <code>preview</code> / <code>point</code> / <code>read_tile</code> request a smaller
   output size so GDAL serves from the nearest overview, fetching only the relevant byte
   ranges over <code>/vsicurl/</code>.</li>
@@ -9495,8 +9495,8 @@ opening. When <code>None</code> and <code>path</code> is remote, the
 
         <p>Cloud Optimized GeoTIFF read/write/validate operations for <code>Dataset</code>.</p>
 <p>Owns the real implementations of <code>to_cog</code>, <code>is_cog</code> (property),
-and <code>validate_cog</code>. <code>Dataset</code> exposes a same-named facade for each
-so <code>ds.to_cog(...)</code> and <code>ds.cog.to_cog(...)</code> are equivalent.</p>
+and <code>validate_cog</code>. The same-named facades on <code>Dataset</code> were removed at 0.90.0 (#1645), so
+the engine is now the only spelling.</p>
 <p><code>to_cog</code> is the <strong>single owner of COG write policy</strong>: it applies the
 house defaults, resolves the dtype-aware predictor and overview
 resampling, and runs the <code>STATISTICS</code> retry. The
@@ -10897,8 +10897,8 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-178" name="__codelineno-0-178"></a><span class="w">    </span><span class="sd">"""Cloud Optimized GeoTIFF read/write/validate operations for `Dataset`.</span>
 <a id="__codelineno-0-179" name="__codelineno-0-179"></a>
 <a id="__codelineno-0-180" name="__codelineno-0-180"></a><span class="sd">    Owns the real implementations of `to_cog`, `is_cog` (property),</span>
-<a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="sd">    and `validate_cog`. `Dataset` exposes a same-named facade for each</span>
-<a id="__codelineno-0-182" name="__codelineno-0-182"></a><span class="sd">    so `ds.to_cog(...)` and `ds.cog.to_cog(...)` are equivalent.</span>
+<a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="sd">    and `validate_cog`. The same-named facades on ``Dataset`` were removed at 0.90.0 (#1645), so</span>
+<a id="__codelineno-0-182" name="__codelineno-0-182"></a><span class="sd">    the engine is now the only spelling.</span>
 <a id="__codelineno-0-183" name="__codelineno-0-183"></a>
 <a id="__codelineno-0-184" name="__codelineno-0-184"></a><span class="sd">    `to_cog` is the **single owner of COG write policy**: it applies the</span>
 <a id="__codelineno-0-185" name="__codelineno-0-185"></a><span class="sd">    house defaults, resolves the dtype-aware predictor and overview</span>
@@ -12044,7 +12044,7 @@ categorical-raster resampling guardrail
 <a id="__codelineno-0-1325" name="__codelineno-0-1325"></a><span class="sd">        `no_data_value` on an `unpack=False` read instead.</span>
 <a id="__codelineno-0-1326" name="__codelineno-0-1326"></a>
 <a id="__codelineno-0-1327" name="__codelineno-0-1327"></a><span class="sd">        This is a convenience for one coordinate and delegates to</span>
-<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">        :meth:`Dataset.sample` per call; to sample many points at once use</span>
+<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">        :meth:`pyramids.dataset.engines.analysis._Analysis.sample` per call; to sample many points at once use</span>
 <a id="__codelineno-0-1329" name="__codelineno-0-1329"></a><span class="sd">        `sample` directly (one batched read instead of one per point).</span>
 <a id="__codelineno-0-1330" name="__codelineno-0-1330"></a>
 <a id="__codelineno-0-1331" name="__codelineno-0-1331"></a><span class="sd">        Args:</span>
@@ -14357,7 +14357,7 @@ answers in the same units as <code>read_array</code>: a CF-packed band
 sentinel transformed like any other value; compare against
 <code>no_data_value</code> on an <code>unpack=False</code> read instead.</p>
 <p>This is a convenience for one coordinate and delegates to
-:meth:<code>Dataset.sample</code> per call; to sample many points at once use
+:meth:<code>pyramids.dataset.engines.analysis._Analysis.sample</code> per call; to sample many points at once use
 <code>sample</code> directly (one batched read instead of one per point).</p>
 
 
@@ -14671,7 +14671,7 @@ coordinates (ARC-26).</p>
 <a id="__codelineno-0-1325" name="__codelineno-0-1325"></a><span class="sd">    `no_data_value` on an `unpack=False` read instead.</span>
 <a id="__codelineno-0-1326" name="__codelineno-0-1326"></a>
 <a id="__codelineno-0-1327" name="__codelineno-0-1327"></a><span class="sd">    This is a convenience for one coordinate and delegates to</span>
-<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">    :meth:`Dataset.sample` per call; to sample many points at once use</span>
+<a id="__codelineno-0-1328" name="__codelineno-0-1328"></a><span class="sd">    :meth:`pyramids.dataset.engines.analysis._Analysis.sample` per call; to sample many points at once use</span>
 <a id="__codelineno-0-1329" name="__codelineno-0-1329"></a><span class="sd">    `sample` directly (one batched read instead of one per point).</span>
 <a id="__codelineno-0-1330" name="__codelineno-0-1330"></a>
 <a id="__codelineno-0-1331" name="__codelineno-0-1331"></a><span class="sd">    Args:</span>

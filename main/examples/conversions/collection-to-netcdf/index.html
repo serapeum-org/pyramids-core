@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8779,7 +8779,7 @@ a pile of dated <code>.tif</code> files.</p>
 </tr>
 </tbody>
 </table>
-<p>The whole trip is <code>DatasetCollection.read_multiple_files(folder, with_order=True).to_netcdf(path)</code> — <code>with_order</code>
+<p>The whole trip is <code>DatasetCollection.from_files(folder, date_format=...).to_netcdf(path)</code> — <code>date_format</code>
 parses the date in each file name so the cube gets a real calendar axis (details below). This notebook covers the
 <strong>multi-timestep</strong> case. For single-file raster⇄NetCDF conversions (one GeoTIFF's bands to variables and back),
 see <a href="geotiff-netcdf.ipynb">Converting between GeoTIFF and NetCDF</a>.</p>
@@ -8896,8 +8896,8 @@ from pyramids.netcdf.plot_options import Selectors</div>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="build-a-temporal-collection">Build a temporal collection<a class="anchor-link" href="#build-a-temporal-collection">¶</a></h2><p><code>read_multiple_files</code> reads a folder of rasters into one stack. With <code>with_order=True</code> it parses the date in each
-file name (here <code>MSWEP_1979.01.01.tif</code> → <code>file_name_data_fmt='%Y.%m.%d'</code>) and orders the timesteps by it, so the
+<h2 id="build-a-temporal-collection">Build a temporal collection<a class="anchor-link" href="#build-a-temporal-collection">¶</a></h2><p><code>from_files</code> reads a folder of rasters into one stack. Given a <code>date_format</code> it parses the date in each
+file name (here <code>MSWEP_1979.01.01.tif</code> → <code>date_format='%Y.%m.%d'</code>) and orders the timesteps by it, so the
 collection gets a real <strong>calendar</strong> <code>time</code> axis rather than an arbitrary file order. The sample folder holds six
 daily MSWEP rainfall rasters.</p>
 </div>
@@ -8968,14 +8968,10 @@ sorted(p.name for p in folder.glob('*.tif'))</div>
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">col</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">read_multiple_files</span><span class="p">(</span>
-    <span class="nb">str</span><span class="p">(</span><span class="n">folder</span><span class="p">),</span> <span class="n">with_order</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">file_name_data_fmt</span><span class="o">=</span><span class="s1">'%Y.%m.</span><span class="si">%d</span><span class="s1">'</span>
-<span class="p">)</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">col</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">folder</span><span class="p">),</span> <span class="n">date_format</span><span class="o">=</span><span class="s1">'%Y.%m.</span><span class="si">%d</span><span class="s1">'</span><span class="p">)</span>
 <span class="n">col</span><span class="o">.</span><span class="n">time_length</span><span class="p">,</span> <span class="n">col</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">band_names</span><span class="p">,</span> <span class="n">col</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">shape</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-4">col = DatasetCollection.read_multiple_files(
-    str(folder), with_order=True, file_name_data_fmt='%Y.%m.%d'
-)
+<div class="clipboard-copy-txt" id="cell-4">col = DatasetCollection.from_files(str(folder), date_format='%Y.%m.%d')
 col.time_length, col.meta.band_names, col.meta.shape</div>
 </div>
 </div>
@@ -8985,14 +8981,6 @@ col.time_length, col.meta.band_names, col.meta.shape</div>
 <div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
 </div>
 <div class="jp-OutputArea jp-Cell-outputArea">
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="application/vnd.jupyter.stderr" tabindex="0">
-<pre>/tmp/ipykernel_2758/1555281888.py:1: DeprecationWarning: DatasetCollection.read_multiple_files is deprecated and will be removed in 0.90.0; use from_files(path, glob=..., date_format=...) instead.
-  col = DatasetCollection.read_multiple_files(
-</pre>
-</div>
-</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[4]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
@@ -9105,7 +9093,7 @@ the rainfall field change over the week.</p>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[6]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7bde05cf38c0&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fde611ba7b0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9154,7 +9142,7 @@ the rainfall field change over the week.</p>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[7]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7bddfd8f3b10&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fde58d991d0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9471,7 +9459,7 @@ value round-trips as well, so the fill is masked automatically — no <code>excl
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[13]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7bddfd7fbd90&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.array_glyph.ArrayGlyph at 0x7fde58cad450&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">

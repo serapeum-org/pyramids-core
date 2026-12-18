@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8099,7 +8099,7 @@
 <li>Open NetCDF files as MDArray-backed datasets</li>
 <li>Traverse groups, arrays, dimensions, and attributes</li>
 <li>Produce a JSON-serializable metadata object</li>
-<li>Keep compatibility with the existing dimension parser exposed via <code>NetCDF.meta_data</code></li>
+<li>Keep compatibility with the existing dimension parser exposed via <code>NetCDF.metadata</code></li>
 </ul>
 <h2 id="pipeline"><a class="toclink" href="#pipeline">Pipeline</a><a class="headerlink" href="#pipeline" title="Permanent link">#</a></h2>
 <p><code>get_metadata</code> drives a <code>MetadataBuilder</code>, which hands a <code>GroupTraverser</code> the root group and walks it
@@ -8175,7 +8175,7 @@ section summarizing parsed dimensions using the existing <code>dimensions.MetaDa
 <li><code>attrs</code>: <code>dict[str, dict[str, str]]</code></li>
 <li><code>values</code>: <code>dict[str, list[int | float | str]] | None</code></li>
 </ul>
-<p>This mirrors <code>nc.meta_data</code> and provides a compact CF-friendly view.</p>
+<p>This mirrors <code>nc.metadata</code> and provides a compact CF-friendly view.</p>
 <h2 id="notes"><a class="toclink" href="#notes">Notes</a><a class="headerlink" href="#notes" title="Permanent link">#</a></h2>
 <ul>
 <li>The feature uses GDAL's MDim API starting at <code>dataset.GetRootGroup()</code>.</li>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8476,7 +8476,7 @@ registration error.</p>
 paired with a topology loaded from somewhere else. Such a driver declares <code>needs_mesh</code>, leaves
 <code>read</code> raising, and implements <code>read_data</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">mesh</span> <span class="o">=</span> <span class="n">MeshDataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"domain.2dm"</span><span class="p">)</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">result</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">attach_data</span><span class="p">(</span><span class="s2">"velocity.dat"</span><span class="p">)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">result</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">variables</span><span class="o">.</span><span class="n">attach_data</span><span class="p">(</span><span class="s2">"velocity.dat"</span><span class="p">)</span>
 </code></pre></div>
 <p><code>read_data</code> returns <strong>only the variables it read</strong>, as a <code>dict[str, MeshVariable]</code> —
 <code>attach_data</code> merges them onto the mesh. Do not return the merged dataset: that division is what
@@ -9049,7 +9049,7 @@ mesh the caller already has.</p>
 <a id="__codelineno-0-210" name="__codelineno-0-210"></a>
 <a id="__codelineno-0-211" name="__codelineno-0-211"></a><span class="sd">        Required only when ``needs_mesh`` is in :attr:`capabilities`.</span>
 <a id="__codelineno-0-212" name="__codelineno-0-212"></a>
-<a id="__codelineno-0-213" name="__codelineno-0-213"></a><span class="sd">        Return **only the variables read from the file**; :meth:`MeshDataset.attach_data`</span>
+<a id="__codelineno-0-213" name="__codelineno-0-213"></a><span class="sd">        Return **only the variables read from the file**; :meth:`pyramids.netcdf.ugrid.engines.variables._MeshVariables.attach_data`</span>
 <a id="__codelineno-0-214" name="__codelineno-0-214"></a><span class="sd">        merges them onto the mesh. That division is what makes a name the dataset already</span>
 <a id="__codelineno-0-215" name="__codelineno-0-215"></a><span class="sd">        defines an unambiguous collision, and it means a driver cannot drop the dataset's own</span>
 <a id="__codelineno-0-216" name="__codelineno-0-216"></a><span class="sd">        variables by rebuilding the mapping.</span>
@@ -9524,7 +9524,7 @@ conflicts). Adding <code>**options: Any</code> to <code>read</code> resolves it.
 
         <p>Read a results-only file's variables, for a mesh supplied by the caller.</p>
 <p>Required only when <code>needs_mesh</code> is in :attr:<code>capabilities</code>.</p>
-<p>Return <strong>only the variables read from the file</strong>; :meth:<code>MeshDataset.attach_data</code>
+<p>Return <strong>only the variables read from the file</strong>; :meth:<code>pyramids.netcdf.ugrid.engines.variables._MeshVariables.attach_data</code>
 merges them onto the mesh. That division is what makes a name the dataset already
 defines an unambiguous collision, and it means a driver cannot drop the dataset's own
 variables by rebuilding the mapping.</p>
@@ -9659,7 +9659,7 @@ mismatch is reported by raising :class:<code>ValueError</code>.</p>
 <a id="__codelineno-0-210" name="__codelineno-0-210"></a>
 <a id="__codelineno-0-211" name="__codelineno-0-211"></a><span class="sd">    Required only when ``needs_mesh`` is in :attr:`capabilities`.</span>
 <a id="__codelineno-0-212" name="__codelineno-0-212"></a>
-<a id="__codelineno-0-213" name="__codelineno-0-213"></a><span class="sd">    Return **only the variables read from the file**; :meth:`MeshDataset.attach_data`</span>
+<a id="__codelineno-0-213" name="__codelineno-0-213"></a><span class="sd">    Return **only the variables read from the file**; :meth:`pyramids.netcdf.ugrid.engines.variables._MeshVariables.attach_data`</span>
 <a id="__codelineno-0-214" name="__codelineno-0-214"></a><span class="sd">    merges them onto the mesh. That division is what makes a name the dataset already</span>
 <a id="__codelineno-0-215" name="__codelineno-0-215"></a><span class="sd">    defines an unambiguous collision, and it means a driver cannot drop the dataset's own</span>
 <a id="__codelineno-0-216" name="__codelineno-0-216"></a><span class="sd">    variables by rebuilding the mapping.</span>

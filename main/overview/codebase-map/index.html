@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8095,7 +8095,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <li>Spatial: <code>crop(mask)</code>, <code>to_crs(crs)</code>, <code>align(reference)</code>, <code>resample(...)</code>.</li>
 <li>Data: <code>read_array(band=None, window=None)</code>, <code>apply(ufunc)</code>, <code>overlay(...)</code>.</li>
 <li>Engines: <code>ds.io</code>, <code>ds.spatial</code>, <code>ds.bands</code>, <code>ds.analysis</code>, <code>ds.cell</code>,
-    <code>ds.vectorize</code>, <code>ds.cog</code> — every facade method delegates to one of these.</li>
+    <code>ds.vector</code>, <code>ds.cog</code> — since 0.90.0 these accessors are the API, not a layer behind facades.</li>
 <li><code>DatasetCollection</code></li>
 <li>Constructors: <code>from_files(paths)</code>, <code>read_multiple_files(folder, ...)</code>.</li>
 <li>Lazy stack: <code>data</code> (dask <code>(T, B, R, C)</code> array), <code>iloc(i)</code>, <code>head/tail/first/last</code>.</li>

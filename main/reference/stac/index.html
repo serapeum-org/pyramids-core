@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8527,7 +8527,7 @@ import to use.</p>
     <div class="doc doc-contents first">
 
         <p>Grouped option objects for the two public STAC entry points.</p>
-<p>:meth:<code>pyramids.dataset.Dataset.to_stac_item</code> and
+<p>:meth:<code>pyramids.dataset.engines.io._IO.to_stac_item</code> and
 :meth:<code>pyramids.dataset.DatasetCollection.from_stac</code> each grew past twenty
 keyword arguments, most of which are only meaningful next to two or three of
 their neighbours. The options that travel together are gathered here, one
@@ -8593,7 +8593,7 @@ its own.</p>
 born together, are forwarded as a block and are read at a single point per
 band; <code>with_eo</code> joins them because it is the third opt-in band block. They
 share one property no other
-:meth:<code>~pyramids.dataset.Dataset.to_stac_item</code> option has — each asks GDAL
+:meth:<code>~pyramids.dataset.engines.io._IO.to_stac_item</code> option has — each asks GDAL
 to look at the raster's bands, and each degrades by omitting its field
 with a warning rather than failing the Item — so they are one concept: how
 much band measuring this Item pays for.</p>
@@ -8828,7 +8828,7 @@ subsample (fast); pass <code>False</code> for exact figures.</p>
 <a id="__codelineno-0-58" name="__codelineno-0-58"></a><span class="sd">    born together, are forwarded as a block and are read at a single point per</span>
 <a id="__codelineno-0-59" name="__codelineno-0-59"></a><span class="sd">    band; `with_eo` joins them because it is the third opt-in band block. They</span>
 <a id="__codelineno-0-60" name="__codelineno-0-60"></a><span class="sd">    share one property no other</span>
-<a id="__codelineno-0-61" name="__codelineno-0-61"></a><span class="sd">    :meth:`~pyramids.dataset.Dataset.to_stac_item` option has — each asks GDAL</span>
+<a id="__codelineno-0-61" name="__codelineno-0-61"></a><span class="sd">    :meth:`~pyramids.dataset.engines.io._IO.to_stac_item` option has — each asks GDAL</span>
 <a id="__codelineno-0-62" name="__codelineno-0-62"></a><span class="sd">    to look at the raster's bands, and each degrades by omitting its field</span>
 <a id="__codelineno-0-63" name="__codelineno-0-63"></a><span class="sd">    with a warning rather than failing the Item — so they are one concept: how</span>
 <a id="__codelineno-0-64" name="__codelineno-0-64"></a><span class="sd">    much band measuring this Item pays for.</span>
@@ -8950,7 +8950,7 @@ subsample (fast); pass <code>False</code> for exact figures.</p>
 
         <p>How an Item's geometry and bbox are derived from a dataset's extent.</p>
 <p>The six <code>footprint*</code> / geometry keywords of
-:meth:<code>~pyramids.dataset.Dataset.to_stac_item</code> are born together, are never
+:meth:<code>~pyramids.dataset.engines.io._IO.to_stac_item</code> are born together, are never
 read apart, and are consumed at a single point — the
 one step that turns a dataset into <code>(geometry, bbox)</code>. The two readings of
 the mode, the no-EPSG fallback and the antimeridian split all read nothing
@@ -9207,7 +9207,7 @@ projection's curvature; <code>None</code>/<code>0</code> leaves the edges alone.
 <a id="__codelineno-0-142" name="__codelineno-0-142"></a><span class="w">    </span><span class="sd">"""How an Item's geometry and bbox are derived from a dataset's extent.</span>
 <a id="__codelineno-0-143" name="__codelineno-0-143"></a>
 <a id="__codelineno-0-144" name="__codelineno-0-144"></a><span class="sd">    The six `footprint*` / geometry keywords of</span>
-<a id="__codelineno-0-145" name="__codelineno-0-145"></a><span class="sd">    :meth:`~pyramids.dataset.Dataset.to_stac_item` are born together, are never</span>
+<a id="__codelineno-0-145" name="__codelineno-0-145"></a><span class="sd">    :meth:`~pyramids.dataset.engines.io._IO.to_stac_item` are born together, are never</span>
 <a id="__codelineno-0-146" name="__codelineno-0-146"></a><span class="sd">    read apart, and are consumed at a single point — the</span>
 <a id="__codelineno-0-147" name="__codelineno-0-147"></a><span class="sd">    one step that turns a dataset into `(geometry, bbox)`. The two readings of</span>
 <a id="__codelineno-0-148" name="__codelineno-0-148"></a><span class="sd">    the mode, the no-EPSG fallback and the antimeridian split all read nothing</span>
@@ -9401,7 +9401,7 @@ projection's curvature; <code>None</code>/<code>0</code> leaves the edges alone.
 
 
 
-        <p>Which STAC extension blocks :meth:<code>~pyramids.dataset.Dataset.to_stac_item</code> stamps onto the Item.</p>
+        <p>Which STAC extension blocks :meth:<code>~pyramids.dataset.engines.io._IO.to_stac_item</code> stamps onto the Item.</p>
 <p>Both flags answer the same question — which extension's fields are
 populated and whose schema is appended to <code>stac_extensions</code> — and neither
 reads anything the other does not, so they are one switchboard rather than
@@ -9592,7 +9592,7 @@ plus <code>scale</code>/<code>offset</code> for a CF-packed band) on the asset.<
 <span class="normal"><a href="#__codelineno-0-313">313</a></span>
 <span class="normal"><a href="#__codelineno-0-314">314</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-238" name="__codelineno-0-238"></a><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-0-239" name="__codelineno-0-239"></a><span class="k">class</span><span class="w"> </span><span class="nc">StacExtensions</span><span class="p">:</span>
-<a id="__codelineno-0-240" name="__codelineno-0-240"></a><span class="w">    </span><span class="sd">"""Which STAC extension blocks :meth:`~pyramids.dataset.Dataset.to_stac_item` stamps onto the Item.</span>
+<a id="__codelineno-0-240" name="__codelineno-0-240"></a><span class="w">    </span><span class="sd">"""Which STAC extension blocks :meth:`~pyramids.dataset.engines.io._IO.to_stac_item` stamps onto the Item.</span>
 <a id="__codelineno-0-241" name="__codelineno-0-241"></a>
 <a id="__codelineno-0-242" name="__codelineno-0-242"></a><span class="sd">    Both flags answer the same question — which extension's fields are</span>
 <a id="__codelineno-0-243" name="__codelineno-0-243"></a><span class="sd">    populated and whose schema is appended to `stac_extensions` — and neither</span>

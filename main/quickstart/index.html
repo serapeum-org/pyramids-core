@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8005,7 +8005,7 @@ follow along verbatim. New to the vocabulary (CRS, geotransform, datacube, …)?
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="c1"># 2. Inspect the georeferencing (no GDAL boilerplate)</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="n">ds</span><span class="o">.</span><span class="n">epsg</span>            <span class="c1"># -&gt; 32618      (CRS as an EPSG code)</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">ds</span><span class="o">.</span><span class="n">cell_size</span>       <span class="c1"># -&gt; 4000.0     (pixel size in CRS units)</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">ds</span><span class="o">.</span><span class="n">bbox</span>            <span class="c1"># -&gt; (432968.1, 468007.8, 488968.1, 520007.8)</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">ds</span><span class="o">.</span><span class="n">total_bounds</span>            <span class="c1"># -&gt; (432968.1, 468007.8, 488968.1, 520007.8)</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">ds</span><span class="o">.</span><span class="n">shape</span>           <span class="c1"># -&gt; (1, 13, 14)  (bands, rows, cols)</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">ds</span><span class="o">.</span><span class="n">band_count</span>      <span class="c1"># -&gt; 1</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="n">ds</span><span class="o">.</span><span class="n">no_data_value</span>   <span class="c1"># -&gt; (-3.4e+38,)  (per band)</span>
@@ -8103,7 +8103,7 @@ follow along verbatim. New to the vocabulary (CRS, geotransform, datacube, …)?
 </tr>
 <tr>
 <td>Write GeoTIFF / COG</td>
-<td><code>ds.to_file(p)</code> · <code>ds.to_cog(p)</code></td>
+<td><code>ds.to_file(p)</code> · <code>ds.cog.to_cog(p)</code></td>
 </tr>
 <tr>
 <td>Zonal statistics</td>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -7961,7 +7961,7 @@ The snippets below use a GeoTIFF shipped with the repository's test data.</p>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="nb">print</span><span class="p">(</span><span class="s2">"Bands:"</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">band_count</span><span class="p">)</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="s2">"EPSG:"</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">epsg</span><span class="p">)</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="s2">"Cell size:"</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">cell_size</span><span class="p">)</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="nb">print</span><span class="p">(</span><span class="s2">"Bounding box [xmin, ymin, xmax, ymax]:"</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">bbox</span><span class="p">)</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="nb">print</span><span class="p">(</span><span class="s2">"Bounding box [xmin, ymin, xmax, ymax]:"</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">total_bounds</span><span class="p">)</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="nb">print</span><span class="p">(</span><span class="s2">"No-data value:"</span><span class="p">,</span> <span class="n">ds</span><span class="o">.</span><span class="n">no_data_value</span><span class="p">)</span>
 </code></pre></div>
 <p><code>Dataset.read_file</code> opens the file through GDAL without reading the pixels; the metadata above is
