@@ -618,11 +618,16 @@ def _odim_h5_no_data_value(
 def _cf_missing_value(band_metadata: dict[str, str]) -> float | None:
     """The no-data sentinel a band declares in CF's `missing_value` attribute.
 
-    CF names a gap two ways: `_FillValue` and `missing_value`. GDAL promotes the first to
-    the band's `NoDataValue` on both the netCDF and the generic HDF5 driver, but not the
-    second -- it exposes `missing_value` in the *band's* metadata and leaves
-    `GetNoDataValue()` at `None`. A product that declares its gap that way therefore read
-    back `no_data_value == (None,)` while the file said otherwise (#1839).
+    CF names a gap two ways: `_FillValue` and `missing_value`. Which of them GDAL promotes
+    to the band's `NoDataValue` depends on the driver, measured on files carrying each:
+
+    * the **netCDF** driver promotes both, so a `.nc` needs nothing from this helper;
+    * the **generic HDF5** driver promotes `_FillValue` only, leaving `missing_value` in the
+      *band's* metadata with `GetNoDataValue()` at `None`.
+
+    So an HDF5 that declares its gap with `missing_value` read back
+    `no_data_value == (None,)` while the file said otherwise (#1839). This helper supplies
+    that value; a band the driver already set is never reached.
 
     Unlike the ODIM_H5 lookup this is **not** gated on `Conventions`. `what_nodata` is
     ODIM jargon whose meaning outside that convention is unknown, whereas `missing_value`
@@ -1058,9 +1063,10 @@ class Dataset(RasterBase):
             * an ODIM_H5 granule -- the EUMETNET OPERA radar format -- whose sentinel
               GDAL's generic HDF5 driver leaves in *dataset* metadata (#1801). See
               :func:`_odim_h5_no_data_value`, which gates on ``Conventions``.
-            * a band carrying CF's ``missing_value``, which GDAL leaves in *band*
-              metadata while promoting CF's other spelling, ``_FillValue``, normally
-              (#1839). See :func:`_cf_missing_value`.
+            * a band carrying CF's ``missing_value`` read through the generic HDF5
+              driver, which promotes ``_FillValue`` but leaves ``missing_value`` in *band*
+              metadata (#1839). The netCDF driver promotes both, so a ``.nc`` arrives
+              already set and is skipped. See :func:`_cf_missing_value`.
 
             A raster declaring neither is untouched, and a band GDAL already set is
             never overwritten.
@@ -1103,9 +1109,10 @@ class Dataset(RasterBase):
                     for value in self._no_data_value
                 ]
         if any(value is None for value in self._no_data_value):
-            # CF's other no-data attribute. GDAL promotes `_FillValue` to the band but not
-            # `missing_value`, leaving it in band metadata only, so a band that declares its
-            # gap that way still answers None here (#1839). Read per band, because CF defines
+            # CF's other no-data attribute. The generic HDF5 driver promotes `_FillValue`
+            # to the band but leaves `missing_value` in band metadata, so a band that declares
+            # its gap that way still answers None here (#1839); the netCDF driver promotes both
+            # and its bands arrive set, so they are skipped. Read per band, because CF defines
             # the attribute on the variable, and stamped like the ODIM sentinel above so the
             # band and the attribute cannot disagree -- everything that asks GDAL rather than
             # `no_data_value` (`analysis.stats`, the `CreateCopy` behind `io.to_file`, the

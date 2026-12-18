@@ -69,12 +69,17 @@ class TestReadFileCfMissingValue:
         )
 
     def test_gdal_itself_leaves_the_band_unset(self, granule):
-        """The precondition: GDAL exposes it as band metadata but not as band nodata.
+        """The precondition, for this driver: band metadata holds it, the band does not.
 
-        If GDAL ever starts promoting `missing_value` itself this fails, which is the signal
-        that the promotion in `Dataset.__init__` has become redundant.
+        Scoped to the generic HDF5 driver on purpose -- GDAL's netCDF driver *does* promote
+        `missing_value`, so this asymmetry is the whole reason the promotion exists. If the
+        HDF5 driver ever starts promoting it too this fails, which is the signal that
+        `Dataset.__init__` no longer needs to.
         """
         raw = gdal.Open(str(granule))
+        assert raw.GetDriver().ShortName == "HDF5Image", (
+            f"this precondition is driver-specific, got {raw.GetDriver().ShortName}"
+        )
         band = raw.GetRasterBand(1)
         assert band.GetMetadata().get("missing_value") == "-8888", (
             "the fixture must carry missing_value in band metadata"
