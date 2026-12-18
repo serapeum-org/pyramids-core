@@ -438,6 +438,8 @@ class _MeshAnalysis(_MeshEngine):
 
         Raises:
             KeyError: If the mesh carries no variable of that name.
+            ValueError: If the variable carries no time axis -- there is no series to extract,
+                and `analysis.sample` is the single-step read.
         """
         # Imported in-function to break two cycles: `feature.series` reaches back into the mesh
         # types for its geometry handling, and `dataset` imports this engines package, so the
@@ -466,12 +468,24 @@ class _MeshAnalysis(_MeshEngine):
         # instead made any layer without a `name` column raise `the 'station' group has no
         # 'name' column` -- which is most layers a caller actually has.
         stations = as_named_locations(features, STATION, crs=self._ds.epsg)
-        # `.centroid` rather than `.x`/`.y`: a point's centroid is itself, and a polygon or
-        # line layer would otherwise die on an attribute only `Point` carries.
-        centres = stations.geometry.centroid
-        xs = np.asarray(centres.x, dtype="float64")
-        ys = np.asarray(centres.y, dtype="float64")
+        # Points are read directly; only other geometry goes through `.centroid`. Centroiding
+        # unconditionally works but makes geopandas warn "Geometry is in a geographic CRS,
+        # results from 'centroid' are likely incorrect" on every lat/lon point layer -- true of
+        # a polygon, noise for a point that is already its own centre.
+        geometry = stations.geometry
+        if bool((geometry.geom_type == "Point").all()):
+            xs = np.asarray(geometry.x, dtype="float64")
+            ys = np.asarray(geometry.y, dtype="float64")
+        else:
+            centres = geometry.centroid
+            xs = np.asarray(centres.x, dtype="float64")
+            ys = np.asarray(centres.y, dtype="float64")
         var = variables[variable_name]
+        if not var.has_time:
+            raise ValueError(
+                f"extract_series: variable {variable_name!r} carries no time axis, so there is "
+                f"no series to extract. Use `analysis.sample` for a single-step read."
+            )
         stamps = np.asarray(_variable_time_coord(var), dtype="float64")
         block = np.stack(
             [

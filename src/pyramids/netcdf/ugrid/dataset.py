@@ -4084,6 +4084,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 "node coordinates and connectivity are not implied by its dims."
             )
         blocks = payload.get("data_vars") or {}
+        # A `data=False` payload carries structure without values. Rebuilding it silently
+        # produced a mesh with NO variables, which looks like a successful round trip and is
+        # not one -- so it is refused by name instead.
+        if blocks and not any("data" in block for block in blocks.values()):
+            raise ValueError(
+                f"from_dict: the payload describes {sorted(blocks)} but carries no values for "
+                f"any of them, so it was written with `to_dict(data=False)`. That form records "
+                f"structure only and cannot rebuild a dataset."
+            )
         data = {
             name: np.asarray(block["data"])
             for name, block in blocks.items()
@@ -4111,6 +4120,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 built._data_variables[name].attributes = dict(block["attrs"])
             if block.get("nodata") is not None:
                 built._data_variables[name].nodata = block["nodata"]
+            if block.get("dimensions"):
+                built._data_variables[name].dimensions = tuple(block["dimensions"])
         return built
 
     def _rename_dims_impl(self, names: dict[str, str]) -> MeshDataset:

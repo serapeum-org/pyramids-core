@@ -1193,3 +1193,75 @@ class TestExtractSeriesAcceptsOrdinaryLayers:
         out = self._temporal().analysis.extract_series(named, "d")
 
         assert list(out.stations["name"]) == ["alpha", "beta"]
+
+
+class TestRoundTwoMediums:
+    """R2-M2, M3, M4 and M6, plus the warning the R2-H1 fix introduced."""
+
+    def test_update_checks_the_time_length(self):
+        """A donor with more steps than the receiver is refused.
+
+        Test scenario:
+            Only the element axis was checked, so a 3-step donor wrote shape (3, 2) onto a
+            2-step mesh.
+        """
+        target = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)step"):
+            target.selection.update(
+                _mesh([[9.0, 9.0], [8.0, 8.0], [7.0, 7.0]], stamps=[0.0, 1.0, 2.0])
+            )
+
+    def test_the_payload_carries_the_dataset_attributes(self):
+        """`attrs` was always empty because a non-existent field was read."""
+        payload = _mesh([[1.0, 1.0], [2.0, 2.0]]).interop.to_dict()
+
+        assert payload["attrs"], payload["attrs"]
+
+    def test_declared_dimensions_survive_the_round_trip(self):
+        """`rename_dims` and `drop_dims` both key on these, so losing them is not cosmetic."""
+        mesh = _dimensioned(("time", "face"))
+
+        rebuilt = MeshDataset.from_dict(mesh.interop.to_dict())
+
+        assert rebuilt.variables["d"].dimensions == ("time", "face")
+
+    def test_a_structure_only_payload_is_refused(self):
+        """`data=False` records structure; rebuilding it silently gave no variables."""
+        payload = _mesh([[1.0, 1.0]]).interop.to_dict(data=False)
+
+        with pytest.raises(ValueError, match=r"(?i)no values"):
+            MeshDataset.from_dict(payload)
+
+    def test_extract_series_refuses_a_static_variable(self):
+        """There is no series on a variable with no time axis."""
+        from pyramids.feature import FeatureCollection
+
+        mesh = _mesh([1.0, 2.0])
+        pts = FeatureCollection.from_xyz([0.7], [0.2], crs=4326)
+
+        with pytest.raises(ValueError, match=r"(?i)no time axis"):
+            mesh.analysis.extract_series(pts, "d")
+
+    def test_a_point_layer_raises_no_centroid_warning(self):
+        """Points are read directly, so geopandas does not warn about a geographic CRS.
+
+        Test scenario:
+            The R2-H1 fix centroided unconditionally, which made every lat/lon POINT layer
+            emit "Results from 'centroid' are likely incorrect" -- true for a polygon, noise
+            for a point that is already its own centre.
+        """
+        import warnings as _warnings
+
+        from pyramids.feature import FeatureCollection
+
+        mesh = _mesh([[1.0, 10.0], [2.0, 20.0]], stamps=[0.0, 1.0])
+        pts = FeatureCollection.from_xyz([0.7, 0.3], [0.2, 0.8], crs=4326)
+
+        with _warnings.catch_warnings(record=True) as caught:
+            _warnings.simplefilter("always")
+            mesh.analysis.extract_series(pts, "d")
+
+        assert not [w for w in caught if "geographic CRS" in str(w.message)], [
+            str(w.message) for w in caught
+        ]

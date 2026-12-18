@@ -74,12 +74,17 @@ class _MeshInterop(_MeshEngine):
                 "epsg": self._ds.epsg,
             },
             "data_vars": {},
-            "attrs": dict(getattr(self._ds, "attributes", {}) or {}),
+            # `global_attributes` is the real accessor; `attributes` does not exist on the
+            # dataset, so reading it made `attrs` silently always `{}`.
+            "attrs": dict(self._ds.global_attributes or {}),
         }
         for name, var in self._ds._data_variables.items():
             values = np.asarray(var.data)
             block: dict[str, Any] = {
                 "location": var.location,
+                # Carried: without it a round trip erases the declared dimension names, which
+                # `rename_dims` and `drop_dims` both key on.
+                "dimensions": list(var.dimensions),
                 "dtype": str(values.dtype),
                 "shape": list(values.shape),
                 "attrs": dict(var.attributes or {}),

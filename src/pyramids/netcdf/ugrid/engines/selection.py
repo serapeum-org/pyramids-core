@@ -2206,7 +2206,22 @@ class _MeshSelection(_MeshEngine):
             data = var.data
             if expected is None or data is None:
                 continue
-            found = int(np.asarray(data).shape[-1])
+            array = np.asarray(data)
+            # The TIME axis is checked as well as the element axis. Checking only the elements
+            # let a 3-step donor land on a 2-step mesh -- shape (3, 2) against an axis of 2 --
+            # which the NetCDF member refuses.
+            if var.has_time and array.ndim > 1:
+                mine = self._ds._data_variables.get(name)
+                if mine is not None and mine.data is not None:
+                    steps_here = int(np.asarray(mine.data).shape[0])
+                    steps_there = int(array.shape[0])
+                    if steps_here != steps_there:
+                        raise ValueError(
+                            f"update: donor variable {name!r} has {steps_there} step(s) along "
+                            f"time, but this mesh's {name!r} has {steps_here}. Nothing was "
+                            f"written -- resample the donor onto this axis first."
+                        )
+            found = int(array.shape[-1])
             if found != expected:
                 raise ValueError(
                     f"update: donor variable {name!r} spans {found} {var.location}(s), but "
