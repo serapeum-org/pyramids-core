@@ -4007,6 +4007,37 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             new_vars[name] = moved
         return self._rebuild(new_vars)
 
+    def _assign_time_coords_impl(self, stamps: Any) -> MeshDataset:
+        """Re-stamp every temporal variable's time coordinate.
+
+        Args:
+            stamps: The new stamps, as long as the existing axis.
+
+        Returns:
+            MeshDataset: A new dataset carrying the new stamps.
+
+        Raises:
+            ValueError: If the stamps do not match the length of the time axis.
+        """
+        self._require_temporal("assign_coords")
+        new = [float(v) for v in stamps]
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            if not var.has_time:
+                new_vars[name] = var
+                continue
+            existing = len(_variable_time_coord(var))
+            if len(new) != existing:
+                raise ValueError(
+                    f"assign_coords: variable {name!r} has {existing} step(s) along time, so "
+                    f"it needs {existing} stamp(s); got {len(new)}. Use `interp` to resample "
+                    f"onto a different number of stamps."
+                )
+            moved = var.with_data(var.data, active=_KEEP_ACTIVE)
+            moved.attributes = {**var.attributes, "time_values": list(new)}
+            new_vars[name] = moved
+        return self._rebuild(new_vars)
+
     def _coarsen_impl(
         self,
         window: int,

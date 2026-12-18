@@ -2027,6 +2027,60 @@ class _MeshSelection(_MeshEngine):
             restore_sentinel=True,
         )
 
+    def assign_coords(
+        self, coords: Mapping[str, Any] | None = None, **coords_kwargs: Any
+    ) -> MeshDataset:
+        """Replace the time coordinate's stamps, keeping every value where it is.
+
+        Re-stamps the axis without moving data -- the use for it is correcting or relabelling
+        an axis, not resampling onto new stamps (that is :meth:`interp`).
+        `NetCDFBase.selection.assign_coords` carries the same member, which is the divergence
+        #1840 records.
+
+        Only `time=` is accepted. A mesh's element axes (`node`, `face`, `edge`) are not
+        coordinates: their positions live in the mesh topology, not in a coordinate array, so
+        there is nothing on them to assign.
+
+        Args:
+            **coords: Exactly one pair, `time=<stamps>`, as long as the axis it replaces.
+
+        Returns:
+            MeshDataset: A new dataset carrying the new stamps. The receiver is unchanged.
+
+        Raises:
+            ValueError: If `coords` is not exactly one `time=` pair, or the stamps do not
+                match the length of the axis.
+
+        Examples:
+            - Relabel three steps without touching their values:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> out = mesh.selection.assign_coords(time=[10.0, 20.0, 30.0])
+                >>> out.variables["d"].attributes["time_values"]
+                [10.0, 20.0, 30.0]
+
+                ```
+        """
+        # Both spellings, as the NetCDF side takes them: a positional mapping and/or keywords.
+        merged = {**(dict(coords) if coords else {}), **coords_kwargs}
+        if list(merged) != ["time"]:
+            raise ValueError(
+                f"assign_coords: a mesh carries `time` as its only assignable coordinate, so "
+                f"exactly one `time=` pair is expected; got "
+                f"{sorted(merged) or 'no dimension'}. Element positions live in the mesh "
+                f"topology, not in a coordinate array."
+            )
+        return cast("MeshDataset", self._ds._assign_time_coords_impl(merged["time"]))
+
 
 _ROLLING_EXP_HOWS = ("mean", "sum", "std", "var")
 

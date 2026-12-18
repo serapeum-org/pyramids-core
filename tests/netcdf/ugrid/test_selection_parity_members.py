@@ -274,3 +274,52 @@ class TestRollingExp:
 
         with pytest.raises(TypeError):
             mesh.selection.rolling_exp(True)
+
+
+class TestAssignCoords:
+    """`mesh.selection.assign_coords(time=...)` — replace the time stamps in place."""
+
+    def test_the_stamps_are_replaced(self):
+        """New stamps of the same length take the place of the old ones."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]], stamps=[0.0, 1.0, 2.0])
+
+        out = mesh.selection.assign_coords(time=[10.0, 20.0, 30.0])
+
+        assert out.variables["d"].attributes["time_values"] == [10.0, 20.0, 30.0]
+
+    def test_the_values_are_untouched(self):
+        """Re-stamping moves no data."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]], stamps=[0.0, 1.0, 2.0])
+
+        out = mesh.selection.assign_coords(time=[10.0, 20.0, 30.0])
+
+        assert _col0(out) == [1.0, 2.0, 3.0]
+
+    def test_the_receiver_is_not_modified(self):
+        """A new dataset comes back; the original keeps its stamps."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        mesh.selection.assign_coords(time=[5.0, 6.0])
+
+        assert mesh.variables["d"].attributes["time_values"] == [0.0, 1.0]
+
+    def test_a_wrong_length_is_refused(self):
+        """Stamps must match the axis they replace."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]], stamps=[0.0, 1.0, 2.0])
+
+        with pytest.raises(ValueError, match=r"(?i)3"):
+            mesh.selection.assign_coords(time=[1.0, 2.0])
+
+    def test_a_dimension_other_than_time_is_refused(self):
+        """Element axes are not coordinates to re-stamp."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)time"):
+            mesh.selection.assign_coords(face=[0.0, 1.0])
+
+    def test_no_dimension_is_refused(self):
+        """Calling it with nothing to assign names what is missing."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)time"):
+            mesh.selection.assign_coords()
