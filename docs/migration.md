@@ -242,6 +242,15 @@ raster whose band already declares a sentinel, and every non-ODIM file, is untou
 - **`what/undetect` is not consulted.** ODIM separates "outside the measured area" (`nodata`) from
   "measured, no echo" (`undetect`); the latter is a real zero, so folding it in would discard data.
 
+- **The band is stamped too, and that writes a sidecar.** The sentinel is set on the GDAL band as
+  well as the `Dataset` attribute, so everything agrees: `analysis.stats()` now reports the real
+  range (on a RADOLAN granule, 0–89 rather than min/max/mean all 65535) and `io.to_file()` exports
+  a GeoTIFF whose band carries the sentinel, instead of one that looks like 45% real rainfall in
+  QGIS. The price is a GDAL PAM sidecar — `<granule>.hdf5.aux.xml` appears beside an ODIM granule
+  the first time pyramids reads it. It cannot be suppressed from the constructor (PAM is decided
+  when the dataset is opened), and it is the same artifact `analysis.stats()` already writes for
+  any raster.
+
 **A band declaring CF's `missing_value` now reports it as `no_data_value`, not `None` (issue #1839).**
 CF names a gap two ways, `_FillValue` and `missing_value`, and which one GDAL promotes depends on the
 driver: the netCDF driver promotes both, while the generic HDF5 driver promotes `_FillValue` only and
@@ -268,14 +277,12 @@ GDAL left unset. This is the band-level sibling of the ODIM change above — tha
 - **The band is stamped too, and that writes a sidecar.** As with ODIM, the sentinel is set on the GDAL
   band as well as the `Dataset` attribute so the two cannot disagree, and the price is the same GDAL PAM
   sidecar (`<file>.aux.xml`) appearing beside such a file the first time pyramids reads it.
-- **The band is stamped too, and that writes a sidecar.** The sentinel is set on the GDAL band as
-  well as the `Dataset` attribute, so everything agrees: `analysis.stats()` now reports the real
-  range (on a RADOLAN granule, 0–89 rather than min/max/mean all 65535) and `io.to_file()` exports
-  a GeoTIFF whose band carries the sentinel, instead of one that looks like 45% real rainfall in
-  QGIS. The price is a GDAL PAM sidecar — `<granule>.hdf5.aux.xml` appears beside an ODIM granule
-  the first time pyramids reads it. It cannot be suppressed from the constructor (PAM is decided
-  when the dataset is opened), and it is the same artifact `analysis.stats()` already writes for
-  any raster.
+- **The attribute survives an export, so the promotion repeats.** `io.to_file()` copies band metadata, so
+  an exported GeoTIFF carries `missing_value` too — clearing its no-data (`DeleteNoDataValue`, or
+  `pyramids raster edit-info --nodata none`) and reading it again re-promotes the same sentinel. This is
+  not new to this change: an exported ODIM granule carries `dataset1_data1_what_nodata` and `Conventions`
+  and behaves identically (measured: cleared, then re-read as `(65535.0,)`). To drop the sentinel for good,
+  remove the metadata key as well as the no-data value.
 
 **`cell.rowcol` is now the one world-to-array-index method (issue #1693).** "Which grid cell is this
 coordinate in?" was offered five ways that disagreed. `rowcol` — the only one that inverts the exact affine —
