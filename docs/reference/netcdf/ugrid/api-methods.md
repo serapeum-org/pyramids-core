@@ -161,7 +161,6 @@ both paths.
 | `aspect(variable_name)` | **(F)** | Per-face aspect, degrees clockwise from north |
 | `hillshade(azimuth, altitude, variable_name)` | **(F)** | Shaded relief in 0–255 |
 | `crop(mask, touch, bbox, variable_name)` | **(D)** | Crop to polygon or bbox |
-| `subset_by_bounds(bbox, ...)` | **(D)** | Subset by bounding box |
 | `extract(x, y, variable_name)` | **(F)** | Sample values at (x, y) via STRtree |
 | `sample_random(n, variable_name, seed)` | **(F)** | Draw N random spatial samples |
 | `sample(variable_name, x, y, method, ...)` | **(D)** | Interpolated point sampling |

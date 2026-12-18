@@ -134,6 +134,8 @@ class _MeshAnalysis(_MeshEngine):
             TypeError: A bound is not a real number. This is also what a pre-0.90.0
                 `clip(polygon)` gets, so the spatial call fails loudly rather than reading
                 the geometry as `min`.
+                Also raised when this dataset holds several data variables and
+                `variable_name` names none of them, so there is no single array to clamp.
             KeyError: `variable_name` is not a data variable of this dataset.
 
         See Also:

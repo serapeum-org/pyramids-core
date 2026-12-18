@@ -1430,9 +1430,8 @@ md = nc.refresh_metadata()   # same metadata, and nc.metadata now returns it too
 
 **Mesh naming cleanup (`netcdf/ugrid/`).** Several `MeshDataset` / `MeshVariable` / `MeshSpatialIndex` members,
 and one `mesh.analysis` method, were renamed for consistency with the `n_*` family, the `sel`/`isel` rule, and
-the xarray idiom. Each old name
-keeps working as a `DeprecationWarning`-emitting alias (behaviour identical) **except** the two GDAL-fed
-constructors, which were internal plumbing and are now private with **no** alias.
+the xarray idiom. Each old name keeps working as a `DeprecationWarning`-emitting alias (behaviour identical)
+**except** the two GDAL-fed constructors, which were internal plumbing and are now private with **no** alias.
 
 | old | new | note |
 |---|---|---|
@@ -1458,8 +1457,9 @@ at 0.90.0, which freed the name, so there is now one rule across the stack: **`c
   spelling. `clip_values` keeps working as a `DeprecationWarning`-emitting alias and still accepts
   `lower=`/`upper=` by keyword, so a caller using either form is not broken.
 - **A pre-0.90.0 spatial call is refused, not reinterpreted.** `mesh.analysis.clip(polygon)` would now land on
-  `min`, so it raises `TypeError: clip() needs a number for a bound; got POLYGON (...)` rather than clamping
-  against a geometry. Reach the polygon path through `mesh.spatial.crop(mask)`.
+  `min`, so it raises `TypeError: clip() needs a number for a bound; got <POLYGON ((2 0, 2 2, 0 2, 0 0,
+  2 0))>.` rather than clamping against a geometry. Reach the polygon path through
+  `mesh.spatial.crop(mask)`.
 - **The CLI keeps its own vocabulary.** `pyramids mesh clip-values` keeps that name and its
   `--lower`/`--upper` flags; only the function name in a bound-validation message changes, from
   `clip_values() needs min at or below max` to `clip() needs ...`. That message named `min`/`max`
