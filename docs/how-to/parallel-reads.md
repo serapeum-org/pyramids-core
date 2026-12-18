@@ -96,5 +96,5 @@ the thread overhead can make them comparable — measure on your data.
 
 ## See also
 
-- [`Dataset.read_windows`](../reference/dataset/io.md) — the API reference.
+- [`Dataset.io.read_windows`](../reference/dataset/io.md) — the API reference.
 - `read_array(chunks=...)` — the lazy / Dask path for compute-heavy pipelines.

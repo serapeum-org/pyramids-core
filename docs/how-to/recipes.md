@@ -41,7 +41,7 @@ ds = Dataset.read_file(src)
 ```python
 from pyramids.dataset import DatasetCollection
 
-dc = DatasetCollection.read_multiple_files("tests\\data\\geotiff\\rhine", with_order=True, regex_string=r"\\d+", date=False)
+dc = DatasetCollection.from_files("tests\\data\\geotiff\\rhine", with_order=True, regex_string=r"\\d+", date=False)
 print(dc)
 ```
 

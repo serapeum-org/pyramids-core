@@ -7,12 +7,12 @@ the pixels they need via HTTP range requests. pyramids provides:
 - `Dataset.to_cog()` — write a COG with full control over the GDAL
   COG driver's option surface (band subset, dtype cast, NoData,
   named profiles, tags/colourmap).
-- `Dataset.to_cog_bytes()` — encode a COG to an in-memory `bytes`
+- `Dataset.cog.to_cog_bytes()` — encode a COG to an in-memory `bytes`
   buffer for direct object-store upload (no temp file).
 - `Dataset.cog_info()` — structured inspection (compression,
   predictor, blocksize, the overview pyramid, tags).
-- `Dataset.is_cog` / `Dataset.validate_cog()` — validate a file.
-- `Dataset.read_part()` / `preview()` / `point()` / `read_tile()` —
+- `Dataset.cog.is_cog` / `Dataset.cog.validate_cog()` — validate a file.
+- `Dataset.cog.read_part()` / `preview()` / `point()` / `read_tile()` —
   overview-decimated partial reads, ideal over `/vsicurl/`.
 - `Dataset.read_file(url)` — transparently open COGs from S3, GCS,
   Azure, and HTTPS via GDAL's virtual filesystem.

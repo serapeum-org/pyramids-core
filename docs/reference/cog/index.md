@@ -37,11 +37,11 @@ classDiagram
 |---------|--------|------|
 | Write a COG (typed kwargs) | `Dataset.to_cog` | this page |
 | Write from array/DataArray/path | `write_cog` | this page |
-| Encode to in-memory bytes | `Dataset.to_cog_bytes` | this page |
+| Encode to in-memory bytes | `Dataset.cog.to_cog_bytes` | this page |
 | Named compression profiles | `PROFILES` · `profile_options` · `validate_profile` | this page |
 | Creation-option helpers | `merge_options` · `to_gdal_options` · `validate_blocksize` | this page |
 | Structured inspection | `cog_info` · `COGInfo` · `OverviewLevel` | [Read & inspect](read.md) |
-| Validate | `validate` · `ValidationReport` · `Dataset.is_cog` | [Read & inspect](read.md) |
+| Validate | `validate` · `ValidationReport` · `Dataset.cog.is_cog` | [Read & inspect](read.md) |
 | Overview-decimated reads | `read_part` · `preview` · `point` · `read_tile` | [Read & inspect](read.md) |
 | Command line | `pyramids raster cog create\|validate\|info` | [CLI](cli.md) |
 

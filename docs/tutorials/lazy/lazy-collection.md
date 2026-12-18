@@ -30,7 +30,7 @@ Three entry points:
 |-----------------------------------------------------|-----------------------------------|
 | `DatasetCollection.from_files(files)`               | A list of local or cloud paths    |
 | `DatasetCollection.from_stac(items, asset="B04")`   | STAC items (pystac / raw dicts)   |
-| `DatasetCollection.read_multiple_files(folder)`     | A folder, sorted by date regex    |
+| `DatasetCollection.from_files(folder)`     | A folder, sorted by date regex    |
 
 `from_files` opens only the first file eagerly — enough to derive
 the geobox and dtype — and references the rest by path only:

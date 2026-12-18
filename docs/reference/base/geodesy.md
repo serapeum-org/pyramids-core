@@ -7,7 +7,7 @@ own unit a given ground distance occupies at a given place.
 
 The ellipsoid always comes from the CRS's own datum, never from a hard-coded
 WGS 84 default — the same discipline
-[`Dataset.cell_area`](../dataset/cell.md) uses when it integrates cell areas.
+[`Dataset.cell.cell_area`](../dataset/cell.md) uses when it integrates cell areas.
 
 ## Why the place matters
 

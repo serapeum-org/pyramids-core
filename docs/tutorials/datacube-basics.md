@@ -16,7 +16,7 @@ from pyramids.dataset import DatasetCollection
 folder = "tests/data/geotiff/rhine"  # adjust as needed
 
 # Order the timesteps by the numeric part of each file name
-dc = DatasetCollection.read_multiple_files(
+dc = DatasetCollection.from_files(
     folder, with_order=True, regex_string=r"\d+", date=False
 )
 print(dc)
