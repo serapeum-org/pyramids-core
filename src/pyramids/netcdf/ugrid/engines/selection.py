@@ -2277,6 +2277,16 @@ class _MeshSelection(_MeshEngine):
                 f"would leave two axes sharing one label. Rename that one first, or pick "
                 f"another name."
             )
+        # Two renames sharing a TARGET are the same duplicate from the other direction: the
+        # check above compares against the dimensions NOT being renamed, so `{"a": "z",
+        # "b": "z"}` slipped past it and produced ("z", "z").
+        targets = [new for old, new in names.items() if old != new]
+        shared = sorted({name for name in targets if targets.count(name) > 1})
+        if shared:
+            raise ValueError(
+                f"rename_dims: {shared} would be the new name of more than one dimension, "
+                f"leaving two axes sharing one label. Give each its own name."
+            )
         # `time` is not renameable: every along-time member finds its axis by that name, so a
         # result renamed away from it answers "needs at least one variable with a time
         # dimension" to the whole family -- a dataset quietly made unusable by what looks like
@@ -2286,6 +2296,18 @@ class _MeshSelection(_MeshEngine):
                 f"rename_dims: `time` cannot be renamed (to {names['time']!r}). The mesh's "
                 f"along-time members -- cumsum, coarsen, shift, interp and the rest -- locate "
                 f"their axis by that name, so the result would answer none of them."
+            )
+        # ... and nothing may BECOME `time` either. Renaming another axis to `time` is worse
+        # than renaming time away: the along-time members then find an axis by that name and
+        # accumulate along the WRONG one. Measured on ("step", "face"):
+        # `rename_dims(face="time")` made `cumsum` answer [[1, 11], [2, 22]] -- across faces --
+        # where the along-time answer for those values is [[1, 10], [3, 30]].
+        onto_time = sorted(old for old, new in names.items() if new == "time")
+        if onto_time:
+            raise ValueError(
+                f"rename_dims: {onto_time} cannot be renamed to `time`. The along-time members "
+                f"locate their axis by that name, so they would accumulate along that axis "
+                f"instead of the real time axis."
             )
         return cast("MeshDataset", self._ds._rename_dims_impl(names))
 

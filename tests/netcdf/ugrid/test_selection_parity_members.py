@@ -1108,3 +1108,88 @@ class TestRemainingBranches:
         three = _mesh([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])
 
         assert two.analysis.broadcast_equals(three) is False
+
+
+class TestRenameDimsTargetValidation:
+    """The two holes round 1's new-name check left: `time` as a target, and a shared target."""
+
+    def test_renaming_onto_time_is_refused(self):
+        """Nothing may become `time`, not just `time` may not be renamed.
+
+        Test scenario:
+            Round 1 refused `time` as a rename SOURCE but accepted it as a TARGET. On a mesh
+            declaring `("step", "face")`, `rename_dims(face="time")` gave `("step", "time")`
+            and `cumsum` then accumulated `[[1, 11], [2, 22]]` -- across the FACE axis. The
+            correct along-time answer for those values is `[[1, 10], [3, 30]]`.
+        """
+        with pytest.raises(ValueError, match=r"(?i)time"):
+            _dimensioned(("step", "face")).selection.rename_dims(face="time")
+
+    def test_two_sources_onto_one_target_are_refused(self):
+        """Renaming two dimensions to the same name duplicates the label.
+
+        Test scenario:
+            The collision check compared the new names against the dimensions NOT being
+            renamed, so two renames sharing a target slipped through: `{"a": "z", "b": "z"}`
+            on `("a", "b")` gave `("z", "z")`.
+        """
+        with pytest.raises(ValueError, match=r"(?i)z"):
+            _dimensioned(("a", "b")).selection.rename_dims({"a": "z", "b": "z"})
+
+    def test_a_distinct_pair_of_renames_still_works(self):
+        """Two renames with distinct targets are applied together."""
+        out = _dimensioned(("a", "b")).selection.rename_dims({"a": "y", "b": "z"})
+
+        assert out.variables["d"].dimensions == ("y", "z")
+
+    def test_renaming_a_dimension_to_itself_is_allowed(self):
+        """A no-op rename is not a collision with itself."""
+        out = _dimensioned(("a", "b")).selection.rename_dims(a="a")
+
+        assert out.variables["d"].dimensions == ("a", "b")
+
+
+class TestExtractSeriesAcceptsOrdinaryLayers:
+    """`extract_series` must take the layers callers actually have."""
+
+    @staticmethod
+    def _temporal():
+        """A two-face mesh with three stamped steps."""
+        return _mesh([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]], stamps=[0.0, 1.0, 2.0])
+
+    def test_a_point_layer_without_a_name_column_works(self):
+        """The `name` column is supplied, not demanded.
+
+        Test scenario:
+            The features were wrapped in a bare `FeatureCollection`, so any layer lacking a
+            `name` column raised `the 'station' group has no 'name' column`. The branch's own
+            fixture hand-added one, which is why the suite could not see it.
+        """
+        from pyramids.feature import FeatureCollection
+
+        plain = FeatureCollection.from_xyz([0.7, 0.3], [0.2, 0.8], crs=4326)
+
+        out = self._temporal().analysis.extract_series(plain, "d")
+
+        assert np.asarray(out["d"].data).shape == (3, 2)
+
+    def test_the_supplied_names_are_positional(self):
+        """With no names given, the shared helper labels them by position."""
+        from pyramids.feature import FeatureCollection
+
+        plain = FeatureCollection.from_xyz([0.7, 0.3], [0.2, 0.8], crs=4326)
+
+        out = self._temporal().analysis.extract_series(plain, "d")
+
+        assert "name" in out.stations.columns, list(out.stations.columns)
+
+    def test_a_layer_that_already_names_its_points_keeps_those_names(self):
+        """An existing `name` column is not overwritten."""
+        from pyramids.feature import FeatureCollection
+
+        named = FeatureCollection.from_xyz([0.7, 0.3], [0.2, 0.8], crs=4326)
+        named["name"] = ["alpha", "beta"]
+
+        out = self._temporal().analysis.extract_series(named, "d")
+
+        assert list(out.stations["name"]) == ["alpha", "beta"]

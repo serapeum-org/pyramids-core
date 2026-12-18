@@ -428,7 +428,9 @@ class _MeshAnalysis(_MeshEngine):
         about which element a point falls in.
 
         Args:
-            features: A `FeatureCollection` (or GeoDataFrame) of points to read at.
+            features: A `FeatureCollection` or GeoDataFrame to read at. A `name` column is
+                supplied positionally when absent, and non-point geometry is read at its
+                centroid.
             variable_name: The data variable to read.
 
         Returns:
@@ -443,9 +445,9 @@ class _MeshAnalysis(_MeshEngine):
         # REUSED rather than reimplemented -- it falls back to positions when a variable's
         # stored stamps do not match its own step count, and a second copy of that rule is how
         # the two would drift.
-        from pyramids.feature import FeatureCollection
         from pyramids.feature.series import (
             STATION,
+            as_named_locations,
             SamplingDataset,
             SamplingVariable,
             SeriesAxis,
@@ -458,13 +460,17 @@ class _MeshAnalysis(_MeshEngine):
                 f"extract_series: the mesh carries no variable {variable_name!r}; it has "
                 f"{sorted(variables)}."
             )
-        stations = (
-            features
-            if isinstance(features, FeatureCollection)
-            else FeatureCollection(features)
-        )
-        xs = np.asarray([geom.x for geom in stations.geometry], dtype="float64")
-        ys = np.asarray([geom.y for geom in stations.geometry], dtype="float64")
+        # `as_named_locations` is the shared invariant, not a convenience: its own docstring
+        # says every `SamplingDataset` producer has to satisfy it, "so the conversion lives
+        # here once rather than three times". Wrapping the frame in a bare `FeatureCollection`
+        # instead made any layer without a `name` column raise `the 'station' group has no
+        # 'name' column` -- which is most layers a caller actually has.
+        stations = as_named_locations(features, STATION, crs=self._ds.epsg)
+        # `.centroid` rather than `.x`/`.y`: a point's centroid is itself, and a polygon or
+        # line layer would otherwise die on an attribute only `Point` carries.
+        centres = stations.geometry.centroid
+        xs = np.asarray(centres.x, dtype="float64")
+        ys = np.asarray(centres.y, dtype="float64")
         var = variables[variable_name]
         stamps = np.asarray(_variable_time_coord(var), dtype="float64")
         block = np.stack(
