@@ -868,3 +868,52 @@ class TestToXyzOnAFanMesh:
         frame = self._fan_with_values().io.to_xyz()
 
         np.testing.assert_allclose(frame["value"].to_numpy(), [1.0, 2.0, 3.0, 4.0])
+
+
+class TestDictRoundTripFidelity:
+    """What the dict payload must carry for `from_dict` to be a real inverse."""
+
+    @staticmethod
+    def _projected():
+        """A mesh in EPSG 28992 whose variable declares a sentinel."""
+        mesh = MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=FACES,
+            data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+            data_locations={"d": "face"},
+            epsg=28992,
+        )
+        mesh.variables["d"].nodata = -9999.0
+        return mesh
+
+    def test_the_crs_survives(self):
+        """A projected mesh does not come back as 4326.
+
+        Test scenario:
+            The payload carried no CRS, so `from_dict` fell to `from_arrays`' default and a
+            Dutch RD mesh silently came back in WGS 84 -- coordinates reinterpreted, not
+            reprojected.
+        """
+        mesh = self._projected()
+
+        assert MeshDataset.from_dict(mesh.interop.to_dict()).epsg == 28992
+
+    def test_the_no_data_value_survives(self):
+        """A declared sentinel does not come back as None.
+
+        Test scenario:
+            Losing it turns every gap into a real value on the rebuilt mesh.
+        """
+        mesh = self._projected()
+
+        rebuilt = MeshDataset.from_dict(mesh.interop.to_dict())
+
+        assert rebuilt.variables["d"].nodata == pytest.approx(-9999.0)
+
+    def test_the_payload_names_both(self):
+        """Both travel in the payload rather than being reconstructed by guesswork."""
+        payload = self._projected().interop.to_dict()
+
+        assert payload["mesh"].get("epsg") == 28992, payload["mesh"]
+        assert payload["data_vars"]["d"].get("nodata") == pytest.approx(-9999.0)

@@ -38,7 +38,9 @@ class _MeshInterop(_MeshEngine):
                 but no `data` key -- structure without values, as the NetCDF side spells it.
 
         Returns:
-            dict[str, Any]: Keyed `mesh`, `data_vars` and `attrs`.
+            dict[str, Any]: Keyed `mesh`, `data_vars` and `attrs`. The `mesh` block carries
+            `epsg`, and each variable block its `nodata`, so the payload is a true inverse
+            rather than one that silently defaults them.
 
         Examples:
             - The payload carries the topology that lets it round-trip:
@@ -66,6 +68,10 @@ class _MeshInterop(_MeshEngine):
                 "face_node_connectivity": np.asarray(
                     np.ma.getdata(topology.face_node_connectivity.as_masked())
                 ).tolist(),
+                # Carried, not left to `from_arrays`' 4326 default: without it a projected
+                # mesh came back with its coordinates REINTERPRETED as degrees rather than
+                # reprojected, silently (measured: 28992 -> 4326).
+                "epsg": self._ds.epsg,
             },
             "data_vars": {},
             "attrs": dict(getattr(self._ds, "attributes", {}) or {}),
@@ -77,6 +83,8 @@ class _MeshInterop(_MeshEngine):
                 "dtype": str(values.dtype),
                 "shape": list(values.shape),
                 "attrs": dict(var.attributes or {}),
+                # Without the sentinel every gap becomes a real value on the rebuilt mesh.
+                "nodata": var.nodata,
             }
             if data:
                 block["data"] = values.tolist()

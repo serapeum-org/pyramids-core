@@ -4047,7 +4047,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         Args:
             payload: A dict carrying a `mesh` block (`node_x`, `node_y`,
-                `face_node_connectivity`) and optionally `data_vars` and `attrs`.
+                `face_node_connectivity`, and `epsg` when `to_dict` wrote one) and optionally
+                `data_vars` and `attrs`. Each variable block's `nodata` is restored when
+                present.
 
         Returns:
             MeshDataset: The rebuilt dataset.
@@ -4098,10 +4100,17 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             face_node_connectivity=np.asarray(topology["face_node_connectivity"]),
             data=data or None,
             data_locations=locations or None,
+            # A payload written before `epsg` was carried has no key; 4326 is `from_arrays`'
+            # own default, so an old payload behaves exactly as it did.
+            epsg=topology.get("epsg") or 4326,
         )
         for name, block in blocks.items():
-            if name in built._data_variables and block.get("attrs"):
+            if name not in built._data_variables:
+                continue
+            if block.get("attrs"):
                 built._data_variables[name].attributes = dict(block["attrs"])
+            if block.get("nodata") is not None:
+                built._data_variables[name].nodata = block["nodata"]
         return built
 
     def _rename_dims_impl(self, names: dict[str, str]) -> MeshDataset:
