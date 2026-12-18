@@ -1373,6 +1373,13 @@ class TestCompanionDirsReachTheWindowsDllSearchPath:
         monkeypatch.setattr(
             config_module.gdal, "AllRegister", lambda: events.append("AllRegister")
         )
+        # Keep the composed path out of the rest of the session, the way every sibling
+        # `Config`-constructing test in this file does: `SetConfigOption` is a real call into
+        # GDAL that `monkeypatch` cannot undo, and `GDAL_DRIVER_PATH` is not covered by any
+        # autouse fixture (`tests/conftest.py` isolates the companion cache and `GDAL_DATA`,
+        # not this one). See the same reasoning spelled out at the top of this file.
+        monkeypatch.setattr(config_module.gdal, "SetConfigOption", lambda *a: None)
+        monkeypatch.delenv("GDAL_DRIVER_PATH", raising=False)
 
         Config()
 
