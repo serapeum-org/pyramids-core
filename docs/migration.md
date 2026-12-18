@@ -326,15 +326,15 @@ default: `array_to_map_coordinates` defaulted to cell corners, `xy` defaults to 
 
 | Old name | New name |
 |---|---|
-| `fill` | `fill_domain` (writes the data cells; `fillna` still writes the gaps) |
-| `map_to_array_coordinates` | `nearest_cell` (itself superseded — see the #1693 entry above) |
-| `array_to_map_coordinates` | **removed** — use `xy` |
+| `fill` | `analysis.fill_domain` (writes the data cells; `analysis.fillna` still writes the gaps) |
+| `map_to_array_coordinates` | `cell.rowcol(points, clip=True)` — via `nearest_cell`, also removed at 0.90.0 |
+| `array_to_map_coordinates` | **removed** — use `cell.xy` |
 | `meta_data` | `metadata` |
 | `meta_data_domains` | `metadata_domains` |
 | `get_meta_data` | `get_metadata` |
 | `set_meta_data` | `set_metadata` |
-| `band_meta_data` | `band_metadata` |
-| `bbox` | `total_bounds` (returns a NumPy array; `bbox` still returns a plain `list`) |
+| `band_meta_data` | `bands.metadata` — went via `band_metadata`, itself removed at 0.90.0 |
+| `bbox` | `total_bounds` — a NumPy array where `bbox` returned a `list`; `bbox` went at 0.90.0 |
 
 `total_bounds` is now an abstract property on `RasterBase`; any third-party subclass that implemented only `bbox`
 must also provide `total_bounds`.
