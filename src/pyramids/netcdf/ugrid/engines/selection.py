@@ -2162,6 +2162,9 @@ class _MeshSelection(_MeshEngine):
 
         Raises:
             TypeError: If `other` is not a `MeshDataset`.
+            ValueError: If a donor variable's element axis does not match this mesh's element
+                count. Every donor is checked before any is written, so a refusal leaves the
+                receiver untouched.
 
         Examples:
             - An existing name takes the incoming values:
@@ -2189,6 +2192,27 @@ class _MeshSelection(_MeshEngine):
                 f"update: expected a MeshDataset to merge in, got "
                 f"{type(other).__name__}."
             )
+        # EVERY donor is checked before ANY is written. A variable whose element axis does not
+        # match the receiver's left the dataset describing elements that do not exist -- a
+        # 4-face donor wrote shape (1, 4) into a 2-face mesh -- and a partial write would leave
+        # the receiver half-updated, which is worse than the refusal.
+        counts = {
+            "node": self._ds.mesh.n_node,
+            "face": self._ds.mesh.n_face,
+            "edge": self._ds.mesh.n_edge,
+        }
+        for name, var in other._data_variables.items():
+            expected = counts.get(var.location)
+            data = var.data
+            if expected is None or data is None:
+                continue
+            found = int(np.asarray(data).shape[-1])
+            if found != expected:
+                raise ValueError(
+                    f"update: donor variable {name!r} spans {found} {var.location}(s), but "
+                    f"this mesh has {expected}. Nothing was written -- regrid or subset the "
+                    f"donor onto this mesh first."
+                )
         for name, var in other._data_variables.items():
             self._ds._data_variables[name] = var
 

@@ -963,3 +963,109 @@ class TestRenameDimsValidatesTheNewNames:
         out = mesh.selection.rename_dims({"face": "element"})
 
         assert out.variables["d"].dimensions == ("time", "element")
+
+
+class TestBroadcastEqualsComparesTheMesh:
+    """`broadcast_equals` relaxes the SHAPE comparison only, not the topology one."""
+
+    @staticmethod
+    def _scaled(scale):
+        """The two-triangle quad scaled, carrying identical values."""
+        return MeshDataset.from_arrays(
+            node_x=NODE_X * scale,
+            node_y=NODE_Y * scale,
+            face_node_connectivity=FACES,
+            data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+            data_locations={"d": "face"},
+        )
+
+    def test_different_geometry_is_not_equal(self):
+        """A unit quad and a ten-unit quad are not equal, however their values compare.
+
+        Test scenario:
+            Only variable names and values were compared, so two geometrically different
+            meshes answered True here while `equals` answered False -- an undocumented second
+            relaxation on top of the broadcasting one the docstring describes.
+        """
+        assert self._scaled(1.0).analysis.broadcast_equals(self._scaled(10.0)) is False
+
+    def test_it_agrees_with_equals_on_geometry(self):
+        """Where `equals` rejects on topology, so does this."""
+        a, b = self._scaled(1.0), self._scaled(10.0)
+
+        assert a.analysis.equals(b) == a.analysis.broadcast_equals(b)
+
+    def test_a_different_crs_is_not_equal(self):
+        """The CRS check is kept too."""
+        a = self._scaled(1.0)
+        b = MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=FACES,
+            data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+            data_locations={"d": "face"},
+            epsg=28992,
+        )
+
+        assert a.analysis.broadcast_equals(b) is False
+
+    def test_the_broadcasting_relaxation_still_applies(self):
+        """Same geometry, one step against three, still equal -- the point of the member."""
+        one = _mesh([[5.0, 5.0]])
+        many = _mesh([[5.0, 5.0], [5.0, 5.0], [5.0, 5.0]])
+
+        assert one.analysis.broadcast_equals(many) is True
+
+
+class TestUpdateChecksTheTopology:
+    """`update` refuses a donor whose variables do not fit the receiver's elements."""
+
+    @staticmethod
+    def _four_face(value):
+        """A four-face fan carrying one value per face."""
+        return MeshDataset.from_arrays(
+            node_x=np.array([0.0, 2.0, 2.0, 0.0, 1.0]),
+            node_y=np.array([0.0, 0.0, 2.0, 2.0, 1.0]),
+            face_node_connectivity=np.array(
+                [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]
+            ),
+            data={"d": np.array([[value] * 4])},
+            data_locations={"d": "face"},
+        )
+
+    def test_a_donor_with_a_different_face_count_is_refused(self):
+        """Writing four face values into a two-face mesh left it inconsistent.
+
+        Test scenario:
+            The receiver's variable came back with shape (1, 4) while its mesh had two faces,
+            so the dataset described elements that do not exist.
+        """
+        target = _mesh([[1.0, 1.0]])
+
+        with pytest.raises(ValueError, match=r"(?i)face"):
+            target.selection.update(self._four_face(9.0))
+
+    def test_the_receiver_is_untouched_when_a_donor_is_refused(self):
+        """Nothing is written when any donor fails, not even the variables that fit.
+
+        Test scenario:
+            A partial write would leave the receiver half-updated, which is worse than the
+            refusal -- so every donor is checked before any is written.
+        """
+        target = _mesh([[1.0, 1.0]])
+        donor = self._four_face(9.0)
+        donor._data_variables["fits"] = _mesh([[7.0, 7.0]])._data_variables["d"]
+
+        with pytest.raises(ValueError):
+            target.selection.update(donor)
+
+        assert "fits" not in target.variables, sorted(target.variables)
+        assert _col0(target) == [1.0]
+
+    def test_a_matching_donor_still_writes(self):
+        """The check is targeted: a donor that fits is written as before."""
+        target = _mesh([[1.0, 1.0], [2.0, 2.0]])
+
+        target.selection.update(_mesh([[9.0, 9.0], [8.0, 8.0]]))
+
+        assert _col0(target) == [9.0, 8.0]

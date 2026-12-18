@@ -355,6 +355,10 @@ class _MeshAnalysis(_MeshEngine):
         same value repeated at every step, where `equals` counts the differing length as a
         difference. `NetCDFBase.broadcast_equals` answers the same question for a cube.
 
+        Everything else `equals` compares is still compared -- node coordinates, face
+        connectivity, CRS and variable names. Only the value shapes are relaxed, so two meshes
+        with different geometry are never equal here either.
+
         Args:
             other: The dataset to compare against. Anything that is not a `MeshDataset`
                 answers `False` rather than raising.
@@ -384,6 +388,14 @@ class _MeshAnalysis(_MeshEngine):
                 ```
         """
         if not isinstance(other, type(self._ds)):
+            return False
+        # The TOPOLOGY and CRS checks are `equals`' own, reused rather than skipped: comparing
+        # only names and values answered True for a unit quad against a ten-unit one, which is
+        # a second relaxation this member never promised. Only the value-SHAPE comparison below
+        # is relaxed, which is what "equals with broadcasting" means.
+        if not self._ds._mesh_equals(other):
+            return False
+        if self._ds.epsg != other.epsg:
             return False
         mine = self._ds._data_variables
         theirs = other._data_variables
