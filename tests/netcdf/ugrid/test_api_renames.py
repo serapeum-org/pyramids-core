@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from shapely.geometry import box
 
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.connectivity import Connectivity
@@ -187,6 +188,24 @@ class TestClipIsTheValueClamp:
             old = _static().analysis.clip_values(12.0, 18.0)
         new = _static().analysis.clip(12.0, 18.0)
         assert np.asarray(old["v"].data).tolist() == np.asarray(new["v"].data).tolist()
+
+    @pytest.mark.parametrize(
+        "spatial_argument",
+        [box(0.0, 0.0, 2.0, 2.0), [0.0, 0.0, 2.0, 2.0]],
+        ids=["polygon", "bbox"],
+    )
+    def test_the_old_spatial_call_is_refused_not_silently_clamped(
+        self, spatial_argument
+    ):
+        """A pre-0.90.0 `clip(polygon)` raises rather than reading the polygon as `min`.
+
+        This is the silent-meaning-flip #1687 warned about: the mesh `clip` used to take a
+        mask, so a positional call surviving from before the break now lands on `min`. It is
+        refused by the bound validation, with the message naming `clip()`, so the failure is
+        loud instead of a wrong array.
+        """
+        with pytest.raises(TypeError, match=r"clip\(\) needs a number for a bound"):
+            _static().analysis.clip(spatial_argument)
 
     def test_old_name_keeps_its_own_parameter_spelling(self):
         """A caller passing `lower=`/`upper=` by keyword is not broken by the rename."""
