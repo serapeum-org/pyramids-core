@@ -615,6 +615,65 @@ def _odim_h5_no_data_value(
     return sentinel
 
 
+def _cf_missing_value(band_metadata: dict[str, str]) -> float | None:
+    """The no-data sentinel a band declares in CF's `missing_value` attribute.
+
+    CF names a gap two ways: `_FillValue` and `missing_value`. GDAL promotes the first to
+    the band's `NoDataValue` on both the netCDF and the generic HDF5 driver, but not the
+    second -- it exposes `missing_value` in the *band's* metadata and leaves
+    `GetNoDataValue()` at `None`. A product that declares its gap that way therefore read
+    back `no_data_value == (None,)` while the file said otherwise (#1839).
+
+    Unlike the ODIM_H5 lookup this is **not** gated on `Conventions`. `what_nodata` is
+    ODIM jargon whose meaning outside that convention is unknown, whereas `missing_value`
+    is CF's own attribute name and carries the same meaning in every product that writes
+    it -- including the many that declare no `Conventions` attribute at all, which a gate
+    would silently exclude. It is read per band, because CF defines it on the variable.
+
+    A vector `missing_value` (CF permits several sentinels) yields `None` rather than a
+    guess: one `NoDataValue` cannot represent a set, and picking an element would mask
+    some gap cells while leaving others as data.
+
+    Args:
+        band_metadata: One band's GDAL metadata dictionary, as
+            `band.GetMetadata()` returns it.
+
+    Returns:
+        The declared sentinel as a float, or `None` when the band declares none, declares
+        several, or declares something non-numeric.
+
+    Examples:
+        - A band declaring a single sentinel:
+            ```python
+            >>> from pyramids.dataset.dataset import _cf_missing_value
+            >>> _cf_missing_value({"missing_value": "-8888", "units": "mm"})
+            -8888.0
+
+            ```
+        - A band that declares none:
+            ```python
+            >>> _cf_missing_value({"units": "mm"}) is None
+            True
+
+            ```
+        - Several sentinels cannot be reduced to one, so nothing is taken:
+            ```python
+            >>> _cf_missing_value({"missing_value": "-8888 -9999"}) is None
+            True
+
+            ```
+    """
+    sentinel: float | None = None
+    raw = band_metadata.get("missing_value")
+    if raw is not None:
+        try:
+            sentinel = float(raw)
+        except (TypeError, ValueError):
+            # A vector sentinel ("-8888 -9999", "{-8888,-9999}") or a non-numeric value.
+            sentinel = None
+    return sentinel
+
+
 def _derive_band_names(paths: list[str]) -> list[str]:
     """Derive band names from a list of single-band raster paths.
 
@@ -1035,6 +1094,23 @@ class Dataset(RasterBase):
                     declared if value is None else value
                     for value in self._no_data_value
                 ]
+        if any(value is None for value in self._no_data_value):
+            # CF's other no-data attribute. GDAL promotes `_FillValue` to the band but not
+            # `missing_value`, leaving it in band metadata only, so a band that declares its
+            # gap that way still answers None here (#1839). Read per band, because CF defines
+            # the attribute on the variable, and stamped like the ODIM sentinel above so the
+            # band and the attribute cannot disagree -- everything that asks GDAL rather than
+            # `no_data_value` (`analysis.stats`, the `CreateCopy` behind `io.to_file`, the
+            # band reads in the cog / spatial / vectorize / merge engines) would otherwise
+            # treat the gap cells as data. Only bands GDAL left unset are written, so a value
+            # another holder of this shared handle set is never overwritten.
+            for index, value in enumerate(self._no_data_value, start=1):
+                if value is None:
+                    band = src.GetRasterBand(index)
+                    declared_cf = _cf_missing_value(band.GetMetadata())
+                    if declared_cf is not None:
+                        band.SetNoDataValue(declared_cf)
+                        self._no_data_value[index - 1] = declared_cf
         self._band_names = self._get_band_names()
         self._band_units = [
             src.GetRasterBand(i).GetUnitType() for i in range(1, self.band_count + 1)
