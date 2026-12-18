@@ -4158,6 +4158,67 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         }
         return self._rebuild(kept)
 
+    @property
+    def coordinate_names(self) -> tuple[str, ...]:
+        """The variables this dataset treats as CF auxiliary coordinates.
+
+        Read from the `coordinates` attributes rather than a flag: CF marks a coordinate by
+        the OTHER variables naming it, which is the same reading `NetCDFBase` takes.
+
+        Returns:
+            tuple[str, ...]: The coordinate variable names, in the dataset's own order.
+        """
+        named: set[str] = set()
+        for var in self._data_variables.values():
+            named.update(str(var.attributes.get("coordinates", "")).split())
+        return tuple(n for n in self._data_variables if n in named)
+
+    def _set_coords_impl(self, names: list[str]) -> MeshDataset:
+        """Write `names` into every other data variable's CF `coordinates` attribute.
+
+        Args:
+            names: The variables to promote, already checked to exist.
+
+        Returns:
+            MeshDataset: A new dataset in which they are auxiliary coordinates.
+        """
+        promoted = set(names)
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            existing = str(var.attributes.get("coordinates", "")).split()
+            # A coordinate does not name itself, so the promoted variable is skipped.
+            wanted = existing if name in promoted else sorted({*existing, *promoted})
+            new_vars[name] = replace(
+                var,
+                attributes={**var.attributes, "coordinates": " ".join(wanted)}
+                if wanted
+                else {k: v for k, v in var.attributes.items() if k != "coordinates"},
+            )
+        return self._rebuild(new_vars)
+
+    def _reset_coords_impl(self, names: list[str]) -> MeshDataset:
+        """Remove `names` from every data variable's CF `coordinates` attribute.
+
+        Args:
+            names: The coordinates to demote.
+
+        Returns:
+            MeshDataset: A new dataset with them back in the data role.
+        """
+        demoted = set(names)
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            kept = [
+                n
+                for n in str(var.attributes.get("coordinates", "")).split()
+                if n not in demoted
+            ]
+            attributes = {k: v for k, v in var.attributes.items() if k != "coordinates"}
+            if kept:
+                attributes["coordinates"] = " ".join(kept)
+            new_vars[name] = replace(var, attributes=attributes)
+        return self._rebuild(new_vars)
+
     def _groupby_bins_impl(
         self,
         bins: Any,

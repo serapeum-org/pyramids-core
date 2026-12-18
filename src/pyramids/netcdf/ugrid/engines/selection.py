@@ -2374,6 +2374,111 @@ class _MeshSelection(_MeshEngine):
         """
         return self._ds.analysis.broadcast_equals(other)
 
+    def set_coords(self, names: str | Sequence[str]) -> MeshDataset:
+        """Mark existing variables as CF auxiliary coordinates.
+
+        CF says a variable is a coordinate of another because that other **names it in its
+        `coordinates` attribute** -- there is no flag on the variable itself. Promoting
+        therefore writes the name into every remaining data variable's `coordinates`, which is
+        the same mechanism `NetCDFBase.selection.set_coords` uses, and
+        :attr:`~pyramids.netcdf.ugrid.MeshDataset.coordinate_names` reads back.
+
+        A promoted variable does not name itself.
+
+        Args:
+            names: One variable name, or a sequence of them.
+
+        Returns:
+            MeshDataset: A new dataset in which those variables are auxiliary coordinates. The
+            receiver is unchanged.
+
+        Raises:
+            KeyError: If a name is not a variable of this dataset.
+
+        Examples:
+            - Promote `depth`, and read it back:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={
+                ...         "d": np.array([[1.0, 1.0]]),
+                ...         "depth": np.array([[5.0, 6.0]]),
+                ...     },
+                ...     data_locations={"d": "face", "depth": "face"},
+                ... )
+                >>> mesh.selection.set_coords("depth").coordinate_names
+                ('depth',)
+
+                ```
+        """
+        wanted = [names] if isinstance(names, str) else list(names)
+        missing = sorted(set(wanted) - set(self._ds._data_variables))
+        if missing:
+            raise KeyError(
+                f"set_coords: {missing} are not variables of this dataset; it carries "
+                f"{sorted(self._ds._data_variables)}."
+            )
+        return cast("MeshDataset", self._ds._set_coords_impl(wanted))
+
+    def reset_coords(self, names: str | Sequence[str] | None = None) -> MeshDataset:
+        """Demote auxiliary coordinates back to data variables.
+
+        The inverse of :meth:`set_coords`, and the reason that one is not a one-way door. It
+        removes the named variables from every data variable's CF `coordinates` attribute, so
+        :attr:`~pyramids.netcdf.ugrid.MeshDataset.coordinate_names` stops reporting them.
+
+        Args:
+            names: One name, a sequence of them, or `None` to demote every auxiliary
+                coordinate in the dataset.
+
+        Returns:
+            MeshDataset: A new dataset with those variables back in the data role.
+
+        Raises:
+            ValueError: If a named variable is not currently an auxiliary coordinate -- that is
+                a mistake worth naming rather than a silent no-op.
+
+        Examples:
+            - Promote and then demote, which returns the original roles:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={
+                ...         "d": np.array([[1.0, 1.0]]),
+                ...         "depth": np.array([[5.0, 6.0]]),
+                ...     },
+                ...     data_locations={"d": "face", "depth": "face"},
+                ... )
+                >>> promoted = mesh.selection.set_coords("depth")
+                >>> promoted.selection.reset_coords("depth").coordinate_names
+                ()
+
+                ```
+        """
+        present = self._ds.coordinate_names
+        if names is None:
+            wanted = list(present)
+        else:
+            wanted = [names] if isinstance(names, str) else list(names)
+            stray = sorted(set(wanted) - set(present))
+            if stray:
+                raise ValueError(
+                    f"reset_coords: {stray} are not an auxiliary coordinate of this dataset; "
+                    f"it currently has {list(present) or 'none'}. Promote with `set_coords` "
+                    f"first, or pass no name to demote every coordinate."
+                )
+        return cast("MeshDataset", self._ds._reset_coords_impl(wanted))
+
 
 def _check_donor_fits(target: MeshDataset, donor: MeshDataset) -> None:
     """Refuse a donor whose variables do not fit the target's elements or time axis.

@@ -1464,3 +1464,108 @@ class TestRoundTwoRemainingArms:
 
         assert "lazy" in target.variables, sorted(target.variables)
         assert _col0(target) == [9.0, 8.0]
+
+
+def _two_variable_mesh():
+    """A mesh carrying `d` and `depth`, both face-located over two steps."""
+    return MeshDataset.from_arrays(
+        node_x=NODE_X,
+        node_y=NODE_Y,
+        face_node_connectivity=FACES,
+        data={
+            "d": np.array([[1.0, 1.0], [2.0, 2.0]]),
+            "depth": np.array([[5.0, 6.0], [5.0, 6.0]]),
+        },
+        data_locations={"d": "face", "depth": "face"},
+    )
+
+
+class TestSetCoords:
+    """`mesh.selection.set_coords` — promote a variable to a CF auxiliary coordinate."""
+
+    def test_the_promoted_name_lands_in_the_coordinates_attribute(self):
+        """CF marks a coordinate by the OTHER variables naming it."""
+        out = _two_variable_mesh().selection.set_coords("depth")
+
+        assert "depth" in out.variables["d"].attributes.get("coordinates", "")
+
+    def test_the_promoted_variable_is_reported_as_a_coordinate(self):
+        """`coordinate_names` answers what was promoted."""
+        out = _two_variable_mesh().selection.set_coords("depth")
+
+        assert out.coordinate_names == ("depth",), out.coordinate_names
+
+    def test_a_coordinate_does_not_name_itself(self):
+        """The promoted variable carries no `coordinates` entry for itself."""
+        out = _two_variable_mesh().selection.set_coords("depth")
+
+        assert "depth" not in out.variables["depth"].attributes.get("coordinates", "")
+
+    def test_several_names_at_once(self):
+        """A sequence promotes each."""
+        out = _two_variable_mesh().selection.set_coords(["depth"])
+
+        assert out.coordinate_names == ("depth",)
+
+    def test_an_unknown_name_is_refused(self):
+        """Only an existing variable can be promoted."""
+        mesh = _two_variable_mesh()
+
+        with pytest.raises(KeyError, match=r"(?i)absent"):
+            mesh.selection.set_coords("absent")
+
+    def test_the_receiver_is_not_modified(self):
+        """A new dataset comes back."""
+        mesh = _two_variable_mesh()
+
+        mesh.selection.set_coords("depth")
+
+        assert mesh.coordinate_names == ()
+
+
+class TestResetCoords:
+    """`mesh.selection.reset_coords` — demote back to a data variable."""
+
+    def test_promote_then_demote_restores_the_original_roles(self):
+        """The inverse of `set_coords`, which is why that one is not a one-way door."""
+        mesh = _two_variable_mesh()
+
+        out = mesh.selection.set_coords("depth").selection.reset_coords("depth")
+
+        assert out.coordinate_names == (), out.coordinate_names
+        assert (
+            "coordinates" not in out.variables["d"].attributes
+            or not out.variables["d"].attributes["coordinates"]
+        )
+
+    def test_no_argument_demotes_every_coordinate(self):
+        """`reset_coords()` with no name clears them all."""
+        promoted = _two_variable_mesh().selection.set_coords("depth")
+
+        assert promoted.selection.reset_coords().coordinate_names == ()
+
+    def test_demoting_one_leaves_the_other(self):
+        """Named demotion is selective."""
+        mesh = MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=FACES,
+            data={
+                "d": np.array([[1.0, 1.0]]),
+                "depth": np.array([[5.0, 6.0]]),
+                "zone": np.array([[7.0, 8.0]]),
+            },
+            data_locations={"d": "face", "depth": "face", "zone": "face"},
+        )
+        promoted = mesh.selection.set_coords(["depth", "zone"])
+
+        out = promoted.selection.reset_coords("depth")
+
+        assert out.coordinate_names == ("zone",), out.coordinate_names
+
+    def test_demoting_a_variable_that_is_not_a_coordinate_is_refused(self):
+        """Demoting something never promoted is a mistake worth naming."""
+        mesh = _two_variable_mesh()
+
+        with pytest.raises(ValueError, match=r"(?i)not an auxiliary coordinate"):
+            mesh.selection.reset_coords("d")
