@@ -348,6 +348,63 @@ class _MeshAnalysis(_MeshEngine):
             }
         return DataFrame.from_dict(rows, orient="index")
 
+    def broadcast_equals(self, other: Any) -> bool:
+        """Whether two meshes hold the same values once length-1 axes are stretched.
+
+        :meth:`equals` with broadcasting: a variable carrying one step compares equal to the
+        same value repeated at every step, where `equals` counts the differing length as a
+        difference. `NetCDFBase.broadcast_equals` answers the same question for a cube.
+
+        Args:
+            other: The dataset to compare against. Anything that is not a `MeshDataset`
+                answers `False` rather than raising.
+
+        Returns:
+            bool: `True` when every shared variable's values agree after broadcasting.
+
+        Examples:
+            - One step compares equal to the same value at three steps:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> def build(values):
+                ...     return MeshDataset.from_arrays(
+                ...         node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...         node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...         face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...         data={"d": np.array(values)},
+                ...         data_locations={"d": "face"},
+                ...     )
+                >>> build([[5.0, 5.0]]).analysis.broadcast_equals(
+                ...     build([[5.0, 5.0], [5.0, 5.0], [5.0, 5.0]])
+                ... )
+                True
+
+                ```
+        """
+        if not isinstance(other, type(self._ds)):
+            return False
+        mine = self._ds._data_variables
+        theirs = other._data_variables
+        if set(mine) != set(theirs):
+            return False
+        agree = True
+        for name, var in mine.items():
+            left = np.asarray(var.data, dtype="float64")
+            right = np.asarray(theirs[name].data, dtype="float64")
+            try:
+                # `broadcast_arrays` is the whole difference from `equals`: a length-1 axis is
+                # stretched rather than counted as a mismatch.
+                wide_left, wide_right = np.broadcast_arrays(left, right)
+            except ValueError:
+                agree = False
+                break
+            if not np.array_equal(wide_left, wide_right, equal_nan=True):
+                agree = False
+                break
+        return agree
+
     def equals(self, other: object) -> bool:
         """Value equality — same mesh, same variable values at non-missing positions.
 

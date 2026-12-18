@@ -4038,6 +4038,73 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             new_vars[name] = moved
         return self._rebuild(new_vars)
 
+    def _groupby_bins_impl(
+        self,
+        bins: Any,
+        how: str,
+        right: bool = True,
+        include_lowest: bool = True,
+        skipna: bool = True,
+        q: float | None = None,
+    ) -> MeshDataset:
+        """Bin every temporal variable's time axis and reduce each bin to one step.
+
+        Args:
+            bins: A bin count, or an explicit sequence of edges.
+            how: The per-bin reducer.
+            q: The quantile, when `how="quantile"`.
+
+        Returns:
+            MeshDataset: A new dataset with one step per bin, stamped at the bin centres.
+
+        Raises:
+            ValueError: If a temporal variable has no loaded data.
+        """
+        self._require_temporal("groupby_bins")
+        _check_reduce_how(how, q)
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            if not var.has_time:
+                new_vars[name] = var
+                continue
+            axis = cast("int", var.time_axis_index)
+            data = var.data
+            if data is None:
+                raise ValueError(f"Variable {name!r} has no loaded data to bin.")
+            coord = np.asarray(_variable_time_coord(var), dtype="float64")
+            if isinstance(bins, int):
+                edges = np.linspace(coord.min(), coord.max(), bins + 1)
+                # The last bin has to include the final stamp; `np.digitize` is half-open, so
+                # nudging the top edge is what keeps that stamp out of a phantom extra bin.
+                edges[-1] = np.nextafter(edges[-1], np.inf)
+            else:
+                edges = np.asarray(list(bins), dtype="float64")
+            # `right` and `include_lowest` are pandas' `cut` semantics, which `np.digitize`
+            # spells as its own `right` flag inverted: digitize's `right=True` means
+            # "bins[i-1] < x <= bins[i]", which is pandas' right-closed bin.
+            slot = np.digitize(coord, edges, right=right) - 1
+            if include_lowest:
+                # A stamp exactly on the first edge lands in bin -1 under a right-closed rule;
+                # pandas' `include_lowest` pulls it into the first bin instead of dropping it.
+                slot = np.where(coord == edges[0], 0, slot)
+            groups = [np.flatnonzero(slot == b) for b in range(len(edges) - 1)]
+            masked = (
+                gaps_as_nan(np.asarray(data, dtype="float64"), var.nodata)
+                if skipna
+                else np.asarray(data, dtype="float64")
+            )
+            reduced = reduce_groups(masked, axis, groups, how, skipna, None, q)
+            centres = [
+                float((edges[b] + edges[b + 1]) / 2.0) for b in range(len(edges) - 1)
+            ]
+            moved = var.with_data(
+                np.asarray(reduced),
+                active=None if var.active_has_time else _KEEP_ACTIVE,
+            )
+            moved.attributes = {**var.attributes, "time_values": centres}
+            new_vars[name] = moved
+        return self._rebuild(new_vars)
+
     def _coarsen_impl(
         self,
         window: int,

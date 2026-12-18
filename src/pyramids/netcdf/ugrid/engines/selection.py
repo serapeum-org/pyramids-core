@@ -24,7 +24,7 @@ helpers, none of which imports ``ugrid.dataset``.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -2081,6 +2081,70 @@ class _MeshSelection(_MeshEngine):
                 f"topology, not in a coordinate array."
             )
         return cast("MeshDataset", self._ds._assign_time_coords_impl(merged["time"]))
+
+    def groupby_bins(
+        self,
+        bins: int | Sequence[float],
+        how: str = "mean",
+        right: bool = True,
+        include_lowest: bool = True,
+        skipna: bool = True,
+        q: float | None = None,
+    ) -> MeshDataset:
+        """Bin the time axis and reduce each bin to one step.
+
+        :meth:`coarsen` groups a fixed NUMBER of steps per block; this groups by where the
+        stamps FALL, so bins may hold different numbers of steps and an empty bin is possible.
+        `NetCDFBase.selection.groupby_bins` carries the same member. No `dim`: time is the
+        mesh's only non-spatial axis.
+
+        Args:
+            bins: A bin count (the stamp range is split into that many equal-width bins) or an
+                explicit sequence of edges.
+            how: The per-bin reducer, as :meth:`reduce` takes it.
+            right: Whether each bin includes its right edge, as pandas' `cut` spells it.
+            include_lowest: Whether the first bin includes its left edge, so the earliest
+                stamp is not dropped.
+            skipna: Whether a gap is left out of its bin's reduction.
+            q: The quantile, when `how="quantile"`.
+
+        Returns:
+            MeshDataset: A new dataset with one step per bin, stamped at each bin's centre.
+
+        Raises:
+            ValueError: If `bins` is fewer than one bin or fewer than two edges, or `how` is
+                not a reducer the shared gate admits.
+
+        Examples:
+            - Four steps in two bins average to their bin means:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [3.0, 3.0], [5.0, 5.0], [7.0, 7.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> np.asarray(mesh.selection.groupby_bins(2)["d"].data)[:, 0].tolist()
+                [2.0, 6.0]
+
+                ```
+        """
+        if isinstance(bins, int):
+            if bins < 1:
+                raise ValueError(f"groupby_bins: bins must be at least 1, got {bins}.")
+        elif len(list(bins)) < 2:
+            raise ValueError(
+                f"groupby_bins: an explicit edge sequence needs at least two edges to make "
+                f"one bin, got {list(bins)}."
+            )
+        return cast(
+            "MeshDataset",
+            self._ds._groupby_bins_impl(bins, how, right, include_lowest, skipna, q),
+        )
 
 
 _ROLLING_EXP_HOWS = ("mean", "sum", "std", "var")

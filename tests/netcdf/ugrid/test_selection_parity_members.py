@@ -390,3 +390,95 @@ class TestToXyz:
             frame["x"].unique(),
             centroid_x,
         )
+
+
+class TestBroadcastEquals:
+    """`mesh.analysis.broadcast_equals(other)` — equal values, ignoring axis length 1."""
+
+    def test_two_identical_meshes_are_equal(self):
+        """The same values compare equal."""
+        a = _mesh([[1.0, 2.0], [3.0, 4.0]])
+        b = _mesh([[1.0, 2.0], [3.0, 4.0]])
+
+        assert a.analysis.broadcast_equals(b) is True
+
+    def test_different_values_are_not_equal(self):
+        """A changed value makes them unequal."""
+        a = _mesh([[1.0, 2.0], [3.0, 4.0]])
+        b = _mesh([[1.0, 2.0], [3.0, 9.0]])
+
+        assert a.analysis.broadcast_equals(b) is False
+
+    def test_a_single_step_broadcasts_against_many(self):
+        """One step repeated compares equal to the same value at every step.
+
+        Test scenario:
+            This is what separates `broadcast_equals` from `equals` -- a length-1 axis is
+            stretched rather than counted as a difference.
+        """
+        one = _mesh([[5.0, 5.0]])
+        many = _mesh([[5.0, 5.0], [5.0, 5.0], [5.0, 5.0]])
+
+        assert one.analysis.broadcast_equals(many) is True
+
+    def test_a_non_mesh_is_not_equal(self):
+        """Comparing against something else answers False rather than raising."""
+        assert _mesh([[1.0, 2.0]]).analysis.broadcast_equals(object()) is False
+
+
+class TestGroupbyBins:
+    """`mesh.selection.groupby_bins(bins, how)` — bin the time axis and reduce each bin."""
+
+    def test_it_reduces_each_bin(self):
+        """Four steps in two bins give two steps out."""
+        mesh = _mesh(
+            [[1.0, 1.0], [3.0, 3.0], [5.0, 5.0], [7.0, 7.0]],
+            stamps=[0.0, 1.0, 2.0, 3.0],
+        )
+
+        out = mesh.selection.groupby_bins(2)
+
+        assert len(_col0(out)) == 2, _col0(out)
+
+    def test_the_bins_are_averaged_by_default(self):
+        """`[1, 3]` and `[5, 7]` average to 2 and 6."""
+        mesh = _mesh(
+            [[1.0, 1.0], [3.0, 3.0], [5.0, 5.0], [7.0, 7.0]],
+            stamps=[0.0, 1.0, 2.0, 3.0],
+        )
+
+        assert _col0(mesh.selection.groupby_bins(2)) == [2.0, 6.0]
+
+    def test_an_explicit_edge_sequence_is_honoured(self):
+        """Edges name the bins directly."""
+        mesh = _mesh(
+            [[1.0, 1.0], [3.0, 3.0], [5.0, 5.0], [7.0, 7.0]],
+            stamps=[0.0, 1.0, 2.0, 3.0],
+        )
+
+        out = mesh.selection.groupby_bins([-0.5, 1.5, 3.5])
+
+        assert len(_col0(out)) == 2, _col0(out)
+
+    def test_the_reducer_is_forwarded(self):
+        """`how="max"` takes each bin's maximum."""
+        mesh = _mesh(
+            [[1.0, 1.0], [3.0, 3.0], [5.0, 5.0], [7.0, 7.0]],
+            stamps=[0.0, 1.0, 2.0, 3.0],
+        )
+
+        assert _col0(mesh.selection.groupby_bins(2, how="max")) == [3.0, 7.0]
+
+    def test_a_bad_reducer_is_refused(self):
+        """Only the reducers the shared gate admits are accepted."""
+        mesh = _mesh([[1.0, 1.0], [3.0, 3.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError):
+            mesh.selection.groupby_bins(1, how="nonsense")
+
+    def test_fewer_than_one_bin_is_refused(self):
+        """A bin count must be positive."""
+        mesh = _mesh([[1.0, 1.0], [3.0, 3.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError):
+            mesh.selection.groupby_bins(0)
