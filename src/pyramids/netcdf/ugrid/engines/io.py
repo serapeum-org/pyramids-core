@@ -106,8 +106,8 @@ class _MeshIO(_MeshEngine):
                 when the dataset carries more than one.
 
         Returns:
-            DataFrame: Columns `x`, `y`, `time_index` and `value`, one row per element per
-            step, gaps included as NaN.
+            DataFrame: Columns `x`, `y`, `value`, and one index column per non-element axis --
+            `time_index`, then `layer_index` for a layered variable. Gaps are included as NaN.
 
         Raises:
             ValueError: If the dataset has no data variable, or has several and none was
@@ -148,18 +148,29 @@ class _MeshIO(_MeshEngine):
         # element count but two, and at two it silently read the table transposed -- which the
         # two-face fixture cannot detect, since its centroid table equals its own transpose.
         centres = np.asarray(self._ds._element_coords(var.location), dtype="float64")
+        leading = data.shape[:-1] if data.ndim > 1 else (1,)
         flat = (
             data.reshape(-1, data.shape[-1]) if data.ndim > 1 else data.reshape(1, -1)
         )
         steps, elements = flat.shape
-        return DataFrame(
-            {
-                "x": np.tile(centres[:elements, 0], steps),
-                "y": np.tile(centres[:elements, 1], steps),
-                "time_index": np.repeat(np.arange(steps), elements),
-                "value": flat.reshape(-1),
-            }
-        )
+        columns: dict[str, Any] = {
+            "x": np.tile(centres[:elements, 0], steps),
+            "y": np.tile(centres[:elements, 1], steps),
+        }
+        # Every leading axis gets its OWN column. Flattening (time, layer, element) into one
+        # counter and calling it `time_index` mislabelled it: on a 3-step 2-layer variable the
+        # column ran 0..5 while there were only three steps.
+        names = ["time_index", "layer_index"] + [
+            f"axis{i}_index" for i in range(2, len(leading))
+        ]
+        for axis, size in enumerate(leading):
+            repeats = int(np.prod(leading[axis + 1 :])) * elements
+            columns[names[axis]] = np.tile(
+                np.repeat(np.arange(size), repeats),
+                steps * elements // (size * repeats),
+            )
+        columns["value"] = flat.reshape(-1)
+        return DataFrame(columns)
 
     def to_file(
         self,

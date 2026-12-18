@@ -1265,3 +1265,56 @@ class TestRoundTwoMediums:
         assert not [w for w in caught if "geographic CRS" in str(w.message)], [
             str(w.message) for w in caught
         ]
+
+
+class TestLayeredToXyzAndSelectionSpelling:
+    """R2-M7 and R2-M8."""
+
+    @staticmethod
+    def _layered():
+        """Three steps, two layers, two faces."""
+        return MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=FACES,
+            data={"d": np.arange(12.0).reshape(3, 2, 2)},
+            data_locations={"d": "face"},
+        )
+
+    def test_a_layered_variable_gets_one_column_per_axis(self):
+        """Time and layer are separate columns, not one flattened counter.
+
+        Test scenario:
+            `(time, layer, element)` was flattened into a single axis labelled `time_index`,
+            so on a 3-step 2-layer variable that column ran 0..5 while there were 3 steps.
+        """
+        frame = self._layered().io.to_xyz()
+
+        assert "layer_index" in frame.columns, list(frame.columns)
+        assert int(frame["time_index"].max()) == 2, frame["time_index"].max()
+        assert int(frame["layer_index"].max()) == 1, frame["layer_index"].max()
+
+    def test_an_unlayered_variable_keeps_just_the_time_column(self):
+        """The extra column appears only when there is an extra axis."""
+        frame = _mesh([[1.0, 1.0], [2.0, 2.0]]).io.to_xyz()
+
+        assert "layer_index" not in frame.columns, list(frame.columns)
+
+    def test_broadcast_equals_is_reachable_on_selection(self):
+        """`nc.selection.broadcast_equals` works, so the mesh's must too.
+
+        Test scenario:
+            The member sat only on `analysis`, so `mesh.selection.broadcast_equals` raised
+            `AttributeError` where the NetCDF spelling works -- and the parity guard, which
+            compares engine to engine, could not see it at all.
+        """
+        mesh = _mesh([[1.0, 1.0], [2.0, 2.0]])
+
+        assert mesh.selection.broadcast_equals(mesh) is True
+
+    def test_both_spellings_agree(self):
+        """The `selection` spelling forwards rather than reimplementing."""
+        a = _mesh([[1.0, 1.0], [2.0, 2.0]])
+        b = _mesh([[1.0, 1.0], [9.0, 9.0]])
+
+        assert a.selection.broadcast_equals(b) == a.analysis.broadcast_equals(b)

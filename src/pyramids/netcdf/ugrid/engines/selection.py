@@ -2388,6 +2388,23 @@ class _MeshSelection(_MeshEngine):
                 )
         return cast("MeshDataset", self._ds._drop_dims_impl(wanted))
 
+    def broadcast_equals(self, other: Any) -> bool:
+        """Whether two meshes hold the same values once length-1 axes are stretched.
+
+        The same answer as `mesh.analysis.broadcast_equals`, which owns the implementation --
+        this is the accessor spelling `NetCDFBase` uses, where the member sits on `selection`.
+        The mesh keeps it on `analysis` too, beside `equals`, which is where the mesh puts its
+        comparison members; having both spellings means neither class makes the other's
+        `selection.broadcast_equals` an `AttributeError`.
+
+        Args:
+            other: The dataset to compare against.
+
+        Returns:
+            bool: Exactly what `analysis.broadcast_equals(other)` answers.
+        """
+        return self._ds.analysis.broadcast_equals(other)
+
 
 _ROLLING_EXP_HOWS = ("mean", "sum", "std", "var")
 
