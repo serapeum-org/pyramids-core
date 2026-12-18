@@ -27,6 +27,7 @@ do not re-emit the selection family's deprecation warning.
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -104,17 +105,23 @@ class _MeshAnalysis(_MeshEngine):
         )
         return self._ds._rewrap(var, result, nodata=declared)
 
-    def clip_values(
-        self, lower: Any, upper: Any, variable_name: str | None = None
+    def clip(
+        self, min: Any = None, max: Any = None, variable_name: str | None = None
     ) -> Any:
-        """Clamp variable values to ``[lower, upper]``.
+        """Bound variable values to `[min, max]`; a gap stays a gap.
 
-        Named ``clip_values`` to avoid collision with the spatial
-        :meth:`~pyramids.dataset.engines.analysis._Analysis.clip` method.
+        The gaps are left out of the clamping and re-marked afterwards, so a `-9999.0`
+        gap is not lifted to the lower bound and turned into a measurement.
+
+        `clip` clamps values and `crop` subsets geometry, the same way round here as on
+        `Dataset` and `NetCDF`. The clamp was once spelled `clip_values` because the mesh
+        carried a *spatial* `clip`; that one was deprecated by #1723 and removed at 0.90.0,
+        which freed the name (#1687).
 
         Args:
-            lower: Minimum allowed value.
-            upper: Maximum allowed value.
+            min: The lower bound, or `None` for none. Named as xarray names it, matching
+                `pyramids.dataset.engines.analysis._Analysis.clip`.
+            max: The upper bound, or `None` for none.
             variable_name: Variable to act on (default: the only one).
 
         Returns:
@@ -122,20 +129,43 @@ class _MeshAnalysis(_MeshEngine):
 
         See Also:
             round: Round values to a number of decimal places.
+            pyramids.netcdf.ugrid.engines.spatial._MeshSpatial.crop: Subset the geometry.
 
         """
-        var = self._ds._facade_variable("clip_values", variable_name)
+        var = self._ds._facade_variable("clip", variable_name)
         values = np.asarray(var.data)
         domain = _array_ops.notnull(values, var.nodata)
         result, declared = _array_ops.clip_values(
             values,
-            lower,
-            upper,
+            min,
+            max,
             domain=domain,
             sentinel=var.nodata,
-            operation="clip_values",
+            operation="clip",
         )
         return self._ds._rewrap(var, result, nodata=declared)
+
+    def clip_values(
+        self, lower: Any = None, upper: Any = None, variable_name: str | None = None
+    ) -> Any:
+        """Deprecated alias of `clip`, kept for the callers the rename would break.
+
+        Args:
+            lower: The lower bound; `clip`'s `min`.
+            upper: The upper bound; `clip`'s `max`.
+            variable_name: Variable to act on (default: the only one).
+
+        Returns:
+            MeshDataset: Whatever `clip` returns for the same bounds.
+
+        """
+        warnings.warn(
+            "`clip_values` is deprecated; use `clip(min=..., max=...)`, which clamps "
+            "values on every class now that the mesh spatial `clip` is gone (#1687).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.clip(min=lower, max=upper, variable_name=variable_name)
 
     def round(self, decimals: int = 0, variable_name: str | None = None) -> Any:
         """Round variable values to *decimals* decimal places.

@@ -142,3 +142,54 @@ class TestMesh8SpatialTrees:
             assert idx.face_tree is idx.face_centroid_tree
         with pytest.warns(DeprecationWarning, match="face_rtree"):
             assert idx.face_strtree is idx.face_rtree
+
+
+def _static() -> MeshDataset:
+    """Two triangles carrying a static per-face ``v`` of ``[10.0, 20.0]``."""
+    return MeshDataset.from_arrays(
+        node_x=_NODE_X,
+        node_y=_NODE_Y,
+        face_node_connectivity=_TRIANGLES,
+        data={"v": np.array([10.0, 20.0])},
+        data_locations={"v": "face"},
+        epsg=4326,
+    )
+
+
+class TestClipIsTheValueClamp:
+    """#1687: ``analysis.clip_values`` -> ``analysis.clip``, matching the raster verb.
+
+    `clip` clamps values and `crop` subsets geometry on every class. The mesh clamp was
+    spelled `clip_values` only because the mesh once had a *spatial* `clip`; that one was
+    deprecated by #1723 and removed at 0.90.0 by #1838, so the name is free and the two
+    spellings of one operation collapse into the raster's.
+    """
+
+    def test_clip_clamps_values(self):
+        """The new name clamps into `[min, max]`, leaving values inside it alone."""
+        clamped = _static().analysis.clip(12.0, 18.0)
+        assert np.asarray(clamped["v"].data).tolist() == [12.0, 18.0]
+
+    def test_clip_takes_min_and_max_by_keyword(self):
+        """The parameters are `min`/`max`, as on the raster, not `lower`/`upper`."""
+        clamped = _static().analysis.clip(min=12.0, max=18.0)
+        assert np.asarray(clamped["v"].data).tolist() == [12.0, 18.0]
+
+    def test_clip_is_not_the_spatial_subset(self):
+        """`clip` must not have become a geometry op: `crop` still owns that."""
+        mesh = _static()
+        assert not hasattr(mesh.spatial, "clip")
+        assert hasattr(mesh.spatial, "crop")
+
+    def test_old_name_warns_and_matches(self):
+        """`clip_values` still works, warns, and returns what `clip` returns."""
+        with pytest.warns(DeprecationWarning, match="clip"):
+            old = _static().analysis.clip_values(12.0, 18.0)
+        new = _static().analysis.clip(12.0, 18.0)
+        assert np.asarray(old["v"].data).tolist() == np.asarray(new["v"].data).tolist()
+
+    def test_old_name_keeps_its_own_parameter_spelling(self):
+        """A caller passing `lower=`/`upper=` by keyword is not broken by the rename."""
+        with pytest.warns(DeprecationWarning, match="clip"):
+            old = _static().analysis.clip_values(lower=12.0, upper=18.0)
+        assert np.asarray(old["v"].data).tolist() == [12.0, 18.0]
