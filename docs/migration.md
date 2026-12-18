@@ -241,6 +241,33 @@ raster whose band already declares a sentinel, and every non-ODIM file, is untou
   `open_subdataset(...)`.
 - **`what/undetect` is not consulted.** ODIM separates "outside the measured area" (`nodata`) from
   "measured, no echo" (`undetect`); the latter is a real zero, so folding it in would discard data.
+
+**A band declaring CF's `missing_value` now reports it as `no_data_value`, not `None` (issue #1839).**
+CF names a gap two ways, `_FillValue` and `missing_value`, and which one GDAL promotes depends on the
+driver: the netCDF driver promotes both, while the generic HDF5 driver promotes `_FillValue` only and
+leaves `missing_value` in the band's metadata. `Dataset.read_file` now reads it from there for any band
+GDAL left unset. This is the band-level sibling of the ODIM change above — that sentinel lives in
+*dataset* metadata under a convention-gated key, this one on the band under CF's own name.
+
+- **Silent behaviour change on these files.** On a float32 HDF5 declaring `missing_value = -8888`,
+  `no_data_value` goes from `(None,)` to `(-8888.0,)` and `io.read_array(masked=True)` from 0 masked
+  cells to 17 of 20 on the test fixture. Code that treated the sentinel as data — summing a band,
+  computing its own min/max — will change its answer, correctly. There is no deprecation window,
+  because the previous value was wrong rather than deprecated.
+- **`_FillValue` still wins, and a `.nc` is unaffected.** Only a band GDAL left unset is consulted, so
+  a file carrying both attributes keeps the `_FillValue` GDAL already promoted (measured: both declared,
+  `no_data_value` reports the `_FillValue`, not the `missing_value`), and every netCDF arrives already
+  set and is skipped.
+- **Not gated on `Conventions`.** Unlike the ODIM lookup, which requires `Conventions=ODIM_H5` because
+  `what_nodata` is ODIM jargon, `missing_value` is CF's own attribute name with one meaning — including
+  in the many products that declare no `Conventions` attribute at all, which a gate would exclude.
+- **A vector `missing_value` is deliberately not reduced.** CF permits several sentinels; one
+  `NoDataValue` cannot represent a set, so a band declaring `-8888 -9999` reports `None` rather than
+  having one element picked for it. (Note `netcdf/utils.py` and `netcdf/netcdf.py` take the first
+  element in their own CF readers — that inconsistency predates this change and is not resolved here.)
+- **The band is stamped too, and that writes a sidecar.** As with ODIM, the sentinel is set on the GDAL
+  band as well as the `Dataset` attribute so the two cannot disagree, and the price is the same GDAL PAM
+  sidecar (`<file>.aux.xml`) appearing beside such a file the first time pyramids reads it.
 - **The band is stamped too, and that writes a sidecar.** The sentinel is set on the GDAL band as
   well as the `Dataset` attribute, so everything agrees: `analysis.stats()` now reports the real
   range (on a RADOLAN granule, 0–89 rather than min/max/mean all 65535) and `io.to_file()` exports
