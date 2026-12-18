@@ -131,6 +131,38 @@ class _MeshAnalysis(_MeshEngine):
             round: Round values to a number of decimal places.
             pyramids.netcdf.ugrid.engines.spatial._MeshSpatial.crop: Subset the geometry.
 
+        Examples:
+            - Clamp a two-face field into `[12, 18]`:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 4.0, 4.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 2.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"v": np.array([10.0, 20.0])},
+                ...     data_locations={"v": "face"},
+                ... )
+                >>> np.asarray(mesh.analysis.clip(12.0, 18.0)["v"].data).tolist()
+                [12.0, 18.0]
+
+                ```
+            - One-sided: bound from below only, leaving the upper end alone:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 4.0, 4.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 2.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"v": np.array([10.0, 20.0])},
+                ...     data_locations={"v": "face"},
+                ... )
+                >>> np.asarray(mesh.analysis.clip(min=15.0)["v"].data).tolist()
+                [15.0, 20.0]
+
+                ```
+
         """
         var = self._ds._facade_variable("clip", variable_name)
         values = np.asarray(var.data)
