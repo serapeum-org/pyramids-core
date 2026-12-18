@@ -615,7 +615,9 @@ def _odim_h5_no_data_value(
     return sentinel
 
 
-def _cf_missing_value(band_metadata: dict[str, str]) -> float | None:
+def _cf_missing_value(
+    band_metadata: dict[str, str], data_type: int | None = None
+) -> float | int | None:
     """The no-data sentinel a band declares in CF's `missing_value` attribute.
 
     CF names a gap two ways: `_FillValue` and `missing_value`. Which of them GDAL promotes
@@ -639,13 +641,22 @@ def _cf_missing_value(band_metadata: dict[str, str]) -> float | None:
     guess: one `NoDataValue` cannot represent a set, and picking an element would mask
     some gap cells while leaving others as data.
 
+    The value is parsed in the band's own domain. A 64-bit integer band is read with
+    `int`, because `float` cannot hold its range exactly -- `Int64`'s maximum
+    `9223372036854775807` becomes `9223372036854775808` through a float, which is both
+    wrong and outside the type, and GDAL rejects it. Every other type is read with `float`.
+
     Args:
         band_metadata: One band's GDAL metadata dictionary, as
             `band.GetMetadata()` returns it.
+        data_type: The band's GDAL type, as `band.DataType` reports it. `gdal.GDT_Int64`
+            and `gdal.GDT_UInt64` are parsed as integers; anything else, including the
+            default `None`, as a float.
 
     Returns:
-        The declared sentinel as a float, or `None` when the band declares none, declares
-        several, or declares something non-numeric.
+        The declared sentinel -- an `int` for a 64-bit integer band, else a `float` -- or
+        `None` when the band declares none, declares several, or declares something
+        non-numeric.
 
     Examples:
         - A band declaring a single sentinel:
@@ -667,12 +678,24 @@ def _cf_missing_value(band_metadata: dict[str, str]) -> float | None:
             True
 
             ```
+        - A 64-bit integer band keeps its exact value, which a float would round:
+            ```python
+            >>> from osgeo import gdal
+            >>> _cf_missing_value(
+            ...     {"missing_value": "9223372036854775807"}, gdal.GDT_Int64
+            ... )
+            9223372036854775807
+            >>> int(float("9223372036854775807"))
+            9223372036854775808
+
+            ```
     """
-    sentinel: float | None = None
+    sentinel: float | int | None = None
     raw = band_metadata.get("missing_value")
     if raw is not None:
+        parse = int if data_type in (gdal.GDT_Int64, gdal.GDT_UInt64) else float
         try:
-            sentinel = float(raw)
+            sentinel = parse(raw)
         except (TypeError, ValueError):
             # A vector sentinel ("-8888 -9999", "{-8888,-9999}") or a non-numeric value.
             sentinel = None
@@ -1122,9 +1145,17 @@ class Dataset(RasterBase):
             for index, value in enumerate(self._no_data_value, start=1):
                 if value is None:
                     band = src.GetRasterBand(index)
-                    declared_cf = _cf_missing_value(band.GetMetadata())
+                    declared_cf = _cf_missing_value(band.GetMetadata(), band.DataType)
                     if declared_cf is not None:
-                        band.SetNoDataValue(declared_cf)
+                        # The 64-bit integer types have their own accessors, and the plain
+                        # one raises for them rather than falling back -- stamping with a
+                        # float would abort the read of a file that opens without this.
+                        if band.DataType == gdal.GDT_Int64:
+                            band.SetNoDataValueAsInt64(declared_cf)
+                        elif band.DataType == gdal.GDT_UInt64:
+                            band.SetNoDataValueAsUInt64(declared_cf)
+                        else:
+                            band.SetNoDataValue(declared_cf)
                         self._no_data_value[index - 1] = declared_cf
         self._band_names = self._get_band_names()
         self._band_units = [

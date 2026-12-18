@@ -169,6 +169,49 @@ class TestReadFileCfMissingValue:
             f"{dataset.no_data_value}"
         )
 
+    @pytest.mark.parametrize(
+        "gdal_type, type_name, sentinel",
+        [
+            (gdal.GDT_Int64, "Int64", -9999),
+            (gdal.GDT_UInt64, "UInt64", 9999),
+        ],
+    )
+    def test_it_stamps_a_64_bit_integer_band(
+        self, tmp_path, gdal_type, type_name, sentinel
+    ):
+        """A 64-bit integer band is stamped through its own accessor, not the float one.
+
+        The GDAL Python binding routes `GDT_Int64` / `GDT_UInt64` bands to
+        `SetNoDataValueAsInt64` / `AsUInt64`, and the plain `SetNoDataValue` raises for them
+        rather than falling back -- so stamping such a band with a float aborts the read of a
+        file that opens fine without the promotion. These types are first-class here, so the
+        promotion has to dispatch the way `_Spatial` already does.
+        """
+        base = tmp_path / "base.tif"
+        raster = gdal.GetDriverByName("GTiff").Create(str(base), 4, 4, 1, gdal_type)
+        raster.GetRasterBand(1).WriteArray(np.arange(16).reshape(4, 4).astype("int64"))
+        raster.FlushCache()
+        raster = None
+
+        vrt = tmp_path / f"{type_name}.vrt"
+        vrt.write_text(
+            '<VRTDataset rasterXSize="4" rasterYSize="4">\n'
+            f'  <VRTRasterBand band="1" dataType="{type_name}">\n'
+            f'    <Metadata><MDI key="missing_value">{sentinel}</MDI></Metadata>\n'
+            f'    <SimpleSource><SourceFilename relativeToVRT="0">{base}</SourceFilename>\n'
+            "    <SourceBand>1</SourceBand></SimpleSource>\n"
+            "  </VRTRasterBand>\n</VRTDataset>\n"
+        )
+
+        dataset = Dataset.read_file(str(vrt))
+
+        assert dataset.no_data_value == (sentinel,), (
+            f"a {type_name} band must be stamped with {sentinel}, got {dataset.no_data_value}"
+        )
+        assert dataset.raster.GetRasterBand(1).GetNoDataValue() == sentinel, (
+            f"the {type_name} band itself must carry the sentinel"
+        )
+
 
 class TestCfMissingValueHelper:
     """`_cf_missing_value` reads one band's declared sentinel."""
