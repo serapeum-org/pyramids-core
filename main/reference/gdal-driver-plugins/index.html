@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -5123,6 +5123,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#dependent-dll-resolution-on-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependent DLL resolution on Windows
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -7970,6 +7981,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#dependent-dll-resolution-on-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependent DLL resolution on Windows
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -8148,12 +8170,53 @@ addition, so <code>LAZY_SUPPORT_API_VERSION</code> does not change.</p>
 <p><code>PYRAMIDS_MANAGE_GDAL_ENV=0</code> also switches the promotion off, alongside everything else in
 <a href="#leaving-the-hosts-gdal-alone">Leaving the host's GDAL alone</a> — widening the scope is a process-global GDAL
 change, so a host-managed environment keeps it.</p>
+<h3 id="dependent-dll-resolution-on-windows"><a class="toclink" href="#dependent-dll-resolution-on-windows">Dependent DLL resolution on Windows</a><a class="headerlink" href="#dependent-dll-resolution-on-windows" title="Permanent link">#</a></h3>
+<p>The same <code>dlopen</code>-by-libgdal problem has a different shape on Windows. GDAL loads the plugin with a plain
+<code>LoadLibrary</code>, and Windows PE has no <code>$ORIGIN</code> / <code>@loader_path</code> — so the plugin's <strong>dependent</strong> DLLs are resolved
+through the standard search order, which does not include the plugin's own directory. A runtime library shipped
+<em>beside</em> the plugin (the Arrow DLLs next to <code>ogr_Parquet.dll</code>) is therefore invisible at load, and it fails with:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="go">ERROR 1: Can't load requested DLL: ...\site-packages\&lt;dist&gt;\gdalplugins\ogr_Parquet.dll</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="go">126: The specified module could not be found.</span>
+</code></pre></div>
+<p>Error 126 names the <strong>plugin</strong>, not the dependency it could not find, which makes it read like a missing plugin
+rather than a missing library.</p>
+<p><code>import pyramids</code> now puts each companion plugin directory on <code>%PATH%</code> before GDAL loads the plugin, so those
+siblings resolve. Core has to do this: the discovery scan never imports your package (see
+<a href="#registering-a-plugin-directory">Registering a plugin directory</a>), so a companion gets no import-time hook of
+its own on that path. It is prepended once per process, no-ops when there are no companions, no-ops off Windows,
+and — like everything else here — no-ops under
+<a href="#leaving-the-hosts-gdal-alone"><code>PYRAMIDS_MANAGE_GDAL_ENV=0</code></a>.</p>
+<div class="admonition note">
+<p class="admonition-title">When the load actually happens</p>
+<p>A plugin GDAL loads eagerly is resolved during <code>gdal.AllRegister()</code>. A <strong>deferred</strong> plugin (GDAL &gt;= 3.9, and
+these wheels ship 3.13) is registered from its metadata first — <code>ogr.GetDriverByName(...)</code> returns a driver
+with the dependent DLLs still unresolvable — and is only fully loaded at its first real use, which is where
+the 126 then surfaces. Core registers the directory before <code>AllRegister</code> because that is the earliest point
+either kind of load can happen; if you are diagnosing a 126, note that for a deferred plugin it arrives at
+the first driver call, not at import.</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Put the dependent DLLs in the plugin directory itself</p>
+<p>Only the <strong>plugin directory</strong> — the one your entry point resolves to — goes on <code>%PATH%</code>. A delvewheel-style
+<code>&lt;dist&gt;.libs/</code> sibling does <strong>not</strong>, so dependent libraries placed there will still not be found. Ship them
+next to the <code>.dll</code> the entry point points at.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title"><code>os.add_dll_directory</code> is not a substitute</p>
+<p>A directory passed to <code>os.add_dll_directory</code> is only searched under the <code>LOAD_LIBRARY_SEARCH_USER_DIRS</code> flag,
+which GDAL's plugin loader does not pass — so it does nothing for a GDAL-loaded plugin. The <code>%PATH%</code> prepend
+is the half that works; core takes a handle as well, for ordinary ctypes-style loads of the same directory.
+Two further gotchas seen in practice: an import library built with <code>lib /def</code> and no <code>LIBRARY</code> statement
+records <code>gdal.dll</code>, but the wheels ship a content-hashed <code>gdal-&lt;hash&gt;.dll</code>; and Arrow's Windows DLLs import
+<code>MSVCP140_ATOMIC_WAIT.dll</code>, a VC++ redist component that is present on the CI runners but may not be on a
+user's machine.</p>
+</div>
 <h2 id="registering-a-plugin-directory"><a class="toclink" href="#registering-a-plugin-directory">Registering a plugin directory</a><a class="headerlink" href="#registering-a-plugin-directory" title="Permanent link">#</a></h2>
 <p>Declare the entry point in your distribution's <code>pyproject.toml</code>. The <strong>value is a module name</strong>, optionally
 followed by <code>:&lt;relative-subdir&gt;</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">[project.entry-points.</span><span class="s2">"pyramids.gdal_plugin_path"</span><span class="k">]</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">parquet</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"pyramids_parquet"</span><span class="w">            </span><span class="c1"># -&gt; &lt;pyramids_parquet&gt;/gdalplugins/</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">other</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s2">"some_pkg:native/plugins"</span><span class="w">     </span><span class="c1"># -&gt; &lt;some_pkg&gt;/native/plugins/</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[project.entry-points.</span><span class="s2">"pyramids.gdal_plugin_path"</span><span class="k">]</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">parquet</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"pyramids_parquet"</span><span class="w">            </span><span class="c1"># -&gt; &lt;pyramids_parquet&gt;/gdalplugins/</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">other</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s2">"some_pkg:native/plugins"</span><span class="w">     </span><span class="c1"># -&gt; &lt;some_pkg&gt;/native/plugins/</span>
 </code></pre></div>
 <p>Omitting the subdir means <code>gdalplugins/</code>. The subdir must stay inside the package — an absolute path, or one
 containing <code>..</code>, is refused.</p>
@@ -8221,15 +8284,15 @@ the plugin <em>is</em> installed but cannot load its own dependencies, which is 
 present until it is first used.</p>
 <p><code>iter_features</code> is a generator, so the call itself returns normally and the error surfaces on the first item.
 Wrap the iteration, not the call:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">list</span><span class="p">(</span><span class="n">FeatureCollection</span><span class="o">.</span><span class="n">iter_features</span><span class="p">(</span><span class="s2">"reaches.parquet"</span><span class="p">))</span>   <span class="c1"># doctest: +SKIP</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">Traceback</span> <span class="p">(</span><span class="n">most</span> <span class="n">recent</span> <span class="n">call</span> <span class="n">last</span><span class="p">):</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="o">...</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">pyramids</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">_errors</span><span class="o">.</span><span class="n">VectorDriverError</span><span class="p">:</span> <span class="n">Streaming</span> <span class="s1">'reaches.parquet'</span> <span class="n">requires</span> <span class="n">reading</span> <span class="n">it</span> <span class="n">through</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">GDAL</span><span class="o">/</span><span class="n">OGR</span><span class="o">.</span> <span class="n">The</span> <span class="n">active</span> <span class="n">GDAL</span> <span class="n">has</span> <span class="n">no</span> <span class="n">OGR</span> <span class="s2">"Parquet"</span> <span class="n">driver</span><span class="o">.</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>  <span class="o">-</span> <span class="n">conda</span><span class="o">-</span><span class="n">forge</span><span class="p">:</span> <span class="n">conda</span> <span class="n">install</span> <span class="o">-</span><span class="n">c</span> <span class="n">conda</span><span class="o">-</span><span class="n">forge</span> <span class="n">libgdal</span><span class="o">-</span><span class="n">arrow</span><span class="o">-</span><span class="n">parquet</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>  <span class="o">-</span> <span class="ow">or</span> <span class="n">point</span> <span class="n">GDAL_DRIVER_PATH</span> <span class="n">at</span> <span class="n">a</span> <span class="n">directory</span> <span class="n">holding</span> <span class="n">a</span> <span class="n">matching</span> <span class="n">plugin</span><span class="p">,</span> <span class="ow">or</span> <span class="n">register</span> <span class="n">it</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">through</span> <span class="n">the</span> <span class="s1">'pyramids.gdal_plugin_path'</span> <span class="n">entry</span> <span class="n">point</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="n">For</span> <span class="n">an</span> <span class="ow">in</span><span class="o">-</span><span class="n">memory</span> <span class="n">read</span> <span class="n">that</span> <span class="n">needs</span> <span class="n">no</span> <span class="n">GDAL</span> <span class="n">driver</span><span class="p">,</span> <span class="n">use</span> <span class="n">FeatureCollection</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">()</span> <span class="n">instead</span><span class="o">.</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="o">&gt;&gt;&gt;</span> <span class="nb">list</span><span class="p">(</span><span class="n">FeatureCollection</span><span class="o">.</span><span class="n">iter_features</span><span class="p">(</span><span class="s2">"reaches.parquet"</span><span class="p">))</span>   <span class="c1"># doctest: +SKIP</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">Traceback</span> <span class="p">(</span><span class="n">most</span> <span class="n">recent</span> <span class="n">call</span> <span class="n">last</span><span class="p">):</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="o">...</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">pyramids</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">_errors</span><span class="o">.</span><span class="n">VectorDriverError</span><span class="p">:</span> <span class="n">Streaming</span> <span class="s1">'reaches.parquet'</span> <span class="n">requires</span> <span class="n">reading</span> <span class="n">it</span> <span class="n">through</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">GDAL</span><span class="o">/</span><span class="n">OGR</span><span class="o">.</span> <span class="n">The</span> <span class="n">active</span> <span class="n">GDAL</span> <span class="n">has</span> <span class="n">no</span> <span class="n">OGR</span> <span class="s2">"Parquet"</span> <span class="n">driver</span><span class="o">.</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>  <span class="o">-</span> <span class="n">conda</span><span class="o">-</span><span class="n">forge</span><span class="p">:</span> <span class="n">conda</span> <span class="n">install</span> <span class="o">-</span><span class="n">c</span> <span class="n">conda</span><span class="o">-</span><span class="n">forge</span> <span class="n">libgdal</span><span class="o">-</span><span class="n">arrow</span><span class="o">-</span><span class="n">parquet</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>  <span class="o">-</span> <span class="ow">or</span> <span class="n">point</span> <span class="n">GDAL_DRIVER_PATH</span> <span class="n">at</span> <span class="n">a</span> <span class="n">directory</span> <span class="n">holding</span> <span class="n">a</span> <span class="n">matching</span> <span class="n">plugin</span><span class="p">,</span> <span class="ow">or</span> <span class="n">register</span> <span class="n">it</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">through</span> <span class="n">the</span> <span class="s1">'pyramids.gdal_plugin_path'</span> <span class="n">entry</span> <span class="n">point</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="n">For</span> <span class="n">an</span> <span class="ow">in</span><span class="o">-</span><span class="n">memory</span> <span class="n">read</span> <span class="n">that</span> <span class="n">needs</span> <span class="n">no</span> <span class="n">GDAL</span> <span class="n">driver</span><span class="p">,</span> <span class="n">use</span> <span class="n">FeatureCollection</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">()</span> <span class="n">instead</span><span class="o">.</span>
 </code></pre></div>
 <p>Whether the drivers should be vendored, and in what shape, is tracked in
 <a href="https://github.com/serapeum-org/pyramids-core/issues/457">#457</a>.</p>
