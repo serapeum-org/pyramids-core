@@ -24,6 +24,7 @@ helpers, none of which imports ``ugrid.dataset``.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -32,11 +33,11 @@ import numpy as np
 from pyramids.base import _timeseries
 from pyramids.base._reductions import (
     INTERP_METHODS,
-    rolling_exp_axis,
     WEIGHTED_HOWS,
     gaps_as_nan,
     interpolated,
     pushed,
+    rolling_exp_axis,
     shifted,
     weighted_statistic,
 )
