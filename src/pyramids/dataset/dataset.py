@@ -1050,12 +1050,20 @@ class Dataset(RasterBase):
                 captures nothing (#1025).
 
         Notes:
-            One band property is not taken from GDAL alone. For an ODIM_H5 granule
-            -- the EUMETNET OPERA radar format -- the no-data sentinel lives in file
-            metadata that GDAL's generic HDF5 driver never promotes to the band, so
-            :attr:`no_data_value` is filled from there for any band GDAL left unset
-            (#1801). See :func:`_odim_h5_no_data_value` for the gate; every other
-            raster is untouched.
+            One band property is not taken from GDAL alone. Two conventions declare a
+            no-data sentinel in metadata that GDAL never promotes to the band, so
+            :attr:`no_data_value` is filled from there for any band GDAL left unset,
+            and the value is stamped onto the band so the two cannot disagree:
+
+            * an ODIM_H5 granule -- the EUMETNET OPERA radar format -- whose sentinel
+              GDAL's generic HDF5 driver leaves in *dataset* metadata (#1801). See
+              :func:`_odim_h5_no_data_value`, which gates on ``Conventions``.
+            * a band carrying CF's ``missing_value``, which GDAL leaves in *band*
+              metadata while promoting CF's other spelling, ``_FillValue``, normally
+              (#1839). See :func:`_cf_missing_value`.
+
+            A raster declaring neither is untouched, and a band GDAL already set is
+            never overwritten.
         """
         self.logger = logging.getLogger(__name__)
         super().__init__(
