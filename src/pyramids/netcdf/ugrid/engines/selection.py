@@ -32,6 +32,7 @@ import numpy as np
 from pyramids.base import _timeseries
 from pyramids.base._reductions import (
     INTERP_METHODS,
+    rolling_exp_axis,
     WEIGHTED_HOWS,
     gaps_as_nan,
     interpolated,
@@ -1960,6 +1961,74 @@ class _MeshSelection(_MeshEngine):
         return cast(
             "MeshDataset", self._ds._pad_time_impl(before, after, constant_values)
         )
+
+    def rolling_exp(self, alpha: float, *, how: str = "mean") -> MeshDataset:
+        """Smooth along time with exponentially decaying weights.
+
+        :meth:`rolling` with an infinite window. `rolling` averages a fixed window with equal
+        weights, so it costs the first `window - 1` steps to no-data and forgets everything
+        older than the window. This weights every earlier step instead, decaying geometrically
+        -- pandas' **adjusted** exponentially-weighted statistic, a normalised weighted sum over
+        the steps seen so far, so the axis keeps its full length.
+
+        The reduction is the shared `rolling_exp_axis` kernel, the same one
+        `NetCDFBase.selection.rolling_exp` runs, so the two cannot drift on the weighting. No
+        `dim`: time is the mesh's only non-spatial axis.
+
+        Args:
+            alpha: Smoothing factor in `(0, 1]`. The weight of each earlier step falls by
+                `1 - alpha` per step, so a larger alpha forgets faster; `1.0` returns each
+                step unchanged.
+            how: `"mean"` (default), `"sum"`, `"std"` or `"var"`.
+
+        Returns:
+            MeshDataset: A new dataset, same shape, every temporal variable smoothed.
+
+        Raises:
+            TypeError: If `alpha` is not a number, or is a `bool`.
+            ValueError: If `alpha` is outside `(0, 1]`, or `how` is not one of the four.
+
+        Examples:
+            - At `alpha=1.0` every earlier step has zero weight, so each step is itself:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [5.0, 1.0], [3.0, 1.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> np.asarray(mesh.selection.rolling_exp(1.0)["d"].data)[:, 0].tolist()
+                [1.0, 5.0, 3.0]
+
+                ```
+        """
+        if isinstance(alpha, bool) or not isinstance(alpha, (int, float)):
+            raise TypeError(
+                f"rolling_exp: alpha must be a real number in (0, 1], got {alpha!r}."
+            )
+        if not 0.0 < float(alpha) <= 1.0:
+            raise ValueError(
+                f"rolling_exp: alpha must be in (0, 1], got {alpha}. At 0 no step would carry "
+                f"any weight; above 1 the weights would alternate sign."
+            )
+        if how not in _ROLLING_EXP_HOWS:
+            raise ValueError(
+                f"rolling_exp: how must be one of {list(_ROLLING_EXP_HOWS)}, got {how!r}."
+            )
+        return self._ds._transform_time(
+            "rolling_exp",
+            lambda data, axis: rolling_exp_axis(
+                data, float(alpha), how, axis=axis, nodata=None
+            ),
+            restore_sentinel=True,
+        )
+
+
+_ROLLING_EXP_HOWS = ("mean", "sum", "std", "var")
 
 
 class MeshCumulativeAccessor:

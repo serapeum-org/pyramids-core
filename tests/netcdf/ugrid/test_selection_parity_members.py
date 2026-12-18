@@ -203,3 +203,74 @@ class TestPad:
 
         with pytest.raises(ValueError):
             mesh.selection.pad(time=-1)
+
+
+class TestRollingExp:
+    """`mesh.selection.rolling_exp(alpha)` — exponentially-weighted smoothing along time."""
+
+    def test_it_keeps_the_axis_length(self):
+        """Unlike `rolling`, an infinite window costs no leading steps."""
+        mesh = _mesh([[10.0, 1.0], [10.0, 1.0], [10.0, 1.0], [20.0, 1.0]])
+
+        out = mesh.selection.rolling_exp(0.5)
+
+        assert len(_col0(out)) == 4, _col0(out)
+
+    def test_the_adjusted_weighting_is_used(self):
+        """`[10, 10, 10, 20]` at alpha=0.5 gives pandas' ADJUSTED EWM, not the bare recursion.
+
+        Test scenario:
+            The adjusted form normalises by the weights seen so far, so the first step is the
+            value itself and the last is pulled part-way toward 20. The `adjust=False`
+            recursion would give a different series, which is why the shared kernel is reused
+            rather than reimplemented.
+        """
+        mesh = _mesh([[10.0, 1.0], [10.0, 1.0], [10.0, 1.0], [20.0, 1.0]])
+
+        series = _col0(mesh.selection.rolling_exp(0.5))
+
+        assert series[0] == pytest.approx(10.0), series
+        assert 10.0 < series[-1] < 20.0, series
+
+    def test_alpha_one_returns_the_values_unchanged(self):
+        """At alpha=1 every earlier step has zero weight, so each step is itself."""
+        mesh = _mesh([[1.0, 1.0], [5.0, 1.0], [3.0, 1.0]])
+
+        assert _col0(mesh.selection.rolling_exp(1.0)) == [1.0, 5.0, 3.0]
+
+    @pytest.mark.parametrize("how", ["mean", "sum", "std", "var"])
+    def test_the_four_reducers_are_accepted(self, how):
+        """All four of the NetCDF side's reducers work.
+
+        Args:
+            how: the reducer under test.
+        """
+        mesh = _mesh([[10.0, 1.0], [10.0, 1.0], [20.0, 1.0]])
+
+        assert mesh.selection.rolling_exp(0.5, how=how) is not None
+
+    def test_a_fifth_reducer_is_refused(self):
+        """Only the four are supported."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 1.0]])
+
+        with pytest.raises(ValueError):
+            mesh.selection.rolling_exp(0.5, how="median")
+
+    @pytest.mark.parametrize("alpha", [0.0, -0.5, 1.5])
+    def test_an_alpha_outside_the_half_open_unit_interval_is_refused(self, alpha):
+        """`alpha` must be in `(0, 1]`.
+
+        Args:
+            alpha: an out-of-range smoothing factor.
+        """
+        mesh = _mesh([[1.0, 1.0], [2.0, 1.0]])
+
+        with pytest.raises(ValueError):
+            mesh.selection.rolling_exp(alpha)
+
+    def test_a_non_numeric_alpha_is_refused(self):
+        """A bool is not a smoothing factor."""
+        mesh = _mesh([[1.0, 1.0], [2.0, 1.0]])
+
+        with pytest.raises(TypeError):
+            mesh.selection.rolling_exp(True)
