@@ -1834,6 +1834,56 @@ class _MeshSelection(_MeshEngine):
         self._ds._require_temporal("cumulative")
         return MeshCumulativeAccessor(self._ds)
 
+    def interp(self, method: str = "linear", **coords: Any) -> MeshDataset:
+        """Interpolate the time coordinate onto new values, in xarray's `interp` spelling.
+
+        xarray spells this `interp(dim=targets)`; the mesh already answers it as
+        :meth:`interp_time`, so this forwards there rather than interpolating a second way.
+        `NetCDFBase.selection.interp` carries the same member, which is the divergence #1840
+        records.
+
+        Only `time=` is accepted. A mesh's other axes are its elements (`node`, `face`, `edge`)
+        and its layers, none of which is a coordinate to resample onto new values, so a second
+        `dim=targets` pair has nothing to apply to.
+
+        Args:
+            method: Passed to :meth:`interp_time` -- `"linear"` (default), `"nearest"`,
+                `"zero"`, `"slinear"`, `"quadratic"`, `"cubic"`, `"previous"` or `"next"`.
+            **coords: Exactly one pair, `time=<target stamps>`.
+
+        Returns:
+            MeshDataset: Exactly what `interp_time(targets, method=method)` answers.
+
+        Raises:
+            ValueError: If `coords` is not exactly one `time=` pair.
+
+        Examples:
+            - A linear ramp sampled between its stamps gives the midpoints:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[0.0, 0.0], [10.0, 10.0], [20.0, 20.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> out = mesh.selection.interp(time=[0.5, 1.5])
+                >>> np.asarray(out["d"].data)[:, 0].tolist()
+                [5.0, 15.0]
+
+                ```
+        """
+        if list(coords) != ["time"]:
+            raise ValueError(
+                f"interp: a mesh interpolates along `time` only, so exactly one `time=` "
+                f"target is expected; got {sorted(coords) or 'no dimension'}. Its element "
+                f"and layer axes are not coordinates to resample onto new values."
+            )
+        return cast("MeshDataset", self.interp_time(coords["time"], method=method))
+
 
 class MeshCumulativeAccessor:
     """What :meth:`_MeshSelection.cumulative` hands back: `sum()` and `prod()` along time.

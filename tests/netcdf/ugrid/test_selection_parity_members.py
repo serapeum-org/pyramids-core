@@ -94,3 +94,53 @@ class TestCumulative:
 
         with pytest.raises(ValueError):
             mesh.selection.cumulative()
+
+
+class TestInterp:
+    """`mesh.selection.interp(time=...)` — xarray's spelling over `interp_time`."""
+
+    def test_it_matches_interp_time(self):
+        """`interp(time=targets)` is exactly what `interp_time(targets)` answers."""
+        mesh = _mesh([[0.0, 0.0], [10.0, 10.0], [20.0, 20.0]], stamps=[0.0, 1.0, 2.0])
+
+        viaspelling = mesh.selection.interp(time=[0.5, 1.5])
+        direct = mesh.selection.interp_time([0.5, 1.5])
+
+        assert _col0(viaspelling) == _col0(direct), (_col0(viaspelling), _col0(direct))
+
+    def test_it_interpolates_onto_the_midpoints(self):
+        """A linear ramp sampled between its stamps gives the midpoint values."""
+        mesh = _mesh([[0.0, 0.0], [10.0, 10.0], [20.0, 20.0]], stamps=[0.0, 1.0, 2.0])
+
+        assert _col0(mesh.selection.interp(time=[0.5, 1.5])) == [5.0, 15.0]
+
+    def test_the_method_is_forwarded(self):
+        """`method="nearest"` reaches the interpolation rather than being ignored."""
+        mesh = _mesh([[0.0, 0.0], [10.0, 10.0], [20.0, 20.0]], stamps=[0.0, 1.0, 2.0])
+
+        nearest = _col0(mesh.selection.interp("nearest", time=[0.4]))
+        linear = _col0(mesh.selection.interp("linear", time=[0.4]))
+
+        assert nearest != linear, (nearest, linear)
+        assert nearest == _col0(mesh.selection.interp_time([0.4], method="nearest"))
+
+    def test_a_dimension_other_than_time_is_refused(self):
+        """Time is the mesh's only interpolable axis, so another name is an error."""
+        mesh = _mesh([[0.0, 0.0], [10.0, 10.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)time"):
+            mesh.selection.interp(face=[0.5])
+
+    def test_no_dimension_at_all_is_refused(self):
+        """Calling it with no target coordinates names what is missing."""
+        mesh = _mesh([[0.0, 0.0], [10.0, 10.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)time"):
+            mesh.selection.interp()
+
+    def test_more_than_one_dimension_is_refused(self):
+        """A mesh has one axis, so two dim=targets pairs cannot both apply."""
+        mesh = _mesh([[0.0, 0.0], [10.0, 10.0]], stamps=[0.0, 1.0])
+
+        with pytest.raises(ValueError, match=r"(?i)time"):
+            mesh.selection.interp(time=[0.5], layer=[1.0])
