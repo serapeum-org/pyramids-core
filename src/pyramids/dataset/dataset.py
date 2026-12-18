@@ -690,16 +690,16 @@ def _cf_missing_value(
 
             ```
     """
-    sentinel: float | int | None = None
+    parsed: float | int | None = None
     raw = band_metadata.get("missing_value")
     if raw is not None:
         parse = int if data_type in (gdal.GDT_Int64, gdal.GDT_UInt64) else float
         try:
-            sentinel = parse(raw)
+            parsed = parse(raw)
         except (TypeError, ValueError):
             # A vector sentinel ("-8888 -9999", "{-8888,-9999}") or a non-numeric value.
-            sentinel = None
-    return sentinel
+            parsed = None
+    return parsed
 
 
 def _derive_band_names(paths: list[str]) -> list[str]:
@@ -1173,12 +1173,12 @@ class Dataset(RasterBase):
             band = src.GetRasterBand(index)
             # The ODIM sentinel is one per file; CF's is read per band, because CF defines
             # the attribute on the variable.
-            sentinel = declared
-            if sentinel is None:
-                sentinel = _cf_missing_value(band.GetMetadata(), band.DataType)
-            if sentinel is not None:
-                self._stamp_no_data(band, sentinel)
-                self._no_data_value[index - 1] = sentinel
+            resolved = declared
+            if resolved is None:
+                resolved = _cf_missing_value(band.GetMetadata(), band.DataType)
+            if resolved is not None:
+                self._stamp_no_data(band, resolved)
+                self._no_data_value[index - 1] = resolved
 
     @property
     def io(self) -> _IO:
