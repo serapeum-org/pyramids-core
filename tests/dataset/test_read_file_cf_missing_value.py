@@ -12,7 +12,7 @@ This is the band-level sibling of the ODIM_H5 `what/nodata` promotion in
 `tests.dataset.test_read_file_odim_nodata` -- that sentinel lives in *dataset* metadata under a
 convention-gated key, this one on the band under CF's own name.
 
-The fixture ``tests/data/cf/cf_missing_value.h5`` is a 4x5 float32 miniature carrying the
+The fixture `tests/data/cf/cf_missing_value.h5` is a 4x5 float32 miniature carrying the
 attribute on the array. It was generated with::
 
     a = np.full((4, 5), -8888.0, dtype="float32")
@@ -24,7 +24,7 @@ attribute on the array. It was generated with::
         d.attrs["units"] = "mm"
         d.attrs["long_name"] = "precipitation amount"
 
-It is committed rather than built per-test for the same reason the ODIM one is: ``h5py`` is a
+It is committed rather than built per-test for the same reason the ODIM one is: `h5py` is a
 ``[lazy]``-feature conda dependency, absent from the bare-wheel env these `core` tests also
 run in, while GDAL reads HDF5 natively -- so the fixture needs no writer at test time.
 """
@@ -60,10 +60,10 @@ def granule(tmp_path):
 
 
 class TestReadFileCfMissingValue:
-    """`Dataset.read_file` on an HDF5 declaring ``missing_value``."""
+    """`Dataset.read_file` on an HDF5 declaring `missing_value`."""
 
     def test_it_surfaces_the_declared_sentinel(self, granule):
-        """The band reports the ``missing_value`` the file declares, not `None`."""
+        """The band reports the `missing_value` the file declares, not `None`."""
         dataset = Dataset.read_file(str(granule))
         assert dataset.no_data_value == (-8888.0,), (
             f"expected the declared sentinel -8888.0, got {dataset.no_data_value}"
