@@ -124,6 +124,7 @@ both paths.
 | `isnull(variable_name)` | **(F)** | Boolean mask — `True` where missing |
 | `notnull(variable_name)` | **(F)** | Boolean mask — `True` where valid |
 | `clip(min, max, variable_name)` | **(F)** | Clamp values to `[min, max]` |
+| `clip_values(lower, upper, variable_name)` | **(F)** | *Deprecated* — clamp values; use `clip` |
 | `round(decimals, variable_name)` | **(F)** | Round to N decimal places |
 | `astype(dtype, variable_name)` | **(F)** | Cast variable to a different dtype |
 | `isin(test_values, variable_name)` | **(F)** | Boolean mask for set membership |
