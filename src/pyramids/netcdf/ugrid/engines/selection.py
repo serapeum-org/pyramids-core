@@ -1792,3 +1792,97 @@ class _MeshSelection(_MeshEngine):
                 coordinates are not numeric.
         """
         return self._ds._interp_time_impl(new_times, method=method, bounds=bounds)
+
+    def cumulative(self) -> MeshCumulativeAccessor:
+        """Accumulate along time, in xarray's accessor form.
+
+        xarray spells the running total `cumulative(dim).sum()`. The mesh already answers both
+        operations directly, as :meth:`cumsum` and :meth:`cumprod`, so this is the accessor
+        spelling over them -- it forwards, and the two spellings cannot drift. `NetCDFBase`
+        carries the same pairing, which is the divergence #1840 records.
+
+        No `dim` argument: time is the mesh's only non-spatial axis, the convention its other
+        along-time members follow.
+
+        The mesh is checked for a temporal variable **here**, when the accessor is built, rather
+        than when a reducer runs -- so an accessor in hand is always one that will work.
+
+        Returns:
+            MeshCumulativeAccessor: An accessor exposing `sum()` and `prod()`.
+
+        Raises:
+            ValueError: If no variable carries a time axis.
+
+        Examples:
+            - The running total of `[1, 2, 3]`, and its agreement with `cumsum`:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> np.asarray(mesh.selection.cumulative().sum()["d"].data)[:, 0].tolist()
+                [1.0, 3.0, 6.0]
+
+                ```
+        """
+        self._ds._require_temporal("cumulative")
+        return MeshCumulativeAccessor(self._ds)
+
+
+class MeshCumulativeAccessor:
+    """What :meth:`_MeshSelection.cumulative` hands back: `sum()` and `prod()` along time.
+
+    xarray's accessor spelling for the running total and running product. Both reducers forward to
+    the members that already answer them -- `mesh.selection.cumsum` and
+    `mesh.selection.cumprod` -- so the accessor adds a spelling, never a second implementation.
+    That mirrors `CumulativeAccessor` on the NetCDF side, which cannot simply be reused: it passes
+    `dim` positionally to its reducers, and the mesh's take no `dim` because time is its only
+    non-spatial axis.
+
+    Attributes:
+        mesh: The dataset `cumulative` was called on, already checked for a time axis.
+    """
+
+    def __init__(self, mesh: MeshDataset) -> None:
+        """Hold the dataset the reducers will run on.
+
+        Args:
+            mesh: The dataset, already checked for a temporal variable by `cumulative`.
+        """
+        self.mesh = mesh
+
+    def sum(self, *, skipna: bool = True) -> MeshDataset:
+        """The running total along time.
+
+        Args:
+            skipna: Whether gaps are skipped, forwarded to `cumsum`.
+
+        Returns:
+            MeshDataset: Exactly what `cumsum(skipna=skipna)` answers.
+        """
+        return self.mesh.selection.cumsum(skipna=skipna)
+
+    def prod(self, *, skipna: bool = True) -> MeshDataset:
+        """The running product along time.
+
+        Args:
+            skipna: Whether gaps are skipped, forwarded to `cumprod`.
+
+        Returns:
+            MeshDataset: Exactly what `cumprod(skipna=skipna)` answers.
+        """
+        return self.mesh.selection.cumprod(skipna=skipna)
+
+    def __repr__(self) -> str:
+        """Name the accessor and the axis it accumulates along.
+
+        Returns:
+            str: A string of the form `MeshCumulativeAccessor(dim='time')`.
+        """
+        return "MeshCumulativeAccessor(dim='time')"
