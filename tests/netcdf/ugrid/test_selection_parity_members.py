@@ -1069,3 +1069,42 @@ class TestUpdateChecksTheTopology:
         target.selection.update(_mesh([[9.0, 9.0], [8.0, 8.0]]))
 
         assert _col0(target) == [9.0, 8.0]
+
+
+class TestRemainingBranches:
+    """The arms coverage showed unreached after the review fixes."""
+
+    def test_stats_skips_a_variable_with_no_loaded_data(self):
+        """A variable holding nothing contributes no row rather than raising."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+        mesh._data_variables["empty"] = mesh._data_variables["d"].with_data(None)
+
+        frame = mesh.analysis.stats()
+
+        assert "empty" not in frame.index, list(frame.index)
+        assert "d" in frame.index, list(frame.index)
+
+    def test_broadcast_equals_rejects_a_different_variable_set(self):
+        """Different names cannot be equal, whatever the values are."""
+        a = _mesh([[1.0, 1.0], [2.0, 2.0]])
+        b = MeshDataset.from_arrays(
+            node_x=NODE_X,
+            node_y=NODE_Y,
+            face_node_connectivity=FACES,
+            data={"other": np.array([[1.0, 1.0], [2.0, 2.0]])},
+            data_locations={"other": "face"},
+        )
+
+        assert a.analysis.broadcast_equals(b) is False
+
+    def test_broadcast_equals_rejects_shapes_that_cannot_broadcast(self):
+        """Two and three steps do not broadcast against each other.
+
+        Test scenario:
+            Only a length-1 axis stretches. `(2, 2)` against `(3, 2)` raises inside
+            `np.broadcast_arrays`, and that arm must answer False rather than propagate.
+        """
+        two = _mesh([[1.0, 1.0], [2.0, 2.0]])
+        three = _mesh([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])
+
+        assert two.analysis.broadcast_equals(three) is False
