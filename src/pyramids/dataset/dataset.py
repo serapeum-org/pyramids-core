@@ -615,6 +615,93 @@ def _odim_h5_no_data_value(
     return sentinel
 
 
+def _cf_missing_value(
+    band_metadata: dict[str, str], data_type: int | None = None
+) -> float | int | None:
+    """The no-data sentinel a band declares in CF's `missing_value` attribute.
+
+    CF names a gap two ways: `_FillValue` and `missing_value`. Which of them GDAL promotes
+    to the band's `NoDataValue` depends on the driver, measured on files carrying each:
+
+    * the **netCDF** driver promotes both, so a `.nc` needs nothing from this helper;
+    * the **generic HDF5** driver promotes `_FillValue` only, leaving `missing_value` in the
+      *band's* metadata with `GetNoDataValue()` at `None`.
+
+    So an HDF5 that declares its gap with `missing_value` read back
+    `no_data_value == (None,)` while the file said otherwise (#1839). This helper supplies
+    that value; a band the driver already set is never reached.
+
+    Unlike the ODIM_H5 lookup this is **not** gated on `Conventions`. `what_nodata` is
+    ODIM jargon whose meaning outside that convention is unknown, whereas `missing_value`
+    is CF's own attribute name and carries the same meaning in every product that writes
+    it -- including the many that declare no `Conventions` attribute at all, which a gate
+    would silently exclude. It is read per band, because CF defines it on the variable.
+
+    A vector `missing_value` (CF permits several sentinels) yields `None` rather than a
+    guess: one `NoDataValue` cannot represent a set, and picking an element would mask
+    some gap cells while leaving others as data.
+
+    The value is parsed in the band's own domain. A 64-bit integer band is read with
+    `int`, because `float` cannot hold its range exactly -- `Int64`'s maximum
+    `9223372036854775807` becomes `9223372036854775808` through a float, which is both
+    wrong and outside the type, and GDAL rejects it. Every other type is read with `float`.
+
+    Args:
+        band_metadata: One band's GDAL metadata dictionary, as
+            `band.GetMetadata()` returns it.
+        data_type: The band's GDAL type, as `band.DataType` reports it. `gdal.GDT_Int64`
+            and `gdal.GDT_UInt64` are parsed as integers; anything else, including the
+            default `None`, as a float.
+
+    Returns:
+        The declared sentinel -- an `int` for a 64-bit integer band, else a `float` -- or
+        `None` when the band declares none, declares several, or declares something
+        non-numeric.
+
+    Examples:
+        - A band declaring a single sentinel:
+            ```python
+            >>> from pyramids.dataset.dataset import _cf_missing_value
+            >>> _cf_missing_value({"missing_value": "-8888", "units": "mm"})
+            -8888.0
+
+            ```
+        - A band that declares none:
+            ```python
+            >>> _cf_missing_value({"units": "mm"}) is None
+            True
+
+            ```
+        - Several sentinels cannot be reduced to one, so nothing is taken:
+            ```python
+            >>> _cf_missing_value({"missing_value": "-8888 -9999"}) is None
+            True
+
+            ```
+        - A 64-bit integer band keeps its exact value, which a float would round:
+            ```python
+            >>> from osgeo import gdal
+            >>> _cf_missing_value(
+            ...     {"missing_value": "9223372036854775807"}, gdal.GDT_Int64
+            ... )
+            9223372036854775807
+            >>> int(float("9223372036854775807"))
+            9223372036854775808
+
+            ```
+    """
+    parsed: float | int | None = None
+    raw = band_metadata.get("missing_value")
+    if raw is not None:
+        parse = int if data_type in (gdal.GDT_Int64, gdal.GDT_UInt64) else float
+        try:
+            parsed = parse(raw)
+        except (TypeError, ValueError):
+            # A vector sentinel ("-8888 -9999", "{-8888,-9999}") or a non-numeric value.
+            parsed = None
+    return parsed
+
+
 def _derive_band_names(paths: list[str]) -> list[str]:
     """Derive band names from a list of single-band raster paths.
 
@@ -991,12 +1078,21 @@ class Dataset(RasterBase):
                 captures nothing (#1025).
 
         Notes:
-            One band property is not taken from GDAL alone. For an ODIM_H5 granule
-            -- the EUMETNET OPERA radar format -- the no-data sentinel lives in file
-            metadata that GDAL's generic HDF5 driver never promotes to the band, so
-            :attr:`no_data_value` is filled from there for any band GDAL left unset
-            (#1801). See :func:`_odim_h5_no_data_value` for the gate; every other
-            raster is untouched.
+            One band property is not taken from GDAL alone. Two conventions declare a
+            no-data sentinel in metadata that GDAL never promotes to the band, so
+            :attr:`no_data_value` is filled from there for any band GDAL left unset,
+            and the value is stamped onto the band so the two cannot disagree:
+
+            * an ODIM_H5 granule -- the EUMETNET OPERA radar format -- whose sentinel
+              GDAL's generic HDF5 driver leaves in *dataset* metadata (#1801). See
+              :func:`_odim_h5_no_data_value`, which gates on `Conventions`.
+            * a band carrying CF's `missing_value` read through the generic HDF5
+              driver, which promotes `_FillValue` but leaves `missing_value` in *band*
+              metadata (#1839). The netCDF driver promotes both, so a `.nc` arrives
+              already set and is skipped. See :func:`_cf_missing_value`.
+
+            A raster declaring neither is untouched, and a band GDAL already set is
+            never overwritten.
         """
         self.logger = logging.getLogger(__name__)
         super().__init__(
@@ -1006,35 +1102,7 @@ class Dataset(RasterBase):
         self._no_data_value = [
             src.GetRasterBand(i).GetNoDataValue() for i in range(1, self.band_count + 1)
         ]
-        if any(value is None for value in self._no_data_value):
-            # An ODIM_H5 granule declares its sentinel in metadata and GDAL's generic HDF5
-            # driver never promotes it to the band, so the band answers None for a gap the
-            # file names explicitly (#1801).
-            declared = _odim_h5_no_data_value(src.GetMetadata(), src.GetDescription())
-            if declared is not None:
-                # Fill BOTH halves -- the band and the attribute -- so the object cannot
-                # disagree with itself. Everything that asks GDAL rather than `no_data_value`
-                # (`analysis.stats`, the `CreateCopy` behind `io.to_file`, and the band reads
-                # in the cog / spatial / vectorize / merge / _wms engines) would otherwise
-                # treat the gap cells as data: measured on the fixture, stamping takes
-                # `stats()` from min/max/mean all 65535 to 10/30/20, and makes an exported
-                # GeoTIFF carry the sentinel instead of `None`. `SetNoDataValue` succeeds even
-                # on a read-only `HDF5Image` handle (rc 0), which is what makes that possible.
-                #
-                # It also makes GDAL persist a PAM sidecar (`<granule>.hdf5.aux.xml`) beside
-                # the granule. Accepted, not worked around: it cannot be suppressed from here
-                # because PAM is decided when the dataset is *opened* and `src` already is,
-                # and `analysis.stats()` writes the same sidecar for any raster today.
-                #
-                # Only bands GDAL left unset are written, so a value another holder of this
-                # shared handle (`_io.read_file` uses `OpenShared`) set is never overwritten.
-                for index, value in enumerate(self._no_data_value, start=1):
-                    if value is None:
-                        src.GetRasterBand(index).SetNoDataValue(declared)
-                self._no_data_value = [
-                    declared if value is None else value
-                    for value in self._no_data_value
-                ]
+        self._fill_declared_no_data(src)
         self._band_names = self._get_band_names()
         self._band_units = [
             src.GetRasterBand(i).GetUnitType() for i in range(1, self.band_count + 1)
@@ -1046,6 +1114,71 @@ class Dataset(RasterBase):
         # cycle that delays GDAL handle release; a property keeps no cycle, so refcounting
         # frees the Dataset (and its handle) promptly, while the strong back-reference
         # keeps `Dataset.read_file(p).io.read_array()` chains alive for the call.
+
+    @staticmethod
+    def _stamp_no_data(band: gdal.Band, value: float | int) -> None:
+        """Set a band's no-data value through the accessor its data type requires.
+
+        The 64-bit integer types have their own accessors and the plain `SetNoDataValue`
+        raises for them rather than falling back, so dispatching is not optional. `_Spatial`
+        carries the same dispatch for the same reason.
+
+        Dispatching is necessary but not sufficient: the value has to arrive already exact.
+        `_cf_missing_value` parses in the band's domain for that reason, whereas
+        `_odim_h5_no_data_value` returns a float, so an ODIM granule with a 64-bit integer
+        band and a sentinel beyond float53 still raises here -- as it does on a release
+        without this method, since the defect is in the parse rather than the accessor. Not
+        addressed here; ODIM products are 8- or 16-bit in practice.
+
+        Args:
+            band: The GDAL band to stamp.
+            value: The sentinel to set, already parsed in the band's own domain.
+        """
+        if band.DataType == gdal.GDT_Int64:
+            band.SetNoDataValueAsInt64(int(value))
+        elif band.DataType == gdal.GDT_UInt64:
+            band.SetNoDataValueAsUInt64(int(value))
+        else:
+            band.SetNoDataValue(float(value))
+
+    def _fill_declared_no_data(self, src: gdal.Dataset) -> None:
+        """Fill no-data from the metadata conventions GDAL does not promote to the band.
+
+        Two conventions state a sentinel that the generic HDF5 driver leaves in metadata:
+        ODIM_H5's `what/nodata`, in *dataset* metadata behind a `Conventions` gate (#1801),
+        and CF's `missing_value`, on the *band* (#1839). Only a band GDAL left unset is
+        considered, so a driver that promoted its own value -- netCDF for either CF spelling,
+        or any file whose band carries `_FillValue` -- is never second-guessed, and neither is
+        a value another holder of this shared handle set (`_io.read_file` uses `OpenShared`).
+
+        Both halves are filled, the band and `_no_data_value`, so the object cannot disagree
+        with itself: everything that asks GDAL rather than the attribute (`analysis.stats`, the
+        `CreateCopy` behind `io.to_file`, the band reads in the cog / spatial / vectorize /
+        merge / _wms engines) would otherwise treat the gap cells as data. Measured on the ODIM
+        fixture, stamping takes `stats()` from min/max/mean all 65535 to 10/30/20.
+
+        The cost is a GDAL PAM sidecar beside such a file. It cannot be suppressed from here --
+        PAM is decided when the dataset is opened and `src` already is -- and `analysis.stats()`
+        writes the same artifact for any raster today.
+
+        Args:
+            src: The open GDAL dataset being wrapped, whose bands are stamped in place.
+        """
+        if not any(value is None for value in self._no_data_value):
+            return
+        declared = _odim_h5_no_data_value(src.GetMetadata(), src.GetDescription())
+        for index, value in enumerate(self._no_data_value, start=1):
+            if value is not None:
+                continue
+            band = src.GetRasterBand(index)
+            # The ODIM sentinel is one per file; CF's is read per band, because CF defines
+            # the attribute on the variable.
+            resolved = declared
+            if resolved is None:
+                resolved = _cf_missing_value(band.GetMetadata(), band.DataType)
+            if resolved is not None:
+                self._stamp_no_data(band, resolved)
+                self._no_data_value[index - 1] = resolved
 
     @property
     def io(self) -> _IO:
@@ -3312,20 +3445,27 @@ class Dataset(RasterBase):
         it reports `np.uint64(2**64 - 1)`. See `docs/migration.md`,
         dataset / unreleased.
 
-        **One source other than the band.** An entry is normally whatever
+        **Two sources other than the band.** An entry is normally whatever
         `GetNoDataValue` reports, so a band GDAL leaves unset reads back `None`.
-        The exception is an ODIM_H5 granule, which declares its sentinel in file
-        metadata that GDAL's generic HDF5 driver never promotes to the band: there
-        the entry is the declared value and the band still reports nothing (#1801).
-        Nothing is fabricated either way -- the value is one the file states.
+        Two kinds of file declare a sentinel GDAL does not promote, and for those
+        the entry is the declared value:
 
-        For that one case the band is **stamped with the same value as this attribute**
-        while the dataset is built, so the two never disagree: `io.read_array
-        (masked=True)` and `plot` honour the sentinel through the attribute, and
-        `analysis.stats()` and the `CreateCopy` behind `io.to_file` honour it through the
-        band. The cost of that consistency is a GDAL PAM sidecar
-        (`<granule>.hdf5.aux.xml`) appearing beside an ODIM granule the first time it is
+        * an ODIM_H5 granule, whose `what/nodata` the generic HDF5 driver leaves in
+          *dataset* metadata (#1801);
+        * a band carrying CF's `missing_value`, which that same driver leaves in
+          *band* metadata -- the netCDF driver promotes it unaided, so a `.nc` is
+          never in this group (#1839).
+
+        Nothing is fabricated in either case: the value is one the file states.
+
+        In both the band is **stamped with the same value as this attribute** while
+        the dataset is built, so the two never disagree -- the band reports the
+        sentinel too. `io.read_array(masked=True)` and `plot` honour it through the
+        attribute, and `analysis.stats()` and the `CreateCopy` behind `io.to_file`
+        honour it through the band. The cost of that consistency is a GDAL PAM
+        sidecar (`<file>.aux.xml`) appearing beside such a file the first time it is
         read -- the same artifact `analysis.stats()` already writes for any raster.
+        A band GDAL already set is never rewritten.
 
         Returns:
             tuple: One entry per band, in band order -- a number, or `None` for
