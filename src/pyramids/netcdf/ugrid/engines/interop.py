@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from pyramids.base._utils import import_dask, require_optional
@@ -22,6 +23,65 @@ class _MeshInterop(_MeshEngine):
     """PyData hand-off for a mesh: ``to_xarray`` / ``to_dataframe`` / ``to_dask_dataframe``."""
 
     __slots__ = ()
+
+    def to_dict(self, *, data: bool = True) -> dict[str, Any]:
+        """Export the mesh's structure and values as a nested dict.
+
+        The mesh counterpart of `NetCDFBase.to_dict`, with one block that payload does not
+        need: `mesh`, carrying `node_x`, `node_y` and `face_node_connectivity`. A cube's shape
+        is implied by its dims, but an unstructured mesh's topology is not implied by anything,
+        so without that block :meth:`~pyramids.netcdf.ugrid.MeshDataset.from_dict` could not
+        rebuild it.
+
+        Args:
+            data: When `False`, each variable keeps its `dims`, `dtype`, `shape` and `attrs`
+                but no `data` key -- structure without values, as the NetCDF side spells it.
+
+        Returns:
+            dict[str, Any]: Keyed `mesh`, `data_vars` and `attrs`.
+
+        Examples:
+            - The payload carries the topology that lets it round-trip:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> sorted(mesh.interop.to_dict())
+                ['attrs', 'data_vars', 'mesh']
+
+                ```
+        """
+        topology = self._ds.mesh
+        payload: dict[str, Any] = {
+            "mesh": {
+                "node_x": np.asarray(topology.node_x).tolist(),
+                "node_y": np.asarray(topology.node_y).tolist(),
+                "face_node_connectivity": np.asarray(
+                    np.ma.getdata(topology.face_node_connectivity.as_masked())
+                ).tolist(),
+            },
+            "data_vars": {},
+            "attrs": dict(getattr(self._ds, "attributes", {}) or {}),
+        }
+        for name, var in self._ds._data_variables.items():
+            values = np.asarray(var.data)
+            block: dict[str, Any] = {
+                "location": var.location,
+                "dtype": str(values.dtype),
+                "shape": list(values.shape),
+                "attrs": dict(var.attributes or {}),
+            }
+            if data:
+                block["data"] = values.tolist()
+            payload["data_vars"][name] = block
+        return payload
 
     def to_xarray(self) -> Any:
         """Hand the mesh and its variables to xarray, in the UGRID-CF encoding.

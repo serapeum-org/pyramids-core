@@ -4038,6 +4038,72 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             new_vars[name] = moved
         return self._rebuild(new_vars)
 
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> MeshDataset:
+        """Rebuild a mesh from the payload :meth:`to_dict` emits.
+
+        The inverse of `mesh.interop.to_dict`, and the mesh counterpart of
+        `NetCDFBase.from_dict`.
+
+        Args:
+            payload: A dict carrying a `mesh` block (`node_x`, `node_y`,
+                `face_node_connectivity`) and optionally `data_vars` and `attrs`.
+
+        Returns:
+            MeshDataset: The rebuilt dataset.
+
+        Raises:
+            ValueError: If the payload carries no `mesh` block, so there is no topology to
+                rebuild from.
+
+        Examples:
+            - A mesh survives the round trip:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> MeshDataset.from_dict(mesh.interop.to_dict()).mesh.n_face
+                2
+
+                ```
+        """
+        topology = payload.get("mesh")
+        if not topology:
+            raise ValueError(
+                "from_dict: the payload carries no `mesh` block, so there is no topology to "
+                "rebuild from. A cube payload is not a mesh payload -- an unstructured mesh's "
+                "node coordinates and connectivity are not implied by its dims."
+            )
+        blocks = payload.get("data_vars") or {}
+        data = {
+            name: np.asarray(block["data"])
+            for name, block in blocks.items()
+            if "data" in block
+        }
+        locations = {
+            name: block.get("location", "face")
+            for name, block in blocks.items()
+            if "data" in block
+        }
+        built = cls.from_arrays(
+            node_x=np.asarray(topology["node_x"], dtype="float64"),
+            node_y=np.asarray(topology["node_y"], dtype="float64"),
+            face_node_connectivity=np.asarray(topology["face_node_connectivity"]),
+            data=data or None,
+            data_locations=locations or None,
+        )
+        for name, block in blocks.items():
+            if name in built._data_variables and block.get("attrs"):
+                built._data_variables[name].attributes = dict(block["attrs"])
+        return built
+
     def _groupby_bins_impl(
         self,
         bins: Any,

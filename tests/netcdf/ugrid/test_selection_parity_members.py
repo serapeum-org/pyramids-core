@@ -547,3 +547,53 @@ class TestWriteArray:
 
         with pytest.raises(KeyError):
             mesh.io.write_array("absent", np.array([[1.0, 1.0], [2.0, 2.0]]))
+
+
+class TestDictRoundTrip:
+    """`mesh.interop.to_dict()` / `MeshDataset.from_dict()` — the dict spelling."""
+
+    def test_the_payload_carries_the_topology(self):
+        """Without node coordinates and connectivity a mesh cannot be rebuilt."""
+        payload = _mesh([[1.0, 1.0], [2.0, 2.0]]).interop.to_dict()
+
+        assert "mesh" in payload, sorted(payload)
+        assert set(payload["mesh"]) >= {"node_x", "node_y", "face_node_connectivity"}
+
+    def test_the_payload_carries_the_data_variables(self):
+        """Values travel in the xarray-shaped `data_vars` block."""
+        payload = _mesh([[1.0, 1.0], [2.0, 2.0]]).interop.to_dict()
+
+        assert "d" in payload["data_vars"], sorted(payload["data_vars"])
+
+    def test_data_false_omits_the_values(self):
+        """Structure without values, as the NetCDF side's `data=False` gives."""
+        payload = _mesh([[1.0, 1.0], [2.0, 2.0]]).interop.to_dict(data=False)
+
+        assert "data" not in payload["data_vars"]["d"], payload["data_vars"]["d"]
+
+    def test_a_mesh_round_trips_through_the_dict(self):
+        """`from_dict(to_dict())` reproduces the topology and the values."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+
+        rebuilt = MeshDataset.from_dict(mesh.interop.to_dict())
+
+        np.testing.assert_allclose(
+            np.asarray(rebuilt.mesh.node_x), np.asarray(mesh.mesh.node_x)
+        )
+        np.testing.assert_allclose(
+            np.asarray(rebuilt["d"].data), np.asarray(mesh["d"].data)
+        )
+
+    def test_the_face_count_survives_the_round_trip(self):
+        """Connectivity is carried, not re-derived."""
+        mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])
+
+        assert (
+            MeshDataset.from_dict(mesh.interop.to_dict()).mesh.n_face
+            == mesh.mesh.n_face
+        )
+
+    def test_a_payload_without_a_mesh_block_is_refused(self):
+        """A cube payload is not a mesh payload."""
+        with pytest.raises(ValueError, match=r"(?i)mesh"):
+            MeshDataset.from_dict({"data_vars": {}, "attrs": {}})
