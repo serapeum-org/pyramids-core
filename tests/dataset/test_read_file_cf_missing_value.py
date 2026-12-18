@@ -106,7 +106,12 @@ class TestReadFileCfMissingValue:
         )
 
     def test_a_raster_declaring_none_is_untouched(self, tmp_path):
-        """A raster with no `missing_value` keeps `None` -- the loop's skip branch."""
+        """A raster whose band already declares a sentinel is left exactly as GDAL read it.
+
+        Its one band carries a no-data value, so the promotion block does not run at all --
+        the `any(value is None ...)` guard is already false. The skip branch *inside* the
+        loop is covered by band 3 of `test_it_promotes_per_band_across_a_mixed_raster`.
+        """
         plain = tmp_path / "plain.tif"
         plain.write_bytes(
             (Path(__file__).parents[1] / "data" / "acc4000.tif").read_bytes()
