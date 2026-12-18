@@ -383,13 +383,12 @@ DIVERGENT: dict[str, str] = {
 #: DIVERGENT entries that are still shared by both classes. Only these can be checked for staleness
 #: -- a signature cannot disagree when one side no longer declares the member at all.
 #: Engine-level signature differences AS MEASURED when the engine comparison was added, pinned so a
-#: NEW one fails. This is a baseline, not a classification: each entry is one of four kinds --
+#: NEW one fails. This is a baseline, not a classification: each entry is one of five kinds --
 #: `band` -> `variable_name` (13, the raster/mesh model difference the flat DIVERGENT table already
-#: justifies), `dim` dropped (23) or reordered (5) because a mesh indexes by its own axes, and 25
-#: others. `analysis.clip` is the 67th and a fifth kind: the mesh appends `variable_name` with no
-#: raster parameter to trade away, because a mesh holds many variables and a `Dataset` clamps the
-#: one array it is (#1687). #1840 has to decide member by member which are permanent and which are
-#: gaps. The
+#: justifies), `dim` dropped (23) or reordered (5) because a mesh indexes by its own axes, 25
+#: others, and `analysis.clip` (1), where the mesh appends `variable_name` with no raster parameter
+#: to trade away because a mesh holds many variables and a `Dataset` clamps the one array it is
+#: (#1687). #1840 has to decide member by member which are permanent and which are gaps. The
 #: baseline is honest about what it is: it catches drift added from here, and it does NOT assert
 #: that any of these 67 is acceptable.
 ENGINE_BASELINE: frozenset[str] = frozenset(
