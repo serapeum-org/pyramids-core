@@ -24,6 +24,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from pandas import DataFrame
 
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import regrid as _regrid
@@ -41,6 +42,135 @@ class _MeshIO(_MeshEngine):
     """Serialisation / hand-off ops for a mesh (``mesh.io``)."""
 
     __slots__ = ()
+
+    def write_array(self, variable: str, array: np.ndarray) -> None:
+        """Replace a variable's values in place.
+
+        The mesh counterpart of `NetCDFBase.write_array`, which writes a block of pixels into a
+        band. A mesh has no pixel grid, so there is no `top_left_corner`, `window` or `band` to
+        target -- a variable's values are an element-indexed array, written whole.
+
+        Args:
+            variable: The data variable to write into.
+            array: The replacement values, of the variable's current shape.
+
+        Raises:
+            KeyError: If the dataset carries no variable of that name.
+            ValueError: If `array`'s shape does not match the variable's.
+
+        Examples:
+            - Two faces over two steps, replaced:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> mesh.io.write_array("d", np.array([[7.0, 7.0], [8.0, 8.0]]))
+                >>> np.asarray(mesh["d"].data)[:, 0].tolist()
+                [7.0, 8.0]
+
+                ```
+        """
+        variables = self._ds._data_variables
+        if variable not in variables:
+            raise KeyError(
+                f"write_array: the dataset carries no variable {variable!r}; it has "
+                f"{sorted(variables)}."
+            )
+        var = variables[variable]
+        current = np.asarray(var.data).shape
+        incoming = np.asarray(array).shape
+        if incoming != current:
+            raise ValueError(
+                f"write_array: variable {variable!r} has shape {current}, so the array must "
+                f"match it; got {incoming}."
+            )
+        variables[variable] = var.with_data(np.asarray(array))
+
+    def to_xyz(self, variable: str | None = None) -> DataFrame:
+        """Each element's centre and value, one row per element per step.
+
+        The mesh counterpart of `NetCDFBase.to_xyz`, which dumps a raster pixel-by-pixel as
+        `x, y, value` rows. A mesh has no pixels, so the position of a row is its **element
+        centre** -- a face's centroid, or a node's own coordinates -- and the frame carries the
+        step index alongside, since a mesh variable is generally temporal.
+
+        Args:
+            variable: Which data variable to dump. Defaults to the only one, and is required
+                when the dataset carries more than one.
+
+        Returns:
+            DataFrame: Columns `x`, `y`, `value`, and one index column per non-element axis --
+            `time_index`, then `layer_index` for a layered variable. Gaps are included as NaN.
+
+        Raises:
+            ValueError: If the dataset has no data variable, or has several and none was
+                named.
+
+        Examples:
+            - Two faces over two steps give four rows:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 3.0], [2.0, 4.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> len(mesh.io.to_xyz())
+                4
+
+                ```
+        """
+        variables = self._ds._data_variables
+        if not variables:
+            raise ValueError("to_xyz: the dataset carries no data variable to dump.")
+        if variable is None:
+            if len(variables) > 1:
+                raise ValueError(
+                    f"to_xyz: the dataset carries {len(variables)} data variables "
+                    f"({', '.join(sorted(variables))}), so one must be named."
+                )
+            variable = next(iter(variables))
+        var = variables[variable]
+        data = np.asarray(var.data, dtype="float64")
+        # `_element_coords` answers an `(n_elements, 2)` TABLE OF ROWS, not a pair of arrays.
+        # Destructuring it as `centre_x, centre_y` raised `too many values to unpack` for any
+        # element count but two, and at two it silently read the table transposed -- which the
+        # two-face fixture cannot detect, since its centroid table equals its own transpose.
+        centres = np.asarray(self._ds._element_coords(var.location), dtype="float64")
+        leading = data.shape[:-1] if data.ndim > 1 else (1,)
+        flat = (
+            data.reshape(-1, data.shape[-1]) if data.ndim > 1 else data.reshape(1, -1)
+        )
+        steps, elements = flat.shape
+        columns: dict[str, Any] = {
+            "x": np.tile(centres[:elements, 0], steps),
+            "y": np.tile(centres[:elements, 1], steps),
+        }
+        # Every leading axis gets its OWN column. Flattening (time, layer, element) into one
+        # counter and calling it `time_index` mislabelled it: on a 3-step 2-layer variable the
+        # column ran 0..5 while there were only three steps.
+        names = ["time_index", "layer_index"] + [
+            f"axis{i}_index" for i in range(2, len(leading))
+        ]
+        for axis, size in enumerate(leading):
+            repeats = int(np.prod(leading[axis + 1 :])) * elements
+            columns[names[axis]] = np.tile(
+                np.repeat(np.arange(size), repeats),
+                steps * elements // (size * repeats),
+            )
+        columns["value"] = flat.reshape(-1)
+        return DataFrame(columns)
 
     def to_file(
         self,

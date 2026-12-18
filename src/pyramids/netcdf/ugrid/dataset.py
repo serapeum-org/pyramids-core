@@ -14,6 +14,7 @@ import sys
 import tempfile
 import warnings
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from glob import glob
 from pathlib import Path
 from types import MethodType
@@ -3952,6 +3953,339 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             new_vars[name] = collapsed
         return self._rebuild(new_vars)
 
+    def _pad_time_impl(
+        self,
+        before: int,
+        after: int,
+        constant_values: Any = None,
+    ) -> MeshDataset:
+        """Extend every temporal variable's time axis with a constant fill.
+
+        Args:
+            before: Steps to prepend.
+            after: Steps to append.
+            constant_values: The fill; `None` uses each variable's declared no-data value,
+                falling back to NaN.
+
+        Returns:
+            MeshDataset: A new dataset whose time axis is longer by `before + after`.
+
+        Raises:
+            ValueError: If a temporal variable has no loaded data.
+        """
+        self._require_temporal("pad")
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            if not var.has_time:
+                new_vars[name] = var
+                continue
+            axis = cast("int", var.time_axis_index)
+            data = var.data
+            if data is None:
+                raise ValueError(f"Variable {name!r} has no loaded data to pad.")
+            fill = constant_values
+            if fill is None:
+                fill = var.nodata if var.nodata is not None else np.nan
+            widths = [(0, 0)] * np.asarray(data).ndim
+            widths[axis] = (before, after)
+            padded = np.pad(
+                np.asarray(data, dtype="float64"),
+                widths,
+                mode="constant",
+                constant_values=float(fill),
+            )
+            moved = var.with_data(
+                padded,
+                # A static mask describes the elements, not the steps, so a longer time axis
+                # leaves it valid; a per-step mask cannot follow the new steps. The same carry
+                # `interp_like` and `coarsen` use.
+                active=None if var.active_has_time else _KEEP_ACTIVE,
+            )
+            moved.attributes = {
+                **var.attributes,
+                "time_values": _padded_stamps(_variable_time_coord(var), before, after),
+            }
+            new_vars[name] = moved
+        return self._rebuild(new_vars)
+
+    def _assign_time_coords_impl(self, stamps: Any) -> MeshDataset:
+        """Re-stamp every temporal variable's time coordinate.
+
+        Args:
+            stamps: The new stamps, as long as the existing axis.
+
+        Returns:
+            MeshDataset: A new dataset carrying the new stamps.
+
+        Raises:
+            ValueError: If the stamps do not match the length of the time axis.
+        """
+        self._require_temporal("assign_coords")
+        new = [float(v) for v in stamps]
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            if not var.has_time:
+                new_vars[name] = var
+                continue
+            existing = len(_variable_time_coord(var))
+            if len(new) != existing:
+                raise ValueError(
+                    f"assign_coords: variable {name!r} has {existing} step(s) along time, so "
+                    f"it needs {existing} stamp(s); got {len(new)}. Use `interp` to resample "
+                    f"onto a different number of stamps."
+                )
+            # Same reason as `_rename_dims_impl`: re-stamping is metadata, so it must not
+            # force a lazy variable's read or drop its loader.
+            new_vars[name] = replace(
+                var, attributes={**var.attributes, "time_values": list(new)}
+            )
+        return self._rebuild(new_vars)
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> MeshDataset:
+        """Rebuild a mesh from the payload :meth:`to_dict` emits.
+
+        The inverse of `mesh.interop.to_dict`, and the mesh counterpart of
+        `NetCDFBase.from_dict`.
+
+        Args:
+            payload: A dict carrying a `mesh` block (`node_x`, `node_y`,
+                `face_node_connectivity`, and `epsg` when `to_dict` wrote one) and optionally
+                `data_vars` and `attrs`. Each variable block's `nodata` is restored when
+                present.
+
+        Returns:
+            MeshDataset: The rebuilt dataset.
+
+        Raises:
+            ValueError: If the payload carries no `mesh` block, so there is no topology to
+                rebuild from.
+
+        Examples:
+            - A mesh survives the round trip:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> MeshDataset.from_dict(mesh.interop.to_dict()).mesh.n_face
+                2
+
+                ```
+        """
+        topology = payload.get("mesh")
+        if not topology:
+            raise ValueError(
+                "from_dict: the payload carries no `mesh` block, so there is no topology to "
+                "rebuild from. A cube payload is not a mesh payload -- an unstructured mesh's "
+                "node coordinates and connectivity are not implied by its dims."
+            )
+        blocks = payload.get("data_vars") or {}
+        # A `data=False` payload carries structure without values. Rebuilding it silently
+        # produced a mesh with NO variables, which looks like a successful round trip and is
+        # not one -- so it is refused by name instead.
+        if blocks and not any("data" in block for block in blocks.values()):
+            raise ValueError(
+                f"from_dict: the payload describes {sorted(blocks)} but carries no values for "
+                f"any of them, so it was written with `to_dict(data=False)`. That form records "
+                f"structure only and cannot rebuild a dataset."
+            )
+        data = {
+            name: np.asarray(block["data"])
+            for name, block in blocks.items()
+            if "data" in block
+        }
+        locations = {
+            name: block.get("location", "face")
+            for name, block in blocks.items()
+            if "data" in block
+        }
+        built = cls.from_arrays(
+            node_x=np.asarray(topology["node_x"], dtype="float64"),
+            node_y=np.asarray(topology["node_y"], dtype="float64"),
+            face_node_connectivity=np.asarray(topology["face_node_connectivity"]),
+            data=data or None,
+            data_locations=locations or None,
+            # A payload written before `epsg` was carried has no key; 4326 is `from_arrays`'
+            # own default, so an old payload behaves exactly as it did.
+            epsg=topology.get("epsg") or 4326,
+        )
+        _restore_variable_blocks(built, blocks)
+        return built
+
+    def _rename_dims_impl(self, names: dict[str, str]) -> MeshDataset:
+        """Rewrite declared dimension names on every data variable.
+
+        Args:
+            names: `old=new` pairs, already checked against what the mesh declares.
+
+        Returns:
+            MeshDataset: A new dataset carrying the new labels.
+        """
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            # `replace` rather than `with_data(var.data, ...)`: reading `.data` fires the
+            # lazy `_loader` and `with_data` then builds a variable with `_data` set and NO
+            # loader, so a metadata-only rename MATERIALISED every variable of a file-backed
+            # mesh and dropped its laziness. `replace` keeps `_data`, `_loader` and
+            # `_source_path` exactly as they were.
+            new_vars[name] = replace(
+                var,
+                attributes=dict(var.attributes or {}),
+                dimensions=tuple(names.get(dim, dim) for dim in var.dimensions),
+            )
+        return self._rebuild(new_vars)
+
+    def _drop_dims_impl(self, names: set[str]) -> MeshDataset:
+        """Drop every data variable spanning one of the named dimensions.
+
+        Args:
+            names: The dimension names to drop.
+
+        Returns:
+            MeshDataset: A new dataset without those variables.
+        """
+        kept = {
+            name: var
+            for name, var in self._data_variables.items()
+            if not (set(var.dimensions) & names)
+        }
+        return self._rebuild(kept)
+
+    @property
+    def coordinate_names(self) -> tuple[str, ...]:
+        """The variables this dataset treats as CF auxiliary coordinates.
+
+        Read from the `coordinates` attributes rather than a flag: CF marks a coordinate by
+        the OTHER variables naming it, which is the same reading `NetCDFBase` takes.
+
+        Returns:
+            tuple[str, ...]: The coordinate variable names, in the dataset's own order.
+        """
+        named: set[str] = set()
+        for var in self._data_variables.values():
+            named.update(str(var.attributes.get("coordinates", "")).split())
+        return tuple(n for n in self._data_variables if n in named)
+
+    def _set_coords_impl(self, names: list[str]) -> MeshDataset:
+        """Write `names` into every other data variable's CF `coordinates` attribute.
+
+        Args:
+            names: The variables to promote, already checked to exist.
+
+        Returns:
+            MeshDataset: A new dataset in which they are auxiliary coordinates.
+        """
+        promoted = set(names)
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            existing = str(var.attributes.get("coordinates", "")).split()
+            # A coordinate does not name itself, so the promoted variable is skipped.
+            wanted = existing if name in promoted else sorted({*existing, *promoted})
+            new_vars[name] = replace(
+                var,
+                attributes={**var.attributes, "coordinates": " ".join(wanted)}
+                if wanted
+                else {k: v for k, v in var.attributes.items() if k != "coordinates"},
+            )
+        return self._rebuild(new_vars)
+
+    def _reset_coords_impl(self, names: list[str]) -> MeshDataset:
+        """Remove `names` from every data variable's CF `coordinates` attribute.
+
+        Args:
+            names: The coordinates to demote.
+
+        Returns:
+            MeshDataset: A new dataset with them back in the data role.
+        """
+        demoted = set(names)
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            kept = [
+                n
+                for n in str(var.attributes.get("coordinates", "")).split()
+                if n not in demoted
+            ]
+            attributes = {k: v for k, v in var.attributes.items() if k != "coordinates"}
+            if kept:
+                attributes["coordinates"] = " ".join(kept)
+            new_vars[name] = replace(var, attributes=attributes)
+        return self._rebuild(new_vars)
+
+    def _groupby_bins_impl(
+        self,
+        bins: Any,
+        how: str,
+        right: bool = True,
+        include_lowest: bool = True,
+        skipna: bool = True,
+        q: float | None = None,
+    ) -> MeshDataset:
+        """Bin every temporal variable's time axis and reduce each bin to one step.
+
+        Args:
+            bins: A bin count, or an explicit sequence of edges.
+            how: The per-bin reducer.
+            q: The quantile, when `how="quantile"`.
+
+        Returns:
+            MeshDataset: A new dataset with one step per bin, stamped at the bin centres.
+
+        Raises:
+            ValueError: If a temporal variable has no loaded data.
+        """
+        self._require_temporal("groupby_bins")
+        _check_reduce_how(how, q)
+        new_vars: dict[str, MeshVariable] = {}
+        for name, var in self._data_variables.items():
+            if not var.has_time:
+                new_vars[name] = var
+                continue
+            axis = cast("int", var.time_axis_index)
+            data = var.data
+            if data is None:
+                raise ValueError(f"Variable {name!r} has no loaded data to bin.")
+            coord = np.asarray(_variable_time_coord(var), dtype="float64")
+            if isinstance(bins, int):
+                edges = np.linspace(coord.min(), coord.max(), bins + 1)
+                # The last bin has to include the final stamp; `np.digitize` is half-open, so
+                # nudging the top edge is what keeps that stamp out of a phantom extra bin.
+                edges[-1] = np.nextafter(edges[-1], np.inf)
+            else:
+                edges = np.asarray(list(bins), dtype="float64")
+            # `right` and `include_lowest` are pandas' `cut` semantics, which `np.digitize`
+            # spells as its own `right` flag inverted: digitize's `right=True` means
+            # "bins[i-1] < x <= bins[i]", which is pandas' right-closed bin.
+            slot = np.digitize(coord, edges, right=right) - 1
+            if include_lowest:
+                # A stamp exactly on the first edge lands in bin -1 under a right-closed rule;
+                # pandas' `include_lowest` pulls it into the first bin instead of dropping it.
+                slot = np.where(coord == edges[0], 0, slot)
+            groups = [np.flatnonzero(slot == b) for b in range(len(edges) - 1)]
+            masked = (
+                gaps_as_nan(np.asarray(data, dtype="float64"), var.nodata)
+                if skipna
+                else np.asarray(data, dtype="float64")
+            )
+            reduced = reduce_groups(masked, axis, groups, how, skipna, None, q)
+            centres = [
+                float((edges[b] + edges[b + 1]) / 2.0) for b in range(len(edges) - 1)
+            ]
+            moved = var.with_data(
+                np.asarray(reduced),
+                active=None if var.active_has_time else _KEEP_ACTIVE,
+            )
+            moved.attributes = {**var.attributes, "time_values": centres}
+            new_vars[name] = moved
+        return self._rebuild(new_vars)
+
     def _coarsen_impl(
         self,
         window: int,
@@ -5450,6 +5784,51 @@ def _apply_active_mask(
             # transpose it to (element, time) before reshaping into the broadcast target.
             reshaped = mask.T
     return np.where(reshaped.reshape(target), masked, np.nan)
+
+
+def _restore_variable_blocks(mesh: MeshDataset, blocks: dict[str, Any]) -> None:
+    """Put each payload block's metadata back onto the rebuilt variable.
+
+    Lifted out of :meth:`MeshDataset.from_dict` so that classmethod reads as the construction
+    it is; the round-2 additions (`nodata`, `dimensions`) took it past the cognitive-complexity
+    limit.
+
+    Args:
+        mesh: The freshly built dataset.
+        blocks: The payload's `data_vars` blocks, keyed by variable name.
+    """
+    for name, block in blocks.items():
+        variable = mesh._data_variables.get(name)
+        if variable is None:
+            continue
+        if block.get("attrs"):
+            variable.attributes = dict(block["attrs"])
+        if block.get("nodata") is not None:
+            variable.nodata = block["nodata"]
+        if block.get("dimensions"):
+            variable.dimensions = tuple(block["dimensions"])
+
+
+def _padded_stamps(coord: Any, before: int, after: int) -> list[float]:
+    """Extend a time coordinate by `before`/`after` steps, continuing its own spacing.
+
+    Args:
+        coord: The existing stamps.
+        before: Steps to prepend.
+        after: Steps to append.
+
+    Returns:
+        list[float]: The extended stamps.
+    """
+    stamps = [float(v) for v in coord]
+    # One step defines the spacing to continue; an irregular axis uses its first and last gap,
+    # which is what `np.diff` reports at either end. A single-step axis has no spacing to read,
+    # so the new stamps step by 1.0 -- positional, like the rest of the mesh's fallbacks.
+    lead = stamps[1] - stamps[0] if len(stamps) > 1 else 1.0
+    tail = stamps[-1] - stamps[-2] if len(stamps) > 1 else 1.0
+    head = [stamps[0] - lead * (before - i) for i in range(before)]
+    foot = [stamps[-1] + tail * (i + 1) for i in range(after)]
+    return head + stamps + foot
 
 
 def _transformed_variable(

@@ -24,6 +24,7 @@ helpers, none of which imports ``ugrid.dataset``.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -36,6 +37,7 @@ from pyramids.base._reductions import (
     gaps_as_nan,
     interpolated,
     pushed,
+    rolling_exp_axis,
     shifted,
     weighted_statistic,
 )
@@ -1792,3 +1794,811 @@ class _MeshSelection(_MeshEngine):
                 coordinates are not numeric.
         """
         return self._ds._interp_time_impl(new_times, method=method, bounds=bounds)
+
+    def cumulative(self) -> MeshCumulativeAccessor:
+        """Accumulate along time, in xarray's accessor form.
+
+        xarray spells the running total `cumulative(dim).sum()`. The mesh already answers both
+        operations directly, as :meth:`cumsum` and :meth:`cumprod`, so this is the accessor
+        spelling over them -- it forwards, and the two spellings cannot drift. `NetCDFBase`
+        carries the same pairing, which is the divergence #1840 records.
+
+        No `dim` argument: time is the mesh's only non-spatial axis, the convention its other
+        along-time members follow.
+
+        The mesh is checked for a temporal variable **here**, when the accessor is built, rather
+        than when a reducer runs -- so an accessor in hand is always one that will work.
+
+        Returns:
+            MeshCumulativeAccessor: An accessor exposing `sum()` and `prod()`.
+
+        Raises:
+            ValueError: If no variable carries a time axis.
+
+        Examples:
+            - The running total of `[1, 2, 3]`, and its agreement with `cumsum`:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> np.asarray(mesh.selection.cumulative().sum()["d"].data)[:, 0].tolist()
+                [1.0, 3.0, 6.0]
+
+                ```
+        """
+        self._ds._require_temporal("cumulative")
+        return MeshCumulativeAccessor(self._ds)
+
+    def interp(self, method: str = "linear", **coords: Any) -> MeshDataset:
+        """Interpolate the time coordinate onto new values, in xarray's `interp` spelling.
+
+        xarray spells this `interp(dim=targets)`; the mesh already answers it as
+        :meth:`interp_time`, so this forwards there rather than interpolating a second way.
+        `NetCDFBase.selection.interp` carries the same member, which is the divergence #1840
+        records.
+
+        Only `time=` is accepted. A mesh's other axes are its elements (`node`, `face`, `edge`)
+        and its layers, none of which is a coordinate to resample onto new values, so a second
+        `dim=targets` pair has nothing to apply to.
+
+        Args:
+            method: Passed to :meth:`interp_time` -- `"linear"` (default), `"nearest"`,
+                `"zero"`, `"slinear"`, `"quadratic"`, `"cubic"`, `"previous"` or `"next"`.
+            **coords: Exactly one pair, `time=<target stamps>`.
+
+        Returns:
+            MeshDataset: Exactly what `interp_time(targets, method=method)` answers.
+
+        Raises:
+            ValueError: If `coords` is not exactly one `time=` pair.
+
+        Examples:
+            - A linear ramp sampled between its stamps gives the midpoints:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[0.0, 0.0], [10.0, 10.0], [20.0, 20.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> out = mesh.selection.interp(time=[0.5, 1.5])
+                >>> np.asarray(out["d"].data)[:, 0].tolist()
+                [5.0, 15.0]
+
+                ```
+        """
+        if list(coords) != ["time"]:
+            raise ValueError(
+                f"interp: a mesh interpolates along `time` only, so exactly one `time=` "
+                f"target is expected; got {sorted(coords) or 'no dimension'}. Its element "
+                f"and layer axes are not coordinates to resample onto new values."
+            )
+        return cast("MeshDataset", self.interp_time(coords["time"], method=method))
+
+    def pad(
+        self,
+        *,
+        mode: str = "constant",
+        constant_values: Any = None,
+        **pad_width: Any,
+    ) -> MeshDataset:
+        """Extend the time axis with a constant fill.
+
+        Adds `(before, after)` steps to the time axis of every temporal variable, continuing
+        the axis's own spacing for the new stamps. `NetCDFBase.selection.pad` carries the same
+        member, which is the divergence #1840 records.
+
+        Only `time=` is accepted. A mesh's element axes (`node`, `face`, `edge`) cannot be
+        padded -- new steps along them would be elements with no position and no connectivity,
+        which is a remesh rather than a pad.
+
+        Args:
+            mode: Only `"constant"` is supported, as on the NetCDF side.
+            constant_values: The fill; `None` uses the variable's declared no-data value,
+                falling back to NaN.
+            **pad_width: Exactly one pair, `time=(before, after)` or `time=n` for both sides.
+
+        Returns:
+            MeshDataset: A new dataset whose time axis is longer; the existing steps are
+            unchanged.
+
+        Raises:
+            ValueError: If `mode` is not `"constant"`, if `pad_width` is not exactly one
+                `time=` pair, or if a width is negative.
+
+        Examples:
+            - Two steps padded by one on each side, filled with zero:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> out = mesh.selection.pad(time=(1, 1), constant_values=0.0)
+                >>> np.asarray(out["d"].data)[:, 0].tolist()
+                [0.0, 1.0, 2.0, 0.0]
+
+                ```
+        """
+        if mode != "constant":
+            raise ValueError(
+                f"pad: only mode='constant' is supported, got {mode!r} -- the same limit "
+                f"`NetCDFBase.selection.pad` carries."
+            )
+        if list(pad_width) != ["time"]:
+            raise ValueError(
+                f"pad: a mesh pads along `time` only, so exactly one `time=` width is "
+                f"expected; got {sorted(pad_width) or 'no dimension'}. Padding an element "
+                f"axis would invent elements with no position or connectivity."
+            )
+        width = pad_width["time"]
+        pair = (width, width) if isinstance(width, int) else tuple(width)
+        if len(pair) != 2:
+            raise ValueError(
+                f"pad: time= takes an int or a (before, after) pair, got {width!r}."
+            )
+        before, after = (int(pair[0]), int(pair[1]))
+        if before < 0 or after < 0:
+            raise ValueError(
+                f"pad: widths count steps to ADD, so they cannot be negative; got "
+                f"({before}, {after}). Use `isel` or `thin` to drop steps."
+            )
+        return cast(
+            "MeshDataset", self._ds._pad_time_impl(before, after, constant_values)
+        )
+
+    def rolling_exp(self, alpha: float, *, how: str = "mean") -> MeshDataset:
+        """Smooth along time with exponentially decaying weights.
+
+        :meth:`rolling` with an infinite window. `rolling` averages a fixed window with equal
+        weights, so it costs the first `window - 1` steps to no-data and forgets everything
+        older than the window. This weights every earlier step instead, decaying geometrically
+        -- pandas' **adjusted** exponentially-weighted statistic, a normalised weighted sum over
+        the steps seen so far, so the axis keeps its full length.
+
+        The reduction is the shared `rolling_exp_axis` kernel, the same one
+        `NetCDFBase.selection.rolling_exp` runs, so the two cannot drift on the weighting. No
+        `dim`: time is the mesh's only non-spatial axis.
+
+        Args:
+            alpha: Smoothing factor in `(0, 1]`. The weight of each earlier step falls by
+                `1 - alpha` per step, so a larger alpha forgets faster; `1.0` returns each
+                step unchanged.
+            how: `"mean"` (default), `"sum"`, `"std"` or `"var"`.
+
+        Returns:
+            MeshDataset: A new dataset, same shape, every temporal variable smoothed.
+
+        Raises:
+            TypeError: If `alpha` is not a number, or is a `bool`.
+            ValueError: If `alpha` is outside `(0, 1]`, or `how` is not one of the four.
+
+        Examples:
+            - At `alpha=1.0` every earlier step has zero weight, so each step is itself:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [5.0, 1.0], [3.0, 1.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> np.asarray(mesh.selection.rolling_exp(1.0)["d"].data)[:, 0].tolist()
+                [1.0, 5.0, 3.0]
+
+                ```
+        """
+        if isinstance(alpha, bool) or not isinstance(alpha, (int, float)):
+            raise TypeError(
+                f"rolling_exp: alpha must be a real number in (0, 1], got {alpha!r}."
+            )
+        if not 0.0 < float(alpha) <= 1.0:
+            raise ValueError(
+                f"rolling_exp: alpha must be in (0, 1], got {alpha}. At 0 no step would carry "
+                f"any weight; above 1 the weights would alternate sign."
+            )
+        if how not in _ROLLING_EXP_HOWS:
+            raise ValueError(
+                f"rolling_exp: how must be one of {list(_ROLLING_EXP_HOWS)}, got {how!r}."
+            )
+        return self._ds._transform_time(
+            "rolling_exp",
+            lambda data, axis: rolling_exp_axis(
+                data, float(alpha), how, axis=axis, nodata=None
+            ),
+            restore_sentinel=True,
+        )
+
+    def assign_coords(
+        self, coords: Mapping[str, Any] | None = None, **coords_kwargs: Any
+    ) -> MeshDataset:
+        """Replace the time coordinate's stamps, keeping every value where it is.
+
+        Re-stamps the axis without moving data -- the use for it is correcting or relabelling
+        an axis, not resampling onto new stamps (that is :meth:`interp`).
+        `NetCDFBase.selection.assign_coords` carries the same member, which is the divergence
+        #1840 records.
+
+        Only `time=` is accepted. A mesh's element axes (`node`, `face`, `edge`) are not
+        coordinates: their positions live in the mesh topology, not in a coordinate array, so
+        there is nothing on them to assign.
+
+        Args:
+            **coords: Exactly one pair, `time=<stamps>`, as long as the axis it replaces.
+
+        Returns:
+            MeshDataset: A new dataset carrying the new stamps. The receiver is unchanged.
+
+        Raises:
+            ValueError: If `coords` is not exactly one `time=` pair, or the stamps do not
+                match the length of the axis.
+
+        Examples:
+            - Relabel three steps without touching their values:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> out = mesh.selection.assign_coords(time=[10.0, 20.0, 30.0])
+                >>> out.variables["d"].attributes["time_values"]
+                [10.0, 20.0, 30.0]
+
+                ```
+        """
+        # Both spellings, as the NetCDF side takes them: a positional mapping and/or keywords.
+        merged = {**(dict(coords) if coords else {}), **coords_kwargs}
+        if list(merged) != ["time"]:
+            raise ValueError(
+                f"assign_coords: a mesh carries `time` as its only assignable coordinate, so "
+                f"exactly one `time=` pair is expected; got "
+                f"{sorted(merged) or 'no dimension'}. Element positions live in the mesh "
+                f"topology, not in a coordinate array."
+            )
+        return cast("MeshDataset", self._ds._assign_time_coords_impl(merged["time"]))
+
+    def groupby_bins(
+        self,
+        bins: int | Sequence[float],
+        how: str = "mean",
+        right: bool = True,
+        include_lowest: bool = True,
+        skipna: bool = True,
+        q: float | None = None,
+    ) -> MeshDataset:
+        """Bin the time axis and reduce each bin to one step.
+
+        :meth:`coarsen` groups a fixed NUMBER of steps per block; this groups by where the
+        stamps FALL, so bins may hold different numbers of steps and an empty bin is possible.
+        `NetCDFBase.selection.groupby_bins` carries the same member. No `dim`: time is the
+        mesh's only non-spatial axis.
+
+        Args:
+            bins: A bin count (the stamp range is split into that many equal-width bins) or an
+                explicit sequence of edges.
+            how: The per-bin reducer, as :meth:`reduce` takes it.
+            right: Whether each bin includes its right edge, as pandas' `cut` spells it.
+            include_lowest: Whether the first bin includes its left edge, so the earliest
+                stamp is not dropped.
+            skipna: Whether a gap is left out of its bin's reduction.
+            q: The quantile, when `how="quantile"`.
+
+        Returns:
+            MeshDataset: A new dataset with one step per bin, stamped at each bin's centre.
+
+        Raises:
+            ValueError: If `bins` is fewer than one bin or fewer than two edges, or `how` is
+                not a reducer the shared gate admits.
+
+        Examples:
+            - Four steps in two bins average to their bin means:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [3.0, 3.0], [5.0, 5.0], [7.0, 7.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> np.asarray(mesh.selection.groupby_bins(2)["d"].data)[:, 0].tolist()
+                [2.0, 6.0]
+
+                ```
+        """
+        if isinstance(bins, int):
+            if bins < 1:
+                raise ValueError(f"groupby_bins: bins must be at least 1, got {bins}.")
+        elif len(list(bins)) < 2:
+            raise ValueError(
+                f"groupby_bins: an explicit edge sequence needs at least two edges to make "
+                f"one bin, got {list(bins)}."
+            )
+        return cast(
+            "MeshDataset",
+            self._ds._groupby_bins_impl(bins, how, right, include_lowest, skipna, q),
+        )
+
+    def update(self, other: Any) -> None:
+        """Write another dataset's variables into this one, in place.
+
+        xarray's `Dataset.update`: every variable in `other` is written into this dataset,
+        replacing one of the same name and adding one that is new. The mesh topology is
+        untouched -- only the data variables move. `NetCDFBase.selection.update` carries the
+        same member.
+
+        Unlike :meth:`~pyramids.netcdf.ugrid.MeshDataset.merge`, which answers a new dataset,
+        this mutates the receiver and returns `None`, which is the xarray contract.
+
+        Args:
+            other: The dataset whose variables are written in.
+
+        Raises:
+            TypeError: If `other` is not a `MeshDataset`.
+            ValueError: If a donor variable's element axis does not match this mesh's element
+                count. Every donor is checked before any is written, so a refusal leaves the
+                receiver untouched.
+
+        Examples:
+            - An existing name takes the incoming values:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> def build(values):
+                ...     return MeshDataset.from_arrays(
+                ...         node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...         node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...         face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...         data={"d": np.array(values)},
+                ...         data_locations={"d": "face"},
+                ...     )
+                >>> target = build([[1.0, 1.0], [2.0, 2.0]])
+                >>> target.selection.update(build([[9.0, 9.0], [8.0, 8.0]]))
+                >>> np.asarray(target["d"].data)[:, 0].tolist()
+                [9.0, 8.0]
+
+                ```
+        """
+        if not isinstance(other, type(self._ds)):
+            raise TypeError(
+                f"update: expected a MeshDataset to merge in, got "
+                f"{type(other).__name__}."
+            )
+        # EVERY donor is checked before ANY is written. A variable whose element axis does not
+        # match the receiver's left the dataset describing elements that do not exist -- a
+        # 4-face donor wrote shape (1, 4) into a 2-face mesh -- and a partial write would leave
+        # the receiver half-updated, which is worse than the refusal.
+        _check_donor_fits(self._ds, other)
+        for name, var in other._data_variables.items():
+            self._ds._data_variables[name] = var
+
+    def rename_dims(
+        self, dims: Mapping[str, str] | None = None, **dims_kwargs: str
+    ) -> MeshDataset:
+        """Relabel declared dimensions on every variable that carries them.
+
+        A mesh variable declares its dimension names (`time`, `face`, `layer`, ...) when it is
+        read from a file; this rewrites those labels without touching a value.
+        `NetCDFBase.selection.rename_dims` carries the same member.
+
+        Args:
+            dims: `{old: new}` as a mapping.
+            **dims_kwargs: The same as `old=new` keywords. Both spellings, as the NetCDF side
+                takes them.
+
+        Returns:
+            MeshDataset: A new dataset whose variables declare the new names.
+
+        Raises:
+            ValueError: If a name no variable declares is renamed, since that is a typo rather
+                than a no-op worth hiding.
+
+        Examples:
+            - Relabel `face` to `element`. `time` itself cannot be renamed -- the along-time
+              members locate their axis by that name:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> mesh.variables["d"].dimensions = ("time", "face")
+                >>> mesh.selection.rename_dims(face="element").variables["d"].dimensions
+                ('time', 'element')
+
+                ```
+        """
+        names = {**(dict(dims) if dims else {}), **dims_kwargs}
+        declared = {
+            dim for var in self._ds._data_variables.values() for dim in var.dimensions
+        }
+        unknown = sorted(set(names) - declared)
+        if unknown:
+            raise ValueError(
+                f"rename_dims: no variable declares {unknown}; the mesh declares "
+                f"{sorted(declared) or 'no dimension names'}."
+            )
+        # The NEW names are checked too, not just the old ones. Renaming onto a name already
+        # present produced two axes with one label -- measured, `rename_dims(time="face")` on
+        # ("time", "face") gave ("face", "face").
+        collisions = sorted((declared - set(names)) & set(names.values()))
+        if collisions:
+            raise ValueError(
+                f"rename_dims: {collisions} already name a dimension, so renaming onto them "
+                f"would leave two axes sharing one label. Rename that one first, or pick "
+                f"another name."
+            )
+        # Two renames sharing a TARGET are the same duplicate from the other direction: the
+        # check above compares against the dimensions NOT being renamed, so `{"a": "z",
+        # "b": "z"}` slipped past it and produced ("z", "z").
+        targets = [new for old, new in names.items() if old != new]
+        shared = sorted({name for name in targets if targets.count(name) > 1})
+        if shared:
+            raise ValueError(
+                f"rename_dims: {shared} would be the new name of more than one dimension, "
+                f"leaving two axes sharing one label. Give each its own name."
+            )
+        # `time` is not renameable: every along-time member finds its axis by that name, so a
+        # result renamed away from it answers "needs at least one variable with a time
+        # dimension" to the whole family -- a dataset quietly made unusable by what looks like
+        # a relabel.
+        if "time" in names:
+            raise ValueError(
+                f"rename_dims: `time` cannot be renamed (to {names['time']!r}). The mesh's "
+                f"along-time members -- cumsum, coarsen, shift, interp and the rest -- locate "
+                f"their axis by that name, so the result would answer none of them."
+            )
+        # ... and nothing may BECOME `time` either. Renaming another axis to `time` is worse
+        # than renaming time away: the along-time members then find an axis by that name and
+        # accumulate along the WRONG one. Measured on ("step", "face"):
+        # `rename_dims(face="time")` made `cumsum` answer [[1, 11], [2, 22]] -- across faces --
+        # where the along-time answer for those values is [[1, 10], [3, 30]].
+        onto_time = sorted(old for old, new in names.items() if new == "time")
+        if onto_time:
+            raise ValueError(
+                f"rename_dims: {onto_time} cannot be renamed to `time`. The along-time members "
+                f"locate their axis by that name, so they would accumulate along that axis "
+                f"instead of the real time axis."
+            )
+        return cast("MeshDataset", self._ds._rename_dims_impl(names))
+
+    def drop_dims(
+        self, drop_dims: str | Sequence[str], *, errors: str = "raise"
+    ) -> MeshDataset:
+        """Drop every variable that spans one of the named dimensions.
+
+        A dimension cannot be removed while a variable still spans it, so dropping one drops
+        those variables -- xarray's contract, and the one
+        `NetCDFBase.selection.drop_dims` keeps. The mesh topology is untouched: an element
+        dimension's variables go, but the nodes and faces stay.
+
+        Args:
+            drop_dims: One dimension name, or a sequence of them. Named as the NetCDF side
+                names it.
+            errors: `"raise"` (default) refuses a dimension no variable declares; `"ignore"`
+                passes over it.
+
+        Returns:
+            MeshDataset: A new dataset without the variables spanning those dimensions.
+
+        Raises:
+            ValueError: If `errors="raise"` and a named dimension is not declared, or if
+                `errors` is neither `"raise"` nor `"ignore"`.
+
+        Examples:
+            - A variable declaring `time` goes with it:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"d": np.array([[1.0, 1.0], [2.0, 2.0]])},
+                ...     data_locations={"d": "face"},
+                ... )
+                >>> mesh.variables["d"].dimensions = ("time", "face")
+                >>> "d" in mesh.selection.drop_dims("time").variables
+                False
+
+                ```
+        """
+        if errors not in ("raise", "ignore"):
+            raise ValueError(
+                f"drop_dims: errors must be 'raise' or 'ignore', got {errors!r}."
+            )
+        wanted = {drop_dims} if isinstance(drop_dims, str) else set(drop_dims)
+        if errors == "raise":
+            declared = {
+                dim
+                for var in self._ds._data_variables.values()
+                for dim in var.dimensions
+            }
+            unknown = sorted(wanted - declared)
+            if unknown:
+                raise ValueError(
+                    f"drop_dims: no variable declares {unknown}; the mesh declares "
+                    f"{sorted(declared) or 'no dimension names'}. Pass errors='ignore' to "
+                    f"pass over it."
+                )
+        return cast("MeshDataset", self._ds._drop_dims_impl(wanted))
+
+    def broadcast_equals(self, other: Any) -> bool:
+        """Whether two meshes hold the same values once length-1 axes are stretched.
+
+        The same answer as `mesh.analysis.broadcast_equals`, which owns the implementation --
+        this is the accessor spelling `NetCDFBase` uses, where the member sits on `selection`.
+        The mesh keeps it on `analysis` too, beside `equals`, which is where the mesh puts its
+        comparison members; having both spellings means neither class makes the other's
+        `selection.broadcast_equals` an `AttributeError`.
+
+        Args:
+            other: The dataset to compare against.
+
+        Returns:
+            bool: Exactly what `analysis.broadcast_equals(other)` answers.
+        """
+        return self._ds.analysis.broadcast_equals(other)
+
+    def set_coords(self, names: str | Sequence[str]) -> MeshDataset:
+        """Mark existing variables as CF auxiliary coordinates.
+
+        CF says a variable is a coordinate of another because that other **names it in its
+        `coordinates` attribute** -- there is no flag on the variable itself. Promoting
+        therefore writes the name into every remaining data variable's `coordinates`, which is
+        the same mechanism `NetCDFBase.selection.set_coords` uses, and
+        :attr:`~pyramids.netcdf.ugrid.MeshDataset.coordinate_names` reads back.
+
+        A promoted variable does not name itself.
+
+        Args:
+            names: One variable name, or a sequence of them.
+
+        Returns:
+            MeshDataset: A new dataset in which those variables are auxiliary coordinates. The
+            receiver is unchanged.
+
+        Raises:
+            KeyError: If a name is not a variable of this dataset.
+
+        Examples:
+            - Promote `depth`, and read it back:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={
+                ...         "d": np.array([[1.0, 1.0]]),
+                ...         "depth": np.array([[5.0, 6.0]]),
+                ...     },
+                ...     data_locations={"d": "face", "depth": "face"},
+                ... )
+                >>> mesh.selection.set_coords("depth").coordinate_names
+                ('depth',)
+
+                ```
+        """
+        wanted = [names] if isinstance(names, str) else list(names)
+        missing = sorted(set(wanted) - set(self._ds._data_variables))
+        if missing:
+            raise KeyError(
+                f"set_coords: {missing} are not variables of this dataset; it carries "
+                f"{sorted(self._ds._data_variables)}."
+            )
+        return cast("MeshDataset", self._ds._set_coords_impl(wanted))
+
+    def reset_coords(self, names: str | Sequence[str] | None = None) -> MeshDataset:
+        """Demote auxiliary coordinates back to data variables.
+
+        The inverse of :meth:`set_coords`, and the reason that one is not a one-way door. It
+        removes the named variables from every data variable's CF `coordinates` attribute, so
+        :attr:`~pyramids.netcdf.ugrid.MeshDataset.coordinate_names` stops reporting them.
+
+        Args:
+            names: One name, a sequence of them, or `None` to demote every auxiliary
+                coordinate in the dataset.
+
+        Returns:
+            MeshDataset: A new dataset with those variables back in the data role.
+
+        Raises:
+            ValueError: If a named variable is not currently an auxiliary coordinate -- that is
+                a mistake worth naming rather than a silent no-op.
+
+        Examples:
+            - Promote and then demote, which returns the original roles:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={
+                ...         "d": np.array([[1.0, 1.0]]),
+                ...         "depth": np.array([[5.0, 6.0]]),
+                ...     },
+                ...     data_locations={"d": "face", "depth": "face"},
+                ... )
+                >>> promoted = mesh.selection.set_coords("depth")
+                >>> promoted.selection.reset_coords("depth").coordinate_names
+                ()
+
+                ```
+        """
+        present = self._ds.coordinate_names
+        if names is None:
+            wanted = list(present)
+        else:
+            wanted = [names] if isinstance(names, str) else list(names)
+            stray = sorted(set(wanted) - set(present))
+            if stray:
+                raise ValueError(
+                    f"reset_coords: {stray} are not an auxiliary coordinate of this dataset; "
+                    f"it currently has {list(present) or 'none'}. Promote with `set_coords` "
+                    f"first, or pass no name to demote every coordinate."
+                )
+        return cast("MeshDataset", self._ds._reset_coords_impl(wanted))
+
+
+def _check_donor_fits(target: MeshDataset, donor: MeshDataset) -> None:
+    """Refuse a donor whose variables do not fit the target's elements or time axis.
+
+    Lifted out of :meth:`_MeshSelection.update` to keep that method the loop it is -- the
+    round-2 element and time checks took it past the cognitive-complexity limit, the same
+    reason `_coarsened_variable` and `_transformed_variable` sit at module level.
+
+    EVERY donor is checked before the caller writes ANY, so a refusal leaves the target
+    untouched rather than half-updated.
+
+    Args:
+        target: The dataset being written into.
+        donor: The dataset whose variables would be written.
+
+    Raises:
+        ValueError: If a donor variable's element axis or time length does not match the
+            target's.
+    """
+    counts = {
+        "node": target.mesh.n_node,
+        "face": target.mesh.n_face,
+        "edge": target.mesh.n_edge,
+    }
+    for name, var in donor._data_variables.items():
+        expected = counts.get(var.location)
+        data = var.data
+        if expected is None or data is None:
+            continue
+        array = np.asarray(data)
+        _check_donor_steps(target, name, var, array)
+        found = int(array.shape[-1])
+        if found != expected:
+            raise ValueError(
+                f"update: donor variable {name!r} spans {found} {var.location}(s), but this "
+                f"mesh has {expected}. Nothing was written -- regrid or subset the donor onto "
+                f"this mesh first."
+            )
+
+
+def _check_donor_steps(
+    target: MeshDataset, name: str, var: MeshVariable, array: Any
+) -> None:
+    """Refuse a donor variable whose time axis is a different length from the target's.
+
+    Args:
+        target: The dataset being written into.
+        name: The variable's name, for the message.
+        var: The donor variable.
+        array: Its values, already as an array.
+
+    Raises:
+        ValueError: If the two time axes differ in length.
+    """
+    if not (var.has_time and array.ndim > 1):
+        return
+    mine = target._data_variables.get(name)
+    if mine is None or mine.data is None:
+        return
+    steps_here = int(np.asarray(mine.data).shape[0])
+    steps_there = int(array.shape[0])
+    if steps_here != steps_there:
+        raise ValueError(
+            f"update: donor variable {name!r} has {steps_there} step(s) along time, but this "
+            f"mesh's {name!r} has {steps_here}. Nothing was written -- resample the donor onto "
+            f"this axis first."
+        )
+
+
+_ROLLING_EXP_HOWS = ("mean", "sum", "std", "var")
+
+
+class MeshCumulativeAccessor:
+    """What :meth:`_MeshSelection.cumulative` hands back: `sum()` and `prod()` along time.
+
+    xarray's accessor spelling for the running total and running product. Both reducers forward to
+    the members that already answer them -- `mesh.selection.cumsum` and
+    `mesh.selection.cumprod` -- so the accessor adds a spelling, never a second implementation.
+    That mirrors `CumulativeAccessor` on the NetCDF side, which cannot simply be reused: it passes
+    `dim` positionally to its reducers, and the mesh's take no `dim` because time is its only
+    non-spatial axis.
+
+    Attributes:
+        mesh: The dataset `cumulative` was called on, already checked for a time axis.
+    """
+
+    def __init__(self, mesh: MeshDataset) -> None:
+        """Hold the dataset the reducers will run on.
+
+        Args:
+            mesh: The dataset, already checked for a temporal variable by `cumulative`.
+        """
+        self.mesh = mesh
+
+    def sum(self, *, skipna: bool = True) -> MeshDataset:
+        """The running total along time.
+
+        Args:
+            skipna: Whether gaps are skipped, forwarded to `cumsum`.
+
+        Returns:
+            MeshDataset: Exactly what `cumsum(skipna=skipna)` answers.
+        """
+        return self.mesh.selection.cumsum(skipna=skipna)
+
+    def prod(self, *, skipna: bool = True) -> MeshDataset:
+        """The running product along time.
+
+        Args:
+            skipna: Whether gaps are skipped, forwarded to `cumprod`.
+
+        Returns:
+            MeshDataset: Exactly what `cumprod(skipna=skipna)` answers.
+        """
+        return self.mesh.selection.cumprod(skipna=skipna)
+
+    def __repr__(self) -> str:
+        """Name the accessor and the axis it accumulates along.
+
+        Returns:
+            str: A string of the form `MeshCumulativeAccessor(dim='time')`.
+        """
+        return "MeshCumulativeAccessor(dim='time')"
