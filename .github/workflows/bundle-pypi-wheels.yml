@@ -990,13 +990,22 @@ jobs:
       # The version is pinned deliberately: an unpinned install is both non-deterministic for a
       # release gate and a SonarCloud githubactions:S8544 finding. Bump it when pyramids-lazy
       # publishes a release whose plugin should be the one under test.
+      #
+      # Excluded on 3.15: pyramids-lazy depends on h5py, which publishes cp310-cp314 wheels and no
+      # cp315 (h5py 3.16.0), and these steps install with --only-binary=:all: -- so pip has nothing
+      # to install and may not build from source. It failed exactly that way on the 0.90.0 release
+      # build. Same shape as the PyYAML cp315 carve-out in `Install wheel` above. BOTH steps carry
+      # the condition: verify-companion-plugin.py exits 1 when no companion is registered, so
+      # gating only the install would turn the exclusion into a red build. Remove from both, and
+      # from _COMPANION_UNSUPPORTED_MINORS in tests/guards/test_wheel_matrix_invariants.py, once
+      # h5py ships cp315.
       - name: Install a real companion plugin
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.python-version != '3.15'
         run: |
           pip install "pyramids-lazy[parquet]==0.6.0" --only-binary=:all:
 
       - name: Verify the companion plugin is reachable
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.python-version != '3.15'
         run: python ci/verify-companion-plugin.py
 
   # test-wheels' Alpine arm (#333 Definition of Done). A sibling job rather than
