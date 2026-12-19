@@ -4,6 +4,12 @@
 
    **REDUCED BY #1645 -- THE FULL-API COMPARISON MUST BE RESTORED (#1840).**
 
+   #1840's first item is now done: the 153-member gap is classified in `RECTANGULAR_ONLY`,
+   `SHOULD_EXIST_ON_MESH` and `UNDECIDED_ON_MESH` below, and `TestTheGapIsFullyClassified`
+   makes it an obligation rather than a snapshot. What is still open is the floor and the
+   comparison itself: `SHARED_MEMBERS` is pinned at `>= 30` rather than `>= 100`, and the
+   sweep still compares the engine surfaces, not the full declared API.
+
    This guard was written to compare the two classes' whole public surfaces: 113 shared members,
    63 of them signature-checked, behind a floor of ``>= 100`` whose stated job was that "a refactor
    that guts ``dir()`` fails rather than going quietly green".
@@ -215,6 +221,8 @@ SHARED_MEMBERS = sorted(_public_members(NetCDFBase) & _public_members(MeshDatase
 
 #: Engine accessors both classes expose. After #1645 this is the surface they genuinely share: the
 #: flat members `NetCDFBase` still declares in its own body are not mirrored on the mesh (#1840).
+NC_ONLY_MEMBERS = sorted(_public_members(NetCDFBase) - _public_members(MeshDataset))
+
 SHARED_ENGINES = sorted(
     name
     for name in (
@@ -502,6 +510,186 @@ DEFERRED_TO_1840: dict[str, str] = {
 ABSENT_ON_MESH: dict[str, str] = {
     # Emptied by #1645: every entry was one of the four xarray aliases, and they are absent from
     # `NetCDFBase` too now. An absence is only worth recording while the other class still has it.
+}
+
+
+# --- #1840 item 1: the 153-member gap, classified ---------------------------------------------
+#
+# `NetCDFBase` declares members `MeshDataset` does not. #1840 asks for each to be put in one of
+# these tables with a one-line reason, so that "parity" has a definition to test against. The
+# completeness test below makes the classification an obligation: a member that is in the gap and
+# in no table fails by name, so the tables cannot silently fall behind `NetCDFBase`.
+#
+# Raster concepts a mesh has no use for. An entry here asserts the member must NEVER appear on a
+# mesh -- the staleness test fails if one becomes reachable, flat or on an engine.
+RECTANGULAR_ONLY: dict[str, str] = {
+    "access": "reports the GDAL handle's open mode; no GDAL handle is exposed on a mesh",
+    "attach_gdal_env": "attaches a GDAL environment to the handle; no handle on a mesh",
+    "band_count": "bands are a raster concept; a mesh variable is located on nodes/edges/faces",
+    "band_names": "bands are a raster concept; mesh variables are named, not numbered",
+    "bands": "the band engine itself -- one of the four accessors a mesh has no use for",
+    "block_size": "a block is a pixel tile; a mesh has no tiling",
+    "block_windows": "enumerates pixel windows; a mesh has no pixel grid",
+    "broadcast_like": "broadcasts onto another grid's shape; meshes align by topology",
+    "cell": "the cell engine -- one of the four raster-only accessors",
+    "cell_size": "pixel resolution; mesh elements have no uniform size",
+    "cog": "the COG engine -- one of the four raster-only accessors",
+    "columns": "raster width in pixels; a mesh has n_node/n_edge/n_face instead",
+    "create": "allocates a new raster with a driver, size and band count",
+    "dataset_like": "clones a raster's grid",
+    "default_no_data_value": "the per-band fallback sentinel",
+    "driver_type": "the GDAL driver that opened the raster",
+    "dtype": "the raster band type; mesh variables each carry their own dtype",
+    "dtypes": "per-band types; mesh variables each carry their own dtype",
+    "empty_like": "allocates an empty raster on the same grid",
+    "expand_dims": "inserts a length-1 axis; the mesh's element axis is not reshapeable",
+    "from_array": "builds a raster from a 2-D array; a mesh needs topology, see `from_arrays`",
+    "from_band_files": "stacks per-band raster files",
+    "from_dataframe": "rasterizes a table onto a grid; a mesh has `from_geodataframe`",
+    "from_features": "rasterizes vector features onto a grid",
+    "from_ogc_coverages": "OGC API Coverages serves rasters",
+    "from_point_arrays": "rasterizes point arrays onto a grid",
+    "from_points": "rasterizes point features onto a grid",
+    "from_wcs": "OGC Web Coverage Service serves rasters",
+    "from_wms": "OGC Web Map Service serves raster tiles",
+    "from_wmts": "OGC Web Map Tile Service serves raster tiles",
+    "gdal_dtype": "the GDAL band type enum; mesh variables carry a numpy dtype",
+    "gdal_env": "the GDAL environment of the handle; no handle on a mesh",
+    "georef": "the georeferencing engine -- one of the four raster-only accessors",
+    "geotransform": "the six-coefficient affine pixel->world map; a mesh stores explicit coordinates",
+    "is_md_array": "asks whether the GDAL handle is a multidim array",
+    "iter_blocks": "iterates pixel tiles; a mesh has no tiling",
+    "lat": "the 1-D latitude axis; a mesh has scattered coordinates, not an axis",
+    "lon": "the 1-D longitude axis; a mesh has scattered coordinates, not an axis",
+    "no_data_value": "a per-band sentinel; mesh variables carry their own nodata",
+    "numpy_dtype": "the band's numpy type; mesh variables each carry their own dtype",
+    "offset": "per-band scaling offset; a raster band concept",
+    "open_options": "the GDAL open options the handle was created with",
+    "open_subdataset": "opens a GDAL subdataset; on a mesh use the variable name",
+    "raster": "returns the underlying gdal.Dataset",
+    "rows": "raster height in pixels; a mesh has n_node/n_edge/n_face instead",
+    "scale": "per-band scale factor; a raster band concept",
+    "shape": "the (rows, columns) pixel shape; a mesh is not rectangular",
+    "subdatasets": "GDAL subdataset descriptors; on a mesh these are its variables",
+    "to_cog": "Cloud-Optimized GeoTIFF is a tiled raster format",
+    "top_left_corner": "the raster origin pixel; a mesh has `bounds`",
+    "transform": "the affine pixel->world map; a mesh stores explicit coordinates",
+    "transpose": "reorders axes; a mesh variable's element axis is not interchangeable",
+    "x": "the 1-D x axis vector; a mesh has scattered `node_x`, not an axis",
+    "y": "the 1-D y axis vector; a mesh has scattered `node_y`, not an axis",
+}
+
+
+# Genuinely undecided: these need a maintainer's call, not a guess. Kept as their own table rather
+# than being forced into one of the other two, because a wrong verdict here is worse than an
+# admitted gap -- #1840's own wording is that "nobody has said which".
+UNDECIDED_ON_MESH: dict[str, str] = {
+    "crop_variable": "whether per-variable cropping means anything without a pixel window -- see #1840",
+    "get_metadata": "GDAL metadata domains vs the mesh's flat `global_attributes` -- see #1840",
+    "metadata_domains": "whether a mesh has metadata domains at all -- see #1840",
+    "reproject_variable": "whether reprojection is per-variable or whole-mesh -- see #1840",
+    "resample_variable": "whether resampling means remeshing -- see #1840",
+    "set_metadata": "GDAL metadata domains vs the mesh's flat `global_attributes` -- see #1840",
+}
+
+
+# Capabilities the mesh should expose. Most already exist on an engine -- #1645 removed the flat
+# facades, not the behaviour -- and the reason records where, so the staleness test can confirm it
+# is still there. "ABSENT -- a real gap" marks the ones with no implementation yet.
+SHOULD_EXIST_ON_MESH: dict[str, str] = {
+    "animate": "reachable today as `mesh.glyph.animate`",
+    "anomaly": "reachable today as `mesh.selection.anomaly`",
+    "argmax": "reachable today as `mesh.selection.argmax`",
+    "argmin": "reachable today as `mesh.selection.argmin`",
+    "assign_coords": "reachable today as `mesh.selection.assign_coords`",
+    "bfill": "reachable today as `mesh.selection.bfill`",
+    "broadcast_equals": "reachable today as `mesh.analysis.broadcast_equals`",
+    "cf_history": "ABSENT -- a real gap",
+    "chunk": "ABSENT -- a real gap",
+    "close": "ABSENT -- a real gap",
+    "coarsen": "reachable today as `mesh.selection.coarsen`",
+    "combine": "ABSENT -- a real gap",
+    "combine_kerchunk": "ABSENT -- a real gap",
+    "convert_calendar": "reachable today as `mesh.selection.convert_calendar`",
+    "coords": "ABSENT -- a real gap",
+    "create_main_dimension": "ABSENT -- a real gap",
+    "crop": "reachable today as `mesh.spatial.crop`",
+    "cumprod": "reachable today as `mesh.selection.cumprod`",
+    "cumsum": "reachable today as `mesh.selection.cumsum`",
+    "cumulative": "reachable today as `mesh.selection.cumulative`",
+    "cumulative_integrate": "reachable today as `mesh.selection.cumulative_integrate`",
+    "curvefit": "reachable today as `mesh.selection.curvefit`",
+    "diff": "reachable today as `mesh.selection.diff`",
+    "differentiate": "reachable today as `mesh.selection.differentiate`",
+    "dimension_names": "ABSENT -- a real gap",
+    "dimension_sizes": "ABSENT -- a real gap",
+    "drop_dims": "reachable today as `mesh.selection.drop_dims`",
+    "dropna": "reachable today as `mesh.selection.dropna`",
+    "extract_series": "reachable today as `mesh.analysis.extract_series`",
+    "ffill": "reachable today as `mesh.selection.ffill`",
+    "file_name": "ABSENT -- a real gap",
+    "from_archive": "ABSENT -- a real gap",
+    "get_all_metadata": "ABSENT -- a real gap",
+    "get_dimension_values": "ABSENT -- a real gap",
+    "get_group": "ABSENT -- a real gap",
+    "get_time_values": "ABSENT -- a real gap",
+    "get_time_variable": "ABSENT -- a real gap",
+    "get_variable": "ABSENT -- a real gap",
+    "get_variable_names": "ABSENT -- a real gap",
+    "group_names": "ABSENT -- a real gap",
+    "groupby_bins": "reachable today as `mesh.selection.groupby_bins`",
+    "harmonic": "reachable today as `mesh.selection.harmonic`",
+    "head": "reachable today as `mesh.selection.head`",
+    "hillshade": "reachable today as `mesh.terrain.hillshade`",
+    "idxmax": "reachable today as `mesh.selection.idxmax`",
+    "idxmin": "reachable today as `mesh.selection.idxmin`",
+    "integrate": "reachable today as `mesh.selection.integrate`",
+    "interp": "reachable today as `mesh.selection.interp`",
+    "interp_calendar": "reachable today as `mesh.selection.interp_calendar`",
+    "interp_like": "reachable today as `mesh.selection.interp_like`",
+    "interpolate_na": "reachable today as `mesh.selection.interpolate_na`",
+    "is_subset": "ABSENT -- a real gap",
+    "isel": "reachable today as `mesh.selection.isel`",
+    "mann_kendall": "reachable today as `mesh.selection.mann_kendall`",
+    "nbytes": "ABSENT -- a real gap",
+    "pad": "reachable today as `mesh.selection.pad`",
+    "plot": "reachable today as `mesh.glyph.plot`",
+    "polyfit": "reachable today as `mesh.selection.polyfit`",
+    "rank": "reachable today as `mesh.selection.rank`",
+    "read_array": "ABSENT -- a real gap",
+    "reduce": "reachable today as `mesh.selection.reduce`",
+    "refresh_metadata": "ABSENT -- a real gap",
+    "rename_dims": "reachable today as `mesh.selection.rename_dims`",
+    "resample": "reachable today as `mesh.spatial.resample`",
+    "reset_coords": "reachable today as `mesh.selection.reset_coords`",
+    "rolling": "reachable today as `mesh.selection.rolling`",
+    "rolling_exp": "reachable today as `mesh.selection.rolling_exp`",
+    "sample": "reachable today as `mesh.analysis.sample`",
+    "sel": "reachable today as `mesh.selection.sel`",
+    "set_coords": "reachable today as `mesh.selection.set_coords`",
+    "set_crs": "reachable today as `mesh.spatial.set_crs`",
+    "shift": "reachable today as `mesh.selection.shift`",
+    "slope": "reachable today as `mesh.terrain.slope`",
+    "sortby": "reachable today as `mesh.selection.sortby`",
+    "squeeze": "reachable today as `mesh.selection.squeeze`",
+    "stats": "reachable today as `mesh.analysis.stats`",
+    "tail": "reachable today as `mesh.selection.tail`",
+    "thin": "reachable today as `mesh.selection.thin`",
+    "time_stamp": "ABSENT -- a real gap",
+    "to_crs": "reachable today as `mesh.spatial.to_crs`",
+    "to_dask_dataframe": "reachable today as `mesh.interop.to_dask_dataframe`",
+    "to_dataframe": "reachable today as `mesh.interop.to_dataframe`",
+    "to_dict": "reachable today as `mesh.interop.to_dict`",
+    "to_file": "reachable today as `mesh.io.to_file`",
+    "to_geodataframe": "reachable today as `mesh.vector.to_geodataframe`",
+    "to_kerchunk": "ABSENT -- a real gap",
+    "to_xarray": "reachable today as `mesh.interop.to_xarray`",
+    "to_xyz": "reachable today as `mesh.io.to_xyz`",
+    "total_bounds": "ABSENT -- a real gap",
+    "update": "reachable today as `mesh.selection.update`",
+    "weighted": "reachable today as `mesh.selection.weighted`",
+    "write_array": "reachable today as `mesh.io.write_array`",
+    "zonal_stats": "reachable today as `mesh.analysis.zonal_stats`",
 }
 
 
@@ -886,6 +1074,154 @@ class TestVariablesMeansTheSameThingOnBoth:
         for instance in (netcdf_container, mesh):
             name = next(iter(instance.variables))
             assert instance.variables[name] is not None
+
+
+CLASSIFICATION_TABLES = {
+    "RECTANGULAR_ONLY": RECTANGULAR_ONLY,
+    "UNDECIDED_ON_MESH": UNDECIDED_ON_MESH,
+    "SHOULD_EXIST_ON_MESH": SHOULD_EXIST_ON_MESH,
+}
+
+
+def _classified_once() -> dict[str, list[str]]:
+    """Map each classified name to the tables holding it.
+
+    Returns:
+        dict[str, list[str]]: Name to the table names it appears in.
+    """
+    seen: dict[str, list[str]] = {}
+    for label, table in CLASSIFICATION_TABLES.items():
+        for name in table:
+            seen.setdefault(name, []).append(label)
+    return seen
+
+
+def _mesh_reaches(mesh: MeshDataset, name: str) -> list[str]:
+    """Return where `name` is reachable on `mesh`.
+
+    Args:
+        mesh: The mesh to probe.
+        name: The member name to look for.
+
+    Returns:
+        list[str]: `["flat"]` plus every engine accessor exposing it; empty when absent.
+    """
+    found = ["flat"] if hasattr(type(mesh), name) else []
+    found += [e for e in SHARED_ENGINES if hasattr(getattr(mesh, e, None), name)]
+    return found
+
+
+class TestTheGapIsFullyClassified:
+    """#1840 item 1: every member in the gap carries a verdict and a reason."""
+
+    def test_every_gap_member_is_classified(self):
+        """A member `NetCDFBase` has and the mesh lacks must sit in exactly one table.
+
+        Test scenario:
+            This is the obligation that keeps the classification honest: when `NetCDFBase` grows a
+            member, it lands in the gap unclassified and fails here by name, rather than the tables
+            quietly describing a surface that has moved on.
+        """
+        unclassified = sorted(set(NC_ONLY_MEMBERS) - set(_classified_once()))
+
+        assert not unclassified, (
+            f"{len(unclassified)} member(s) of the {len(NC_ONLY_MEMBERS)}-member gap are in no "
+            f"classification table: {unclassified}. Put each in RECTANGULAR_ONLY, "
+            f"SHOULD_EXIST_ON_MESH, or UNDECIDED_ON_MESH with a one-line reason."
+        )
+
+    def test_no_member_is_classified_twice(self):
+        """The three tables are disjoint.
+
+        Test scenario:
+            A name in two tables carries two contradictory verdicts, and which one a reader
+            believes would depend on which they read first.
+        """
+        doubled = {n: w for n, w in _classified_once().items() if len(w) > 1}
+
+        assert not doubled, f"classified in more than one table: {doubled}"
+
+    def test_nothing_is_classified_that_is_not_in_the_gap(self):
+        """A table entry that has left the gap is stale.
+
+        Test scenario:
+            When the mesh gains a member, its entry here stops describing anything. #1844 moved 18
+            such members, and without this test their entries would have survived as fiction.
+        """
+        stray = sorted(set(_classified_once()) - set(NC_ONLY_MEMBERS))
+
+        assert not stray, (
+            f"classified but no longer in the gap (the mesh has them now, or `NetCDFBase` lost "
+            f"them): {stray}. Drop the entry."
+        )
+
+    @pytest.mark.parametrize("label", sorted(CLASSIFICATION_TABLES))
+    def test_every_reason_is_a_real_reason(self, label):
+        """No placeholder reasons.
+
+        Args:
+            label: The table under test.
+
+        Test scenario:
+            The reason is the whole deliverable of the classification; `TODO` or a bare restatement
+            of the name would make these tables a rubber stamp, exactly as for `DIVERGENT_SHARED`.
+        """
+        for name, reason in CLASSIFICATION_TABLES[label].items():
+            assert len(reason) >= 20, f"{label}[{name}]: reason too short: {reason!r}"
+            assert "TODO" not in reason, (
+                f"{label}[{name}]: placeholder reason: {reason!r}"
+            )
+
+
+class TestTheClassificationIsNotStale:
+    """A verdict that reality has overtaken must fail, not linger."""
+
+    @pytest.mark.parametrize("name", sorted(RECTANGULAR_ONLY))
+    def test_a_rectangular_only_member_is_absent_from_the_mesh(self, mesh, name):
+        """`RECTANGULAR_ONLY` claims the member must never appear on a mesh -- hold it to that.
+
+        Args:
+            mesh: A mesh carrying variables.
+            name: The member claimed to be raster-only.
+
+        Test scenario:
+            If one of these turns up on the mesh, either it was misclassified or someone added a
+            raster concept to the mesh. Both are worth failing for, and neither is visible from
+            `dir(MeshDataset)` alone because engines hide it.
+        """
+        where = _mesh_reaches(mesh, name)
+
+        assert not where, (
+            f"{name} is classified RECTANGULAR_ONLY ({RECTANGULAR_ONLY[name]}) but is reachable at "
+            f"{where} -- reclassify it, or take it off the mesh."
+        )
+
+    @pytest.mark.parametrize(
+        "name",
+        sorted(
+            n
+            for n, r in SHOULD_EXIST_ON_MESH.items()
+            if r.startswith("reachable today as")
+        ),
+    )
+    def test_a_member_recorded_on_an_engine_is_still_there(self, mesh, name):
+        """A reason naming an engine must keep pointing at a real member.
+
+        Args:
+            mesh: A mesh carrying variables.
+            name: The member whose reason names its engine.
+
+        Test scenario:
+            These reasons are what tell a reader the capability was relocated rather than lost. A
+            rename on the engine would leave the reason pointing nowhere, so the pointer is checked
+            rather than trusted.
+        """
+        engine = SHOULD_EXIST_ON_MESH[name].split("`mesh.")[1].split(".")[0]
+
+        assert hasattr(getattr(mesh, engine, None), name), (
+            f"{name}: the reason says `mesh.{engine}.{name}`, which does not exist. Update the "
+            f"reason to where it moved, or to 'ABSENT -- a real gap'."
+        )
 
 
 class TestTheEngineSurfacesAgree:
