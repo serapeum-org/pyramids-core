@@ -191,7 +191,7 @@ class _MeshAnalysis(_MeshEngine):
     def clip_values(
         self, lower: Any = None, upper: Any = None, variable_name: str | None = None
     ) -> Any:
-        """Deprecated alias of `clip`, kept for the callers the rename would break.
+        """Deprecated alias of `clip`, removed in 0.100.0.
 
         Args:
             lower: The lower bound; `clip`'s `min`.
@@ -203,8 +203,9 @@ class _MeshAnalysis(_MeshEngine):
 
         """
         warnings.warn(
-            "`clip_values` is deprecated; use `clip(min=..., max=...)`, which clamps "
-            "values on every class now that the mesh spatial `clip` is gone (#1687).",
+            "`clip_values` is deprecated and will be removed in 0.100.0; use "
+            "`clip(min=..., max=...)`, which clamps values on every class now that the "
+            "mesh spatial `clip` is gone (#1687).",
             DeprecationWarning,
             stacklevel=2,
         )
