@@ -742,6 +742,13 @@ class TestClipIsTheClampOnTheCliToo:
         )
         assert float(np.nanmax(MeshDataset.read_file(out)["d"].data)) <= 5.0
 
+    def test_one_bound_is_enough(self, tmp_path):
+        """A floor alone is accepted, as on raster/nc/collection and the engine itself."""
+        src = _write_mesh(_temporal_mesh([0.0, 1.0, 2.0, 3.0]), tmp_path)
+        out = str(tmp_path / "floor.nc")
+        assert _run(["mesh", "select", "clip", src, out, "--lower", "2"]) == 0
+        assert float(np.nanmin(MeshDataset.read_file(out)["d"].data)) >= 2.0
+
     def test_the_geometry_clip_is_gone(self, tmp_path):
         """A pre-0.90.0 `clip --mask` is refused by argparse, not run against the clamp."""
         src = _write_mesh(_temporal_mesh([0.0, 1.0]), tmp_path)

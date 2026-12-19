@@ -2074,8 +2074,8 @@ pyramids mesh select clip [-h] [--overwrite] --lower LOWER --upper UPPER [--var 
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
-| `--lower` | **required** | minimum allowed value |
-| `--upper` | **required** | maximum allowed value |
+| `--lower` | optional | minimum allowed value |
+| `--upper` | optional | maximum allowed value |
 | `--var` | optional | variable to act on (default: the mesh's only data variable) |
 
 #### `pyramids mesh select clip-values`
@@ -2095,8 +2095,8 @@ pyramids mesh select clip-values [-h] [--overwrite] --lower LOWER --upper UPPER 
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
-| `--lower` | **required** | minimum allowed value |
-| `--upper` | **required** | maximum allowed value |
+| `--lower` | optional | minimum allowed value |
+| `--upper` | optional | maximum allowed value |
 | `--var` | optional | variable to act on (default: the mesh's only data variable) |
 
 #### `pyramids mesh select crop`

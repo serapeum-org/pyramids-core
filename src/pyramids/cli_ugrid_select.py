@@ -676,10 +676,10 @@ def add_ugrid_select_commands(
         )
         _add_io_arguments(_parser)
         _parser.add_argument(
-            "--lower", type=float, required=True, help="minimum allowed value"
+            "--lower", type=float, default=None, help="minimum allowed value"
         )
         _parser.add_argument(
-            "--upper", type=float, required=True, help="maximum allowed value"
+            "--upper", type=float, default=None, help="maximum allowed value"
         )
         _parser.add_argument("--var", default=None, help=_HELP_VAR)
         _parser.set_defaults(func=_handler)
