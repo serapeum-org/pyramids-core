@@ -5,6 +5,7 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
 
 ## Command tree
 
+- `clip` — clamp a variable's values to [lower, upper]
 - `crop` — spatially subset to a bbox
 - `extract` — extract one variable to a raster
 - `get-group` — write one sub-group out as a NetCDF
@@ -85,6 +86,30 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
 ## Core verbs
 
 Reached directly as `pyramids nc <verb>`.
+
+#### `pyramids nc clip`
+
+clamp a variable's values to [lower, upper]
+
+`--var` is required: `analysis.clip` refuses a root container ("a container has none of its own —
+its variables do"), so the variable has to be named. **The output holds that one variable**; a
+file's other variables are not carried through (#1854).
+
+```text
+pyramids nc clip [-h] --var VAR [--lower LOWER] [--upper UPPER] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source NetCDF path |
+| `output` | required | destination NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--var` | **required** | variable name (supports 'group/var') |
+| `--lower` | optional | minimum allowed value |
+| `--upper` | optional | maximum allowed value |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids nc crop`
 
