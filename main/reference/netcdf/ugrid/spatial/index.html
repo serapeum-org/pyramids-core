@@ -8187,7 +8187,10 @@
 clipping by polygon, and bounding box subsetting.</p>
 <p><code>MeshSpatialIndex</code> wraps a <code>Mesh2d</code> and builds its KD-trees / STRtree lazily on first query. The
 module-level <code>clip_mesh</code> / <code>subset_by_bounds</code> functions use it to return a new <code>(Mesh2d, data)</code> pair —
-they back <code>mesh.spatial.crop</code> (<code>clip</code> / <code>subset_by_bounds</code> are deprecated aliases of it):</p>
+they back <code>mesh.spatial.crop</code>, the only accessor for either since 0.90.0. The aliases that break removed
+were <code>mesh.analysis.clip(mask)</code> and the flat <code>MeshDataset.clip</code> — the spatial clip lived on the <em>analysis</em>
+engine, never on this one — together with <code>spatial.subset_by_bounds</code>. <code>clip</code> now names the value clamp on
+<code>mesh.analysis</code> (#1687):</p>
 <div class="panzoom-box" data-key="ctrl" id="panzoom0" oncontextmenu="return false;">
     <div class="panzoom-info-box panzoom-info-box-top panzoom-hidden">
 Hold "Ctrl" to enable pan &amp; zoom
@@ -9940,7 +9943,7 @@ If False, only include faces fully inside.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>mesh.spatial.crop(mask)</code>, the public entry point (<code>clip</code> is a deprecated alias).</p>
+                <p><code>mesh.spatial.crop(mask)</code>, the only public entry point since 0.90.0.</p>
               </div>
             </td>
           </tr>
@@ -10010,7 +10013,7 @@ If False, only include faces fully inside.</p>
 <a id="__codelineno-0-294" name="__codelineno-0-294"></a>
 <a id="__codelineno-0-295" name="__codelineno-0-295"></a><span class="sd">    Returns:</span>
 <a id="__codelineno-0-296" name="__codelineno-0-296"></a><span class="sd">        tuple: ``(mesh, data_variables)`` for the clipped faces — wrap with</span>
-<a id="__codelineno-0-297" name="__codelineno-0-297"></a><span class="sd">        ``mesh.spatial.crop(mask)``, the public entry point (``clip`` is a deprecated alias).</span>
+<a id="__codelineno-0-297" name="__codelineno-0-297"></a><span class="sd">        ``mesh.spatial.crop(mask)``, the only public entry point since 0.90.0.</span>
 <a id="__codelineno-0-298" name="__codelineno-0-298"></a><span class="sd">    """</span>
 <a id="__codelineno-0-299" name="__codelineno-0-299"></a>    <span class="n">mesh</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">mesh</span>
 <a id="__codelineno-0-300" name="__codelineno-0-300"></a>
@@ -10196,7 +10199,7 @@ intersection tests. Uses vectorized numpy comparisons.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>(<code>subset_by_bounds</code> is a deprecated alias).</p>
+                <p>(the <code>subset_by_bounds</code> accessor was removed in that break).</p>
               </div>
             </td>
           </tr>
@@ -10260,7 +10263,7 @@ intersection tests. Uses vectorized numpy comparisons.</p>
 <a id="__codelineno-0-342" name="__codelineno-0-342"></a><span class="sd">    Returns:</span>
 <a id="__codelineno-0-343" name="__codelineno-0-343"></a><span class="sd">        tuple: ``(mesh, data_variables)`` for the faces whose centroids fall in the box —</span>
 <a id="__codelineno-0-344" name="__codelineno-0-344"></a><span class="sd">        wrap with ``mesh.spatial.crop(bbox=...)``, the public entry point</span>
-<a id="__codelineno-0-345" name="__codelineno-0-345"></a><span class="sd">        (``subset_by_bounds`` is a deprecated alias).</span>
+<a id="__codelineno-0-345" name="__codelineno-0-345"></a><span class="sd">        (the ``subset_by_bounds`` accessor was removed in that break).</span>
 <a id="__codelineno-0-346" name="__codelineno-0-346"></a><span class="sd">    """</span>
 <a id="__codelineno-0-347" name="__codelineno-0-347"></a>    <span class="n">mesh</span> <span class="o">=</span> <span class="n">dataset</span><span class="o">.</span><span class="n">mesh</span>
 <a id="__codelineno-0-348" name="__codelineno-0-348"></a>    <span class="n">cx</span><span class="p">,</span> <span class="n">cy</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">face_centroids</span>

@@ -4123,6 +4123,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids-collection-clip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids collection clip
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids-collection-crop" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8078,6 +8089,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pyramids-collection-clip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pyramids collection clip
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pyramids-collection-crop" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8299,6 +8321,7 @@ suggestion.</p>
 <h2 id="command-tree"><a class="toclink" href="#command-tree">Command tree</a><a class="headerlink" href="#command-tree" title="Permanent link">#</a></h2>
 <ul>
 <li><code>align</code> — align every timestep to a reference raster grid</li>
+<li><code>clip</code> — clamp every timestep's values to [lower, upper]</li>
 <li><code>crop</code> — crop every timestep to a mask or bbox</li>
 <li><code>info</code> — summarize a raster stack</li>
 <li><code>merge</code> — mosaic every timestep into one raster</li>
@@ -8383,9 +8406,77 @@ suggestion.</p>
 </tr>
 </tbody>
 </table>
+<h4 id="pyramids-collection-clip"><a class="toclink" href="#pyramids-collection-clip"><code>pyramids collection clip</code></a><a class="headerlink" href="#pyramids-collection-clip" title="Permanent link">#</a></h4>
+<p>clamp every timestep's values to [lower, upper]</p>
+<p>Each timestep runs the per-raster clamp, so a declared no-data cell survives rather than being
+lifted to <code>--lower</code> (#1851, #1854).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pyramids collection clip [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--lower LOWER] [--upper UPPER] [--overwrite] glob output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>glob</code></td>
+<td>required</td>
+<td>glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination directory (one file per timestep)</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--source</code></td>
+<td>optional</td>
+<td>how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: <code>files</code>, <code>zarr</code>, <code>archive</code>)</td>
+</tr>
+<tr>
+<td><code>--member-glob</code></td>
+<td>optional</td>
+<td>with --source archive: glob selecting members inside the archive</td>
+</tr>
+<tr>
+<td><code>--date-format</code></td>
+<td>optional</td>
+<td>with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis</td>
+</tr>
+<tr>
+<td><code>--lower</code></td>
+<td>optional</td>
+<td>minimum allowed value</td>
+</tr>
+<tr>
+<td><code>--upper</code></td>
+<td>optional</td>
+<td>maximum allowed value</td>
+</tr>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+</tbody>
+</table>
 <h4 id="pyramids-collection-crop"><a class="toclink" href="#pyramids-collection-crop"><code>pyramids collection crop</code></a><a class="headerlink" href="#pyramids-collection-crop" title="Permanent link">#</a></h4>
 <p>crop every timestep to a mask or bbox</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] (--mask MASK | --bbox WEST SOUTH EAST NORTH) [--epsg EPSG] [--no-touch] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] (--mask MASK | --bbox WEST SOUTH EAST NORTH) [--epsg EPSG] [--no-touch] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -8461,7 +8552,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-info"><a class="toclink" href="#pyramids-collection-info"><code>pyramids collection info</code></a><a class="headerlink" href="#pyramids-collection-info" title="Permanent link">#</a></h4>
 <p>summarize a raster stack</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pyramids collection info [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--json] glob
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pyramids collection info [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--json] glob
 </code></pre></div>
 <table>
 <thead>
@@ -8512,7 +8603,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-merge"><a class="toclink" href="#pyramids-collection-merge"><code>pyramids collection merge</code></a><a class="headerlink" href="#pyramids-collection-merge" title="Permanent link">#</a></h4>
 <p>mosaic every timestep into one raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA] [--bbox WEST SOUTH EAST NORTH] [--bbox-crs BBOX_CRS] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids collection merge [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--method {first,last,min,max,sum,count,mean}] [--nodata NODATA] [--bbox WEST SOUTH EAST NORTH] [--bbox-crs BBOX_CRS] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -8588,7 +8679,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-reduce"><a class="toclink" href="#pyramids-collection-reduce"><code>pyramids collection reduce</code></a><a class="headerlink" href="#pyramids-collection-reduce" title="Permanent link">#</a></h4>
 <p>write a time reduction of a stack</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids collection reduce [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --reduce {mean,sum,min,max,std,var} [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids collection reduce [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --reduce {mean,sum,min,max,std,var} [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -8649,7 +8740,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-reproject"><a class="toclink" href="#pyramids-collection-reproject"><code>pyramids collection reproject</code></a><a class="headerlink" href="#pyramids-collection-reproject" title="Permanent link">#</a></h4>
 <p>reproject every timestep to a target CRS</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pyramids collection reproject [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --crs CRS [--resampling RESAMPLING] [--maintain-alignment] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>pyramids collection reproject [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --crs CRS [--resampling RESAMPLING] [--maintain-alignment] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -8720,7 +8811,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-resample"><a class="toclink" href="#pyramids-collection-resample"><code>pyramids collection resample</code></a><a class="headerlink" href="#pyramids-collection-resample" title="Permanent link">#</a></h4>
 <p>calendar-frequency time reduction (one raster per window)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>pyramids collection resample [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --freq FREQ [--op {mean,sum,min,max,std,var,median,quantile,percentile,mode,trend,sens_slope}] [--q Q] [--no-skipna] [--times TIMES] [--pattern PATTERN] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pyramids collection resample [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] --freq FREQ [--op {mean,sum,min,max,std,var,median,quantile,percentile,mode,trend,sens_slope}] [--q Q] [--no-skipna] [--times TIMES] [--pattern PATTERN] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -8808,7 +8899,7 @@ suggestion.</p>
 <p>Write the data out to a file or format.</p>
 <h4 id="pyramids-collection-export-cog"><a class="toclink" href="#pyramids-collection-export-cog"><code>pyramids collection export cog</code></a><a class="headerlink" href="#pyramids-collection-export-cog" title="Permanent link">#</a></h4>
 <p>write each timestep as its own COG</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pyramids collection export cog [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--pattern PATTERN] [--name NAME] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pyramids collection export cog [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--pattern PATTERN] [--name NAME] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -8874,7 +8965,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-export-file"><a class="toclink" href="#pyramids-collection-export-file"><code>pyramids collection export file</code></a><a class="headerlink" href="#pyramids-collection-export-file" title="Permanent link">#</a></h4>
 <p>write every timestep to a directory</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pyramids collection export file [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--driver DRIVER] [--band BAND] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pyramids collection export file [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--driver DRIVER] [--band BAND] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -8940,7 +9031,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-export-kerchunk"><a class="toclink" href="#pyramids-collection-export-kerchunk"><code>pyramids collection export kerchunk</code></a><a class="headerlink" href="#pyramids-collection-export-kerchunk" title="Permanent link">#</a></h4>
 <p>write a kerchunk reference JSON (NetCDF/HDF5 sources)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pyramids collection export kerchunk [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--concat-dim CONCAT_DIM] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pyramids collection export kerchunk [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--concat-dim CONCAT_DIM] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9001,7 +9092,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-export-netcdf"><a class="toclink" href="#pyramids-collection-export-netcdf"><code>pyramids collection export netcdf</code></a><a class="headerlink" href="#pyramids-collection-export-netcdf" title="Permanent link">#</a></h4>
 <p>write the (T,B,R,C) cube to a NetCDF file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pyramids collection export netcdf [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--time-dim TIME_DIM] [--no-var-per-band] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pyramids collection export netcdf [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--time-dim TIME_DIM] [--no-var-per-band] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9067,7 +9158,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-export-zarr"><a class="toclink" href="#pyramids-collection-export-zarr"><code>pyramids collection export zarr</code></a><a class="headerlink" href="#pyramids-collection-export-zarr" title="Permanent link">#</a></h4>
 <p>write the (T,B,R,C) cube to a Zarr store</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pyramids collection export zarr [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--mode MODE] [--overwrite] glob output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>pyramids collection export zarr [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--mode MODE] [--overwrite] glob output
 </code></pre></div>
 <table>
 <thead>
@@ -9130,7 +9221,7 @@ suggestion.</p>
 <p>Read / construct the data from another source.</p>
 <h4 id="pyramids-collection-import-point"><a class="toclink" href="#pyramids-collection-import-point"><code>pyramids collection import point</code></a><a class="headerlink" href="#pyramids-collection-import-point" title="Permanent link">#</a></h4>
 <p>build a point-centred STAC cube (needs the [stac] extra + a live endpoint)</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>pyramids collection import point [-h] --lat LAT --lon LON --collection COLLECTION --bands BANDS --start START --end END --edge-size EDGE_SIZE --resolution RESOLUTION [--units {px,m}] [--stac STAC] [--query QUERY] [--no-align] [--overwrite] output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pyramids collection import point [-h] --lat LAT --lon LON --collection COLLECTION --bands BANDS --start START --end END --edge-size EDGE_SIZE --resolution RESOLUTION [--units {px,m}] [--stac STAC] [--query QUERY] [--no-align] [--overwrite] output
 </code></pre></div>
 <table>
 <thead>
@@ -9226,7 +9317,7 @@ suggestion.</p>
 </table>
 <h4 id="pyramids-collection-import-stac"><a class="toclink" href="#pyramids-collection-import-stac"><code>pyramids collection import stac</code></a><a class="headerlink" href="#pyramids-collection-import-stac" title="Permanent link">#</a></h4>
 <p>build a cube from a saved STAC ItemCollection / item-list JSON file</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pyramids collection import stac [-h] --asset ASSET [--bbox MINX MINY MAXX MAXY] [--max-items MAX_ITEMS] [--groupby GROUPBY] [--overwrite] items output
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pyramids collection import stac [-h] --asset ASSET [--bbox MINX MINY MAXX MAXY] [--max-items MAX_ITEMS] [--groupby GROUPBY] [--overwrite] items output
 </code></pre></div>
 <table>
 <thead>

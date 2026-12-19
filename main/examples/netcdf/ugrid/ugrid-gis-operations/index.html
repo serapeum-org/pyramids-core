@@ -3899,10 +3899,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#clip_values-clamp-to-a-range" class="md-nav__link">
+  <a href="#clip-clamp-to-a-range" class="md-nav__link">
     <span class="md-ellipsis">
       
-        clip_values — clamp to a range
+        clip — clamp to a range
       
     </span>
   </a>
@@ -8330,10 +8330,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#clip_values-clamp-to-a-range" class="md-nav__link">
+  <a href="#clip-clamp-to-a-range" class="md-nav__link">
     <span class="md-ellipsis">
       
-        clip_values — clamp to a range
+        clip — clamp to a range
       
     </span>
   </a>
@@ -9823,7 +9823,7 @@ NaN count: 1
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="4-value-transforms">4. Value Transforms<a class="anchor-link" href="#4-value-transforms">¶</a></h2><h3 id="clip_values-clamp-to-a-range">clip_values — clamp to a range<a class="anchor-link" href="#clip_values-clamp-to-a-range">¶</a></h3>
+<h2 id="4-value-transforms">4. Value Transforms<a class="anchor-link" href="#4-value-transforms">¶</a></h2><h3 id="clip-clamp-to-a-range">clip — clamp to a range<a class="anchor-link" href="#clip-clamp-to-a-range">¶</a></h3>
 </div>
 </div>
 </div>
@@ -9846,11 +9846,11 @@ NaN count: 1
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">clamped</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">clip_values</span><span class="p">(</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">7.0</span><span class="p">)</span>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">clamped</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">analysis</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">7.0</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Original: </span><span class="si">{</span><span class="n">ds</span><span class="p">[</span><span class="s1">'depth'</span><span class="p">]</span><span class="o">.</span><span class="n">data</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Clamped:  </span><span class="si">{</span><span class="n">clamped</span><span class="p">[</span><span class="s1">'depth'</span><span class="p">]</span><span class="o">.</span><span class="n">data</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-7">clamped = ds.analysis.clip_values(2.0, 7.0)
+<div class="clipboard-copy-txt" id="cell-7">clamped = ds.analysis.clip(2.0, 7.0)
 print(f"Original: {ds['depth'].data}")
 print(f"Clamped:  {clamped['depth'].data}")</div>
 </div>
@@ -10735,13 +10735,7 @@ print(f"Round-trip CRS:    {ds_roundtrip.epsg}")</div>
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>Serialized size: 15856 bytes
-</pre>
-</div>
-</div>
-<div class="jp-OutputArea-child">
-<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Round-trip equals: True
+Round-trip equals: True
 Round-trip CRS:    28992
 </pre>
 </div>
@@ -10776,7 +10770,7 @@ Round-trip CRS:    28992
 </tr>
 <tr>
 <td>Value transforms</td>
-<td><code>clip_values</code>, <code>round</code>, <code>astype</code>, <code>isin</code></td>
+<td><code>clip</code>, <code>round</code>, <code>astype</code>, <code>isin</code></td>
 </tr>
 <tr>
 <td>Domain metrics</td>

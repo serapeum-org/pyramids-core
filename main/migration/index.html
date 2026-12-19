@@ -10135,10 +10135,10 @@ alias — note it is <strong>not</strong> byte-for-byte behaviour-preserving: it
 <a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="c1"># After</span>
 <a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="n">md</span> <span class="o">=</span> <span class="n">nc</span><span class="o">.</span><span class="n">refresh_metadata</span><span class="p">()</span>   <span class="c1"># same metadata, and nc.metadata now returns it too</span>
 </code></pre></div>
-<p><strong>Mesh naming cleanup (<code>netcdf/ugrid/</code>).</strong> Several <code>MeshDataset</code> / <code>MeshVariable</code> / <code>MeshSpatialIndex</code> members
-were renamed for consistency with the <code>n_*</code> family, the <code>sel</code>/<code>isel</code> rule, and the xarray idiom. Each old name
-keeps working as a <code>DeprecationWarning</code>-emitting alias (behaviour identical) <strong>except</strong> the two GDAL-fed
-constructors, which were internal plumbing and are now private with <strong>no</strong> alias.</p>
+<p><strong>Mesh naming cleanup (<code>netcdf/ugrid/</code>).</strong> Several <code>MeshDataset</code> / <code>MeshVariable</code> / <code>MeshSpatialIndex</code> members,
+and one <code>mesh.analysis</code> method, were renamed for consistency with the <code>n_*</code> family, the <code>sel</code>/<code>isel</code> rule, and
+the xarray idiom. Each old name keeps working as a <code>DeprecationWarning</code>-emitting alias (behaviour identical)
+<strong>except</strong> the two GDAL-fed constructors, which were internal plumbing and are now private with <strong>no</strong> alias.</p>
 <table>
 <thead>
 <tr>
@@ -10198,8 +10198,37 @@ constructors, which were internal plumbing and are now private with <strong>no</
 <td><code>MeshDataset.variables</code> (or <code>mesh[name]</code>)</td>
 <td><code>variables</code> gained a read half</td>
 </tr>
+<tr>
+<td><code>mesh.analysis.clip_values(lower, upper)</code></td>
+<td><code>mesh.analysis.clip(min, max)</code></td>
+<td><code>clip</code> clamps, <code>crop</code> subsets</td>
+</tr>
 </tbody>
 </table>
+<p><strong><code>clip</code> clamps values on every class now (issue #1687).</strong> The verb used to mean opposite things: it clamped
+values on <code>Dataset</code> and <code>NetCDF</code> but subset geometry on the mesh, so the mesh clamp was spelled <code>clip_values</code> to
+avoid the collision. The spatial <code>mesh.analysis.clip</code> / <code>MeshDataset.clip</code> were deprecated by #1723 and removed
+at 0.90.0, which freed the name, so there is now one rule across the stack: <strong><code>clip</code> clamps, <code>crop</code> subsets</strong>.</p>
+<ul>
+<li><strong><code>mesh.analysis.clip_values(lower, upper)</code> -&gt; <code>mesh.analysis.clip(min, max)</code></strong>, matching the raster
+  spelling. <code>clip_values</code> keeps working as a <code>DeprecationWarning</code>-emitting alias <strong>until 0.100.0</strong> and
+  still accepts <code>lower=</code>/<code>upper=</code> by keyword, so a caller using either form is not broken.</li>
+<li><strong>A pre-0.90.0 spatial call is refused, not reinterpreted.</strong> <code>mesh.analysis.clip(polygon)</code> would now land on
+  <code>min</code>, so it raises <code>TypeError: clip() needs a number for a bound; got &lt;POLYGON ((2 0, 2 2, 0 2, 0 0,
+  2 0))&gt;.</code> rather than clamping against a geometry. Reach the polygon path through
+  <code>mesh.spatial.crop(mask)</code>.</li>
+<li><strong>The rule covers the raster and mesh classes, not vector.</strong> <code>FeatureCollection.clip(mask)</code> is
+  <code>geopandas</code>' <code>GeoDataFrame.clip</code> and still cuts geometry, as does <code>pyramids vector clip</code>. That
+  split follows the ecosystem — <code>geopandas</code> and <code>rasterio</code> spend <code>clip</code> on geometry, <code>numpy</code> and
+  <code>xarray</code> on clamping — and is tracked in #1852 rather than changed here.</li>
+<li><strong>The CLI follows the same rule (issue #1848).</strong> <code>pyramids mesh select clip</code> clamps now; it named a
+  polygon crop until 0.90.0, and that path is <code>crop --mask</code>. A surviving <code>clip --mask poly.geojson</code>
+  is refused by argparse rather than clamping against a file path. <code>clip-values</code> and
+  <code>subset-by-bounds</code> remain as deprecated aliases until 0.100.0, each printing a notice to stderr;
+  <code>subset-by-bounds</code> was already a duplicate of <code>crop --bbox</code>. The <code>--lower</code>/<code>--upper</code> flag names are
+  unchanged, so only the verb moved, and the bound-validation message still reports <code>min</code>/<code>max</code>
+  rather than the flags, as it did before this change.</li>
+</ul>
 <p><strong><code>mesh.variables</code> became a mapping (<code>netcdf/ugrid/</code>).</strong> <code>MeshDataset.variables</code> used to be an edit-only
 engine, so <code>mesh.variables[name]</code> raised <code>TypeError</code>. It is now a read-only <code>Mapping</code> as well — subscript,
 <code>in</code>, <code>len</code>, <code>iter</code>, <code>reversed</code>, <code>get</code>, <code>keys</code>/<code>values</code>/<code>items</code> — matching <code>NetCDFBase.variables</code>, and the

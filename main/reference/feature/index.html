@@ -4871,6 +4871,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#clip-here-means-geometry-not-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        clip here means geometry, not values
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#lazy-dask-reads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8412,6 +8423,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#clip-here-means-geometry-not-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        clip here means geometry, not values
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#lazy-dask-reads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9146,6 +9168,40 @@ Hold "Ctrl" to enable pan &amp; zoom
 </tr>
 </tbody>
 </table>
+<h2 id="clip-here-means-geometry-not-values"><a class="toclink" href="#clip-here-means-geometry-not-values"><code>clip</code> here means geometry, not values</a><a class="headerlink" href="#clip-here-means-geometry-not-values" title="Permanent link">#</a></h2>
+<p><code>FeatureCollection.clip(mask)</code> cuts geometries to a mask extent — it is <code>geopandas</code>'
+<code>GeoDataFrame.clip</code>, inherited rather than written here. That is <strong>the opposite of what <code>clip</code>
+means on the raster and mesh classes</strong>, where it clamps values into <code>[min, max]</code> and <code>crop</code>
+does the geometry (issue #1687):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>clamp values</th>
+<th>subset geometry</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Dataset</code>, <code>NetCDF</code>, <code>MeshDataset</code>, <code>DatasetCollection</code></td>
+<td><code>.analysis.clip(min, max)</code></td>
+<td><code>.spatial.crop(mask, bbox)</code></td>
+</tr>
+<tr>
+<td><code>FeatureCollection</code></td>
+<td>— (no raster array to clamp)</td>
+<td><code>.clip(mask)</code>, <code>.clip_by_rect(...)</code></td>
+</tr>
+</tbody>
+</table>
+<p>The split is deliberate and follows the ecosystem rather than fighting it: <code>geopandas</code> and
+<code>rasterio</code> both spend <code>clip</code> on geometry, while <code>numpy</code> and <code>xarray</code> spend it on clamping, and
+the raster side followed the latter. Overriding the inherited method would break every caller
+reaching <code>GeoDataFrame.clip</code> through a <code>FeatureCollection</code>, and a vector collection has
+attribute columns rather than a raster band, so a clamp has no natural meaning on it. Tracked
+in #1852.</p>
+<p>The same holds on the CLI: <code>pyramids vector clip</code> subsets geometry, while <code>pyramids raster clip</code>
+and <code>pyramids mesh select clip</code> clamp values.</p>
 <h2 id="lazy-dask-reads"><a class="toclink" href="#lazy-dask-reads">Lazy / Dask reads</a><a class="headerlink" href="#lazy-dask-reads" title="Permanent link">#</a></h2>
 <p>For files too large to load eagerly — multi-GB GeoParquet, cloud-hosted
 vector tables, planet-scale datasets like Overture Maps — pyramids

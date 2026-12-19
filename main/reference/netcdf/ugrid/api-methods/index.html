@@ -8672,9 +8672,14 @@ both paths.</p>
 <td>Boolean mask — <code>True</code> where valid</td>
 </tr>
 <tr>
+<td><code>clip(min, max, variable_name)</code></td>
+<td><strong>(F)</strong></td>
+<td>Clamp values to <code>[min, max]</code></td>
+</tr>
+<tr>
 <td><code>clip_values(lower, upper, variable_name)</code></td>
 <td><strong>(F)</strong></td>
-<td>Clamp values to <code>[lower, upper]</code></td>
+<td><em>Deprecated</em> — clamp values; use <code>clip</code></td>
 </tr>
 <tr>
 <td><code>round(decimals, variable_name)</code></td>
@@ -8789,16 +8794,6 @@ both paths.</p>
 <td><code>crop(mask, touch, bbox, variable_name)</code></td>
 <td><strong>(D)</strong></td>
 <td>Crop to polygon or bbox</td>
-</tr>
-<tr>
-<td><code>clip(mask, touch)</code></td>
-<td><strong>(D)</strong></td>
-<td>Clip to polygon mask</td>
-</tr>
-<tr>
-<td><code>subset_by_bounds(bbox, ...)</code></td>
-<td><strong>(D)</strong></td>
-<td>Subset by bounding box</td>
 </tr>
 <tr>
 <td><code>extract(x, y, variable_name)</code></td>

@@ -10834,8 +10834,8 @@ listing and <code>pyramids mesh &lt;subsystem&gt; --help</code> for a subsystem.
 <li><code>structured</code> — build a quad mesh from a raster (one quad per cell)</li>
 <li><code>zarr</code> — read a pyramids-written Zarr store (needs the pyramids-lazy backend)</li>
 <li><code>select</code> …</li>
-<li><code>clip</code> — clip the mesh to a polygon mask</li>
-<li><code>clip-values</code> — clamp a variable's values to [lower, upper]</li>
+<li><code>clip</code> — clamp a variable's values to [lower, upper]</li>
+<li><code>clip-values</code> — <em>deprecated</em> alias of <code>clip</code></li>
 <li><code>crop</code> — keep faces inside a polygon mask or a bbox</li>
 <li><code>head</code> — keep the first N time steps</li>
 <li><code>isel</code> — select by time and/or element position</li>
@@ -10844,7 +10844,7 @@ listing and <code>pyramids mesh &lt;subsystem&gt; --help</code> for a subsystem.
 <li><code>isel-time-range</code> — select a half-open range of time steps</li>
 <li><code>sel</code> — select time steps by coordinate value</li>
 <li><code>sel-layer</code> — select a layer by coordinate value</li>
-<li><code>subset-by-bounds</code> — keep the faces inside a bounding box</li>
+<li><code>subset-by-bounds</code> — <em>deprecated</em> alias of <code>crop --bbox</code></li>
 <li><code>tail</code> — keep the last N time steps</li>
 <li><code>where</code> — mask elements a comparison does not select</li>
 </ul>
@@ -15986,59 +15986,10 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </table>
 <h2 id="subsystem-mesh-select"><a class="toclink" href="#subsystem-mesh-select">Subsystem <code>mesh select</code></a><a class="headerlink" href="#subsystem-mesh-select" title="Permanent link">#</a></h2>
 <h4 id="pyramids-mesh-select-clip"><a class="toclink" href="#pyramids-mesh-select-clip"><code>pyramids mesh select clip</code></a><a class="headerlink" href="#pyramids-mesh-select-clip" title="Permanent link">#</a></h4>
-<p>clip the mesh to a polygon mask</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>pyramids mesh select clip [-h] [--overwrite] --mask MASK [--no-touch] file output
-</code></pre></div>
-<table>
-<thead>
-<tr>
-<th>argument</th>
-<th></th>
-<th>description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>file</code></td>
-<td>required</td>
-<td>source mesh path (UGRID NetCDF)</td>
-</tr>
-<tr>
-<td><code>output</code></td>
-<td>required</td>
-<td>destination mesh path (.nc keeps it a UGRID NetCDF)</td>
-</tr>
-</tbody>
-</table>
-<table>
-<thead>
-<tr>
-<th>option</th>
-<th></th>
-<th>description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>--overwrite</code></td>
-<td>optional</td>
-<td>replace the output if it already exists</td>
-</tr>
-<tr>
-<td><code>--mask</code></td>
-<td><strong>required</strong></td>
-<td>polygon vector file to clip to</td>
-</tr>
-<tr>
-<td><code>--no-touch</code></td>
-<td>optional</td>
-<td>keep only faces fully inside the mask (default: also those touching it)</td>
-</tr>
-</tbody>
-</table>
-<h4 id="pyramids-mesh-select-clip-values"><a class="toclink" href="#pyramids-mesh-select-clip-values"><code>pyramids mesh select clip-values</code></a><a class="headerlink" href="#pyramids-mesh-select-clip-values" title="Permanent link">#</a></h4>
 <p>clamp a variable's values to [lower, upper]</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>pyramids mesh select clip-values [-h] [--overwrite] --lower LOWER --upper UPPER [--var VAR] file output
+<p><code>clip</code> named a polygon crop here until 0.90.0. It clamps on both surfaces now, matching
+<code>mesh.analysis.clip</code> — the polygon path is <a href="#pyramids-mesh-select-crop"><code>crop --mask</code></a> (#1848).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>pyramids mesh select clip [-h] [--overwrite] [--lower LOWER] [--upper UPPER] [--var VAR] file output
 </code></pre></div>
 <table>
 <thead>
@@ -16077,12 +16028,69 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tr>
 <tr>
 <td><code>--lower</code></td>
-<td><strong>required</strong></td>
+<td>optional</td>
 <td>minimum allowed value</td>
 </tr>
 <tr>
 <td><code>--upper</code></td>
-<td><strong>required</strong></td>
+<td>optional</td>
+<td>maximum allowed value</td>
+</tr>
+<tr>
+<td><code>--var</code></td>
+<td>optional</td>
+<td>variable to act on (default: the mesh's only data variable)</td>
+</tr>
+</tbody>
+</table>
+<h4 id="pyramids-mesh-select-clip-values"><a class="toclink" href="#pyramids-mesh-select-clip-values"><code>pyramids mesh select clip-values</code></a><a class="headerlink" href="#pyramids-mesh-select-clip-values" title="Permanent link">#</a></h4>
+<p><em>Deprecated</em> alias of <a href="#pyramids-mesh-select-clip"><code>clip</code></a>; removed in 0.100.0. Same arguments,
+and it prints a notice to stderr.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>pyramids mesh select clip-values [-h] [--overwrite] [--lower LOWER] [--upper UPPER] [--var VAR] file output
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>argument</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file</code></td>
+<td>required</td>
+<td>source mesh path (UGRID NetCDF)</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>required</td>
+<td>destination mesh path (.nc keeps it a UGRID NetCDF)</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th></th>
+<th>description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--overwrite</code></td>
+<td>optional</td>
+<td>replace the output if it already exists</td>
+</tr>
+<tr>
+<td><code>--lower</code></td>
+<td>optional</td>
+<td>minimum allowed value</td>
+</tr>
+<tr>
+<td><code>--upper</code></td>
+<td>optional</td>
 <td>maximum allowed value</td>
 </tr>
 <tr>
@@ -16496,7 +16504,8 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tbody>
 </table>
 <h4 id="pyramids-mesh-select-subset-by-bounds"><a class="toclink" href="#pyramids-mesh-select-subset-by-bounds"><code>pyramids mesh select subset-by-bounds</code></a><a class="headerlink" href="#pyramids-mesh-select-subset-by-bounds" title="Permanent link">#</a></h4>
-<p>keep the faces inside a bounding box</p>
+<p><em>Deprecated</em> alias of <a href="#pyramids-mesh-select-crop"><code>crop --bbox</code></a>; removed in 0.100.0. Keeps the
+faces inside a bounding box, and prints a notice to stderr.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-109-1" name="__codelineno-109-1" href="#__codelineno-109-1"></a>pyramids mesh select subset-by-bounds [-h] [--overwrite] --bbox MINX MINY MAXX MAXY file output
 </code></pre></div>
 <table>
