@@ -1460,6 +1460,10 @@ at 0.90.0, which freed the name, so there is now one rule across the stack: **`c
   `min`, so it raises `TypeError: clip() needs a number for a bound; got <POLYGON ((2 0, 2 2, 0 2, 0 0,
   2 0))>.` rather than clamping against a geometry. Reach the polygon path through
   `mesh.spatial.crop(mask)`.
+- **The rule covers the raster and mesh classes, not vector.** `FeatureCollection.clip(mask)` is
+  `geopandas`' `GeoDataFrame.clip` and still cuts geometry, as does `pyramids vector clip`. That
+  split follows the ecosystem — `geopandas` and `rasterio` spend `clip` on geometry, `numpy` and
+  `xarray` on clamping — and is tracked in #1852 rather than changed here.
 - **The CLI follows the same rule (issue #1848).** `pyramids mesh select clip` clamps now; it named a
   polygon crop until 0.90.0, and that path is `crop --mask`. A surviving `clip --mask poly.geojson`
   is refused by argparse rather than clamping against a file path. `clip-values` and

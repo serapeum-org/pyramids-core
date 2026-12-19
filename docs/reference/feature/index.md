@@ -101,6 +101,28 @@ classDiagram
 | Build raw geometries | `pyramids.feature.geometry.create_polygon` / `create_points` |
 | Reproject coordinate arrays | `pyramids.base.crs.reproject_coordinates` |
 
+## `clip` here means geometry, not values
+
+`FeatureCollection.clip(mask)` cuts geometries to a mask extent — it is `geopandas`'
+`GeoDataFrame.clip`, inherited rather than written here. That is **the opposite of what `clip`
+means on the raster and mesh classes**, where it clamps values into `[min, max]` and `crop`
+does the geometry (issue #1687):
+
+| | clamp values | subset geometry |
+|---|---|---|
+| `Dataset`, `NetCDF`, `MeshDataset`, `DatasetCollection` | `.analysis.clip(min, max)` | `.spatial.crop(mask, bbox)` |
+| `FeatureCollection` | — (no raster array to clamp) | `.clip(mask)`, `.clip_by_rect(...)` |
+
+The split is deliberate and follows the ecosystem rather than fighting it: `geopandas` and
+`rasterio` both spend `clip` on geometry, while `numpy` and `xarray` spend it on clamping, and
+the raster side followed the latter. Overriding the inherited method would break every caller
+reaching `GeoDataFrame.clip` through a `FeatureCollection`, and a vector collection has
+attribute columns rather than a raster band, so a clamp has no natural meaning on it. Tracked
+in #1852.
+
+The same holds on the CLI: `pyramids vector clip` subsets geometry, while `pyramids raster clip`
+and `pyramids mesh select clip` clamp values.
+
 ## Lazy / Dask reads
 
 For files too large to load eagerly — multi-GB GeoParquet, cloud-hosted
