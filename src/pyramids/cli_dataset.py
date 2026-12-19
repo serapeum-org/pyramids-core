@@ -337,9 +337,11 @@ def _cmd_clip(args: argparse.Namespace) -> int:
     Returns:
         int: `0` on success.
     """
+    _refuse_existing(args.output, args.overwrite)
     ds = Dataset.read_file(args.input)
     result = ds.analysis.clip(min=args.lower, max=args.upper)
     result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
     return 0
 
 

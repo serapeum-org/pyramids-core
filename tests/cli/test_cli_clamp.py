@@ -49,6 +49,46 @@ class TestRasterClip:
         assert main(["raster", "clip", gappy, out, "--lower", "2", "--upper", "6"]) == 0
         assert Dataset.read_file(out).io.read_array()[0][0] == -9999.0
 
+    def test_it_refuses_an_existing_output(self, gappy, tmp_path, capsys):
+        """Without `--overwrite` an existing output is refused, not silently replaced.
+
+        The verb registers `--overwrite`, so skipping the guard made that flag dead and the
+        command destructive by default -- it replaced the file either way.
+        """
+        out = tmp_path / "exists.tif"
+        payload = b"not a raster, but it is in the way"
+        out.write_bytes(payload)
+        assert (
+            main(["raster", "clip", gappy, str(out), "--lower", "2", "--upper", "6"])
+            != 0
+        )
+        assert "already exists" in capsys.readouterr().err
+        assert out.read_bytes() == payload, "the existing file must be untouched"
+
+    def test_overwrite_replaces_it(self, gappy, tmp_path):
+        """With `--overwrite` the existing output is replaced, so the flag does something."""
+        out = str(tmp_path / "exists.tif")
+        assert main(["raster", "clip", gappy, out, "--lower", "2", "--upper", "6"]) == 0
+        assert (
+            main(
+                [
+                    "raster",
+                    "clip",
+                    gappy,
+                    out,
+                    "--lower",
+                    "3",
+                    "--upper",
+                    "5",
+                    "--overwrite",
+                ]
+            )
+            == 0
+        )
+        values = Dataset.read_file(out).io.read_array()
+        inside = values[values != -9999.0]
+        assert inside.max() <= 5.0, "the second run's bounds must be the ones on disk"
+
     def test_crop_still_crops(self, gappy, tmp_path):
         """The sibling verb is untouched: `clip` clamps, `crop` subsets."""
         out = str(tmp_path / "c.tif")
