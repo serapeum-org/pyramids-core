@@ -2063,7 +2063,7 @@ clamp a variable's values to [lower, upper]
 `mesh.analysis.clip` — the polygon path is [`crop --mask`](#pyramids-mesh-select-crop) (#1848).
 
 ```text
-pyramids mesh select clip [-h] [--overwrite] --lower LOWER --upper UPPER [--var VAR] file output
+pyramids mesh select clip [-h] [--overwrite] [--lower LOWER] [--upper UPPER] [--var VAR] file output
 ```
 
 | argument | | description |
@@ -2084,7 +2084,7 @@ pyramids mesh select clip [-h] [--overwrite] --lower LOWER --upper UPPER [--var 
 and it prints a notice to stderr.
 
 ```text
-pyramids mesh select clip-values [-h] [--overwrite] --lower LOWER --upper UPPER [--var VAR] file output
+pyramids mesh select clip-values [-h] [--overwrite] [--lower LOWER] [--upper UPPER] [--var VAR] file output
 ```
 
 | argument | | description |

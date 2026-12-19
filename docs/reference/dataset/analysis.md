@@ -338,8 +338,11 @@ lakes = landcover.analysis.where(water)
 !!! note "`clip` clamps, `crop` subsets"
 
     `analysis.clip(min, max)` bounds **values**, the way xarray and numpy use the name, and
-    `spatial.crop(mask, bbox)` subsets **geometry** — on `Dataset`, `NetCDF`, `MeshDataset` and
-    `DatasetCollection` alike (#1687). `clip` used to mean geometry on the mesh, which is why the
+    `spatial.crop(mask, bbox)` subsets **geometry**. `crop` works on all of `Dataset`, `NetCDF`,
+    `MeshDataset` and `DatasetCollection`; `clip` works on a `Dataset`, a `MeshDataset`, a
+    `DatasetCollection` and a **NetCDF variable**, but a root `NetCDF` container refuses it —
+    `nc.get_variable(name).analysis.clip(...)` is the call there, and #1858 tracks lifting that
+    (#1687). `clip` used to mean geometry on the mesh, which is why the
     mesh clamp was once spelled `clip_values`; that spelling is a deprecated alias now and the
     geometry path is [`crop`](index.md). The one place the verb still means geometry is
     `FeatureCollection.clip`, which is geopandas' — see
