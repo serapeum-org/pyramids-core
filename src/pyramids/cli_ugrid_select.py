@@ -320,9 +320,9 @@ def _cmd_mesh_crop(args: argparse.Namespace) -> int:
 def _cmd_mesh_clip(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh clip`` — clamp a variable's values to ``[lower, upper]``.
 
-    ``clip`` named a polygon crop here until 0.90.0, which contradicted the Python API where
-    it has always clamped. It clamps on both surfaces now (#1848); the polygon path is
-    ``crop --mask``.
+    ``clip`` named a polygon crop here until 0.90.0, which contradicted the raster Python API
+    where it has always clamped. The mesh Python API agreed with this CLI until #1838 removed
+    its spatial ``clip`` at 0.90.0; both clamp now (#1848). The polygon path is ``crop --mask``.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``lower``, ``upper``, ``var``,

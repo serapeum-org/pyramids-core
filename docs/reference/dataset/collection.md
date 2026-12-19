@@ -87,7 +87,7 @@ Pixel data flows block-by-block through GDAL when methods invoke
 | `head` / `tail` / `first` / `last`           | Subset views — returns a 3D slice (`head`/`tail`) or 2D array.        |
 | `values` getter                              | Derived per-call: `np.stack([ds.read_array() for ds in datasets])`.   |
 | `values =` setter                            | Rebuilds the list via `Dataset.from_array(...)` per slice.            |
-| `crop`, `to_crs`, `align`, `apply`, `overlay`| Loop the handles; produce a new collection wrapping the results.      |
+| `crop`, `to_crs`, `align`, `apply`, `clip`, `overlay`| Loop the handles; produce a new collection wrapping the results. |
 | `to_file` (any driver, incl. `"cog"`)      | Loop the handles; write each timestep to disk.                        |
 | `plot`                                       | Materialises the cube on demand for `cleopatra.array_glyph`.          |
 

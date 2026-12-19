@@ -12,6 +12,7 @@ suggestion.
 - `bounds` — print the raster bounding box
 - `calc` — evaluate a band expression into a new raster
 - `cell-area` — per-cell ground area summary
+- `clip` — clamp a raster's values to [lower, upper]
 - `cluster` — label connected cells within a value range
 - `combine` — combine two aligned rasters cell by cell
 - `contour` — trace iso-value contours into a vector file
@@ -20,7 +21,6 @@ suggestion.
 - `count-domain-cells` — number of a band's valid (non-no-data) cells
 - `create` — allocate a new raster, optionally no-data filled
 - `create-empty` — allocate a header-only raster (out-of-core sibling)
-- `clip` — clamp a raster's values to [lower, upper]
 - `crop` — crop a raster by bbox or vector mask
 - `dataset-like` — stamp a template's georeference onto a .npy array
 - `domain-area` — ground area of a band's valid cells
@@ -216,6 +216,29 @@ pyramids raster cell-area [-h] [--unit {m2,km2,ha}] [--json] file
 | `--unit` | optional | area unit (default m2) (choices: `m2`, `km2`, `ha`) |
 | `--json` | optional | emit JSON |
 
+#### `pyramids raster clip`
+
+clamp a raster's values to [lower, upper]
+
+`clip` clamps values and `crop` subsets geometry, the same rule the Python API follows. The gaps are
+left out of the clamping and re-marked afterwards, so a declared no-data cell is not lifted to
+`--lower` (#1854).
+
+```text
+pyramids raster clip [-h] [--lower LOWER] [--upper UPPER] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--lower` | optional | minimum allowed value |
+| `--upper` | optional | maximum allowed value |
+| `--overwrite` | optional | replace the output if it already exists |
+
 #### `pyramids raster cluster`
 
 label connected cells within a value range
@@ -382,29 +405,6 @@ pyramids raster create-empty [-h] --rows ROWS --cols COLS [--bands BANDS] [--dty
 | `--cell-size` | optional | square pixel size |
 | `--epsg` | optional | EPSG code of the output CRS |
 | `--no-data-value` | optional | no-data sentinel (default: -9999) |
-| `--overwrite` | optional | replace the output if it already exists |
-
-#### `pyramids raster clip`
-
-clamp a raster's values to [lower, upper]
-
-`clip` clamps values and `crop` subsets geometry, the same rule the Python API follows. The gaps are
-left out of the clamping and re-marked afterwards, so a declared no-data cell is not lifted to
-`--lower` (#1854).
-
-```text
-pyramids raster clip [-h] [--lower LOWER] [--upper UPPER] [--overwrite] input output
-```
-
-| argument | | description |
-|---|---|---|
-| `input` | required | source raster path |
-| `output` | required | destination raster path |
-
-| option | | description |
-|---|---|---|
-| `--lower` | optional | minimum allowed value |
-| `--upper` | optional | maximum allowed value |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster crop`
