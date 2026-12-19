@@ -170,8 +170,9 @@ class _MeshSpatial(_MeshEngine):
             mesh, data_variables = subset_by_bounds(self._ds, west, south, east, north)
             result = self._ds._wrap_subset(mesh, data_variables)
         elif mask is not None:
-            # Call the private clipper directly, not the now-deprecated `analysis.clip`
-            # alias, so a mask crop does not emit a deprecation warning from inside `crop`.
+            # Call the private clipper directly. This used to avoid a deprecation warning
+            # from the `analysis.clip` alias; that alias was removed at 0.90.0 and
+            # `analysis.clip` is the value clamp now, so this is the only route left.
             mesh, data_variables = clip_mesh(self._ds, mask, touch=touch)
             result = self._ds._wrap_subset(mesh, data_variables)
         else:

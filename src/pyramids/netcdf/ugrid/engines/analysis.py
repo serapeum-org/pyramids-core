@@ -1,16 +1,16 @@
 """Analysis engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.analysis``).
 
 Owns the per-element analysis family -- the cell-wise transforms (``apply`` / ``astype`` /
-``round`` / ``clip_values`` / ``fillna`` / ``where`` / ``isin`` / ``isnull`` / ``notnull``), the
+``round`` / ``clip`` / ``fillna`` / ``where`` / ``isin`` / ``isnull`` / ``notnull``), the
 value comparisons (``equals`` / ``identical``), the focal (neighbourhood) aggregations
 (``focal_mean`` / ``focal_std`` / ``focal_apply``), the morphology / coverage helpers (``sieve`` /
 ``proximity`` / ``footprint``), the spatial fillers (``fill_na_spatial`` / ``laplace_interpolate``),
 the sampling / extraction family (``sample`` / ``sample_line`` / ``sample_random`` / ``extract`` /
 ``zonal_stats``), the domain descriptors (``get_histogram`` / ``domain_area`` /
-``count_domain_cells`` / ``masked_values``), the topology clip (``clip``) and the whole-axis time
-reductions (``max`` / ``min`` / ``mean`` / ``std`` / ``sum`` / ``var``). It mirrors the raster
-``Dataset`` analysis surface; the flat ``mesh.<name>`` methods remain as deprecating facades that
-delegate here.
+``count_domain_cells`` / ``masked_values``) and the whole-axis time reductions
+(``max`` / ``min`` / ``mean`` / ``std`` / ``sum`` / ``var``). It mirrors the raster ``Dataset``
+analysis surface. The spatial clip this engine used to carry was removed at 0.90.0 and its polygon
+path lives on ``mesh.spatial.crop``; ``clip`` here is the value clamp (#1687).
 
 Most methods carry their body here, pulling what they need from the mesh-local kernels
 (:mod:`~pyramids.netcdf.ugrid.analysis`, :mod:`~pyramids.netcdf.ugrid.focal`,
@@ -27,6 +27,7 @@ do not re-emit the selection family's deprecation warning.
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -105,38 +106,111 @@ class _MeshAnalysis(_MeshEngine):
         )
         return self._ds._rewrap(var, result, nodata=declared)
 
-    def clip_values(
-        self, lower: Any, upper: Any, variable_name: str | None = None
+    def clip(
+        self, min: Any = None, max: Any = None, variable_name: str | None = None
     ) -> Any:
-        """Clamp variable values to ``[lower, upper]``.
+        """Bound variable values to `[min, max]`; a gap stays a gap.
 
-        Named ``clip_values`` to avoid collision with the spatial
-        :meth:`~pyramids.dataset.engines.analysis._Analysis.clip` method.
+        The gaps are left out of the clamping and re-marked afterwards, so a `-9999.0`
+        gap is not lifted to the lower bound and turned into a measurement.
+
+        `clip` clamps values and `crop` subsets geometry, the same way round here as on
+        `Dataset` and `NetCDF`. The clamp was once spelled `clip_values` because the mesh
+        carried a *spatial* `clip`; that one was deprecated by #1723 and removed at 0.90.0,
+        which freed the name (#1687).
 
         Args:
-            lower: Minimum allowed value.
-            upper: Maximum allowed value.
+            min: The lower bound, or `None` for none. Named as xarray names it, matching
+                `pyramids.dataset.engines.analysis._Analysis.clip`.
+            max: The upper bound, or `None` for none.
             variable_name: Variable to act on (default: the only one).
 
         Returns:
             MeshDataset: A new dataset with clamped values.
 
+        Raises:
+            ValueError: Neither bound is given, `min` is above `max` -- numpy would quietly
+                set every cell to `max` there -- or a bound is NaN, which compares false
+                against everything and would leave every cell NaN and unflagged.
+            TypeError: A bound is not a real number. This is also what a pre-0.90.0
+                `clip(polygon)` gets, so the spatial call fails loudly rather than reading
+                the geometry as `min`.
+                Also raised when this dataset holds several data variables and
+                `variable_name` names none of them, so there is no single array to clamp.
+            KeyError: `variable_name` is not a data variable of this dataset.
+
         See Also:
             round: Round values to a number of decimal places.
+            pyramids.netcdf.ugrid.engines.spatial._MeshSpatial.crop: Subset the geometry.
+
+        Examples:
+            - Clamp a two-face field into `[12, 18]`:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 4.0, 4.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 2.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"v": np.array([10.0, 20.0])},
+                ...     data_locations={"v": "face"},
+                ... )
+                >>> np.asarray(mesh.analysis.clip(12.0, 18.0)["v"].data).tolist()
+                [12.0, 18.0]
+
+                ```
+            - One-sided: bound from below only, leaving the upper end alone:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 4.0, 4.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 2.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"v": np.array([10.0, 20.0])},
+                ...     data_locations={"v": "face"},
+                ... )
+                >>> np.asarray(mesh.analysis.clip(min=15.0)["v"].data).tolist()
+                [15.0, 20.0]
+
+                ```
 
         """
-        var = self._ds._facade_variable("clip_values", variable_name)
+        var = self._ds._facade_variable("clip", variable_name)
         values = np.asarray(var.data)
         domain = _array_ops.notnull(values, var.nodata)
         result, declared = _array_ops.clip_values(
             values,
-            lower,
-            upper,
+            min,
+            max,
             domain=domain,
             sentinel=var.nodata,
-            operation="clip_values",
+            operation="clip",
         )
         return self._ds._rewrap(var, result, nodata=declared)
+
+    def clip_values(
+        self, lower: Any = None, upper: Any = None, variable_name: str | None = None
+    ) -> Any:
+        """Deprecated alias of `clip`, removed in 0.100.0.
+
+        Args:
+            lower: The lower bound; `clip`'s `min`.
+            upper: The upper bound; `clip`'s `max`.
+            variable_name: Variable to act on (default: the only one).
+
+        Returns:
+            MeshDataset: Whatever `clip` returns for the same bounds.
+
+        """
+        warnings.warn(
+            "`clip_values` is deprecated and will be removed in 0.100.0; use "
+            "`clip(min=..., max=...)`, which clamps values on every class now that the "
+            "mesh spatial `clip` is gone (#1687).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.clip(min=lower, max=upper, variable_name=variable_name)
 
     def round(self, decimals: int = 0, variable_name: str | None = None) -> Any:
         """Round variable values to *decimals* decimal places.
@@ -149,7 +223,7 @@ class _MeshAnalysis(_MeshEngine):
             MeshDataset: A new dataset with rounded values.
 
         See Also:
-            clip_values: Clamp values to a range.
+            clip: Clamp values to a range.
 
         """
         var = self._ds._facade_variable("round", variable_name)
@@ -239,7 +313,7 @@ class _MeshAnalysis(_MeshEngine):
             MeshDataset: A new dataset with the unselected elements masked.
 
         See Also:
-            clip_values: Clamp values to a range instead of masking outside it.
+            clip: Clamp values to a range instead of masking outside it.
             masked_values: Apply the active mask to the values, on demand.
         """
         var = self._ds._facade_variable("where", variable_name)

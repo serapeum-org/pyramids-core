@@ -46,7 +46,7 @@ _OPS = [
     (
         "clip",
         lambda ds: ds.analysis.clip(8.0, 22.0),
-        lambda ds: ds.analysis.clip_values(8.0, 22.0),
+        lambda ds: ds.analysis.clip(8.0, 22.0),
     ),
     ("round", lambda ds: ds.analysis.round(0), lambda ds: ds.analysis.round(0)),
     (
@@ -112,4 +112,4 @@ def test_both_refuse_bad_clip_bounds(bad):
         raster.analysis.clip(lower, upper)
     mesh = _mesh([5.0, 25.0], -9999.0)
     with pytest.raises(ValueError):
-        mesh.analysis.clip_values(lower, upper)
+        mesh.analysis.clip(lower, upper)

@@ -335,13 +335,19 @@ water = landcover.analysis.isin([80, 90])                 # the water classes, a
 lakes = landcover.analysis.where(water)
 ```
 
-!!! note "`clip` means two things in this package"
+!!! note "`clip` clamps, `crop` subsets"
 
-    `Dataset.clip(min, max)` bounds **values**, the way xarray and numpy use the name, while
-    `MeshDataset.clip(mask)` clips **geometry** — what most GIS tools mean by it, and what `Dataset`
-    spells [`crop`](index.md). `NetCDF.head(n)` likewise returns a cube where `DatasetCollection.head(n)`
-    returns a preview array. The xarray names are the right ones to adopt here; the collision is worth
-    knowing about when reading across the two classes.
+    `analysis.clip(min, max)` bounds **values**, the way xarray and numpy use the name, and
+    `spatial.crop(mask, bbox)` subsets **geometry**. `crop` works on all of `Dataset`, `NetCDF`,
+    `MeshDataset` and `DatasetCollection`; `clip` works on a `Dataset`, a `MeshDataset`, a
+    `DatasetCollection` and a **NetCDF variable**, but a root `NetCDF` container refuses it —
+    `nc.get_variable(name).analysis.clip(...)` is the call there, and #1858 tracks lifting that
+    (#1687). `clip` used to mean geometry on the mesh, which is why the
+    mesh clamp was once spelled `clip_values`; that spelling is a deprecated alias now and the
+    geometry path is [`crop`](index.md). The one place the verb still means geometry is
+    `FeatureCollection.clip`, which is geopandas' — see
+    [the feature reference](../feature/index.md). `NetCDF.head(n)` likewise returns a cube where
+    `DatasetCollection.head(n)` returns a preview array.
 
 `round` with a negative `decimals` can push an integer band past its own range — numpy wraps a `uint8`
 255 to 4 — so the result widens instead, exactly as `clip` widens for a bound the band cannot hold.

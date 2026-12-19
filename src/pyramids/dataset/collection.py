@@ -892,6 +892,10 @@ class _ColAnalysis(_CollectionEngine):
         """Apply a ufunc across the stack. See :meth:`DatasetCollection.apply`."""
         return self._dc.apply(*args, **kwargs)
 
+    def clip(self, *args: Any, **kwargs: Any) -> Any:
+        """Clamp every timestep's values. See :meth:`DatasetCollection.clip`."""
+        return self._dc.clip(*args, **kwargs)
+
     def merge(self, *args: Any, **kwargs: Any) -> Any:
         """Merge the stack. See :meth:`DatasetCollection.merge`."""
         return self._dc.merge(*args, **kwargs)
@@ -6397,6 +6401,52 @@ class DatasetCollection(CFHistoryMixin):
             _named_op("analysis.apply", ufunc), inplace=inplace, compute=compute
         )
 
+    def clip(
+        self,
+        min: Any = None,
+        max: Any = None,
+        *,
+        inplace: bool = False,
+        compute: bool = True,
+    ) -> DatasetCollection | None | Delayed:
+        """Bound every timestep's values to `[min, max]`; a gap stays a gap.
+
+        Each timestep runs the per-raster `analysis.clip`, so the gap handling and the
+        bound validation are the raster ones rather than a second implementation: the
+        no-data cells are left out of the clamping and re-marked afterwards. Clamping
+        through `analysis.apply` with a ufunc does not do that -- it hands the raw band
+        over, so a declared `-9999` is lifted to `min` and a gap becomes a measurement
+        (#1851).
+
+        `clip` clamps values and `spatial.crop` subsets geometry, the same rule the rest
+        of the package follows.
+
+        Args:
+            min: The lower bound, or `None` for none. Named as xarray names it.
+            max: The upper bound, or `None` for none.
+            inplace: Replace this collection's rasters instead of returning a new
+                collection. Default is False.
+            compute: Evaluate now. `False` returns a `dask` `Delayed`. Default is True.
+
+        Returns:
+            DatasetCollection | None | Delayed: A new collection, `None` when `inplace`,
+            or a `Delayed` when `compute=False`.
+
+        Raises:
+            ValueError: Neither bound is given, `min` is above `max`, or a bound is NaN.
+            TypeError: A bound is not a real number.
+
+        Examples:
+            - Clamp a stack into `[2, 6]`:
+                ```python
+                >>> clamped = collection.clip(2, 6)  # doctest: +SKIP
+
+                ```
+        """
+        return self._apply_operator(
+            _named_op("analysis.clip", min, max), inplace=inplace, compute=compute
+        )
+
 
 # CF `history` provenance (#1706): stamp every data-transforming cube op that returns a
 # `DatasetCollection`, so a processing chain records itself and `to_netcdf` writes the log.
@@ -6407,6 +6457,7 @@ class DatasetCollection(CFHistoryMixin):
 for _cf_history_op in (
     "anomaly",
     "bfill",
+    "clip",
     "crop",
     "cumprod",
     "cumsum",

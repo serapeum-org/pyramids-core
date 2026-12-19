@@ -325,6 +325,27 @@ def _cmd_bounds(args: argparse.Namespace) -> int:
 
 
 def _cmd_clip(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster clip` — clamp a raster's values to `[lower, upper]`.
+
+    The clamp excludes the no-data cells and re-marks them afterwards, so a declared gap
+    is not lifted to the lower bound. `raster calc "np.clip(A, lo, hi)"` does not do that
+    (#1854).
+
+    Args:
+        args: Parsed arguments with `input`, `output`, `lower`, `upper`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    _refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    result = ds.analysis.clip(min=args.lower, max=args.upper)
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_crop(args: argparse.Namespace) -> int:
     """Handle `pyramids raster crop` — crop a raster by bbox or vector mask.
 
     Args:
@@ -344,8 +365,8 @@ def _cmd_clip(args: argparse.Namespace) -> int:
             mask_extent = mask.to_crs(ds.epsg).total_bounds
         if _bbox_disjoint(mask_extent, ds.total_bounds):
             raise ValueError(
-                f"clip --vector mask extent {tuple(mask_extent)} does not "
-                f"intersect the raster extent {tuple(ds.total_bounds)}; nothing to clip."
+                f"crop --vector mask extent {tuple(mask_extent)} does not "
+                f"intersect the raster extent {tuple(ds.total_bounds)}; nothing to crop."
             )
         _refuse_existing(args.output, args.overwrite)
         clipped = ds.spatial.crop(mask)
@@ -358,8 +379,8 @@ def _cmd_clip(args: argparse.Namespace) -> int:
         clip_bbox = tuple(args.bbox)
         if _bbox_disjoint(clip_bbox, ds.total_bounds):
             raise ValueError(
-                f"clip --bbox {clip_bbox} does not intersect the raster extent "
-                f"{tuple(ds.total_bounds)}; nothing to clip."
+                f"crop --bbox {clip_bbox} does not intersect the raster extent "
+                f"{tuple(ds.total_bounds)}; nothing to crop."
             )
         _refuse_existing(args.output, args.overwrite)
         # Use crop's native bbox path (epsg defaults to the dataset CRS) rather
@@ -1008,18 +1029,28 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     bounds.add_argument("--json", action="store_true", help=_HELP_JSON)
     bounds.set_defaults(func=_cmd_bounds)
 
-    clip = sub.add_parser("crop", help="crop a raster by bbox or vector mask")
-    clip.add_argument("input", help=_HELP_SRC_RASTER)
-    clip.add_argument("output", help=_HELP_DST_RASTER)
-    clip_how = clip.add_mutually_exclusive_group(required=True)
-    clip_how.add_argument(
+    crop = sub.add_parser("crop", help="crop a raster by bbox or vector mask")
+    crop.add_argument("input", help=_HELP_SRC_RASTER)
+    crop.add_argument("output", help=_HELP_DST_RASTER)
+    crop_how = crop.add_mutually_exclusive_group(required=True)
+    crop_how.add_argument(
         "--bbox",
         nargs=4,
         type=float,
         metavar=("MINX", "MINY", "MAXX", "MAXY"),
-        help="clip extent in the raster CRS",
+        help="crop extent in the raster CRS",
     )
-    clip_how.add_argument("--vector", help="vector file whose polygons clip the raster")
+    crop_how.add_argument("--vector", help="vector file whose polygons crop the raster")
+    crop.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    crop.set_defaults(func=_cmd_crop)
+
+    # `clip` clamps and `crop` subsets, the rule the Python API and the mesh CLI follow
+    # (#1854). The clamp goes through `analysis.clip` so a declared gap survives.
+    clip = sub.add_parser("clip", help="clamp a raster's values to [lower, upper]")
+    clip.add_argument("input", help=_HELP_SRC_RASTER)
+    clip.add_argument("output", help=_HELP_DST_RASTER)
+    clip.add_argument("--lower", type=float, default=None, help="minimum allowed value")
+    clip.add_argument("--upper", type=float, default=None, help="maximum allowed value")
     clip.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     clip.set_defaults(func=_cmd_clip)
 

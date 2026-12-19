@@ -448,6 +448,28 @@ def _cmd_collection_crop(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_collection_clip(args: argparse.Namespace) -> int:
+    """Handle ``pyramids collection clip`` — clamp every timestep's values.
+
+    Routed through ``DatasetCollection.clip``, so each timestep runs the per-raster
+    clamp and a declared gap is preserved rather than lifted to the lower bound
+    (#1851, #1854).
+
+    Args:
+        args: Parsed args with ``glob`` / source options, ``output``, ``lower``,
+            ``upper``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    _guard_output_dir(args.output, args.overwrite)
+    coll = _open_collection(args)
+    clamped = cast(DatasetCollection, coll.clip(min=args.lower, max=args.upper))
+    clamped.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def _cmd_collection_align(args: argparse.Namespace) -> int:
     """Handle ``pyramids collection align`` — align every timestep to a reference.
 
@@ -832,6 +854,18 @@ def _add_crop(csub: argparse._SubParsersAction) -> None:
     c.set_defaults(func=_cmd_collection_crop, touch=True)
 
 
+def _add_clip(csub: argparse._SubParsersAction) -> None:
+    """Register the ``clip`` command (clamp every timestep's values)."""
+    # `clip` clamps and `crop` subsets, the rule the Python API and the mesh CLI follow.
+    c = csub.add_parser("clip", help="clamp every timestep's values to [lower, upper]")
+    _add_open_args(c)
+    c.add_argument("output", help=_HELP_DST_DIR)
+    c.add_argument("--lower", type=float, default=None, help="minimum allowed value")
+    c.add_argument("--upper", type=float, default=None, help="maximum allowed value")
+    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.set_defaults(func=_cmd_collection_clip)
+
+
 def _add_align(csub: argparse._SubParsersAction) -> None:
     """Register the ``align`` command (align every timestep to a reference grid)."""
     c = csub.add_parser("align", help="align every timestep to a reference raster grid")
@@ -963,6 +997,7 @@ def add_collection_commands(sub: argparse._SubParsersAction) -> None:
     _add_to_kerchunk(export_sub)
     _add_reproject(csub)
     _add_crop(csub)
+    _add_clip(csub)
     _add_align(csub)
     import_sub = add_group(
         csub, "import", "build a collection from a remote source or saved STAC items"

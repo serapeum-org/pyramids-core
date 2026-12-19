@@ -12,6 +12,7 @@ suggestion.
 - `bounds` — print the raster bounding box
 - `calc` — evaluate a band expression into a new raster
 - `cell-area` — per-cell ground area summary
+- `clip` — clamp a raster's values to [lower, upper]
 - `cluster` — label connected cells within a value range
 - `combine` — combine two aligned rasters cell by cell
 - `contour` — trace iso-value contours into a vector file
@@ -215,6 +216,29 @@ pyramids raster cell-area [-h] [--unit {m2,km2,ha}] [--json] file
 | `--unit` | optional | area unit (default m2) (choices: `m2`, `km2`, `ha`) |
 | `--json` | optional | emit JSON |
 
+#### `pyramids raster clip`
+
+clamp a raster's values to [lower, upper]
+
+`clip` clamps values and `crop` subsets geometry, the same rule the Python API follows. The gaps are
+left out of the clamping and re-marked afterwards, so a declared no-data cell is not lifted to
+`--lower` (#1854).
+
+```text
+pyramids raster clip [-h] [--lower LOWER] [--upper UPPER] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--lower` | optional | minimum allowed value |
+| `--upper` | optional | maximum allowed value |
+| `--overwrite` | optional | replace the output if it already exists |
+
 #### `pyramids raster cluster`
 
 label connected cells within a value range
@@ -398,8 +422,8 @@ pyramids raster crop [-h] (--bbox MINX MINY MAXX MAXY | --vector VECTOR) [--over
 
 | option | | description |
 |---|---|---|
-| `--bbox` | optional | clip extent in the raster CRS |
-| `--vector` | optional | vector file whose polygons clip the raster |
+| `--bbox` | optional | crop extent in the raster CRS |
+| `--vector` | optional | vector file whose polygons crop the raster |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids raster dataset-like`

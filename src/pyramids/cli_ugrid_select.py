@@ -9,8 +9,8 @@ member, and writes the resulting mesh to a fresh path with :meth:`pyramids.netcd
 Three axes of selection are covered: **time** (``sel``/``isel``/``isel-time``/
 ``isel-time-range``/``thin``/``head``/``tail``/``drop-sel``/``drop-isel``/
 ``drop-duplicates``/``squeeze``), **layer** on a ragged 3-D volume mesh (``sel-layer``/
-``isel-layer``/``collapse-layer``), and **space** (``subset-by-bounds``/``crop``/``clip``).
-``clip-values`` clamps values and ``where`` masks elements by a comparison;
+``isel-layer``/``collapse-layer``), and **space** (``crop``, with ``subset-by-bounds`` as a
+deprecated alias). ``clip`` clamps values and ``where`` masks elements by a comparison;
 ``drop-variables`` drops whole variables. A bad index/label raised as
 ``KeyError``/``IndexError`` is remapped to ``ValueError`` via ``map_lookup_errors`` so the
 CLI reports it as a clean ``error:`` line rather than an "unexpected failure".
@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import operator
 import re
+import sys
 from collections.abc import Callable
 from typing import Any
 
@@ -260,6 +261,23 @@ def _cmd_mesh_collapse_layer(args: argparse.Namespace) -> int:
     return _write(args, result)
 
 
+def _warn_renamed(old: str, new: str) -> None:
+    """Tell a CLI user on stderr that a subcommand was renamed, and to what.
+
+    A `DeprecationWarning` is the wrong channel here: Python hides it from an end user by
+    default, so a script would keep working silently until the alias is removed.
+
+    Args:
+        old: The subcommand the user typed.
+        new: What to use instead, as they would type it.
+    """
+    print(
+        f"warning: `pyramids mesh select {old}` is deprecated and will be removed in "
+        f"0.100.0; use `pyramids mesh select {new}` (#1848).",
+        file=sys.stderr,
+    )
+
+
 def _cmd_mesh_subset_by_bounds(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh subset-by-bounds`` — keep the faces inside a bounding box.
 
@@ -269,6 +287,7 @@ def _cmd_mesh_subset_by_bounds(args: argparse.Namespace) -> int:
     Returns:
         int: ``0`` on success.
     """
+    _warn_renamed("subset-by-bounds", "crop --bbox")
     refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
     minx, miny, maxx, maxy = args.bbox
@@ -299,24 +318,11 @@ def _cmd_mesh_crop(args: argparse.Namespace) -> int:
 
 
 def _cmd_mesh_clip(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh clip`` — clip the mesh to a polygon mask.
+    """Handle ``pyramids mesh clip`` — clamp a variable's values to ``[lower, upper]``.
 
-    Args:
-        args: Parsed args with ``file``, ``output``, ``mask``, ``touch``, ``overwrite``.
-
-    Returns:
-        int: ``0`` on success.
-    """
-    refuse_existing(args.output, args.overwrite)
-    mesh = MeshDataset.read_file(args.file)
-    mask = FeatureCollection.read_file(args.mask)
-    with map_lookup_errors():
-        result = mesh.spatial.crop(mask, touch=args.touch)
-    return _write(args, result)
-
-
-def _cmd_mesh_clip_values(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh clip-values`` — clamp a variable's values to ``[lower, upper]``.
+    ``clip`` named a polygon crop here until 0.90.0, which contradicted the raster Python API
+    where it has always clamped. The mesh Python API agreed with this CLI until #1838 removed
+    its spatial ``clip`` at 0.90.0; both clamp now (#1848). The polygon path is ``crop --mask``.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``lower``, ``upper``, ``var``,
@@ -328,10 +334,23 @@ def _cmd_mesh_clip_values(args: argparse.Namespace) -> int:
     refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
     with map_lookup_errors():
-        result = mesh.analysis.clip_values(
-            args.lower, args.upper, variable_name=args.var
+        result = mesh.analysis.clip(
+            min=args.lower, max=args.upper, variable_name=args.var
         )
     return _write(args, result)
+
+
+def _cmd_mesh_clip_values(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh clip-values`` — deprecated alias of ``clip``.
+
+    Args:
+        args: The same args ``clip`` takes.
+
+    Returns:
+        int: Whatever ``clip`` returns.
+    """
+    _warn_renamed("clip-values", "clip")
+    return _cmd_mesh_clip(args)
 
 
 def _cmd_mesh_thin(args: argparse.Namespace) -> int:
@@ -603,7 +622,7 @@ def add_ugrid_select_commands(
     m_cl.set_defaults(func=_cmd_mesh_collapse_layer)
 
     m_sbb = msub.add_parser(
-        "subset-by-bounds", help="keep the faces inside a bounding box"
+        "subset-by-bounds", help="deprecated alias of `crop --bbox`"
     )
     _add_io_arguments(m_sbb)
     m_sbb.add_argument(
@@ -639,29 +658,31 @@ def add_ugrid_select_commands(
     )
     m_crop.set_defaults(func=_cmd_mesh_crop)
 
-    m_clip = msub.add_parser("clip", help="clip the mesh to a polygon mask")
-    _add_io_arguments(m_clip)
-    m_clip.add_argument("--mask", required=True, help="polygon vector file to clip to")
-    m_clip.add_argument(
-        "--no-touch",
-        dest="touch",
-        action="store_false",
-        help="keep only faces fully inside the mask (default: also those touching it)",
-    )
-    m_clip.set_defaults(func=_cmd_mesh_clip)
-
-    m_cv = msub.add_parser(
-        "clip-values", help="clamp a variable's values to [lower, upper]"
-    )
-    _add_io_arguments(m_cv)
-    m_cv.add_argument(
-        "--lower", type=float, required=True, help="minimum allowed value"
-    )
-    m_cv.add_argument(
-        "--upper", type=float, required=True, help="maximum allowed value"
-    )
-    m_cv.add_argument("--var", default=None, help=_HELP_VAR)
-    m_cv.set_defaults(func=_cmd_mesh_clip_values)
+    # `clip` clamps and `crop` subsets, the same rule the Python API follows (#1848). The
+    # polygon `clip` this name carried until 0.90.0 is `crop --mask`; it is not kept as an
+    # alias, because one `clip` cannot mean both and a stale call must fail rather than
+    # silently clamp.
+    for _name, _handler in (
+        ("clip", _cmd_mesh_clip),
+        ("clip-values", _cmd_mesh_clip_values),
+    ):
+        _parser = msub.add_parser(
+            _name,
+            help=(
+                "clamp a variable's values to [lower, upper]"
+                if _name == "clip"
+                else "deprecated alias of `clip`"
+            ),
+        )
+        _add_io_arguments(_parser)
+        _parser.add_argument(
+            "--lower", type=float, default=None, help="minimum allowed value"
+        )
+        _parser.add_argument(
+            "--upper", type=float, default=None, help="maximum allowed value"
+        )
+        _parser.add_argument("--var", default=None, help=_HELP_VAR)
+        _parser.set_defaults(func=_handler)
 
     m_thin = (advanced or msub).add_parser("thin", help="keep every N-th time step")
     _add_io_arguments(m_thin)

@@ -1,6 +1,6 @@
 """Tests for element-wise array operations on MeshDataset.
 
-Covers the facade methods (fillna, isnull, notnull, clip_values, round,
+Covers the engine methods (fillna, isnull, notnull, clip, round,
 astype, isin) *and* the underlying ``base._array_ops`` kernels including
 branch coverage for nodata_mask, array_equals, and array_identical.
 """
@@ -67,15 +67,15 @@ class TestNotnull:
         np.testing.assert_array_equal(result["depth"].data, [True, False])
 
 
-class TestClipValues:
+class TestClip:
     def test_clamps_values(self):
         ds = _make_ds(np.array([5.0, 25.0]))
-        result = ds.analysis.clip_values(8.0, 22.0)
+        result = ds.analysis.clip(8.0, 22.0)
         np.testing.assert_array_equal(result["depth"].data, [8.0, 22.0])
 
     def test_within_range_unchanged(self):
         ds = _make_ds(np.array([10.0, 20.0]))
-        result = ds.analysis.clip_values(0.0, 100.0)
+        result = ds.analysis.clip(0.0, 100.0)
         np.testing.assert_array_equal(result["depth"].data, [10.0, 20.0])
 
 
@@ -189,13 +189,13 @@ class TestArrayIdenticalKernel:
 class TestCellwiseKernelsHonourTheSentinel:
     """D1/D5: the cell-wise kernels must preserve a declared gap, not consume it.
 
-    These are the untested half the audit found: TestClipValues / TestRound / TestAstype /
+    These are the untested half the audit found: TestClip / TestRound / TestAstype /
     TestIsin above never construct a variable with a declared sentinel, which is exactly
     why the gap-blindness survived. Each case pins the corrupted answer it used to give.
     """
 
     def test_clip_preserves_the_gap(self):
-        out = _make_ds(np.array([5.0, -9999.0]), nodata=-9999.0).analysis.clip_values(
+        out = _make_ds(np.array([5.0, -9999.0]), nodata=-9999.0).analysis.clip(
             8.0, 22.0
         )
         assert out["depth"].data.tolist() == [8.0, -9999.0]  # was [8.0, 8.0]
@@ -211,7 +211,7 @@ class TestCellwiseKernelsHonourTheSentinel:
     def test_clip_validates_its_bounds(self, lower, upper, exc):
         ds = _make_ds(np.array([5.0, 25.0]))
         with pytest.raises(exc):
-            ds.analysis.clip_values(lower, upper)
+            ds.analysis.clip(lower, upper)
 
     def test_round_preserves_a_fractional_sentinel(self):
         out = _make_ds(np.array([5.0, -9999.5]), nodata=-9999.5).analysis.round(0)

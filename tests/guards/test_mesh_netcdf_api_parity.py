@@ -31,8 +31,8 @@
      anticipated ("#1645 deletes them at 0.90.0").
    * ``TestTheEngineSurfacesAgree`` was added. The engine layer -- nine accessors on both classes
      -- is what they still genuinely share, so the parity question moves there for now. Its
-     ``ENGINE_BASELINE`` is 66 *measured* disagreements, pinned so a new one fails; it asserts
-     nothing about whether those 66 are acceptable.
+     ``ENGINE_BASELINE`` is 67 *measured* disagreements, pinned so a new one fails; it asserts
+     nothing about whether those 67 are acceptable.
 
    **The obligation this leaves:** #1840 has to classify the 154 flat members ``NetCDFBase``
    declares and the mesh does not -- each is either a real gap on the mesh (the ``data_vars`` story
@@ -404,14 +404,17 @@ DIVERGENT: dict[str, str] = {
 #: Engine-level signature differences AS MEASURED when the engine comparison was added, pinned so a
 #: NEW one fails. This is a baseline, not a classification: each entry is one of four kinds --
 #: `band` -> `variable_name` (13, the raster/mesh model difference the flat DIVERGENT table already
-#: justifies), `dim` dropped (23) or reordered (5) because a mesh indexes by its own axes, and 25
-#: others -- and #1840 has to decide member by member which are permanent and which are gaps. The
+#: justifies), `dim` dropped (23) or reordered (5) because a mesh indexes by its own axes, and 26
+#: others. `analysis.clip` (#1687) is in that last group, beside `analysis.fillna` and
+#: `analysis.round`, which append `variable_name` onto the raster signature the same way.
+#: #1840 has to decide member by member which are permanent and which are gaps. The
 #: baseline is honest about what it is: it catches drift added from here, and it does NOT assert
-#: that any of these 66 is acceptable.
+#: that any of these 67 is acceptable.
 ENGINE_BASELINE: frozenset[str] = frozenset(
     (
         "analysis.apply",
         "analysis.astype",
+        "analysis.clip",
         "analysis.count_domain_cells",
         "analysis.domain_area",
         "analysis.extract",

@@ -110,7 +110,7 @@ def _assert_equal(a, b):
 _CASES = [
     ("apply", _static, lambda o: o.apply(lambda a: a * 2.0)),
     ("astype", _static, lambda o: o.astype("int32")),
-    ("clip_values", _static, lambda o: o.clip_values(12.0, 18.0)),
+    ("clip", _static, lambda o: o.clip(12.0, 18.0)),
     ("round", _static, lambda o: o.round(0)),
     ("fillna", _gappy, lambda o: o.fillna(0.0)),
     ("where", _static, lambda o: o.where(np.array([True, False]))),

@@ -7,6 +7,7 @@ suggestion.
 ## Command tree
 
 - `align` — align every timestep to a reference raster grid
+- `clip` — clamp every timestep's values to [lower, upper]
 - `crop` — crop every timestep to a mask or bbox
 - `info` — summarize a raster stack
 - `merge` — mosaic every timestep into one raster
@@ -47,6 +48,31 @@ pyramids collection align [-h] [--source {files,zarr,archive}] [--member-glob ME
 | `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
 | `--reference` | **required** | reference raster whose grid to adopt |
 | `--resampling` | optional | resampling method |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids collection clip`
+
+clamp every timestep's values to [lower, upper]
+
+Each timestep runs the per-raster clamp, so a declared no-data cell survives rather than being
+lifted to `--lower` (#1851, #1854).
+
+```text
+pyramids collection clip [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--lower LOWER] [--upper UPPER] [--overwrite] glob output
+```
+
+| argument | | description |
+|---|---|---|
+| `glob` | required | glob (quote it) or directory of co-registered rasters; with --source zarr it is a Zarr store path, and with --source archive a zip/tar path |
+| `output` | required | destination directory (one file per timestep) |
+
+| option | | description |
+|---|---|---|
+| `--source` | optional | how to open the stack: 'files' (default, glob/dir), 'zarr' store, or 'archive' (zip/tar) (choices: `files`, `zarr`, `archive`) |
+| `--member-glob` | optional | with --source archive: glob selecting members inside the archive |
+| `--date-format` | optional | with --source files: strptime format to parse each file's timestamp from its name (e.g. %%Y.%%m.%%d), giving the stack a time axis |
+| `--lower` | optional | minimum allowed value |
+| `--upper` | optional | maximum allowed value |
 | `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids collection crop`

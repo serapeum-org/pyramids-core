@@ -1428,10 +1428,10 @@ md = nc.get_all_metadata()
 md = nc.refresh_metadata()   # same metadata, and nc.metadata now returns it too
 ```
 
-**Mesh naming cleanup (`netcdf/ugrid/`).** Several `MeshDataset` / `MeshVariable` / `MeshSpatialIndex` members
-were renamed for consistency with the `n_*` family, the `sel`/`isel` rule, and the xarray idiom. Each old name
-keeps working as a `DeprecationWarning`-emitting alias (behaviour identical) **except** the two GDAL-fed
-constructors, which were internal plumbing and are now private with **no** alias.
+**Mesh naming cleanup (`netcdf/ugrid/`).** Several `MeshDataset` / `MeshVariable` / `MeshSpatialIndex` members,
+and one `mesh.analysis` method, were renamed for consistency with the `n_*` family, the `sel`/`isel` rule, and
+the xarray idiom. Each old name keeps working as a `DeprecationWarning`-emitting alias (behaviour identical)
+**except** the two GDAL-fed constructors, which were internal plumbing and are now private with **no** alias.
 
 | old | new | note |
 |---|---|---|
@@ -1445,6 +1445,32 @@ constructors, which were internal plumbing and are now private with **no** alias
 | `Mesh2d.from_gdal_group` | `Mesh2d._from_gdal_group` | **private, no alias** — internal GDAL path |
 | `Connectivity.from_gdal_array` | `Connectivity._from_gdal_array` | **private, no alias** — internal GDAL path |
 | `MeshDataset.data_vars` | `MeshDataset.variables` (or `mesh[name]`) | `variables` gained a read half |
+| `mesh.analysis.clip_values(lower, upper)` | `mesh.analysis.clip(min, max)` | `clip` clamps, `crop` subsets |
+
+
+**`clip` clamps values on every class now (issue #1687).** The verb used to mean opposite things: it clamped
+values on `Dataset` and `NetCDF` but subset geometry on the mesh, so the mesh clamp was spelled `clip_values` to
+avoid the collision. The spatial `mesh.analysis.clip` / `MeshDataset.clip` were deprecated by #1723 and removed
+at 0.90.0, which freed the name, so there is now one rule across the stack: **`clip` clamps, `crop` subsets**.
+
+- **`mesh.analysis.clip_values(lower, upper)` -> `mesh.analysis.clip(min, max)`**, matching the raster
+  spelling. `clip_values` keeps working as a `DeprecationWarning`-emitting alias **until 0.100.0** and
+  still accepts `lower=`/`upper=` by keyword, so a caller using either form is not broken.
+- **A pre-0.90.0 spatial call is refused, not reinterpreted.** `mesh.analysis.clip(polygon)` would now land on
+  `min`, so it raises `TypeError: clip() needs a number for a bound; got <POLYGON ((2 0, 2 2, 0 2, 0 0,
+  2 0))>.` rather than clamping against a geometry. Reach the polygon path through
+  `mesh.spatial.crop(mask)`.
+- **The rule covers the raster and mesh classes, not vector.** `FeatureCollection.clip(mask)` is
+  `geopandas`' `GeoDataFrame.clip` and still cuts geometry, as does `pyramids vector clip`. That
+  split follows the ecosystem — `geopandas` and `rasterio` spend `clip` on geometry, `numpy` and
+  `xarray` on clamping — and is tracked in #1852 rather than changed here.
+- **The CLI follows the same rule (issue #1848).** `pyramids mesh select clip` clamps now; it named a
+  polygon crop until 0.90.0, and that path is `crop --mask`. A surviving `clip --mask poly.geojson`
+  is refused by argparse rather than clamping against a file path. `clip-values` and
+  `subset-by-bounds` remain as deprecated aliases until 0.100.0, each printing a notice to stderr;
+  `subset-by-bounds` was already a duplicate of `crop --bbox`. The `--lower`/`--upper` flag names are
+  unchanged, so only the verb moved, and the bound-validation message still reports `min`/`max`
+  rather than the flags, as it did before this change.
 
 
 **`mesh.variables` became a mapping (`netcdf/ugrid/`).** `MeshDataset.variables` used to be an edit-only

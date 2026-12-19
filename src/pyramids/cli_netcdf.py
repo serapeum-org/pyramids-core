@@ -161,6 +161,44 @@ def _cmd_nc_extract(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_nc_clip(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc clip`` — clamp one variable's values to ``[lower, upper]``.
+
+    ``--var`` is required rather than optional: ``analysis.clip`` refuses a root container
+    ("a container has none of its own -- its variables do"), so the variable has to be
+    named. The clamp excludes the no-data cells and re-marks them afterwards, which
+    ``calc``-style expressions over the raw band do not (#1854).
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``var``, ``lower``, ``upper``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    variable = nc.get_variable(args.var)
+    if not hasattr(variable, "analysis"):
+        # `get_variable` also returns a `LabeledArray` for a variable GDAL cannot expose
+        # as a raster plane; that has no engines, so clamping it is not possible. Same
+        # guard `nc extract` makes before reaching for `to_file`.
+        raise ValueError(
+            f"variable {args.var!r} is not exposable as a raster plane "
+            f"(GDAL returned a labeled array); its values cannot be clamped."
+        )
+    clamped = variable.analysis.clip(min=args.lower, max=args.upper)
+    # Put the clamped variable back and let the *container* write. `variable.io.to_file`
+    # is a raster-extract writer: it turns a (12, 5, 6) variable into twelve flat
+    # `Band1..Band12` variables, dropping the name and the time axis, so the output could
+    # not be fed back to `nc clip`. That loss is `to_file`'s, not the clamp's -- writing an
+    # unclipped variable does the same -- so the fix is to route around it, not through it.
+    nc.variables.set(args.var, clamped)
+    nc.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def _cmd_nc_sel(args: argparse.Namespace) -> int:
     """Handle ``pyramids nc sel`` — select one ``time`` step into a new NetCDF.
 
@@ -289,6 +327,24 @@ def add_netcdf_commands(sub: argparse._SubParsersAction) -> None:
     nc_sel.add_argument("--var", help="narrow to one variable before selecting")
     nc_sel.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_sel.set_defaults(func=_cmd_nc_sel)
+
+    # `clip` clamps and `crop` subsets, the rule the rest of the package follows (#1854).
+    nc_clip = ncsub.add_parser(
+        "clip", help="clamp a variable's values to [lower, upper]"
+    )
+    nc_clip.add_argument("file", help=_HELP_NC_FILE)
+    nc_clip.add_argument("output", help=_HELP_DST_NC)
+    nc_clip.add_argument(
+        "--var", required=True, help="variable name (supports 'group/var')"
+    )
+    nc_clip.add_argument(
+        "--lower", type=float, default=None, help="minimum allowed value"
+    )
+    nc_clip.add_argument(
+        "--upper", type=float, default=None, help="maximum allowed value"
+    )
+    nc_clip.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_clip.set_defaults(func=_cmd_nc_clip)
 
     nc_crop = ncsub.add_parser("crop", help="spatially subset to a bbox")
     nc_crop.add_argument("file", help=_HELP_NC_FILE)

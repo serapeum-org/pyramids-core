@@ -42,7 +42,7 @@ def test_only_the_five_engines_are_exposed(cube: DatasetCollection):
         ("spatial", ("align", "crop", "to_crs")),
         ("io", ("to_file", "to_zarr", "to_netcdf", "close")),
         ("glyph", ("plot", "animate")),
-        ("analysis", ("apply", "merge")),
+        ("analysis", ("apply", "merge", "clip")),
         (
             "series",
             ("mean", "std", "sum", "min", "max", "var", "first", "last", "groupby"),
