@@ -14,6 +14,7 @@ import pytest
 from pyramids.base.georeference import GeoReference
 from pyramids.cli import main
 from pyramids.dataset import Dataset
+from pyramids.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -162,6 +163,39 @@ class TestNcClip:
             )
             == 0
         )
+
+        written = NetCDFBase.read_file(out)
+        values = written.get_variable(list(written.variables)[0]).io.read_array()
+        inside = values[np.isfinite(values)]
+        assert inside.min() >= 250.0 and inside.max() <= 260.0, (
+            f"the written variable must be bounded, got {inside.min()}..{inside.max()}"
+        )
+
+    def test_a_labeled_array_variable_is_refused(self, tmp_path, capsys):
+        """A variable GDAL cannot expose as a raster plane is refused with a clear reason.
+
+        `get_variable` returns a `LabeledArray` for those, which carries no engines, so
+        reaching for `.analysis` would be an AttributeError without the guard.
+        """
+        out = str(tmp_path / "o.nc")
+        assert (
+            main(
+                [
+                    "nc",
+                    "clip",
+                    "tests/data/netcdf/cf__48v__1d17-3d21-4d10__y-asc.nc",
+                    out,
+                    "--var",
+                    "hyai",
+                    "--lower",
+                    "0",
+                    "--upper",
+                    "1",
+                ]
+            )
+            != 0
+        )
+        assert "not exposable as a raster plane" in capsys.readouterr().err
 
     def test_var_is_required(self, tmp_path):
         """Without `--var` argparse refuses, because a container cannot be clamped."""

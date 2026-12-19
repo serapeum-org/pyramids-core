@@ -9,8 +9,8 @@ member, and writes the resulting mesh to a fresh path with :meth:`pyramids.netcd
 Three axes of selection are covered: **time** (``sel``/``isel``/``isel-time``/
 ``isel-time-range``/``thin``/``head``/``tail``/``drop-sel``/``drop-isel``/
 ``drop-duplicates``/``squeeze``), **layer** on a ragged 3-D volume mesh (``sel-layer``/
-``isel-layer``/``collapse-layer``), and **space** (``subset-by-bounds``/``crop``/``clip``).
-``clip-values`` clamps values and ``where`` masks elements by a comparison;
+``isel-layer``/``collapse-layer``), and **space** (``crop``, with ``subset-by-bounds`` as a
+deprecated alias). ``clip`` clamps values and ``where`` masks elements by a comparison;
 ``drop-variables`` drops whole variables. A bad index/label raised as
 ``KeyError``/``IndexError`` is remapped to ``ValueError`` via ``map_lookup_errors`` so the
 CLI reports it as a clean ``error:`` line rather than an "unexpected failure".
@@ -622,7 +622,7 @@ def add_ugrid_select_commands(
     m_cl.set_defaults(func=_cmd_mesh_collapse_layer)
 
     m_sbb = msub.add_parser(
-        "subset-by-bounds", help="keep the faces inside a bounding box"
+        "subset-by-bounds", help="deprecated alias of `crop --bbox`"
     )
     _add_io_arguments(m_sbb)
     m_sbb.add_argument(
