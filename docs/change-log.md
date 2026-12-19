@@ -1,5 +1,33 @@
 ﻿# Change log
 
+## 0.90.0 (2026-12-19)
+
+### BREAKING CHANGE
+
+- MeshDataset.coarsen's boundary now defaults to
+"exact", so a window that does not divide the time axis raises instead
+of silently dropping the trailing partial block. Pass boundary="trim"
+for the previous behaviour. pyramids mesh coarsen --window N errors on
+a ragged axis for the same reason; pass --boundary trim.
+
+### Feat
+
+- **ugrid**: add interp, pad, rolling_exp, groupby_bins, update, set_coords, stats, to_xyz and to_dict to MeshDataset (#1844)
+- **ugrid**: add neighbour_lists, boundary_vertex_mask, aspect_ratios and laplacian_smooth to Mesh2d (#1833)
+- **lazy-support**: re-export promote_gdal_symbols on the facade (#1832)
+- **ugrid**: add skipna, boundary, q, fill_value, method, keep, ascending and label to MeshDataset (#1818)
+
+### Fix
+
+- **ci**: skip the companion plugin probe on Python 3.15 (#1847)
+- **dataset**: surface a CF missing_value band attribute as no_data_value (#1843)
+- **config**: put companion GDAL plugin dirs on the Windows DLL search path (#1842)
+
+### Refactor
+
+- **api**: remove the deprecated flat surface for 0.90.0 (#1838)
+- **base**: centralise bundled-GDAL capability checks in one module (#1826)
+
 ## 0.89.0 (2026-12-15)
 
 ### Feat
