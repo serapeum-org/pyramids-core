@@ -560,13 +560,6 @@ class TestSpatialSubset:
         )
         assert MeshDataset.read_file(out).n_face > 0
 
-    def test_clip(self, tmp_path):
-        """clip keeps the faces inside a polygon mask file."""
-        mask = _mask_file(tmp_path)
-        out = str(tmp_path / "o.nc")
-        assert _run(["mesh", "select", "clip", str(_MESH), out, "--mask", mask]) == 0
-        assert MeshDataset.read_file(out).n_face > 0
-
     def test_isel_element(self, tmp_path):
         """isel --element renumbers the mesh around the chosen faces."""
         out = str(tmp_path / "o.nc")
@@ -729,3 +722,75 @@ def _mask_file(tmp_path) -> str:
     gdf = gpd.GeoDataFrame({"geometry": [box(minx, miny, maxx, maxy)]}, crs=None)
     FeatureCollection(gdf).to_file(path, driver="geojson")
     return path
+
+
+class TestClipIsTheClampOnTheCliToo:
+    """#1848: the CLI follows #1687's rule — `clip` clamps, `crop` subsets.
+
+    The CLI kept the pre-#1723 vocabulary after Python collapsed it: a geometry `clip` that
+    duplicated `crop --mask`, a `subset-by-bounds` that duplicated `crop --bbox`, and the clamp
+    spelled `clip-values`. So `clip` meant opposite things on the two surfaces.
+    """
+
+    def test_clip_clamps_values(self, tmp_path):
+        """`mesh select clip --lower --upper` clamps, as `mesh.analysis.clip` does."""
+        src = _write_mesh(_temporal_mesh([0.0, 1.0, 2.0, 3.0]), tmp_path)
+        out = str(tmp_path / "clamped.nc")
+        assert (
+            _run(["mesh", "select", "clip", src, out, "--lower", "1", "--upper", "5"])
+            == 0
+        )
+        assert float(np.nanmax(MeshDataset.read_file(out)["d"].data)) <= 5.0
+
+    def test_the_geometry_clip_is_gone(self, tmp_path):
+        """A pre-0.90.0 `clip --mask` is refused by argparse, not run against the clamp."""
+        src = _write_mesh(_temporal_mesh([0.0, 1.0]), tmp_path)
+        out = str(tmp_path / "x.nc")
+        with pytest.raises(SystemExit):
+            _run(["mesh", "select", "clip", src, out, "--mask", "poly.geojson"])
+
+    def test_clip_values_still_clamps_and_says_what_to_use(self, tmp_path, capsys):
+        """`clip-values` keeps clamping and names `clip` on stderr."""
+        src = _write_mesh(_temporal_mesh([0.0, 1.0, 2.0, 3.0]), tmp_path)
+        out = str(tmp_path / "old.nc")
+        assert (
+            _run(
+                [
+                    "mesh",
+                    "select",
+                    "clip-values",
+                    src,
+                    out,
+                    "--lower",
+                    "1",
+                    "--upper",
+                    "5",
+                ]
+            )
+            == 0
+        )
+        assert float(np.nanmax(MeshDataset.read_file(out)["d"].data)) <= 5.0
+        assert "deprecated" in capsys.readouterr().err
+
+    def test_subset_by_bounds_still_subsets_and_points_at_crop(self, tmp_path, capsys):
+        """`subset-by-bounds` keeps subsetting and names `crop --bbox` on stderr."""
+        out = str(tmp_path / "bb.nc")
+        minx, miny, maxx, maxy = _bbox_left_half()
+        assert (
+            _run(
+                [
+                    "mesh",
+                    "select",
+                    "subset-by-bounds",
+                    str(_MESH),
+                    out,
+                    "--bbox",
+                    str(minx),
+                    str(miny),
+                    str(maxx),
+                    str(maxy),
+                ]
+            )
+            == 0
+        )
+        assert "crop" in capsys.readouterr().err

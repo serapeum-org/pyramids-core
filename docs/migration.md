@@ -1454,16 +1454,19 @@ avoid the collision. The spatial `mesh.analysis.clip` / `MeshDataset.clip` were 
 at 0.90.0, which freed the name, so there is now one rule across the stack: **`clip` clamps, `crop` subsets**.
 
 - **`mesh.analysis.clip_values(lower, upper)` -> `mesh.analysis.clip(min, max)`**, matching the raster
-  spelling. `clip_values` keeps working as a `DeprecationWarning`-emitting alias and still accepts
-  `lower=`/`upper=` by keyword, so a caller using either form is not broken.
+  spelling. `clip_values` keeps working as a `DeprecationWarning`-emitting alias **until 0.100.0** and
+  still accepts `lower=`/`upper=` by keyword, so a caller using either form is not broken.
 - **A pre-0.90.0 spatial call is refused, not reinterpreted.** `mesh.analysis.clip(polygon)` would now land on
   `min`, so it raises `TypeError: clip() needs a number for a bound; got <POLYGON ((2 0, 2 2, 0 2, 0 0,
   2 0))>.` rather than clamping against a geometry. Reach the polygon path through
   `mesh.spatial.crop(mask)`.
-- **The CLI keeps its own vocabulary.** `pyramids mesh clip-values` keeps that name and its
-  `--lower`/`--upper` flags; only the function name in a bound-validation message changes, from
-  `clip_values() needs min at or below max` to `clip() needs ...`. That message named `min`/`max`
-  rather than the flags before this change too.
+- **The CLI follows the same rule (issue #1848).** `pyramids mesh select clip` clamps now; it named a
+  polygon crop until 0.90.0, and that path is `crop --mask`. A surviving `clip --mask poly.geojson`
+  is refused by argparse rather than clamping against a file path. `clip-values` and
+  `subset-by-bounds` remain as deprecated aliases until 0.100.0, each printing a notice to stderr;
+  `subset-by-bounds` was already a duplicate of `crop --bbox`. The `--lower`/`--upper` flag names are
+  unchanged, so only the verb moved, and the bound-validation message still reports `min`/`max`
+  rather than the flags, as it did before this change.
 
 
 **`mesh.variables` became a mapping (`netcdf/ugrid/`).** `MeshDataset.variables` used to be an edit-only

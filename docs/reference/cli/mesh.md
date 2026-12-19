@@ -114,8 +114,8 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `structured` — build a quad mesh from a raster (one quad per cell)
   - `zarr` — read a pyramids-written Zarr store (needs the pyramids-lazy backend)
 - `select` …
-  - `clip` — clip the mesh to a polygon mask
-  - `clip-values` — clamp a variable's values to [lower, upper]
+  - `clip` — clamp a variable's values to [lower, upper]
+  - `clip-values` — *deprecated* alias of `clip`
   - `crop` — keep faces inside a polygon mask or a bbox
   - `head` — keep the first N time steps
   - `isel` — select by time and/or element position
@@ -124,7 +124,7 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `isel-time-range` — select a half-open range of time steps
   - `sel` — select time steps by coordinate value
   - `sel-layer` — select a layer by coordinate value
-  - `subset-by-bounds` — keep the faces inside a bounding box
+  - `subset-by-bounds` — *deprecated* alias of `crop --bbox`
   - `tail` — keep the last N time steps
   - `where` — mask elements a comparison does not select
 
@@ -2057,10 +2057,13 @@ pyramids mesh read zarr [-h] [--overwrite] store output
 
 #### `pyramids mesh select clip`
 
-clip the mesh to a polygon mask
+clamp a variable's values to [lower, upper]
+
+`clip` named a polygon crop here until 0.90.0. It clamps on both surfaces now, matching
+`mesh.analysis.clip` — the polygon path is [`crop --mask`](#pyramids-mesh-select-crop) (#1848).
 
 ```text
-pyramids mesh select clip [-h] [--overwrite] --mask MASK [--no-touch] file output
+pyramids mesh select clip [-h] [--overwrite] --lower LOWER --upper UPPER [--var VAR] file output
 ```
 
 | argument | | description |
@@ -2071,12 +2074,14 @@ pyramids mesh select clip [-h] [--overwrite] --mask MASK [--no-touch] file outpu
 | option | | description |
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
-| `--mask` | **required** | polygon vector file to clip to |
-| `--no-touch` | optional | keep only faces fully inside the mask (default: also those touching it) |
+| `--lower` | **required** | minimum allowed value |
+| `--upper` | **required** | maximum allowed value |
+| `--var` | optional | variable to act on (default: the mesh's only data variable) |
 
 #### `pyramids mesh select clip-values`
 
-clamp a variable's values to [lower, upper]
+*Deprecated* alias of [`clip`](#pyramids-mesh-select-clip); removed in 0.100.0. Same arguments,
+and it prints a notice to stderr.
 
 ```text
 pyramids mesh select clip-values [-h] [--overwrite] --lower LOWER --upper UPPER [--var VAR] file output
@@ -2247,7 +2252,8 @@ pyramids mesh select sel-layer [-h] [--overwrite] --value VALUE file output
 
 #### `pyramids mesh select subset-by-bounds`
 
-keep the faces inside a bounding box
+*Deprecated* alias of [`crop --bbox`](#pyramids-mesh-select-crop); removed in 0.100.0. Keeps the
+faces inside a bounding box, and prints a notice to stderr.
 
 ```text
 pyramids mesh select subset-by-bounds [-h] [--overwrite] --bbox MINX MINY MAXX MAXY file output
