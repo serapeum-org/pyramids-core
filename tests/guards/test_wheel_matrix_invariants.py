@@ -250,11 +250,20 @@ _COMPANION_STEPS = (
     "Verify the companion plugin is reachable",
 )
 
-# pyramids-lazy depends on h5py, which ships cp310-cp314 wheels and no cp315 (checked against
-# h5py 3.16.0). The companion steps install with `--only-binary=:all:`, so on 3.15 pip has nothing
-# to install and no permission to build from source, and the step fails. Drop this exclusion --
-# here and in the workflow -- once h5py publishes cp315 wheels.
+# pyramids-lazy depends on h5py, which ships cp310-cp314 wheels and no cp315 (h5py 3.16.0). The
+# companion steps install with `--only-binary=:all:`, so on 3.15 pip has nothing to install and no
+# permission to build from source, and the step fails. Drop this exclusion -- here and in the
+# workflow -- once h5py publishes cp315 wheels.
 _COMPANION_UNSUPPORTED_MINORS = ("3.15",)
+
+
+def _expected_companion_condition() -> str:
+    """Return the exact ``if:`` both companion steps must carry, built from the exclusion list."""
+    excluded = "".join(
+        f" && matrix.python-version != '{minor}'"
+        for minor in _COMPANION_UNSUPPORTED_MINORS
+    )
+    return f"runner.os == 'Windows'{excluded}"
 
 
 def _companion_steps() -> dict[str, dict]:
@@ -270,57 +279,35 @@ def _companion_steps() -> dict[str, dict]:
     return found
 
 
-def test_companion_steps_share_one_condition():
-    """Both companion steps must carry the *same* ``if:``, or the verify half runs without a plugin.
+def test_companion_steps_carry_exactly_the_expected_condition():
+    """Both companion steps must spell one exact ``if:`` -- compared whole, not by substring.
 
-    The install step and the verify step are a pair: `ci/verify-companion-plugin.py` exits 1 when no
-    companion directory is registered. Gating only the install step would leave the verify step
-    running on a matrix entry that has no companion installed, turning a deliberate exclusion into a
-    red build -- which is exactly the shape of the failure this pairing exists to prevent.
+    Asserting the composed expression rather than its tokens is deliberate. A substring check for
+    `runner.os == 'Windows'` and `!= '3.15'` passes an `&&` -> `||` edit, which inverts the gate:
+    the probe would run on Linux and macOS at 3.11-3.14 and be skipped on Windows 3.15, while the
+    guard reported green. Comparing the whole string also covers the rest of the contract in one
+    assertion -- the steps cannot diverge from each other (the verify half exits 1 when the install
+    half did not run), cannot lose the Windows gate, and cannot lose an exclusion.
+
+    The cost is that an equivalent respelling (`!(matrix.python-version == '3.15')`) fails too. That
+    is intended: one spelling, kept in step with `_COMPANION_UNSUPPORTED_MINORS`, is what makes the
+    comparison meaningful.
     """
-    conditions = {name: step.get("if") for name, step in _companion_steps().items()}
-    distinct = set(conditions.values())
-    assert len(distinct) == 1, (
-        f"the companion steps have diverging `if:` conditions {conditions}; they must be gated "
-        "identically, since the verify step exits 1 when the install step did not run"
-    )
-    assert None not in distinct, (
-        "the companion steps carry no `if:` at all; they are Windows-only and must be gated"
-    )
-
-
-def test_companion_steps_are_windows_only():
-    """The probe targets the Windows DLL search order, so it must not run on Linux or macOS."""
+    expected = _expected_companion_condition()
     for name, step in _companion_steps().items():
-        assert "runner.os == 'Windows'" in step["if"], (
-            f"companion step {name!r} is not gated to Windows (`if: {step['if']}`); the defect it "
-            "probes (#1841) is the Windows dependent-DLL search order, and the plugin is a "
-            "win_amd64 wheel"
+        assert step.get("if") == expected, (
+            f"companion step {name!r} has `if: {step.get('if')!r}` but must be exactly "
+            f"{expected!r}. pyramids-lazy needs h5py, which publishes no cp315 wheel, and the step "
+            "installs with --only-binary=:all:. If h5py now ships it, remove the version from "
+            "_COMPANION_UNSUPPORTED_MINORS and from the workflow together"
         )
-
-
-def test_companion_steps_skip_versions_without_a_companion_wheel():
-    """Every Python version whose companion dependency closure has no wheels must be excluded.
-
-    Without this the step fails on 3.15 with `No matching distribution found for h5py>=3.8.0`, as it
-    did on the 0.90.0 release build. The exclusion is deliberate and visible rather than a
-    `continue-on-error`: a silently-passing probe would be worse than no probe.
-    """
-    for name, step in _companion_steps().items():
-        for minor in _COMPANION_UNSUPPORTED_MINORS:
-            assert f"!= '{minor}'" in step["if"], (
-                f"companion step {name!r} does not exclude Python {minor} (`if: {step['if']}`); "
-                f"pyramids-lazy needs h5py, which publishes no cp{minor.replace('.', '')} wheel, and "
-                "the step installs with --only-binary=:all:. If h5py now ships that wheel, remove "
-                "the version from _COMPANION_UNSUPPORTED_MINORS and from the workflow together"
-            )
 
 
 def test_the_excluded_versions_are_actually_in_the_matrix():
     """A stale exclusion is dead weight -- every excluded version must still be built and tested.
 
-    Guards the other direction of the same bump: if 3.15 were dropped from the wheel matrix, the
-    exclusion above would silently assert nothing, and this fails instead.
+    Guards the other direction of a version bump: if 3.15 were dropped from the wheel matrix, the
+    condition above would still match and assert nothing useful, and this fails instead.
     """
     tested = _job_matrix_python_versions()["test-wheels"]
     for minor in _COMPANION_UNSUPPORTED_MINORS:
