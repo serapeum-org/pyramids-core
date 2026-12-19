@@ -243,3 +243,88 @@ def test_musl_build_lists_cover_every_built_version():
             f"the matrix ships {_built_versions()}; a missing musl build fails the composition gate, "
             "but keep it in step with [tool.cibuildwheel].build regardless."
         )
+
+
+_COMPANION_STEPS = (
+    "Install a real companion plugin",
+    "Verify the companion plugin is reachable",
+)
+
+# pyramids-lazy depends on h5py, which ships cp310-cp314 wheels and no cp315 (checked against
+# h5py 3.16.0). The companion steps install with `--only-binary=:all:`, so on 3.15 pip has nothing
+# to install and no permission to build from source, and the step fails. Drop this exclusion --
+# here and in the workflow -- once h5py publishes cp315 wheels.
+_COMPANION_UNSUPPORTED_MINORS = ("3.15",)
+
+
+def _companion_steps() -> dict[str, dict]:
+    """Map each companion-plugin step in ``test-wheels`` to its parsed step mapping."""
+    steps = _workflow()["jobs"]["test-wheels"]["steps"]
+    found = {
+        step["name"]: step for step in steps if step.get("name") in _COMPANION_STEPS
+    }
+    assert set(found) == set(_COMPANION_STEPS), (
+        f"expected the companion-plugin steps {_COMPANION_STEPS} in test-wheels, found "
+        f"{sorted(found)}; the probe that verifies #1841 on a real wheel has been renamed or removed"
+    )
+    return found
+
+
+def test_companion_steps_share_one_condition():
+    """Both companion steps must carry the *same* ``if:``, or the verify half runs without a plugin.
+
+    The install step and the verify step are a pair: `ci/verify-companion-plugin.py` exits 1 when no
+    companion directory is registered. Gating only the install step would leave the verify step
+    running on a matrix entry that has no companion installed, turning a deliberate exclusion into a
+    red build -- which is exactly the shape of the failure this pairing exists to prevent.
+    """
+    conditions = {name: step.get("if") for name, step in _companion_steps().items()}
+    distinct = set(conditions.values())
+    assert len(distinct) == 1, (
+        f"the companion steps have diverging `if:` conditions {conditions}; they must be gated "
+        "identically, since the verify step exits 1 when the install step did not run"
+    )
+    assert None not in distinct, (
+        "the companion steps carry no `if:` at all; they are Windows-only and must be gated"
+    )
+
+
+def test_companion_steps_are_windows_only():
+    """The probe targets the Windows DLL search order, so it must not run on Linux or macOS."""
+    for name, step in _companion_steps().items():
+        assert "runner.os == 'Windows'" in step["if"], (
+            f"companion step {name!r} is not gated to Windows (`if: {step['if']}`); the defect it "
+            "probes (#1841) is the Windows dependent-DLL search order, and the plugin is a "
+            "win_amd64 wheel"
+        )
+
+
+def test_companion_steps_skip_versions_without_a_companion_wheel():
+    """Every Python version whose companion dependency closure has no wheels must be excluded.
+
+    Without this the step fails on 3.15 with `No matching distribution found for h5py>=3.8.0`, as it
+    did on the 0.90.0 release build. The exclusion is deliberate and visible rather than a
+    `continue-on-error`: a silently-passing probe would be worse than no probe.
+    """
+    for name, step in _companion_steps().items():
+        for minor in _COMPANION_UNSUPPORTED_MINORS:
+            assert f"!= '{minor}'" in step["if"], (
+                f"companion step {name!r} does not exclude Python {minor} (`if: {step['if']}`); "
+                f"pyramids-lazy needs h5py, which publishes no cp{minor.replace('.', '')} wheel, and "
+                "the step installs with --only-binary=:all:. If h5py now ships that wheel, remove "
+                "the version from _COMPANION_UNSUPPORTED_MINORS and from the workflow together"
+            )
+
+
+def test_the_excluded_versions_are_actually_in_the_matrix():
+    """A stale exclusion is dead weight -- every excluded version must still be built and tested.
+
+    Guards the other direction of the same bump: if 3.15 were dropped from the wheel matrix, the
+    exclusion above would silently assert nothing, and this fails instead.
+    """
+    tested = _job_matrix_python_versions()["test-wheels"]
+    for minor in _COMPANION_UNSUPPORTED_MINORS:
+        assert minor in tested, (
+            f"_COMPANION_UNSUPPORTED_MINORS excludes Python {minor}, but test-wheels no longer "
+            f"tests it (matrix: {tested}); drop the stale exclusion"
+        )
