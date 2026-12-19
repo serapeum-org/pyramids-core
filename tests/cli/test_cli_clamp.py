@@ -42,7 +42,8 @@ class TestRasterClip:
         assert main(["raster", "clip", gappy, out, "--lower", "2", "--upper", "6"]) == 0
         values = Dataset.read_file(out).io.read_array()
         inside = values[values != -9999.0]
-        assert inside.min() >= 2.0 and inside.max() <= 6.0
+        assert inside.min() >= 2.0, f"the floor must hold, got {inside.min()}"
+        assert inside.max() <= 6.0, f"the ceiling must hold, got {inside.max()}"
 
     def test_a_gap_stays_a_gap(self, gappy, tmp_path):
         """The sentinel survives, where `calc "np.clip(A, 2, 6)"` lifts it to the floor."""
@@ -135,7 +136,8 @@ class TestCollectionClip:
             values = Dataset.read_file(str(path)).io.read_array()
             assert values[0][0] == -9999.0
             inside = values[values != -9999.0]
-            assert inside.min() >= 2.0 and inside.max() <= 6.0
+            assert inside.min() >= 2.0, f"{path.name} below the floor"
+            assert inside.max() <= 6.0, f"{path.name} above the ceiling"
 
 
 class TestNcClip:
@@ -167,8 +169,11 @@ class TestNcClip:
         written = NetCDFBase.read_file(out)
         values = written.get_variable(list(written.variables)[0]).io.read_array()
         inside = values[np.isfinite(values)]
-        assert inside.min() >= 250.0 and inside.max() <= 260.0, (
-            f"the written variable must be bounded, got {inside.min()}..{inside.max()}"
+        assert inside.min() >= 250.0, (
+            f"the written variable must respect the floor, got {inside.min()}"
+        )
+        assert inside.max() <= 260.0, (
+            f"the written variable must respect the ceiling, got {inside.max()}"
         )
 
     def test_it_keeps_the_variable_and_its_axes(self, tmp_path):
