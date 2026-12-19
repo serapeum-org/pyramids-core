@@ -171,6 +171,103 @@ class TestNcClip:
             f"the written variable must be bounded, got {inside.min()}..{inside.max()}"
         )
 
+    def test_it_keeps_the_variable_and_its_axes(self, tmp_path):
+        """The output is a NetCDF variable, not a stack of flat bands.
+
+        Writing through `variable.io.to_file` turns a `(12, 5, 6)` variable into twelve
+        `Band1..Band12` variables -- the name and the `time` axis are lost -- which made the
+        output unchainable. The clamp goes back into the container and the container writes.
+        """
+        out = str(tmp_path / "kept.nc")
+        assert (
+            main(
+                [
+                    "nc",
+                    "clip",
+                    self._NC,
+                    out,
+                    "--var",
+                    "temperature",
+                    "--lower",
+                    "250",
+                    "--upper",
+                    "260",
+                ]
+            )
+            == 0
+        )
+        written = NetCDFBase.read_file(out)
+        assert list(written.variables) == ["temperature"], (
+            f"the variable name must survive, got {list(written.variables)}"
+        )
+        assert written.get_variable("temperature").io.read_array().shape == (12, 5, 6)
+
+    def test_it_really_clamps_rather_than_saturating(self, tmp_path):
+        """Bounds inside a plane's own range, so both ends are exercised.
+
+        `temperature`'s planes run 0-45, 100-145, ... 3200-3245, so bounds like [250, 260]
+        put every cell outside them and the result saturates to a constant -- an assertion
+        on that proves nothing. [10, 30] sits inside plane 0, so values below, inside and
+        above the bounds all occur.
+        """
+        out = str(tmp_path / "real.nc")
+        assert (
+            main(
+                [
+                    "nc",
+                    "clip",
+                    self._NC,
+                    out,
+                    "--var",
+                    "temperature",
+                    "--lower",
+                    "10",
+                    "--upper",
+                    "30",
+                ]
+            )
+            == 0
+        )
+        plane = NetCDFBase.read_file(out).get_variable("temperature").io.read_array()[0]
+        assert float(plane.min()) == 10.0, "the floor must be applied"
+        assert float(plane.max()) == 30.0, "the ceiling must be applied"
+        assert 10.0 < float(np.median(plane)) < 30.0, (
+            "mid-range cells must pass through unchanged, not saturate"
+        )
+
+    def test_the_files_other_variables_survive(self, tmp_path):
+        """Naming one variable clamps it and leaves the file's others untouched."""
+        source = "tests/data/netcdf/cf__20v__1d3-3d17__y-desc.nc"
+        out = str(tmp_path / "many.nc")
+        assert (
+            main(
+                [
+                    "nc",
+                    "clip",
+                    source,
+                    out,
+                    "--var",
+                    "blh",
+                    "--lower",
+                    "0",
+                    "--upper",
+                    "100",
+                ]
+            )
+            == 0
+        )
+        before = NetCDFBase.read_file(source)
+        after = NetCDFBase.read_file(out)
+        assert sorted(after.variables) == sorted(before.variables), (
+            f"variables lost: {sorted(set(before.variables) - set(after.variables))}"
+        )
+        assert float(np.nanmax(after.get_variable("blh").io.read_array())) == 100.0
+        untouched = next(n for n in sorted(after.variables) if n != "blh")
+        assert np.allclose(
+            np.nan_to_num(before.get_variable(untouched).io.read_array()),
+            np.nan_to_num(after.get_variable(untouched).io.read_array()),
+        ), f"{untouched} should be byte-for-byte unchanged"
+
     def test_a_labeled_array_variable_is_refused(self, tmp_path, capsys):
         """A variable GDAL cannot expose as a raster plane is refused with a clear reason.
 

@@ -91,9 +91,11 @@ Reached directly as `pyramids nc <verb>`.
 
 clamp a variable's values to [lower, upper]
 
-`--var` is required: `analysis.clip` refuses a root container ("a container has none of its own —
-its variables do"), so the variable has to be named. **The output holds that one variable**; a
-file's other variables are not carried through (#1854).
+`--var` names the variable to clamp: `analysis.clip` refuses a root container ("a container has none
+of its own — its variables do"), so one has to be named. The clamped variable goes back into the
+container and the container is written, so **the file's other variables are carried through
+unchanged** and the variable keeps its name and axes (#1854). Clamping every gridded variable in one
+call needs the container fan-out, which is tracked in #1858.
 
 ```text
 pyramids nc clip [-h] --var VAR [--lower LOWER] [--upper UPPER] [--overwrite] file output
