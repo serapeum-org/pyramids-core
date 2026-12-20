@@ -7789,13 +7789,16 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             var_arr = var_result.read_array(unpack=False, squeeze=True)
             if var_arr.ndim == 2 and var._band_dim_name is not None:
                 var_arr = np.expand_dims(var_arr, axis=0)
-            # For 4-D+ variables, GDAL classic raster flattened the
-            # non-spatial axes into a single bands axis on read — undo
-            # that so the rebuild can materialise every band-dim. The
-            # cached `_band_dim_sizes` describes the storage order
-            # (last non-spatial dim varies fastest, matching GDAL's
-            # row-major flatten), so the reshape is the literal
-            # inverse of that flatten.
+            # Un-flatten the band axes back to one axis per band dimension — the
+            # inverse of GDAL's classic-raster row-major flatten on read (the
+            # cached `_band_dim_sizes` gives the storage order, last non-spatial
+            # dim fastest). The container-building first-variable arm passes this
+            # N-D array straight to `NetCDFBase.from_array`, which materialises
+            # every band-dim from `extra_dims` (a 4-D array for two band dims is
+            # written correctly there). The subsequent-variable arm re-flattens
+            # to 3-D for the classic-raster `Dataset.from_array`, which reads at
+            # most 3-D — passing it the N-D array is what raised
+            # `ValueError: expected array of dim 2` before #1862.
             var_arr = unflatten_band_axes(
                 var_arr, var._band_dim_names, var._band_dim_sizes
             )
@@ -7822,6 +7825,13 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # made a reprojected result report the source grid — and the streamed arm
                 # cannot carry them at all, so the two arms agree by carrying neither
                 # (tests/netcdf/structure/test_fan_out_arms_agree.py).
+                # `NetCDFBase.from_array` builds a multidim store and
+                # materialises every band-dim from `extra_dims` (one entry per
+                # non-spatial axis), so the N-D `var_arr` and its `extra_dims` go
+                # straight in — a variable with two or more band dims has its 4-D
+                # array written correctly here. Only the classic-raster
+                # `Dataset.from_array` in the subsequent-variable arm is limited
+                # to 3-D, which is where the #1862 flatten lives.
                 result = NetCDFBase.from_array(
                     var_arr,
                     geo_ref=GeoReference(
@@ -7842,9 +7852,23 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # drop the `grid_mapping` that `from_array` just added.
                 NetCDFBase._carry_variable_attrs(result, var_name, var)
             else:
-                # Subsequent variables: drop into the existing container.
+                # Subsequent variables: drop into the existing container through
+                # the classic-raster `Dataset.from_array`, which reads at most a
+                # 3-D `(bands, rows, cols)` array. A variable with two or more
+                # band dims arrives here as the N-D array the first arm needs, so
+                # re-flatten its band axes to the single bands axis `read_array`
+                # would have produced — passing the 4-D array straight through is
+                # what raised `ValueError: expected array of dim 2` (#1862).
+                # `_copy_band_dim_metadata` + `variables.set` below then rebuild
+                # the multi-axis store from `_band_dim_sizes`, the same idiom
+                # `_stack_reduced_variable` uses.
+                classic_arr = (
+                    var_arr.reshape((-1, *var_arr.shape[-2:]))
+                    if var_arr.ndim > 3
+                    else var_arr
+                )
                 ds = Dataset.from_array(
-                    var_arr,
+                    classic_arr,
                     no_data_value=var_ndv_scalar,
                     geo_ref=GeoReference(
                         geo=var_result.geotransform,
