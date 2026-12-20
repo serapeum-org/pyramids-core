@@ -1296,13 +1296,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def time_values(self) -> list | None:
         """Deprecated alias for :attr:`time_stamp`.
 
-        Deprecated: Renamed to ``time_stamp`` for parity with the sibling
+        Deprecated: Renamed to `time_stamp` for parity with the sibling
         :attr:`pyramids.netcdf.NetCDFBase.time_stamp`. The old name collided with
         :meth:`pyramids.netcdf.NetCDFBase.get_time_values`, which returns the raw offsets rather
         than the parsed stamps (#1855).
 
         Returns:
-            list | None: The parsed stamps, or ``None`` when no variable carries a time dimension.
+            list | None: The parsed stamps, or `None` when no variable carries a time dimension.
         """
         warnings.warn(
             "MeshDataset.time_values is deprecated; use time_stamp.",
