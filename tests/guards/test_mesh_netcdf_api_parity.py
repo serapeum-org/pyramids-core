@@ -712,10 +712,11 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
 # name, which is why these cannot use the "reachable today as" wording above -- that test asserts
 # the member keeps the SAME name on the engine. Tracked for alignment by #1855.
 RENAMED_ON_MESH: dict[str, tuple[str, str]] = {
-    "time_stamp": (
-        "time_values",
-        "both are the parsed CF time coordinate; a pure naming divergence",
-    ),
+    # Emptied by #1855, which removed both renames rather than recording them: the mesh gained
+    # `total_bounds` as a real member, and its parsed time coordinate was renamed `time_stamp` to
+    # match the NetCDF side -- `time_values` survives only as a deprecated alias, because
+    # `NetCDFBase.get_time_values` returns the RAW offsets and one word meant two things.
+    # The table stays for the next rename, with the wording rule above.
 }
 
 

@@ -87,7 +87,9 @@ class TestBoundsIsAGeoDataFrame:
 
         assert isinstance(frame, gpd.GeoDataFrame), "fixture must produce a frame"
         if mesh.epsg is not None:
-            assert frame.crs is not None, "the mesh declares an EPSG, so the frame must too"
+            assert frame.crs is not None, (
+                "the mesh declares an EPSG, so the frame must too"
+            )
 
 
 class TestThePlotFacade:
@@ -126,3 +128,29 @@ class TestTheProtocolIsSatisfied:
         assert isinstance(mesh, SpatialObject), (
             f"not a SpatialObject; missing {missing}"
         )
+
+
+class TestTimeStampIsCanonical:
+    """`time_stamp` is the parsed time coordinate on both classes (#1855)."""
+
+    def test_time_stamp_matches_the_old_time_values(self, mesh):
+        """The canonical name answers exactly what `time_values` used to."""
+        with pytest.warns(DeprecationWarning):
+            legacy = mesh.time_values
+
+        assert mesh.time_stamp == legacy, (
+            f"time_stamp {mesh.time_stamp!r} != legacy time_values {legacy!r}"
+        )
+
+    def test_time_values_is_deprecated(self, mesh):
+        """The old name still works but warns, naming its replacement."""
+        with pytest.warns(DeprecationWarning, match="time_stamp"):
+            mesh.time_values
+
+    def test_the_name_matches_the_netcdf_side(self, mesh):
+        """`NetCDFBase` calls the parsed coordinate `time_stamp`; so does the mesh now.
+
+        `get_time_values` on `NetCDFBase` returns the RAW, undecoded values, so reusing the word
+        `time_values` for the parsed ones was the collision this rename removes.
+        """
+        assert hasattr(mesh, "time_stamp"), "the mesh must expose the canonical name"

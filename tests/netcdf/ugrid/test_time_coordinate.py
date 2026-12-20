@@ -86,7 +86,7 @@ class TestRoundTrip:
         path = tmp_path / "stamped.nc"
         ds.io.to_file(path)
         back = MeshDataset.read_file(path)
-        assert [str(v) for v in back.time_values] == [str(v) for v in stamps]
+        assert [str(v) for v in back.time_stamp] == [str(v) for v in stamps]
 
     def test_units_and_calendar_survive(self, tmp_path):
         """The decoded axis carries its CF units and calendar, which convert_calendar needs."""
@@ -116,7 +116,7 @@ class TestRoundTrip:
         ds.io.to_file(path)
         back = MeshDataset.read_file(path)
         assert back["depth"].attributes.get(TIME_CALENDAR_ATTR) == "noleap"
-        assert len(back.time_values) == 3
+        assert len(back.time_stamp) == 3
 
 
 class TestPositionalFallback:
@@ -128,7 +128,7 @@ class TestPositionalFallback:
         path = tmp_path / "plain.nc"
         ds.io.to_file(path)
         back = MeshDataset.read_file(path)
-        assert back.time_values == [0, 1, 2]
+        assert back.time_stamp == [0, 1, 2]
 
     def test_a_static_mesh_is_untouched(self, tmp_path):
         """No time dimension at all: nothing to decode, nothing to write."""
@@ -142,7 +142,7 @@ class TestPositionalFallback:
         path = tmp_path / "static.nc"
         ds.io.to_file(path)
         back = MeshDataset.read_file(path)
-        assert back.time_values is None
+        assert back.time_stamp is None
 
 
 class TestResampleUnblocked:
@@ -262,7 +262,7 @@ class TestDecodingIsBestEffort:
         satisfy that and the guard would pass while nothing had decoded.
         """
         read = MeshDataset.read_file(str(self._written(tmp_path)))
-        stamps = read.time_values
+        stamps = read.time_stamp
         assert [str(value)[:10] for value in stamps] == [
             "2001-01-01",
             "2001-01-02",
@@ -293,7 +293,7 @@ class TestDecodingIsBestEffort:
         monkeypatch.setattr(ugrid_dataset, "decode_cf_time", exploding)
         read = MeshDataset.read_file(str(path))
         assert read is not None, "a failed decode must not fail the read"
-        stamps = read.time_values
+        stamps = read.time_stamp
         assert stamps is not None
         assert len(stamps) == 3, f"the axis keeps its length; got {stamps!r}"
         assert all(isinstance(value, (int, np.integer)) for value in stamps), (
@@ -317,9 +317,9 @@ class TestWritingIsBestEffortToo:
         assert path.stat().st_size > 0, "the mesh still wrote"
         read = MeshDataset.read_file(str(path))
         assert read["depth"].n_time_steps == 3, "the data survived"
-        assert read.time_values == [0, 1, 2], (
+        assert read.time_stamp == [0, 1, 2], (
             f"with no coordinate written, the read falls back to positions; got "
-            f"{read.time_values!r}"
+            f"{read.time_stamp!r}"
         )
 
     def test_the_data_values_are_unaffected(self, tmp_path):
@@ -405,7 +405,7 @@ class TestWriterTimeDimensionName:
         path = tmp_path / "default_axis.nc"
         ds.io.to_file(str(path))
         read = MeshDataset.read_file(str(path))
-        assert [str(value)[:10] for value in read.time_values] == [
+        assert [str(value)[:10] for value in read.time_stamp] == [
             "2001-01-01",
             "2001-01-02",
             "2001-01-03",
@@ -514,11 +514,11 @@ class TestRoundTripWithoutHandSetDimensions:
         path = tmp_path / "from_arrays.nc"
         self._from_arrays_with_stamps().io.to_file(str(path))
         read = MeshDataset.read_file(str(path))
-        assert [str(value)[:10] for value in read.time_values] == [
+        assert [str(value)[:10] for value in read.time_stamp] == [
             "2020-03-01",
             "2020-03-02",
             "2020-03-03",
-        ], f"the stamps did not survive: {read.time_values!r}"
+        ], f"the stamps did not survive: {read.time_stamp!r}"
 
     def test_the_name_resolves_without_dimension_names(self):
         """`_time_coordinate_name` needed `axis < len(dimensions)`, which an array-built

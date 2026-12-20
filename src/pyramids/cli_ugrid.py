@@ -69,7 +69,7 @@ def _cmd_mesh_info(args: argparse.Namespace) -> int:
     # yields column names, so the payload's `float(v)` would raise. The JSON key stays
     # `bounds` -- a frozen CLI contract, like `n_layers` below.
     bounds = mesh.total_bounds
-    time_values = mesh.time_values
+    time_values = mesh.time_stamp
     payload = {
         "path": args.file,
         "mesh_name": mesh.mesh_name,

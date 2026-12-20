@@ -37,8 +37,6 @@ from pyproj import CRS
 from shapely.geometry import LineString
 
 from pyramids.base import _timeseries
-from pyramids.base.crs import crs_spec
-from pyramids.feature.geometry import create_polygon
 from pyramids.base._array_ops import array_equals, array_identical
 from pyramids.base._compute_backend import accepts_keyword, require_compute_backend
 from pyramids.base._errors import (
@@ -71,6 +69,7 @@ from pyramids.base.crs import (
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.ops.units import convert_array
+from pyramids.feature.geometry import create_polygon
 from pyramids.netcdf._mdim import no_data_value_of, open_mdarray
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
 
@@ -1271,10 +1270,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
 
     @property
-    def time_values(self) -> list | None:
+    def time_stamp(self) -> list | None:
         """Parsed time coordinate values from the first temporal variable.
 
-        Returns None if no variables have a time dimension.
+        The canonical name on both classes: `NetCDFBase.time_stamp` answers the same question for
+        a raster NetCDF. The mesh called this `time_values` until 0.91.0, which collided with
+        `NetCDFBase.get_time_values` -- that returns the RAW, undecoded offsets, so one word meant
+        parsed on one class and raw on the other (#1855).
+
+        Returns:
+            list | None: The parsed stamps, or `None` when no variable carries a time dimension.
         """
         result = None
         for var in self._data_variables.values():
@@ -1286,6 +1291,25 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     result = list(range(var.n_time_steps))
                 break
         return result
+
+    @property
+    def time_values(self) -> list | None:
+        """Deprecated alias for :attr:`time_stamp`.
+
+        Deprecated: Renamed to ``time_stamp`` for parity with the sibling
+        :attr:`pyramids.netcdf.NetCDFBase.time_stamp`. The old name collided with
+        :meth:`pyramids.netcdf.NetCDFBase.get_time_values`, which returns the raw offsets rather
+        than the parsed stamps (#1855).
+
+        Returns:
+            list | None: The parsed stamps, or ``None`` when no variable carries a time dimension.
+        """
+        warnings.warn(
+            "MeshDataset.time_values is deprecated; use time_stamp.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.time_stamp
 
     def sel_time(self, index: int) -> MeshDataset:
         """Deprecated: use ``isel(time=index)``.
@@ -2504,7 +2528,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             - Stack a run written one file per day:
                 ```python
                 >>> ds = MeshDataset.open_mfdataset("out/*_map.nc")  # doctest: +SKIP
-                >>> ds.time_values[0], ds.time_values[-1]  # doctest: +SKIP
+                >>> ds.time_stamp[0], ds.time_stamp[-1]  # doctest: +SKIP
 
                 ```
             - Read the same run lazily, then materialise a variable:
@@ -2553,7 +2577,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             dated_slots = [
                 index
                 for index, dataset in enumerate(datasets)
-                if dataset.time_values
+                if dataset.time_stamp
                 and any(
                     TIME_UNITS_ATTR in var.attributes
                     for var in dataset._data_variables.values()
@@ -2562,7 +2586,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
             def first_stamp(dataset: MeshDataset) -> tuple:
                 """The sort key of a dated dataset: its earliest stamp."""
-                stamps = dataset.time_values
+                stamps = dataset.time_stamp
                 # `dated_slots` holds only datasets whose `time_values` is non-empty, which
                 # the type checker cannot see from the comprehension above.
                 assert stamps is not None
@@ -3935,7 +3959,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             ValueError: No variable has a time dimension.
         """
         self._require_temporal(operation)
-        coord = self.time_values
+        coord = self.time_stamp
         if coord is None:  # pragma: no cover - _require_temporal already guarantees one
             raise ValueError(
                 f"{operation} needs a time coordinate; this dataset has none."
@@ -4570,7 +4594,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 and so cannot be re-calendared.
         """
         self._require_temporal(operation)
-        stamps = self.time_values
+        stamps = self.time_stamp
         units = None
         calendar = "standard"
         for var in self._data_variables.values():
@@ -5014,7 +5038,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     def _time_coords(self, operation: str) -> list:
         """The time coordinate values, or a clear error when the dataset has no time."""
-        coords = self.time_values
+        coords = self.time_stamp
         if coords is None:
             raise ValueError(
                 f"{operation} needs a time dimension; this dataset has none."
@@ -5528,7 +5552,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"shape {data.shape} — a dimension besides time and the elements. Select a "
                 f"layer first, e.g. with isel(layer=0) or collapse_layer()."
             )
-        # The variable's own coordinate, not the dataset's: `self.time_values` is the FIRST
+        # The variable's own coordinate, not the dataset's: `self.time_stamp` is the FIRST
         # temporal variable's, so animating a second one of a different length failed inside
         # cleopatra ("time length (3) does not match frame count (6)"). Every other along-time
         # member moved onto this helper in 2c8a308; `animate` was missed.
@@ -6731,7 +6755,7 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
 
     The UGRID reader collects data variables by their ``location`` attribute, and a CF time
     coordinate carries none — so the time axis was read as a bare dimension and
-    :attr:`MeshDataset.time_values` fell back to ``range(n_time_steps)``, positional indices,
+    :attr:`MeshDataset.time_stamp` fell back to ``range(n_time_steps)``, positional indices,
     even for a file that states its stamps. Real D-Flow FM output does state them
     (``units = "seconds since 2017-01-01 00:00:00"``), and the decoding primitives already
     exist, so this reads the coordinate and stores the decoded stamps, units and calendar on

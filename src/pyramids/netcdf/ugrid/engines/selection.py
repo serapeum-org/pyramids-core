@@ -848,7 +848,7 @@ class _MeshSelection(_MeshEngine):
             )
 
         self._ds._check_time_dim("interpolate_na", dim)
-        stamps = self._ds.time_values if use_coordinate else None
+        stamps = self._ds.time_stamp if use_coordinate else None
         axis_values = None
         if stamps is not None:
             axis_values = _axis_distances(stamps)
