@@ -5,32 +5,38 @@ Micro-benchmarks for the hot raster/vector paths, built on
 operation X slower?"* — regression detection, not profiling. For *"why is X slow"* reach for a
 profiler (`pyinstrument`, `scalene`) instead.
 
-This directory is deliberately **outside `testpaths = ["tests"]`**, so it is never collected by the
-`main`, `plot`, `interop-tests`, `test-all` or `test-fast` tasks — your normal test runtime is
-unchanged. Benchmarks only run when you ask for them.
+This directory sits **inside `testpaths = ["tests"]`** so that a sweep of the test tree reaches it —
+it used to live at the repo root, outside that tree, and spent a month calling an API that #1838 had
+deleted because no pull request ever collected it (#1865). What keeps it out of your normal test
+runtime is the **marker**, not the path: every module declares `pytestmark = pytest.mark.benchmark`,
+and the `main` / `test-all` tasks and the pull-request test matrix all pass `-m "not benchmark"`.
+Benchmarks still only run when you ask for them.
+
+Use the `e2e` environment, not `dev`: three benchmarks measure the lazy/dask path, which needs the
+pyramids-lazy backend, and `e2e` is the only core environment that installs it (#1834).
 
 ## Running
 
 ```bash
 # the whole suite, with a compact stats table
-pixi run -e dev benchmark
+pixi run -e e2e benchmark
 
 # equivalently / with options
-pixi run -e dev pytest benchmarks --benchmark-only
+pixi run -e e2e pytest tests/benchmarks -m benchmark --benchmark-only
 
 # one module or one group
-pixi run -e dev pytest benchmarks/test_bench_spatial.py
-pixi run -e dev pytest benchmarks --benchmark-only -k reproject
+pixi run -e e2e pytest tests/benchmarks/test_bench_spatial.py
+pixi run -e e2e pytest tests/benchmarks -m benchmark --benchmark-only -k reproject
 ```
 
 ## Catching a regression
 
 ```bash
 # save a baseline on the branch you trust
-pixi run -e dev pytest benchmarks --benchmark-autosave
+pixi run -e e2e pytest tests/benchmarks -m benchmark --benchmark-autosave
 
 # on a change, compare and fail if mean regresses >10%
-pixi run -e dev pytest benchmarks --benchmark-compare --benchmark-compare-fail=mean:10%
+pixi run -e e2e pytest tests/benchmarks -m benchmark --benchmark-compare --benchmark-compare-fail=mean:10%
 ```
 
 Saved runs live under `.benchmarks/` (git-ignored).

@@ -13,6 +13,12 @@ import pytest
 
 from pyramids.dataset import Dataset, GeoReference
 
+# Module-level marker so the whole file is deselected by the PR suite's `-m "not benchmark"`.
+# Every test below also carries pytest-benchmark's own `@pytest.mark.benchmark(group=...)`, which
+# would select on the same name -- this line is what keeps the gate honest if a future benchmark
+# is added without a group, and tests/guards/test_benchmark_suite_is_marked.py enforces it.
+pytestmark = pytest.mark.benchmark
+
 
 @pytest.fixture(scope="session")
 def gradient_dataset(geo_ref: GeoReference) -> Dataset:

@@ -30,9 +30,13 @@ VARIABLE = "temperature"
 # dimension". The warning is benign — selection still resolves and every benchmark passes — so it is
 # silenced here to keep the benchmark output clean rather than adding a CF time unit that would make
 # label selection go through datetime decoding.
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:dimension #0 .*is not a Time or Vertical dimension:RuntimeWarning"
-)
+pytestmark = [
+    # Deselected by the PR suite's `-m "not benchmark"`; see the other benchmark modules.
+    pytest.mark.benchmark,
+    pytest.mark.filterwarnings(
+        "ignore:dimension #0 .*is not a Time or Vertical dimension:RuntimeWarning"
+    ),
+]
 
 
 @pytest.fixture(scope="session")

@@ -73,11 +73,18 @@ jobs:
         # pixi task (which would invalidate pixi.lock). pytest-cov combines the per-worker coverage.
         run: pixi run -e ${{ matrix.environment }} pytest tests/netcdf -vvv --cov=src/pyramids -sv -m 'not plot and not interop and not vfs and not live' -n auto --dist loadfile --cov-report=xml --cov-append --cov-fail-under=0
 
-      - name: Run main tests (serial — everything except netcdf/plot/interop/vfs/live)
+      - name: Run main tests (serial — everything except netcdf/plot/interop/vfs/live/benchmark)
         # The rest of the suite runs serially (no xdist): it has no native-crash problem, and serial
         # execution is what keeps PROJ's datum-grid cache from being raced by concurrent workers (see
         # the netcdf step). --cov-append aggregates onto the netcdf step's coverage.
-        run: pixi run -e ${{ matrix.environment }} pytest --ignore=tests/netcdf -vvv --cov=src/pyramids -sv -m 'not plot and not interop and not vfs and not live' --cov-report=xml --cov-append --cov-fail-under=0
+        #
+        # `not benchmark` is what keeps tests/benchmarks/ out of pull-request CI. The suite lives under
+        # tests/ (so a tree-wide sweep reaches it -- #1865) but is a set of timing runs, not assertions:
+        # it is ~2 min per OS, measures nothing useful on a shared runner, and publishes its history
+        # from benchmarks.yml post-merge. This is the ONLY selector in CI that needs the exclusion --
+        # every other one is positive (`core`, `plot`, `parquet`, `e2e`, `interop`, `live or vfs`) or
+        # path-scoped, and so cannot reach the directory.
+        run: pixi run -e ${{ matrix.environment }} pytest --ignore=tests/netcdf -vvv --cov=src/pyramids -sv -m 'not plot and not interop and not vfs and not live and not benchmark' --cov-report=xml --cov-append --cov-fail-under=0
 
       - name: Run plot tests (eager only; lazy-plot runs in the lazy_plot e2e job)
         # Explicit -m (not the `plot` task) so we can exclude the lazy (dask-backed) plot tests, which

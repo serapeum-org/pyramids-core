@@ -14,6 +14,12 @@ import pytest
 from pyramids.dataset import Dataset
 from pyramids.feature import FeatureCollection
 
+# Module-level marker so the whole file is deselected by the PR suite's `-m "not benchmark"`.
+# Every test below also carries pytest-benchmark's own `@pytest.mark.benchmark(group=...)`, which
+# would select on the same name -- this line is what keeps the gate honest if a future benchmark
+# is added without a group, and tests/guards/test_benchmark_suite_is_marked.py enforces it.
+pytestmark = pytest.mark.benchmark
+
 BOUNDS = (0.0, 0.0, 10.0, 10.0)
 CELL = 0.1  # 100 x 100 = 10_000 polygons
 

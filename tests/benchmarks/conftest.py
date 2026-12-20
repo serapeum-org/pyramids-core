@@ -1,8 +1,13 @@
 """Fixtures and GDAL-cache control for the pyramids performance benchmarks.
 
-These benchmarks are intentionally *not* under ``tests`` (``testpaths = ["tests"]``),
-so they are never collected by the normal ``main`` / ``plot`` / CI test tasks. Run them
-explicitly with ``pixi run -e dev benchmark`` (or ``pytest benchmarks``).
+These benchmarks live *under* ``tests`` so they sit inside ``testpaths = ["tests"]`` and a sweep
+of the test tree reaches them — the suite spent a month calling an API that #1838 had deleted
+precisely because it sat outside that tree and no pull request ever collected it (#1865). They
+are kept out of ordinary runs by the marker instead of by the path: every module declares
+``pytestmark = pytest.mark.benchmark`` and the ``main`` / ``test-all`` tasks and the PR test
+matrix all deselect it with ``-m "not benchmark"``. They execute post-merge and on release via
+``.github/workflows/benchmarks.yml``, or locally with ``pixi run -e e2e benchmark`` (``e2e``, not
+``dev``: three of them measure the lazy/dask path, which needs the pyramids-lazy backend).
 
 Two methodology choices make the numbers comparable run to run:
 
