@@ -274,12 +274,15 @@ DIVERGENT: dict[str, str] = {
     "focal_mean": "a mesh neighbourhood is `rings`/`reach` over topology, not a raster `radius`",
     "focal_std": "a mesh neighbourhood is `rings`/`reach` over topology, not a raster `radius`",
     "integrate": "NetCDF integrates along `dim`; a mesh integrates its one time axis",
-    "plot": (
-        "a mesh draws cells and edges, so the raster-only options do not apply: it lacks "
-        "`animate`, `axes`, `cells`, `chunks`, `exclude_value`, `facet`, `fig`, `selectors` "
-        "and `variable`, and adds `cmap` and `variable_name`. (`cells` is NetCDF-side: a "
-        "mesh is cells already.)"
-    ),
+    # `plot` was here with this measurement, taken when the mesh's flat plot was the real
+    # method: "a mesh draws cells and edges, so the raster-only options do not apply: it lacks
+    # `animate`, `axes`, `cells`, `chunks`, `exclude_value`, `facet`, `fig`, `selectors` and
+    # `variable`, and adds `cmap` and `variable_name`." #1855 made `MeshDataset.plot` a thin
+    # `*args`/`**kwargs` facade over `glyph.plot`, because a runtime_checkable protocol resolves
+    # attributes on the object itself -- so `_is_facade` now exempts the flat pair and the entry
+    # could no longer be true of it. The option difference is unchanged, but it is between
+    # `NetCDFBase.plot` and `mesh.glyph.plot`, which is where it should be re-measured if the
+    # engine sweep ever reaches glyph.
     "polyfit": "the mesh fits over its time axis, so it selects a variable instead of a `dim`",
     "rank": "NetCDF ranks along `dim`; a mesh ranks a named variable over time",
     "weighted": (
@@ -662,7 +665,6 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "mann_kendall": "reachable today as `mesh.selection.mann_kendall`",
     "nbytes": "ABSENT -- a real gap",
     "pad": "reachable today as `mesh.selection.pad`",
-    "plot": "reachable today as `mesh.glyph.plot`",
     "polyfit": "reachable today as `mesh.selection.polyfit`",
     "rank": "reachable today as `mesh.selection.rank`",
     "read_array": "ABSENT -- a real gap",

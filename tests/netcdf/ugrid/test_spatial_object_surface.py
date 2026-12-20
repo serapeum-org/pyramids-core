@@ -9,6 +9,7 @@ where the raster returns a `GeoDataFrame`.
 import numpy as np
 import pytest
 
+from pyramids.base.protocols import SpatialObject
 from pyramids.netcdf.ugrid import MeshDataset
 
 MESH = "tests/data/netcdf/ugrid/ugrid.nc"
@@ -54,4 +55,42 @@ class TestTopLeftCorner:
 
         assert list(mesh.top_left_corner) == [minx, maxy], (
             f"expected [{minx}, {maxy}], got {list(mesh.top_left_corner)}"
+        )
+
+
+class TestThePlotFacade:
+    """`MeshDataset.plot` -- the flat forwarder the protocol requires."""
+
+    def test_forwards_to_the_glyph_engine(self, mesh, monkeypatch):
+        """The facade calls `glyph.plot` and returns what it returns, adding no behaviour."""
+        seen = {}
+
+        def fake_plot(*args, **kwargs):
+            seen["args"], seen["kwargs"] = args, kwargs
+            return "glyph-result"
+
+        monkeypatch.setattr(type(mesh.glyph), "plot", fake_plot)
+
+        result = mesh.plot("mesh2d_node_z", cmap="magma")
+
+        assert result == "glyph-result", f"the facade swallowed the result: {result!r}"
+        assert seen["args"][1:] == ("mesh2d_node_z",), (
+            f"positional args not forwarded: {seen['args']}"
+        )
+        assert seen["kwargs"] == {"cmap": "magma"}, (
+            f"keyword args not forwarded: {seen['kwargs']}"
+        )
+
+
+class TestTheProtocolIsSatisfied:
+    """The point of the members above: the mesh becomes a `SpatialObject`."""
+
+    def test_mesh_is_a_spatial_object(self, mesh):
+        """`isinstance` must pass, which it cannot while any protocol member is absent."""
+        missing = [
+            m for m in sorted(SpatialObject.__protocol_attrs__) if not hasattr(mesh, m)
+        ]
+
+        assert isinstance(mesh, SpatialObject), (
+            f"not a SpatialObject; missing {missing}"
         )

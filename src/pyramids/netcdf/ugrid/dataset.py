@@ -979,6 +979,23 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         min_x, _, _, max_y = self._calculate_bbox()
         return np.asarray([min_x, max_y], dtype=float)
 
+    def plot(self, *args: Any, **kwargs: Any) -> Any:
+        """Render the mesh, forwarding to `glyph.plot`.
+
+        A thin facade, kept flat for the same reason `Dataset.plot` is: `plot` is a member of the
+        `pyramids.base.protocols.SpatialObject` protocol, and a `runtime_checkable` protocol
+        resolves attributes on the object itself, so `mesh.glyph.plot` alone does not satisfy it
+        (#1855). The drawing itself lives in the glyph engine, which delegates to cleopatra.
+
+        Args:
+            *args: Positional arguments for `glyph.plot`, starting with `variable_name`.
+            **kwargs: Keyword arguments for `glyph.plot`.
+
+        Returns:
+            Any: Whatever `glyph.plot` returns -- the cleopatra glyph for the rendered mesh.
+        """
+        return self.glyph.plot(*args, **kwargs)
+
     @property
     def bounds(self) -> tuple[float, float, float, float]:
         """Mesh bounding box as (xmin, ymin, xmax, ymax)."""
