@@ -706,9 +706,11 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
 # NetCDF one. `total_bounds` left this table when #1855 gave the mesh the real member, and
 # `top_left_corner` left RECTANGULAR_ONLY at the same time: both are
 # `pyramids.base.protocols.SpatialObject` members, not raster concepts, and classifying them as
-# raster-only was the same conflation #1855 set out to fix. Not a gap and not raster-only: the capability is there, under a different name, which
-# is why these cannot use the "reachable today as" wording above (that test asserts the member keeps
-# the SAME name on the engine). Tracked for alignment by #1855.
+# raster-only was the same conflation #1855 set out to fix.
+#
+# What remains here is neither a gap nor raster-only: the capability is there under a different
+# name, which is why these cannot use the "reachable today as" wording above -- that test asserts
+# the member keeps the SAME name on the engine. Tracked for alignment by #1855.
 RENAMED_ON_MESH: dict[str, tuple[str, str]] = {
     "time_stamp": (
         "time_values",

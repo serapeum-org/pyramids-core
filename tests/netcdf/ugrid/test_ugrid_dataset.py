@@ -86,7 +86,7 @@ class TestUgridDatasetReadFile:
             Bounds should be a 4-tuple of floats.
         """
         ds = MeshDataset.read_file(ugrid_convention_nc_path)
-        xmin, ymin, xmax, ymax = ds.bounds
+        xmin, ymin, xmax, ymax = ds.total_bounds
         assert xmin < xmax, f"Expected xmin < xmax, got {xmin} >= {xmax}"
         assert ymin < ymax, f"Expected ymin < ymax, got {ymin} >= {ymax}"
 

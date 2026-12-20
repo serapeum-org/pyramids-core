@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast, overload
 from uuid import uuid4
 
 import cftime
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
@@ -36,6 +37,8 @@ from pyproj import CRS
 from shapely.geometry import LineString
 
 from pyramids.base import _timeseries
+from pyramids.base.crs import crs_spec
+from pyramids.feature.geometry import create_polygon
 from pyramids.base._array_ops import array_equals, array_identical
 from pyramids.base._compute_backend import accepts_keyword, require_compute_backend
 from pyramids.base._errors import (
@@ -996,10 +999,41 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """
         return self.glyph.plot(*args, **kwargs)
 
+    def _calculate_bounds(self) -> gpd.GeoDataFrame:
+        """Return the bounding box as a one-row `GeoDataFrame` with a polygon geometry.
+
+        Mirrors `Dataset._calculate_bounds` so both classes answer the same shape, built from
+        `_calculate_bbox` so the polygon and `total_bounds` cannot disagree.
+
+        Returns:
+            geopandas.GeoDataFrame: One row, one polygon, carrying the mesh's CRS.
+        """
+        x_min, y_min, x_max, y_max = self._calculate_bbox()
+        coords = [(x_min, y_max), (x_min, y_min), (x_max, y_min), (x_max, y_max)]
+        frame = gpd.GeoDataFrame(geometry=[create_polygon(coords)])
+        frame.set_crs(crs_spec(self.epsg, self.crs_wkt), inplace=True)
+        return frame
+
     @property
-    def bounds(self) -> tuple[float, float, float, float]:
-        """Mesh bounding box as (xmin, ymin, xmax, ymax)."""
-        return self._mesh.bounds
+    def bounds(self) -> gpd.GeoDataFrame:
+        """Bounding box as a `GeoDataFrame` with a polygon geometry.
+
+        Matches `Dataset.bounds` and the geopandas convention it follows: `bounds` is the
+        geometry, `total_bounds` is the `[minx, miny, maxx, maxy]` array.
+
+        !!! warning "Changed in 0.91.0"
+            This returned a bare `(xmin, ymin, xmax, ymax)` tuple up to 0.90.0, which made
+            `mesh.bounds[0]` a float while `nc.bounds[0]` raised `KeyError` (#1855). Callers that
+            want the four numbers should use `total_bounds`, which is also the
+            `pyramids.base.protocols.SpatialObject` member.
+
+        Returns:
+            geopandas.GeoDataFrame: One row whose geometry is the bounding polygon.
+
+        See Also:
+            - `MeshDataset.total_bounds`: the same box as a NumPy array.
+        """
+        return self._calculate_bounds()
 
     @property
     def global_attributes(self) -> dict[str, Any]:
@@ -1725,8 +1759,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 ... )
                 >>> (mesh.n_node, mesh.n_face)
                 (4, 2)
-                >>> mesh.bounds
-                (0.0, 0.0, 1.0, 1.0)
+                >>> mesh.total_bounds
+                array([0., 0., 1., 1.])
 
                 ```
             - Attach a per-face variable and read it back:
@@ -5518,7 +5552,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             f"MeshDataset: {self._file_name or '(in-memory)'}",
             f"  Mesh: {self.mesh_name}",
             f"  Nodes: {self.n_node}, Faces: {self.n_face}, Edges: {self.n_edge}",
-            f"  Bounds: {self.bounds}",
+            f"  Bounds: {tuple(self.total_bounds)}",
             # A mesh may carry a projected WKT with no EPSG code; reporting
             # 'unknown' for a CRS it plainly has was misleading.
             f"  CRS: {self.epsg or (self.crs.name if self.crs is not None else 'unknown')}",

@@ -6,8 +6,10 @@ lacked `total_bounds`, `top_left_corner` and a flat `plot`, and its `bounds` ret
 where the raster returns a `GeoDataFrame`.
 """
 
+import geopandas as gpd
 import numpy as np
 import pytest
+from geopandas import GeoDataFrame
 
 from pyramids.base.protocols import SpatialObject
 from pyramids.netcdf.ugrid import MeshDataset
@@ -56,6 +58,36 @@ class TestTopLeftCorner:
         assert list(mesh.top_left_corner) == [minx, maxy], (
             f"expected [{minx}, {maxy}], got {list(mesh.top_left_corner)}"
         )
+
+
+class TestBoundsIsAGeoDataFrame:
+    """`MeshDataset.bounds` -- the polygon frame, matching `Dataset.bounds`."""
+
+    def test_returns_a_geodataframe(self, mesh):
+        """A frame, not a tuple -- the divergence #1855 reported."""
+        assert isinstance(mesh.bounds, GeoDataFrame), (
+            f"expected GeoDataFrame, got {type(mesh.bounds).__name__}"
+        )
+
+    def test_holds_one_polygon_covering_the_box(self, mesh):
+        """The single polygon's own bounds are the mesh's box."""
+        frame = mesh.bounds
+
+        assert len(frame) == 1, f"expected one row, got {len(frame)}"
+        assert frame.geometry.iloc[0].geom_type == "Polygon", (
+            f"expected a Polygon, got {frame.geometry.iloc[0].geom_type}"
+        )
+        assert tuple(frame.total_bounds) == pytest.approx(tuple(mesh.total_bounds)), (
+            f"polygon box {tuple(frame.total_bounds)} != {tuple(mesh.total_bounds)}"
+        )
+
+    def test_carries_the_mesh_crs(self, mesh):
+        """The frame declares the mesh's CRS rather than leaving it unset by accident."""
+        frame = mesh.bounds
+
+        assert isinstance(frame, gpd.GeoDataFrame), "fixture must produce a frame"
+        if mesh.epsg is not None:
+            assert frame.crs is not None, "the mesh declares an EPSG, so the frame must too"
 
 
 class TestThePlotFacade:

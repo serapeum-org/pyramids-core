@@ -148,7 +148,7 @@ def _bbox_left_half() -> tuple[float, float, float, float]:
     Returns:
         tuple[float, float, float, float]: ``(minx, miny, midx, maxy)``.
     """
-    minx, miny, maxx, maxy = MeshDataset.read_file(str(_MESH)).bounds
+    minx, miny, maxx, maxy = MeshDataset.read_file(str(_MESH)).total_bounds
     return (minx, miny, (minx + maxx) / 2, maxy)
 
 

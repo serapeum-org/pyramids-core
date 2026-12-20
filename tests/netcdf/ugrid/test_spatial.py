@@ -314,7 +314,7 @@ class TestSpatialWithUgridConventionNc:
         Test scenario:
             Subsetting to a smaller box should reduce face count.
         """
-        xmin, ymin, xmax, ymax = ugrid_ds.bounds
+        xmin, ymin, xmax, ymax = ugrid_ds.total_bounds
         mid_x = (xmin + xmax) / 2
         mid_y = (ymin + ymax) / 2
         result = ugrid_ds.spatial.crop(bbox=(xmin, ymin, mid_x, mid_y))
