@@ -95,10 +95,10 @@ def test_the_suite_lives_under_tests_and_not_at_the_repo_root():
         back at the root restores the blind spot that let #1838 break it unnoticed, and a partial
         revert that leaves both directories would collect the modules twice.
     """
-    modules = sorted(p.name for p in _BENCH_DIR.glob("test_bench_*.py"))
+    modules = sorted(p.name for p in _BENCH_DIR.glob("test_*.py"))
 
     assert modules, (
-        f"no test_bench_*.py under {_BENCH_DIR.relative_to(_REPO_ROOT)}. The benchmark suite must "
+        f"no test_*.py under {_BENCH_DIR.relative_to(_REPO_ROOT)}. The benchmark suite must "
         f"live inside `testpaths = [\"tests\"]` so a sweep of the test tree reaches it -- that is "
         f"what #1865 fixed; moving it back out restores the blind spot that hid the #1838 breakage "
         f"for a month."
@@ -119,9 +119,13 @@ def test_every_benchmark_module_declares_the_benchmark_marker():
         path no longer does it. A module added without it is selected by every whole-tree run, and
         the symptom -- a slower PR job -- is one nobody traces back to a missing marker.
     """
+    # `test_*.py`, not `test_bench_*.py`: pytest's default `python_files` decides what is collected
+    # and this repo does not override it, so a module under this directory named anything else is
+    # collected by the pull-request suite just the same. Narrowing the glob to the current naming
+    # habit would leave the guard green on the one case it exists to catch.
     unmarked = sorted(
         p.name
-        for p in _BENCH_DIR.glob("test_bench_*.py")
+        for p in _BENCH_DIR.glob("test_*.py")
         if "benchmark" not in _declared_markers(p)
     )
 
