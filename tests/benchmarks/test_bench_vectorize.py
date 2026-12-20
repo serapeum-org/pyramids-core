@@ -31,24 +31,24 @@ def gradient_dataset(geo_ref: GeoReference) -> Dataset:
 @pytest.mark.benchmark(group="vectorize")
 def test_to_polygons(benchmark, classes_dataset: Dataset):
     """Polygonize a 256x256 class-label raster (band 0) into merged-region polygons."""
-    gdf = benchmark(lambda: classes_dataset.to_polygons(band=0))
+    gdf = benchmark(lambda: classes_dataset.vector.to_polygons(band=0))
     assert len(gdf) > 0
 
 
 @pytest.mark.benchmark(group="vectorize")
 def test_contour(benchmark, gradient_dataset: Dataset):
     """Trace iso-value contour lines from a smooth surface at a fixed interval."""
-    fc = benchmark(lambda: gradient_dataset.contour(interval=0.1))
+    fc = benchmark(lambda: gradient_dataset.vector.contour(interval=0.1))
     assert len(fc) > 0
 
 
 @pytest.mark.benchmark(group="analysis")
 def test_sieve(benchmark, classes_dataset: Dataset):
     """Dissolve pixel clumps smaller than the threshold (salt-and-pepper clean-up)."""
-    benchmark(lambda: classes_dataset.sieve(threshold=4, band=0))
+    benchmark(lambda: classes_dataset.analysis.sieve(threshold=4, band=0))
 
 
 @pytest.mark.benchmark(group="analysis")
 def test_proximity(benchmark, classes_dataset: Dataset):
     """Per-pixel Euclidean distance to the nearest target-valued pixel."""
-    benchmark(lambda: classes_dataset.proximity(band=0, target_values=[1]))
+    benchmark(lambda: classes_dataset.analysis.proximity(band=0, target_values=[1]))

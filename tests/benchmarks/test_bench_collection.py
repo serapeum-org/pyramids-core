@@ -59,7 +59,7 @@ def test_apply(benchmark, collection: DatasetCollection):
 def test_to_cog_stack(benchmark, collection: DatasetCollection, tmp_path):
     """Export each timestep of the collection as an individual COG."""
     out = tmp_path / "cog_stack"
-    benchmark(lambda: collection.to_cog_stack(str(out), overwrite=True))
+    benchmark(lambda: collection.to_file(str(out), driver="cog", overwrite=True))
 
 
 @pytest.mark.benchmark(group="collection")

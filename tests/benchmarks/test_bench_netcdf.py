@@ -92,7 +92,7 @@ def test_sel(benchmark, netcdf_path: str):
 def test_subset(benchmark, netcdf_path: str):
     """Spatial subset of a variable by a geographic bbox."""
     benchmark(
-        lambda: NetCDF.read_file(netcdf_path).subset(
+        lambda: NetCDF.read_file(netcdf_path).selection.subset(
             VARIABLE,
             time=0,
             bbox=(5.0, 25.0, 35.0, 45.0),
