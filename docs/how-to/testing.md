@@ -227,12 +227,21 @@ job's `.coverage` artifact, runs `coverage combine`, and enforces a single
 
 ## Benchmarks
 
-The micro-benchmark suite lives in `benchmarks/` (seven `test_bench_*.py` modules) and runs via the
-`benchmark` pixi task:
+The micro-benchmark suite lives in `tests/benchmarks/` (eight `test_bench_*.py` modules) and runs via
+the `benchmark` pixi task:
 
 ```bash
-pixi run -e dev benchmark            # pytest benchmarks --benchmark-only …
+pixi run -e e2e benchmark            # pytest tests/benchmarks -m benchmark --benchmark-only …
 ```
+
+Use `e2e`, not `dev`: three of these benchmarks measure the lazy/dask path, and `e2e` is the only core
+environment that installs the pyramids-lazy backend (#1834).
+
+The suite sits **inside** `testpaths = ["tests"]` so a sweep of the test tree reaches it — it used to
+live at the repo root, outside that tree, and spent a month calling an API that #1838 had deleted
+because no pull request ever collected it (#1865). What keeps it out of ordinary runs is the
+**marker**, not the path: every module declares `pytestmark = pytest.mark.benchmark`, and the `main`
+and `test-all` tasks and the pull-request test matrix all pass `-m "not benchmark"`.
 
 Benchmarks are **not** a build gate — shared GitHub runners are too noisy to compare absolute milliseconds
 commit-to-commit. The `benchmarks.yml` workflow — every merge to `main`, again after a release, plus
