@@ -23,7 +23,9 @@ grouped by category.
 | `layer_coordinate` | **(D)** | Vertical coordinate of a uniform-layer 3-D mesh, or `None` |
 | `epsg` | **(D)** | EPSG code of the CRS, or `None` |
 | `crs_wkt` | **(D)** | CRS as WKT string, or `None` |
-| `bounds` | **(D)** | Bounding box `(xmin, ymin, xmax, ymax)` |
+| `bounds` | **(D)** | Bounding box as a one-row `GeoDataFrame` polygon |
+| `total_bounds` | **(D)** | Bounding box `[minx, miny, maxx, maxy]` as a NumPy array |
+| `top_left_corner` | **(D)** | North-west corner `[minx, maxy]` |
 | `global_attributes` | **(D)** | File-level NetCDF attributes dict |
 | `n_node` | **(D)** | Number of mesh nodes |
 | `n_face` | **(D)** | Number of mesh faces |
@@ -31,7 +33,8 @@ grouped by category.
 | `variables` | **(D)** | Read-only `{name: MeshVariable}` mapping that also carries the editing verbs |
 | `data_vars` | **(D)** | *Deprecated* — copy of the `{name: MeshVariable}` mapping; use `variables` |
 | `metadata` | **(D)** | Full metadata summary (`MeshMetadata`) |
-| `time_values` | **(D)** | Parsed time coordinate values, or `None` |
+| `time_stamp` | **(D)** | Parsed time coordinate values, or `None` |
+| `time_values` | **(D)** | Deprecated alias for `time_stamp` |
 | `volume_topology` | **(D)** | Ragged vertical layering, or `None` |
 | `n_volume` | **(D)** | Total number of 3-D volumes, or `None` |
 | `n_layer` | **(D)** | Number of vertical layers, or `None` |
@@ -239,21 +242,21 @@ both paths.
 
 ## Temporal Operations
 
-!!! warning "Behaviour change: `time_values` now carries decoded dates"
+!!! warning "Behaviour change: `time_stamp` carries decoded dates"
 
     For a file whose time variable declares CF `units` (`"<interval> since <origin>"`),
-    `time_values` and `to_dataframe()["time"]` return **decoded stamps** — `numpy.datetime64`
+    `time_stamp` and `to_dataframe()["time"]` return **decoded stamps** — `numpy.datetime64`
     for the Gregorian calendar family, `cftime` objects for a model calendar such as
     `360_day`. They previously returned positional integers for those files.
 
     ```python
     # before
-    ds.time_values            # [0, 1]
+    ds.time_stamp             # [0, 1]
     # after
-    ds.time_values            # [datetime64('2001-05-05T00:00:05'), ...]
+    ds.time_stamp             # [datetime64('2001-05-05T00:00:05'), ...]
     ```
 
-    Code that treated the values as integers (`ds.time_values[0] + 1`, or comparing against
+    Code that treated the values as integers (`ds.time_stamp[0] + 1`, or comparing against
     `0`) needs updating. A file carrying **no** CF time units is unaffected and still reports
     positional indices, so the fallback behaviour is unchanged.
 

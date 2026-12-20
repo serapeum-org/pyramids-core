@@ -1380,6 +1380,44 @@ replace the georeference wholesale.
 
 ### unreleased
 
+**`MeshDataset.bounds` returns a `GeoDataFrame`, and `time_values` is renamed `time_stamp`.** Both align the mesh
+with the raster classes it is deliberately kept parallel to
+([#1855](https://github.com/serapeum-org/pyramids-core/issues/1855)).
+
+`bounds` used to answer a bare `(xmin, ymin, xmax, ymax)` tuple. It now answers a one-row `GeoDataFrame` whose
+geometry is the bounding polygon, exactly as `Dataset.bounds` does, and the four numbers move to the new
+`total_bounds` — the name geopandas gives that array, and the member
+`pyramids.base.protocols.SpatialObject` requires:
+
+```python
+# before
+xmin, ymin, xmax, ymax = mesh.bounds
+
+# after
+xmin, ymin, xmax, ymax = mesh.total_bounds     # NumPy array, the same four numbers
+mesh.bounds                                    # GeoDataFrame, one polygon, CRS set
+```
+
+`Mesh2d.bounds` — the topology object reached as `mesh.mesh` — is **unchanged** and still returns the tuple. Only
+the dataset-level property moved.
+
+`MeshDataset.time_values` is deprecated in favour of `time_stamp`, which is what `NetCDFBase` already calls the
+parsed coordinate. The old name still works and returns the same value, with a `DeprecationWarning`:
+
+```python
+# before
+stamps = mesh.time_values
+
+# after
+stamps = mesh.time_stamp
+```
+
+The rename exists because `NetCDFBase.get_time_values` uses that word for the **raw, undecoded** offsets, so
+`time_values` meant parsed on one class and raw on the other. Note that the two classes' `time_stamp` do not
+return the same element type: `NetCDFBase.time_stamp` gives formatted date strings, while `MeshDataset.time_stamp`
+gives `numpy.datetime64` / `cftime` objects (or positional integers for a file with no CF time units). Code
+written generically over both should normalise before comparing.
+
 **`NetCDF` and `Container` are renamed (hard break, batched for 0.90.0).** The abstract base class `NetCDF` is
 renamed to **`NetCDFBase`**, and the concrete whole-file container `Container` is renamed to **`NetCDF`**.
 `Variable` keeps its name. The entry points (`read_file` / `from_bytes` / `from_array` / `create` / ...) return

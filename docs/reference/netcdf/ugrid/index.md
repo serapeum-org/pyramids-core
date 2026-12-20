@@ -20,7 +20,7 @@ classDiagram
       +mesh : Mesh2d
       +variable_names
       +n_node / n_face / n_edge
-      +bounds · crs · epsg
+      +bounds · total_bounds · crs · epsg
       +get_data(name)
       +to_dataset(var, cell_size)
       +to_geodataframe(var, location)
@@ -75,7 +75,7 @@ print(ds)
 
 # Access mesh topology
 print(f"Nodes: {ds.n_node}, Faces: {ds.n_face}, Edges: {ds.n_edge}")
-print(f"Bounds: {ds.bounds}")
+print(f"Bounds: {ds.total_bounds}")
 
 # Access data
 water_level = ds["water_level"]
