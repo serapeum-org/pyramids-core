@@ -1278,6 +1278,15 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         `NetCDFBase.get_time_values` -- that returns the RAW, undecoded offsets, so one word meant
         parsed on one class and raw on the other (#1855).
 
+        !!! warning "The element type differs from `NetCDFBase.time_stamp`"
+            Same name and same question, different element type. `NetCDFBase.time_stamp` gives
+            formatted date **strings** (measured: `['2000-05-16']`); this gives decoded
+            `numpy.datetime64` / `cftime` objects for a file declaring CF time units, and
+            positional `int`s for one that does not. #1381 made the decoded objects deliberate on
+            the mesh side, so they are not converted to match. Code written generically over both
+            classes has to normalise before comparing. `TestTimeStampDivergesByElementType` in
+            `tests/guards/test_mesh_netcdf_api_parity.py` pins both sides.
+
         Returns:
             list | None: The parsed stamps, or `None` when no variable carries a time dimension.
         """

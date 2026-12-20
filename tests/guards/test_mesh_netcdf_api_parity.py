@@ -4,7 +4,8 @@
 
    **REDUCED BY #1645 -- THE FULL-API COMPARISON MUST BE RESTORED (#1840).**
 
-   #1840's first item is now done: the 153-member gap is classified in `RECTANGULAR_ONLY`,
+   #1840's first item is now done: the gap -- 153 members when #1850 classified it, 149 since
+   #1855 gave the mesh four of them -- is classified in `RECTANGULAR_ONLY`,
    `SHOULD_EXIST_ON_MESH`, `RENAMED_ON_MESH`, `DEPRECATED_ON_NETCDF` and `UNDECIDED_ON_MESH`
    below, and `TestTheGapIsFullyClassified` makes it an obligation rather than a snapshot.
    `UNDECIDED_ON_MESH` is now empty: every entry was settled from a code fact, eight of them
@@ -19,7 +20,11 @@
 
    #1645 gutted ``dir()`` and this guard caught it, exactly as intended. The surfaces are now::
 
-       NetCDFBase  188 public      MeshDataset  65 public      shared  34   (was 113)
+       NetCDFBase  188 public      MeshDataset  71 public      shared  39   (was 113)
+
+   Measured with `_public_members` below, not transcribed. The `65 / 34` this block carried
+   until #1855 was the reading at #1645; it had already drifted to 67 / 35 by #1850, and
+   #1855 added `total_bounds`, `top_left_corner`, `plot` and `time_stamp` to the mesh.
 
    The cause is structural, not a bug in either class: the mesh's flat members were deprecated
    facades over its engines and went with the rest of the facades, while ``NetCDFBase``'s flat
@@ -111,6 +116,7 @@ from __future__ import annotations
 import inspect
 import warnings
 
+import numpy as np
 import pytest
 
 from pyramids.netcdf import NetCDFBase
@@ -522,7 +528,7 @@ ABSENT_ON_MESH: dict[str, str] = {
 }
 
 
-# --- #1840 item 1: the 153-member gap, classified ---------------------------------------------
+# --- #1840 item 1: the NetCDFBase/MeshDataset gap, classified ---------------------------------
 #
 # `NetCDFBase` declares members `MeshDataset` does not. #1840 asks for each to be put in one of
 # these tables with a one-line reason, so that "parity" has a definition to test against. The
@@ -1312,6 +1318,60 @@ class TestTheRenamedAndDeprecatedTablesAreNotStale:
         assert "deprecated alias" in documentation, (
             f"{name} is recorded as a deprecated alias on NetCDFBase, but its docstring no longer "
             f"says so. If the alias was removed, delete the DEPRECATED_ON_NETCDF entry."
+        )
+
+
+class TestTimeStampDivergesByElementType:
+    """`time_stamp` is one name for two element types, and no signature rule can see it.
+
+    Test scenario:
+        #1855 renamed the mesh's `time_values` to `time_stamp` to match `NetCDFBase`, which
+        removed a NAMING divergence and left a SEMANTIC one in its place: the two return different
+        element types. The sweep above cannot catch that -- `_parameters` returns `None` for every
+        property, and the guard makes no return-type comparisons at all -- so the divergence is
+        pinned here by measurement instead. #1381 made the mesh's decoded objects deliberate, so
+        this records the difference rather than asserting it away.
+    """
+
+    def test_the_netcdf_side_gives_formatted_strings(self, netcdf_container):
+        """`NetCDFBase.time_stamp` is typed `list[str] | None` and answers strings.
+
+        Args:
+            netcdf_container: A `NetCDFBase` carrying variables.
+        """
+        stamps = netcdf_container.time_stamp
+
+        assert stamps, (
+            "the fixture must carry a time coordinate for this to mean anything"
+        )
+        assert all(isinstance(s, str) for s in stamps), (
+            f"expected formatted strings, got {[type(s).__name__ for s in stamps]}"
+        )
+
+    def test_the_mesh_side_does_not_give_strings(self, mesh):
+        """`MeshDataset.time_stamp` answers decoded objects or positional ints, never strings.
+
+        Args:
+            mesh: A mesh carrying variables.
+
+        Test scenario:
+            Built in memory rather than read, because the committed `ugrid.nc` carries no time
+            axis at all and would make this vacuous -- `time_stamp` is `None` there.
+        """
+        timed = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            data={"depth": np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])},
+            data_locations={"depth": "face"},
+        )
+        timed["depth"].dimensions = ("time", "mesh2d_nFaces")
+
+        stamps = timed.time_stamp
+
+        assert stamps, f"the constructed mesh should report its steps, got {stamps!r}"
+        assert not any(isinstance(s, str) for s in stamps), (
+            f"the mesh side is documented as NOT strings, got {[type(s).__name__ for s in stamps]}"
         )
 
 
