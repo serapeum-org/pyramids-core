@@ -5,8 +5,11 @@
    **REDUCED BY #1645 -- THE FULL-API COMPARISON MUST BE RESTORED (#1840).**
 
    #1840's first item is now done: the 153-member gap is classified in `RECTANGULAR_ONLY`,
-   `SHOULD_EXIST_ON_MESH` and `UNDECIDED_ON_MESH` below, and `TestTheGapIsFullyClassified`
-   makes it an obligation rather than a snapshot. What is still open is the floor and the
+   `SHOULD_EXIST_ON_MESH`, `RENAMED_ON_MESH`, `DEPRECATED_ON_NETCDF` and `UNDECIDED_ON_MESH`
+   below, and `TestTheGapIsFullyClassified` makes it an obligation rather than a snapshot.
+   `UNDECIDED_ON_MESH` is now empty: every entry was settled from a code fact, eight of them
+   into `RECTANGULAR_ONLY`, leaving `is_subset` as the one open design question -- recorded as
+   a real gap, since it is absent whichever way that call goes. What is still open is the floor and the
    comparison itself: `SHARED_MEMBERS` is pinned at `>= 30` rather than `>= 100`, and the
    sweep still compares the engine surfaces, not the full declared API.
 
@@ -533,9 +536,12 @@ RECTANGULAR_ONLY: dict[str, str] = {
     "broadcast_like": "broadcasts onto another grid's shape; meshes align by topology",
     "cell": "the cell engine -- one of the four raster-only accessors",
     "cell_size": "pixel resolution; mesh elements have no uniform size",
+    "close": "releases every GDAL handle the container holds; no handle on a mesh to close",
     "cog": "the COG engine -- one of the four raster-only accessors",
     "columns": "raster width in pixels; a mesh has n_node/n_edge/n_face instead",
     "create": "allocates a new raster with a driver, size and band count",
+    "create_main_dimension": "takes a `gdal.Group` and returns a `gdal.Dimension`; no GDAL handle on a mesh",
+    "crop_variable": "per-variable cropping needs a pixel window; a mesh crops as a whole via `spatial.crop`",
     "dataset_like": "clones a raster's grid",
     "default_no_data_value": "the per-band fallback sentinel",
     "driver_type": "the GDAL driver that opened the raster",
@@ -557,18 +563,23 @@ RECTANGULAR_ONLY: dict[str, str] = {
     "gdal_env": "the GDAL environment of the handle; no handle on a mesh",
     "georef": "the georeferencing engine -- one of the four raster-only accessors",
     "geotransform": "the six-coefficient affine pixel->world map; a mesh stores explicit coordinates",
+    "get_metadata": "reads a GDAL metadata domain; a mesh carries flat `global_attributes` instead",
     "is_md_array": "asks whether the GDAL handle is a multidim array",
     "iter_blocks": "iterates pixel tiles; a mesh has no tiling",
     "lat": "the 1-D latitude axis; a mesh has scattered coordinates, not an axis",
     "lon": "the 1-D longitude axis; a mesh has scattered coordinates, not an axis",
+    "metadata_domains": "lists GDAL metadata domains; a mesh has no domains, only `global_attributes`",
     "no_data_value": "a per-band sentinel; mesh variables carry their own nodata",
     "numpy_dtype": "the band's numpy type; mesh variables each carry their own dtype",
     "offset": "per-band scaling offset; a raster band concept",
     "open_options": "the GDAL open options the handle was created with",
     "open_subdataset": "opens a GDAL subdataset; on a mesh use the variable name",
     "raster": "returns the underlying gdal.Dataset",
+    "reproject_variable": "topology is shared by every variable, so reprojection is whole-mesh: `spatial.to_crs`",
+    "resample_variable": "topology is shared by every variable, so resampling is whole-mesh: `spatial.resample`",
     "rows": "raster height in pixels; a mesh has n_node/n_edge/n_face instead",
     "scale": "per-band scale factor; a raster band concept",
+    "set_metadata": "writes a GDAL metadata domain; a mesh carries flat `global_attributes` instead",
     "shape": "the (rows, columns) pixel shape; a mesh is not rectangular",
     "subdatasets": "GDAL subdataset descriptors; on a mesh these are its variables",
     "to_cog": "Cloud-Optimized GeoTIFF is a tiled raster format",
@@ -584,12 +595,12 @@ RECTANGULAR_ONLY: dict[str, str] = {
 # than being forced into one of the other two, because a wrong verdict here is worse than an
 # admitted gap -- #1840's own wording is that "nobody has said which".
 UNDECIDED_ON_MESH: dict[str, str] = {
-    "crop_variable": "whether per-variable cropping means anything without a pixel window -- see #1840",
-    "get_metadata": "GDAL metadata domains vs the mesh's flat `global_attributes` -- see #1840",
-    "metadata_domains": "whether a mesh has metadata domains at all -- see #1840",
-    "reproject_variable": "whether reprojection is per-variable or whole-mesh -- see #1840",
-    "resample_variable": "whether resampling means remeshing -- see #1840",
-    "set_metadata": "GDAL metadata domains vs the mesh's flat `global_attributes` -- see #1840",
+    # Emptied once each entry was decided from a code fact rather than a guess. The six metadata
+    # and per-variable members went to RECTANGULAR_ONLY: three read or write a GDAL metadata
+    # domain, which a mesh does not have, and three ask for a per-variable spatial operation that
+    # cannot exist because topology is shared by every variable on the dataset. `is_subset` is the
+    # one member still awaiting a maintainer's call and is recorded as a real gap below, not here,
+    # because it is absent either way.
 }
 
 
@@ -606,13 +617,11 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "broadcast_equals": "reachable today as `mesh.analysis.broadcast_equals`",
     "cf_history": "ABSENT -- a real gap",
     "chunk": "ABSENT -- a real gap",
-    "close": "ABSENT -- a real gap",
     "coarsen": "reachable today as `mesh.selection.coarsen`",
     "combine": "ABSENT -- a real gap",
     "combine_kerchunk": "ABSENT -- a real gap",
     "convert_calendar": "reachable today as `mesh.selection.convert_calendar`",
     "coords": "ABSENT -- a real gap",
-    "create_main_dimension": "ABSENT -- a real gap",
     "crop": "reachable today as `mesh.spatial.crop`",
     "cumprod": "reachable today as `mesh.selection.cumprod`",
     "cumsum": "reachable today as `mesh.selection.cumsum`",
@@ -629,13 +638,11 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "ffill": "reachable today as `mesh.selection.ffill`",
     "file_name": "ABSENT -- a real gap",
     "from_archive": "ABSENT -- a real gap",
-    "get_all_metadata": "ABSENT -- a real gap",
     "get_dimension_values": "ABSENT -- a real gap",
     "get_group": "ABSENT -- a real gap",
     "get_time_values": "ABSENT -- a real gap",
     "get_time_variable": "ABSENT -- a real gap",
     "get_variable": "ABSENT -- a real gap",
-    "get_variable_names": "ABSENT -- a real gap",
     "group_names": "ABSENT -- a real gap",
     "groupby_bins": "reachable today as `mesh.selection.groupby_bins`",
     "harmonic": "reachable today as `mesh.selection.harmonic`",
@@ -675,7 +682,6 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "stats": "reachable today as `mesh.analysis.stats`",
     "tail": "reachable today as `mesh.selection.tail`",
     "thin": "reachable today as `mesh.selection.thin`",
-    "time_stamp": "ABSENT -- a real gap",
     "to_crs": "reachable today as `mesh.spatial.to_crs`",
     "to_dask_dataframe": "reachable today as `mesh.interop.to_dask_dataframe`",
     "to_dataframe": "reachable today as `mesh.interop.to_dataframe`",
@@ -685,11 +691,36 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "to_kerchunk": "ABSENT -- a real gap",
     "to_xarray": "reachable today as `mesh.interop.to_xarray`",
     "to_xyz": "reachable today as `mesh.io.to_xyz`",
-    "total_bounds": "ABSENT -- a real gap",
     "update": "reachable today as `mesh.selection.update`",
     "weighted": "reachable today as `mesh.selection.weighted`",
     "write_array": "reachable today as `mesh.io.write_array`",
     "zonal_stats": "reachable today as `mesh.analysis.zonal_stats`",
+}
+
+
+# One name on each side for the same capability -- the mesh grew its own spelling rather than the
+# NetCDF one. Not a gap and not raster-only: the capability is there, under a different name, which
+# is why these cannot use the "reachable today as" wording above (that test asserts the member keeps
+# the SAME name on the engine). Tracked for alignment by #1855.
+RENAMED_ON_MESH: dict[str, tuple[str, str]] = {
+    "time_stamp": (
+        "time_values",
+        "both are the parsed CF time coordinate; a pure naming divergence",
+    ),
+    "total_bounds": (
+        "bounds",
+        "same `[minx, miny, maxx, maxy]` idea, but the mesh took the bare name `bounds` for the "
+        "array form that geopandas calls `total_bounds`",
+    ),
+}
+
+
+# Deprecated on `NetCDFBase` itself, so the mesh is right not to have them: growing a deprecated
+# alias on a class that never carried it would be adding debt, not parity. Each entry is checked
+# against the live docstring, so when the alias is finally removed the entry fails and must go.
+DEPRECATED_ON_NETCDF: dict[str, str] = {
+    "get_all_metadata": "deprecated alias for `refresh_metadata`; the mesh never grew it",
+    "get_variable_names": "deprecated alias for the `variable_names` property (API-3)",
 }
 
 
@@ -1080,6 +1111,8 @@ CLASSIFICATION_TABLES = {
     "RECTANGULAR_ONLY": RECTANGULAR_ONLY,
     "UNDECIDED_ON_MESH": UNDECIDED_ON_MESH,
     "SHOULD_EXIST_ON_MESH": SHOULD_EXIST_ON_MESH,
+    "RENAMED_ON_MESH": RENAMED_ON_MESH,
+    "DEPRECATED_ON_NETCDF": DEPRECATED_ON_NETCDF,
 }
 
 
@@ -1127,11 +1160,12 @@ class TestTheGapIsFullyClassified:
         assert not unclassified, (
             f"{len(unclassified)} member(s) of the {len(NC_ONLY_MEMBERS)}-member gap are in no "
             f"classification table: {unclassified}. Put each in RECTANGULAR_ONLY, "
-            f"SHOULD_EXIST_ON_MESH, or UNDECIDED_ON_MESH with a one-line reason."
+            f"SHOULD_EXIST_ON_MESH, RENAMED_ON_MESH, DEPRECATED_ON_NETCDF or "
+            f"UNDECIDED_ON_MESH with a one-line reason."
         )
 
     def test_no_member_is_classified_twice(self):
-        """The three tables are disjoint.
+        """The five tables are disjoint.
 
         Test scenario:
             A name in two tables carries two contradictory verdicts, and which one a reader
@@ -1166,7 +1200,9 @@ class TestTheGapIsFullyClassified:
             The reason is the whole deliverable of the classification; `TODO` or a bare restatement
             of the name would make these tables a rubber stamp, exactly as for `DIVERGENT_SHARED`.
         """
-        for name, reason in CLASSIFICATION_TABLES[label].items():
+        for name, value in CLASSIFICATION_TABLES[label].items():
+            # `RENAMED_ON_MESH` stores `(mesh_name, reason)`; every other table stores the reason.
+            reason = value[-1] if isinstance(value, tuple) else value
             assert len(reason) >= 20, f"{label}[{name}]: reason too short: {reason!r}"
             assert "TODO" not in reason, (
                 f"{label}[{name}]: placeholder reason: {reason!r}"
@@ -1221,6 +1257,56 @@ class TestTheClassificationIsNotStale:
         assert hasattr(getattr(mesh, engine, None), name), (
             f"{name}: the reason says `mesh.{engine}.{name}`, which does not exist. Update the "
             f"reason to where it moved, or to 'ABSENT -- a real gap'."
+        )
+
+
+class TestTheRenamedAndDeprecatedTablesAreNotStale:
+    """`RENAMED_ON_MESH` and `DEPRECATED_ON_NETCDF` must keep describing today's classes.
+
+    Test scenario:
+        Both tables excuse a member from the gap on a claim about the *other* class -- "the mesh
+        has it under another name", "the NetCDF one is deprecated anyway". An unchecked excuse is
+        a suppression, so each is held to the claim it makes: the renamed target has to exist, and
+        the deprecated alias has to still be deprecated.
+    """
+
+    @pytest.mark.parametrize(
+        ("name", "mesh_name"),
+        sorted((n, v[0]) for n, v in RENAMED_ON_MESH.items()),
+        ids=sorted(RENAMED_ON_MESH),
+    )
+    def test_the_renamed_member_exists_on_the_mesh(self, mesh, name, mesh_name):
+        """The mesh name a rename points at must be reachable.
+
+        Args:
+            mesh: A mesh carrying variables.
+            name: The `NetCDFBase` member.
+            mesh_name: The name the mesh gives the same capability.
+        """
+        assert _mesh_reaches(mesh, mesh_name), (
+            f"{name} is recorded as renamed to `{mesh_name}` on the mesh, which is not reachable "
+            f"flat or on any engine. Update the entry, or move {name} to SHOULD_EXIST_ON_MESH."
+        )
+
+    @pytest.mark.parametrize("name", sorted(DEPRECATED_ON_NETCDF))
+    def test_the_deprecated_alias_is_still_deprecated(self, name):
+        """An entry stops being true the moment `NetCDFBase` drops the alias.
+
+        Args:
+            name: The `NetCDFBase` member recorded as a deprecated alias.
+
+        Test scenario:
+            Read from the live docstring rather than trusted, so the 0.90.0 removal of these
+            aliases fails here and the entry is deleted instead of silently excusing a member
+            `NetCDFBase` no longer has.
+        """
+        member = inspect.getattr_static(NetCDFBase, name, None)
+        member = getattr(member, "__func__", member)
+        documentation = (getattr(member, "__doc__", "") or "").lower()
+
+        assert "deprecated alias" in documentation, (
+            f"{name} is recorded as a deprecated alias on NetCDFBase, but its docstring no longer "
+            f"says so. If the alias was removed, delete the DEPRECATED_ON_NETCDF entry."
         )
 
 
