@@ -394,7 +394,7 @@ benchmark = { cmd = "pytest tests/benchmarks -m benchmark --benchmark-only --ben
 [tool.pixi.tasks.test-fast]
 # `--dist loadfile` keeps one module's tests on one worker, so fixtures that
 # build a shared GDAL handle per file are not raced across processes.
-cmd = "pytest -q -n auto --dist loadfile -m 'not plot and not interop'"
+cmd = "pytest -q -n auto --dist loadfile -m 'not plot and not interop and not benchmark'"
 description = "Run the main suite in parallel (pytest-xdist); no coverage"
 
 

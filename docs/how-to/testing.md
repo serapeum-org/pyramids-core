@@ -240,8 +240,11 @@ environment that installs the pyramids-lazy backend (#1834).
 The suite sits **inside** `testpaths = ["tests"]` so a sweep of the test tree reaches it — it used to
 live at the repo root, outside that tree, and spent a month calling an API that #1838 had deleted
 because no pull request ever collected it (#1865). What keeps it out of ordinary runs is the
-**marker**, not the path: every module declares `pytestmark = pytest.mark.benchmark`, and the `main`
-and `test-all` tasks and the pull-request test matrix all pass `-m "not benchmark"`.
+**marker**, not the path: every module declares `pytestmark = pytest.mark.benchmark`, and every
+selector that collects the whole tree passes `-m "not benchmark"` — the `main`, `test-all` and
+`test-fast` tasks, the pull-request test matrix, and the `pytest-check` pre-commit hook. The rule
+to remember when adding one: a pytest invocation with no path argument falls back to `testpaths`
+and therefore reaches the benchmark suite.
 
 Benchmarks are **not** a build gate — shared GitHub runners are too noisy to compare absolute milliseconds
 commit-to-commit. The `benchmarks.yml` workflow — every merge to `main`, again after a release, plus

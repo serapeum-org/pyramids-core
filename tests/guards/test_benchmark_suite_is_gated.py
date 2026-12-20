@@ -42,6 +42,7 @@ _BENCH_DIR = _REPO_ROOT / "tests" / "benchmarks"
 _LEGACY_BENCH_DIR = _REPO_ROOT / "benchmarks"
 _PYPROJECT = _REPO_ROOT / "pyproject.toml"
 _TESTS_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "tests.yml"
+_PRE_COMMIT = _REPO_ROOT / ".pre-commit-config.yaml"
 
 # The selector that collects the whole tree in pull-request CI is identified by this fragment
 # rather than by line number, so the assertion survives the file being reordered.
@@ -152,7 +153,7 @@ def test_the_marker_is_registered():
     )
 
 
-@pytest.mark.parametrize("task", ["main", "test-all"])
+@pytest.mark.parametrize("task", ["main", "test-all", "test-fast"])
 def test_the_whole_tree_pixi_tasks_deselect_it(task: str):
     """The pixi tasks that collect the whole tree pass ``not benchmark``.
 
@@ -223,3 +224,33 @@ def test_the_benchmark_task_targets_the_relocated_suite():
         f"and would silently widen if the directory ever holds a non-benchmark helper test. "
         f"Current command: {cmd}"
     )
+
+
+def test_the_pre_commit_pytest_hook_deselects_it():
+    """The `pytest-check` hook passes `not benchmark`.
+
+    Test scenario:
+        The hook sets `pass_filenames: false` and names no path, so it falls back to `testpaths` and
+        reaches the suite. It is the maintainer's local commit gate and `lint.yml` SKIPs it, so CI
+        never reveals the cost: unlike the parallel `test-fast` task this run is serial, so
+        pytest-benchmark is active and every benchmark pays full calibration on every commit.
+    """
+    config = yaml.safe_load(_PRE_COMMIT.read_text(encoding="utf-8"))
+    hooks = [
+        hook
+        for repo in config["repos"]
+        for hook in (repo.get("hooks") or [])
+        if hook.get("id") == "pytest-check"
+    ]
+
+    assert hooks, (
+        "no `pytest-check` hook in .pre-commit-config.yaml. If it was renamed, point this guard at "
+        "its replacement rather than dropping the assertion -- a whole-tree pytest hook with "
+        "`pass_filenames: false` falls back to `testpaths` and collects the benchmark suite (#1865)."
+    )
+    for hook in hooks:
+        assert "not benchmark" in str(hook.get("entry", "")), (
+            f"the `pytest-check` pre-commit hook does not deselect the benchmark suite, so every "
+            f"commit that runs the hooks pays for 39 timing runs. Add `not benchmark` to its `-m` "
+            f"expression (#1865). Entry: {hook.get('entry')}"
+        )

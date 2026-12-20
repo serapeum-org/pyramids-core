@@ -9,7 +9,10 @@ This directory sits **inside `testpaths = ["tests"]`** so that a sweep of the te
 it used to live at the repo root, outside that tree, and spent a month calling an API that #1838 had
 deleted because no pull request ever collected it (#1865). What keeps it out of your normal test
 runtime is the **marker**, not the path: every module declares `pytestmark = pytest.mark.benchmark`,
-and the `main` / `test-all` tasks and the pull-request test matrix all pass `-m "not benchmark"`.
+and every selector that collects the whole tree passes `-m "not benchmark"`: the `main`,
+`test-all` and `test-fast` tasks, the pull-request test matrix, and the `pytest-check`
+pre-commit hook. Anything that invokes pytest with no path falls back to `testpaths` and so
+needs the exclusion.
 Benchmarks still only run when you ask for them.
 
 Use the `e2e` environment, not `dev`: three benchmarks measure the lazy/dask path, which needs the

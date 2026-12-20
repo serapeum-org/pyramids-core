@@ -4,8 +4,12 @@ These benchmarks live *under* ``tests`` so they sit inside ``testpaths = ["tests
 of the test tree reaches them — the suite spent a month calling an API that #1838 had deleted
 precisely because it sat outside that tree and no pull request ever collected it (#1865). They
 are kept out of ordinary runs by the marker instead of by the path: every module declares
-``pytestmark = pytest.mark.benchmark`` and the ``main`` / ``test-all`` tasks and the PR test
-matrix all deselect it with ``-m "not benchmark"``. They execute post-merge and on release via
+``pytestmark = pytest.mark.benchmark``, and every selector that collects the whole tree
+deselects it with ``-m "not benchmark"``: the ``main`` / ``test-all`` / ``test-fast`` tasks, the
+pull-request test matrix, and the ``pytest-check`` pre-commit hook. The last two of those were
+missed on the first pass and found in review -- a selector that passes no path falls back to
+``testpaths``, so the list is every path-less pytest invocation in the repo, not just the
+obvious tasks. They execute post-merge and on release via
 ``.github/workflows/benchmarks.yml``, or locally with ``pixi run -e e2e benchmark`` (``e2e``, not
 ``dev``: three of them measure the lazy/dask path, which needs the pyramids-lazy backend).
 
