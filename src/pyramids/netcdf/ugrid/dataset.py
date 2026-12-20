@@ -5576,7 +5576,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             f"MeshDataset: {self._file_name or '(in-memory)'}",
             f"  Mesh: {self.mesh_name}",
             f"  Nodes: {self.n_node}, Faces: {self.n_face}, Edges: {self.n_edge}",
-            f"  Bounds: {tuple(self.total_bounds)}",
+            f"  Bounds: {self._calculate_bbox()}",
             # A mesh may carry a projected WKT with no EPSG code; reporting
             # 'unknown' for a CRS it plainly has was misleading.
             f"  CRS: {self.epsg or (self.crs.name if self.crs is not None else 'unknown')}",

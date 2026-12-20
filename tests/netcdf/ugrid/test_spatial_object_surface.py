@@ -219,3 +219,25 @@ class TestTheCrsAndStampsOnAConstructedMesh:
 
         assert legacy == [10, 20, 30], f"alias returned {legacy!r}"
         assert legacy == mesh.time_stamp, "alias and canonical name must agree"
+
+
+class TestTheSummaryLineStaysReadable:
+    """`__str__` renders the box as plain numbers, not NumPy scalar reprs (#1855)."""
+
+    def test_bounds_line_has_no_numpy_scalar_repr(self, mesh):
+        """`tuple()` over an ndarray yields `np.float64(...)`, which four published notebooks
+        would print verbatim via `print(ds)`."""
+        line = next(l for l in str(mesh).splitlines() if "Bounds" in l)
+
+        assert "np.float64" not in line, (
+            f"NumPy scalar repr leaked into the summary: {line}"
+        )
+
+    def test_bounds_line_still_carries_the_four_numbers(self, mesh):
+        """Readability must not cost the content."""
+        line = next(l for l in str(mesh).splitlines() if "Bounds" in l)
+
+        for value in mesh.total_bounds:
+            assert repr(float(value)) in line, (
+                f"{value} missing from the summary line: {line}"
+            )
