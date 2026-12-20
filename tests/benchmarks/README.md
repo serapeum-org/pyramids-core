@@ -50,11 +50,14 @@ One module per subsystem (a list, not a table, so every line stays within the re
 
 - **`test_bench_raster_io.py`** — `from_array`; `read_array` (full / bbox / `out_shape`); `read_file`; GeoTIFF
   write; COG write; and COG decimated reads (`read_part` / `preview` / `point` / `read_tile`) vs a full read.
-- **`test_bench_spatial.py`** — `crop`, `to_crs` (→ Web Mercator), `resample`, `align`, and `warped_view`
-  (lazy windowed read).
+- **`test_bench_spatial.py`** — `spatial.crop`, `spatial.to_crs` (→ Web Mercator),
+  `spatial.resample`, `spatial.align`, and `spatial.to_crs(..., multithread=True)` (lazy windowed
+  read — the path the removed `warped_view` delegated to, which is why
+  `test_warped_view_windowed_read` keeps its name).
 - **`test_bench_vectorize.py`** — `to_polygons`, `contour`, `sieve`, `proximity`.
-- **`test_bench_collection.py`** — `DatasetCollection`: `from_dataset`, `mean` (temporal reduction), `apply`,
-  `to_cog_stack`, `merge` (mosaic).
+- **`test_bench_collection.py`** — `DatasetCollection`: `from_dataset`, `mean` (temporal reduction),
+  `apply`, `to_file(driver="cog")` (the replacement for the removed `to_cog_stack`), `merge`
+  (mosaic).
 - **`test_bench_netcdf.py`** — NetCDF multidim `read_array` **eager vs lazy (dask)**, `isel`, `sel`, `subset`.
 - **`test_bench_feature.py`** — `FeatureCollection.fishnet`, rasterize (`Dataset.from_features`),
   `with_centroid`, `geodesic_area`.
