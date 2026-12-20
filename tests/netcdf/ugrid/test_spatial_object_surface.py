@@ -23,6 +23,31 @@ def mesh() -> MeshDataset:
     return MeshDataset.read_file(MESH)
 
 
+def _constructed_mesh(stamps=None) -> MeshDataset:
+    """A two-face mesh built in memory, carrying an EPSG and optionally CF time stamps.
+
+    Args:
+        stamps: Optional time values to attach to the variable's `time_values` attribute.
+
+    Returns:
+        MeshDataset: A mesh with `epsg=4326` and a 3-step `depth` variable.
+    """
+    mesh = MeshDataset.from_arrays(
+        node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+        node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+        face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+        data={"depth": np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])},
+        data_locations={"depth": "face"},
+    )
+    mesh["depth"].dimensions = ("time", "mesh2d_nFaces")
+    if stamps is not None:
+        mesh["depth"].attributes = {
+            **mesh["depth"].attributes,
+            "time_values": list(stamps),
+        }
+    return mesh
+
+
 class TestTotalBounds:
     """`MeshDataset.total_bounds` -- the canonical `[minx, miny, maxx, maxy]` array."""
 
@@ -154,3 +179,43 @@ class TestTimeStampIsCanonical:
         `time_values` for the parsed ones was the collision this rename removes.
         """
         assert hasattr(mesh, "time_stamp"), "the mesh must expose the canonical name"
+
+
+class TestTheCrsAndStampsOnAConstructedMesh:
+    """The branches `ugrid.nc` cannot reach: it declares no EPSG and carries no time stamps."""
+
+    def test_bounds_declares_the_crs(self):
+        """`set_crs` really runs -- the fixture mesh has `epsg is None`, so this is the only
+        test that exercises a non-None CRS on the frame."""
+        mesh = _constructed_mesh()
+
+        assert mesh.epsg == 4326, f"from_arrays should default to 4326, got {mesh.epsg}"
+        assert mesh.bounds.crs is not None, "the frame must carry the mesh CRS"
+        assert mesh.bounds.crs.to_epsg() == 4326, (
+            f"expected EPSG:4326, got {mesh.bounds.crs}"
+        )
+
+    def test_total_bounds_of_a_constructed_mesh(self):
+        """The unit square's box, so the numbers are checkable by hand rather than by fixture."""
+        assert list(_constructed_mesh().total_bounds) == [0.0, 0.0, 1.0, 1.0], (
+            f"expected the unit square, got {list(_constructed_mesh().total_bounds)}"
+        )
+
+    def test_time_stamp_returns_real_stamps(self):
+        """With stamps present, `time_stamp` answers them -- not `None`, which is what the
+        read_file fixture returns and would let the alias test pass vacuously."""
+        mesh = _constructed_mesh(stamps=[10, 20, 30])
+
+        assert mesh.time_stamp == [10, 20, 30], (
+            f"expected [10, 20, 30], got {mesh.time_stamp!r}"
+        )
+
+    def test_the_deprecated_alias_returns_the_same_stamps(self):
+        """The alias forwards a real value, not just a matching `None`."""
+        mesh = _constructed_mesh(stamps=[10, 20, 30])
+
+        with pytest.warns(DeprecationWarning, match="time_stamp"):
+            legacy = mesh.time_values
+
+        assert legacy == [10, 20, 30], f"alias returned {legacy!r}"
+        assert legacy == mesh.time_stamp, "alias and canonical name must agree"
