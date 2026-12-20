@@ -53,24 +53,42 @@ class TestContainerCropTwoBandDims:
         assert ua._band_dim_names == ("time", "plev")
         assert ua._band_dim_sizes == (1, 17)
 
-    def test_container_crop_on_many_variable_file_returns(self):
-        """Cropping a many-variable container returns and keeps its 2-band-dim layout.
+    def test_container_crop_restores_the_first_variable_band_dims(self):
+        """The 2-band variable the fan-out builds FIRST keeps its full layout.
 
-        This file carries several variables with two band dims (``('time',
-        'lev')``), one of which the fan-out hits in its container-building
-        first-variable arm — the arm that could only ever express a single band
-        axis before #1862. Asserting ``T`` round-trips its two band dims guards
-        that arm's layout restore, not merely that the crop stopped raising.
+        ``U`` is ``_spatial_variable_names()[0]`` for this fixture, so it is
+        rebuilt by the container-building first-variable arm — the one that
+        silently collapsed a multi-band variable to a single axis before this
+        fix (the store dropped ``lev`` and ``sel(lev=...)`` then raised). Assert
+        its band dims survive exactly and that selecting on ``lev`` still
+        resolves, which pins the first arm, not merely that the crop stopped
+        raising.
+        """
+        nc = NetCDFBase.read_file(str(MANY_VARIABLE_FILE))
+        assert nc._spatial_variable_names()[0] == "U"
+        lev0 = nc.get_variable("U")._band_dim_values_map["lev"][0]
+        result = nc.crop(bbox=_BBOX)
+        u = result.get_variable("U")
+        assert u._band_dim_names == ("time", "lev")
+        assert u._band_dim_sizes == (1, 6)
+        # Before the fix the store lost `lev`, so this raised
+        # "Dimension 'lev' does not match any band dimension".
+        assert u.sel(lev=lev0) is not None
+
+    def test_container_crop_on_many_variable_file_returns(self):
+        """Cropping a many-variable container returns and keeps a later var's layout.
+
+        ``T`` is a subsequent-arm variable (index 2); asserting it round-trips
+        its two band dims guards the subsequent arm alongside the first-variable
+        arm checked above. Its first axis may be a disambiguated ``time_N`` when
+        several variables carry differing ``time`` coordinates one netCDF
+        dimension cannot hold at once — the container writer's rename,
+        independent of #1862 — so assert the structure, not the exact spelling.
         """
         nc = NetCDFBase.read_file(str(MANY_VARIABLE_FILE))
         expected = set(nc.variables)
         result = nc.crop(bbox=_BBOX)
         assert expected <= set(result.variables)
-        # The two-band structure survives with its sizes intact. The first axis
-        # may be written as a disambiguated `time_N` when several variables
-        # carry differing `time` coordinates that one netCDF dimension cannot
-        # hold at once — that rename is the container writer's, independent of
-        # #1862 — so assert the structure, not the exact first-axis spelling.
         temperature = result.get_variable("T")
         assert len(temperature._band_dim_names) == 2
         assert temperature._band_dim_names[0].startswith("time")
