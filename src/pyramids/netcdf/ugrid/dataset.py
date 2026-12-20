@@ -908,6 +908,77 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             result = self._vars_identical(self._data_variables, other._data_variables)
         return result
 
+    def _calculate_bbox(self) -> tuple[float, float, float, float]:
+        """Return the mesh's bounding box as `(minx, miny, maxx, maxy)`.
+
+        The single source of the box: `total_bounds`, `top_left_corner` and `bounds` all derive
+        from this, so the three cannot disagree. Mirrors `Dataset._calculate_bbox`, which plays
+        the same role for a raster.
+
+        Returns:
+            tuple[float, float, float, float]: The box `(minx, miny, maxx, maxy)`.
+        """
+        return self._mesh.bounds
+
+    @property
+    def total_bounds(self) -> np.typing.NDArray:
+        """Bounding box `[minx, miny, maxx, maxy]` as a NumPy array.
+
+        The canonical bounding box, matching `GeoDataFrame.total_bounds`,
+        `Dataset.total_bounds` and `pyramids.feature.FeatureCollection`, so a mesh satisfies the
+        `pyramids.base.protocols.SpatialObject` protocol alongside the raster classes (#1855).
+        For the polygon form use `bounds`.
+
+        Returns:
+            numpy.ndarray: The box `[minx, miny, maxx, maxy]`.
+
+        Examples:
+            - The box of a single unit square:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> mesh.total_bounds
+                array([0., 0., 1., 1.])
+
+                ```
+        """
+        return np.asarray(self._calculate_bbox(), dtype=float)
+
+    @property
+    def top_left_corner(self) -> np.typing.NDArray:
+        """The north-west corner of the bounding box as `[minx, maxy]`.
+
+        The third member `pyramids.base.protocols.SpatialObject` requires, derived from the same
+        box as `total_bounds` so the two cannot drift (#1855).
+
+        Returns:
+            numpy.ndarray: The corner `[minx, maxy]`.
+
+        Examples:
+            - The NW corner of a single unit square:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> mesh.top_left_corner
+                array([0., 1.])
+
+                ```
+        """
+        min_x, _, _, max_y = self._calculate_bbox()
+        return np.asarray([min_x, max_y], dtype=float)
+
     @property
     def bounds(self) -> tuple[float, float, float, float]:
         """Mesh bounding box as (xmin, ymin, xmax, ymax)."""

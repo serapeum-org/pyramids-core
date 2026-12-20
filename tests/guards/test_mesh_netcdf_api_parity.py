@@ -586,7 +586,6 @@ RECTANGULAR_ONLY: dict[str, str] = {
     "shape": "the (rows, columns) pixel shape; a mesh is not rectangular",
     "subdatasets": "GDAL subdataset descriptors; on a mesh these are its variables",
     "to_cog": "Cloud-Optimized GeoTIFF is a tiled raster format",
-    "top_left_corner": "the raster origin pixel; a mesh has `bounds`",
     "transform": "the affine pixel->world map; a mesh stores explicit coordinates",
     "transpose": "reorders axes; a mesh variable's element axis is not interchangeable",
     "x": "the 1-D x axis vector; a mesh has scattered `node_x`, not an axis",
@@ -702,18 +701,16 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
 
 
 # One name on each side for the same capability -- the mesh grew its own spelling rather than the
-# NetCDF one. Not a gap and not raster-only: the capability is there, under a different name, which
+# NetCDF one. `total_bounds` left this table when #1855 gave the mesh the real member, and
+# `top_left_corner` left RECTANGULAR_ONLY at the same time: both are
+# `pyramids.base.protocols.SpatialObject` members, not raster concepts, and classifying them as
+# raster-only was the same conflation #1855 set out to fix. Not a gap and not raster-only: the capability is there, under a different name, which
 # is why these cannot use the "reachable today as" wording above (that test asserts the member keeps
 # the SAME name on the engine). Tracked for alignment by #1855.
 RENAMED_ON_MESH: dict[str, tuple[str, str]] = {
     "time_stamp": (
         "time_values",
         "both are the parsed CF time coordinate; a pure naming divergence",
-    ),
-    "total_bounds": (
-        "bounds",
-        "same `[minx, miny, maxx, maxy]` idea, but the mesh took the bare name `bounds` for the "
-        "array form that geopandas calls `total_bounds`",
     ),
 }
 
