@@ -30,7 +30,7 @@ on:
   # on `completed` for any outcome; the job `if:` below drops a failed/cancelled bundle. Chain depth
   # is 2 (github-release -> bundle -> benchmarks), within GitHub's 3-level workflow_run cap, so it
   # fires even when the bundle run was itself started by workflow_run.
-  workflow_run: # zizmor: ignore[dangerous-triggers] fork-safe: runs only the default branch, no upstream artifacts
+  workflow_run: # zizmor: ignore[dangerous-triggers] fork-guarded: head_repository.full_name == github.repository
     workflows: ["Bundle PyPI Wheels"]
     types: [completed]
 
@@ -40,21 +40,29 @@ concurrency:
 
 jobs:
   benchmarks:
-    # On a workflow_run trigger, run only when the upstream bundle succeeded AND it was building the
-    # default branch; the manual-dispatch arm always runs. Two separate guards:
+    # On a workflow_run trigger, run only for a successful bundle of THIS repository's default
+    # branch; the manual-dispatch arm always runs. Three separate guards, each closing a different
+    # hole -- none of them implies the others:
     #
     # - conclusion: workflow_run fires on `completed` for any conclusion, so a failed or cancelled
     #   bundle must not start a benchmark run with nothing fresh to measure.
+    # - head_repository: branch names are not unique across forks, so `head_branch` alone is
+    #   satisfied by a fork pull request whose own head branch happens to be called `main`. This is
+    #   the same guard the three sibling workflow_run consumers use
+    #   (bundle-pypi-wheels.yml, docker-release.yml, github-pages-mkdocs.yml) and the one this
+    #   workflow's zizmor-ignore comment names.
     # - head_branch: the bundle also runs on `pull_request` (path-filtered, see
-    #   bundle-pypi-wheels.yml), and a green PR bundle satisfies the conclusion guard on its own.
-    #   Benchmarks are deliberately not pull-request work -- they publish history to gh-pages and
-    #   measure nothing reliable on a shared runner -- so the branch is what decides, not the
-    #   conclusion alone. Merge-to-main and release both still reach this: the bundle runs on
-    #   `push: branches: [main]` and on `workflow_run` of `github-release`, and in both cases the
-    #   bundle's own head_branch is the default branch.
+    #   bundle-pypi-wheels.yml), and a green same-repo PR bundle satisfies the other two guards on
+    #   its own. Benchmarks are deliberately not pull-request work -- they publish history to
+    #   gh-pages and measure nothing reliable on a shared runner.
+    #
+    # Merge-to-main and release both still reach this: the bundle runs on `push: branches: [main]`
+    # and on `workflow_run` of `github-release`, and in both cases it is this repository's default
+    # branch that was built.
     if: >-
       ${{ github.event_name != 'workflow_run'
           || (github.event.workflow_run.conclusion == 'success'
+              && github.event.workflow_run.head_repository.full_name == github.repository
               && github.event.workflow_run.head_branch == github.event.repository.default_branch) }}
     name: benchmarks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -173,6 +181,7 @@ jobs:
     if: >-
       ${{ github.event_name != 'workflow_run'
           || (github.event.workflow_run.conclusion == 'success'
+              && github.event.workflow_run.head_repository.full_name == github.repository
               && github.event.workflow_run.head_branch == github.event.repository.default_branch) }}
     name: import timing (${{ matrix.os }}, ${{ matrix.environment }})
     runs-on: ${{ matrix.os }}
