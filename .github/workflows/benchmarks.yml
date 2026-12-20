@@ -166,10 +166,14 @@ jobs:
     # macOS series track suite timings, but only this job reports wall AGAINST cpu, which is what
     # separates a loader/filesystem stall from a code regression. Dispatch still works for a
     # one-off: `gh workflow run benchmarks.yml --ref <branch>`.
-    # Same workflow_run guard as above: a failed or cancelled bundle has nothing fresh to measure.
+    # Same workflow_run guard as above, both halves of it: a failed or cancelled bundle has nothing
+    # fresh to measure, and a bundle built for a pull request is not something this workflow runs for
+    # (#1865). This job publishes nothing, but it is still three runners' worth of work and the
+    # workflow as a whole is post-merge/release only -- the two jobs must not drift apart.
     if: >-
       ${{ github.event_name != 'workflow_run'
-          || github.event.workflow_run.conclusion == 'success' }}
+          || (github.event.workflow_run.conclusion == 'success'
+              && github.event.workflow_run.head_branch == github.event.repository.default_branch) }}
     name: import timing (${{ matrix.os }}, ${{ matrix.environment }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

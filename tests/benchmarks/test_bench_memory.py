@@ -28,7 +28,7 @@ from pyramids.dataset import Dataset
 # Module-level marker so the whole file is deselected by the PR suite's `-m "not benchmark"`.
 # Every test below also carries pytest-benchmark's own `@pytest.mark.benchmark(group=...)`, which
 # would select on the same name -- this line is what keeps the gate honest if a future benchmark
-# is added without a group, and tests/guards/test_benchmark_suite_is_marked.py enforces it.
+# is added without a group, and tests/guards/test_benchmark_suite_is_gated.py enforces it.
 pytestmark = pytest.mark.benchmark
 
 CHUNK = 256
@@ -72,5 +72,7 @@ def test_lazy_read_is_memory_bounded(benchmark, on_disk_tif: str):
     assert lazy_mean == pytest.approx(eager_mean, rel=1e-5)
 
     benchmark(
-        lambda: Dataset.read_file(on_disk_tif).io.read_array(chunks=CHUNK).mean().compute()
+        lambda: (
+            Dataset.read_file(on_disk_tif).io.read_array(chunks=CHUNK).mean().compute()
+        )
     )
