@@ -7789,16 +7789,27 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             var_arr = var_result.read_array(unpack=False, squeeze=True)
             if var_arr.ndim == 2 and var._band_dim_name is not None:
                 var_arr = np.expand_dims(var_arr, axis=0)
-            # For 4-D+ variables, GDAL classic raster flattened the
-            # non-spatial axes into a single bands axis on read — undo
-            # that so the rebuild can materialise every band-dim. The
-            # cached `_band_dim_sizes` describes the storage order
-            # (last non-spatial dim varies fastest, matching GDAL's
-            # row-major flatten), so the reshape is the literal
-            # inverse of that flatten.
-            var_arr = unflatten_band_axes(
-                var_arr, var._band_dim_names, var._band_dim_sizes
-            )
+            # For a variable with ONE band dim, GDAL classic raster flattened
+            # the non-spatial axis into a single bands axis on read — undo that
+            # so the rebuild can materialise the band-dim. The cached
+            # `_band_dim_sizes` describes the storage order (last non-spatial
+            # dim varies fastest, matching GDAL's row-major flatten), so the
+            # reshape is the literal inverse of that flatten.
+            #
+            # For TWO OR MORE band dims, un-flattening would make a 4-D+ array,
+            # but `from_array` (the rebuild below) only reads a 3-D
+            # `(bands, rows, cols)` layout and raises `ValueError: expected
+            # array of dim 2` otherwise (#1862). Keep the single flattened bands
+            # axis instead — it already matches what `read_array` produced for
+            # the single-variable path — and let `extra_dims` (assembled just
+            # below from `_band_dim_names` / `_band_dim_values_map`) restore the
+            # multi-axis layout when the result is written.
+            if len(var._band_dim_sizes) > 1:
+                var_arr = var_arr.reshape((-1, *var_arr.shape[-2:]))
+            else:
+                var_arr = unflatten_band_axes(
+                    var_arr, var._band_dim_names, var._band_dim_sizes
+                )
             var_ndv_scalar = NetCDFBase._storable_no_data(
                 var_result.no_data_value, var_arr
             )
@@ -7822,6 +7833,17 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # made a reprojected result report the source grid — and the streamed arm
                 # cannot carry them at all, so the two arms agree by carrying neither
                 # (tests/netcdf/structure/test_fan_out_arms_agree.py).
+                # `from_array` models the non-spatial axes as a SINGLE bands axis
+                # (one `extra_dims` entry per band dim, and the rebuild array is
+                # 3-D), so it cannot express a variable with two or more band
+                # dims: a 4-D array fails GDAL's `WriteArray` and a 3-D array
+                # fails `from_array`'s "one extra dim per non-spatial axis" check
+                # (#1862). Build the container with the default single axis in
+                # that case and restore the real multi-axis layout with
+                # `_copy_band_dim_metadata` — the same two-step the subsequent-
+                # variable arm below uses, so the first variable is no longer a
+                # special case that rejects what every later one accepts.
+                multi_band = len(var._band_dim_sizes) > 1
                 result = NetCDFBase.from_array(
                     var_arr,
                     geo_ref=GeoReference(
@@ -7830,8 +7852,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                     ),
                     no_data_value=var_ndv_scalar,
                     variable_name=var_name,
-                    dims=ExtraDimensions(dims=extra_dims),
+                    dims=ExtraDimensions(dims=None if multi_band else extra_dims),
                 )
+                if multi_band:
+                    NetCDFBase._copy_band_dim_metadata(result, var)
                 # `from_array` takes only CF *global* attributes, so the source
                 # variable's own attributes (`long_name`, `standard_name`, ...)
                 # have to be written onto the new array directly. Without this a
