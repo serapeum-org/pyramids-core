@@ -13,7 +13,10 @@ and every selector that collects the whole tree passes `-m "not benchmark"`: the
 `test-all` and `test-fast` tasks, the pull-request test matrix, and the `pytest-check`
 pre-commit hook. Anything that invokes pytest with no path falls back to `testpaths` and so
 needs the exclusion.
-Benchmarks still only run when you ask for them.
+A bare `pytest` with no `-m` DOES now collect and run all 39 — the exclusion lives in the
+selectors above, not in the directory. That is the trade the move made: the suite is reachable
+from a sweep of the test tree, which is the point, so anything new that collects the tree has
+to opt out of it explicitly.
 
 Use the `e2e` environment, not `dev`: three benchmarks measure the lazy/dask path, which needs the
 pyramids-lazy backend, and `e2e` is the only core environment that installs it (#1834).
