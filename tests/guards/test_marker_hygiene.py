@@ -166,6 +166,14 @@ def test_module_optional_dep_requires_extras_marker(path: Path):
     # module is `core`/unmarked it is *selected then silently skipped* in the core suite.
     if importorskips:
         markers = _module_markers(tree)
+        # A benchmark module is exempt: the concern below is a module being SELECTED by the
+        # `-m core` pure-wheel job and then silently skipping. Benchmark modules carry no `core`
+        # marker, and every core job selects `core` positively, so they are deselected there and
+        # cannot skip silently. Requiring an extras marker on them would instead pull them into
+        # the positive `-m interop` / `-m plot` selectors, which is the opposite of what #1865
+        # arranged. The bare-import assertion above still applies to them in full.
+        if "benchmark" in markers:
+            return
         assert markers & _EXTRAS, (
             f"{rel} module-level `importorskip`s optional dependency(ies) "
             f"{sorted(set(importorskips))}, but its module markers {sorted(markers) or '{}'} "
