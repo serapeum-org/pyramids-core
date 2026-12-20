@@ -241,3 +241,50 @@ class TestTheSummaryLineStaysReadable:
             assert repr(float(value)) in line, (
                 f"{value} missing from the summary line: {line}"
             )
+
+
+class TestTheBoxOnDegenerateAndBareMeshes:
+    """Shapes the committed 2D fixture cannot produce: no variables, and a collinear 1D network."""
+
+    def test_a_mesh_with_no_variables_still_reports_its_box(self):
+        """Topology alone is enough -- the box comes from the nodes, not from any variable."""
+        bare = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+
+        assert list(bare.total_bounds) == [0.0, 0.0, 1.0, 1.0], (
+            f"got {list(bare.total_bounds)}"
+        )
+        assert "np.float64" not in next(
+            l for l in str(bare).splitlines() if "Bounds" in l
+        )
+
+    def test_a_collinear_1d_network_yields_a_zero_area_polygon(self):
+        """A 1D network along a straight line has a degenerate box, and the polygon built from it
+        is zero-area and `is_valid is False`.
+
+        Test scenario:
+            Pinned rather than asserted away. `MeshDataset.bounds` did not exist in polygon form
+            before #1855, so this is an edge of the new member, not a regression: the four numbers
+            are still correct and `total_bounds` is unaffected. Recorded so that a later change to
+            degrade degenerate extents to an envelope (as shapely's own `envelope` does, returning
+            a LineString) is a deliberate decision with a failing test, not a silent one.
+        """
+        network = MeshDataset.from_mesh1d(
+            node_x=np.array([0.0, 1.0, 2.0]),
+            node_y=np.array([0.0, 0.0, 0.0]),
+            edge_node_connectivity=np.array([[0, 1], [1, 2]]),
+            epsg=4326,
+        )
+
+        assert list(network.total_bounds) == [0.0, 0.0, 2.0, 0.0], (
+            f"the box itself must stay correct, got {list(network.total_bounds)}"
+        )
+        polygon = network.bounds.geometry.iloc[0]
+        assert polygon.area == 0.0, f"a zero-height box has no area, got {polygon.area}"
+        assert not polygon.is_valid, (
+            "shapely calls a collinear ring invalid; if this starts passing, bounds has begun "
+            "degrading degenerate extents and the docstring must say so"
+        )
