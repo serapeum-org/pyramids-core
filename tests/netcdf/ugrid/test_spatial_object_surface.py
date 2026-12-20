@@ -11,8 +11,11 @@ import numpy as np
 import pytest
 from geopandas import GeoDataFrame
 
+from pyramids.base._compute_backend import protocol_members
 from pyramids.base.protocols import SpatialObject
 from pyramids.netcdf.ugrid import MeshDataset
+
+pytestmark = pytest.mark.core
 
 MESH = "tests/data/netcdf/ugrid/ugrid.nc"
 
@@ -146,8 +149,12 @@ class TestTheProtocolIsSatisfied:
 
     def test_mesh_is_a_spatial_object(self, mesh):
         """`isinstance` must pass, which it cannot while any protocol member is absent."""
+        # `protocol_members`, not `SpatialObject.__protocol_attrs__`: that dunder is 3.12+ and
+        # the py311 CI leg collects this directory. The helper derives the same set from typing
+        # and falls back on 3.11, where it reports four of the five (`read_file` is invisible to
+        # the fallback scan). Only the message uses it; `isinstance` below is the real assertion.
         missing = [
-            m for m in sorted(SpatialObject.__protocol_attrs__) if not hasattr(mesh, m)
+            m for m in sorted(protocol_members(SpatialObject)) if not hasattr(mesh, m)
         ]
 
         assert isinstance(mesh, SpatialObject), (
