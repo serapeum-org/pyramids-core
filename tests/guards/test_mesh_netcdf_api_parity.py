@@ -1348,11 +1348,8 @@ class TestTimeStampDivergesByElementType:
             f"expected formatted strings, got {[type(s).__name__ for s in stamps]}"
         )
 
-    def test_the_mesh_side_does_not_give_strings(self, mesh):
+    def test_the_mesh_side_does_not_give_strings(self):
         """`MeshDataset.time_stamp` answers decoded objects or positional ints, never strings.
-
-        Args:
-            mesh: A mesh carrying variables.
 
         Test scenario:
             Built in memory rather than read, because the committed `ugrid.nc` carries no time

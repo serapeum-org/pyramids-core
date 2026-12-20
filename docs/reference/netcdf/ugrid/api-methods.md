@@ -1,6 +1,6 @@
 # MeshDataset — Complete Method Reference
 
-`MeshDataset` exposes 143 public methods and 20 properties. Many are
+`MeshDataset` exposes 143 public methods and 24 properties. Many are
 inherited from the `_MeshFacades` mixin and do not appear directly on
 the class definition, making them hard to discover via code search or
 LLM introspection. This page lists **every** public method and property

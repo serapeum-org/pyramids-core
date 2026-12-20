@@ -592,7 +592,7 @@ class MeshDataset(_MeshFacades):
             element_dims=_element_dimension_names(rg, topo_info),
             data_variables=set(data_variables),
         )
-        # Decode the CF time coordinate onto the temporal variables, so `time_values` answers
+        # Decode the CF time coordinate onto the temporal variables, so `time_stamp` answers
         # real datetimes instead of positional indices wherever the file supplies the stamps
         # (issue #1381). Inert for a file with no CF time units.
         _decode_time_coordinate(rg, data_variables)
@@ -2596,7 +2596,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             def first_stamp(dataset: MeshDataset) -> tuple:
                 """The sort key of a dated dataset: its earliest stamp."""
                 stamps = dataset.time_stamp
-                # `dated_slots` holds only datasets whose `time_values` is non-empty, which
+                # `dated_slots` holds only datasets whose `time_stamp` is non-empty, which
                 # the type checker cannot see from the comprehension above.
                 assert stamps is not None
                 return _stamp_order(stamps[0])
@@ -3004,7 +3004,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """The layer coordinate values, when a layered variable carries them.
 
         Read from a layered variable's ``layer_values`` attribute. The UGRID reader does not
-        populate that attribute -- as with :attr:`time_values`, the coordinate is supplied by
+        populate that attribute -- as with :attr:`time_stamp`, the coordinate is supplied by
         whoever builds or transforms the dataset -- so this is normally ``None`` for a mesh
         read straight from a file.
 
@@ -3954,7 +3954,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def _alongtime_coord(self, operation: str) -> list:
         """The time coordinate the fitting / calculus members work against (issue #1377).
 
-        Uses :attr:`time_values`, which carries real datetimes for a file whose CF time
+        Uses :attr:`time_stamp`, which carries real datetimes for a file whose CF time
         coordinate decoded (issue #1381) and positional indices otherwise. The kernels convert
         either to a numeric axis, so an unevenly spaced output interval gives the right rate.
 
