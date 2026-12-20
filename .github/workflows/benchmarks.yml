@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 # Performance benchmarks are not a build gate: shared GitHub runners are too noisy to compare
-# absolute milliseconds commit-to-commit (see benchmarks/README.md). They upload the raw
+# absolute milliseconds commit-to-commit (see tests/benchmarks/README.md). They upload the raw
 # ``--benchmark-json`` as an artifact and feed github-action-benchmark, which publishes a trend chart
 # under gh-pages ``bench/`` and @-mentions on a regression — without ever failing the run.
 #
@@ -40,12 +40,22 @@ concurrency:
 
 jobs:
   benchmarks:
-    # On a workflow_run trigger, run only when the upstream bundle succeeded; the manual-dispatch
-    # arm always runs. workflow_run fires on `completed` for any conclusion, so a
-    # failed or cancelled bundle must not start a benchmark run with nothing fresh to measure.
+    # On a workflow_run trigger, run only when the upstream bundle succeeded AND it was building the
+    # default branch; the manual-dispatch arm always runs. Two separate guards:
+    #
+    # - conclusion: workflow_run fires on `completed` for any conclusion, so a failed or cancelled
+    #   bundle must not start a benchmark run with nothing fresh to measure.
+    # - head_branch: the bundle also runs on `pull_request` (path-filtered, see
+    #   bundle-pypi-wheels.yml), and a green PR bundle satisfies the conclusion guard on its own.
+    #   Benchmarks are deliberately not pull-request work -- they publish history to gh-pages and
+    #   measure nothing reliable on a shared runner -- so the branch is what decides, not the
+    #   conclusion alone. Merge-to-main and release both still reach this: the bundle runs on
+    #   `push: branches: [main]` and on `workflow_run` of `github-release`, and in both cases the
+    #   bundle's own head_branch is the default branch.
     if: >-
       ${{ github.event_name != 'workflow_run'
-          || github.event.workflow_run.conclusion == 'success' }}
+          || (github.event.workflow_run.conclusion == 'success'
+              && github.event.workflow_run.head_branch == github.event.repository.default_branch) }}
     name: benchmarks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     # The one job that pushes: github-action-benchmark appends to gh-pages `bench/` and posts the
@@ -84,7 +94,9 @@ jobs:
           version: v0.84.2
 
       - name: Run benchmarks and save results
-        # The ``benchmark`` task runs ``pytest benchmarks --benchmark-only …``; extra args are
+        # The ``benchmark`` task runs ``pytest tests/benchmarks -m benchmark --benchmark-only …``;
+        # the suite lives under tests/ but is deselected from every ordinary run by that marker
+        # (#1865), so this workflow is the only thing that executes it. Extra args are
         # forwarded to pytest-benchmark, so this also autosaves and writes the machine-readable
         # JSON consumed by the steps below. No ``--locked`` here: no core workflow locks the pixi
         # run (tests.yml included), so this follows repo convention. Caveat for a trend chart — an
@@ -143,7 +155,7 @@ jobs:
   import-timing:
     # Diagnostic, not a tracked metric: reports wall clock AGAINST CPU for `import pyramids` on each
     # runner OS, to tell a project regression from a one-machine problem. The tracked number lives in
-    # the `benchmarks` job above (benchmarks/test_bench_import.py), which is ubuntu-only because
+    # the `benchmarks` job above (tests/benchmarks/test_bench_import.py), which is ubuntu-only because
     # github-action-benchmark keys its history by benchmark name -- several OSes in one `bench/`
     # series would interleave three machines' timings. This job therefore feeds no chart and is a
     # separate job rather than a step, so it can carry its own matrix without touching that series.
