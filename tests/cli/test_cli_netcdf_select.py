@@ -42,11 +42,6 @@ def run(argv: list[str]) -> int:
     return namespace.func(namespace)
 
 
-def _readback_variable_count(path: str) -> int:
-    """How many data variables (i.e. kept bands) the written file exposes."""
-    return len(list(NetCDFBase.read_file(path).variable_names))
-
-
 def _readback_time(path: str) -> int:
     """The length of the written file's ``time`` dimension."""
     return NetCDFBase.read_file(path).dimension_sizes["time"]
@@ -83,7 +78,7 @@ class TestNcThin:
         out = str(tmp_path / "thin.nc")
         rc = run(["thin", MULTI, out, "--step", "time=2", OVERWRITE])
         assert rc == 0
-        kept = _readback_variable_count(out)
+        kept = _readback_time(out)
         assert kept == 12
         assert kept < SOURCE_STEPS
 
@@ -102,7 +97,7 @@ class TestNcHead:
         out = str(tmp_path / "head.nc")
         rc = run(["head", MULTI, out, "--count", "time=3", OVERWRITE])
         assert rc == 0
-        kept = _readback_variable_count(out)
+        kept = _readback_time(out)
         assert kept == 3
         assert kept < SOURCE_STEPS
 
@@ -121,7 +116,7 @@ class TestNcTail:
         out = str(tmp_path / "tail.nc")
         rc = run(["tail", MULTI, out, "--count", "time=3", OVERWRITE])
         assert rc == 0
-        kept = _readback_variable_count(out)
+        kept = _readback_time(out)
         assert kept == 3
         assert kept < SOURCE_STEPS
 
@@ -140,7 +135,7 @@ class TestNcDropIsel:
         out = str(tmp_path / "dropisel.nc")
         rc = run(["drop-isel", MULTI, out, "--index", "time=0", OVERWRITE])
         assert rc == 0
-        kept = _readback_variable_count(out)
+        kept = _readback_time(out)
         assert kept == 23
         assert kept < SOURCE_STEPS
 
@@ -159,7 +154,7 @@ class TestNcDropSel:
         out = str(tmp_path / "dropsel.nc")
         rc = run(["drop-sel", MULTI, out, "--label", "time=2001-02-16", OVERWRITE])
         assert rc == 0
-        kept = _readback_variable_count(out)
+        kept = _readback_time(out)
         assert kept == 23
         assert kept < SOURCE_STEPS
 
@@ -185,7 +180,7 @@ class TestNcDropSel:
             ]
         )
         assert rc == 0
-        assert _readback_variable_count(out) == SOURCE_STEPS
+        assert _readback_time(out) == SOURCE_STEPS
 
 
 class TestNcDropDuplicates:
@@ -196,7 +191,7 @@ class TestNcDropDuplicates:
         out = str(tmp_path / "dropdup.nc")
         rc = run(["drop-duplicates", MULTI, out, "--dim", "time", OVERWRITE])
         assert rc == 0
-        assert _readback_variable_count(out) == SOURCE_STEPS
+        assert _readback_time(out) == SOURCE_STEPS
 
     def test_bad_dimension_raises_value_error(self, tmp_path):
         """A dimension that is not a band dimension raises ValueError."""
