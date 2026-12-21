@@ -11,6 +11,12 @@ import pytest
 
 from pyramids.dataset import Dataset, GeoReference
 
+# Module-level marker so the whole file is deselected by the PR suite's `-m "not benchmark"`.
+# Every test below also carries pytest-benchmark's own `@pytest.mark.benchmark(group=...)`, which
+# would select on the same name -- this line is what keeps the gate honest if a future benchmark
+# is added without a group, and tests/guards/test_benchmark_suite_is_gated.py enforces it.
+pytestmark = pytest.mark.benchmark
+
 
 @pytest.mark.benchmark(group="raster-io")
 def test_from_array(benchmark, float_array: np.ndarray, geo_ref: GeoReference):
@@ -25,7 +31,7 @@ def test_read_array_full(
     benchmark, in_memory_dataset: Dataset, float_array: np.ndarray
 ):
     """Read the whole band into a NumPy array (warm block cache)."""
-    result = benchmark(in_memory_dataset.read_array)
+    result = benchmark(in_memory_dataset.io.read_array)
     assert result.shape == float_array.shape
 
 
@@ -33,13 +39,13 @@ def test_read_array_full(
 def test_read_array_bbox(benchmark, in_memory_dataset: Dataset):
     """Read a sub-window selected by a bbox in the raster's own CRS."""
     bbox = (0.0, -10.24, 10.24, 0.0)  # top-left quarter of a 2048x2048 @ 0.01deg raster
-    benchmark(lambda: in_memory_dataset.read_array(bbox=bbox, epsg=4326))
+    benchmark(lambda: in_memory_dataset.io.read_array(bbox=bbox, epsg=4326))
 
 
 @pytest.mark.benchmark(group="raster-io")
 def test_read_array_decimated(benchmark, in_memory_dataset: Dataset):
     """Read the band decimated to 512x512 via GDAL's RasterIO resampling path."""
-    benchmark(lambda: in_memory_dataset.read_array(out_shape=(512, 512)))
+    benchmark(lambda: in_memory_dataset.io.read_array(out_shape=(512, 512)))
 
 
 @pytest.mark.benchmark(group="raster-io")
@@ -47,7 +53,7 @@ def test_read_file_from_disk(benchmark, on_disk_tif: str):
     """Open a GeoTIFF from disk and read its band (reopened each round)."""
 
     def _open_and_read():
-        return Dataset.read_file(on_disk_tif).read_array()
+        return Dataset.read_file(on_disk_tif).io.read_array()
 
     benchmark(_open_and_read)
 
@@ -68,13 +74,13 @@ def test_write_geotiff(
 def test_to_cog(benchmark, in_memory_dataset: Dataset, tmp_path):
     """Write the raster as a Cloud Optimized GeoTIFF (tiling + overviews)."""
     dst = tmp_path / "out_cog.tif"
-    benchmark(lambda: in_memory_dataset.to_cog(str(dst)))
+    benchmark(lambda: in_memory_dataset.cog.to_cog(str(dst)))
 
 
 @pytest.mark.benchmark(group="raster-cog-read")
 def test_cog_full_read(benchmark, cog_on_disk: str):
     """Baseline: reopen the COG and read the whole band at full resolution."""
-    benchmark(lambda: Dataset.read_file(cog_on_disk).read_array())
+    benchmark(lambda: Dataset.read_file(cog_on_disk).io.read_array())
 
 
 @pytest.mark.benchmark(group="raster-cog-read")

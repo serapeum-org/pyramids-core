@@ -5,32 +5,44 @@ Micro-benchmarks for the hot raster/vector paths, built on
 operation X slower?"* — regression detection, not profiling. For *"why is X slow"* reach for a
 profiler (`pyinstrument`, `scalene`) instead.
 
-This directory is deliberately **outside `testpaths = ["tests"]`**, so it is never collected by the
-`main`, `plot`, `interop-tests`, `test-all` or `test-fast` tasks — your normal test runtime is
-unchanged. Benchmarks only run when you ask for them.
+This directory sits **inside `testpaths = ["tests"]`** so that a sweep of the test tree reaches it —
+it used to live at the repo root, outside that tree, and spent a month calling an API that #1838 had
+deleted because no pull request ever collected it (#1865). What keeps it out of your normal test
+runtime is the **marker**, not the path: every module declares `pytestmark = pytest.mark.benchmark`,
+and every selector that collects the whole tree passes `-m "not benchmark"`: the `main`,
+`test-all` and `test-fast` tasks, the pull-request test matrix, and the `pytest-check`
+pre-commit hook. Anything that invokes pytest with no path falls back to `testpaths` and so
+needs the exclusion.
+A bare `pytest` with no `-m` DOES now collect and run all 39 — the exclusion lives in the
+selectors above, not in the directory. That is the trade the move made: the suite is reachable
+from a sweep of the test tree, which is the point, so anything new that collects the tree has
+to opt out of it explicitly.
+
+Use the `e2e` environment, not `dev`: three benchmarks measure the lazy/dask path, which needs the
+pyramids-lazy backend, and `e2e` is the only core environment that installs it (#1834).
 
 ## Running
 
 ```bash
 # the whole suite, with a compact stats table
-pixi run -e dev benchmark
+pixi run -e e2e benchmark
 
 # equivalently / with options
-pixi run -e dev pytest benchmarks --benchmark-only
+pixi run -e e2e pytest tests/benchmarks -m benchmark --benchmark-only
 
 # one module or one group
-pixi run -e dev pytest benchmarks/test_bench_spatial.py
-pixi run -e dev pytest benchmarks --benchmark-only -k reproject
+pixi run -e e2e pytest tests/benchmarks/test_bench_spatial.py
+pixi run -e e2e pytest tests/benchmarks -m benchmark --benchmark-only -k reproject
 ```
 
 ## Catching a regression
 
 ```bash
 # save a baseline on the branch you trust
-pixi run -e dev pytest benchmarks --benchmark-autosave
+pixi run -e e2e pytest tests/benchmarks -m benchmark --benchmark-autosave
 
 # on a change, compare and fail if mean regresses >10%
-pixi run -e dev pytest benchmarks --benchmark-compare --benchmark-compare-fail=mean:10%
+pixi run -e e2e pytest tests/benchmarks -m benchmark --benchmark-compare --benchmark-compare-fail=mean:10%
 ```
 
 Saved runs live under `.benchmarks/` (git-ignored).
@@ -41,11 +53,14 @@ One module per subsystem (a list, not a table, so every line stays within the re
 
 - **`test_bench_raster_io.py`** — `from_array`; `read_array` (full / bbox / `out_shape`); `read_file`; GeoTIFF
   write; COG write; and COG decimated reads (`read_part` / `preview` / `point` / `read_tile`) vs a full read.
-- **`test_bench_spatial.py`** — `crop`, `to_crs` (→ Web Mercator), `resample`, `align`, and `warped_view`
-  (lazy windowed read).
+- **`test_bench_spatial.py`** — `spatial.crop`, `spatial.to_crs` (→ Web Mercator),
+  `spatial.resample`, `spatial.align`, and `spatial.to_crs(..., multithread=True)` (lazy windowed
+  read — the path the removed `warped_view` delegated to, which is why
+  `test_warped_view_windowed_read` keeps its name).
 - **`test_bench_vectorize.py`** — `to_polygons`, `contour`, `sieve`, `proximity`.
-- **`test_bench_collection.py`** — `DatasetCollection`: `from_dataset`, `mean` (temporal reduction), `apply`,
-  `to_cog_stack`, `merge` (mosaic).
+- **`test_bench_collection.py`** — `DatasetCollection`: `from_dataset`, `mean` (temporal reduction),
+  `apply`, `to_file(driver="cog")` (the replacement for the removed `to_cog_stack`), `merge`
+  (mosaic).
 - **`test_bench_netcdf.py`** — NetCDF multidim `read_array` **eager vs lazy (dask)**, `isel`, `sel`, `subset`.
 - **`test_bench_feature.py`** — `FeatureCollection.fishnet`, rasterize (`Dataset.from_features`),
   `with_centroid`, `geodesic_area`.

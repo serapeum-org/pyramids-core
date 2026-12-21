@@ -25,6 +25,12 @@ import pytest
 
 from pyramids.dataset import Dataset
 
+# Module-level marker so the whole file is deselected by the PR suite's `-m "not benchmark"`.
+# Every test below also carries pytest-benchmark's own `@pytest.mark.benchmark(group=...)`, which
+# would select on the same name -- this line is what keeps the gate honest if a future benchmark
+# is added without a group, and tests/guards/test_benchmark_suite_is_gated.py enforces it.
+pytestmark = pytest.mark.benchmark
+
 CHUNK = 256
 
 
@@ -42,13 +48,13 @@ def _largest_chunk_nbytes(lazy: object) -> int:
 @pytest.mark.benchmark(group="memory")
 def test_lazy_read_is_memory_bounded(benchmark, on_disk_tif: str):
     """A chunked dask read is split into bounded pieces — the precondition for streaming."""
-    eager = Dataset.read_file(on_disk_tif).read_array()
+    eager = Dataset.read_file(on_disk_tif).io.read_array()
     full_nbytes = int(eager.nbytes)
     # Match the lazy side exactly: both take the plain mean in float64, so the equality check
     # compares the same quantity (not nanmean-vs-mean) and is robust to float32 summation order.
     eager_mean = float(eager.mean(dtype="float64"))
 
-    lazy = Dataset.read_file(on_disk_tif).read_array(chunks=CHUNK)
+    lazy = Dataset.read_file(on_disk_tif).io.read_array(chunks=CHUNK)
     assert hasattr(lazy, "chunks"), "a chunked read_array must return a lazy dask array"
     assert lazy.npartitions > 1, "the read must be split into multiple chunks to stream"
     max_chunk_nbytes = _largest_chunk_nbytes(lazy)
@@ -59,12 +65,14 @@ def test_lazy_read_is_memory_bounded(benchmark, on_disk_tif: str):
 
     lazy_mean = float(
         Dataset.read_file(on_disk_tif)
-        .read_array(chunks=CHUNK)
+        .io.read_array(chunks=CHUNK)
         .mean(dtype="float64")
         .compute()
     )
     assert lazy_mean == pytest.approx(eager_mean, rel=1e-5)
 
     benchmark(
-        lambda: Dataset.read_file(on_disk_tif).read_array(chunks=CHUNK).mean().compute()
+        lambda: (
+            Dataset.read_file(on_disk_tif).io.read_array(chunks=CHUNK).mean().compute()
+        )
     )

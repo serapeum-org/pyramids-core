@@ -21,11 +21,17 @@ module -- each one fails if the change that introduced it is reverted.
    `github-release.yml`'s `prepare` / `release` must not have `persist-credentials: false` (#1794,
    #1806).
 
-4. `benchmarks.yml` must run after the bundle via `workflow_run`, gated on the bundle succeeding. The
-   suite is otherwise sampled only nightly / on manual dispatch, so a build (including the release path
-   `github-release -> Bundle PyPI Wheels`) leaves no benchmark datapoint. And `workflow_run` fires on
-   `completed` regardless of outcome, so without a `conclusion == 'success'` gate a failed bundle run
-   would start a benchmark run with nothing fresh to measure (#1821).
+4. `benchmarks.yml` must run after the bundle via `workflow_run`, gated on the bundle having
+   succeeded AND on it having built THIS repository's default branch. The `workflow_run` chain is the only
+   automatic sampling -- the nightly cron was dropped in #1837 once the chain covered every merge to
+   `main` and every release -- so without the trigger a build leaves no benchmark datapoint. The two
+   three parts of the gate guard different mistakes, none implying the others: `workflow_run` fires
+   on `completed` regardless of outcome, so without `conclusion == 'success'` a failed bundle starts
+   a run with nothing fresh to measure (#1821); the bundle also runs on `pull_request`, so without
+   the `head_branch` check a green PR bundle starts a run that publishes history to `gh-pages`; and
+   branch names are not unique across forks, so without `head_repository.full_name ==
+   github.repository` a fork PR on a branch of its own called `main` passes the branch check anyway
+   (#1865).
 """
 
 from __future__ import annotations
@@ -488,4 +494,52 @@ class TestBenchmarksRunAfterTheBundle:
             assert "workflow_run.conclusion == 'success'" in guard, (
                 f"this benchmark job does not require the upstream bundle run to have succeeded, so "
                 f"a failed or cancelled bundle still starts a benchmark run (#1821): {guard}"
+            )
+
+    def test_it_runs_only_for_the_default_branch(self):
+        """A green bundle is not enough -- it must also have been building the default branch.
+
+        Test scenario:
+            `bundle-pypi-wheels.yml` also runs on `pull_request` (path-filtered), and such a run can
+            finish green, which satisfies the conclusion gate above on its own. Benchmarks are
+            deliberately not pull-request work: the job pushes history to `gh-pages`, and absolute
+            milliseconds off a shared runner are not comparable anyway. So the branch has to be part
+            of the gate, not the conclusion alone (#1865).
+
+            Both paths that should reach this job still do, because in each the bundle's own
+            `head_branch` is the default branch: the merge path triggers on
+            `push: branches: [main]`, and the release path triggers on `workflow_run` of
+            `github-release`, which is dispatched on `main`.
+        """
+        parsed = yaml.safe_load(_BENCHMARKS.read_text(encoding="utf-8"))
+        guards = [
+            " ".join(str(job["if"]).split())
+            for job in parsed["jobs"].values()
+            if "if" in job
+        ]
+
+        assert guards, (
+            "no job-level `if:` in benchmarks.yml -- nothing restricts the `workflow_run` trigger "
+            "to the default branch, so a green pull-request bundle starts a benchmark run (#1865)"
+        )
+        for guard in guards:
+            assert "workflow_run.head_branch" in guard, (
+                f"this benchmark job does not inspect the upstream run's `head_branch`, so a green "
+                f"bundle built for a pull request still starts a benchmark run that publishes to "
+                f"gh-pages (#1865): {guard}"
+            )
+            assert "default_branch" in guard, (
+                f"this benchmark job compares `head_branch` against something other than "
+                f"`github.event.repository.default_branch`. Compare against the repository's own "
+                f"default branch rather than hardcoding a name, as prune-caches.yml does "
+                f"(#1865): {guard}"
+            )
+            assert "head_repository.full_name == github.repository" in guard, (
+                f"this benchmark job gates on the branch NAME alone, so a fork pull request whose "
+                f"head branch is itself called `main` satisfies it. Add the repository check the "
+                f"three sibling workflow_run consumers already use -- "
+                f"`github.event.workflow_run.head_repository.full_name == github.repository` "
+                f"(bundle-pypi-wheels.yml, docker-release.yml, github-pages-mkdocs.yml) -- which is "
+                f"also what this workflow's own zizmor-ignore comment claims it does "
+                f"(#1865): {guard}"
             )

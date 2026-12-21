@@ -17,9 +17,15 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-import xarray as xr
 
 from pyramids.netcdf import NetCDF
+
+# Guarded, not bare: pytest IMPORTS every module under tests/ during collection, and marker
+# deselection happens afterwards -- so a bare `import xarray` here would abort the extras-free
+# bare-wheel run (`-m "core and not ..."`) even though these benchmarks are never selected by it.
+# `importorskip` turns that into a module skip. xarray is used only to build the synthetic cube
+# below, through `NetCDF.from_xarray`, which is one of the two sanctioned xarray entry points.
+xr = pytest.importorskip("xarray")
 
 TIME = 12
 SIZE = 512
@@ -30,9 +36,13 @@ VARIABLE = "temperature"
 # dimension". The warning is benign — selection still resolves and every benchmark passes — so it is
 # silenced here to keep the benchmark output clean rather than adding a CF time unit that would make
 # label selection go through datetime decoding.
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:dimension #0 .*is not a Time or Vertical dimension:RuntimeWarning"
-)
+pytestmark = [
+    # Deselected by the PR suite's `-m "not benchmark"`; see the other benchmark modules.
+    pytest.mark.benchmark,
+    pytest.mark.filterwarnings(
+        "ignore:dimension #0 .*is not a Time or Vertical dimension:RuntimeWarning"
+    ),
+]
 
 
 @pytest.fixture(scope="session")
@@ -88,7 +98,7 @@ def test_sel(benchmark, netcdf_path: str):
 def test_subset(benchmark, netcdf_path: str):
     """Spatial subset of a variable by a geographic bbox."""
     benchmark(
-        lambda: NetCDF.read_file(netcdf_path).subset(
+        lambda: NetCDF.read_file(netcdf_path).selection.subset(
             VARIABLE,
             time=0,
             bbox=(5.0, 25.0, 35.0, 45.0),
