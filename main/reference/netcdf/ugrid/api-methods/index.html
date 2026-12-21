@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8259,7 +8259,7 @@
 
 
 <h1 id="meshdataset-complete-method-reference"><a class="toclink" href="#meshdataset-complete-method-reference">MeshDataset — Complete Method Reference</a><a class="headerlink" href="#meshdataset-complete-method-reference" title="Permanent link">#</a></h1>
-<p><code>MeshDataset</code> exposes 143 public methods and 20 properties. Many are
+<p><code>MeshDataset</code> exposes 143 public methods and 24 properties. Many are
 inherited from the <code>_MeshFacades</code> mixin and do not appear directly on
 the class definition, making them hard to discover via code search or
 LLM introspection. This page lists <strong>every</strong> public method and property
@@ -8318,7 +8318,17 @@ grouped by category.</p>
 <tr>
 <td><code>bounds</code></td>
 <td><strong>(D)</strong></td>
-<td>Bounding box <code>(xmin, ymin, xmax, ymax)</code></td>
+<td>Bounding box as a one-row <code>GeoDataFrame</code> polygon</td>
+</tr>
+<tr>
+<td><code>total_bounds</code></td>
+<td><strong>(D)</strong></td>
+<td>Bounding box <code>[minx, miny, maxx, maxy]</code> as a NumPy array</td>
+</tr>
+<tr>
+<td><code>top_left_corner</code></td>
+<td><strong>(D)</strong></td>
+<td>North-west corner <code>[minx, maxy]</code></td>
 </tr>
 <tr>
 <td><code>global_attributes</code></td>
@@ -8356,9 +8366,14 @@ grouped by category.</p>
 <td>Full metadata summary (<code>MeshMetadata</code>)</td>
 </tr>
 <tr>
-<td><code>time_values</code></td>
+<td><code>time_stamp</code></td>
 <td><strong>(D)</strong></td>
 <td>Parsed time coordinate values, or <code>None</code></td>
+</tr>
+<tr>
+<td><code>time_values</code></td>
+<td><strong>(D)</strong></td>
+<td>Deprecated alias for <code>time_stamp</code></td>
 </tr>
 <tr>
 <td><code>volume_topology</code></td>
@@ -9055,17 +9070,17 @@ both paths.</p>
 <hr />
 <h2 id="temporal-operations"><a class="toclink" href="#temporal-operations">Temporal Operations</a><a class="headerlink" href="#temporal-operations" title="Permanent link">#</a></h2>
 <div class="admonition warning">
-<p class="admonition-title">Behaviour change: <code>time_values</code> now carries decoded dates</p>
+<p class="admonition-title">Behaviour change: <code>time_stamp</code> carries decoded dates</p>
 <p>For a file whose time variable declares CF <code>units</code> (<code>"&lt;interval&gt; since &lt;origin&gt;"</code>),
-<code>time_values</code> and <code>to_dataframe()["time"]</code> return <strong>decoded stamps</strong> — <code>numpy.datetime64</code>
+<code>time_stamp</code> and <code>to_dataframe()["time"]</code> return <strong>decoded stamps</strong> — <code>numpy.datetime64</code>
 for the Gregorian calendar family, <code>cftime</code> objects for a model calendar such as
 <code>360_day</code>. They previously returned positional integers for those files.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># before</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">ds</span><span class="o">.</span><span class="n">time_values</span>            <span class="c1"># [0, 1]</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">ds</span><span class="o">.</span><span class="n">time_stamp</span>             <span class="c1"># [0, 1]</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="c1"># after</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">ds</span><span class="o">.</span><span class="n">time_values</span>            <span class="c1"># [datetime64('2001-05-05T00:00:05'), ...]</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">ds</span><span class="o">.</span><span class="n">time_stamp</span>             <span class="c1"># [datetime64('2001-05-05T00:00:05'), ...]</span>
 </code></pre></div>
-<p>Code that treated the values as integers (<code>ds.time_values[0] + 1</code>, or comparing against
+<p>Code that treated the values as integers (<code>ds.time_stamp[0] + 1</code>, or comparing against
 <code>0</code>) needs updating. A file carrying <strong>no</strong> CF time units is unaffected and still reports
 positional indices, so the fallback behaviour is unchanged.</p>
 <p>This lands as a behaviour change within the <code>0.x</code> line rather than as a major release:

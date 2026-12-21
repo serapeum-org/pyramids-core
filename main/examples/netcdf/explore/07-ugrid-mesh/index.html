@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8782,11 +8782,11 @@ ug</div>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s1">'nodes:'</span><span class="p">,</span> <span class="n">ug</span><span class="o">.</span><span class="n">n_node</span><span class="p">,</span> <span class="s1">'| faces:'</span><span class="p">,</span> <span class="n">ug</span><span class="o">.</span><span class="n">n_face</span><span class="p">,</span> <span class="s1">'| edges:'</span><span class="p">,</span> <span class="n">ug</span><span class="o">.</span><span class="n">n_edge</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s1">'mesh:'</span><span class="p">,</span> <span class="n">ug</span><span class="o">.</span><span class="n">mesh</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s1">'bounds:'</span><span class="p">,</span> <span class="n">ug</span><span class="o">.</span><span class="n">bounds</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'bounds:'</span><span class="p">,</span> <span class="n">ug</span><span class="o">.</span><span class="n">total_bounds</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-3">print('nodes:', ug.n_node, '| faces:', ug.n_face, '| edges:', ug.n_edge)
 print('mesh:', ug.mesh)
-print('bounds:', ug.bounds)</div>
+print('bounds:', ug.total_bounds)</div>
 </div>
 </div>
 </div>
@@ -8799,8 +8799,8 @@ print('bounds:', ug.bounds)</div>
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>nodes: 16 | faces: 4 | edges: 0
-mesh: &lt;pyramids.netcdf.ugrid.mesh.Mesh2d object at 0x7f74c1c10980&gt;
-bounds: (-0.3252372145652771, -0.26931479573249817, 0.38283485174179077, 0.2782424986362457)
+mesh: &lt;pyramids.netcdf.ugrid.mesh.Mesh2d object at 0x7f938858c980&gt;
+bounds: [-0.32523721 -0.2693148   0.38283485  0.2782425 ]
 </pre>
 </div>
 </div>
@@ -8851,7 +8851,7 @@ bounds: (-0.3252372145652771, -0.26931479573249817, 0.38283485174179077, 0.27824
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[4]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7f74c1770980&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7f9387a0c980&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9119,7 +9119,7 @@ print('faces before:', ug.n_face, '| faces after crop:', cropped.n_face)</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[9]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7f74b90f3c50&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7f937f813d90&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
@@ -9394,7 +9394,7 @@ print('faces inside the triangle:', triangle_crop.n_face)</div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[14]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
-<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7f74b8fbb890&gt;</pre>
+<pre>&lt;cleopatra.glyphs.gridded.mesh_glyph.MeshGlyph at 0x7f937f8db9d0&gt;</pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">

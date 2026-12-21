@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -7967,7 +7967,7 @@ Hold "Ctrl" to enable pan &amp; zoom
       +mesh : Mesh2d
       +variable_names
       +n_node / n_face / n_edge
-      +bounds · crs · epsg
+      +bounds · total_bounds · crs · epsg
       +get_data(name)
       +to_dataset(var, cell_size)
       +to_geodataframe(var, location)
@@ -8041,7 +8041,7 @@ Hold "Ctrl" to enable pan &amp; zoom
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="c1"># Access mesh topology</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Nodes: </span><span class="si">{</span><span class="n">ds</span><span class="o">.</span><span class="n">n_node</span><span class="si">}</span><span class="s2">, Faces: </span><span class="si">{</span><span class="n">ds</span><span class="o">.</span><span class="n">n_face</span><span class="si">}</span><span class="s2">, Edges: </span><span class="si">{</span><span class="n">ds</span><span class="o">.</span><span class="n">n_edge</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Bounds: </span><span class="si">{</span><span class="n">ds</span><span class="o">.</span><span class="n">bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Bounds: </span><span class="si">{</span><span class="n">ds</span><span class="o">.</span><span class="n">total_bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="c1"># Access data</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">water_level</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="s2">"water_level"</span><span class="p">]</span>

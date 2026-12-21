@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9663,13 +9663,13 @@ After set_crs:    CRS = EPSG:28992
 </clipboard-copy>
 </div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="n">ds_wgs84</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">4326</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Original bounds (EPSG:28992): </span><span class="si">{</span><span class="n">ds</span><span class="o">.</span><span class="n">bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Reprojected bounds (WGS 84): </span><span class="si">{</span><span class="n">ds_wgs84</span><span class="o">.</span><span class="n">bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Original bounds (EPSG:28992): </span><span class="si">{</span><span class="n">ds</span><span class="o">.</span><span class="n">total_bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Reprojected bounds (WGS 84): </span><span class="si">{</span><span class="n">ds_wgs84</span><span class="o">.</span><span class="n">total_bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"New CRS: </span><span class="si">{</span><span class="n">ds_wgs84</span><span class="o">.</span><span class="n">epsg</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 <div class="clipboard-copy-txt" id="cell-4">ds_wgs84 = ds.spatial.to_crs(4326)
-print(f"Original bounds (EPSG:28992): {ds.bounds}")
-print(f"Reprojected bounds (WGS 84): {ds_wgs84.bounds}")
+print(f"Original bounds (EPSG:28992): {ds.total_bounds}")
+print(f"Reprojected bounds (WGS 84): {ds_wgs84.total_bounds}")
 print(f"New CRS: {ds_wgs84.epsg}")</div>
 </div>
 </div>
@@ -9682,8 +9682,8 @@ print(f"New CRS: {ds_wgs84.epsg}")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Original bounds (EPSG:28992): (0.0, 0.0, 400.0, 400.0)
-Reprojected bounds (WGS 84): (3.3134090710064177, 47.97476588466149, 3.3189057210154167, 47.9784566419206)
+<pre>Original bounds (EPSG:28992): [  0.   0. 400. 400.]
+Reprojected bounds (WGS 84): [ 3.31340907 47.97476588  3.31890572 47.97845664]
 New CRS: 4326
 </pre>
 </div>

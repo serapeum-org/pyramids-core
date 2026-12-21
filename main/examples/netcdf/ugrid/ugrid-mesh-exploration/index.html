@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -10273,8 +10273,8 @@ print(type(fc))</div>
 <span class="n">ds_wgs84</span> <span class="o">=</span> <span class="n">synth_ds</span><span class="o">.</span><span class="n">spatial</span><span class="o">.</span><span class="n">to_crs</span><span class="p">(</span><span class="mi">4326</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Original EPSG: </span><span class="si">{</span><span class="n">synth_ds</span><span class="o">.</span><span class="n">epsg</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Reprojected EPSG: </span><span class="si">{</span><span class="n">ds_wgs84</span><span class="o">.</span><span class="n">epsg</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Original bounds: </span><span class="si">{</span><span class="n">synth_ds</span><span class="o">.</span><span class="n">bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"WGS84 bounds:    </span><span class="si">{</span><span class="n">ds_wgs84</span><span class="o">.</span><span class="n">bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Original bounds: </span><span class="si">{</span><span class="n">synth_ds</span><span class="o">.</span><span class="n">total_bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"WGS84 bounds:    </span><span class="si">{</span><span class="n">ds_wgs84</span><span class="o">.</span><span class="n">total_bounds</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">()</span>
 <span class="nb">print</span><span class="p">(</span>
     <span class="sa">f</span><span class="s2">"Data preserved: </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">array_equal</span><span class="p">(</span><span class="n">synth_ds</span><span class="p">[</span><span class="s1">'bathymetry'</span><span class="p">]</span><span class="o">.</span><span class="n">data</span><span class="p">,</span><span class="w"> </span><span class="n">ds_wgs84</span><span class="p">[</span><span class="s1">'bathymetry'</span><span class="p">]</span><span class="o">.</span><span class="n">data</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
@@ -10284,8 +10284,8 @@ print(type(fc))</div>
 ds_wgs84 = synth_ds.spatial.to_crs(4326)
 print(f"Original EPSG: {synth_ds.epsg}")
 print(f"Reprojected EPSG: {ds_wgs84.epsg}")
-print(f"Original bounds: {synth_ds.bounds}")
-print(f"WGS84 bounds:    {ds_wgs84.bounds}")
+print(f"Original bounds: {synth_ds.total_bounds}")
+print(f"WGS84 bounds:    {ds_wgs84.total_bounds}")
 print()
 print(
     f"Data preserved: {np.array_equal(synth_ds['bathymetry'].data, ds_wgs84['bathymetry'].data)}"
@@ -10390,7 +10390,7 @@ print(f"  Variables: {ds_roundtrip.variable_names}")</div>
 <span class="c1"># Tidal signal: water level varies with time and position</span>
 <span class="n">water_levels</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_hours</span><span class="p">,</span> <span class="n">subset</span><span class="o">.</span><span class="n">n_face</span><span class="p">))</span>
 <span class="n">sub_cx</span><span class="p">,</span> <span class="n">sub_cy</span> <span class="o">=</span> <span class="n">subset</span><span class="o">.</span><span class="n">mesh</span><span class="o">.</span><span class="n">face_centroids</span>
-<span class="n">sub_xmin</span><span class="p">,</span> <span class="n">sub_ymin</span><span class="p">,</span> <span class="n">sub_xmax</span><span class="p">,</span> <span class="n">sub_ymax</span> <span class="o">=</span> <span class="n">subset</span><span class="o">.</span><span class="n">bounds</span>
+<span class="n">sub_xmin</span><span class="p">,</span> <span class="n">sub_ymin</span><span class="p">,</span> <span class="n">sub_xmax</span><span class="p">,</span> <span class="n">sub_ymax</span> <span class="o">=</span> <span class="n">subset</span><span class="o">.</span><span class="n">total_bounds</span>
 <span class="n">sub_x_norm</span> <span class="o">=</span> <span class="p">(</span><span class="n">sub_cx</span> <span class="o">-</span> <span class="n">sub_xmin</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">sub_xmax</span> <span class="o">-</span> <span class="n">sub_xmin</span><span class="p">)</span>
 
 <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_hours</span><span class="p">):</span>
@@ -10409,7 +10409,7 @@ time_hours = np.arange(n_hours)
 # Tidal signal: water level varies with time and position
 water_levels = np.zeros((n_hours, subset.n_face))
 sub_cx, sub_cy = subset.mesh.face_centroids
-sub_xmin, sub_ymin, sub_xmax, sub_ymax = subset.bounds
+sub_xmin, sub_ymin, sub_xmax, sub_ymax = subset.total_bounds
 sub_x_norm = (sub_cx - sub_xmin) / (sub_xmax - sub_xmin)
 
 for t in range(n_hours):
