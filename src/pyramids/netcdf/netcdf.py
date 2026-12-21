@@ -10,6 +10,7 @@ import gc
 import itertools
 import logging
 import math
+import operator
 import os
 import re
 import sys
@@ -71,7 +72,7 @@ from pyramids.dataset.dataset import (
     _invalidate_cached_accessors,
 )
 from pyramids.dataset.engines._read_window import resolve_read_window
-from pyramids.dataset.engines.analysis import _DERIVE_NO_DATA
+from pyramids.dataset.engines.analysis import _DERIVE_NO_DATA, _Analysis
 from pyramids.dataset.engines.io import _IO, _caller_stacklevel
 from pyramids.dataset.transform import GeoTransform
 from pyramids.netcdf import dict_io as _dict_io
@@ -2481,6 +2482,36 @@ class _NetCDFIO(_IO):
             # container-aware `to_file` facade.
             return cast("NetCDFBase", self._ds).to_file(path, **kwargs)
         return super().to_file(path, *args, **kwargs)
+
+
+class _NetCDFAnalysis(_Analysis):
+    """The :class:`~pyramids.dataset.engines.analysis._Analysis` engine, container-aware for clip.
+
+    `_Analysis.clip` works on a single raster and refuses a container, because the
+    container fan-out could not carry a value-transforming operation safely (the
+    rebuild re-stamps the source's packing recipe over the transformed values,
+    #1858). The fan-out now takes a ``value_preserving`` flag, so a container
+    ``clip`` can fan out over every variable with that flag ``False`` — reading
+    physical values and skipping the re-stamp — instead of refusing. Every other
+    read and every non-container receiver keeps the base ``_Analysis`` path.
+    """
+
+    def clip(self, min: Any = None, max: Any = None) -> Any:
+        """Clamp every variable of a container, or the single raster otherwise.
+
+        A container (`_is_md_array` and not a `_is_subset` variable) fans ``clip``
+        out over its spatial variables with ``value_preserving=False``; anything
+        else — a single variable or a plain raster — uses the base `_Analysis.clip`
+        unchanged.
+        """
+        owner = self._ds
+        if getattr(owner, "_is_md_array", False) and not getattr(
+            owner, "_is_subset", False
+        ):
+            return cast("NetCDFBase", owner)._apply_to_all_variables(
+                "analysis.clip", {"min": min, "max": max}, value_preserving=False
+            )
+        return super().clip(min, max)
 
 
 class NetCDFBase(CFHistoryMixin, Dataset):
@@ -5834,6 +5865,17 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         return _NetCDFIO(self)
 
+    @property
+    def analysis(self) -> _NetCDFAnalysis:
+        """Analysis engine (``nc.analysis``), container-aware for clip — see :class:`_NetCDFAnalysis`.
+
+        Overrides :attr:`Dataset.analysis` to return a :class:`_NetCDFAnalysis`, so a
+        container-wide ``clip`` fans out over every variable (value-transform safe)
+        instead of being refused (#1858). Every other member, and every
+        non-container receiver, is the inherited ``_Analysis`` behaviour.
+        """
+        return _NetCDFAnalysis(self)
+
     # NetCDFBase adds a leading `variable` selector (and unpack/bbox/masked
     # options) on top of the RasterBase read_array contract; the wider
     # signature is deliberate and not Liskov-substitutable.
@@ -7642,7 +7684,13 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         writer.write_whole(name, plane)
 
     def _apply_to_all_variables(
-        self, operation, op_kwargs, path=None, *, warn_demoted=True
+        self,
+        operation,
+        op_kwargs,
+        path=None,
+        *,
+        warn_demoted=True,
+        value_preserving=True,
     ):
         """Apply a spatial operation to every gridded variable in the container.
 
@@ -7689,11 +7737,23 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self._warn_demoted_variables(rg, aux_vars, operation, warn_demoted)
 
         if path is not None:
+            # The streaming slab writer carries the source's packing recipe, so it
+            # is only correct for a value-preserving op (crop / to_crs / resample).
+            # No value-transforming caller passes a `path` today — `clip` fans out
+            # eagerly — so this branch always runs value-preserving; a future
+            # streaming value-transform would need the same `value_preserving`
+            # threading here (#1858).
             return self._to_file_via_stream_or_eager(
                 operation, op_kwargs, spatial_vars, aux_vars, path
             )
 
-        return self._fan_out_eager(spatial_vars, aux_vars, operation, op_kwargs)
+        return self._fan_out_eager(
+            spatial_vars,
+            aux_vars,
+            operation,
+            op_kwargs,
+            value_preserving=value_preserving,
+        )
 
     @staticmethod
     def _storable_no_data(no_data_value: Any, array: Any) -> Any:
@@ -7777,7 +7837,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return scalar
 
     def _fan_out_eager(
-        self, spatial_vars, aux_vars, operation, op_kwargs
+        self, spatial_vars, aux_vars, operation, op_kwargs, value_preserving=True
     ) -> NetCDFBase:
         """Build an in-memory container by applying ``operation`` to each spatial variable.
 
@@ -7785,26 +7845,36 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         (the first variable creates it); non-spatial auxiliary variables are then carried through
         unchanged. This is the historical eager fan-out — the ``path=None`` default of
         :meth:`_apply_to_all_variables`.
+
+        ``value_preserving`` says whether ``operation`` leaves values unchanged. ``True``
+        (crop / to_crs / resample) reads the stored counts and re-stamps the source's
+        scale/offset onto the rebuild, so the packing recipe still describes it. ``False``
+        (a value transform such as ``clip``, #1858) reads physical values and skips the
+        re-stamp, since the operation works in physical space and drops the packing — a
+        re-stamp there would scale the result by the source factor (the `3570.25` defect).
         """
         result = None
         for var_name in spatial_vars:
             var = self._require_raster_variable(var_name)
-            var_result = getattr(var, operation)(**op_kwargs)
+            # `attrgetter`, not `getattr`, so a dotted engine path resolves too
+            # (e.g. `analysis.clip`); a plain name like `crop` is unchanged.
+            var_result = operator.attrgetter(operation)(var)(**op_kwargs)
             # to_crs returns a VRT — materialize before the source goes
             # out of scope. read_array also squeezes singleton-band 3-D
             # variables to 2-D, so re-expand when the variable carried a
             # band/time/level dim originally.
             #
-            # `unpack=False`: the rebuild is a copy of the store, and
-            # `_carry_variable_attrs` stamps the source's scale/offset back
-            # onto it below, so the array written here has to be the counts
-            # that recipe describes. Reading physical values and then
-            # declaring the packing over them applies it twice.
+            # `unpack` follows `value_preserving`: a value-preserving op keeps the
+            # stored counts (`unpack=False`) and `_carry_variable_attrs` re-stamps
+            # the source scale/offset below, so the array written here has to be
+            # the counts that recipe describes. A value transform reads physical
+            # values (`unpack=True`) and the re-stamp is skipped, so the rebuild
+            # holds the transformed values with no packing declared over them.
             # `squeeze=True` keeps the classic flattened `(bands, rows, cols)` this rebuild's
             # `unflatten_band_axes` expects, rather than the dimension-preserving default a
             # variable now returns (#1241); the compensation below then stays the inverse of
             # GDAL's flatten exactly as before.
-            var_arr = var_result.read_array(unpack=False, squeeze=True)
+            var_arr = var_result.read_array(unpack=not value_preserving, squeeze=True)
             if var_arr.ndim == 2 and var._band_dim_name is not None:
                 var_arr = np.expand_dims(var_arr, axis=0)
             # Un-flatten the band axes back to one axis per band dimension — the
@@ -7868,7 +7938,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # preserves. Written in place rather than re-stamped through
                 # `set_variable`, which would write the array a second time and
                 # drop the `grid_mapping` that `from_array` just added.
-                NetCDFBase._carry_variable_attrs(result, var_name, var)
+                NetCDFBase._carry_variable_attrs(
+                    result, var_name, var, value_preserving=value_preserving
+                )
             else:
                 # Subsequent variables: drop into the existing container through
                 # the classic-raster `Dataset.from_array`, which reads at most a
@@ -7903,7 +7975,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 result.variables.set(var_name, ds, copy=False)
                 # `set_variable` carries `_variable_attrs` but not the packing
                 # slots, which GDAL keeps outside the attribute dictionary.
-                NetCDFBase._carry_variable_attrs(result, var_name, var)
+                NetCDFBase._carry_variable_attrs(
+                    result, var_name, var, value_preserving=value_preserving
+                )
 
         self._carry_aux_variables(cast("NetCDFBase", result), aux_vars, operation)
         self._carry_aux_dimension_coordinates(
@@ -7913,7 +7987,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
     @staticmethod
     def _carry_variable_attrs(
-        container: NetCDFBase, var_name: str, source: Any
+        container: NetCDFBase, var_name: str, source: Any, value_preserving: bool = True
     ) -> None:
         """Copy a source variable's own CF attributes and packing onto a rebuild.
 
@@ -7946,10 +8020,16 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             container: The freshly built container holding `var_name`.
             var_name: Name of the variable to stamp.
             source: The variable the attributes and packing are copied from.
+            value_preserving: Whether the operation left values unchanged. `True`
+                re-stamps the source's `scale_factor` / `add_offset` (the rebuild
+                holds stored counts). `False` (a value transform such as `clip`,
+                #1858) skips the packing: the rebuild already holds physical
+                values, so re-stamping would scale them by the source factor. CF
+                attributes (`long_name`, `standard_name`, …) are carried either way.
         """
         attrs = dict(getattr(source, "_variable_attrs", {}) or {})
-        scale = getattr(source, "_scale", None)
-        offset = getattr(source, "_offset", None)
+        scale = getattr(source, "_scale", None) if value_preserving else None
+        offset = getattr(source, "_offset", None) if value_preserving else None
         rg = (
             container._working_group()
             if attrs or scale is not None or offset is not None
