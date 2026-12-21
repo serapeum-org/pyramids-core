@@ -114,6 +114,7 @@ Members absent on one side are now explicit entries in `ABSENT_ON_MESH` rather t
 from __future__ import annotations
 
 import inspect
+import re
 import warnings
 
 import numpy as np
@@ -1155,6 +1156,79 @@ def _mesh_reaches(mesh: MeshDataset, name: str) -> list[str]:
     return found
 
 
+#: Shared properties whose declared return type legitimately differs, with the reason. #1855 asked
+#: for this sweep by name: the guard compared parameter names only, and a property has none, so a
+#: shared name could return incompatible types -- `bounds` returned a `GeoDataFrame` from one class
+#: and a `tuple` from the other -- and nothing failed. Ten of these are the parallel engine and
+#: metadata types, which differ BY DESIGN; three are real and are recorded rather than fixed here.
+PROPERTY_RETURN_DIVERGENCE: dict[str, str] = {
+    "analysis": "parallel engines: `_Analysis` vs `_MeshAnalysis`, by design",
+    "glyph": "parallel engines: `_Glyph` vs `_MeshGlyph`, by design",
+    "interop": "parallel engines: `_Interop` vs `_MeshInterop`, by design",
+    "io": "parallel engines: `_NetCDFIO` vs `_MeshIO`, by design",
+    "selection": "parallel engines: `_Selection` vs `_MeshSelection`, by design",
+    "spatial": "parallel engines: `_Spatial` vs `_MeshSpatial`, by design",
+    "terrain": "parallel engines: `_Terrain` vs `_MeshTerrain`, by design",
+    "variables": "parallel engines: `_LazyVariableDict` vs `_MeshVariables`, by design",
+    "vector": "parallel engines: `_Vector` vs `_MeshVector`, by design",
+    "metadata": "parallel models: `NetCDFMetadata` vs `MeshMetadata`, by design",
+    "crs": (
+        "REAL: `str` on NetCDFBase, `CRS | None` on the mesh. A raster always has a projection "
+        "string; a mesh may carry none. Not #1855's to change -- it would widen NetCDFBase"
+    ),
+    "time_stamp": (
+        "REAL: `list[str] | None` vs `list | None`, and the ELEMENT types differ too -- formatted "
+        "strings against decoded datetime64/cftime. Pinned by "
+        "TestTimeStampDivergesByElementType; #1381 made the mesh's decoded objects deliberate"
+    ),
+    "top_left_corner": (
+        "REAL but one-sided: `NetCDFBase.top_left_corner` carries NO return annotation at all, so "
+        "there is nothing to compare against the mesh's `NDArray`. Annotating it is a NetCDFBase "
+        "change, not #1855's"
+    ),
+}
+
+
+def _return_annotation(cls: type, name: str) -> str | None:
+    """Return a member's declared return annotation, normalised, or None if it is not a property.
+
+    Read from the source annotation rather than `typing.get_type_hints`, which raises `NameError`
+    on `NetCDFBase.bounds` (its `GeoDataFrame` import is `TYPE_CHECKING`-only) -- the very member
+    #1855 is about. Module qualifiers are stripped so `gpd.GeoDataFrame` and `GeoDataFrame` compare
+    equal, since those are one type spelled two ways, and whitespace is removed so `int | None` and
+    `int|None` do too.
+
+    Args:
+        cls: The class holding the member.
+        name: The member name.
+
+    Returns:
+        str | None: The normalised annotation, `""` when a property carries none, or `None` when
+        the member is not a property on this class.
+    """
+    member = inspect.getattr_static(cls, name)
+    if not isinstance(member, property):
+        return None
+    annotation = inspect.signature(member.fget).return_annotation
+    if annotation is inspect.Signature.empty:
+        return ""
+    return re.sub(r"\b[A-Za-z_][A-Za-z0-9_]*\.", "", str(annotation)).replace(" ", "")
+
+
+def _shared_properties() -> list[str]:
+    """Return the names that are a property on BOTH classes.
+
+    Returns:
+        list[str]: The shared property names, sorted.
+    """
+    return sorted(
+        name
+        for name in SHARED_MEMBERS
+        if _return_annotation(NetCDFBase, name) is not None
+        and _return_annotation(MeshDataset, name) is not None
+    )
+
+
 class TestTheGapIsFullyClassified:
     """#1840 item 1: every member in the gap carries a verdict and a reason."""
 
@@ -1318,6 +1392,58 @@ class TestTheRenamedAndDeprecatedTablesAreNotStale:
         assert "deprecated alias" in documentation, (
             f"{name} is recorded as a deprecated alias on NetCDFBase, but its docstring no longer "
             f"says so. If the alias was removed, delete the DEPRECATED_ON_NETCDF entry."
+        )
+
+
+class TestSharedPropertiesAgreeOnTheirReturnType:
+    """#1855: a shared property name must not mean two different types.
+
+    Test scenario:
+        The signature sweep compares parameter names, and a property has none -- so it was exempt
+        by construction, and `bounds` could return a `GeoDataFrame` from one class and a `tuple`
+        from the other with nothing failing. This closes that hole, which #1855 records as the
+        piece #1840 item 2 does not cover.
+    """
+
+    @pytest.mark.parametrize("name", _shared_properties(), ids=_shared_properties())
+    def test_a_shared_property_returns_the_same_declared_type(self, name):
+        """Both classes must declare the same return type, or carry a reason for differing.
+
+        Args:
+            name: One property both classes expose.
+        """
+        netcdf_annotation = _return_annotation(NetCDFBase, name)
+        mesh_annotation = _return_annotation(MeshDataset, name)
+        if name in PROPERTY_RETURN_DIVERGENCE:
+            pytest.skip(f"declared divergence: {PROPERTY_RETURN_DIVERGENCE[name]}")
+
+        assert netcdf_annotation == mesh_annotation, (
+            f"`{name}` returns `{netcdf_annotation}` on NetCDFBase and `{mesh_annotation}` on "
+            f"MeshDataset. Align them, or add an entry to PROPERTY_RETURN_DIVERGENCE with the "
+            f"reason -- a shared name with two meanings is what #1855 was filed about."
+        )
+
+    @pytest.mark.parametrize(
+        "name",
+        sorted(PROPERTY_RETURN_DIVERGENCE),
+        ids=sorted(PROPERTY_RETURN_DIVERGENCE),
+    )
+    def test_every_declared_divergence_still_diverges(self, name):
+        """An entry whose types have since converged must be deleted, not left exempting a member.
+
+        Args:
+            name: One recorded divergence.
+
+        Test scenario:
+            The same rule `ENGINE_BASELINE` is held to: a table that only ever grows stops being a
+            measurement and becomes a suppression list.
+        """
+        netcdf_annotation = _return_annotation(NetCDFBase, name)
+        mesh_annotation = _return_annotation(MeshDataset, name)
+
+        assert netcdf_annotation != mesh_annotation, (
+            f"`{name}` no longer diverges -- both declare `{mesh_annotation}`. Delete its "
+            f"PROPERTY_RETURN_DIVERGENCE entry so the member is swept again."
         )
 
 
