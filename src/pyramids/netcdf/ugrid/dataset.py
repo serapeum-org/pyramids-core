@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast, overload
 from uuid import uuid4
 
 import cftime
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
@@ -68,6 +69,7 @@ from pyramids.base.crs import (
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.ops.units import convert_array
+from pyramids.feature.geometry import create_polygon
 from pyramids.netcdf._mdim import no_data_value_of, open_mdarray
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
 
@@ -590,7 +592,7 @@ class MeshDataset(_MeshFacades):
             element_dims=_element_dimension_names(rg, topo_info),
             data_variables=set(data_variables),
         )
-        # Decode the CF time coordinate onto the temporal variables, so `time_values` answers
+        # Decode the CF time coordinate onto the temporal variables, so `time_stamp` answers
         # real datetimes instead of positional indices wherever the file supplies the stamps
         # (issue #1381). Inert for a file with no CF time units.
         _decode_time_coordinate(rg, data_variables)
@@ -908,10 +910,129 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             result = self._vars_identical(self._data_variables, other._data_variables)
         return result
 
-    @property
-    def bounds(self) -> tuple[float, float, float, float]:
-        """Mesh bounding box as (xmin, ymin, xmax, ymax)."""
+    def _calculate_bbox(self) -> tuple[float, float, float, float]:
+        """Return the mesh's bounding box as `(minx, miny, maxx, maxy)`.
+
+        The single source of the box: `total_bounds`, `top_left_corner` and `bounds` all derive
+        from this, so the three cannot disagree. Mirrors `Dataset._calculate_bbox`, which plays
+        the same role for a raster.
+
+        Returns:
+            tuple[float, float, float, float]: The box `(minx, miny, maxx, maxy)`.
+        """
         return self._mesh.bounds
+
+    @property
+    def total_bounds(self) -> np.typing.NDArray:
+        """Bounding box `[minx, miny, maxx, maxy]` as a NumPy array.
+
+        The canonical bounding box, matching `GeoDataFrame.total_bounds`,
+        `Dataset.total_bounds` and `pyramids.feature.FeatureCollection`, so a mesh satisfies the
+        `pyramids.base.protocols.SpatialObject` protocol alongside the raster classes (#1855).
+        For the polygon form use `bounds`.
+
+        Returns:
+            numpy.ndarray: The box `[minx, miny, maxx, maxy]`.
+
+        Examples:
+            - The box of a single unit square:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> mesh.total_bounds
+                array([0., 0., 1., 1.])
+
+                ```
+        """
+        return np.asarray(self._calculate_bbox(), dtype=float)
+
+    @property
+    def top_left_corner(self) -> np.typing.NDArray:
+        """The north-west corner of the bounding box as `[minx, maxy]`.
+
+        The third member `pyramids.base.protocols.SpatialObject` requires, derived from the same
+        box as `total_bounds` so the two cannot drift (#1855).
+
+        Returns:
+            numpy.ndarray: The corner `[minx, maxy]`.
+
+        Examples:
+            - The NW corner of a single unit square:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ... )
+                >>> mesh.top_left_corner
+                array([0., 1.])
+
+                ```
+        """
+        min_x, _, _, max_y = self._calculate_bbox()
+        return np.asarray([min_x, max_y], dtype=float)
+
+    def plot(self, *args: Any, **kwargs: Any) -> Any:
+        """Render the mesh, forwarding to `glyph.plot`.
+
+        A thin facade, kept flat for the same reason `Dataset.plot` is: `plot` is a member of the
+        `pyramids.base.protocols.SpatialObject` protocol, and a `runtime_checkable` protocol
+        resolves attributes on the object itself, so `mesh.glyph.plot` alone does not satisfy it
+        (#1855). The drawing itself lives in the glyph engine, which delegates to cleopatra.
+
+        Args:
+            *args: Positional arguments for `glyph.plot`, starting with `variable_name`.
+            **kwargs: Keyword arguments for `glyph.plot`.
+
+        Returns:
+            Any: Whatever `glyph.plot` returns -- the cleopatra glyph for the rendered mesh.
+        """
+        return self.glyph.plot(*args, **kwargs)
+
+    def _calculate_bounds(self) -> gpd.GeoDataFrame:
+        """Return the bounding box as a one-row `GeoDataFrame` with a polygon geometry.
+
+        Mirrors `Dataset._calculate_bounds` so both classes answer the same shape, built from
+        `_calculate_bbox` so the polygon and `total_bounds` cannot disagree.
+
+        Returns:
+            geopandas.GeoDataFrame: One row, one polygon, carrying the mesh's CRS.
+        """
+        x_min, y_min, x_max, y_max = self._calculate_bbox()
+        coords = [(x_min, y_max), (x_min, y_min), (x_max, y_min), (x_max, y_max)]
+        frame = gpd.GeoDataFrame(geometry=[create_polygon(coords)])
+        frame.set_crs(crs_spec(self.epsg, self.crs_wkt), inplace=True)
+        return frame
+
+    @property
+    def bounds(self) -> gpd.GeoDataFrame:
+        """Bounding box as a `GeoDataFrame` with a polygon geometry.
+
+        Matches `Dataset.bounds` and the geopandas convention it follows: `bounds` is the
+        geometry, `total_bounds` is the `[minx, miny, maxx, maxy]` array.
+
+        !!! warning "Changed in 0.91.0"
+            This returned a bare `(xmin, ymin, xmax, ymax)` tuple up to 0.90.0, which made
+            `mesh.bounds[0]` a float while `nc.bounds[0]` raised `KeyError` (#1855). Callers that
+            want the four numbers should use `total_bounds`, which is also the
+            `pyramids.base.protocols.SpatialObject` member.
+
+        Returns:
+            geopandas.GeoDataFrame: One row whose geometry is the bounding polygon.
+
+        See Also:
+            - `MeshDataset.total_bounds`: the same box as a NumPy array.
+        """
+        return self._calculate_bounds()
 
     @property
     def global_attributes(self) -> dict[str, Any]:
@@ -1149,10 +1270,25 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         )
 
     @property
-    def time_values(self) -> list | None:
+    def time_stamp(self) -> list | None:
         """Parsed time coordinate values from the first temporal variable.
 
-        Returns None if no variables have a time dimension.
+        The canonical name on both classes: `NetCDFBase.time_stamp` answers the same question for
+        a raster NetCDF. The mesh called this `time_values` until 0.91.0, which collided with
+        `NetCDFBase.get_time_values` -- that returns the RAW, undecoded offsets, so one word meant
+        parsed on one class and raw on the other (#1855).
+
+        !!! warning "The element type differs from `NetCDFBase.time_stamp`"
+            Same name and same question, different element type. `NetCDFBase.time_stamp` gives
+            formatted date **strings** (measured: `['2000-05-16']`); this gives decoded
+            `numpy.datetime64` / `cftime` objects for a file declaring CF time units, and
+            positional `int`s for one that does not. #1381 made the decoded objects deliberate on
+            the mesh side, so they are not converted to match. Code written generically over both
+            classes has to normalise before comparing. `TestTimeStampDivergesByElementType` in
+            `tests/guards/test_mesh_netcdf_api_parity.py` pins both sides.
+
+        Returns:
+            list | None: The parsed stamps, or `None` when no variable carries a time dimension.
         """
         result = None
         for var in self._data_variables.values():
@@ -1164,6 +1300,25 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     result = list(range(var.n_time_steps))
                 break
         return result
+
+    @property
+    def time_values(self) -> list | None:
+        """Deprecated alias for :attr:`time_stamp`.
+
+        Deprecated: Renamed to `time_stamp` for parity with the sibling
+        :attr:`pyramids.netcdf.NetCDFBase.time_stamp`. The old name collided with
+        :meth:`pyramids.netcdf.NetCDFBase.get_time_values`, which returns the raw offsets rather
+        than the parsed stamps (#1855).
+
+        Returns:
+            list | None: The parsed stamps, or `None` when no variable carries a time dimension.
+        """
+        warnings.warn(
+            "MeshDataset.time_values is deprecated; use time_stamp.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.time_stamp
 
     def sel_time(self, index: int) -> MeshDataset:
         """Deprecated: use ``isel(time=index)``.
@@ -1637,8 +1792,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 ... )
                 >>> (mesh.n_node, mesh.n_face)
                 (4, 2)
-                >>> mesh.bounds
-                (0.0, 0.0, 1.0, 1.0)
+                >>> mesh.total_bounds
+                array([0., 0., 1., 1.])
 
                 ```
             - Attach a per-face variable and read it back:
@@ -2382,7 +2537,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             - Stack a run written one file per day:
                 ```python
                 >>> ds = MeshDataset.open_mfdataset("out/*_map.nc")  # doctest: +SKIP
-                >>> ds.time_values[0], ds.time_values[-1]  # doctest: +SKIP
+                >>> ds.time_stamp[0], ds.time_stamp[-1]  # doctest: +SKIP
 
                 ```
             - Read the same run lazily, then materialise a variable:
@@ -2431,7 +2586,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             dated_slots = [
                 index
                 for index, dataset in enumerate(datasets)
-                if dataset.time_values
+                if dataset.time_stamp
                 and any(
                     TIME_UNITS_ATTR in var.attributes
                     for var in dataset._data_variables.values()
@@ -2440,8 +2595,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
             def first_stamp(dataset: MeshDataset) -> tuple:
                 """The sort key of a dated dataset: its earliest stamp."""
-                stamps = dataset.time_values
-                # `dated_slots` holds only datasets whose `time_values` is non-empty, which
+                stamps = dataset.time_stamp
+                # `dated_slots` holds only datasets whose `time_stamp` is non-empty, which
                 # the type checker cannot see from the comprehension above.
                 assert stamps is not None
                 return _stamp_order(stamps[0])
@@ -2849,7 +3004,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """The layer coordinate values, when a layered variable carries them.
 
         Read from a layered variable's ``layer_values`` attribute. The UGRID reader does not
-        populate that attribute -- as with :attr:`time_values`, the coordinate is supplied by
+        populate that attribute -- as with :attr:`time_stamp`, the coordinate is supplied by
         whoever builds or transforms the dataset -- so this is normally ``None`` for a mesh
         read straight from a file.
 
@@ -3799,7 +3954,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def _alongtime_coord(self, operation: str) -> list:
         """The time coordinate the fitting / calculus members work against (issue #1377).
 
-        Uses :attr:`time_values`, which carries real datetimes for a file whose CF time
+        Uses :attr:`time_stamp`, which carries real datetimes for a file whose CF time
         coordinate decoded (issue #1381) and positional indices otherwise. The kernels convert
         either to a numeric axis, so an unevenly spaced output interval gives the right rate.
 
@@ -3813,7 +3968,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             ValueError: No variable has a time dimension.
         """
         self._require_temporal(operation)
-        coord = self.time_values
+        coord = self.time_stamp
         if coord is None:  # pragma: no cover - _require_temporal already guarantees one
             raise ValueError(
                 f"{operation} needs a time coordinate; this dataset has none."
@@ -4448,7 +4603,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 and so cannot be re-calendared.
         """
         self._require_temporal(operation)
-        stamps = self.time_values
+        stamps = self.time_stamp
         units = None
         calendar = "standard"
         for var in self._data_variables.values():
@@ -4892,7 +5047,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     def _time_coords(self, operation: str) -> list:
         """The time coordinate values, or a clear error when the dataset has no time."""
-        coords = self.time_values
+        coords = self.time_stamp
         if coords is None:
             raise ValueError(
                 f"{operation} needs a time dimension; this dataset has none."
@@ -5406,7 +5561,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 f"shape {data.shape} — a dimension besides time and the elements. Select a "
                 f"layer first, e.g. with isel(layer=0) or collapse_layer()."
             )
-        # The variable's own coordinate, not the dataset's: `self.time_values` is the FIRST
+        # The variable's own coordinate, not the dataset's: `self.time_stamp` is the FIRST
         # temporal variable's, so animating a second one of a different length failed inside
         # cleopatra ("time length (3) does not match frame count (6)"). Every other along-time
         # member moved onto this helper in 2c8a308; `animate` was missed.
@@ -5430,7 +5585,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             f"MeshDataset: {self._file_name or '(in-memory)'}",
             f"  Mesh: {self.mesh_name}",
             f"  Nodes: {self.n_node}, Faces: {self.n_face}, Edges: {self.n_edge}",
-            f"  Bounds: {self.bounds}",
+            f"  Bounds: {self._calculate_bbox()}",
             # A mesh may carry a projected WKT with no EPSG code; reporting
             # 'unknown' for a CRS it plainly has was misleading.
             f"  CRS: {self.epsg or (self.crs.name if self.crs is not None else 'unknown')}",
@@ -6609,7 +6764,7 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
 
     The UGRID reader collects data variables by their ``location`` attribute, and a CF time
     coordinate carries none — so the time axis was read as a bare dimension and
-    :attr:`MeshDataset.time_values` fell back to ``range(n_time_steps)``, positional indices,
+    :attr:`MeshDataset.time_stamp` fell back to ``range(n_time_steps)``, positional indices,
     even for a file that states its stamps. Real D-Flow FM output does state them
     (``units = "seconds since 2017-01-01 00:00:00"``), and the decoding primitives already
     exist, so this reads the coordinate and stores the decoded stamps, units and calendar on

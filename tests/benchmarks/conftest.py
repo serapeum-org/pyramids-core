@@ -1,8 +1,17 @@
 """Fixtures and GDAL-cache control for the pyramids performance benchmarks.
 
-These benchmarks are intentionally *not* under ``tests`` (``testpaths = ["tests"]``),
-so they are never collected by the normal ``main`` / ``plot`` / CI test tasks. Run them
-explicitly with ``pixi run -e dev benchmark`` (or ``pytest benchmarks``).
+These benchmarks live *under* ``tests`` so they sit inside ``testpaths = ["tests"]`` and a sweep
+of the test tree reaches them — the suite spent a month calling an API that #1838 had deleted
+precisely because it sat outside that tree and no pull request ever collected it (#1865). They
+are kept out of ordinary runs by the marker instead of by the path: every module declares
+``pytestmark = pytest.mark.benchmark``, and every selector that collects the whole tree
+deselects it with ``-m "not benchmark"``: the ``main`` / ``test-all`` / ``test-fast`` tasks, the
+pull-request test matrix, and the ``pytest-check`` pre-commit hook. The last two of those were
+missed on the first pass and found in review -- a selector that passes no path falls back to
+``testpaths``, so the list is every path-less pytest invocation in the repo, not just the
+obvious tasks. They execute post-merge and on release via
+``.github/workflows/benchmarks.yml``, or locally with ``pixi run -e e2e benchmark`` (``e2e``, not
+``dev``: three of them measure the lazy/dask path, which needs the pyramids-lazy backend).
 
 Two methodology choices make the numbers comparable run to run:
 
@@ -106,7 +115,7 @@ def cog_on_disk(
     """
     src = Dataset.from_array(float_array, geo_ref=geo_ref, no_data_value=-9999.0)
     path = tmp_path_factory.mktemp("bench_cog") / "raster_cog.tif"
-    src.to_cog(str(path))
+    src.cog.to_cog(str(path))
     probe = gdal.Open(str(path))
     overview_count = probe.GetRasterBand(1).GetOverviewCount()
     probe = None

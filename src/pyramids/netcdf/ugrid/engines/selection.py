@@ -111,7 +111,7 @@ class _MeshSelection(_MeshEngine):
 
         The mesh counterpart of :meth:`pyramids.netcdf.NetCDFBase.sel` over time. A scalar selects
         one step and collapses the time dimension; a sequence keeps it. Values are matched
-        against the dataset's :attr:`time_values` (which fall back to step positions when the
+        against the dataset's :attr:`time_stamp` (which fall back to step positions when the
         file carries no explicit time coordinate). ``method="nearest"`` snaps each value to the
         closest coordinate instead of requiring an exact hit, and ``tolerance`` caps how far it
         may snap — the same contract the raster ``sel`` uses, including raising ``KeyError`` (not
@@ -848,7 +848,7 @@ class _MeshSelection(_MeshEngine):
             )
 
         self._ds._check_time_dim("interpolate_na", dim)
-        stamps = self._ds.time_values if use_coordinate else None
+        stamps = self._ds.time_stamp if use_coordinate else None
         axis_values = None
         if stamps is not None:
             axis_values = _axis_distances(stamps)

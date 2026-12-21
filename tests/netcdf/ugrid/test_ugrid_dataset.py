@@ -80,13 +80,15 @@ class TestUgridDatasetReadFile:
         assert ds.mesh_name == "mesh2d", f"Expected 'mesh2d', got '{ds.mesh_name}'"
 
     def test_bounds(self, ugrid_convention_nc_path):
-        """Test bounds property returns valid bounding box.
+        """Test total_bounds returns a valid bounding box.
 
         Test scenario:
-            Bounds should be a 4-tuple of floats.
+            `total_bounds` should be the four numbers `[minx, miny, maxx, maxy]`, min before max
+            on each axis. `bounds` is the polygon form and is covered in
+            `test_spatial_object_surface.py`.
         """
         ds = MeshDataset.read_file(ugrid_convention_nc_path)
-        xmin, ymin, xmax, ymax = ds.bounds
+        xmin, ymin, xmax, ymax = ds.total_bounds
         assert xmin < xmax, f"Expected xmin < xmax, got {xmin} >= {xmax}"
         assert ymin < ymax, f"Expected ymin < ymax, got {ymin} >= {ymax}"
 

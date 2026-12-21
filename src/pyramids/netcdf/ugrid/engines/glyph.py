@@ -509,7 +509,7 @@ class _MeshGlyph(_MeshEngine):
                 f"of {var.n_time_steps} steps. Select a step first, e.g. with isel(time=0)."
             )
         if cell_size is None:
-            xmin, ymin, xmax, ymax = self._ds.bounds
+            xmin, ymin, xmax, ymax = self._ds.total_bounds
             # ~512 px across the longer side: a readable thumbnail without making the caller
             # reason about a resolution in coordinate units they may not know.
             cell_size = max(xmax - xmin, ymax - ymin) / 512.0

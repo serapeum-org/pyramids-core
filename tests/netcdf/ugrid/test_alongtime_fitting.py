@@ -244,7 +244,7 @@ class TestRank:
 
     def test_it_needs_no_date_coordinate(self):
         """Positional time is enough - which is the point of keeping rank in scope."""
-        assert _temporal(_RAMP).time_values == [0, 1, 2]
+        assert _temporal(_RAMP).time_stamp == [0, 1, 2]
         assert _temporal(_RAMP).selection.rank()["v"].data.shape == _RAMP.shape
 
 
@@ -274,7 +274,7 @@ class TestCoarsen:
         coarsened = _temporal(
             values, time_values=[10.0, 20.0, 30.0, 40.0]
         ).selection.coarsen(2, boundary="trim")
-        assert coarsened.time_values == [10.0, 30.0]
+        assert coarsened.time_stamp == [10.0, 30.0]
 
     def test_other_reducers(self):
         assert np.allclose(
@@ -486,7 +486,7 @@ class TestInterpLike:
     def test_the_time_coordinate_becomes_the_targets(self):
         source = _temporal(np.stack([np.arange(5.0) * 10, np.arange(5.0) * 20], axis=1))
         target = _temporal(np.zeros((3, 2)), time_values=[0.0, 1.5, 4.0])
-        assert source.selection.interp_like(target).time_values == [0.0, 1.5, 4.0]
+        assert source.selection.interp_like(target).time_stamp == [0.0, 1.5, 4.0]
 
     def test_it_does_not_extrapolate(self):
         """A stamp beyond the source span is a gap, not an invented value."""
@@ -593,7 +593,7 @@ def _ragged():
 class TestPerVariableTimeCoordinate:
     """Each variable must be transformed against ITS OWN time coordinate (review H3).
 
-    The coordinate used to come from `self.time_values`, which is the FIRST temporal
+    The coordinate used to come from `self.time_stamp`, which is the FIRST temporal
     variable's - so a dataset holding axes of different lengths either died with a raw numpy
     message naming nothing, or, worse, succeeded while producing an inconsistent coordinate.
     """

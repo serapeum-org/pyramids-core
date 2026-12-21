@@ -250,8 +250,9 @@ pixi run -e dev pytest tests/netcdf/test_dimensions.py -v
 pixi run -e dev pytest tests/netcdf/test_dimensions.py::TestStripBraces::test_with_braces -q
 ```
 
-Performance benchmarks run nightly and publish a trend chart — with ≥ 1.5× regression alerts — at
-<https://serapeum-org.github.io/pyramids-core/bench/>. See the
+Performance benchmarks run on every merge to `main` and after a release, and publish a trend chart —
+with ≥ 1.5× regression alerts — at <https://serapeum-org.github.io/pyramids-core/bench/>. They are
+deselected from ordinary test runs by the `benchmark` marker. See the
 [Testing in CI](docs/how-to/testing.md#benchmarks) guide for details.
 
 Docker

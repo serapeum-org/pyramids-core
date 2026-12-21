@@ -227,12 +227,34 @@ job's `.coverage` artifact, runs `coverage combine`, and enforces a single
 
 ## Benchmarks
 
-The micro-benchmark suite lives in `benchmarks/` (seven `test_bench_*.py` modules) and runs via the
-`benchmark` pixi task:
+The micro-benchmark suite lives in `tests/benchmarks/` (eight `test_bench_*.py` modules) and runs via
+the `benchmark` pixi task:
 
 ```bash
-pixi run -e dev benchmark            # pytest benchmarks --benchmark-only …
+pixi run -e e2e benchmark            # pytest tests/benchmarks -m benchmark --benchmark-only …
 ```
+
+Use `e2e`, not `dev`: three of these benchmarks measure the lazy/dask path, and `e2e` is the only core
+environment that installs the pyramids-lazy backend (#1834).
+
+The suite sits **inside** `testpaths = ["tests"]` so a sweep of the test tree reaches it — it used to
+live at the repo root, outside that tree, and spent a month calling an API that #1838 had deleted
+because no pull request ever collected it (#1865). What keeps it out of ordinary runs is the
+**marker**, not the path: every module declares `pytestmark = pytest.mark.benchmark`, and every
+selector that collects the whole tree passes `-m "not benchmark"` — the `main`, `test-all` and
+`test-fast` tasks, the pull-request test matrix, and the `pytest-check` pre-commit hook. The rule
+to remember when adding one: a pytest invocation with no path argument falls back to `testpaths`
+and therefore reaches the benchmark suite.
+
+A pull request does still **execute** the suite once, through the `benchmark_smoke` target in
+`tests.yml`'s extras matrix: `-m benchmark --benchmark-disable`, which calls each body exactly
+once with no calibration rounds (10.5s against 75s for a real timing run, in the `e2e` env the
+three lazy benchmarks need). That target exists because deselecting the suite everywhere would
+otherwise leave the gap this whole arrangement is about: #1838 removed an API the benchmarks
+called and the breakage surfaced only after the merge. Collection does not close that gap --
+pytest imports a module in order to collect it but never runs a body, and the breakage was an
+`AttributeError` raised inside the bodies. Its timings are meaningless by construction and are
+never published; `benchmarks.yml` remains the only thing that measures and publishes.
 
 Benchmarks are **not** a build gate — shared GitHub runners are too noisy to compare absolute milliseconds
 commit-to-commit. The `benchmarks.yml` workflow — every merge to `main`, again after a release, plus

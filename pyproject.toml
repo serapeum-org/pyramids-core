@@ -211,12 +211,13 @@ ignore = ["E203", "E226", "E266", "E501", "E701", "E722", "C901", "E741", "E731"
 "*.ipynb" = ["E402"]
 
 [tool.bandit]
-# ci/ etc. are non-shipped build tooling run with trusted fixed commands. `benchmarks` is the same
-# category and joined the list for the same reason: it sits outside `testpaths`, ships in no wheel,
-# and `test_bench_import.py` must spawn a fresh interpreter per round to measure import cost at all
-# (an import is a `sys.modules` lookup from round 2 on, ~1 us against ~10 ms), with the command a
-# literal in that module -- the trusted-fixed-command shape this exemption already covers in ci/.
-exclude_dirs = ["benchmarks", "ci", "tests", "examples", "scripts", "planning", "docs"]
+# ci/ etc. are non-shipped build tooling run with trusted fixed commands. The benchmark suite needs
+# the same exemption -- `test_bench_import.py` must spawn a fresh interpreter per round to measure
+# import cost at all (an import is a `sys.modules` lookup from round 2 on, ~1 us against ~10 ms),
+# with the command a literal in that module -- but it no longer needs its own entry: it moved to
+# tests/benchmarks/ in #1865 and `tests` already covers it. A standalone `benchmarks` entry here
+# would now match nothing.
+exclude_dirs = ["ci", "tests", "examples", "scripts", "planning", "docs"]
 skips = ["B101"]
 
 [tool.coverage.run]
@@ -353,6 +354,12 @@ markers = [
     # Not an extras gate: `@pytest.mark.samples(*flags)` narrows a NetCDF sample-file test to the
     # sample files carrying those capability flags (see tests/netcdf/samples/conftest.py).
     "samples: narrow a NetCDF sample-file test to the files carrying the given capability flags",
+    # Shares its name with pytest-benchmark's own `@pytest.mark.benchmark(group=...)`, which every
+    # benchmark already carries; registering it here is additive (both resolve to one marker name)
+    # and is what lets `-m "not benchmark"` deselect the suite under --strict-markers. The suite
+    # moved under tests/ in #1865 precisely so the tree-wide sweeps reach it; the marker, not the
+    # path, is now what keeps it out of ordinary runs.
+    "benchmark: performance benchmark; runs post-merge and on release only (deselect with '-m \"not benchmark\"')",
 ]
 
 
@@ -369,10 +376,10 @@ platforms = ["win-64", "linux-64", "linux-aarch64", "osx-arm64", "osx-64"]
 pyramids-core = { path = ".", editable = true }
 
 [tool.pixi.tasks]
-main = { cmd = "pytest -vvv --cov=src/pyramids -sv -m 'not plot and not interop' --cov-report=xml", description = "Run the main test suite" }
+main = { cmd = "pytest -vvv --cov=src/pyramids -sv -m 'not plot and not interop and not benchmark' --cov-report=xml", description = "Run the main test suite" }
 plot = { cmd = "pytest -vvv --cov=src/pyramids --cov-append -sv -m 'plot' --cov-report=xml", description = "Run plot test suite" }
 interop-tests = { cmd = "pytest -vvv --cov=src/pyramids --cov-append -sv -m 'interop' --cov-report=xml", description = "Run the NetCDF interop tests" }
-test-all = { cmd = "pytest -vvv --cov=src/pyramids -sv --cov-report=xml --cov-report=term-missing", description = "Run all testsuite" }
+test-all = { cmd = "pytest -vvv --cov=src/pyramids -sv -m 'not benchmark' --cov-report=xml --cov-report=term-missing", description = "Run all testsuite (benchmarks excluded; use the `benchmark` task)" }
 notebooks = { cmd = "pytest --nbval --nbval-lax --verbose docs/examples --ignore-glob='docs/examples/**/dask-lazy-*.ipynb' --ignore-glob='docs/examples/dask/*.ipynb' --ignore-glob='docs/examples/**/lazy-*-complete.ipynb' --ignore-glob='docs/examples/**/stac-cloud-*.ipynb' --ignore-glob='docs/examples/zarr/*.ipynb' --ignore-glob='docs/examples/dataset/wms-wmts-readers.ipynb' --ignore-glob='docs/examples/dataset/plotting-gallery.ipynb'", description = "check notebooks (skips dask cookbooks/quickstarts, stac-cloud-*, zarr/*, wms-wmts-readers and the dataset plotting-gallery — all need extras envs, real endpoints or the digitalearth extra)" }
 jupyter = { cmd = "jupyter lab --no-browser --IdentityProvider.token='' --ServerApp.password='' --port=8889", description = "launch JupyterLab to run the example notebooks — run with `-e dev` (only env with JupyterLab + all notebook deps)" }
 build-dist = { cmd = "python -m build", description = "Build sdist and wheel for PyPI" }
@@ -380,14 +387,14 @@ publish-pypi = { cmd = "twine upload --non-interactive --repository pypi dist/*"
 cz-changelog = { cmd = "cz changelog", description = "Generate changelog using Commitizen" }
 cz-bump = { cmd = "cz bump", description = "Bump version using Commitizen" }
 mypy = { cmd = "mypy", description = "Run mypy type checking" }
-benchmark = { cmd = "pytest benchmarks --benchmark-only --benchmark-columns=min,median,mean,stddev,rounds", description = "Run the performance benchmarks (benchmarks/, excluded from the normal test tasks)" }
+benchmark = { cmd = "pytest tests/benchmarks -m benchmark --benchmark-only --benchmark-columns=min,median,mean,stddev,rounds", description = "Run the performance benchmarks (tests/benchmarks/, gated by the `benchmark` marker)" }
 
 # Declared as a sub-table so the lines fit the project's width; it must stay
 # after every inline entry above, since a sub-table header ends the parent.
 [tool.pixi.tasks.test-fast]
 # `--dist loadfile` keeps one module's tests on one worker, so fixtures that
 # build a shared GDAL handle per file are not raced across processes.
-cmd = "pytest -q -n auto --dist loadfile -m 'not plot and not interop'"
+cmd = "pytest -q -n auto --dist loadfile -m 'not plot and not interop and not benchmark'"
 description = "Run the main suite in parallel (pytest-xdist); no coverage"
 
 

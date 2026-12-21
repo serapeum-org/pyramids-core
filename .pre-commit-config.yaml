@@ -190,7 +190,7 @@ repos:
     hooks:
       - id: pytest-check
         name: pytest-check
-        entry: pixi run --frozen -e dev pytest -v --cov=src/pyramids --cov-report=term-missing -m "not plot" -p no:cacheprovider
+        entry: pixi run --frozen -e dev pytest -v --cov=src/pyramids --cov-report=term-missing -m "not plot and not benchmark" -p no:cacheprovider
         language: system
         pass_filenames: false
         always_run: true

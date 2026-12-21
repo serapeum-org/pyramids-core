@@ -65,8 +65,11 @@ def _cmd_mesh_info(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     mesh = MeshDataset.read_file(args.file)
-    bounds = mesh.bounds
-    time_values = mesh.time_values
+    # `total_bounds`, not `bounds`: #1855 made `bounds` a GeoDataFrame, and iterating one
+    # yields column names, so the payload's `float(v)` would raise. The JSON key stays
+    # `bounds` -- a frozen CLI contract, like `n_layers` below.
+    bounds = mesh.total_bounds
+    time_values = mesh.time_stamp
     payload = {
         "path": args.file,
         "mesh_name": mesh.mesh_name,

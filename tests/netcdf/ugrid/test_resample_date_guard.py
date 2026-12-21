@@ -56,7 +56,7 @@ def dated() -> MeshDataset:
 
 class TestPositionalAxisIsRefused:
     def test_resample_raises_on_a_positional_axis(self, positional):
-        assert positional.time_values == [0, 1, 2]
+        assert positional.time_stamp == [0, 1, 2]
         with pytest.raises(ValueError, match="date-like"):
             positional.spatial.resample("1MS")
 
