@@ -24,6 +24,9 @@ pytestmark = pytest.mark.core
 DATA = Path(__file__).parents[2] / "data" / "netcdf"
 # `blh` in this file is CF-packed, so it is the case the re-stamp corrupted.
 STORE = DATA / "cf__20v__1d3-3d17__y-desc.nc"
+# `ua` here has two band dimensions ('time', 'plev'), so a container clip exercises
+# the fan-out's first-variable multi-band arm (#1862) with a value transform.
+TWO_BAND_STORE = DATA / "cf__12v__1d4-2d5-3d2-4d1__y-asc.nc"
 
 
 class TestContainerClip:
@@ -53,3 +56,22 @@ class TestContainerClip:
         expected = set(nc.variables)
         clipped = nc.analysis.clip(min=0, max=1)
         assert expected <= set(clipped.variables)
+
+    def test_container_clip_a_two_band_dim_variable(self):
+        """A variable with two band dims is clamped and keeps its band layout.
+
+        `ua` is the fan-out's first-variable multi-band arm (#1862); clipping the
+        container must match its single-variable clip cell for cell and leave the
+        `('time', 'plev')` layout intact.
+        """
+        nc = NetCDFBase.read_file(str(TWO_BAND_STORE))
+        per_variable = np.asarray(
+            nc.get_variable("ua").analysis.clip(min=0, max=1).io.read_array()
+        )
+        clipped = nc.analysis.clip(min=0, max=1)
+        ua = clipped.get_variable("ua")
+        np.testing.assert_allclose(
+            np.asarray(ua.io.read_array()), per_variable, equal_nan=True
+        )
+        assert ua._band_dim_names == ("time", "plev")
+        assert ua._band_dim_sizes == (1, 17)
