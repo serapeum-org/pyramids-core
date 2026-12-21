@@ -2464,6 +2464,24 @@ class _NetCDFIO(_IO):
             return self._ds._read_array(None, *args, **kwargs)
         return super().read_array(*args, **kwargs)
 
+    def to_file(self, path, *args, **kwargs):
+        """Route a `.nc` write through the container-aware `NetCDFBase.to_file`.
+
+        The base `_IO.to_file` is the classic-raster writer: for a NetCDF
+        variable it hands GDAL an N-band raster, which the netCDF driver names
+        `Band1..BandN`, dropping the variable's name and band dimensions
+        (#1860). For `.nc` / `.nc4` delegate to the owner's `NetCDFBase.to_file`,
+        which preserves them; every other extension (e.g. `.tif`) keeps the base
+        raster path unchanged.
+        """
+        extension = Path(str(path)).suffix[1:].lower()
+        if extension in ("nc", "nc4"):
+            # `self._ds` is typed `Dataset` on the base engine, but a `_NetCDFIO`
+            # is only ever attached to a `NetCDFBase`, which owns the
+            # container-aware `to_file` facade.
+            return cast("NetCDFBase", self._ds).to_file(path, **kwargs)
+        return super().to_file(path, *args, **kwargs)
+
 
 class NetCDFBase(CFHistoryMixin, Dataset):
     """NetCDFBase.
@@ -13076,7 +13094,15 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         path = Path(path)
         extension = path.suffix[1:].lower()
         if extension in ("nc", "nc4"):
-            self._write_netcdf(path)
+            if self._is_subset:
+                # A single-variable subset's `_copy_source` is a classic N-band
+                # raster, which the netCDF driver writes as `Band1..BandN`,
+                # losing the variable's name and band dimensions (#1860). Wrap it
+                # in a one-variable multidim container first, whose `_copy_source`
+                # is the named multidim root.
+                self._single_variable_container()._write_netcdf(path)
+            else:
+                self._write_netcdf(path)
         elif self._is_md_array and not self._is_subset:
             raise ValueError(
                 "Cannot save a multidimensional NetCDFBase container as "
@@ -13085,6 +13111,44 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             )
         else:
             self.io.to_file(path, **kwargs)
+
+    def _single_variable_container(self) -> NetCDFBase:
+        """Rebuild this single-variable subset as a one-variable multidim container.
+
+        A variable subset carries a classic N-band raster as its write source, so
+        writing it to netCDF names the bands `Band1..BandN` and drops the
+        variable's name and band dimensions (#1860). Rebuilding it with
+        `from_array` + `_carry_variable_attrs` — the same recipe the container
+        fan-out's first-variable arm uses — produces a container whose write
+        source is the named multidim root, so the name and band dims survive.
+
+        Returns:
+            NetCDFBase: A one-variable container holding this variable's data,
+            name, band dimensions, no-data sentinel and packing.
+        """
+        name = self._source_var_name or "data"
+        var_arr = self.read_array(unpack=False, squeeze=True)
+        if var_arr.ndim == 2 and self._band_dim_name is not None:
+            var_arr = np.expand_dims(var_arr, axis=0)
+        var_arr = unflatten_band_axes(
+            var_arr, self._band_dim_names, self._band_dim_sizes
+        )
+        extra_dims = (
+            [(dim, self._band_dim_values_map.get(dim)) for dim in self._band_dim_names]
+            if self._band_dim_names
+            else None
+        )
+        container = NetCDFBase.from_array(
+            var_arr,
+            geo_ref=GeoReference(
+                geo=self.geotransform, epsg=crs_spec(self.epsg, self.crs)
+            ),
+            no_data_value=NetCDFBase._storable_no_data(self.no_data_value, var_arr),
+            variable_name=name,
+            dims=ExtraDimensions(dims=extra_dims),
+        )
+        NetCDFBase._carry_variable_attrs(container, name, self)
+        return container
 
     def _write_netcdf(self, path: Path) -> None:
         """Write this dataset to a netCDF file, preserving the declared (or absent) convention.
