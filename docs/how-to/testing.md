@@ -246,6 +246,16 @@ selector that collects the whole tree passes `-m "not benchmark"` — the `main`
 to remember when adding one: a pytest invocation with no path argument falls back to `testpaths`
 and therefore reaches the benchmark suite.
 
+A pull request does still **execute** the suite once, through the `benchmark_smoke` target in
+`tests.yml`'s extras matrix: `-m benchmark --benchmark-disable`, which calls each body exactly
+once with no calibration rounds (10.5s against 75s for a real timing run, in the `e2e` env the
+three lazy benchmarks need). That target exists because deselecting the suite everywhere would
+otherwise leave the gap this whole arrangement is about: #1838 removed an API the benchmarks
+called and the breakage surfaced only after the merge. Collection does not close that gap --
+pytest imports a module in order to collect it but never runs a body, and the breakage was an
+`AttributeError` raised inside the bodies. Its timings are meaningless by construction and are
+never published; `benchmarks.yml` remains the only thing that measures and publishes.
+
 Benchmarks are **not** a build gate — shared GitHub runners are too noisy to compare absolute milliseconds
 commit-to-commit. The `benchmarks.yml` workflow — every merge to `main`, again after a release, plus
 `workflow_dispatch` — runs the suite on ubuntu, windows and macOS (one chart series per OS),

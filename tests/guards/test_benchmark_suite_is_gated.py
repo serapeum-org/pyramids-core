@@ -178,6 +178,44 @@ def test_the_whole_tree_pixi_tasks_deselect_it(task: str):
     )
 
 
+def test_a_pull_request_still_executes_the_suite_once():
+    """tests.yml carries a `benchmark_smoke` target that runs the suite with timing disabled.
+
+    Test scenario:
+        Deselecting the suite everywhere leaves a gap this directory's whole history is about: a pull
+        request would never EXECUTE these bodies, which is how #1838 removed an API they called and
+        left them broken for a month with every check green. Collection does not close that gap --
+        pytest imports a module to collect it but never runs a body, and the breakage was an
+        `AttributeError` inside the bodies. Only running them catches it, which is what this target
+        does with `--benchmark-disable`: one call per body, no calibration.
+    """
+    parsed = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))
+    targets = parsed["jobs"]["extras-package"]["strategy"]["matrix"]["target"]
+    smoke = [t for t in targets if t.get("name") == "benchmark_smoke"]
+
+    assert smoke, (
+        "tests.yml's extras-package matrix has no `benchmark_smoke` target. Without it no pull "
+        "request executes the benchmark suite -- the suite is deselected from every ordinary run by "
+        "the `benchmark` marker, so a removed API it calls would again surface only after the merge "
+        "(#1865). Restore the target rather than relying on collection, which never runs a body."
+    )
+    for target in smoke:
+        assert target.get("markexpr") == "benchmark", (
+            f"`benchmark_smoke` must select the suite with `-m benchmark`, not "
+            f"{target.get('markexpr')!r} (#1865)."
+        )
+        assert "--benchmark-disable" in str(target.get("strict", "")), (
+            f"`benchmark_smoke` must pass `--benchmark-disable`, or it pays full pytest-benchmark "
+            f"calibration on every pull request instead of calling each body once -- measured 75s "
+            f"against 10.5s. Its flags are {target.get('strict')!r} (#1865)."
+        )
+        assert target.get("env") == "e2e", (
+            f"`benchmark_smoke` must run in the `e2e` env: three benchmarks measure the lazy/dask "
+            f"path and need the pyramids-lazy backend, which no other core env installs (#1834). "
+            f"It names {target.get('env')!r} (#1865)."
+        )
+
+
 def test_the_pull_request_test_matrix_deselects_it():
     """tests.yml's whole-tree step passes ``not benchmark``.
 
