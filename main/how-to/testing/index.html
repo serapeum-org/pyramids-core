@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8639,10 +8639,29 @@ extras-package matrix — adding a <code>coverage-combine</code> job that downlo
 job's <code>.coverage</code> artifact, runs <code>coverage combine</code>, and enforces a single
 <code>--fail-under</code> against the merged total is the standard pattern.</p>
 <h2 id="benchmarks"><a class="toclink" href="#benchmarks">Benchmarks</a><a class="headerlink" href="#benchmarks" title="Permanent link">#</a></h2>
-<p>The micro-benchmark suite lives in <code>benchmarks/</code> (seven <code>test_bench_*.py</code> modules) and runs via the
-<code>benchmark</code> pixi task:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>dev<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># pytest benchmarks --benchmark-only …</span>
+<p>The micro-benchmark suite lives in <code>tests/benchmarks/</code> (eight <code>test_bench_*.py</code> modules) and runs via
+the <code>benchmark</code> pixi task:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>e2e<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># pytest tests/benchmarks -m benchmark --benchmark-only …</span>
 </code></pre></div>
+<p>Use <code>e2e</code>, not <code>dev</code>: three of these benchmarks measure the lazy/dask path, and <code>e2e</code> is the only core
+environment that installs the pyramids-lazy backend (#1834).</p>
+<p>The suite sits <strong>inside</strong> <code>testpaths = ["tests"]</code> so a sweep of the test tree reaches it — it used to
+live at the repo root, outside that tree, and spent a month calling an API that #1838 had deleted
+because no pull request ever collected it (#1865). What keeps it out of ordinary runs is the
+<strong>marker</strong>, not the path: every module declares <code>pytestmark = pytest.mark.benchmark</code>, and every
+selector that collects the whole tree passes <code>-m "not benchmark"</code> — the <code>main</code>, <code>test-all</code> and
+<code>test-fast</code> tasks, the pull-request test matrix, and the <code>pytest-check</code> pre-commit hook. The rule
+to remember when adding one: a pytest invocation with no path argument falls back to <code>testpaths</code>
+and therefore reaches the benchmark suite.</p>
+<p>A pull request does still <strong>execute</strong> the suite once, through the <code>benchmark_smoke</code> target in
+<code>tests.yml</code>'s extras matrix: <code>-m benchmark --benchmark-disable</code>, which calls each body exactly
+once with no calibration rounds (10.5s against 75s for a real timing run, in the <code>e2e</code> env the
+three lazy benchmarks need). That target exists because deselecting the suite everywhere would
+otherwise leave the gap this whole arrangement is about: #1838 removed an API the benchmarks
+called and the breakage surfaced only after the merge. Collection does not close that gap --
+pytest imports a module in order to collect it but never runs a body, and the breakage was an
+<code>AttributeError</code> raised inside the bodies. Its timings are meaningless by construction and are
+never published; <code>benchmarks.yml</code> remains the only thing that measures and publishes.</p>
 <p>Benchmarks are <strong>not</strong> a build gate — shared GitHub runners are too noisy to compare absolute milliseconds
 commit-to-commit. The <code>benchmarks.yml</code> workflow — every merge to <code>main</code>, again after a release, plus
 <code>workflow_dispatch</code> — runs the suite on ubuntu, windows and macOS (one chart series per OS),
