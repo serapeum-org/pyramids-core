@@ -124,7 +124,7 @@ class TestFullLifecycle:
         """
         ds = MeshDataset.read_file(ugrid_convention_nc_path)
 
-        xmin, ymin, xmax, ymax = ds.bounds
+        xmin, ymin, xmax, ymax = ds.total_bounds
         mid_x = (xmin + xmax) / 2
         mid_y = (ymin + ymax) / 2
         subset = ds.spatial.crop(bbox=(xmin, ymin, mid_x, mid_y))

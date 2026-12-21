@@ -94,7 +94,7 @@ def _geometry_file(tmp_path: Path) -> str:
     Returns:
         str: Path to the written GeoJSON.
     """
-    xmin, ymin, xmax, ymax = MeshDataset.read_file(str(_MESH)).bounds
+    xmin, ymin, xmax, ymax = MeshDataset.read_file(str(_MESH)).total_bounds
     poly = box(xmin, ymin, (xmin + xmax) / 2, (ymin + ymax) / 2)
     out = str(tmp_path / "geom.geojson")
     FeatureCollection(gpd.GeoDataFrame({"geometry": [poly]})).to_file(
@@ -297,7 +297,7 @@ class TestToDataset:
     def test_honours_bounds_and_epsg(self, tmp_path):
         """--bounds and --epsg are forwarded to the rasterizer."""
         out = str(tmp_path / "g2.tif")
-        xmin, ymin, xmax, ymax = MeshDataset.read_file(str(_MESH)).bounds
+        xmin, ymin, xmax, ymax = MeshDataset.read_file(str(_MESH)).total_bounds
         rc = _dispatch(
             [
                 "mesh",

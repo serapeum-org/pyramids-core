@@ -158,7 +158,7 @@ class TestSampleRandom:
     def test_within_bounds(self):
         ds = _make_ds(np.array([10.0, 20.0]))
         x, y, vals = ds.analysis.sample_random(10, seed=42)
-        xmin, ymin, xmax, ymax = ds.bounds
+        xmin, ymin, xmax, ymax = ds.total_bounds
         assert np.all(x >= xmin)
         assert np.all(x <= xmax)
         assert np.all(y >= ymin)

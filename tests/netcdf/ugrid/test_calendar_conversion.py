@@ -85,7 +85,7 @@ class TestConvertCalendar:
         stamps = _days("standard", (2001, 1, 1), (2001, 1, 2))
         converted = _mesh(stamps).selection.convert_calendar("360_day")
         assert converted["depth"].attributes[TIME_CALENDAR_ATTR] == "360_day"
-        assert all(s.calendar == "360_day" for s in converted.time_values)
+        assert all(s.calendar == "360_day" for s in converted.time_stamp)
 
     def test_the_units_string_is_kept(self):
         """The offsets are re-counted in the same unit and epoch."""
@@ -100,7 +100,7 @@ class TestConvertCalendar:
         stamps = _days("standard", (2004, 2, 28), (2004, 2, 29), (2004, 3, 1))
         converted = _mesh(stamps).selection.convert_calendar("noleap")
         assert converted["depth"].n_time_steps == 2, "the leap day's step is dropped"
-        assert [(s.month, s.day) for s in converted.time_values] == [(2, 28), (3, 1)]
+        assert [(s.month, s.day) for s in converted.time_stamp] == [(2, 28), (3, 1)]
 
     def test_the_surviving_steps_keep_their_own_values(self):
         """The dropped step must take ITS row with it, not shift the others."""
@@ -122,7 +122,7 @@ class TestConvertCalendar:
         assert converted["depth"].n_time_steps == 3, (
             "align_on='year' drops nothing here"
         )
-        assert converted.time_values[0].day == 1
+        assert converted.time_stamp[0].day == 1
 
     def test_align_on_year_drops_the_days_that_collapse_together(self):
         """The mapping is not injective when the target year is shorter: consecutive source
@@ -135,7 +135,7 @@ class TestConvertCalendar:
         assert converted["depth"].n_time_steps < len(stamps), (
             "collapsed days were dropped"
         )
-        keys = [(s.month, s.day) for s in converted.time_values]
+        keys = [(s.month, s.day) for s in converted.time_stamp]
         assert len(keys) == len(set(keys)), "the result carries no repeated stamp"
 
     def test_dropping_every_step_is_refused(self):
@@ -172,7 +172,7 @@ class TestConvertCalendar:
         )
         converted = _mesh(list(stamps)).selection.convert_calendar("360_day")
         assert converted["depth"].n_time_steps == 3
-        assert all(s.calendar == "360_day" for s in converted.time_values)
+        assert all(s.calendar == "360_day" for s in converted.time_stamp)
 
     def test_a_per_step_active_mask_loses_the_same_steps(self):
         """A dropped step must take its mask row with it, or the mask silently misaligns."""
@@ -193,7 +193,7 @@ class TestInterpCalendar:
         target = _mesh(_days("noleap", (2001, 1, 1), (2001, 1, 5)), calendar="noleap")
         result = source.selection.interp_calendar(target)
         assert result["depth"].n_time_steps == 2
-        assert [(s.month, s.day) for s in result.time_values] == [(1, 1), (1, 5)]
+        assert [(s.month, s.day) for s in result.time_stamp] == [(1, 1), (1, 5)]
 
     def test_no_step_is_lost_where_convert_would_drop_one(self):
         """The point of the method: 29 February survives as an interpolated value."""

@@ -148,7 +148,7 @@ class TestTimeDimension:
         Test scenario:
             Without explicit time coordinates, should return [0, 1, 2].
         """
-        tv = temporal_dataset.time_values
+        tv = temporal_dataset.time_stamp
         assert tv == [0, 1, 2], f"Expected [0, 1, 2], got {tv}"
 
     def test_sel_time(self, temporal_dataset):
@@ -378,7 +378,7 @@ class TestTimeDimension:
             data={"elev": np.array([5.0])},
             data_locations={"elev": "face"},
         )
-        assert ds.time_values is None, f"Expected None, got {ds.time_values}"
+        assert ds.time_stamp is None, f"Expected None, got {ds.time_stamp}"
 
 
 class TestEdgeNodeData:

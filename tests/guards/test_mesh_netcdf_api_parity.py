@@ -4,7 +4,8 @@
 
    **REDUCED BY #1645 -- THE FULL-API COMPARISON MUST BE RESTORED (#1840).**
 
-   #1840's first item is now done: the 153-member gap is classified in `RECTANGULAR_ONLY`,
+   #1840's first item is now done: the gap -- 153 members when #1850 classified it, 149 since
+   #1855 gave the mesh four of them -- is classified in `RECTANGULAR_ONLY`,
    `SHOULD_EXIST_ON_MESH`, `RENAMED_ON_MESH`, `DEPRECATED_ON_NETCDF` and `UNDECIDED_ON_MESH`
    below, and `TestTheGapIsFullyClassified` makes it an obligation rather than a snapshot.
    `UNDECIDED_ON_MESH` is now empty: every entry was settled from a code fact, eight of them
@@ -19,7 +20,11 @@
 
    #1645 gutted ``dir()`` and this guard caught it, exactly as intended. The surfaces are now::
 
-       NetCDFBase  188 public      MeshDataset  65 public      shared  34   (was 113)
+       NetCDFBase  188 public      MeshDataset  71 public      shared  39   (was 113)
+
+   Measured with `_public_members` below, not transcribed. The `65 / 34` this block carried
+   until #1855 was the reading at #1645; it had already drifted to 67 / 35 by #1850, and
+   #1855 added `total_bounds`, `top_left_corner`, `plot` and `time_stamp` to the mesh.
 
    The cause is structural, not a bug in either class: the mesh's flat members were deprecated
    facades over its engines and went with the rest of the facades, while ``NetCDFBase``'s flat
@@ -109,8 +114,10 @@ Members absent on one side are now explicit entries in `ABSENT_ON_MESH` rather t
 from __future__ import annotations
 
 import inspect
+import re
 import warnings
 
+import numpy as np
 import pytest
 
 from pyramids.netcdf import NetCDFBase
@@ -274,12 +281,15 @@ DIVERGENT: dict[str, str] = {
     "focal_mean": "a mesh neighbourhood is `rings`/`reach` over topology, not a raster `radius`",
     "focal_std": "a mesh neighbourhood is `rings`/`reach` over topology, not a raster `radius`",
     "integrate": "NetCDF integrates along `dim`; a mesh integrates its one time axis",
-    "plot": (
-        "a mesh draws cells and edges, so the raster-only options do not apply: it lacks "
-        "`animate`, `axes`, `cells`, `chunks`, `exclude_value`, `facet`, `fig`, `selectors` "
-        "and `variable`, and adds `cmap` and `variable_name`. (`cells` is NetCDF-side: a "
-        "mesh is cells already.)"
-    ),
+    # `plot` was here with this measurement, taken when the mesh's flat plot was the real
+    # method: "a mesh draws cells and edges, so the raster-only options do not apply: it lacks
+    # `animate`, `axes`, `cells`, `chunks`, `exclude_value`, `facet`, `fig`, `selectors` and
+    # `variable`, and adds `cmap` and `variable_name`." #1855 made `MeshDataset.plot` a thin
+    # `*args`/`**kwargs` facade over `glyph.plot`, because a runtime_checkable protocol resolves
+    # attributes on the object itself -- so `_is_facade` now exempts the flat pair and the entry
+    # could no longer be true of it. The option difference is unchanged, but it is between
+    # `NetCDFBase.plot` and `mesh.glyph.plot`, which is where it should be re-measured if the
+    # engine sweep ever reaches glyph.
     "polyfit": "the mesh fits over its time axis, so it selects a variable instead of a `dim`",
     "rank": "NetCDF ranks along `dim`; a mesh ranks a named variable over time",
     "weighted": (
@@ -519,7 +529,7 @@ ABSENT_ON_MESH: dict[str, str] = {
 }
 
 
-# --- #1840 item 1: the 153-member gap, classified ---------------------------------------------
+# --- #1840 item 1: the NetCDFBase/MeshDataset gap, classified ---------------------------------
 #
 # `NetCDFBase` declares members `MeshDataset` does not. #1840 asks for each to be put in one of
 # these tables with a one-line reason, so that "parity" has a definition to test against. The
@@ -586,7 +596,6 @@ RECTANGULAR_ONLY: dict[str, str] = {
     "shape": "the (rows, columns) pixel shape; a mesh is not rectangular",
     "subdatasets": "GDAL subdataset descriptors; on a mesh these are its variables",
     "to_cog": "Cloud-Optimized GeoTIFF is a tiled raster format",
-    "top_left_corner": "the raster origin pixel; a mesh has `bounds`",
     "transform": "the affine pixel->world map; a mesh stores explicit coordinates",
     "transpose": "reorders axes; a mesh variable's element axis is not interchangeable",
     "x": "the 1-D x axis vector; a mesh has scattered `node_x`, not an axis",
@@ -663,7 +672,6 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "mann_kendall": "reachable today as `mesh.selection.mann_kendall`",
     "nbytes": "ABSENT -- a real gap",
     "pad": "reachable today as `mesh.selection.pad`",
-    "plot": "reachable today as `mesh.glyph.plot`",
     "polyfit": "reachable today as `mesh.selection.polyfit`",
     "rank": "reachable today as `mesh.selection.rank`",
     "read_array": "ABSENT -- a real gap",
@@ -702,19 +710,20 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
 
 
 # One name on each side for the same capability -- the mesh grew its own spelling rather than the
-# NetCDF one. Not a gap and not raster-only: the capability is there, under a different name, which
-# is why these cannot use the "reachable today as" wording above (that test asserts the member keeps
-# the SAME name on the engine). Tracked for alignment by #1855.
+# NetCDF one. `total_bounds` left this table when #1855 gave the mesh the real member, and
+# `top_left_corner` left RECTANGULAR_ONLY at the same time: both are
+# `pyramids.base.protocols.SpatialObject` members, not raster concepts, and classifying them as
+# raster-only was the same conflation #1855 set out to fix.
+#
+# What remains here is neither a gap nor raster-only: the capability is there under a different
+# name, which is why these cannot use the "reachable today as" wording above -- that test asserts
+# the member keeps the SAME name on the engine. Tracked for alignment by #1855.
 RENAMED_ON_MESH: dict[str, tuple[str, str]] = {
-    "time_stamp": (
-        "time_values",
-        "both are the parsed CF time coordinate; a pure naming divergence",
-    ),
-    "total_bounds": (
-        "bounds",
-        "same `[minx, miny, maxx, maxy]` idea, but the mesh took the bare name `bounds` for the "
-        "array form that geopandas calls `total_bounds`",
-    ),
+    # Emptied by #1855, which removed both renames rather than recording them: the mesh gained
+    # `total_bounds` as a real member, and its parsed time coordinate was renamed `time_stamp` to
+    # match the NetCDF side -- `time_values` survives only as a deprecated alias, because
+    # `NetCDFBase.get_time_values` returns the RAW offsets and one word meant two things.
+    # The table stays for the next rename, with the wording rule above.
 }
 
 
@@ -1147,6 +1156,79 @@ def _mesh_reaches(mesh: MeshDataset, name: str) -> list[str]:
     return found
 
 
+#: Shared properties whose declared return type legitimately differs, with the reason. #1855 asked
+#: for this sweep by name: the guard compared parameter names only, and a property has none, so a
+#: shared name could return incompatible types -- `bounds` returned a `GeoDataFrame` from one class
+#: and a `tuple` from the other -- and nothing failed. Ten of these are the parallel engine and
+#: metadata types, which differ BY DESIGN; three are real and are recorded rather than fixed here.
+PROPERTY_RETURN_DIVERGENCE: dict[str, str] = {
+    "analysis": "parallel engines: `_Analysis` vs `_MeshAnalysis`, by design",
+    "glyph": "parallel engines: `_Glyph` vs `_MeshGlyph`, by design",
+    "interop": "parallel engines: `_Interop` vs `_MeshInterop`, by design",
+    "io": "parallel engines: `_NetCDFIO` vs `_MeshIO`, by design",
+    "selection": "parallel engines: `_Selection` vs `_MeshSelection`, by design",
+    "spatial": "parallel engines: `_Spatial` vs `_MeshSpatial`, by design",
+    "terrain": "parallel engines: `_Terrain` vs `_MeshTerrain`, by design",
+    "variables": "parallel engines: `_LazyVariableDict` vs `_MeshVariables`, by design",
+    "vector": "parallel engines: `_Vector` vs `_MeshVector`, by design",
+    "metadata": "parallel models: `NetCDFMetadata` vs `MeshMetadata`, by design",
+    "crs": (
+        "REAL: `str` on NetCDFBase, `CRS | None` on the mesh. A raster always has a projection "
+        "string; a mesh may carry none. Not #1855's to change -- it would widen NetCDFBase"
+    ),
+    "time_stamp": (
+        "REAL: `list[str] | None` vs `list | None`, and the ELEMENT types differ too -- formatted "
+        "strings against decoded datetime64/cftime. Pinned by "
+        "TestTimeStampDivergesByElementType; #1381 made the mesh's decoded objects deliberate"
+    ),
+    "top_left_corner": (
+        "REAL but one-sided: `NetCDFBase.top_left_corner` carries NO return annotation at all, so "
+        "there is nothing to compare against the mesh's `NDArray`. Annotating it is a NetCDFBase "
+        "change, not #1855's"
+    ),
+}
+
+
+def _return_annotation(cls: type, name: str) -> str | None:
+    """Return a member's declared return annotation, normalised, or None if it is not a property.
+
+    Read from the source annotation rather than `typing.get_type_hints`, which raises `NameError`
+    on `NetCDFBase.bounds` (its `GeoDataFrame` import is `TYPE_CHECKING`-only) -- the very member
+    #1855 is about. Module qualifiers are stripped so `gpd.GeoDataFrame` and `GeoDataFrame` compare
+    equal, since those are one type spelled two ways, and whitespace is removed so `int | None` and
+    `int|None` do too.
+
+    Args:
+        cls: The class holding the member.
+        name: The member name.
+
+    Returns:
+        str | None: The normalised annotation, `""` when a property carries none, or `None` when
+        the member is not a property on this class.
+    """
+    member = inspect.getattr_static(cls, name)
+    if not isinstance(member, property):
+        return None
+    annotation = inspect.signature(member.fget).return_annotation
+    if annotation is inspect.Signature.empty:
+        return ""
+    return re.sub(r"\b[A-Za-z_][A-Za-z0-9_]*\.", "", str(annotation)).replace(" ", "")
+
+
+def _shared_properties() -> list[str]:
+    """Return the names that are a property on BOTH classes.
+
+    Returns:
+        list[str]: The shared property names, sorted.
+    """
+    return sorted(
+        name
+        for name in SHARED_MEMBERS
+        if _return_annotation(NetCDFBase, name) is not None
+        and _return_annotation(MeshDataset, name) is not None
+    )
+
+
 class TestTheGapIsFullyClassified:
     """#1840 item 1: every member in the gap carries a verdict and a reason."""
 
@@ -1310,6 +1392,109 @@ class TestTheRenamedAndDeprecatedTablesAreNotStale:
         assert "deprecated alias" in documentation, (
             f"{name} is recorded as a deprecated alias on NetCDFBase, but its docstring no longer "
             f"says so. If the alias was removed, delete the DEPRECATED_ON_NETCDF entry."
+        )
+
+
+class TestSharedPropertiesAgreeOnTheirReturnType:
+    """#1855: a shared property name must not mean two different types.
+
+    Test scenario:
+        The signature sweep compares parameter names, and a property has none -- so it was exempt
+        by construction, and `bounds` could return a `GeoDataFrame` from one class and a `tuple`
+        from the other with nothing failing. This closes that hole, which #1855 records as the
+        piece #1840 item 2 does not cover.
+    """
+
+    @pytest.mark.parametrize("name", _shared_properties(), ids=_shared_properties())
+    def test_a_shared_property_returns_the_same_declared_type(self, name):
+        """Both classes must declare the same return type, or carry a reason for differing.
+
+        Args:
+            name: One property both classes expose.
+        """
+        netcdf_annotation = _return_annotation(NetCDFBase, name)
+        mesh_annotation = _return_annotation(MeshDataset, name)
+        if name in PROPERTY_RETURN_DIVERGENCE:
+            pytest.skip(f"declared divergence: {PROPERTY_RETURN_DIVERGENCE[name]}")
+
+        assert netcdf_annotation == mesh_annotation, (
+            f"`{name}` returns `{netcdf_annotation}` on NetCDFBase and `{mesh_annotation}` on "
+            f"MeshDataset. Align them, or add an entry to PROPERTY_RETURN_DIVERGENCE with the "
+            f"reason -- a shared name with two meanings is what #1855 was filed about."
+        )
+
+    @pytest.mark.parametrize(
+        "name",
+        sorted(PROPERTY_RETURN_DIVERGENCE),
+        ids=sorted(PROPERTY_RETURN_DIVERGENCE),
+    )
+    def test_every_declared_divergence_still_diverges(self, name):
+        """An entry whose types have since converged must be deleted, not left exempting a member.
+
+        Args:
+            name: One recorded divergence.
+
+        Test scenario:
+            The same rule `ENGINE_BASELINE` is held to: a table that only ever grows stops being a
+            measurement and becomes a suppression list.
+        """
+        netcdf_annotation = _return_annotation(NetCDFBase, name)
+        mesh_annotation = _return_annotation(MeshDataset, name)
+
+        assert netcdf_annotation != mesh_annotation, (
+            f"`{name}` no longer diverges -- both declare `{mesh_annotation}`. Delete its "
+            f"PROPERTY_RETURN_DIVERGENCE entry so the member is swept again."
+        )
+
+
+class TestTimeStampDivergesByElementType:
+    """`time_stamp` is one name for two element types, and no signature rule can see it.
+
+    Test scenario:
+        #1855 renamed the mesh's `time_values` to `time_stamp` to match `NetCDFBase`, which
+        removed a NAMING divergence and left a SEMANTIC one in its place: the two return different
+        element types. The sweep above cannot catch that -- `_parameters` returns `None` for every
+        property, and the guard makes no return-type comparisons at all -- so the divergence is
+        pinned here by measurement instead. #1381 made the mesh's decoded objects deliberate, so
+        this records the difference rather than asserting it away.
+    """
+
+    def test_the_netcdf_side_gives_formatted_strings(self, netcdf_container):
+        """`NetCDFBase.time_stamp` is typed `list[str] | None` and answers strings.
+
+        Args:
+            netcdf_container: A `NetCDFBase` carrying variables.
+        """
+        stamps = netcdf_container.time_stamp
+
+        assert stamps, (
+            "the fixture must carry a time coordinate for this to mean anything"
+        )
+        assert all(isinstance(s, str) for s in stamps), (
+            f"expected formatted strings, got {[type(s).__name__ for s in stamps]}"
+        )
+
+    def test_the_mesh_side_does_not_give_strings(self):
+        """`MeshDataset.time_stamp` answers decoded objects or positional ints, never strings.
+
+        Test scenario:
+            Built in memory rather than read, because the committed `ugrid.nc` carries no time
+            axis at all and would make this vacuous -- `time_stamp` is `None` there.
+        """
+        timed = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+            data={"depth": np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])},
+            data_locations={"depth": "face"},
+        )
+        timed["depth"].dimensions = ("time", "mesh2d_nFaces")
+
+        stamps = timed.time_stamp
+
+        assert stamps, f"the constructed mesh should report its steps, got {stamps!r}"
+        assert not any(isinstance(s, str) for s in stamps), (
+            f"the mesh side is documented as NOT strings, got {[type(s).__name__ for s in stamps]}"
         )
 
 
