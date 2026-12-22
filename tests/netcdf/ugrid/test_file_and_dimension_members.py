@@ -130,6 +130,37 @@ class TestFileName:
         assert MeshDataset.from_bytes(built.io.to_bytes()).file_name is None
 
 
+class TestFileNameOfJoinedMeshes:
+    """A mesh joined from several files has no one source file."""
+
+    @pytest.fixture
+    def parts(self, built, tmp_path) -> list[MeshDataset]:
+        """Two files on one topology, holding different variables' names in the second."""
+        paths = [tmp_path / "a.nc", tmp_path / "b.nc"]
+        for path in paths:
+            built.io.to_file(path)
+        return [MeshDataset.read_file(path) for path in paths]
+
+    def test_concat_and_open_mfdataset_name_no_file(self, parts):
+        """Naming the first file would claim it holds every step."""
+        assert parts[0].concat(parts[1]).file_name is None
+        joined = MeshDataset.open_mfdataset([part.file_name for part in parts])
+        assert joined.file_name is None
+
+    def test_merge_names_no_file(self, parts):
+        """The variables come from two files."""
+        assert parts[0].merge(parts[1], compat="override").file_name is None
+
+    def test_parts_of_one_file_keep_its_name(self, parts):
+        """Splitting a mesh and joining it again still points at the one file."""
+        mesh = parts[0]
+        halves = [
+            mesh.selection.isel(time=slice(0, 1)),
+            mesh.selection.isel(time=slice(1, 3)),
+        ]
+        assert halves[0].concat(halves[1]).file_name == mesh.file_name
+
+
 class TestNbytes:
     """`nbytes` sizes the data variables from shape and dtype."""
 

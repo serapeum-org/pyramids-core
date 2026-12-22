@@ -1208,8 +1208,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             MeshMetadata: The refreshed metadata, which :attr:`metadata` now answers too.
 
         Raises:
-            ValueError: The mesh was built in memory, so there is no file to read; or the file
-                no longer declares this mesh's topology.
+            ValueError: The mesh was built in memory or joined from several files, so there is no
+                one file to read; or the file no longer declares this mesh's topology.
             FileNotFoundError: The source file is gone.
 
         Examples:
@@ -1232,7 +1232,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """
         if self._file_name is None:
             raise ValueError(
-                "refresh_metadata reads the source file again, and this mesh was built in memory."
+                "refresh_metadata reads the source file again, and this mesh has no single one: "
+                "it was built in memory or joined from several files."
             )
         # A driver-read mesh may record no topology, and then its name here is only a default.
         recorded = self._topology_info
@@ -1249,7 +1250,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
     @property
     def file_name(self) -> str | None:
-        """The file this mesh was read from, or `None` for one built in memory.
+        """The file this mesh was read from, or `None` when there is no single one.
+
+        That is the case for a mesh built in memory, and for one joined from several files by
+        :meth:`open_mfdataset`, :meth:`concat`, :meth:`merge` or :meth:`combine_partitions`.
 
         The path is the one :meth:`read_file` was given. A mesh derived from a read one, such as a
         selection or a reprojection, still reports it: it says where the data came from, not
@@ -5498,7 +5502,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 new_vars[name] = var  # a static variable is taken from self, as-is
             else:
                 new_vars[name] = _concat_temporal_variable(name, var, parts)
-        return self._rebuild(new_vars)
+        result = self._rebuild(new_vars)
+        result._file_name = _shared_file_name(parts)
+        return result
 
     @classmethod
     def combine_partitions(
@@ -5681,7 +5687,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     # is what already sits in new_vars, so the duplicate is simply skipped.
                     continue
                 new_vars[name] = var
-        return self._rebuild(new_vars)
+        result = self._rebuild(new_vars)
+        result._file_name = _shared_file_name([self, *parts])
+        return result
 
     def _glyph_with_crs(self, glyph: Any) -> Any:
         """Tag a returned cleopatra ``MeshGlyph`` with the dataset CRS.
@@ -6396,6 +6404,20 @@ def _coarsened_variable(
     moved = var.with_data(reduced, active=None if var.active_has_time else _KEEP_ACTIVE)
     moved.attributes = {**var.attributes, "time_values": labels}
     return moved
+
+
+def _shared_file_name(parts: Sequence[MeshDataset]) -> str | None:
+    """The source file the parts of a join have in common.
+
+    Args:
+        parts: The datasets being joined.
+
+    Returns:
+        str | None: The path, or ``None`` when they come from more than one place: naming the
+            first file would claim it holds everything in the result.
+    """
+    names = {part._file_name for part in parts}
+    return names.pop() if len(names) == 1 else None
 
 
 def _with_stamps(attributes: dict, stamps: Sequence[Any]) -> dict:

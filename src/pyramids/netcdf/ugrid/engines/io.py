@@ -373,8 +373,8 @@ class _MeshIO(_MeshEngine):
             dict: The manifest that was written.
 
         Raises:
-            ValueError: The mesh was built in memory, so there is no file to index; or its file
-                is classic NetCDF, which has no HDF5 chunks.
+            ValueError: The mesh was built in memory or joined from several files, so there is no
+                one file to index; or its file is classic NetCDF, which has no HDF5 chunks.
             OptionalPackageDoesNotExist: `pyramids-lazy` is not installed.
 
         Examples:
@@ -394,8 +394,9 @@ class _MeshIO(_MeshEngine):
         source = self._ds.file_name
         if source is None:
             raise ValueError(
-                "to_kerchunk indexes the file a mesh was read from, and this mesh was built in "
-                "memory (`_file_name` is None). Write it with mesh.io.to_file and read that."
+                "to_kerchunk indexes the file a mesh was read from, and this mesh has no single "
+                "one (`_file_name` is None). If it was joined from several files, index those with "
+                "mesh.io.combine_kerchunk; otherwise write it with mesh.io.to_file and read that."
             )
         _refuse_classic_netcdf(source)
         return require_compute_backend().to_kerchunk(

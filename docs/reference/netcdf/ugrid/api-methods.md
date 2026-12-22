@@ -26,7 +26,7 @@ grouped by category.
 | `bounds` | **(D)** | Bounding box as a one-row `GeoDataFrame` polygon |
 | `total_bounds` | **(D)** | Bounding box `[minx, miny, maxx, maxy]` as a NumPy array |
 | `top_left_corner` | **(D)** | North-west corner `[minx, maxy]` |
-| `file_name` | **(D)** | The file the mesh was read from, or `None` for one built in memory |
+| `file_name` | **(D)** | The file the mesh was read from, or `None` if built in memory or joined from several |
 | `nbytes` | **(D)** | Size of the data variables in bytes, without reading them |
 | `dimension_names` | **(D)** | Names of the dimensions the data variables span, or `None` |
 | `dimension_sizes` | **(D)** | Length of each of those dimensions |

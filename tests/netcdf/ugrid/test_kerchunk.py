@@ -88,6 +88,15 @@ class TestToKerchunk:
             built.io.to_kerchunk("refs.json")
         assert backend.calls == []
 
+    def test_a_mesh_joined_from_two_files_is_refused(self, on_disk, tmp_path, backend):
+        """Indexing one of the files would leave out the other without a word."""
+        other = tmp_path / "other.nc"
+        on_disk.io.to_file(other)
+        joined = on_disk.merge(MeshDataset.read_file(other), compat="override")
+        with pytest.raises(ValueError, match="combine_kerchunk"):
+            joined.io.to_kerchunk("refs.json")
+        assert backend.calls == []
+
     def test_a_classic_file_is_refused(self, backend):
         """The backend would only say `file signature not found`."""
         with pytest.raises(ValueError, match="classic NetCDF.*ugrid.nc"):
