@@ -134,7 +134,7 @@ def _cmd_mesh_names(args: argparse.Namespace) -> int:
 def _cmd_get(args: argparse.Namespace) -> int:
     """Handle ``pyramids mesh get`` — describe a single data variable.
 
-    Wraps :meth:`MeshDataset.get_data` (the strict lookup shared with ``get``); an
+    Uses the strict ``mesh[name]`` lookup (shared with ``get``); an
     unknown name is surfaced as a clean error.
 
     Args:

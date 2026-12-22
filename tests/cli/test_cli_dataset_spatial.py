@@ -20,6 +20,7 @@ from shapely.geometry import Point
 
 from pyramids.base.georeference import GeoReference
 from pyramids.cli import main
+from pyramids.cli_dataset_spatial import _cmd_warped_view
 from pyramids.dataset import Dataset
 
 pytestmark = pytest.mark.core
@@ -587,3 +588,11 @@ class TestExtract:
         assert "unexpected failure" not in err, (
             f"band error must be mapped cleanly: {err!r}"
         )
+
+
+def test_cmd_warped_view_docstring_names_canonical_call():
+    """`raster advanced warped-view` docstring names ``spatial.to_crs``, not the deprecated
+    ``Dataset.warped_view`` (#1880)."""
+    doc = _cmd_warped_view.__doc__ or ""
+    assert "warped_view" not in doc, "docstring must not name the deprecated Dataset.warped_view"
+    assert "spatial.to_crs" in doc, "docstring should name the canonical spatial.to_crs call"
