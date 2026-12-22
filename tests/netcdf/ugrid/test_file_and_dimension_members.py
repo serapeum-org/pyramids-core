@@ -269,8 +269,12 @@ class TestGetDimensionValues:
 
     @pytest.mark.parametrize(
         "labels, expected",
-        [([1, 1, 2], [1, 2]), (["wet", "wet", "dry"], ["wet", "dry"])],
-        ids=["numbers", "text"],
+        [
+            ([1, 1, 2], [1, 2]),
+            (["wet", "wet", "dry"], ["wet", "dry"]),
+            (["2020-wet", "2020-wet", "2020-dry"], ["2020-wet", "2020-dry"]),
+        ],
+        ids=["numbers", "text", "text-after-a-year"],
     )
     def test_group_labels_are_not_read_as_dates(self, dated, labels, expected):
         """A grouped reduce puts labels on the axis, so the file's units stop applying.
