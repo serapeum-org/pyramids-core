@@ -62,7 +62,7 @@ jobs:
           python-version: "3.12"
 
       - name: Build one x86_64 wheel to exercise the live GDAL resolve + ICU trim + size gate
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         env:
           # x86_64 (cross-built on this arm64 runner) is the live-resolve path that an ICU
           # bump actually reaches; a single CPython is enough since the before-all GDAL setup
