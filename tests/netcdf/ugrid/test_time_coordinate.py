@@ -629,15 +629,17 @@ class TestATimeAxisThatNamesNoDates:
         stamps = [np.datetime64("2020-01-01"), 0.0, 6.0]
         mesh = _temporal_mesh(stamps, "days since 2020-01-01")
 
-        with pytest.warns(
-            UserWarning, match="some of its stamps are numbers"
-        ) as caught:
-            mesh.io.to_file(path)
+        for driver in (None, "ugrid"):
+            with pytest.warns(UserWarning, match="numbers and others") as caught:
+                mesh.io.to_file(path, driver=driver)
+            assert caught[0].filename == __file__, "the notice names the caller's line"
 
         assert MeshDataset.read_file(path).time_stamp == [0, 1, 2]
         assert caught[0].filename == __file__, "the notice names the caller's line"
 
     def test_two_numeric_axes_are_joined(self, tmp_path):
+        with pytest.raises(ValueError, match="plain numbers, which carry no calendar"):
+            mesh.spatial.resample("1MS")
         """Parts of the same kind keep their numbers, in the order they were joined."""
         first = MeshDataset.read_file(_stored_axis(tmp_path))
         second = first.selection.assign_coords(time=[18, 24, 30])

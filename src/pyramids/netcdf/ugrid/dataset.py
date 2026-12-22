@@ -72,6 +72,7 @@ from pyramids.base.crs import (
 )
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
+from pyramids.dataset.engines.io import _caller_stacklevel
 from pyramids.dataset.ops.units import convert_array
 from pyramids.feature.geometry import create_polygon
 from pyramids.netcdf._mdim import (
@@ -5016,8 +5017,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             raise ValueError(
                 f"{operation}() needs a decoded CF time axis: this dataset's time coordinate "
                 f"carries no 'units' attribute of the form '<interval> since <origin>', so its "
-                f"steps are positions rather than dates and there is no calendar to convert "
-                f"between."
+                f"steps are not dates and there is no calendar to convert between."
             )
         instants = [_to_cftime(stamp, calendar) for stamp in stamps]
         return np.asarray(instants, dtype=object), units, calendar
@@ -6146,8 +6146,9 @@ def _bin_by_frequency(coords: list, freq: str) -> tuple[list, list[np.typing.NDA
     # A mesh whose time names no dates has plain numbers for stamps. pandas reads plain
     # numbers as nanoseconds since the epoch, so `[0, 1, 2]` parses happily and every step lands
     # in the same 1970 month -- the axis collapses to one bin instead of raising. Numbers carry
-    # no calendar, so refuse them here, as the docstring says.
-    numeric = bool(coords) and all(
+    # no calendar, so refuse them here, as the docstring says -- a single one too, which is what
+    # a lazy join of a dated and an undated file leaves beside the dates.
+    numeric = any(
         isinstance(value, (int, float, np.integer, np.floating))
         and not isinstance(value, bool)
         for value in coords
@@ -7121,9 +7122,8 @@ def _dates_to_write(
     units = str(var.attributes[TIME_UNITS_ATTR])
     calendar = str(var.attributes.get(TIME_CALENDAR_ATTR) or "standard")
     if len({isinstance(stamp, Real) for stamp in stamps}) > 1:
-        # Numbers alone are nanoseconds since 1970, which `assign_coords` and `pad` leave in
-        # place of dates. Beside real dates they come from a file that names none, and `6.0`
-        # would be saved as 1970-01-01.
+        # Beside real dates, numbers come from a file that names none, and `6.0` would be saved
+        # as 1970-01-01. Numbers alone are read as nanoseconds since 1970, as pandas does.
         raise ValueError("some of its stamps are numbers and others are dates")
     try:
         offsets = [encode_cf_time(stamp, units, calendar) for stamp in stamps]
@@ -7198,9 +7198,7 @@ def _time_coordinate_to_write(
             f"to_file(): could not write the time coordinate - {error}. The mesh and its data "
             f"are written, but the time axis will read back as positional indices.",
             UserWarning,
-            # This function <- `_write_time_coordinate` <- `_write_ugrid_netcdf` <-
-            # `_to_file_impl` <- `io.to_file` <- the caller.
-            stacklevel=6,
+            stacklevel=_caller_stacklevel(),
         )
     return result
 
@@ -7248,8 +7246,7 @@ def _write_time_coordinate(
                 f"its data are written, but the time axis will read back as positional "
                 f"indices.",
                 UserWarning,
-                # This function <- `_write_ugrid_netcdf` <- `_to_file_impl` <- `io.to_file` <- the caller.
-                stacklevel=5,
+                stacklevel=_caller_stacklevel(),
             )
         return
     coordinate = _time_coordinate_to_write(variables)
@@ -7273,7 +7270,7 @@ def _write_time_coordinate(
                 f"and its data are written, but the time axis will read back as positional "
                 f"indices.",
                 UserWarning,
-                stacklevel=5,
+                stacklevel=_caller_stacklevel(),
             )
             return
     write_attributes_to_md_array(array, attributes)
@@ -7284,8 +7281,7 @@ def _write_time_coordinate(
             f"to_file(): the driver refused the time coordinate write ({error}). The mesh and "
             f"its data are written, but the time axis will read back as positional indices.",
             UserWarning,
-            # This function <- `_write_ugrid_netcdf` <- `_to_file_impl` <- `io.to_file` <- the caller.
-            stacklevel=5,
+            stacklevel=_caller_stacklevel(),
         )
         return
 
