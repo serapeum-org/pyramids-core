@@ -205,7 +205,7 @@ class TestGroupedCliStructure:
             (
                 "raster",
                 {"read-part", "read-tile", "preview", "point", "blocks", "checksum"},
-                {"info", "bounds", "crop", "warp", "merge", "calc"},
+                {"info", "bounds", "crop", "reproject", "merge", "calc"},
             ),
             (
                 "nc",
@@ -215,7 +215,7 @@ class TestGroupedCliStructure:
             (
                 "vector",
                 {"force-2d", "normalize", "shared-paths", "hilbert-distance"},
-                {"info", "bounds", "convert", "warp", "clip"},
+                {"info", "bounds", "convert", "reproject", "clip"},
             ),
             (
                 "mesh",

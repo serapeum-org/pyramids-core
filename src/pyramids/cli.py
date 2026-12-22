@@ -9,12 +9,12 @@ groups together, provides the global flags, and runs the dispatch loop.
 Command groups (all now `pyramids <domain> [<subsystem>] <verb>`):
 
 - raster (`pyramids.cli_dataset`) — the full single-raster (`Dataset`) surface under
-  `pyramids raster …`: `info`, `bounds`, `clip`, `warp`, `merge`, `sample`, `convert`,
+  `pyramids raster …`: `info`, `bounds`, `clip`, `reproject`, `merge`, `sample`, `convert`,
   `georeference`, `orthorectify`, `edit-info`, `calc`, `shapes`, `rasterize`, `render`, the
   band/inspect/overview/read/io/export/plot verbs, and `raster cog create|validate|info`.
   (The old flat spellings — `pyramids info`, `pyramids warp`, … — were removed.)
 - vector (`pyramids.cli_vector` + `cli_vector_{inspect,geom,overlay,tess,io}`) — the full
-  `FeatureCollection` surface: core (`info`/`bounds`/`convert`/`warp`/`clip`), inspection, unary geometry ops,
+  `FeatureCollection` surface: core (`info`/`bounds`/`convert`/`reproject`/`clip`), inspection, unary geometry ops,
   overlay/set ops + predicate `filter`, tessellation/binning/sampling, measurements, I/O export, and remote
   readers (each sub-module documents its own commands; `pyramids vector --help` lists them)
 - NetCDFBase (`pyramids.cli_netcdf` + `cli_netcdf_{inspect,vars,select,cftime,io,plot}`) —
@@ -94,7 +94,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "-q",
         action="store_true",
         help="suppress informational output, e.g. 'wrote ...' (errors still print); "
-        "place it before the command, e.g. `pyramids --quiet raster warp ...`",
+        "place it before the command, e.g. `pyramids --quiet raster reproject ...`",
     )
     parser.add_argument(
         "--format",

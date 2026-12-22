@@ -19,7 +19,7 @@ import pytest
 from scipy.sparse import load_npz
 
 from pyramids._cli_groups import add_group
-from pyramids.cli_ugrid_inspect import add_ugrid_inspect_commands
+from pyramids.cli_ugrid_inspect import _cmd_get, add_ugrid_inspect_commands
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
 
@@ -455,3 +455,14 @@ class TestMaskedValues:
         """An unknown variable is a clean (mapped) error."""
         with pytest.raises(ValueError):
             _run(["mesh", "advanced", "masked-values", str(_MESH), "nope"])
+
+
+def test_cmd_get_docstring_names_canonical_lookup():
+    """`mesh get` docstring points at ``mesh[name]``, not the deprecated ``get_data`` (#1879)."""
+    doc = _cmd_get.__doc__ or ""
+    assert "get_data" not in doc, (
+        "docstring must not name the deprecated MeshDataset.get_data"
+    )
+    assert "mesh[name]" in doc, (
+        "docstring should describe the canonical mesh[name] lookup"
+    )

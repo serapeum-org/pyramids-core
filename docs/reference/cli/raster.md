@@ -19,8 +19,8 @@ suggestion.
 - `convert` — re-save a raster in another format
 - `convert-units` — transform band values to another unit
 - `count-domain-cells` — number of a band's valid (non-no-data) cells
-- `create` — allocate a new raster, optionally no-data filled
-- `create-empty` — allocate a header-only raster (out-of-core sibling)
+- `create` — allocate a new raster (placement optional; sparse/out-of-core for .tif)
+- `create-empty` — deprecated alias of `create` (warns and forwards; #1882)
 - `crop` — crop a raster by bbox or vector mask
 - `dataset-like` — stamp a template's georeference onto a .npy array
 - `domain-area` — ground area of a band's valid cells
@@ -49,7 +49,8 @@ suggestion.
 - `shapes` — vectorize a raster to a vector file (one feature per cell)
 - `stats` — band statistics (min/max/mean/std)
 - `subdataset` — extract one subdataset of a container to a raster
-- `warp` — reproject a raster
+- `reproject` — reproject a raster to a target CRS
+- `warp` — deprecated alias of `reproject` (#1883)
 - `where` — keep the cells a condition selects and mask the rest
 - `zonal-stats` — statistics per polygon zone or raster category
 - `advanced` …
@@ -359,11 +360,14 @@ pyramids raster count-domain-cells [-h] [--band BAND] [--json] file
 
 #### `pyramids raster create`
 
-allocate a new raster, optionally no-data filled
+allocate a new raster (placement optional; sparse/out-of-core for .tif)
 
 ```text
-pyramids raster create [-h] --rows ROWS --columns COLUMNS --dtype DTYPE --bands BANDS [--geo X DX RX Y RY DY] [--top-left X Y] [--cell-size CELL_SIZE] [--epsg EPSG] [--no-data-value NO_DATA_VALUE] [--overwrite] output
+pyramids raster create [-h] --rows ROWS --columns COLUMNS [--dtype DTYPE] [--bands BANDS] [--geo X DX RX Y RY DY] [--top-left X Y] [--cell-size CELL_SIZE] [--epsg EPSG] [--no-data-value NO_DATA_VALUE] [--overwrite] output
 ```
+
+Placement is optional: with no `--geo` / `--top-left` the raster keeps the identity transform. A `.tif` target is
+sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no disk until written.
 
 | argument | | description |
 |---|---|---|
@@ -373,8 +377,8 @@ pyramids raster create [-h] --rows ROWS --columns COLUMNS --dtype DTYPE --bands 
 |---|---|---|
 | `--rows` | **required** | number of rows |
 | `--columns` | **required** | number of columns |
-| `--dtype` | **required** | numpy dtype name (e.g. float32) |
-| `--bands` | **required** | number of bands |
+| `--dtype` | optional | numpy dtype name (default: float32) |
+| `--bands` | optional | number of bands (default: 1) |
 | `--geo` | optional | affine geotransform (x_min, pixel_width, row_rot, y_max, col_rot, pixel_height) |
 | `--top-left` | optional | top-left corner (used with --cell-size to build a north-up grid) |
 | `--cell-size` | optional | square pixel size |
@@ -384,7 +388,7 @@ pyramids raster create [-h] --rows ROWS --columns COLUMNS --dtype DTYPE --bands 
 
 #### `pyramids raster create-empty`
 
-allocate a header-only raster (out-of-core sibling)
+deprecated alias of `create` (warns and forwards; #1882)
 
 ```text
 pyramids raster create-empty [-h] --rows ROWS --cols COLS [--bands BANDS] [--dtype DTYPE] [--geo X DX RX Y RY DY] [--top-left X Y] [--cell-size CELL_SIZE] [--epsg EPSG] [--no-data-value NO_DATA_VALUE] [--overwrite] output
@@ -962,12 +966,12 @@ pyramids raster subdataset [-h] [--overwrite] input key output
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
 
-#### `pyramids raster warp`
+#### `pyramids raster reproject`
 
-reproject a raster
+reproject a raster to a target CRS (the deprecated `warp` alias forwards here)
 
 ```text
-pyramids raster warp [-h] --crs CRS [--resampling RESAMPLING] [--overwrite] input output
+pyramids raster reproject [-h] --crs CRS [--resampling RESAMPLING] [--overwrite] input output
 ```
 
 | argument | | description |

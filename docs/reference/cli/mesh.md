@@ -67,7 +67,8 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `attach-data` — attach a results-only file's variables to the mesh
   - `burn` — burn a vector layer onto the mesh faces
   - `bytes` — serialise the mesh to a UGRID NetCDF byte buffer
-  - `crs` — reproject the mesh to a target CRS
+  - `reproject` — reproject the mesh to a target CRS
+  - `crs` — deprecated alias of `reproject` (#1883)
   - `dataframe` — write a tidy value table (CSV, or Parquet by extension)
   - `dataset` — rasterize a mesh variable to a regular-grid GeoTIFF
   - `file` — re-write a mesh (UGRID NetCDF or a driver)
@@ -1253,12 +1254,12 @@ pyramids mesh export bytes [-h] [--overwrite] file [output]
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
 
-#### `pyramids mesh export crs`
+#### `pyramids mesh export reproject`
 
-reproject the mesh to a target CRS
+reproject the mesh to a target CRS (the deprecated `crs` alias forwards here)
 
 ```text
-pyramids mesh export crs [-h] --epsg EPSG [--overwrite] file output
+pyramids mesh export reproject [-h] --epsg EPSG [--overwrite] file output
 ```
 
 | argument | | description |
