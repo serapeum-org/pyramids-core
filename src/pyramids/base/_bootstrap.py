@@ -282,33 +282,151 @@ def register_companion_dll_dirs(dirs: Iterable[Path]) -> None:
                 )
 
 
-def _resident_libgdal_path() -> str | None:
-    """Absolute path of the `libgdal` already mapped into this process, if any.
+class _DlInfo(ctypes.Structure):
+    """`Dl_info` as `dladdr(3)` fills it, for resolving which object defines an address."""
 
-    Read from `/proc/self/maps` rather than guessed from a soname, because the name is exactly
-    what cannot be relied on: an auditwheel-repaired wheel carries a content-hashed
-    `libgdal-<hash>.so.*` that changes between releases, while conda-forge ships a plain
-    `libgdal.so.<ver>`. The mapped path is the same object in both layouts.
+    _fields_ = (
+        ("dli_fname", ctypes.c_char_p),
+        ("dli_fbase", ctypes.c_void_p),
+        ("dli_sname", ctypes.c_char_p),
+        ("dli_saddr", ctypes.c_void_p),
+    )
+
+
+def _core_native_dirs() -> tuple[PurePosixPath, ...]:
+    """Directories this installation keeps its *own* GDAL natives in.
+
+    The two `_register_windows_dll_dirs` iterates: auditwheel and delvewheel place natives beside
+    the package in `<site-packages>/pyramids_core.libs/`, and the older convention used
+    `pyramids/.libs/`. `pyramids/_vendor/` is **not** among them -- it carries GDAL's SWIG Python
+    bindings, while auditwheel repairs the libraries themselves into `pyramids_core.libs/`, so a
+    `_vendor` candidate could never match the libgdal this selects.
 
     Returns:
-        str | None: the path, or `None` on a platform without `/proc/self/maps` or when no
-            libgdal is mapped (nothing has imported `osgeo` yet).
+        tuple[PurePosixPath, ...]: the candidate directories, posix-spelled so they compare
+            against the paths read out of `/proc/self/maps` on any host.
+    """
+    pkg_dir = Path(__file__).resolve().parent.parent
+    return (
+        PurePosixPath(pkg_dir.parent.as_posix()) / "pyramids_core.libs",
+        PurePosixPath(pkg_dir.as_posix()) / ".libs",
+    )
+
+
+def _defining_object(address: int) -> str | None:
+    """Absolute path of the shared object that defines `address`, as `dladdr(3)` reports it.
+
+    Args:
+        address: an address inside the object, such as the one `dlsym` returned for a function.
+
+    Returns:
+        str | None: the path, or `None` when the loader cannot attribute the address or names it
+            non-absolutely -- the caller promises an absolute path, and a relative one could not
+            be re-opened later by `promote_gdal_symbols`.
     """
     found = None
+    info = _DlInfo()
+    resolved = ctypes.CDLL(None).dladdr(ctypes.c_void_p(address), ctypes.byref(info))
+    if resolved and info.dli_fname:
+        name = os.fsdecode(info.dli_fname)
+        found = name if name.startswith("/") else None
+    return found
+
+
+def _linked_libgdal_path() -> str | None:
+    """Path of the `libgdal` the imported `osgeo._gdal` actually resolves GDAL symbols from.
+
+    This is the only question whose answer is right in *every* layout. `dlsym` on the binding's
+    own handle searches that object and its dependencies, so the address it returns for
+    `GDALAllRegister` belongs to whichever libgdal that binding links -- vendored wheel, shared
+    conda build or source tree alike -- and `dladdr(3)` names the file it came from. Selecting
+    by directory or by map order can only ever approximate that.
+
+    Reads `sys.modules` rather than importing `osgeo`: promotion must not be what first drags
+    GDAL into a process.
+
+    Returns:
+        str | None: the absolute path, or `None` off Linux, when `osgeo._gdal` is not imported,
+            or when the platform's loader does not answer.
+    """
+    found = None
+    binding = getattr(sys.modules.get("osgeo._gdal"), "__file__", None)
+    if sys.platform.startswith("linux") and binding is not None:
+        try:
+            handle = ctypes.CDLL(binding, mode=os.RTLD_NOLOAD)
+            address = ctypes.cast(handle.GDALAllRegister, ctypes.c_void_p).value
+            found = None if address is None else _defining_object(address)
+        except (AttributeError, OSError, ValueError):
+            found = None
+    return found
+
+
+def _mapped_libgdal_paths() -> list[str]:
+    """Every `libgdal` currently mapped into this process, in `/proc/self/maps` order.
+
+    Read from the map rather than guessed from a soname, because the name is exactly what cannot
+    be relied on: an auditwheel-repaired wheel carries a content-hashed `libgdal-<hash>.so.*`
+    that changes between releases, while conda-forge ships a plain `libgdal.so.<ver>`. The mapped
+    path is the same object in both layouts.
+
+    Returns:
+        list[str]: the distinct absolute paths; empty on a platform without `/proc/self/maps` or
+            when no libgdal is mapped (nothing has imported `osgeo` yet).
+    """
+    paths: list[str] = []
     try:
         with open("/proc/self/maps", encoding="utf-8") as maps:
             for line in maps:
                 path = line.rstrip("\n").partition(" /")[2]
                 if path and PurePosixPath("/" + path).name.startswith("libgdal"):
-                    found = "/" + path
-                    break
+                    candidate = "/" + path
+                    if candidate not in paths:
+                        paths.append(candidate)
     except OSError:
-        found = None
+        paths = []
+    return paths
+
+
+def _resident_libgdal_path() -> str | None:
+    """Absolute path of the `libgdal` whose symbols a core-built plugin has to bind against.
+
+    A process running this stack **can** map more than one libgdal: on a PyPI layout core's own
+    sits beside the separate, older copy `pyogrio` vendors into its wheel, and `pyogrio` arrives
+    as soon as anything touches the vector path. (A conda layout maps one -- everything links the
+    environment's shared build -- which is why step 3 below is still correct there.) Returning
+    merely the first one in the map promoted whichever happened to sit lowest in memory, so a
+    plugin built against core's GDAL could be handed pyogrio's and fail on a symbol that version
+    never exported (#1870).
+
+    Resolution order, narrowest first:
+
+    1. the libgdal `osgeo._gdal` actually links, via `dladdr` -- correct in every layout;
+    2. failing that, a mapped libgdal under one of core's own native directories;
+    3. failing that, the first mapped libgdal -- a conda layout vendors nothing of its own and
+       the single shared `libgdal.so.<ver>` is the right answer.
+
+    Returns:
+        str | None: the path, or `None` when no libgdal is mapped or the platform has no
+            `/proc/self/maps`.
+    """
+    found = _linked_libgdal_path()
+    if found is None:
+        mapped = _mapped_libgdal_paths()
+        owned = tuple(f"{directory}/" for directory in _core_native_dirs())
+        found = next(
+            (path for path in mapped if path.startswith(owned)),
+            next(iter(mapped), None),
+        )
     return found
 
 
 def promote_gdal_symbols() -> bool:
-    """Publish the resident `libgdal`'s symbols to the process-global scope (Linux, on demand).
+    """Publish core's own `libgdal` symbols to the process-global scope (Linux, on demand).
+
+    Which libgdal is promoted matters as much as the promotion itself. A process running this
+    stack maps several, so the library is chosen by `_resident_libgdal_path`, which asks the
+    loader for the one `osgeo._gdal` is actually bound to -- promoting a sibling package's older
+    copy publishes a GDAL that does not export the symbols a core-built plugin needs (#1870).
 
     A GDAL driver plugin is `dlopen`-ed *by* libgdal. ELF has no flat-namespace fallback and
     CPython loads `osgeo._gdal` with `RTLD_LOCAL`, so libgdal's symbols stay private to that
@@ -334,7 +452,7 @@ def promote_gdal_symbols() -> bool:
     actually install the plugin.
 
     Returns:
-        bool: `True` when a resident libgdal was promoted. `False` on a non-Linux platform (macOS
+        bool: `True` when core's libgdal was promoted. `False` on a non-Linux platform (macOS
             host-resolves through its two-level namespace, Windows PE binds by DLL name), when
             `gdal_env_is_host_managed()` defers to a host (#1588), or when no libgdal is mapped.
 
@@ -346,6 +464,10 @@ def promote_gdal_symbols() -> bool:
             True
 
             ```
+
+    See Also:
+        _resident_libgdal_path: chooses which mapped libgdal this promotes.
+        gdal_env_is_host_managed: the #1588 switch that makes this decline.
     """
     promoted = False
     if sys.platform.startswith("linux") and not gdal_env_is_host_managed():
