@@ -311,7 +311,7 @@ def _cmd_nc_squeeze(args: argparse.Namespace) -> int:
 def _cmd_nc_add_var(args: argparse.Namespace) -> int:
     """Handle ``pyramids nc add-var`` — copy variables in from another NetCDF.
 
-    The base file is read read-only; ``add_variable`` copies the requested variable(s)
+    The base file is read read-only; ``variables.add`` copies the requested variable(s)
     of ``--source`` into an in-memory copy of it, which is written to ``output`` (the
     source and base files are never modified). Omitting ``--var`` copies every variable
     of the source; a leaf name that collides with one already present is suffixed.
@@ -324,7 +324,7 @@ def _cmd_nc_add_var(args: argparse.Namespace) -> int:
 
     Raises:
         ValueError: ``--var`` does not resolve in the source, or either file is not a
-            multidimensional container (raised by ``add_variable``).
+            multidimensional container (raised by ``variables.add``).
     """
     refuse_existing(args.output, args.overwrite)
     nc = NetCDFBase.read_file(args.file)
