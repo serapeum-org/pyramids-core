@@ -2430,6 +2430,64 @@ def _summary_physical(var: Any) -> np.ndarray | None:
     return physical
 
 
+def _is_netcdf_write(path: str | Path, driver: str | None) -> bool:
+    """Whether a `to_file` call goes to the netCDF writer.
+
+    Args:
+        path: The destination; `.nc` and `.nc4` name netCDF.
+        driver: The caller's explicit driver, which beats the extension.
+
+    Returns:
+        bool: `True` for a netCDF extension with no driver, or with netCDF named.
+    """
+    extension = Path(str(path)).suffix[1:].lower()
+    return extension in ("nc", "nc4") and (driver is None or driver.lower() == "netcdf")
+
+
+def _check_netcdf_write_options(options: dict[str, Any]) -> None:
+    """Refuse the `to_file` options the netCDF writer cannot honour.
+
+    `band`, `driver`, `lock` and `reopen` pass: none of them changes what a netCDF
+    write produces, and `DatasetCollection.to_file` sends `band` and `reopen` whatever
+    the format.
+
+    Args:
+        options: The keyword options given to `to_file`.
+
+    Raises:
+        TypeError: An option `to_file` does not have.
+        ValueError: `compute=False` or `creation_options`, which this writer would
+            otherwise drop without a word.
+    """
+    known = {
+        "band",
+        "tile_length",
+        "creation_options",
+        "driver",
+        "compute",
+        "lock",
+        "reopen",
+    }
+    unknown = sorted(set(options) - known)
+    if unknown:
+        raise TypeError(f"to_file() got an unexpected keyword argument {unknown[0]!r}")
+    if not options.get("compute", True):
+        raise ValueError(
+            "to_file(compute=False) is not supported for a netCDF file, which is "
+            "written immediately. Wrap the call in `dask.delayed` to defer it."
+        )
+    if options.get("creation_options"):
+        raise ValueError(
+            "to_file(creation_options=...) is not supported for a netCDF file: the "
+            "multidimensional writer does not apply them."
+        )
+    if options.get("tile_length") is not None:
+        # The logger and wording the classic writer uses for every non-GeoTIFF driver.
+        logging.getLogger("pyramids.dataset").warning(
+            "tile_length is a GeoTIFF-only option and is ignored for the netCDF driver."
+        )
+
+
 class _NetCDFIO(_IO):
     """The :class:`~pyramids.dataset.engines.io._IO` engine, variable-aware for lazy reads.
 
@@ -2465,23 +2523,48 @@ class _NetCDFIO(_IO):
             return self._ds._read_array(None, *args, **kwargs)
         return super().read_array(*args, **kwargs)
 
-    def to_file(self, path, *args, **kwargs):
+    def to_file(
+        self,
+        path: str | Path,
+        band: int = 0,
+        tile_length: int | None = None,
+        creation_options: list[str] | None = None,
+        driver: str | None = None,
+        *,
+        compute: bool = True,
+        lock: Any = None,
+        reopen: bool = True,
+    ) -> Any:
         """Route a `.nc` write through the container-aware `NetCDFBase.to_file`.
 
         The base `_IO.to_file` is the classic-raster writer: for a NetCDF
         variable it hands GDAL an N-band raster, which the netCDF driver names
         `Band1..BandN`, dropping the variable's name and band dimensions
         (#1860). For `.nc` / `.nc4` delegate to the owner's `NetCDFBase.to_file`,
-        which preserves them; every other extension (e.g. `.tif`) keeps the base
-        raster path unchanged.
+        which preserves them; every other extension (e.g. `.tif`), and an explicit
+        `driver` naming another format, keeps the base raster path unchanged.
+
+        The parameters are those of `_IO.to_file`. `NetCDFBase.to_file` says which of
+        them a `.nc` write refuses.
         """
-        extension = Path(str(path)).suffix[1:].lower()
-        if extension in ("nc", "nc4"):
+        options: dict[str, Any] = {
+            "band": band,
+            "tile_length": tile_length,
+            "creation_options": creation_options,
+            "driver": driver,
+            "compute": compute,
+            "lock": lock,
+            "reopen": reopen,
+        }
+        if _is_netcdf_write(path, driver):
             # `self._ds` is typed `Dataset` on the base engine, but a `_NetCDFIO`
             # is only ever attached to a `NetCDFBase`, which owns the
             # container-aware `to_file` facade.
-            return cast("NetCDFBase", self._ds).to_file(path, **kwargs)
-        return super().to_file(path, *args, **kwargs)
+            cast("NetCDFBase", self._ds).to_file(path, **options)
+            result: Any = None
+        else:
+            result = super().to_file(path, **options)
+        return result
 
 
 class _NetCDFAnalysis(_Analysis):
@@ -13163,17 +13246,24 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Args:
             path: Destination file path. The extension determines the
                 output driver (`.nc` -> netCDF, `.tif` -> GeoTIFF, etc.).
-            **kwargs: Forwarded to `Dataset.to_file` for non-NetCDFBase
-                extensions (e.g. `tile_length`, `creation_options`).
+            **kwargs: The options of `Dataset.io.to_file`, forwarded to it
+                for every other format. A `.nc` write accepts `band`, `lock`
+                and `reopen`, which do not affect it, and warns that
+                `tile_length` is ignored. An explicit `driver` beats the
+                extension.
 
         Raises:
             RuntimeError: If the netCDF `CreateCopy` call fails.
+            TypeError: If an option is not one `to_file` has.
+            ValueError: If a `.nc` write is given `compute=False` or
+                `creation_options`, neither of which it can honour.
             ValueError: If a root MDIM container is saved to a non-NC
                 extension (use `.nc` or extract a variable first).
         """
         path = Path(path)
         extension = path.suffix[1:].lower()
-        if extension in ("nc", "nc4"):
+        if _is_netcdf_write(path, kwargs.get("driver")):
+            _check_netcdf_write_options(kwargs)
             if self._is_subset:
                 # A single-variable subset's `_copy_source` is a classic N-band
                 # raster, which the netCDF driver writes as `Band1..BandN`,

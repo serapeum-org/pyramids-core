@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 from pyramids.dataset import Dataset
-from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -68,6 +68,23 @@ class TestVariableToFileNetcdf:
         assert written._scale == source._scale
         assert written._offset == source._offset
 
+    def test_a_single_step_variable_keeps_its_time_dimension(self, tmp_path):
+        """One time step reads back 2-D, and is still written with its `time` axis."""
+        out = tmp_path / "one_step.nc"
+        cube = NetCDFBase.from_array(
+            np.arange(20.0).reshape(1, 4, 5),
+            geo_ref=GeoReference(top_left_corner=(0.0, 4.0), cell_size=1.0, epsg=4326),
+            variable_name="t",
+            dims=ExtraDimensions(dims=[("time", [7.0])]),
+        )
+        cube.get_variable("t").io.to_file(str(out))
+        written = NetCDFBase.read_file(str(out)).get_variable("t")
+        assert written._band_dim_names == ("time",)
+        assert written._band_dim_values_map["time"] == [7.0]
+        np.testing.assert_array_equal(
+            np.squeeze(written.io.read_array()), np.arange(20.0).reshape(4, 5)
+        )
+
     def test_to_file_tif_still_writes_a_12_band_raster(self, tmp_path):
         """Writing the same variable to `.tif` keeps the classic raster path (no regression)."""
         out = tmp_path / "via_variable.tif"
@@ -75,3 +92,73 @@ class TestVariableToFileNetcdf:
             str(out)
         )
         assert Dataset.read_file(str(out)).band_count == 12
+
+
+def _write_via_io(variable, path, **options):
+    """Write through the `.io` accessor."""
+    return variable.io.to_file(path, **options)
+
+
+def _write_via_facade(variable, path, **options):
+    """Write through the `NetCDFBase.to_file` facade."""
+    return variable.to_file(path, **options)
+
+
+@pytest.mark.parametrize("write", [_write_via_io, _write_via_facade])
+class TestVariableToFileNetcdfOptions:
+    """A `.nc` write honours an option or refuses it; it never drops one silently."""
+
+    @pytest.mark.parametrize(
+        "option",
+        [
+            {"compute": False},
+            {"creation_options": ["COMPRESS=DEFLATE"]},
+        ],
+    )
+    def test_an_option_the_writer_cannot_honour_is_refused(
+        self, write, option, tmp_path
+    ):
+        """The refusal names the option, and nothing is written."""
+        out = tmp_path / "refused.nc"
+        variable = NetCDFBase.read_file(str(FIXTURE)).get_variable("temperature")
+        with pytest.raises(ValueError, match=next(iter(option))):
+            write(variable, str(out), **option)
+        assert not out.exists()
+
+    def test_an_unknown_option_is_a_type_error(self, write, tmp_path):
+        """A misspelt option raises as it does for every other format."""
+        variable = NetCDFBase.read_file(str(FIXTURE)).get_variable("temperature")
+        with pytest.raises(TypeError, match="bogus"):
+            write(variable, str(tmp_path / "unknown.nc"), bogus=1)
+
+    def test_tile_length_logs_that_it_is_ignored(self, write, tmp_path, caplog):
+        """The same warning every other non-GeoTIFF format gives, and the file is written."""
+        out = tmp_path / "tiled.nc"
+        variable = NetCDFBase.read_file(str(FIXTURE)).get_variable("temperature")
+        with caplog.at_level("WARNING", logger="pyramids.dataset"):
+            write(variable, str(out), tile_length=256)
+        assert "tile_length is a GeoTIFF-only option" in caplog.text
+        assert list(NetCDFBase.read_file(str(out)).variables) == ["temperature"]
+
+    def test_options_without_effect_on_netcdf_are_accepted(self, write, tmp_path):
+        """`DatasetCollection.to_file` passes `band` and `reopen=False` for any format."""
+        out = tmp_path / "accepted.nc"
+        variable = NetCDFBase.read_file(str(FIXTURE)).get_variable("temperature")
+        write(variable, str(out), band=0, reopen=False, driver="netCDF")
+        assert list(NetCDFBase.read_file(str(out)).variables) == ["temperature"]
+
+    def test_an_explicit_driver_beats_the_extension(self, write, tmp_path):
+        """`driver="GTiff"` writes a GeoTIFF even to a `.nc` path."""
+        out = tmp_path / "really_a_tiff.nc"
+        variable = NetCDFBase.read_file(str(FIXTURE)).get_variable("temperature")
+        write(variable, str(out), driver="GTiff")
+        assert out.read_bytes()[:2] in (b"II", b"MM")
+
+
+def test_positional_options_reach_the_netcdf_check(tmp_path):
+    """`io.to_file` takes its options positionally too; they are not dropped."""
+    variable = NetCDFBase.read_file(str(FIXTURE)).get_variable("temperature")
+    with pytest.raises(ValueError, match="creation_options"):
+        variable.io.to_file(
+            str(tmp_path / "positional.nc"), 0, None, ["COMPRESS=DEFLATE"]
+        )
