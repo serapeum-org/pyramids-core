@@ -376,11 +376,13 @@ def _mapped_libgdal_paths() -> list[str]:
 def _resident_libgdal_path() -> str | None:
     """Absolute path of the `libgdal` whose symbols a core-built plugin has to bind against.
 
-    A process running this stack maps **more than one** libgdal: core's own, plus the separate,
-    older copy `pyogrio` vendors into its wheel (and `pyogrio` arrives as soon as anything
-    touches the vector path). Returning merely the first one in the map promoted whichever
-    happened to sit lowest in memory, so a plugin built against core's GDAL could be handed
-    pyogrio's and fail on a symbol that version never exported (#1870).
+    A process running this stack **can** map more than one libgdal: on a PyPI layout core's own
+    sits beside the separate, older copy `pyogrio` vendors into its wheel, and `pyogrio` arrives
+    as soon as anything touches the vector path. (A conda layout maps one -- everything links the
+    environment's shared build -- which is why step 3 below is still correct there.) Returning
+    merely the first one in the map promoted whichever happened to sit lowest in memory, so a
+    plugin built against core's GDAL could be handed pyogrio's and fail on a symbol that version
+    never exported (#1870).
 
     Resolution order, narrowest first:
 
