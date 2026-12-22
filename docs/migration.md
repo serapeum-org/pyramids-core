@@ -1382,6 +1382,11 @@ lazy/windowed variant, not the plain reproject.
 | `pyramids vector warp …` | `pyramids vector reproject …` |
 | `pyramids mesh export crs …` | `pyramids mesh export reproject …` |
 
+If you set per-command defaults in a `pyramids.yaml`, rename the config section too: defaults are keyed by the
+literal `<group>.<command>` path, so a section under the old verb (`vector: {warp: …}`, `mesh: {export: {crs:
+…}}`) keeps applying only to the deprecated alias. Move it under the new verb (`vector: {reproject: …}`) once you
+switch the command, or the default silently stops taking effect.
+
 **`pyramids raster create-empty` is deprecated in favour of `raster create` (#1882).** Soft change with a
 deprecation shim. `create-empty` only ever differed from `create` by allowing the placement to be omitted and
 defaulting `--bands`/`--dtype`; `Dataset.create` already allocates sparse/tiled/BigTIFF out-of-core for a `.tif`
@@ -1392,6 +1397,9 @@ stderr and forwards (its only spelling difference, `--cols`, maps to `--columns`
 | old | new |
 |---|---|
 | `pyramids raster create-empty --rows R --cols C …` | `pyramids raster create --rows R --columns C …` |
+
+As with the reproject rename, a `pyramids.yaml` section keyed `raster: {create-empty: …}` only applies to the
+deprecated alias — move it under `raster: {create: …}` when you switch the command.
 
 ### 0.47.0
 
