@@ -684,6 +684,7 @@ RECTANGULAR_ONLY: dict[str, str] = {
     "create": "allocates a new raster with a driver, size and band count",
     "create_main_dimension": "takes a `gdal.Group` and returns a `gdal.Dimension`; no GDAL handle on a mesh",
     "crop_variable": "per-variable cropping needs a pixel window; a mesh crops as a whole via `spatial.crop`",
+    "curvilinear_coords": "per-cell coordinates of a rows x columns grid; a mesh has `node_x` / `face_x`",
     "dataset_like": "clones a raster's grid",
     "default_no_data_value": "the per-band fallback sentinel",
     "driver_type": "the GDAL driver that opened the raster",
