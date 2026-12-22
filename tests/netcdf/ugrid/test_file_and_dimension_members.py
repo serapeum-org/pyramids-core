@@ -90,6 +90,13 @@ class TestAConstructedMeshNamesItsDimensions:
         assert mesh["salt"].dimensions == ("time", "salt_dim1", "mesh2d_nFaces")
         assert mesh["salt"].time_axis_index == 0
 
+    def test_the_axis_left_after_taking_a_step_is_not_time(self):
+        """Once the time axis is gone, the one before the elements reads as layers."""
+        mesh = MeshDataset.from_arrays(**SQUARE, data={"salt": np.zeros((3, 4, 2))})
+        step = mesh.selection.isel(time=0)
+        assert not step["salt"].has_time
+        assert step.n_layer == 4
+
     def test_a_scalar_variable_has_no_axis_to_name(self):
         """A 0-d array gets no names rather than an element axis it does not have."""
         mesh = MeshDataset.from_arrays(**SQUARE, data={"total": np.array(3.0)})

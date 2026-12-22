@@ -1427,13 +1427,19 @@ mesh = MeshDataset.from_arrays(..., data={"depth": np.zeros((3, n_face))})
 mesh["depth"].dimensions          # before: ()     after: ("time", "mesh2d_nFaces")
 ```
 
-Which axis is time does not change. Three things that depended on the empty tuple do:
+The first axis of the array you pass is still read as time. What changes is what depended on the names being
+empty:
 
-- `selection.polyfit` and `selection.curvefit` name the element axis `mesh2d_nFaces` instead of `face`, as they
-  already did for a mesh read from a file.
+- **A 3-D array keeps its middle axis when time is collapsed.** After `selection.isel(time=0)`, or a `reduce`, the
+  remaining axis used to be taken for time. It now reads as layers: `has_time` is `False`, `n_layer` gives its
+  length, and a second `reduce` raises `ValueError` instead of averaging over the layers.
+- `polyfit`, `curvefit`, `harmonic` and `mann_kendall` name the element axis `mesh2d_nFaces` instead of `face`, as
+  they already did for a mesh read from a file.
+- `selection.rename_dims` and `selection.drop_dims` find the dimensions. `drop_dims("time")` used to raise.
 - `interop.to_xarray` calls the middle axis of a 3-D array `depth_dim1` instead of `depth_axis1`, matching the
   written file.
-- If your array holds layers rather than time steps, set `mesh["depth"].dimensions` yourself, as before.
+
+If a 2-D array holds layers rather than time steps, set `mesh["depth"].dimensions` yourself, as before.
 
 **`NetCDF` and `Container` are renamed (hard break, batched for 0.90.0).** The abstract base class `NetCDF` is
 renamed to **`NetCDFBase`**, and the concrete whole-file container `Container` is renamed to **`NetCDF`**.
