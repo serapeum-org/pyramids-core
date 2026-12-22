@@ -102,10 +102,10 @@ def test_set_coords_declares_the_pair_without_the_warning(recwarn):
     assert not [w for w in recwarn if issubclass(w.category, DeprecationWarning)]
 
 
-def _write_packed_store(path: Path) -> None:
+def _write_packed_store(path: Path, *, fill: bool = True) -> None:
     """Write a 3x4 grid whose 2-D `lon` / `lat` are int16 counts of 0.01 degree.
 
-    `lat` runs 40, 41, 42 up the file and its first cell is a fill value.
+    `lat` runs 40, 41, 42 up the file. With `fill`, its first cell is a declared fill value.
     """
     store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     root = store.GetRootGroup()
@@ -116,13 +116,15 @@ def _write_packed_store(path: Path) -> None:
     text = gdal.ExtendedDataType.CreateString()
     col, row = np.meshgrid(np.arange(4), np.arange(3))
     lat = (row * 100 + 4000).astype("int16")
-    lat[0, 0] = -32768
+    if fill:
+        lat[0, 0] = -32768
     counts = {"lon": (col * 100 + 1000).astype("int16"), "lat": lat}
     int16 = gdal.ExtendedDataType.Create(gdal.GDT_Int16)
     for name, units in (("lon", "degrees_east"), ("lat", "degrees_north")):
         array = root.CreateMDArray(name, dims, int16)
         array.SetScale(0.01)
-        array.SetNoDataValueDouble(-32768)
+        if fill:
+            array.SetNoDataValueDouble(-32768)
         array.CreateAttribute("units", [], text).Write(units)
         array.Write(counts[name])
     float64 = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
@@ -131,13 +133,14 @@ def _write_packed_store(path: Path) -> None:
     field.Write((row * 10.0 + col).copy())
 
 
-def test_packed_coordinates_come_back_in_degrees(tmp_path):
+@pytest.mark.parametrize("fill, corner", [(True, np.nan), (False, 40.0)])
+def test_packed_coordinates_come_back_in_degrees(tmp_path, fill, corner):
     """Packed arrays are unpacked, and their fill value is a gap rather than a place."""
-    _write_packed_store(tmp_path / "packed.nc")
+    _write_packed_store(tmp_path / "packed.nc", fill=fill)
     lon, lat = _variable(tmp_path / "packed.nc", "field").curvilinear_coords()
     np.testing.assert_allclose(lon, np.tile([10.0, 11.0, 12.0, 13.0], (3, 1)))
     np.testing.assert_allclose(
-        lat, [[42.0] * 4, [41.0] * 4, [np.nan, 40.0, 40.0, 40.0]]
+        lat, [[42.0] * 4, [41.0] * 4, [corner, 40.0, 40.0, 40.0]]
     )
 
 
@@ -148,3 +151,15 @@ def test_a_crop_masks_packed_coordinates_in_degrees(tmp_path):
         bbox=(10.5, 40.5, 12.5, 42.5)
     )
     assert cropped.io.read_array().tolist() == [[21.0, 22.0], [11.0, 12.0]]
+
+
+def test_a_classic_handle_gives_the_same_pair():
+    """A store opened without the multidimensional API is read through its subdatasets."""
+    pairs = []
+    for multidimensional in (True, False):
+        store = NetCDFBase.read_file(
+            str(WRF), open_as_multi_dimensional=multidimensional
+        )
+        with pytest.warns(DeprecationWarning, match="XLONG"):
+            pairs.append(store.get_variable("IVGTYP").curvilinear_coords())
+    np.testing.assert_array_equal(pairs[0], pairs[1])
