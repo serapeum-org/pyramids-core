@@ -21,6 +21,7 @@ from tests.netcdf.plot._plot_helpers import (
     _make_capture,
     _make_curvilinear_nc,
 )
+from tests.netcdf.structure.test_curvilinear_coords import _write_packed_store
 
 pytestmark = pytest.mark.plot
 
@@ -673,6 +674,26 @@ class TestCurvilinearCoordsEdges:
         axes = CoordinateSpec(coords=(x_nan, y_nan))
         with pytest.raises(ValueError, match=r"non-finite"):
             nc.plot(variable="CANWAT", axes=axes)
+
+    @pytest.mark.parametrize("fill", [True, False])
+    def test_a_packed_store_is_drawn_in_degrees(self, tmp_path, fill):
+        """Packed 2-D coordinates are drawn where they are, a cell without one left blank.
+
+        Args:
+            fill: Whether one `lat` cell holds the fill value.
+
+        Test scenario:
+            The store spans 10..13 E, 40..42 N. `pcolormesh` refuses a non-finite coordinate,
+            so the cell whose latitude is missing has to reach it as masked data instead.
+        """
+        _write_packed_store(tmp_path / "packed.nc", fill=fill)
+        nc = NetCDFBase.read_file(str(tmp_path / "packed.nc"))
+        glyph = nc.get_variable("field").plot()
+        assert glyph.ax.get_xlim() == pytest.approx((9.5, 13.5))
+        assert glyph.ax.get_ylim() == pytest.approx((39.5, 42.5))
+        drawn = np.ma.masked_invalid(glyph.im.get_array()).reshape(3, 4)
+        assert drawn.mask.sum() == int(fill), f"blank cells: {drawn.mask}"
+        assert bool(drawn.mask[2, 0]) is fill, "the blank is not the unplaced cell"
 
     def test_kind_auto_no_curvilinear_uses_imshow_path(self):
         """`kind="auto"` on a regular grid leaves coords None (imshow path).

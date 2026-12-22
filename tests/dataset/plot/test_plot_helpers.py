@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from pyramids.dataset._plot_helpers import (
+    _blank_unplaced_cells,
     _is_degree_geographic,
     _unwrap_geographic_longitude,
 )
@@ -130,3 +131,37 @@ def test_interior_nan_off_seam_still_unwraps_the_row():
     assert np.array_equal(np.isnan(x), np.isnan(lon))  # NaN stays put
     # seam still unwrapped around the NaN (isclose, not ==, on floats)
     assert np.isclose(x[1, 3], 360.0) and np.isclose(x[1, 4], 370.0)
+
+
+def test_a_cell_without_a_position_is_blanked():
+    """Its coordinate becomes finite, for `pcolormesh`, and its value a gap in every band."""
+    lon, lat = np.meshgrid(np.arange(4.0), np.arange(3.0))
+    lat[0, 0] = np.nan
+    lon[2, 3] = np.inf
+    arr = np.arange(24, dtype="int16").reshape(2, 3, 4)
+    blanked, (x, y) = _blank_unplaced_cells(arr, (lon, lat))
+    assert np.isfinite(x).all() and np.isfinite(y).all()
+    unplaced = np.zeros((3, 4), dtype=bool)
+    unplaced[0, 0] = unplaced[2, 3] = True
+    for band in range(2):
+        np.testing.assert_array_equal(np.isnan(blanked[band]), unplaced)
+        np.testing.assert_array_equal(blanked[band][~unplaced], arr[band][~unplaced])
+    assert arr[0, 0, 0] == 0 and np.isnan(lat[0, 0]), "the inputs were changed"
+
+
+def _grid(value=None):
+    """A 3x4 coordinate pair, every longitude replaced by `value` when one is given."""
+    lon, lat = np.meshgrid(np.arange(4.0), np.arange(3.0))
+    return (lon if value is None else np.full_like(lon, value)), lat
+
+
+@pytest.mark.parametrize(
+    "coords",
+    [None, _grid(), _grid(np.nan), (np.array([0.0, np.nan, 2.0, 3.0]), np.arange(3.0))],
+    ids=["none", "all placed", "none placed", "1-D axes"],
+)
+def test_other_coordinates_are_left_alone(coords):
+    """Nothing to blank, nothing to draw, or not a per-cell pair: passed through as given."""
+    arr = np.zeros((3, 4))
+    result = _blank_unplaced_cells(arr, coords)
+    assert result[0] is arr and result[1] is coords

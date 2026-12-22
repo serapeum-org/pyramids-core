@@ -69,6 +69,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from pyproj.exceptions import CRSError
+from scipy.ndimage import distance_transform_edt
 
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base._utils import require_cleopatra
@@ -165,6 +166,40 @@ def _unwrap_geographic_longitude(
                 offset = np.zeros_like(lon)
                 offset[..., 1:] = np.cumsum(wraps, axis=-1) * 360.0
                 result = (lon - offset, coords[1])
+    return result
+
+
+def _blank_unplaced_cells(
+    arr: Any, coords: tuple | list | None
+) -> tuple[Any, tuple | list | None]:
+    """Leave a cell with no position blank, instead of failing the whole plot.
+
+    matplotlib's `pcolormesh` refuses a non-finite coordinate, so one missing longitude or
+    latitude lost the picture. A gap in the data is drawn as a blank; this turns a gap in the
+    coordinates into one. The cell takes the coordinates of the nearest cell that has them,
+    which only closes the mesh around it, and its data become `NaN`.
+
+    Args:
+        arr: The data, shaped `(..., rows, cols)`.
+        coords: The `(x, y)` coordinate pair, or `None`.
+
+    Returns:
+        tuple: The `(arr, coords)` to draw. Both are returned as given when every cell has a
+        position, when none has (there is nothing to draw, so matplotlib's own error stands),
+        or when the pair is not 2-D arrays matching the data.
+    """
+    result = (arr, coords)
+    if coords is not None:
+        x, y = np.asarray(coords[0]), np.asarray(coords[1])
+        if x.ndim == 2 and x.shape == y.shape == np.shape(arr)[-2:]:
+            unplaced = ~(np.isfinite(x) & np.isfinite(y))
+            if unplaced.any() and not unplaced.all():
+                nearest = tuple(
+                    distance_transform_edt(
+                        unplaced, return_distances=False, return_indices=True
+                    )
+                )
+                result = (np.where(unplaced, np.nan, arr), (x[nearest], y[nearest]))
     return result
 
 
@@ -1106,6 +1141,7 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
     # overlaying web-mercator `basemap=` tiles on such a grid is an untested
     # combination (tile placement past 180 is unverified) — see review L2.
     coords = _unwrap_geographic_longitude(coords, basemap_epsg)
+    arr, coords = _blank_unplaced_cells(arr, coords)
 
     # cleopatra's `coords` and `extent` are mutually exclusive; drop
     # `extent` when curvilinear coords are present.
