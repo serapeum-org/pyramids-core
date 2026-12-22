@@ -16013,7 +16013,13 @@ to construct one.")``.
 <span class="normal"><a href="#__codelineno-0-6445">6445</a></span>
 <span class="normal"><a href="#__codelineno-0-6446">6446</a></span>
 <span class="normal"><a href="#__codelineno-0-6447">6447</a></span>
-<span class="normal"><a href="#__codelineno-0-6448">6448</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="k">class</span><span class="w"> </span><span class="nc">DatasetCollection</span><span class="p">(</span><span class="n">CFHistoryMixin</span><span class="p">):</span>
+<span class="normal"><a href="#__codelineno-0-6448">6448</a></span>
+<span class="normal"><a href="#__codelineno-0-6449">6449</a></span>
+<span class="normal"><a href="#__codelineno-0-6450">6450</a></span>
+<span class="normal"><a href="#__codelineno-0-6451">6451</a></span>
+<span class="normal"><a href="#__codelineno-0-6452">6452</a></span>
+<span class="normal"><a href="#__codelineno-0-6453">6453</a></span>
+<span class="normal"><a href="#__codelineno-0-6454">6454</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-975" name="__codelineno-0-975"></a><span class="k">class</span><span class="w"> </span><span class="nc">DatasetCollection</span><span class="p">(</span><span class="n">CFHistoryMixin</span><span class="p">):</span>
 <a id="__codelineno-0-976" name="__codelineno-0-976"></a><span class="w">    </span><span class="sd">"""Time-stacked collection of co-registered rasters.</span>
 <a id="__codelineno-0-977" name="__codelineno-0-977"></a>
 <a id="__codelineno-0-978" name="__codelineno-0-978"></a><span class="sd">    Holds N rasters that share a spatial template (rows, columns,</span>
@@ -21449,44 +21455,50 @@ to construct one.")``.
 <a id="__codelineno-0-6408" name="__codelineno-0-6408"></a>        <span class="o">*</span><span class="p">,</span>
 <a id="__codelineno-0-6409" name="__codelineno-0-6409"></a>        <span class="n">inplace</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-6410" name="__codelineno-0-6410"></a>        <span class="n">compute</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-0-6411" name="__codelineno-0-6411"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DatasetCollection</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">|</span> <span class="n">Delayed</span><span class="p">:</span>
-<a id="__codelineno-0-6412" name="__codelineno-0-6412"></a><span class="w">        </span><span class="sd">"""Bound every timestep's values to `[min, max]`; a gap stays a gap.</span>
-<a id="__codelineno-0-6413" name="__codelineno-0-6413"></a>
-<a id="__codelineno-0-6414" name="__codelineno-0-6414"></a><span class="sd">        Each timestep runs the per-raster `analysis.clip`, so the gap handling and the</span>
-<a id="__codelineno-0-6415" name="__codelineno-0-6415"></a><span class="sd">        bound validation are the raster ones rather than a second implementation: the</span>
-<a id="__codelineno-0-6416" name="__codelineno-0-6416"></a><span class="sd">        no-data cells are left out of the clamping and re-marked afterwards. Clamping</span>
-<a id="__codelineno-0-6417" name="__codelineno-0-6417"></a><span class="sd">        through `analysis.apply` with a ufunc does not do that -- it hands the raw band</span>
-<a id="__codelineno-0-6418" name="__codelineno-0-6418"></a><span class="sd">        over, so a declared `-9999` is lifted to `min` and a gap becomes a measurement</span>
-<a id="__codelineno-0-6419" name="__codelineno-0-6419"></a><span class="sd">        (#1851).</span>
-<a id="__codelineno-0-6420" name="__codelineno-0-6420"></a>
-<a id="__codelineno-0-6421" name="__codelineno-0-6421"></a><span class="sd">        `clip` clamps values and `spatial.crop` subsets geometry, the same rule the rest</span>
-<a id="__codelineno-0-6422" name="__codelineno-0-6422"></a><span class="sd">        of the package follows.</span>
-<a id="__codelineno-0-6423" name="__codelineno-0-6423"></a>
-<a id="__codelineno-0-6424" name="__codelineno-0-6424"></a><span class="sd">        Args:</span>
-<a id="__codelineno-0-6425" name="__codelineno-0-6425"></a><span class="sd">            min: The lower bound, or `None` for none. Named as xarray names it.</span>
-<a id="__codelineno-0-6426" name="__codelineno-0-6426"></a><span class="sd">            max: The upper bound, or `None` for none.</span>
-<a id="__codelineno-0-6427" name="__codelineno-0-6427"></a><span class="sd">            inplace: Replace this collection's rasters instead of returning a new</span>
-<a id="__codelineno-0-6428" name="__codelineno-0-6428"></a><span class="sd">                collection. Default is False.</span>
-<a id="__codelineno-0-6429" name="__codelineno-0-6429"></a><span class="sd">            compute: Evaluate now. `False` returns a `dask` `Delayed`. Default is True.</span>
-<a id="__codelineno-0-6430" name="__codelineno-0-6430"></a>
-<a id="__codelineno-0-6431" name="__codelineno-0-6431"></a><span class="sd">        Returns:</span>
-<a id="__codelineno-0-6432" name="__codelineno-0-6432"></a><span class="sd">            DatasetCollection | None | Delayed: A new collection, `None` when `inplace`,</span>
-<a id="__codelineno-0-6433" name="__codelineno-0-6433"></a><span class="sd">            or a `Delayed` when `compute=False`.</span>
+<a id="__codelineno-0-6411" name="__codelineno-0-6411"></a>        <span class="n">bound_names</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"min"</span><span class="p">,</span> <span class="s2">"max"</span><span class="p">),</span>
+<a id="__codelineno-0-6412" name="__codelineno-0-6412"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DatasetCollection</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">|</span> <span class="n">Delayed</span><span class="p">:</span>
+<a id="__codelineno-0-6413" name="__codelineno-0-6413"></a><span class="w">        </span><span class="sd">"""Bound every timestep's values to `[min, max]`; a gap stays a gap.</span>
+<a id="__codelineno-0-6414" name="__codelineno-0-6414"></a>
+<a id="__codelineno-0-6415" name="__codelineno-0-6415"></a><span class="sd">        Each timestep runs the per-raster `analysis.clip`, so the gap handling and the</span>
+<a id="__codelineno-0-6416" name="__codelineno-0-6416"></a><span class="sd">        bound validation are the raster ones rather than a second implementation: the</span>
+<a id="__codelineno-0-6417" name="__codelineno-0-6417"></a><span class="sd">        no-data cells are left out of the clamping and re-marked afterwards. Clamping</span>
+<a id="__codelineno-0-6418" name="__codelineno-0-6418"></a><span class="sd">        through `analysis.apply` with a ufunc does not do that -- it hands the raw band</span>
+<a id="__codelineno-0-6419" name="__codelineno-0-6419"></a><span class="sd">        over, so a declared `-9999` is lifted to `min` and a gap becomes a measurement</span>
+<a id="__codelineno-0-6420" name="__codelineno-0-6420"></a><span class="sd">        (#1851).</span>
+<a id="__codelineno-0-6421" name="__codelineno-0-6421"></a>
+<a id="__codelineno-0-6422" name="__codelineno-0-6422"></a><span class="sd">        `clip` clamps values and `spatial.crop` subsets geometry, the same rule the rest</span>
+<a id="__codelineno-0-6423" name="__codelineno-0-6423"></a><span class="sd">        of the package follows.</span>
+<a id="__codelineno-0-6424" name="__codelineno-0-6424"></a>
+<a id="__codelineno-0-6425" name="__codelineno-0-6425"></a><span class="sd">        Args:</span>
+<a id="__codelineno-0-6426" name="__codelineno-0-6426"></a><span class="sd">            min: The lower bound, or `None` for none. Named as xarray names it.</span>
+<a id="__codelineno-0-6427" name="__codelineno-0-6427"></a><span class="sd">            max: The upper bound, or `None` for none.</span>
+<a id="__codelineno-0-6428" name="__codelineno-0-6428"></a><span class="sd">            inplace: Replace this collection's rasters instead of returning a new</span>
+<a id="__codelineno-0-6429" name="__codelineno-0-6429"></a><span class="sd">                collection. Default is False.</span>
+<a id="__codelineno-0-6430" name="__codelineno-0-6430"></a><span class="sd">            compute: Evaluate now. `False` returns a `dask` `Delayed`. Default is True.</span>
+<a id="__codelineno-0-6431" name="__codelineno-0-6431"></a><span class="sd">            bound_names: The `(lower, upper)` names the bounds are given in the error</span>
+<a id="__codelineno-0-6432" name="__codelineno-0-6432"></a><span class="sd">                messages, defaulting to `("min", "max")`; a CLI caller passes</span>
+<a id="__codelineno-0-6433" name="__codelineno-0-6433"></a><span class="sd">                `("--lower", "--upper")`.</span>
 <a id="__codelineno-0-6434" name="__codelineno-0-6434"></a>
-<a id="__codelineno-0-6435" name="__codelineno-0-6435"></a><span class="sd">        Raises:</span>
-<a id="__codelineno-0-6436" name="__codelineno-0-6436"></a><span class="sd">            ValueError: Neither bound is given, `min` is above `max`, or a bound is NaN.</span>
-<a id="__codelineno-0-6437" name="__codelineno-0-6437"></a><span class="sd">            TypeError: A bound is not a real number.</span>
+<a id="__codelineno-0-6435" name="__codelineno-0-6435"></a><span class="sd">        Returns:</span>
+<a id="__codelineno-0-6436" name="__codelineno-0-6436"></a><span class="sd">            DatasetCollection | None | Delayed: A new collection, `None` when `inplace`,</span>
+<a id="__codelineno-0-6437" name="__codelineno-0-6437"></a><span class="sd">            or a `Delayed` when `compute=False`.</span>
 <a id="__codelineno-0-6438" name="__codelineno-0-6438"></a>
-<a id="__codelineno-0-6439" name="__codelineno-0-6439"></a><span class="sd">        Examples:</span>
-<a id="__codelineno-0-6440" name="__codelineno-0-6440"></a><span class="sd">            - Clamp a stack into `[2, 6]`:</span>
-<a id="__codelineno-0-6441" name="__codelineno-0-6441"></a><span class="sd">                ```python</span>
-<a id="__codelineno-0-6442" name="__codelineno-0-6442"></a><span class="sd">                &gt;&gt;&gt; clamped = collection.clip(2, 6)  # doctest: +SKIP</span>
-<a id="__codelineno-0-6443" name="__codelineno-0-6443"></a>
-<a id="__codelineno-0-6444" name="__codelineno-0-6444"></a><span class="sd">                ```</span>
-<a id="__codelineno-0-6445" name="__codelineno-0-6445"></a><span class="sd">        """</span>
-<a id="__codelineno-0-6446" name="__codelineno-0-6446"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_apply_operator</span><span class="p">(</span>
-<a id="__codelineno-0-6447" name="__codelineno-0-6447"></a>            <span class="n">_named_op</span><span class="p">(</span><span class="s2">"analysis.clip"</span><span class="p">,</span> <span class="nb">min</span><span class="p">,</span> <span class="nb">max</span><span class="p">),</span> <span class="n">inplace</span><span class="o">=</span><span class="n">inplace</span><span class="p">,</span> <span class="n">compute</span><span class="o">=</span><span class="n">compute</span>
-<a id="__codelineno-0-6448" name="__codelineno-0-6448"></a>        <span class="p">)</span>
+<a id="__codelineno-0-6439" name="__codelineno-0-6439"></a><span class="sd">        Raises:</span>
+<a id="__codelineno-0-6440" name="__codelineno-0-6440"></a><span class="sd">            ValueError: Neither bound is given, `min` is above `max`, or a bound is NaN.</span>
+<a id="__codelineno-0-6441" name="__codelineno-0-6441"></a><span class="sd">            TypeError: A bound is not a real number.</span>
+<a id="__codelineno-0-6442" name="__codelineno-0-6442"></a>
+<a id="__codelineno-0-6443" name="__codelineno-0-6443"></a><span class="sd">        Examples:</span>
+<a id="__codelineno-0-6444" name="__codelineno-0-6444"></a><span class="sd">            - Clamp a stack into `[2, 6]`:</span>
+<a id="__codelineno-0-6445" name="__codelineno-0-6445"></a><span class="sd">                ```python</span>
+<a id="__codelineno-0-6446" name="__codelineno-0-6446"></a><span class="sd">                &gt;&gt;&gt; clamped = collection.clip(2, 6)  # doctest: +SKIP</span>
+<a id="__codelineno-0-6447" name="__codelineno-0-6447"></a>
+<a id="__codelineno-0-6448" name="__codelineno-0-6448"></a><span class="sd">                ```</span>
+<a id="__codelineno-0-6449" name="__codelineno-0-6449"></a><span class="sd">        """</span>
+<a id="__codelineno-0-6450" name="__codelineno-0-6450"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_apply_operator</span><span class="p">(</span>
+<a id="__codelineno-0-6451" name="__codelineno-0-6451"></a>            <span class="n">_named_op</span><span class="p">(</span><span class="s2">"analysis.clip"</span><span class="p">,</span> <span class="nb">min</span><span class="p">,</span> <span class="nb">max</span><span class="p">,</span> <span class="n">bound_names</span><span class="o">=</span><span class="n">bound_names</span><span class="p">),</span>
+<a id="__codelineno-0-6452" name="__codelineno-0-6452"></a>            <span class="n">inplace</span><span class="o">=</span><span class="n">inplace</span><span class="p">,</span>
+<a id="__codelineno-0-6453" name="__codelineno-0-6453"></a>            <span class="n">compute</span><span class="o">=</span><span class="n">compute</span><span class="p">,</span>
+<a id="__codelineno-0-6454" name="__codelineno-0-6454"></a>        <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
               </details>
 
@@ -39871,7 +39883,7 @@ operations can be chained and run once; it needs the
 
 
 <h4 id="pyramids.dataset.collection.DatasetCollection.clip" class="doc doc-heading"><a href="#pyramids.dataset.collection.DatasetCollection.clip" class="toclink">
-            <code class="highlight language-python"><span class="n">clip</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="nb">max</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">inplace</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">compute</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">clip</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="nb">max</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">inplace</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">compute</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">bound_names</span><span class="o">=</span><span class="p">(</span><span class="s1">'min'</span><span class="p">,</span> <span class="s1">'max'</span><span class="p">))</span></code>
 
 </a><a href="#pyramids.dataset.collection.DatasetCollection.clip" class="headerlink" title="Permanent link">#</a></h4>
 
@@ -39963,6 +39975,24 @@ collection. Default is False.</p>
             </td>
             <td>
                   <code>True</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>bound_names</code>
+            </td>
+            <td>
+                  <code><span title="tuple">tuple</span>[<span title="str">str</span>, <span title="str">str</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The <code>(lower, upper)</code> names the bounds are given in the error
+messages, defaulting to <code>("min", "max")</code>; a CLI caller passes
+<code>("--lower", "--upper")</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>(&#39;min&#39;, &#39;max&#39;)</code>
             </td>
           </tr>
       </tbody>
@@ -40089,51 +40119,63 @@ collection. Default is False.</p>
 <span class="normal"><a href="#__codelineno-0-6445">6445</a></span>
 <span class="normal"><a href="#__codelineno-0-6446">6446</a></span>
 <span class="normal"><a href="#__codelineno-0-6447">6447</a></span>
-<span class="normal"><a href="#__codelineno-0-6448">6448</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-6404" name="__codelineno-0-6404"></a><span class="k">def</span><span class="w"> </span><span class="nf">clip</span><span class="p">(</span>
+<span class="normal"><a href="#__codelineno-0-6448">6448</a></span>
+<span class="normal"><a href="#__codelineno-0-6449">6449</a></span>
+<span class="normal"><a href="#__codelineno-0-6450">6450</a></span>
+<span class="normal"><a href="#__codelineno-0-6451">6451</a></span>
+<span class="normal"><a href="#__codelineno-0-6452">6452</a></span>
+<span class="normal"><a href="#__codelineno-0-6453">6453</a></span>
+<span class="normal"><a href="#__codelineno-0-6454">6454</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-6404" name="__codelineno-0-6404"></a><span class="k">def</span><span class="w"> </span><span class="nf">clip</span><span class="p">(</span>
 <a id="__codelineno-0-6405" name="__codelineno-0-6405"></a>    <span class="bp">self</span><span class="p">,</span>
 <a id="__codelineno-0-6406" name="__codelineno-0-6406"></a>    <span class="nb">min</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-6407" name="__codelineno-0-6407"></a>    <span class="nb">max</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-6408" name="__codelineno-0-6408"></a>    <span class="o">*</span><span class="p">,</span>
 <a id="__codelineno-0-6409" name="__codelineno-0-6409"></a>    <span class="n">inplace</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-6410" name="__codelineno-0-6410"></a>    <span class="n">compute</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-0-6411" name="__codelineno-0-6411"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DatasetCollection</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">|</span> <span class="n">Delayed</span><span class="p">:</span>
-<a id="__codelineno-0-6412" name="__codelineno-0-6412"></a><span class="w">    </span><span class="sd">"""Bound every timestep's values to `[min, max]`; a gap stays a gap.</span>
-<a id="__codelineno-0-6413" name="__codelineno-0-6413"></a>
-<a id="__codelineno-0-6414" name="__codelineno-0-6414"></a><span class="sd">    Each timestep runs the per-raster `analysis.clip`, so the gap handling and the</span>
-<a id="__codelineno-0-6415" name="__codelineno-0-6415"></a><span class="sd">    bound validation are the raster ones rather than a second implementation: the</span>
-<a id="__codelineno-0-6416" name="__codelineno-0-6416"></a><span class="sd">    no-data cells are left out of the clamping and re-marked afterwards. Clamping</span>
-<a id="__codelineno-0-6417" name="__codelineno-0-6417"></a><span class="sd">    through `analysis.apply` with a ufunc does not do that -- it hands the raw band</span>
-<a id="__codelineno-0-6418" name="__codelineno-0-6418"></a><span class="sd">    over, so a declared `-9999` is lifted to `min` and a gap becomes a measurement</span>
-<a id="__codelineno-0-6419" name="__codelineno-0-6419"></a><span class="sd">    (#1851).</span>
-<a id="__codelineno-0-6420" name="__codelineno-0-6420"></a>
-<a id="__codelineno-0-6421" name="__codelineno-0-6421"></a><span class="sd">    `clip` clamps values and `spatial.crop` subsets geometry, the same rule the rest</span>
-<a id="__codelineno-0-6422" name="__codelineno-0-6422"></a><span class="sd">    of the package follows.</span>
-<a id="__codelineno-0-6423" name="__codelineno-0-6423"></a>
-<a id="__codelineno-0-6424" name="__codelineno-0-6424"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-6425" name="__codelineno-0-6425"></a><span class="sd">        min: The lower bound, or `None` for none. Named as xarray names it.</span>
-<a id="__codelineno-0-6426" name="__codelineno-0-6426"></a><span class="sd">        max: The upper bound, or `None` for none.</span>
-<a id="__codelineno-0-6427" name="__codelineno-0-6427"></a><span class="sd">        inplace: Replace this collection's rasters instead of returning a new</span>
-<a id="__codelineno-0-6428" name="__codelineno-0-6428"></a><span class="sd">            collection. Default is False.</span>
-<a id="__codelineno-0-6429" name="__codelineno-0-6429"></a><span class="sd">        compute: Evaluate now. `False` returns a `dask` `Delayed`. Default is True.</span>
-<a id="__codelineno-0-6430" name="__codelineno-0-6430"></a>
-<a id="__codelineno-0-6431" name="__codelineno-0-6431"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-6432" name="__codelineno-0-6432"></a><span class="sd">        DatasetCollection | None | Delayed: A new collection, `None` when `inplace`,</span>
-<a id="__codelineno-0-6433" name="__codelineno-0-6433"></a><span class="sd">        or a `Delayed` when `compute=False`.</span>
+<a id="__codelineno-0-6411" name="__codelineno-0-6411"></a>    <span class="n">bound_names</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"min"</span><span class="p">,</span> <span class="s2">"max"</span><span class="p">),</span>
+<a id="__codelineno-0-6412" name="__codelineno-0-6412"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DatasetCollection</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">|</span> <span class="n">Delayed</span><span class="p">:</span>
+<a id="__codelineno-0-6413" name="__codelineno-0-6413"></a><span class="w">    </span><span class="sd">"""Bound every timestep's values to `[min, max]`; a gap stays a gap.</span>
+<a id="__codelineno-0-6414" name="__codelineno-0-6414"></a>
+<a id="__codelineno-0-6415" name="__codelineno-0-6415"></a><span class="sd">    Each timestep runs the per-raster `analysis.clip`, so the gap handling and the</span>
+<a id="__codelineno-0-6416" name="__codelineno-0-6416"></a><span class="sd">    bound validation are the raster ones rather than a second implementation: the</span>
+<a id="__codelineno-0-6417" name="__codelineno-0-6417"></a><span class="sd">    no-data cells are left out of the clamping and re-marked afterwards. Clamping</span>
+<a id="__codelineno-0-6418" name="__codelineno-0-6418"></a><span class="sd">    through `analysis.apply` with a ufunc does not do that -- it hands the raw band</span>
+<a id="__codelineno-0-6419" name="__codelineno-0-6419"></a><span class="sd">    over, so a declared `-9999` is lifted to `min` and a gap becomes a measurement</span>
+<a id="__codelineno-0-6420" name="__codelineno-0-6420"></a><span class="sd">    (#1851).</span>
+<a id="__codelineno-0-6421" name="__codelineno-0-6421"></a>
+<a id="__codelineno-0-6422" name="__codelineno-0-6422"></a><span class="sd">    `clip` clamps values and `spatial.crop` subsets geometry, the same rule the rest</span>
+<a id="__codelineno-0-6423" name="__codelineno-0-6423"></a><span class="sd">    of the package follows.</span>
+<a id="__codelineno-0-6424" name="__codelineno-0-6424"></a>
+<a id="__codelineno-0-6425" name="__codelineno-0-6425"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-6426" name="__codelineno-0-6426"></a><span class="sd">        min: The lower bound, or `None` for none. Named as xarray names it.</span>
+<a id="__codelineno-0-6427" name="__codelineno-0-6427"></a><span class="sd">        max: The upper bound, or `None` for none.</span>
+<a id="__codelineno-0-6428" name="__codelineno-0-6428"></a><span class="sd">        inplace: Replace this collection's rasters instead of returning a new</span>
+<a id="__codelineno-0-6429" name="__codelineno-0-6429"></a><span class="sd">            collection. Default is False.</span>
+<a id="__codelineno-0-6430" name="__codelineno-0-6430"></a><span class="sd">        compute: Evaluate now. `False` returns a `dask` `Delayed`. Default is True.</span>
+<a id="__codelineno-0-6431" name="__codelineno-0-6431"></a><span class="sd">        bound_names: The `(lower, upper)` names the bounds are given in the error</span>
+<a id="__codelineno-0-6432" name="__codelineno-0-6432"></a><span class="sd">            messages, defaulting to `("min", "max")`; a CLI caller passes</span>
+<a id="__codelineno-0-6433" name="__codelineno-0-6433"></a><span class="sd">            `("--lower", "--upper")`.</span>
 <a id="__codelineno-0-6434" name="__codelineno-0-6434"></a>
-<a id="__codelineno-0-6435" name="__codelineno-0-6435"></a><span class="sd">    Raises:</span>
-<a id="__codelineno-0-6436" name="__codelineno-0-6436"></a><span class="sd">        ValueError: Neither bound is given, `min` is above `max`, or a bound is NaN.</span>
-<a id="__codelineno-0-6437" name="__codelineno-0-6437"></a><span class="sd">        TypeError: A bound is not a real number.</span>
+<a id="__codelineno-0-6435" name="__codelineno-0-6435"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-6436" name="__codelineno-0-6436"></a><span class="sd">        DatasetCollection | None | Delayed: A new collection, `None` when `inplace`,</span>
+<a id="__codelineno-0-6437" name="__codelineno-0-6437"></a><span class="sd">        or a `Delayed` when `compute=False`.</span>
 <a id="__codelineno-0-6438" name="__codelineno-0-6438"></a>
-<a id="__codelineno-0-6439" name="__codelineno-0-6439"></a><span class="sd">    Examples:</span>
-<a id="__codelineno-0-6440" name="__codelineno-0-6440"></a><span class="sd">        - Clamp a stack into `[2, 6]`:</span>
-<a id="__codelineno-0-6441" name="__codelineno-0-6441"></a><span class="sd">            ```python</span>
-<a id="__codelineno-0-6442" name="__codelineno-0-6442"></a><span class="sd">            &gt;&gt;&gt; clamped = collection.clip(2, 6)  # doctest: +SKIP</span>
-<a id="__codelineno-0-6443" name="__codelineno-0-6443"></a>
-<a id="__codelineno-0-6444" name="__codelineno-0-6444"></a><span class="sd">            ```</span>
-<a id="__codelineno-0-6445" name="__codelineno-0-6445"></a><span class="sd">    """</span>
-<a id="__codelineno-0-6446" name="__codelineno-0-6446"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_apply_operator</span><span class="p">(</span>
-<a id="__codelineno-0-6447" name="__codelineno-0-6447"></a>        <span class="n">_named_op</span><span class="p">(</span><span class="s2">"analysis.clip"</span><span class="p">,</span> <span class="nb">min</span><span class="p">,</span> <span class="nb">max</span><span class="p">),</span> <span class="n">inplace</span><span class="o">=</span><span class="n">inplace</span><span class="p">,</span> <span class="n">compute</span><span class="o">=</span><span class="n">compute</span>
-<a id="__codelineno-0-6448" name="__codelineno-0-6448"></a>    <span class="p">)</span>
+<a id="__codelineno-0-6439" name="__codelineno-0-6439"></a><span class="sd">    Raises:</span>
+<a id="__codelineno-0-6440" name="__codelineno-0-6440"></a><span class="sd">        ValueError: Neither bound is given, `min` is above `max`, or a bound is NaN.</span>
+<a id="__codelineno-0-6441" name="__codelineno-0-6441"></a><span class="sd">        TypeError: A bound is not a real number.</span>
+<a id="__codelineno-0-6442" name="__codelineno-0-6442"></a>
+<a id="__codelineno-0-6443" name="__codelineno-0-6443"></a><span class="sd">    Examples:</span>
+<a id="__codelineno-0-6444" name="__codelineno-0-6444"></a><span class="sd">        - Clamp a stack into `[2, 6]`:</span>
+<a id="__codelineno-0-6445" name="__codelineno-0-6445"></a><span class="sd">            ```python</span>
+<a id="__codelineno-0-6446" name="__codelineno-0-6446"></a><span class="sd">            &gt;&gt;&gt; clamped = collection.clip(2, 6)  # doctest: +SKIP</span>
+<a id="__codelineno-0-6447" name="__codelineno-0-6447"></a>
+<a id="__codelineno-0-6448" name="__codelineno-0-6448"></a><span class="sd">            ```</span>
+<a id="__codelineno-0-6449" name="__codelineno-0-6449"></a><span class="sd">    """</span>
+<a id="__codelineno-0-6450" name="__codelineno-0-6450"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_apply_operator</span><span class="p">(</span>
+<a id="__codelineno-0-6451" name="__codelineno-0-6451"></a>        <span class="n">_named_op</span><span class="p">(</span><span class="s2">"analysis.clip"</span><span class="p">,</span> <span class="nb">min</span><span class="p">,</span> <span class="nb">max</span><span class="p">,</span> <span class="n">bound_names</span><span class="o">=</span><span class="n">bound_names</span><span class="p">),</span>
+<a id="__codelineno-0-6452" name="__codelineno-0-6452"></a>        <span class="n">inplace</span><span class="o">=</span><span class="n">inplace</span><span class="p">,</span>
+<a id="__codelineno-0-6453" name="__codelineno-0-6453"></a>        <span class="n">compute</span><span class="o">=</span><span class="n">compute</span><span class="p">,</span>
+<a id="__codelineno-0-6454" name="__codelineno-0-6454"></a>    <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
