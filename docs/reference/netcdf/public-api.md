@@ -1,14 +1,14 @@
 # `NetCDFBase` — the shared NetCDF public API
 
 A one-line map of every public member the `NetCDFBase` base class itself defines — inherited unchanged by both
-concrete types, `NetCDF` (the container) and `Variable` — 135 in all: 100 methods, 26 properties,
+concrete types, `NetCDF` (the container) and `Variable` — 136 in all: 100 methods, 27 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (`__getitem__`, `__contains__`, `__iter__`,
 `__len__`). `concat` and `merge` are counted among the methods: each is callable on the class
 (`NetCDF.concat([a, b], dim)`) and on a cube (`a.concat([b], dim)`, which joins the
 receiver first). For the full signatures, arguments and examples, see the rendered
 [NetCDF Class](index.md) reference; this page is the index you scan to find the member you want.
 
-`NetCDFBase` extends `Dataset`, so it also inherits a further 53 public members it does not redefine — 40 of those are declared in `Dataset`'s own
+`NetCDFBase` extends `Dataset`, so it also inherits a further 52 public members it does not redefine — 39 of those are declared in `Dataset`'s own
 body and the remaining 12 come from `RasterBase`. The rest of the raster API is reached through the
 engine accessors rather than inherited flat: the missing-data members (`where`, `fillna`, `isnull`,
 `notnull`) and the cell-wise members (`clip`, `round`, `astype`, `isin`) live on `.analysis`, band handling

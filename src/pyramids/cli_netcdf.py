@@ -164,9 +164,9 @@ def _cmd_nc_extract(args: argparse.Namespace) -> int:
 def _cmd_nc_clip(args: argparse.Namespace) -> int:
     """Handle ``pyramids nc clip`` — clamp one variable's values to ``[lower, upper]``.
 
-    ``--var`` is required rather than optional: ``analysis.clip`` refuses a root container
-    ("a container has none of its own -- its variables do"), so the variable has to be
-    named. The clamp excludes the no-data cells and re-marks them afterwards, which
+    ``--var`` is required because this verb clamps one variable and carries the others
+    through unchanged; ``analysis.clip`` on the container clamps every gridded variable
+    (#1858). The clamp excludes the no-data cells and re-marks them afterwards, which
     ``calc``-style expressions over the raw band do not (#1854).
 
     Args:
@@ -188,11 +188,8 @@ def _cmd_nc_clip(args: argparse.Namespace) -> int:
             f"(GDAL returned a labeled array); its values cannot be clamped."
         )
     clamped = variable.analysis.clip(min=args.lower, max=args.upper)
-    # Put the clamped variable back and let the *container* write. `variable.io.to_file`
-    # is a raster-extract writer: it turns a (12, 5, 6) variable into twelve flat
-    # `Band1..Band12` variables, dropping the name and the time axis, so the output could
-    # not be fed back to `nc clip`. That loss is `to_file`'s, not the clamp's -- writing an
-    # unclipped variable does the same -- so the fix is to route around it, not through it.
+    # Put the clamped variable back and let the *container* write: writing the variable
+    # alone would leave the file's other variables behind.
     nc.variables.set(args.var, clamped)
     nc.to_file(args.output)
     info_print(args, f"wrote {args.output}")

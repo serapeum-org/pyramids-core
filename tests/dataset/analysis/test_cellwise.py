@@ -734,11 +734,15 @@ class TestRegappingBandByBand:
 
 
 class TestAContainerIsRefusedByName:
-    """A container has no raster of its own, and the four say so as `where` does."""
+    """A container has no raster of its own, and these say so as `where` does.
+
+    `clip` is the exception: it fans out over a container's variables (#1858), so it
+    is covered by the container-clip tests, not here.
+    """
 
     @pytest.mark.parametrize(
         ("member", "arguments"),
-        [("clip", (0.0,)), ("round", ()), ("astype", ("float32",)), ("isin", ([0.0],))],
+        [("round", ()), ("astype", ("float32",)), ("isin", ([0.0],))],
     )
     def test_the_refusal_names_the_member(self, member: str, arguments: tuple):
         """Each names itself and the variable to call it on.

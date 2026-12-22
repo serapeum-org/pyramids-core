@@ -164,8 +164,9 @@ def test_two_band_dim_variable_falls_back_to_eager_write(sample, tmp_path, monke
 def test_subset_crop_honours_path(sample, tmp_path):
     """``path=`` on a single-variable (non-container) crop writes and re-opens a file-backed result.
 
-    A single-variable crop is a plain raster, so writing it out yields a generic multi-band raster
-    (``Band1..N``); the point here is that ``path=`` is honoured and the pixel data round-trips.
+    Writing a single variable to ``.nc`` keeps its own name and band dimension — it is no longer
+    split into generic ``Band1..N`` variables (#1860) — so the re-opened file carries ``tos`` as one
+    named variable; the point here is that ``path=`` is honoured and the pixel data round-trips.
     """
     in_memory = (
         NetCDFBase.read_file(sample(TOS))
@@ -180,15 +181,12 @@ def test_subset_crop_honours_path(sample, tmp_path):
     )
     try:
         assert out.exists()
-        bands = in_memory.shape[0]
-        # The raster export splits the 24-band variable into Band1..Band24 — stack them back.
-        stacked = np.stack(
-            [
-                np.asarray(on_disk.get_variable(f"Band{i + 1}").read_array())
-                for i in range(bands)
-            ]
+        assert list(on_disk.variables) == ["tos"]
+        assert_allclose(
+            np.asarray(on_disk.get_variable("tos").read_array()),
+            np.asarray(in_memory.read_array()),
+            equal_nan=True,
         )
-        assert_allclose(stacked, np.asarray(in_memory.read_array()), equal_nan=True)
     finally:
         in_memory.close()
         on_disk.close()
