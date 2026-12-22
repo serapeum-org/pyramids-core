@@ -1710,9 +1710,9 @@ class TestTheEngineSurfacesAgree:
             engine, getattr(netcdf_container, engine), getattr(mesh, engine)
         )
         assert not disagreements, (
-            f"`{engine}` members disagree between the classes: {disagreements}. Either align them "
-            "or, if the difference is intended, record both sides' parameters in ENGINE_BASELINE "
-            "(and in #1840)."
+            f"`{engine}` members differ from what is on record: {disagreements}. Align the two "
+            "sides, or record both sides' parameters in ENGINE_BASELINE (and in #1840) if the "
+            "difference is intended. If a recorded member now matches, delete its entry."
         )
 
 
