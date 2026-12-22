@@ -151,7 +151,7 @@ class TestFileNameOfJoinedMeshes:
 
     @pytest.fixture
     def parts(self, built, tmp_path) -> list[MeshDataset]:
-        """Two files on one topology, holding different variables' names in the second."""
+        """Two files holding the same mesh and variables."""
         paths = [tmp_path / "a.nc", tmp_path / "b.nc"]
         for path in paths:
             built.io.to_file(path)
@@ -270,6 +270,12 @@ class TestGetDimensionValues:
         grouped = dated.selection.reduce("mean", groupby=labels)
         assert grouped.get_dimension_values("time").tolist() == expected
         assert TIME_UNITS_ATTR not in grouped["depth"].attributes
+
+    def test_writing_text_labels_warns_that_they_are_lost(self, dated, tmp_path):
+        """A file has nowhere to put a season name, and saying nothing would hide it."""
+        seasons = dated.selection.reduce("mean", groupby=["DJF", "DJF", "MAM"])
+        with pytest.warns(UserWarning, match="could not write the time coordinate"):
+            seasons.io.to_file(tmp_path / "seasons.nc")
 
     def test_groups_of_dates_stay_dated(self, dated):
         """An offset alias labels each group with a date, which still encodes."""

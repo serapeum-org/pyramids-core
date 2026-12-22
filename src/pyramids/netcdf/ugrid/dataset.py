@@ -7041,6 +7041,19 @@ def _write_time_coordinate(
         None,
     )
     if source is None:
+        if any(
+            isinstance(stamp, str)
+            for var in variables.values()
+            if var.has_time
+            for stamp in var.attributes.get("time_values") or ()
+        ):
+            warnings.warn(
+                "to_file(): could not write the time coordinate - its stamps are labels, not "
+                "dates. The mesh and its data are written, but the time axis will read back as "
+                "positional indices.",
+                UserWarning,
+                stacklevel=3,
+            )
         return
     units = str(source.attributes[TIME_UNITS_ATTR])
     calendar = str(source.attributes.get(TIME_CALENDAR_ATTR) or "standard")
