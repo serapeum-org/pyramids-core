@@ -10101,8 +10101,8 @@ parsed coordinate. The old name still works and returns the same value, with a <
 <p>The rename exists because <code>NetCDFBase.get_time_values</code> uses that word for the <strong>raw, undecoded</strong> offsets, so
 <code>time_values</code> meant parsed on one class and raw on the other. Note that the two classes' <code>time_stamp</code> do not
 return the same element type: <code>NetCDFBase.time_stamp</code> gives formatted date strings, while <code>MeshDataset.time_stamp</code>
-gives <code>numpy.datetime64</code> / <code>cftime</code> objects (or positional integers for a file with no CF time units). Code
-written generically over both should normalise before comparing.</p>
+gives <code>numpy.datetime64</code> / <code>cftime</code> objects, or plain numbers for a time axis that names no dates. Code written
+generically over both should normalise before comparing.</p>
 <p><strong>A mesh built from arrays names its dimensions.</strong> <code>MeshDataset.from_arrays</code>, <code>from_mesh1d</code> and
 <code>variables.with_variable</code> used to leave <code>MeshVariable.dimensions</code> empty. They now set the names the file writer
 uses (<a href="https://github.com/serapeum-org/pyramids-core/issues/1856">#1856</a>):</p>
@@ -10128,8 +10128,29 @@ coefficient. Both now mean the layers. To reach one coefficient, pick the layer 
 on a mesh without layers one call still does it.</p>
 <p><strong>Plain numbers on a dated time axis drop the dates.</strong> <code>selection.assign_coords(time=[0, 6, 12])</code> and a <code>reduce</code>
 grouped by numbers or names used to keep the file's time units, so <code>to_file</code> stored the numbers as dates near 1970.
-The units now go, and the written file has no time coordinate. Dates, including month labels such as <code>"2020-01"</code>, are
+The units now go, and the file stores the numbers as they are. Dates, including month labels such as <code>"2020-01"</code>, are
 stored as before.</p>
+<p><strong>A mesh keeps a time axis that names no dates.</strong> A file whose <code>time</code> has no <code>units</code>, or has units such as <code>hours</code>
+that name no start date, used to answer the step positions <code>[0, 1, 2]</code>, and saving the mesh dropped the axis
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/1888">#1888</a>). Its numbers are now the time stamps, on read and
+on save:</p>
+<ul>
+<li><code>time_stamp</code> gives <code>[0.0, 6.0, 12.0]</code>, and <code>selection.sel(time=6)</code> finds the second step. To pick a step by its
+  position, use <code>selection.isel(time=1)</code>.</li>
+<li><code>selection.differentiate</code>, <code>integrate</code> and the fits work per stored unit instead of per step.</li>
+<li>A unit such as <code>hours</code> is not kept, so the saved file holds the numbers without it.</li>
+</ul>
+<p><strong>Dates stay dates on a mesh's time axis.</strong> After <code>selection.assign_coords</code> with dates, <code>selection.pad</code> or
+<code>selection.groupby_bins</code>, <code>time_stamp</code> used to give nanoseconds since 1970, such as <code>1.5778368e+18</code>. It now gives
+<code>datetime64</code> values, as for a mesh read from a file. <code>assign_coords</code> also takes pandas and <code>cftime</code> dates.</p>
+<p><strong>A packed mesh file reads in physical units.</strong> A variable stored with <code>scale_factor</code> / <code>add_offset</code> used to read as the
+stored counts (<a href="https://github.com/serapeum-org/pyramids-core/issues/1887">#1887</a>). It now reads as <code>float64</code>, with
+<code>NaN</code> for the gaps. If you applied the scale and offset yourself, remove that step. <code>valid_min</code>, <code>valid_max</code> and
+<code>valid_range</code> describe the stored counts, so a packed variable no longer carries them.</p>
+<p><strong><code>analysis.identical</code> on a mesh ignores the <code>history</code> attribute.</strong> The operations <code>NetCDFBase</code> records, such as
+<code>reduce</code>, <code>rolling</code> and <code>to_crs</code>, now add a timestamped line to it on a mesh too, so the same steps run twice would
+otherwise compare as different. Not every operation is recorded: <code>analysis.combine</code>, <code>differentiate</code> and <code>integrate</code> are
+not.</p>
 <p><strong><code>NetCDF</code> and <code>Container</code> are renamed (hard break, batched for 0.90.0).</strong> The abstract base class <code>NetCDF</code> is
 renamed to <strong><code>NetCDFBase</code></strong>, and the concrete whole-file container <code>Container</code> is renamed to <strong><code>NetCDF</code></strong>.
 <code>Variable</code> keeps its name. The entry points (<code>read_file</code> / <code>from_bytes</code> / <code>from_array</code> / <code>create</code> / ...) return

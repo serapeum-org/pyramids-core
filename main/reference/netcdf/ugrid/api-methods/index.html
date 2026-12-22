@@ -8351,9 +8351,19 @@ grouped by category.</p>
 <td>Length of each of those dimensions</td>
 </tr>
 <tr>
+<td><code>coords</code></td>
+<td><strong>(D)</strong></td>
+<td><code>{name: values}</code> for the dimensions that carry a coordinate</td>
+</tr>
+<tr>
 <td><code>global_attributes</code></td>
 <td><strong>(D)</strong></td>
 <td>File-level NetCDF attributes dict</td>
+</tr>
+<tr>
+<td><code>cf_history</code></td>
+<td><strong>(D)</strong></td>
+<td>The recorded processing steps, one per line, or <code>""</code></td>
 </tr>
 <tr>
 <td><code>n_node</code></td>
@@ -8388,7 +8398,7 @@ grouped by category.</p>
 <tr>
 <td><code>time_stamp</code></td>
 <td><strong>(D)</strong></td>
-<td>Parsed time coordinate values, or <code>None</code></td>
+<td>Time stamps: dates, or plain numbers if the axis names none; <code>None</code> without one</td>
 </tr>
 <tr>
 <td><code>time_values</code></td>
@@ -8762,6 +8772,11 @@ both paths.</p>
 <td>Apply a function elementwise, keeping the shape</td>
 </tr>
 <tr>
+<td><code>combine(other, func, variable_name)</code></td>
+<td><strong>(F)</strong></td>
+<td>Combine a variable of two meshes, keeping their gaps</td>
+</tr>
+<tr>
 <td><code>convert_units(target, variable_name)</code></td>
 <td><strong>(D)</strong></td>
 <td>Convert values to target units (shared affine table)</td>
@@ -9121,8 +9136,8 @@ for the Gregorian calendar family, <code>cftime</code> objects for a model calen
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">ds</span><span class="o">.</span><span class="n">time_stamp</span>             <span class="c1"># [datetime64('2001-05-05T00:00:05'), ...]</span>
 </code></pre></div>
 <p>Code that treated the values as integers (<code>ds.time_stamp[0] + 1</code>, or comparing against
-<code>0</code>) needs updating. A file carrying <strong>no</strong> CF time units is unaffected and still reports
-positional indices, so the fallback behaviour is unchanged.</p>
+<code>0</code>) needs updating. A file whose time carries <strong>no</strong> CF time units reports its stored
+numbers, and one with no time coordinate at all still reports positional indices.</p>
 <p>This lands as a behaviour change within the <code>0.x</code> line rather than as a major release:
 returning positional indices for a file that states its stamps was the defect
 <a href="https://github.com/serapeum-org/pyramids-core/issues/1381">#1381</a> describes, so the decoded
