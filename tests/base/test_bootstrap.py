@@ -14,10 +14,10 @@ import sysconfig
 import types
 from pathlib import Path, PurePosixPath
 
-import pyramids
 import pytest
 from osgeo import gdal
 
+import pyramids
 from pyramids.base import _bootstrap
 from pyramids.base._bootstrap import activate_vendored_osgeo, host_gdal_preloaded
 
