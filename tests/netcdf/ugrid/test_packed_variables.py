@@ -114,8 +114,8 @@ class TestAPackedVariableIsReadInPhysicalUnits:
         """`valid_min` / `valid_max` describe the counts, so they go with them.
 
         Test scenario:
-            A reader that honours them, such as `netCDF4`, would mask every value of the saved
-            file: 10.1 is above a `valid_max` of 3.
+            Kept beside the unpacked data, a `valid_max` of 3 would call every value invalid:
+            the smallest is 10.1.
         """
         path = str(tmp_path / "bounded.nc")
         stored_mesh.io.to_file(path)

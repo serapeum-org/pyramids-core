@@ -153,11 +153,11 @@ class _Selection(_Engine["NetCDFBase"]):
     `_preserve_netcdf_metadata` / the subset axis helpers / the array-level
     reduce helpers) which stay on `NetCDFBase`.
 
-    A method that transforms the values records itself in the CF `history` through
-    `stamps_history` (#1706), here rather than on the flat method that forwards to it, so
-    both spellings leave the same line. Pure selections and relabels (:meth:`isel`,
-    :meth:`sortby`, :meth:`rename_dims`) are not recorded: they subset or reorder values
-    without changing them.
+    The methods marked `stamps_history` record themselves in the CF `history` (#1706), here
+    rather than on the flat method that forwards to them, so both spellings leave the same
+    line. Pure selections and relabels (:meth:`isel`, :meth:`sortby`, :meth:`rename_dims`) are
+    left out on purpose, since they do not change the values. The set is not every transform:
+    :meth:`differentiate`, :meth:`integrate` and :meth:`interp_like` are not in it either.
     """
 
     @stamps_history()

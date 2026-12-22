@@ -192,9 +192,9 @@ def read_unpacked(md_arr: gdal.MDArray, **window: Any) -> np.typing.NDArray | No
     result: np.typing.NDArray | None = stored
     if stored is not None and is_packed(md_arr):
         result = apply_unpack(stored, md_arr.GetScale(), md_arr.GetOffset())
-        sentinel = no_data_value_of(md_arr)
-        if sentinel is not None:
-            result = np.where(stored == sentinel, np.nan, result)
+        fill = no_data_value_of(md_arr)
+        if fill is not None:
+            result = np.where(stored == fill, np.nan, result)
     return result
 
 

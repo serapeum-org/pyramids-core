@@ -1459,14 +1459,17 @@ on save:
 - `time_stamp` gives `[0.0, 6.0, 12.0]`, and `selection.sel(time=6)` finds the second step. To pick a step by its
   position, use `selection.isel(time=1)`.
 - `selection.differentiate`, `integrate` and the fits work per stored unit instead of per step.
+- A unit such as `hours` is not kept, so the saved file holds the numbers without it.
 
 **A packed mesh file reads in physical units.** A variable stored with `scale_factor` / `add_offset` used to read as the
 stored counts ([#1887](https://github.com/serapeum-org/pyramids-core/issues/1887)). It now reads as `float64`, with
 `NaN` for the gaps. If you applied the scale and offset yourself, remove that step. `valid_min`, `valid_max` and
 `valid_range` describe the stored counts, so a packed variable no longer carries them.
 
-**`analysis.identical` on a mesh ignores the `history` attribute.** Operations that change the values now add a
-timestamped line to it, so the same steps run twice would otherwise compare as different.
+**`analysis.identical` on a mesh ignores the `history` attribute.** The operations `NetCDFBase` records, such as
+`reduce`, `rolling` and `to_crs`, now add a timestamped line to it on a mesh too, so the same steps run twice would
+otherwise compare as different. Not every operation is recorded: `analysis.combine`, `differentiate` and `integrate` are
+not.
 
 **`NetCDF` and `Container` are renamed (hard break, batched for 0.90.0).** The abstract base class `NetCDF` is
 renamed to **`NetCDFBase`**, and the concrete whole-file container `Container` is renamed to **`NetCDF`**.

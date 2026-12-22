@@ -268,8 +268,8 @@ both paths.
     ```
 
     Code that treated the values as integers (`ds.time_stamp[0] + 1`, or comparing against
-    `0`) needs updating. A file carrying **no** CF time units is unaffected and still reports
-    positional indices, so the fallback behaviour is unchanged.
+    `0`) needs updating. A file whose time carries **no** CF time units reports its stored
+    numbers, and one with no time coordinate at all still reports positional indices.
 
     This lands as a behaviour change within the `0.x` line rather than as a major release:
     returning positional indices for a file that states its stamps was the defect

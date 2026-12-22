@@ -155,8 +155,10 @@ class TestCombine:
             error: The exception it raises.
             message: What the message has to say.
         """
+        mesh = _mesh([5.0, 6.0])
+
         with pytest.raises(error, match=message):
-            _mesh([5.0, 6.0]).analysis.combine(other, np.subtract)
+            mesh.analysis.combine(other, np.subtract)
 
     @pytest.mark.parametrize(
         "func, error, message",
@@ -175,8 +177,10 @@ class TestCombine:
             error: The exception it raises.
             message: What the message has to say.
         """
+        left, right = _mesh([5.0, 6.0]), _mesh([2.0, 3.0])
+
         with pytest.raises(error, match=message):
-            _mesh([5.0, 6.0]).analysis.combine(_mesh([2.0, 3.0]), func)
+            left.analysis.combine(right, func)
 
 
 class TestCoords:
