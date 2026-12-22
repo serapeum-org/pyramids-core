@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9793,11 +9793,10 @@ and <code>pyramids nc &lt;subsystem&gt; --help</code> for a subsystem. An unknow
 <p>Reached directly as <code>pyramids nc &lt;verb&gt;</code>.</p>
 <h4 id="pyramids-nc-clip"><a class="toclink" href="#pyramids-nc-clip"><code>pyramids nc clip</code></a><a class="headerlink" href="#pyramids-nc-clip" title="Permanent link">#</a></h4>
 <p>clamp a variable's values to [lower, upper]</p>
-<p><code>--var</code> names the variable to clamp: <code>analysis.clip</code> refuses a root container ("a container has none
-of its own — its variables do"), so one has to be named. The clamped variable goes back into the
+<p><code>--var</code> names the one variable to clamp. The clamped variable goes back into the
 container and the container is written, so <strong>the file's other variables are carried through
-unchanged</strong> and the variable keeps its name and axes (#1854). Clamping every gridded variable in one
-call needs the container fan-out, which is tracked in #1858.</p>
+unchanged</strong> and the variable keeps its name and axes (#1854). To clamp every gridded variable in one
+call, use <code>analysis.clip</code> on the container from Python (#1858).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pyramids nc clip [-h] --var VAR [--lower LOWER] [--upper UPPER] [--overwrite] file output
 </code></pre></div>
 <table>

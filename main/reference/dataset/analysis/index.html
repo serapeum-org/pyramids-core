@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9485,10 +9485,9 @@ so a <code>NetCDF</code> variable has them too.</p>
 <p class="admonition-title"><code>clip</code> clamps, <code>crop</code> subsets</p>
 <p><code>analysis.clip(min, max)</code> bounds <strong>values</strong>, the way xarray and numpy use the name, and
 <code>spatial.crop(mask, bbox)</code> subsets <strong>geometry</strong>. <code>crop</code> works on all of <code>Dataset</code>, <code>NetCDF</code>,
-<code>MeshDataset</code> and <code>DatasetCollection</code>; <code>clip</code> works on a <code>Dataset</code>, a <code>MeshDataset</code>, a
-<code>DatasetCollection</code> and a <strong>NetCDF variable</strong>, but a root <code>NetCDF</code> container refuses it —
-<code>nc.get_variable(name).analysis.clip(...)</code> is the call there, and #1858 tracks lifting that
-(#1687). <code>clip</code> used to mean geometry on the mesh, which is why the
+<code>MeshDataset</code> and <code>DatasetCollection</code>, and so does <code>clip</code> (#1687). On a root <code>NetCDF</code> container
+<code>clip</code> bounds every gridded variable (#1858); <code>nc.get_variable(name).analysis.clip(...)</code> bounds
+just one. <code>clip</code> used to mean geometry on the mesh, which is why the
 mesh clamp was once spelled <code>clip_values</code>; that spelling is a deprecated alias now and the
 geometry path is <a href="../"><code>crop</code></a>. The one place the verb still means geometry is
 <code>FeatureCollection.clip</code>, which is geopandas' — see
