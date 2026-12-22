@@ -208,6 +208,37 @@ class TestGetDimensionValues:
         kept = dated.selection.isel(time=slice(1, 3))
         assert kept.get_dimension_values("time").tolist() == [6.0, 12.0]
 
+    @pytest.mark.parametrize(
+        "labels, expected",
+        [([1, 1, 2], [1, 2]), (["wet", "wet", "dry"], ["wet", "dry"])],
+        ids=["numbers", "text"],
+    )
+    def test_group_labels_are_not_read_as_dates(self, dated, labels, expected):
+        """A grouped reduce puts labels on the axis, so the file's units stop applying.
+
+        Args:
+            labels: One group label per step.
+            expected: The label of each resulting step.
+        """
+        grouped = dated.selection.reduce("mean", groupby=labels)
+        assert grouped.get_dimension_values("time").tolist() == expected
+        assert TIME_UNITS_ATTR not in grouped["depth"].attributes
+
+    def test_groups_of_dates_stay_dated(self, dated):
+        """An offset alias labels each group with a date, which still encodes."""
+        grouped = dated.selection.reduce("mean", groupby="12h")
+        assert grouped.get_dimension_values("time").tolist() == [0.0, 12.0]
+
+    def test_assigned_numbers_replace_the_dates(self, dated):
+        """`assign_coords` takes numbers, and they are not instants in the file's units."""
+        assigned = dated.selection.assign_coords(time=[1, 2, 3])
+        assert assigned.get_dimension_values("time").tolist() == [1.0, 2.0, 3.0]
+
+    def test_a_stamp_that_does_not_encode_is_returned_as_it_is(self, dated):
+        """A read-only accessor does not raise over one bad stamp."""
+        dated["depth"].attributes["time_values"] = ["a", "b", "c"]
+        assert dated.get_dimension_values("time").tolist() == ["a", "b", "c"]
+
     def test_stamps_without_units_come_back_as_they_are(self, built):
         """There is nothing to encode them against."""
         built["depth"].attributes["time_values"] = [10, 20, 30]

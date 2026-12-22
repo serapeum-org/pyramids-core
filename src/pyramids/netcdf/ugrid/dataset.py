@@ -4128,7 +4128,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 active=None if var.active_has_time else _KEEP_ACTIVE,
             )
             new_var.nodata = nodata
-            new_var.attributes = {**var.attributes, "time_values": list(labels)}
+            new_var.attributes = _with_stamps(var.attributes, labels)
             new_vars[name] = new_var
         return self._rebuild(new_vars)
 
@@ -4452,9 +4452,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 )
             # Same reason as `_rename_dims_impl`: re-stamping is metadata, so it must not
             # force a lazy variable's read or drop its loader.
-            new_vars[name] = replace(
-                var, attributes={**var.attributes, "time_values": list(new)}
-            )
+            new_vars[name] = replace(var, attributes=_with_stamps(var.attributes, new))
         return self._rebuild(new_vars)
 
     @classmethod
@@ -6389,6 +6387,25 @@ def _coarsened_variable(
     return moved
 
 
+def _with_stamps(attributes: dict, stamps: Sequence[Any]) -> dict:
+    """``attributes`` with new stamps on the time axis.
+
+    The CF units and calendar say how a *date* is stored, so they are kept only for dates. Left
+    beside a group label or a plain number, they made it read as an instant near 1970.
+
+    Args:
+        attributes: A variable's attributes.
+        stamps: One stamp per step.
+
+    Returns:
+        dict: A copy carrying the stamps, without the time units when any stamp is not a date.
+    """
+    dates = (np.datetime64, datetime.date, cftime.datetime)
+    dated = all(isinstance(stamp, dates) for stamp in stamps)
+    kept = attributes if dated else _without_time_metadata(attributes)
+    return {**kept, "time_values": list(stamps)}
+
+
 def _without_time_metadata(attributes: dict) -> dict:
     """``attributes`` with the time-coordinate keys removed.
 
@@ -6878,14 +6895,18 @@ def _stored_time_values(var: MeshVariable) -> np.typing.NDArray | None:
         var: A variable with a time axis.
 
     Returns:
-        np.ndarray | None: The offsets; the stamps themselves when there are no units to encode
-            them against; `None` when the variable carries no stamps.
+        np.ndarray | None: The offsets; the stamps themselves when they cannot be encoded, having
+            no units or not being dates; `None` when the variable carries no stamps.
     """
     stamps = var.attributes.get("time_values")
     units = var.attributes.get(TIME_UNITS_ATTR)
     if stamps is not None and units:
         calendar = str(var.attributes.get(TIME_CALENDAR_ATTR) or "standard")
-        stamps = [encode_cf_time(stamp, str(units), calendar) for stamp in stamps]
+        try:
+            stamps = [encode_cf_time(stamp, str(units), calendar) for stamp in stamps]
+        except (ValueError, TypeError, OverflowError):
+            # The same failures `_write_time_coordinate` survives. The stamps are the answer then.
+            pass
     return None if stamps is None else np.asarray(stamps)
 
 
