@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from pyramids.base.vertical import LayerCoordinate
@@ -279,6 +280,38 @@ class TestGetDimensionValues:
         """`assign_coords` takes numbers, and they are not instants in the file's units."""
         assigned = dated.selection.assign_coords(time=[1, 2, 3])
         assert assigned.get_dimension_values("time").tolist() == [1.0, 2.0, 3.0]
+
+    def test_a_shifted_axis_keeps_its_dates_in_the_file(self, dated, tmp_path):
+        """Correcting the axis by a day has to survive a write, as the reader's own stamps do."""
+        shifted = np.asarray(dated.time_stamp) + np.timedelta64(1, "D")
+        moved = dated.selection.assign_coords(time=shifted)
+        assert moved.get_dimension_values("time").tolist() == [24.0, 30.0, 36.0]
+        path = tmp_path / "shifted.nc"
+        moved.io.to_file(path)
+        assert MeshDataset.read_file(path).time_stamp == list(shifted)
+
+    @pytest.mark.parametrize(
+        "labels",
+        [
+            ["2020-01", "2020-01", "2020-02"],
+            list(pd.PeriodIndex(["2020-01", "2020-01", "2020-02"], freq="M")),
+            [pd.Timestamp("2020-01-01")] * 2 + [pd.Timestamp("2020-02-01")],
+        ],
+        ids=["iso-text", "periods", "timestamps"],
+    )
+    def test_labels_that_are_dates_stay_dates_in_the_file(
+        self, dated, labels, tmp_path
+    ):
+        """A month label is a date however it is spelled, and is stored as one.
+
+        Args:
+            labels: One group label per step.
+            tmp_path: Where the grouped mesh is written.
+        """
+        path = tmp_path / "monthly.nc"
+        dated.selection.reduce("mean", groupby=labels).io.to_file(path)
+        months = [str(stamp)[:7] for stamp in MeshDataset.read_file(path).time_stamp]
+        assert months == ["2020-01", "2020-02"]
 
     def test_a_stamp_that_does_not_encode_is_returned_as_it_is(self, dated):
         """A read-only accessor does not raise over one bad stamp."""

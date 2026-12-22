@@ -11,6 +11,7 @@ import datetime
 import functools
 import inspect
 import math
+import re
 import sys
 import tempfile
 import warnings
@@ -4145,7 +4146,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 active=None if var.active_has_time else _KEEP_ACTIVE,
             )
             new_var.nodata = nodata
-            new_var.attributes = _with_stamps(var.attributes, labels)
+            new_var.attributes = _with_stamps(
+                var.attributes, labels, dated=_are_dates(labels, var.attributes)
+            )
             new_vars[name] = new_var
         return self._rebuild(new_vars)
 
@@ -4454,7 +4457,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             ValueError: If the stamps do not match the length of the time axis.
         """
         self._require_temporal("assign_coords")
-        new = [float(v) for v in stamps]
+        given = list(stamps)
+        new = [float(v) for v in given]
         new_vars: dict[str, MeshVariable] = {}
         for name, var in self._data_variables.items():
             if not var.has_time:
@@ -4469,7 +4473,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 )
             # Same reason as `_rename_dims_impl`: re-stamping is metadata, so it must not
             # force a lazy variable's read or drop its loader.
-            new_vars[name] = replace(var, attributes=_with_stamps(var.attributes, new))
+            new_vars[name] = replace(
+                var,
+                attributes=_with_stamps(
+                    var.attributes, new, dated=_are_dates(given, var.attributes)
+                ),
+            )
         return self._rebuild(new_vars)
 
     @classmethod
@@ -6422,21 +6431,48 @@ def _shared_file_name(parts: Sequence[MeshDataset]) -> str | None:
     return names.pop() if len(names) == 1 else None
 
 
-def _with_stamps(attributes: dict, stamps: Sequence[Any]) -> dict:
-    """``attributes`` with new stamps on the time axis.
+def _are_dates(stamps: Sequence[Any], attributes: dict) -> bool:
+    """Whether every stamp is an instant that a variable's CF units can store.
 
-    The CF units and calendar say how a *date* is stored, so they are kept only for dates. Left
-    beside a group label or a plain number, they made it read as an instant near 1970.
+    A number is not: a group label or a step count beside CF units reads as nanoseconds since
+    1970. Text is one only when it starts with a four-digit year, since a bare month name parses
+    as that month of the current year.
+
+    Args:
+        stamps: The stamps as the caller gave them.
+        attributes: The variable's attributes, holding the units.
+
+    Returns:
+        bool: True when the units still describe the stamps.
+    """
+    units = attributes.get(TIME_UNITS_ATTR)
+    dated = bool(units) and not any(
+        isinstance(stamp, (int, float, np.number))
+        or (isinstance(stamp, str) and not re.match(r"\d{4}", stamp))
+        for stamp in stamps
+    )
+    if dated:
+        calendar = str(attributes.get(TIME_CALENDAR_ATTR) or "standard")
+        try:
+            for stamp in stamps:
+                encode_cf_time(stamp, str(units), calendar)
+        except (ValueError, TypeError, OverflowError):
+            dated = False
+    return dated
+
+
+def _with_stamps(attributes: dict, stamps: Sequence[Any], dated: bool) -> dict:
+    """``attributes`` with new stamps on the time axis.
 
     Args:
         attributes: A variable's attributes.
         stamps: One stamp per step.
+        dated: Whether the stamps are dates. The CF units and calendar say how a date is stored,
+            so they are dropped for anything else.
 
     Returns:
-        dict: A copy carrying the stamps, without the time units when any stamp is not a date.
+        dict: A copy carrying the stamps.
     """
-    dates = (np.datetime64, datetime.date, cftime.datetime)
-    dated = all(isinstance(stamp, dates) for stamp in stamps)
     kept = attributes if dated else _without_time_metadata(attributes)
     return {**kept, "time_values": list(stamps)}
 

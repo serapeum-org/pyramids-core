@@ -2042,6 +2042,9 @@ class _MeshSelection(_MeshEngine):
         coordinates: their positions live in the mesh topology, not in a coordinate array, so
         there is nothing on them to assign.
 
+        Dates keep the axis dated. Plain numbers replace the dates, so the file's time units are
+        dropped with them: nothing says the numbers are in those units.
+
         Args:
             **coords: Exactly one pair, `time=<stamps>`, as long as the axis it replaces.
 
