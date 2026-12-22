@@ -114,6 +114,8 @@ from pyramids.netcdf.engines.interop import _Interop
 from pyramids.netcdf.engines.selection import (
     _SPATIAL_AXIS_NAMES,
     CumulativeAccessor,
+    _curvilinear_coords_2d,
+    _refuse_a_container,
     _Selection,
 )
 from pyramids.netcdf.engines.variables import _Variables
@@ -4235,6 +4237,69 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             if stored is not None:
                 values[name] = stored
         return values
+
+    def curvilinear_coords(
+        self,
+    ) -> tuple[np.typing.NDArray, np.typing.NDArray] | None:
+        """The 2-D `(lon, lat)` coordinate arrays of a curvilinear variable.
+
+        :attr:`lon` and :attr:`lat` are 1-D axes on every grid, which cannot describe a
+        rotated-pole, ROMS, NEMO or satellite-swath grid: there each cell has its own
+        longitude and latitude. This returns those two arrays, cell for cell with
+        :meth:`read_array` — in the same north-up row order, whatever order the file
+        stores.
+
+        The pair is the one :meth:`crop` masks on and :meth:`plot` draws with. It comes
+        from the variable's CF `coordinates` attribute, or from the window a curvilinear
+        :meth:`crop` kept. A store that omits the attribute can be told which arrays they
+        are with :meth:`set_coords`. A few model-specific names (WRF `XLONG` / `XLAT`, for
+        one) are still recognised without it, with a `DeprecationWarning`.
+
+        Returns:
+            tuple[numpy.ndarray, numpy.ndarray] | None: The x (longitude) and y (latitude)
+            arrays, each shaped `(rows, columns)` and holding cell centres. They are copies.
+            Packed coordinates are unpacked, with `NaN` where the store has a fill value; in
+            an unpacked store a fill value is returned as it is. `None` when the variable
+            has no 2-D coordinates — a regular grid, or a result such as `analysis.clip`
+            returns, which is rebuilt without them; read them from the source variable.
+
+        Raises:
+            ValueError: The receiver is a container. Each of its variables has its own
+                grid, so ask one of them.
+
+        Examples:
+            - One longitude and one latitude per cell, where `lon` has one per column:
+
+              ```python
+              >>> from pyramids.netcdf import NetCDFBase
+              >>> nc = NetCDFBase.read_file(
+              ...     "tests/data/netcdf/cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc"
+              ... )
+              >>> salt = nc.get_variable("salt")
+              >>> lon, lat = salt.curvilinear_coords()
+              >>> lon.shape, lat.shape
+              ((191, 371), (191, 371))
+              >>> salt.lon.shape
+              (371,)
+
+              ```
+            - A regular grid has none, so the result says which kind of grid this is:
+
+              ```python
+              >>> from pyramids.netcdf import NetCDFBase
+              >>> nc = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+              >>> nc.get_variable("temperature").curvilinear_coords() is None
+              True
+
+              ```
+
+        See Also:
+            NetCDFBase.lon: The 1-D axis, for a regular grid.
+            NetCDFBase.set_coords: Declare which variables are the coordinates.
+        """
+        _refuse_a_container(self, "curvilinear_coords")
+        pair = _curvilinear_coords_2d(self)
+        return None if pair is None else (np.array(pair[0]), np.array(pair[1]))
 
     @property
     def dtypes(self) -> dict[str, str]:
@@ -10744,6 +10809,37 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             result = self._read_mdim_variable(rg, var, window)
         else:
             result = self._read_classic_variable(var)
+        return result
+
+    def _read_coordinate_variable(self, var: str) -> np.typing.NDArray | None:
+        """Read a coordinate array in full, in the units its positions are measured in.
+
+        :meth:`_read_variable` returns stored counts. For a packed 2-D longitude or latitude
+        those are not positions — a latitude of 42 degrees reads as 4200 — so a crop box
+        never overlapped the grid and a plot was drawn on the counts (#1857).
+
+        Args:
+            var: The coordinate variable's name.
+
+        Returns:
+            np.ndarray or None: The values in raster convention, or `None` if the variable
+            is not found. A packed array comes back as `float64` with `NaN` where it holds
+            its fill value; an unpacked one is returned as stored.
+        """
+        stored = self._read_variable(var)
+        rg = self._working_group()
+        md_arr = None if rg is None else open_mdarray(rg, var)
+        result: np.typing.NDArray | None = stored
+        if stored is not None and md_arr is not None:
+            unpacked = apply_unpack(stored, md_arr.GetScale(), md_arr.GetOffset())
+            if unpacked is not stored:
+                # Scaled, a fill value can land on a real position: -999 at 0.01 is -9.99.
+                fill = md_arr.GetNoDataValueAsDouble()
+                result = (
+                    unpacked
+                    if fill is None
+                    else np.where(stored == fill, np.nan, unpacked)
+                )
         return result
 
     def _read_mdim_variable(
