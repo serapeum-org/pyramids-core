@@ -247,6 +247,10 @@ class _joins_meshes:  # noqa: N801
 _JUDGEABLE_CHUNKS = (bool, int, float, str, bytes, dict, list, tuple, set, frozenset)
 
 
+#: The axes :meth:`MeshDataset._fit_alongtime` puts in the place of time, by the member that asks
+#: for each: ``polyfit``, ``curvefit``, ``harmonic`` and ``mann_kendall``.
+_FIT_AXIS_NAMES = frozenset({"coefficient", "parameter", "harmonic", "statistic"})
+
 #: Sentinel for :meth:`MeshDataset._rebuild`'s ``layer_coordinate``: keep the receiver's own.
 #: A plain ``None`` default cannot express "keep", because ``None`` is itself a meaningful
 #: value there -- it is how a layer-removing derivation drops the coordinate (issue #1743).
@@ -2978,6 +2982,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         above — the element axis is supposed to be last — so no axis can be claimed as the
         layer axis without mistaking the element axis for it.
 
+        The axis a fit puts where time was, such as ``coefficient``, is not a layer axis either.
+
         Args:
             var: The variable to inspect.
 
@@ -2995,7 +3001,12 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if var.time_axis_index == rank - 1:
             # Time sits where the element axis belongs, so the layout is not one we can read.
             return None
-        axes = [axis for axis in range(rank - 1) if axis != var.time_axis_index]
+        names = self._dimensions_of(var)
+        axes = [
+            axis
+            for axis in range(rank - 1)
+            if axis != var.time_axis_index and names[axis] not in _FIT_AXIS_NAMES
+        ]
         return axes[0] if axes else None
 
     @property

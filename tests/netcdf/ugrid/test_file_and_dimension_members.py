@@ -261,6 +261,31 @@ class TestGetDimensionValues:
         """Three interfaces cannot be labelled with two centres."""
         assert layered.get_dimension_values("interface") is None
 
+    @pytest.mark.parametrize("degree", [1, 2])
+    def test_a_fit_keeps_the_layers_apart_from_its_coefficients(self, degree):
+        """The layers keep their coordinate, and the coefficients never borrow it.
+
+        Args:
+            degree: The polynomial degree; 2 gives as many coefficients as there are layers.
+
+        Test scenario:
+            The fit puts a `coefficient` axis where time was, in front of the layer axis, and the
+            first axis that is neither time nor elements used to be read as the layers.
+        """
+        mesh = MeshDataset.from_arrays(
+            **SQUARE, data={"salt": np.random.default_rng(0).random((4, 3, 2))}
+        )
+        mesh["salt"].dimensions = ("time", "layer", "mesh2d_nFaces")
+        mesh._layer_coordinate = LayerCoordinate(values=np.array([-0.8, -0.5, -0.2]))
+        fitted = mesh.selection.polyfit(degree)
+        assert fitted.get_dimension_values("coefficient") is None
+        assert fitted.get_dimension_values("layer").tolist() == [-0.8, -0.5, -0.2]
+        assert fitted.n_layer == 3
+        assert fitted.selection.isel_layer(0)["salt"].dimensions == (
+            "coefficient",
+            "mesh2d_nFaces",
+        )
+
     def test_labels_on_the_variable_come_first(self, layered):
         """`layer_values` wins over the file's coordinate, as it does in `sel_layer`."""
         layered["salt"].attributes["layer_values"] = [1.0, 2.0]
