@@ -464,7 +464,10 @@ def _cmd_collection_clip(args: argparse.Namespace) -> int:
     """
     _guard_output_dir(args.output, args.overwrite)
     coll = _open_collection(args)
-    clamped = cast(DatasetCollection, coll.clip(min=args.lower, max=args.upper))
+    clamped = cast(
+        DatasetCollection,
+        coll.clip(min=args.lower, max=args.upper, bound_names=("--lower", "--upper")),
+    )
     clamped.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0

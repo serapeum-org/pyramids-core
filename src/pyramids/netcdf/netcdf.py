@@ -2579,22 +2579,31 @@ class _NetCDFAnalysis(_Analysis):
     read and every non-container receiver keeps the base ``_Analysis`` path.
     """
 
-    def clip(self, min: Any = None, max: Any = None) -> Any:
+    def clip(
+        self,
+        min: Any = None,
+        max: Any = None,
+        bound_names: tuple[str, str] = ("min", "max"),
+    ) -> Any:
         """Clamp every variable of a container, or the single raster otherwise.
 
         A container (`_is_md_array` and not a `_is_subset` variable) fans ``clip``
         out over its spatial variables with ``value_preserving=False``; anything
         else — a single variable or a plain raster — uses the base `_Analysis.clip`
-        unchanged.
+        unchanged. ``bound_names`` carries the caller's bound spelling (e.g. a CLI's
+        ``--lower``/``--upper``) through to the validation messages, defaulting to
+        ``min``/``max``.
         """
         owner = self._ds
         if getattr(owner, "_is_md_array", False) and not getattr(
             owner, "_is_subset", False
         ):
             return cast("NetCDFBase", owner)._apply_to_all_variables(
-                "analysis.clip", {"min": min, "max": max}, value_preserving=False
+                "analysis.clip",
+                {"min": min, "max": max, "bound_names": bound_names},
+                value_preserving=False,
             )
-        return super().clip(min, max)
+        return super().clip(min, max, bound_names=bound_names)
 
 
 class NetCDFBase(CFHistoryMixin, Dataset):
