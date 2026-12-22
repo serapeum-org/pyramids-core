@@ -209,8 +209,10 @@ class TestClipValues:
                 bound_names=("--lower", "--upper"),
             )
         message = str(excinfo.value)
-        assert "--lower" in message and "--upper" in message, message
-        assert "min" not in message and "max" not in message, message
+        assert "--lower" in message, message
+        assert "--upper" in message, message
+        assert "min" not in message, message
+        assert "max" not in message, message
 
     def test_a_gap_is_preserved_through_a_dtype_change(self):
         out, sentinel = clip_values(

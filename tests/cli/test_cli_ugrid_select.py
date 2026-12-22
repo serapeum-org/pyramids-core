@@ -756,8 +756,10 @@ class TestClipIsTheClampOnTheCliToo:
         with pytest.raises(ValueError) as excinfo:
             _run(["mesh", "select", "clip", src, out, "--lower", "6", "--upper", "2"])
         message = str(excinfo.value)
-        assert "--lower" in message and "--upper" in message, message
-        assert "min" not in message and "max" not in message, message
+        assert "--lower" in message, message
+        assert "--upper" in message, message
+        assert "min" not in message, message
+        assert "max" not in message, message
 
     def test_the_geometry_clip_is_gone(self, tmp_path):
         """A pre-0.90.0 `clip --mask` is refused by argparse, not run against the clamp."""

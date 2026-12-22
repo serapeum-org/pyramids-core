@@ -101,8 +101,10 @@ class TestRasterClip:
         out = str(tmp_path / "x.tif")
         assert main(["raster", "clip", gappy, out, "--lower", "6", "--upper", "2"]) != 0
         err = capsys.readouterr().err
-        assert "--lower" in err and "--upper" in err, err
-        assert "min" not in err and "max" not in err, err
+        assert "--lower" in err, err
+        assert "--upper" in err, err
+        assert "min" not in err, err
+        assert "max" not in err, err
 
 
 class TestCollectionClip:
@@ -171,8 +173,10 @@ class TestCollectionClip:
             != 0
         )
         err = capsys.readouterr().err
-        assert "--lower" in err and "--upper" in err, err
-        assert "min" not in err and "max" not in err, err
+        assert "--lower" in err, err
+        assert "--upper" in err, err
+        assert "min" not in err, err
+        assert "max" not in err, err
 
 
 class TestNcClip:
@@ -361,5 +365,7 @@ class TestNcClip:
             != 0
         )
         err = capsys.readouterr().err
-        assert "--lower" in err and "--upper" in err, err
-        assert "min" not in err and "max" not in err, err
+        assert "--lower" in err, err
+        assert "--upper" in err, err
+        assert "min" not in err, err
+        assert "max" not in err, err
