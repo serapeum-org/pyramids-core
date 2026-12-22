@@ -45,9 +45,9 @@
      anticipated ("#1645 deletes them at 0.90.0").
    * ``TestTheEngineSurfacesAgree`` was added. The engine layer -- nine accessors on both classes
      -- is what they still genuinely share, so the parity question moves there for now. Its
-     ``ENGINE_BASELINE`` is 74 *measured* disagreements, each stored with the parameters both sides
-     take, so a new one fails and so does any change to an old one (#1863). It asserts nothing
-     about whether those 74 are acceptable.
+     ``ENGINE_BASELINE`` is 74 *measured* disagreements, each stored with the parameter names both
+     sides take, so a new one fails and so does an old one whose names or order change (#1863). It
+     asserts nothing about whether those 74 are acceptable.
 
    **The obligation this leaves:** #1840 has to classify the 154 flat members ``NetCDFBase``
    declares and the mesh does not -- each is either a real gap on the mesh (the ``data_vars`` story
@@ -424,9 +424,10 @@ DIVERGENT: dict[str, str] = {
 #: DIVERGENT entries that are still shared by both classes. Only these can be checked for staleness
 #: -- a signature cannot disagree when one side no longer declares the member at all.
 #: Engine-level signature differences AS MEASURED: `engine.member` -> (`NetCDFBase`'s parameters,
-#: `MeshDataset`'s parameters), as `_parameters` reads them. A NEW disagreement fails, and so does a
-#: recorded one whose parameters change on either side. Until #1863 only the names were stored, so a
-#: recorded member could change to anything at all unnoticed.
+#: `MeshDataset`'s parameters), as `_parameters` reads them: names in order, not defaults or kinds.
+#: A NEW disagreement fails, and so does a recorded one whose parameters change on either side. Until
+#: #1863 only the member names were stored, so a recorded member could change to anything that still
+#: disagreed.
 #: This is a baseline, not a classification. Most entries are `band` -> `variable_name` (the
 #: raster/mesh model difference the flat DIVERGENT table already justifies), or `dim` dropped or
 #: reordered because a mesh indexes by its own axes. #1840 has to decide member by member which are
@@ -1721,7 +1722,7 @@ class TestTheEngineBaselineRecordsHow:
     """A baselined member may only disagree in exactly the way that was recorded (#1863)."""
 
     def test_the_baseline_holds_the_measured_count(self):
-        """Growing or shrinking the exemption list has to be a visible edit here too."""
+        """Growing or shrinking the baseline has to be a visible edit here too."""
         assert len(ENGINE_BASELINE) == 74, f"now {len(ENGINE_BASELINE)} entries"
 
     def test_the_recorded_pair_is_the_parameters_of_both_sides(self):
@@ -1741,7 +1742,7 @@ class TestTheEngineBaselineRecordsHow:
     def test_a_change_to_a_recorded_member_is_reported(
         self, side, replacement, netcdf_container, mesh, monkeypatch
     ):
-        """Changing either side of a recorded member is caught, whatever it changes into.
+        """New parameter names, a facade or a property on either side of a recorded member is caught.
 
         Args:
             side: The fixture whose engine is changed.
