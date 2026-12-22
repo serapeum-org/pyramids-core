@@ -103,8 +103,20 @@ class TestAConstructedMeshNamesItsDimensions:
         mesh = MeshDataset.from_arrays(
             **SQUARE, data={"residence_time": np.zeros((3, 4, 2))}
         )
-        assert mesh["residence_time"].dimensions == ("time", "dim1", "mesh2d_nFaces")
+        assert mesh["residence_time"].dimensions[1] == "dim1_residencetime"
         assert not mesh.selection.isel(time=0)["residence_time"].has_time
+
+    def test_two_such_variables_do_not_share_an_axis(self):
+        """Their middle axes may differ in length, so one name for both would conflict."""
+        mesh = MeshDataset.from_arrays(
+            **SQUARE,
+            data={
+                "residence_time": np.zeros((3, 4, 2)),
+                "travel_time": np.zeros((3, 5, 2)),
+            },
+        )
+        assert mesh.dimension_sizes["dim1_residencetime"] == 4
+        assert mesh.dimension_sizes["dim1_traveltime"] == 5
 
     def test_a_scalar_variable_has_no_axis_to_name(self):
         """A 0-d array gets no names rather than an element axis it does not have."""

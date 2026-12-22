@@ -542,8 +542,7 @@ def _default_dimensions(
     does not change which one is time.
 
     Args:
-        name: The variable name, used to label an axis that is neither time nor elements unless
-            that would make the axis read as time.
+        name: The variable name, used to label an axis that is neither time nor elements.
         location: Mesh location -- `"node"`, `"face"` or `"edge"`.
         mesh_name: Name of the mesh topology variable.
         ndim: The number of axes to name.
@@ -551,9 +550,13 @@ def _default_dimensions(
     Returns:
         tuple[str, ...]: One name per axis; empty for a 0-d variable.
     """
-    # A variable called `residence_time` must not lend its name to an axis that is not time.
-    prefix = "" if _names_time(f"{name}_dim") else f"{name}_"
-    middle = tuple(f"{prefix}dim{axis}" for axis in range(1, ndim - 1))
+    middle = tuple(f"{name}_dim{axis}" for axis in range(1, ndim - 1))
+    if any(_names_time(dim) for dim in middle):
+        # `residence_time_dim1` would read as time, so the name goes last and loses its
+        # underscores. It stays in, so two such variables do not share an axis.
+        middle = tuple(
+            f"dim{axis}_{name.replace('_', '')}" for axis in range(1, ndim - 1)
+        )
     leading = ("time", *middle) if ndim > 1 else ()
     return (*leading, _location_dim(mesh_name, location)) if ndim else ()
 
