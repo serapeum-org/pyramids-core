@@ -144,6 +144,14 @@ def test_packed_coordinates_come_back_in_degrees(tmp_path, fill, corner):
     )
 
 
+def test_packed_coordinates_place_the_variable(tmp_path):
+    """The geotransform is measured over the same arrays, so it is in degrees too."""
+    _write_packed_store(tmp_path / "packed.nc")
+    variable = _variable(tmp_path / "packed.nc", "field")
+    assert variable.geotransform == pytest.approx((9.5, 1.0, 0.0, 42.5, 0.0, -1.0))
+    np.testing.assert_allclose(variable.lat, [42.0, 41.0, 40.0])
+
+
 def test_a_crop_masks_packed_coordinates_in_degrees(tmp_path):
     """`crop` shares the arrays, so a box in degrees finds the cells it covers."""
     _write_packed_store(tmp_path / "packed.nc")
