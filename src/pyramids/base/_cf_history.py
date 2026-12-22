@@ -21,7 +21,10 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeVar, cast
+
+#: The decorated method, returned with its own type so callers keep its signature.
+_Method = TypeVar("_Method", bound=Callable[..., Any])
 
 
 def _utc_stamp() -> str:
@@ -214,7 +217,25 @@ class CFHistoryMixin:
         return None
 
 
-def stamps_history(action: Callable[..., str] | str | None = None) -> Callable:
+def _history_receiver(owner: Any) -> CFHistoryMixin | None:
+    """The object whose chain a call on ``owner`` extends.
+
+    Args:
+        owner: The object the decorated method was called on.
+
+    Returns:
+        CFHistoryMixin | None: ``owner`` itself, or the dataset behind it when ``owner`` is an
+            engine accessor. ``None`` when neither keeps a history, as for a plain raster.
+    """
+    receiver = owner
+    if not isinstance(owner, CFHistoryMixin):
+        receiver = getattr(owner, "_ds", None)
+    return receiver if isinstance(receiver, CFHistoryMixin) else None
+
+
+def stamps_history(
+    action: Callable[..., str] | str | None = None,
+) -> Callable[[_Method], _Method]:
     """Decorate a mutating method so its result records one provenance line.
 
     After the wrapped method runs, the line is appended to whatever it returns:
@@ -223,6 +244,11 @@ def stamps_history(action: Callable[..., str] | str | None = None) -> Callable:
     receiver; a list/tuple of results stamps each :class:`CFHistoryMixin` element.
     Anything else (e.g. a deferred ``dask`` ``Delayed``) is left untouched and the
     line is recorded on the receiver instead, so the chain is never lost.
+
+    The method may live on an engine accessor (``nc.selection.reduce``): the receiver is then
+    the dataset behind it. On a dataset that keeps no history, a plain raster, nothing is
+    recorded. Decorating both a method and one it forwards to still records a single line,
+    because a new result takes the receiver's chain afresh each time.
 
     Args:
         action: How to label the step. ``None`` uses the method name;
@@ -233,9 +259,9 @@ def stamps_history(action: Callable[..., str] | str | None = None) -> Callable:
         Callable: The method decorator.
     """
 
-    def decorator(method: Callable) -> Callable:
+    def decorator(method: _Method) -> _Method:
         @functools.wraps(method)
-        def wrapper(self: CFHistoryMixin, *args: Any, **kwargs: Any) -> Any:
+        def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
             result = method(self, *args, **kwargs)
             if callable(action):
                 label = action(self, args, kwargs)
@@ -243,10 +269,12 @@ def stamps_history(action: Callable[..., str] | str | None = None) -> Callable:
                 label = action
             else:
                 label = method.__name__
-            _record_history(self, result, label)
+            receiver = _history_receiver(self)
+            if receiver is not None:
+                _record_history(receiver, result, label)
             return result
 
-        return wrapper
+        return cast(_Method, wrapper)
 
     return decorator
 

@@ -34,6 +34,7 @@ from osgeo import gdal
 from shapely import box, contains_xy
 
 from pyramids.base._axes import X_AXIS_NAMES, Y_AXIS_NAMES
+from pyramids.base._cf_history import stamps_history
 from pyramids.base._errors import AlignmentError
 from pyramids.base._reductions import (
     _check_min_periods,
@@ -151,8 +152,15 @@ class _Selection(_Engine["NetCDFBase"]):
     the shared helpers (`_apply_to_all_variables` /
     `_preserve_netcdf_metadata` / the subset axis helpers / the array-level
     reduce helpers) which stay on `NetCDFBase`.
+
+    A method that transforms the values records itself in the CF `history` through
+    `stamps_history` (#1706), here rather than on the flat method that forwards to it, so
+    both spellings leave the same line. Pure selections and relabels (:meth:`isel`,
+    :meth:`sortby`, :meth:`rename_dims`) are not recorded: they subset or reorder values
+    without changing them.
     """
 
+    @stamps_history()
     def crop(
         self,
         mask: Any = None,
@@ -2321,6 +2329,7 @@ class _Selection(_Engine["NetCDFBase"]):
             result.band_names = band_labels
         return result
 
+    @stamps_history()
     def reduce(
         self,
         dim: str,
@@ -2498,6 +2507,7 @@ class _Selection(_Engine["NetCDFBase"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
+    @stamps_history()
     def coarsen(
         self,
         dim: str,
@@ -2827,6 +2837,7 @@ class _Selection(_Engine["NetCDFBase"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
+    @stamps_history()
     def rolling(
         self,
         dim: str,
@@ -2971,6 +2982,7 @@ class _Selection(_Engine["NetCDFBase"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
+    @stamps_history()
     def diff(self, dim: str, n: int = 1, *, label: str = "upper") -> NetCDFBase:
         """Difference neighbouring steps along a non-spatial dimension.
 
@@ -3091,6 +3103,7 @@ class _Selection(_Engine["NetCDFBase"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
+    @stamps_history()
     def rank(self, dim: str, *, pct: bool = False) -> NetCDFBase:
         """Rank each pixel's values along a band dimension, ties averaged.
 
@@ -3144,6 +3157,7 @@ class _Selection(_Engine["NetCDFBase"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
+    @stamps_history()
     def pad(
         self,
         *,
@@ -4107,6 +4121,7 @@ class _Selection(_Engine["NetCDFBase"]):
         for name, variable in items:
             nc.variables.set(name, variable)
 
+    @stamps_history()
     def interp(self, method: str = "linear", **coords: Any) -> NetCDFBase:
         """Interpolate a band dimension onto new coordinate values.
 
@@ -4254,6 +4269,7 @@ class _Selection(_Engine["NetCDFBase"]):
             result = _run_interp(result, dim, target, kind, caller="interp_like")
         return result
 
+    @stamps_history()
     def cumsum(self, dim: str, *, skipna: bool = True) -> NetCDFBase:
         """Total the values along a non-spatial dimension, step by step.
 
@@ -4347,6 +4363,7 @@ class _Selection(_Engine["NetCDFBase"]):
             result = _apply_to_container(nc, dim, op)
         return result
 
+    @stamps_history()
     def cumprod(self, dim: str, *, skipna: bool = True) -> NetCDFBase:
         """Multiply the values along a non-spatial dimension, step by step.
 
@@ -5200,6 +5217,7 @@ class _Selection(_Engine["NetCDFBase"]):
             monotonic=False,
         )
 
+    @stamps_history()
     def anomaly(
         self, dim: str, *, climatology: str = "month", z: bool = True
     ) -> NetCDFBase:
@@ -5240,6 +5258,7 @@ class _Selection(_Engine["NetCDFBase"]):
             return _apply_to_variable(self._ds, dim, op)
         return _apply_to_container(self._ds, dim, op)
 
+    @stamps_history()
     def rolling_exp(self, dim: str, alpha: float, *, how: str = "mean") -> NetCDFBase:
         """Smooth along a non-spatial dimension with exponentially decaying weights.
 
@@ -5411,6 +5430,7 @@ class _Selection(_Engine["NetCDFBase"]):
         _assert_accumulable_dimension(nc, dim)
         return CumulativeAccessor(nc, dim)
 
+    @stamps_history()
     def shift(
         self, dim: str, periods: int = 1, *, fill_value: Any = None
     ) -> NetCDFBase:
@@ -5941,6 +5961,7 @@ class _Selection(_Engine["NetCDFBase"]):
             )
         return _weighted_result(nc, weights, dims, how=how, skipna=bool(skipna), q=q)
 
+    @stamps_history()
     def ffill(self, dim: str, *, limit: int | None = None) -> NetCDFBase:
         """Carry the last valid value along a non-spatial dimension into the gaps after it.
 
@@ -6002,6 +6023,7 @@ class _Selection(_Engine["NetCDFBase"]):
         )
         return _along_either(self._ds, dim, op)
 
+    @stamps_history()
     def bfill(self, dim: str, *, limit: int | None = None) -> NetCDFBase:
         """Carry the next valid value along a non-spatial dimension back into the gaps before it.
 
@@ -6050,6 +6072,7 @@ class _Selection(_Engine["NetCDFBase"]):
         )
         return _along_either(self._ds, dim, op)
 
+    @stamps_history()
     def dropna(
         self, dim: str, *, how: str = "any", thresh: int | None = None
     ) -> NetCDFBase:
@@ -6120,6 +6143,7 @@ class _Selection(_Engine["NetCDFBase"]):
         op = _DropNa(how=how, thresh=_check_limit(thresh, caller="dropna"))
         return _along_either(self._ds, dim, op)
 
+    @stamps_history()
     def interpolate_na(
         self,
         dim: str,
