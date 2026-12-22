@@ -1757,6 +1757,33 @@ class TestTheEngineBaselineRecordsHow:
         found = _engine_disagreements("selection", *engines.values())
         assert list(found) == ["selection.cumulative"], found
 
+    @pytest.mark.parametrize(
+        "replacement, expected",
+        [
+            (lambda self, bogus_parameter="x": None, ["selection.cumulative"]),
+            (lambda self, *args, **kwargs: None, []),
+        ],
+        ids=["new-parameter", "facade"],
+    )
+    def test_an_unrecorded_member_is_reported_unless_it_is_a_facade(
+        self, replacement, expected, netcdf_container, mesh, monkeypatch
+    ):
+        """Without a record, a disagreement is reported and a `*args`/`**kwargs` facade is exempt.
+
+        Args:
+            replacement: What `cumulative` becomes on the mesh engine.
+            expected: The members that should be reported.
+            netcdf_container: A `NetCDFBase` carrying variables.
+            mesh: A `MeshDataset` carrying variables.
+            monkeypatch: Restores the baseline and the engine class afterwards.
+        """
+        monkeypatch.delitem(ENGINE_BASELINE, "selection.cumulative")
+        monkeypatch.setattr(type(mesh.selection), "cumulative", replacement)
+        found = _engine_disagreements(
+            "selection", netcdf_container.selection, mesh.selection
+        )
+        assert list(found) == expected, found
+
 
 class TestTheEngineBaselineIsNotStale:
     """`ENGINE_BASELINE` must describe today's engines, not the day it was measured.
