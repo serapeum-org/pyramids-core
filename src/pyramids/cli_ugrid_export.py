@@ -624,27 +624,32 @@ def _add_to_location(msub: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=_cmd_mesh_to_location)
 
 
+def _add_mesh_reproject_args(parser: argparse.ArgumentParser) -> None:
+    """Add the shared ``reproject`` / ``crs`` arguments to a mesh-export parser.
+
+    Args:
+        parser: The ``reproject`` (canonical) or ``crs`` (deprecated alias) sub-parser.
+    """
+    parser.add_argument("file", help=_HELP_MESH_FILE)
+    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
+    parser.add_argument(
+        "--epsg", type=int, required=True, help="target EPSG code (e.g. 4326)"
+    )
+    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+
+
 def _add_to_crs(msub: argparse._SubParsersAction) -> None:
-    """Register ``mesh export crs``.
+    """Register ``mesh export reproject`` (and its deprecated ``crs`` alias).
 
     Args:
         msub: The ``mesh`` sub-parser action.
     """
-
-    def _add_reproject_args(p: argparse.ArgumentParser) -> None:
-        p.add_argument("file", help=_HELP_MESH_FILE)
-        p.add_argument("output", help=_HELP_MESH_OUTPUT)
-        p.add_argument(
-            "--epsg", type=int, required=True, help="target EPSG code (e.g. 4326)"
-        )
-        p.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-
     reproject = msub.add_parser("reproject", help="reproject the mesh to a target CRS")
-    _add_reproject_args(reproject)
+    _add_mesh_reproject_args(reproject)
     reproject.set_defaults(func=_cmd_mesh_to_crs)
 
     crs = msub.add_parser("crs", help="deprecated alias of `reproject`")
-    _add_reproject_args(crs)
+    _add_mesh_reproject_args(crs)
     crs.set_defaults(func=_cmd_mesh_crs_alias)
 
 
