@@ -1789,10 +1789,9 @@ class TestTheEngineBaselineIsNotStale:
     """`ENGINE_BASELINE` must describe today's engines, not the day it was measured.
 
     Test scenario:
-        `DIVERGENT` carries three staleness tests; the baseline added alongside it carried none,
-        so an entry whose disagreement was since fixed would sit there forever, silently
-        exempting a member that no longer needs exempting. A baseline that only ever grows is
-        indistinguishable from a suppression list.
+        `TestTheEngineSurfacesAgree` holds each entry to its recorded parameters, but only for
+        members both engines still expose, and it accepts any pair as long as it matches. These
+        tests cover the rest: an entry whose member is gone, and one whose two sides are equal.
     """
 
     def test_every_entry_still_names_a_member_both_engines_expose(
@@ -1819,16 +1818,17 @@ class TestTheEngineBaselineIsNotStale:
         )
 
     def test_every_entry_still_disagrees(self, netcdf_container, mesh):
-        """An entry whose signatures have since converged must be removed, not left exempt.
+        """An entry whose signatures have since converged must be removed, not re-recorded.
 
         Args:
             netcdf_container: A `NetCDFBase` carrying variables.
             mesh: A `MeshDataset` carrying variables.
 
         Test scenario:
-            This is the one that matters: without it, closing a divergence leaves the member
-            permanently excused from `TestTheEngineSurfacesAgree`, so a LATER regression on the
-            same member would not be caught.
+            Closing a divergence also takes the member off its record, so
+            `TestTheEngineSurfacesAgree` fails too. Updating the record to two equal sides would
+            satisfy that comparison and leave the baseline listing a disagreement that is not
+            there; this is the test that refuses it.
         """
         converged = []
         for entry in sorted(ENGINE_BASELINE):
@@ -1846,6 +1846,6 @@ class TestTheEngineBaselineIsNotStale:
             if netcdf_parameters == mesh_parameters:
                 converged.append(entry)
         assert not converged, (
-            f"these ENGINE_BASELINE entries no longer disagree: {converged}. Drop them so the "
-            "member goes back under TestTheEngineSurfacesAgree and a future regression fails."
+            f"these ENGINE_BASELINE entries no longer disagree: {converged}. Drop them: "
+            "TestTheEngineSurfacesAgree already requires an unrecorded member to match."
         )
