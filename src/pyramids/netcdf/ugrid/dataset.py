@@ -1254,7 +1254,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """The file this mesh was read from, or `None` when there is no single one.
 
         That is the case for a mesh built in memory, and for one joined from several files by
-        :meth:`open_mfdataset`, :meth:`concat`, :meth:`merge` or :meth:`combine_partitions`.
+        :meth:`open_mfdataset`, :meth:`concat`, :meth:`merge` or :meth:`combine_partitions`. The
+        exception is a mesh computed from a lazy `open_mfdataset(chunks=...)`, which the
+        `pyramids-lazy` backend assembles and which still reports its first file.
 
         The path is the one :meth:`read_file` was given. A mesh derived from a read one, such as a
         selection or a reprojection, still reports it: it says where the data came from, not

@@ -365,6 +365,9 @@ class _MeshIO(_MeshEngine):
         disk: a selection or an edit made in memory is not in it. Requires the `pyramids-lazy`
         backend.
 
+        For a run opened from many files, use :meth:`combine_kerchunk`. A mesh computed from a lazy
+        `open_mfdataset(chunks=...)` still names its first file, so only that one would be indexed.
+
         Args:
             output_path: Path where the manifest is written.
             inline_threshold: Chunks smaller than this many bytes are embedded in the manifest
