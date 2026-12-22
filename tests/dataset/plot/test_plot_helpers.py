@@ -140,13 +140,15 @@ def test_a_cell_without_a_position_is_blanked():
     lon[2, 3] = np.inf
     arr = np.arange(24, dtype="int16").reshape(2, 3, 4)
     blanked, (x, y) = _blank_unplaced_cells(arr, (lon, lat))
-    assert np.isfinite(x).all() and np.isfinite(y).all()
+    assert np.isfinite(x).all()
+    assert np.isfinite(y).all()
     unplaced = np.zeros((3, 4), dtype=bool)
     unplaced[0, 0] = unplaced[2, 3] = True
     for band in range(2):
         np.testing.assert_array_equal(np.isnan(blanked[band]), unplaced)
         np.testing.assert_array_equal(blanked[band][~unplaced], arr[band][~unplaced])
-    assert arr[0, 0, 0] == 0 and np.isnan(lat[0, 0]), "the inputs were changed"
+    assert arr[0, 0, 0] == 0, "the data passed in were changed"
+    assert np.isnan(lat[0, 0]), "the coordinates passed in were changed"
 
 
 def _grid(value=None):
@@ -163,5 +165,6 @@ def _grid(value=None):
 def test_other_coordinates_are_left_alone(coords):
     """Nothing to blank, nothing to draw, or not a per-cell pair: passed through as given."""
     arr = np.zeros((3, 4))
-    result = _blank_unplaced_cells(arr, coords)
-    assert result[0] is arr and result[1] is coords
+    drawn, placed = _blank_unplaced_cells(arr, coords)
+    assert drawn is arr
+    assert placed is coords

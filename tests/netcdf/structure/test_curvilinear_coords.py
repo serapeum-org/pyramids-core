@@ -168,6 +168,8 @@ def test_a_classic_handle_gives_the_same_pair():
         store = NetCDFBase.read_file(
             str(WRF), open_as_multi_dimensional=multidimensional
         )
+        variable = store.get_variable("IVGTYP")
         with pytest.warns(DeprecationWarning, match="XLONG"):
-            pairs.append(store.get_variable("IVGTYP").curvilinear_coords())
+            pair = variable.curvilinear_coords()
+        pairs.append(pair)
     np.testing.assert_array_equal(pairs[0], pairs[1])
