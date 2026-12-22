@@ -594,5 +594,9 @@ def test_cmd_warped_view_docstring_names_canonical_call():
     """`raster advanced warped-view` docstring names ``spatial.to_crs``, not the deprecated
     ``Dataset.warped_view`` (#1880)."""
     doc = _cmd_warped_view.__doc__ or ""
-    assert "warped_view" not in doc, "docstring must not name the deprecated Dataset.warped_view"
-    assert "spatial.to_crs" in doc, "docstring should name the canonical spatial.to_crs call"
+    assert "warped_view" not in doc, (
+        "docstring must not name the deprecated Dataset.warped_view"
+    )
+    assert "spatial.to_crs" in doc, (
+        "docstring should name the canonical spatial.to_crs call"
+    )
