@@ -6983,6 +6983,23 @@ def _stored_time_values(var: MeshVariable) -> np.typing.NDArray | None:
     return None if stamps is None else np.asarray(stamps)
 
 
+def _stamped_with_text(variables: dict[str, MeshVariable]) -> bool:
+    """Whether a temporal variable carries text on its time axis, such as season names.
+
+    Args:
+        variables: The dataset's data variables.
+
+    Returns:
+        bool: True when at least one stamp is a string.
+    """
+    return any(
+        isinstance(stamp, str)
+        for var in variables.values()
+        if var.has_time
+        for stamp in var.attributes.get("time_values") or ()
+    )
+
+
 def _write_time_coordinate(
     rg: gdal.Group, dims: dict[str, Any], variables: dict[str, MeshVariable]
 ) -> None:
@@ -7043,12 +7060,7 @@ def _write_time_coordinate(
         None,
     )
     if source is None:
-        if any(
-            isinstance(stamp, str)
-            for var in variables.values()
-            if var.has_time
-            for stamp in var.attributes.get("time_values") or ()
-        ):
+        if _stamped_with_text(variables):
             warnings.warn(
                 "to_file(): could not write the time coordinate - its stamps are labels, not "
                 "dates. The mesh and its data are written, but the time axis will read back as "

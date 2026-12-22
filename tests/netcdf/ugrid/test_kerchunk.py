@@ -99,8 +99,9 @@ class TestToKerchunk:
 
     def test_a_classic_file_is_refused(self, backend):
         """The backend would only say `file signature not found`."""
+        mesh = MeshDataset.read_file(CLASSIC)
         with pytest.raises(ValueError, match="classic NetCDF.*ugrid.nc"):
-            MeshDataset.read_file(CLASSIC).io.to_kerchunk("refs.json")
+            mesh.io.to_kerchunk("refs.json")
         assert backend.calls == []
 
     def test_a_path_that_is_not_a_local_file_is_left_to_the_backend(
