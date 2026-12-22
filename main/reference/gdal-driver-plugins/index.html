@@ -8139,11 +8139,18 @@ hard-link one specific libgdal cannot resolve <code>GDALAllRegister</code> and f
 <code>undefined symbol: _ZTI8OGRLayer</code>. Hard-linking is exactly what such a plugin must avoid, because the soname
 differs between layouts — an auditwheel-repaired wheel carries a content-hashed <code>libgdal-&lt;hash&gt;.so.*</code>, conda-forge
 ships a plain <code>libgdal.so.&lt;ver&gt;</code>.</p>
-<p><code>pyramids.base._bootstrap.promote_gdal_symbols()</code> publishes the resident libgdal to the process-global scope so
+<p><code>pyramids.base._bootstrap.promote_gdal_symbols()</code> publishes <strong>core's own</strong> libgdal to the process-global scope so
 those plugins can bind. It uses <code>dlopen(RTLD_NOLOAD | RTLD_GLOBAL)</code>, which promotes the library already mapped
-into the process — it does not load a second GDAL — and it finds that library by reading <code>/proc/self/maps</code>, so
-either soname spelling works. macOS needs no equivalent (it host-resolves through its two-level namespace) and
-Windows PE binds imports by DLL name; on both, the call declines and does nothing.</p>
+into the process — it does not load a second GDAL. macOS needs no equivalent (it host-resolves through its
+two-level namespace) and Windows PE binds imports by DLL name; on both, the call declines and does nothing.</p>
+<p>Which copy it promotes matters as much as the promotion. A process running this stack <strong>can</strong> map more than one
+libgdal: on a PyPI layout core's sits beside the separate, older one <code>pyogrio</code> vendors into its own wheel. (A
+conda environment maps one, because everything links its shared build.) The library is therefore chosen
+narrowest-first: the one the imported <code>osgeo._gdal</code> actually resolves <code>GDALAllRegister</code> from (asked of the loader
+via <code>dladdr</code>), else a mapped libgdal under core's own <code>pyramids_core.libs/</code> or <code>.libs/</code>, else the first in
+<code>/proc/self/maps</code>. The last step keeps a conda layout working, where core vendors nothing and the single shared
+<code>libgdal.so.&lt;ver&gt;</code> is the right answer. Promoting a sibling package's copy instead would publish a GDAL that does
+not export the symbols a core-built plugin needs, which is what <a href="https://github.com/serapeum-org/pyramids-core/issues/1870">#1870</a> fixed.</p>
 <div class="admonition warning">
 <p class="admonition-title">It is opt-in, and the timing is the caller's</p>
 <p><strong><code>import pyramids</code> does not call this.</strong> Widening the scope makes everything loaded <em>afterwards</em> resolve
