@@ -3187,6 +3187,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         See Also:
             - :attr:`lat`: The same three spellings on the row axis.
+            - :meth:`curvilinear_coords`: The 2-D arrays, when each cell has its own longitude.
         """
         lon = None
         for name in _X_AXIS_VARIABLE_NAMES:
@@ -3245,6 +3246,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         See Also:
             - :attr:`lon`: The same three spellings on the column axis.
+            - :meth:`curvilinear_coords`: The 2-D arrays, when each cell has its own latitude.
         """
         lat = None
         for name in _Y_AXIS_VARIABLE_NAMES:
@@ -4229,6 +4231,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         See Also:
             NetCDFBase.get_dimension_values: The per-name accessor this reads.
+            NetCDFBase.curvilinear_coords: A curvilinear variable's 2-D coordinates, which
+                index no dimension and so are not listed here.
             NetCDFBase.to_xarray: Which *decodes* a CF time axis, where this does not.
         """
         values = {}
