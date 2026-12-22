@@ -45,8 +45,9 @@
      anticipated ("#1645 deletes them at 0.90.0").
    * ``TestTheEngineSurfacesAgree`` was added. The engine layer -- nine accessors on both classes
      -- is what they still genuinely share, so the parity question moves there for now. Its
-     ``ENGINE_BASELINE`` is 67 *measured* disagreements, pinned so a new one fails; it asserts
-     nothing about whether those 67 are acceptable.
+     ``ENGINE_BASELINE`` is 74 *measured* disagreements, each stored with the parameters both sides
+     take, so a new one fails and so does any change to an old one (#1863). It asserts nothing
+     about whether those 74 are acceptable.
 
    **The obligation this leaves:** #1840 has to classify the 154 flat members ``NetCDFBase``
    declares and the mesh does not -- each is either a real gap on the mesh (the ``data_vars`` story
@@ -422,93 +423,216 @@ DIVERGENT: dict[str, str] = {
 
 #: DIVERGENT entries that are still shared by both classes. Only these can be checked for staleness
 #: -- a signature cannot disagree when one side no longer declares the member at all.
-#: Engine-level signature differences AS MEASURED when the engine comparison was added, pinned so a
-#: NEW one fails. This is a baseline, not a classification: each entry is one of four kinds --
-#: `band` -> `variable_name` (13, the raster/mesh model difference the flat DIVERGENT table already
-#: justifies), `dim` dropped (23) or reordered (5) because a mesh indexes by its own axes, and 26
-#: others. `analysis.clip` (#1687) is in that last group, beside `analysis.fillna` and
-#: `analysis.round`, which append `variable_name` onto the raster signature the same way.
-#: #1840 has to decide member by member which are permanent and which are gaps. The
-#: baseline is honest about what it is: it catches drift added from here, and it does NOT assert
-#: that any of these 67 is acceptable.
-ENGINE_BASELINE: frozenset[str] = frozenset(
-    (
-        "analysis.apply",
-        "analysis.astype",
-        "analysis.clip",
-        "analysis.count_domain_cells",
-        "analysis.domain_area",
-        "analysis.extract",
-        "analysis.fillna",
-        "analysis.focal_apply",
-        "analysis.focal_mean",
-        "analysis.focal_std",
-        "analysis.footprint",
-        "analysis.get_histogram",
-        "analysis.isin",
-        "analysis.isnull",
-        "analysis.notnull",
-        "analysis.proximity",
-        "analysis.round",
-        "analysis.sample",
-        "analysis.sieve",
-        "analysis.where",
-        "interop.to_dask_dataframe",
-        "interop.to_xarray",
-        "io.to_bytes",
-        "io.to_file",
-        "io.to_zarr",
-        "selection.anomaly",
-        "selection.argmax",
-        "selection.argmin",
-        "selection.bfill",
-        "selection.coarsen",
-        "selection.convert_calendar",
-        "selection.cumprod",
-        "selection.cumsum",
-        "selection.cumulative",
-        "analysis.extract_series",
-        "io.write_array",
-        "selection.groupby_bins",
-        "analysis.stats",
-        "io.to_xyz",
-        "selection.rolling_exp",
-        "selection.cumulative_integrate",
-        "selection.curvefit",
-        "selection.diff",
-        "selection.differentiate",
-        "selection.dropna",
-        "selection.ffill",
-        "selection.harmonic",
-        "selection.head",
-        "selection.idxmax",
-        "selection.idxmin",
-        "selection.integrate",
-        "selection.interp_calendar",
-        "selection.interpolate_na",
-        "selection.isel",
-        "selection.mann_kendall",
-        "selection.polyfit",
-        "selection.rank",
-        "selection.reduce",
-        "selection.rolling",
-        "selection.sel",
-        "selection.shift",
-        "selection.sortby",
-        "selection.squeeze",
-        "selection.tail",
-        "selection.thin",
-        "selection.weighted",
-        "spatial.resample",
-        "spatial.to_crs",
-        "terrain.aspect",
-        "terrain.hillshade",
-        "terrain.slope",
-        "vector.cluster",
-        "vector.contour",
-        "vector.to_geodataframe",
-    )
-)
+#: Engine-level signature differences AS MEASURED: `engine.member` -> (`NetCDFBase`'s parameters,
+#: `MeshDataset`'s parameters), as `_parameters` reads them. A NEW disagreement fails, and so does a
+#: recorded one whose parameters change on either side. Until #1863 only the names were stored, so a
+#: recorded member could change to anything at all unnoticed.
+#: This is a baseline, not a classification. Most entries are `band` -> `variable_name` (the
+#: raster/mesh model difference the flat DIVERGENT table already justifies), or `dim` dropped or
+#: reordered because a mesh indexes by its own axes. #1840 has to decide member by member which are
+#: permanent and which are gaps; nothing here asserts that any of them is acceptable.
+ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "analysis.apply": (
+        ("func", "band", "inplace", "elementwise"),
+        ("func", "variable_name"),
+    ),
+    "analysis.astype": (("dtype", "no_data_value"), ("dtype", "variable_name")),
+    "analysis.clip": (("min", "max"), ("min", "max", "variable_name")),
+    "analysis.count_domain_cells": (("band",), ("variable_name",)),
+    "analysis.domain_area": (("band", "unit"), ()),
+    "analysis.extract": (
+        ("band", "exclude_value", "mask"),
+        ("x", "y", "variable_name"),
+    ),
+    "analysis.extract_series": (
+        ("features", "reducer", "name"),
+        ("features", "variable_name"),
+    ),
+    "analysis.fillna": (("value",), ("value", "variable_name")),
+    "analysis.focal_apply": (
+        ("func", "radius", "chunks", "band"),
+        ("func", "rings", "variable_name", "reach"),
+    ),
+    "analysis.focal_mean": (
+        ("radius", "chunks", "band"),
+        ("rings", "variable_name", "reach"),
+    ),
+    "analysis.focal_std": (
+        ("radius", "chunks", "band"),
+        ("rings", "variable_name", "reach"),
+    ),
+    "analysis.footprint": (
+        ("band", "exclude_values", "max_samples"),
+        ("variable_name",),
+    ),
+    "analysis.get_histogram": (
+        ("band", "bins", "min_value", "max_value", "include_out_of_range", "approx_ok"),
+        ("bins", "value_range", "variable_name"),
+    ),
+    "analysis.isin": (("test_elements",), ("test_values", "variable_name")),
+    "analysis.isnull": ((), ("variable_name",)),
+    "analysis.notnull": ((), ("variable_name",)),
+    "analysis.proximity": (
+        ("band", "target_values", "distance_units", "max_distance", "nodata"),
+        ("target_faces",),
+    ),
+    "analysis.round": (("decimals",), ("decimals", "variable_name")),
+    "analysis.sample": (
+        (
+            "points",
+            "points_crs",
+            "bands",
+            "masked",
+            "on_out_of_bounds",
+            "unpack",
+            "as_series",
+        ),
+        ("variable_name", "x", "y", "method", "time_index"),
+    ),
+    "analysis.sieve": (
+        ("threshold", "band", "connectedness", "mask"),
+        ("threshold", "variable_name"),
+    ),
+    "analysis.stats": (("band", "mask", "approx_ok"), ()),
+    "analysis.where": (("cond", "other", "drop"), ("cond", "other", "variable_name")),
+    "interop.to_dask_dataframe": (
+        ("variables", "dropna", "chunks"),
+        ("variables", "dropna", "npartitions"),
+    ),
+    "interop.to_xarray": (("chunks", "decode_times"), ()),
+    "io.to_bytes": (("driver", "creation_options"), ()),
+    "io.to_file": (
+        (
+            "path",
+            "band",
+            "tile_length",
+            "creation_options",
+            "driver",
+            "compute",
+            "lock",
+            "reopen",
+        ),
+        ("path", "driver", "network", "options"),
+    ),
+    "io.to_xyz": (("bands", "path"), ("variable",)),
+    "io.to_zarr": (("store", "chunks", "kwargs"), ("store", "kwargs")),
+    "io.write_array": (
+        ("array", "top_left_corner", "band", "window"),
+        ("variable", "array"),
+    ),
+    "selection.anomaly": (
+        ("dim", "climatology", "z"),
+        ("variable_name", "climatology", "z"),
+    ),
+    "selection.argmax": (("dim", "skipna"), ("skipna",)),
+    "selection.argmin": (("dim", "skipna"), ("skipna",)),
+    "selection.bfill": (("dim", "limit"), ("limit", "dim")),
+    "selection.coarsen": (
+        ("dim", "window", "how", "boundary", "skipna", "q"),
+        ("window", "how", "variable_name", "boundary", "skipna", "q"),
+    ),
+    "selection.convert_calendar": (
+        ("calendar", "dim", "align_on"),
+        ("calendar", "align_on"),
+    ),
+    "selection.cumprod": (("dim", "skipna"), ("skipna",)),
+    "selection.cumsum": (("dim", "skipna"), ("skipna",)),
+    "selection.cumulative": (("dim",), ()),
+    "selection.cumulative_integrate": (("dim",), ("variable_name",)),
+    "selection.curvefit": (
+        ("dim", "func", "p0", "bounds", "full"),
+        ("func", "p0", "variable_name"),
+    ),
+    "selection.diff": (("dim", "n", "label"), ("n", "label")),
+    "selection.differentiate": (("dim",), ("variable_name",)),
+    "selection.dropna": (("dim", "how", "thresh"), ("how", "thresh", "dim")),
+    "selection.ffill": (("dim", "limit"), ("limit", "dim")),
+    "selection.groupby_bins": (
+        ("dim", "bins", "how", "right", "include_lowest", "skipna", "q"),
+        ("bins", "how", "right", "include_lowest", "skipna", "q"),
+    ),
+    "selection.harmonic": (
+        ("dim", "n_harmonics", "period"),
+        ("variable_name", "n_harmonics", "period"),
+    ),
+    "selection.head": (("indexers", "indexers_kwargs"), ("n",)),
+    "selection.idxmax": (("dim", "skipna"), ("skipna",)),
+    "selection.idxmin": (("dim", "skipna"), ("skipna",)),
+    "selection.integrate": (("dim",), ("variable_name",)),
+    "selection.interp_calendar": (("target", "dim"), ("target",)),
+    "selection.interpolate_na": (
+        ("dim", "method", "limit", "use_coordinate"),
+        ("method", "limit", "use_coordinate", "dim"),
+    ),
+    "selection.isel": (("drop", "indexers"), ("time", "element")),
+    "selection.mann_kendall": (("dim", "alpha"), ("variable_name", "alpha")),
+    "selection.polyfit": (("dim", "deg"), ("deg", "variable_name")),
+    "selection.rank": (("dim", "pct"), ("variable_name", "pct")),
+    "selection.reduce": (
+        ("dim", "how", "groupby", "skipna", "q", "min_count"),
+        ("how", "skipna", "q", "groupby", "min_count"),
+    ),
+    "selection.rolling": (
+        ("dim", "window", "how", "center", "min_periods", "q"),
+        ("window", "how", "center", "min_periods", "q", "dim"),
+    ),
+    "selection.rolling_exp": (("dim", "alpha", "how"), ("alpha", "how")),
+    "selection.sel": (
+        ("method", "tolerance", "kwargs"),
+        ("time", "method", "tolerance"),
+    ),
+    "selection.shift": (("dim", "periods", "fill_value"), ("periods", "fill_value")),
+    "selection.sortby": (("dim", "ascending"), ("ascending",)),
+    "selection.squeeze": (("dim",), ()),
+    "selection.tail": (("indexers", "indexers_kwargs"), ("n",)),
+    "selection.thin": (("indexers", "indexers_kwargs"), ("step",)),
+    "selection.weighted": (
+        ("weights", "dims", "how", "skipna", "q"),
+        ("variable_name", "how", "time_index", "q"),
+    ),
+    "spatial.resample": (("cell_size", "method"), ("freq", "how", "skipna", "q")),
+    "spatial.to_crs": (
+        (
+            "crs",
+            "method",
+            "maintain_alignment",
+            "cell_size",
+            "bbox",
+            "multithread",
+            "to_epsg",
+        ),
+        ("crs", "to_epsg"),
+    ),
+    "terrain.aspect": (("chunks", "band"), ("variable_name",)),
+    "terrain.hillshade": (
+        ("azimuth", "altitude", "chunks", "band"),
+        ("azimuth", "altitude", "variable_name"),
+    ),
+    "terrain.slope": (("chunks", "band", "units"), ("units", "variable_name")),
+    "vector.cluster": (
+        ("lower_bound", "upper_bound"),
+        ("lower", "upper", "variable_name"),
+    ),
+    "vector.contour": (
+        ("interval", "fixed_levels", "base", "band", "attribute", "polygonize"),
+        ("levels", "variable_name"),
+    ),
+    "vector.to_geodataframe": (
+        (
+            "bands",
+            "geometry",
+            "location",
+            "values",
+            "dropna",
+            "mask",
+            "touch",
+            "tile",
+            "tile_size",
+            "crs",
+        ),
+        ("variable_name", "location"),
+    ),
+}
 
 DIVERGENT_SHARED: dict[str, str] = {
     name: reason for name, reason in DIVERGENT.items() if name in SHARED_MEMBERS
@@ -776,6 +900,44 @@ def _unreadable_members() -> list[str]:
         ):
             unreadable.append(name)
     return unreadable
+
+
+def _engine_disagreements(
+    engine: str, netcdf_engine: object, mesh_engine: object
+) -> dict[str, dict[str, list[str] | None]]:
+    """Return the members of a shared engine that disagree in a way not on record.
+
+    A member in `ENGINE_BASELINE` must match its recorded pair exactly. That check runs before the
+    property and facade exemptions, so a recorded member cannot escape by turning into either.
+
+    Args:
+        engine: The accessor name, as used in the `ENGINE_BASELINE` keys.
+        netcdf_engine: `NetCDFBase`'s accessor object.
+        mesh_engine: `MeshDataset`'s accessor object.
+
+    Returns:
+        Each offending `engine.member` with both sides' parameters, plus the recorded pair under
+        `recorded` when the member is baselined.
+    """
+    found = {}
+    for name in sorted(
+        _public_members(type(netcdf_engine)) & _public_members(type(mesh_engine))
+    ):
+        entry = f"{engine}.{name}"
+        netcdf_parameters = _parameters(type(netcdf_engine), name)
+        mesh_parameters = _parameters(type(mesh_engine), name)
+        measured = {"NetCDFBase": netcdf_parameters, "MeshDataset": mesh_parameters}
+        if entry in ENGINE_BASELINE:
+            recorded = [list(side) for side in ENGINE_BASELINE[entry]]
+            if [netcdf_parameters, mesh_parameters] != recorded:
+                found[entry] = {**measured, "recorded": recorded}
+        elif netcdf_parameters is None or mesh_parameters is None:
+            continue
+        elif _is_facade(netcdf_parameters, mesh_parameters):
+            continue
+        elif netcdf_parameters != mesh_parameters:
+            found[entry] = measured
+    return found
 
 
 def _differing_members() -> dict[str, tuple[list[str], list[str]]]:
@@ -1544,29 +1706,56 @@ class TestTheEngineSurfacesAgree:
             at the altitude the API now lives at. Facades taking only `*args`/`**kwargs` are
             skipped for the reason `_is_facade` gives: there is nothing to compare.
         """
-        netcdf_engine, mesh_engine = (
-            getattr(netcdf_container, engine),
-            getattr(mesh, engine),
+        disagreements = _engine_disagreements(
+            engine, getattr(netcdf_container, engine), getattr(mesh, engine)
         )
-        disagreements = {}
-        for name in sorted(
-            {n for n in dir(netcdf_engine) if not n.startswith("_")}
-            & {n for n in dir(mesh_engine) if not n.startswith("_")}
-        ):
-            if f"{engine}.{name}" in ENGINE_BASELINE:
-                continue
-            netcdf_parameters = _parameters(type(netcdf_engine), name)
-            mesh_parameters = _parameters(type(mesh_engine), name)
-            if netcdf_parameters is None or mesh_parameters is None:
-                continue
-            if _is_facade(netcdf_parameters, mesh_parameters):
-                continue
-            if netcdf_parameters != mesh_parameters:
-                disagreements[name] = (netcdf_parameters, mesh_parameters)
         assert not disagreements, (
             f"`{engine}` members disagree between the classes: {disagreements}. Either align them "
-            f"or add `{engine}.<member>` to ENGINE_BASELINE (and to #1840) with the reason."
+            "or, if the difference is intended, record both sides' parameters in ENGINE_BASELINE "
+            "(and in #1840)."
         )
+
+
+class TestTheEngineBaselineRecordsHow:
+    """A baselined member may only disagree in exactly the way that was recorded (#1863)."""
+
+    def test_the_baseline_holds_the_measured_count(self):
+        """Growing or shrinking the exemption list has to be a visible edit here too."""
+        assert len(ENGINE_BASELINE) == 74, f"now {len(ENGINE_BASELINE)} entries"
+
+    def test_the_recorded_pair_is_the_parameters_of_both_sides(self):
+        """The pair is ordered `NetCDFBase` first, mesh second."""
+        assert ENGINE_BASELINE["selection.cumulative"] == (("dim",), ())
+
+    @pytest.mark.parametrize("side", ["netcdf_container", "mesh"])
+    @pytest.mark.parametrize(
+        "replacement",
+        [
+            lambda self, bogus_parameter="x": None,
+            lambda self, *args, **kwargs: None,
+            property(lambda self: None),
+        ],
+        ids=["new-parameter", "facade", "property"],
+    )
+    def test_a_change_to_a_recorded_member_is_reported(
+        self, side, replacement, netcdf_container, mesh, monkeypatch
+    ):
+        """Changing either side of a recorded member is caught, whatever it changes into.
+
+        Args:
+            side: The fixture whose engine is changed.
+            replacement: What `cumulative` becomes on that engine.
+            netcdf_container: A `NetCDFBase` carrying variables.
+            mesh: A `MeshDataset` carrying variables.
+            monkeypatch: Restores the engine class afterwards.
+        """
+        engines = {
+            "netcdf_container": netcdf_container.selection,
+            "mesh": mesh.selection,
+        }
+        monkeypatch.setattr(type(engines[side]), "cumulative", replacement)
+        found = _engine_disagreements("selection", *engines.values())
+        assert list(found) == ["selection.cumulative"], found
 
 
 class TestTheEngineBaselineIsNotStale:
