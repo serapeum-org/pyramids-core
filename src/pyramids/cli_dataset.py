@@ -571,14 +571,14 @@ def _cmd_calc(args: argparse.Namespace) -> int:
         # layer written by a naive writer — is on the template's grid whenever
         # its geotransform and size match, and `calc` accepted it before this
         # check existed. Comparing CRSes would reject it and send the user to
-        # `pyramids raster warp`, which cannot warp a raster that has no source CRS.
+        # `pyramids raster reproject`, which cannot reproject a raster that has no source CRS.
         # `compare_crs=False` is the same predicate with that one clause off, so
         # the two questions cannot drift apart.
         if not template.spatial.same_grid(ds, compare_crs=bool(ds.crs)):
             raise AlignmentError(
                 f"{path!r} does not share the grid/CRS of {inputs[0]!r}, so the "
                 "expression cannot be evaluated cell by cell; align the inputs "
-                "first (`pyramids raster warp`) and re-run"
+                "first (`pyramids raster reproject`) and re-run"
             )
         if not ds.crs:
             # Only now, once the grid matched, is it honest to say we are assuming
@@ -1038,7 +1038,7 @@ def add_dataset_commands(sub: argparse._SubParsersAction) -> None:
     raster_sub = add_group(
         sub,
         "raster",
-        "single-raster (Dataset) operations: inspect, warp/clip/merge, bands, overviews, cog, io",
+        "single-raster (Dataset) operations: inspect, reproject/clip/merge, bands, overviews, cog, io",
     )
     sub = raster_sub
     # Power-user primitives (internal tile/overview reads, low-level band/mask/geotransform

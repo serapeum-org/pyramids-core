@@ -998,8 +998,8 @@ class TestCalc:
 
         Test scenario:
             The second input carries no CRS tag but the same geotransform and size.
-            Comparing CRSes would refuse it and point at `pyramids raster warp`, which cannot
-            warp a raster that has no source CRS — so the pixel grid alone decides.
+            Comparing CRSes would refuse it and point at `pyramids raster reproject`, which cannot
+            reproject a raster that has no source CRS — so the pixel grid alone decides.
         """
         a = self._band(tmp_path, "a.tif", 4.0)
         untagged = str(tmp_path / "b_nocrs.tif")

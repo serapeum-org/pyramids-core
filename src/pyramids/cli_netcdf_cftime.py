@@ -270,7 +270,7 @@ def _cmd_nc_interp(args: argparse.Namespace) -> int:
     """Handle ``pyramids nc interp`` — interpolate onto new coordinate values.
 
     Only non-spatial (band) dimensions can be interpolated; for a new spatial grid
-    use the raster warp/resample commands instead.
+    use the raster reproject/resample commands instead.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``coord``, ``method``,

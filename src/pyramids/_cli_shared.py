@@ -145,7 +145,7 @@ def require_matching_crs(left: Any, right: Any) -> None:
     if left_crs is not None and right_crs is not None and left_crs != right_crs:
         raise ValueError(
             f"the two layers have different CRS ({left_crs} vs {right_crs}); reproject "
-            f"one to match first, e.g. `pyramids vector warp <src> <out> --crs <epsg>`"
+            f"one to match first, e.g. `pyramids vector reproject <src> <out> --crs <epsg>`"
         )
 
 
