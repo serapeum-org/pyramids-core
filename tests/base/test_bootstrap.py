@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import sysconfig
+import types
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -593,6 +594,172 @@ class TestGlobalSymbolVisibility:
         assert matches == "True", (
             f"the selected libgdal reports {version!r}, which is not the GDAL core is bound to; "
             f"{count} libgdal(s) were mapped, so the wrong one was picked"
+        )
+
+    def test_core_native_dirs_names_the_three_bundled_layouts(self):
+        """The owned-directory set covers every layout core ships its own natives in.
+
+        Test scenario:
+            Selection step 2 can only prefer core's copy if it knows where core keeps it. The
+            three are the ones `_register_windows_dll_dirs` already relies on: auditwheel and
+            delvewheel put them beside the package in `<site-packages>/pyramids_core.libs/`, the
+            older convention used `pyramids/.libs/`, and a source build vendors `pyramids/_vendor/`.
+        """
+        dirs = _bootstrap._core_native_dirs()
+        names = [directory.name for directory in dirs]
+        assert names == ["pyramids_core.libs", ".libs", "_vendor"], (
+            f"expected the three bundled-native layouts, got {names}"
+        )
+        package = PurePosixPath(
+            Path(_bootstrap.__file__).resolve().parent.parent.as_posix()
+        )
+        assert dirs[0] == package.parent / "pyramids_core.libs", (
+            f"the wheel layout dir must sit beside the package, got {dirs[0]}"
+        )
+
+    def test_the_linkage_probe_declines_off_linux(self, monkeypatch):
+        """`dladdr` is a POSIX interface, so the probe reports nothing on other platforms.
+
+        Test scenario:
+            macOS host-resolves through its two-level namespace and Windows binds by DLL name, so
+            neither needs the promotion this feeds. The probe must decline rather than raise, and
+            leave selection to the map-reading steps.
+        """
+        monkeypatch.setattr(sys, "platform", "darwin")
+        assert _bootstrap._linked_libgdal_path() is None, (
+            "the linkage probe must decline off Linux instead of raising"
+        )
+
+    def test_the_linkage_probe_declines_without_the_gdal_binding(self, monkeypatch):
+        """With `osgeo._gdal` unimported there is no handle to interrogate.
+
+        Test scenario:
+            Promotion must never be what first drags GDAL into a process, so the probe reads
+            `sys.modules` instead of importing. When the binding is absent there is nothing to ask
+            and the answer is `None`, not an import.
+        """
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.delitem(sys.modules, "osgeo._gdal", raising=False)
+        assert _bootstrap._linked_libgdal_path() is None, (
+            "an unimported binding must yield None rather than importing osgeo"
+        )
+
+    def test_the_linkage_probe_declines_when_the_loader_refuses(self, monkeypatch):
+        """A binding the loader cannot open is swallowed, not propagated.
+
+        Test scenario:
+            `_resident_libgdal_path` has two further steps to fall back on, so a loader failure
+            here must degrade quietly. A `__file__` pointing at nothing reproduces that: the
+            `CDLL` call raises and the probe reports `None`.
+        """
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setitem(
+            sys.modules,
+            "osgeo._gdal",
+            types.SimpleNamespace(__file__="/nonexistent/_gdal.so"),
+        )
+        assert _bootstrap._linked_libgdal_path() is None, (
+            "a loader error must be swallowed so the map-reading fallbacks still run"
+        )
+
+    @pytest.mark.skipif(
+        not sys.platform.startswith("linux"),
+        reason="dladdr is Linux-only",
+    )
+    def test_the_linkage_probe_names_the_live_libgdal(self):
+        """On Linux the probe resolves the real libgdal behind the imported binding.
+
+        Test scenario:
+            This exercises the `dladdr` path in-process, which is safe precisely because it never
+            passes `RTLD_GLOBAL` -- it opens with `RTLD_NOLOAD` and only reads an address, so it
+            does not widen the process scope the way `promote_gdal_symbols` would. The answer must
+            be an absolute path to a real file whose name identifies it as libgdal.
+        """
+        found = _bootstrap._linked_libgdal_path()
+        assert found is not None, (
+            "osgeo._gdal is imported by this module, so a path must resolve"
+        )
+        assert found.startswith("/"), f"the path must be absolute, got {found!r}"
+        assert Path(found).is_file(), (
+            f"the resolved library must exist on disk, got {found!r}"
+        )
+        assert PurePosixPath(found).name.startswith("libgdal"), (
+            f"the object defining GDALAllRegister must be a libgdal, got {found!r}"
+        )
+
+    def test_mapped_paths_deduplicate_the_segments_of_one_library(
+        self, monkeypatch, tmp_path
+    ):
+        """A library mapped as several segments is reported once.
+
+        Test scenario:
+            `/proc/self/maps` carries one line per segment, so a single libgdal normally appears
+            three or four times over (`r--p`, `r-xp`, `rw-p`). Returning it repeatedly would make
+            the "how many are mapped" question meaningless and could mask a second copy.
+        """
+        maps = tmp_path / "maps"
+        maps.write_text(
+            "7f00-7f01 r--p 00000000 00:1b 1 /opt/env/lib/libgdal.so.39.3.13.3\n"
+            "7f01-7f02 r-xp 00001000 00:1b 1 /opt/env/lib/libgdal.so.39.3.13.3\n"
+            "7f02-7f03 rw-p 00002000 00:1b 1 /opt/env/lib/libgdal.so.39.3.13.3\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "builtins.open", lambda *a, **k: maps.open(encoding="utf-8")
+        )
+        assert _bootstrap._mapped_libgdal_paths() == [
+            "/opt/env/lib/libgdal.so.39.3.13.3"
+        ], "the segments of one library must collapse to a single entry"
+
+    def test_mapped_paths_are_empty_without_a_process_map(self, monkeypatch):
+        """Platforms with no `/proc/self/maps` yield an empty list, not an error.
+
+        Test scenario:
+            Windows and macOS have no process map. The reader must treat the `OSError` as "nothing
+            is mapped" so `_resident_libgdal_path` returns `None` and promotion simply declines.
+        """
+
+        def _refuse(*args, **kwargs):
+            raise OSError("no /proc on this platform")
+
+        monkeypatch.setattr("builtins.open", _refuse)
+        assert _bootstrap._mapped_libgdal_paths() == [], (
+            "an unreadable process map must read as 'nothing mapped'"
+        )
+
+    def test_the_linkage_answer_short_circuits_the_process_map(self, monkeypatch):
+        """When the loader answers, the map is never consulted.
+
+        Test scenario:
+            The linkage answer is authoritative in every layout, so the directory preference and
+            the first-match fallback must not run at all. Both are replaced with explosives here:
+            if either is reached the test fails loudly rather than silently returning the right
+            answer for the wrong reason.
+        """
+
+        def _must_not_run():
+            raise AssertionError("the map must not be read once linkage has answered")
+
+        monkeypatch.setattr(
+            _bootstrap, "_linked_libgdal_path", lambda: "/opt/core/libgdal.so.39.3.13.3"
+        )
+        monkeypatch.setattr(_bootstrap, "_mapped_libgdal_paths", _must_not_run)
+        monkeypatch.setattr(_bootstrap, "_core_native_dirs", _must_not_run)
+        assert (
+            _bootstrap._resident_libgdal_path() == "/opt/core/libgdal.so.39.3.13.3"
+        ), "the linkage answer must be returned verbatim"
+
+    def test_the_resident_path_is_none_when_nothing_is_mapped(self, monkeypatch):
+        """No libgdal anywhere means no answer, which is what makes promotion decline.
+
+        Test scenario:
+            Before anything imports `osgeo` there is nothing to promote. `promote_gdal_symbols`
+            relies on this `None` to skip the `dlopen` entirely rather than guessing a soname.
+        """
+        monkeypatch.setattr(_bootstrap, "_linked_libgdal_path", lambda: None)
+        monkeypatch.setattr(_bootstrap, "_mapped_libgdal_paths", list)
+        assert _bootstrap._resident_libgdal_path() is None, (
+            "an empty map must produce None so promotion declines"
         )
 
     def test_a_later_allregister_retries_plugins_that_had_not_loaded(self, tmp_path):
