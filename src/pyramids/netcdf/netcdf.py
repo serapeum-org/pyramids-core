@@ -9149,6 +9149,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             result.variables.set(var_name, ds, copy=False, dim_attrs=dim_attrs)
         return result
 
+    @stamps_history()
     def to_crs(
         self,
         crs: int | str | Any = None,
@@ -9239,7 +9240,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 "`to_epsg=` is deprecated and will be removed in 0.90.0; use `crs=` "
                 "(it takes any CRS form, not just an EPSG code).",
                 DeprecationWarning,
-                stacklevel=2,
+                # The caller, past the frame `stamps_history` adds.
+                stacklevel=3,
             )
             crs = to_epsg
         if crs is None:
@@ -9661,6 +9663,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             if no_data is not None:
                 target.GetRasterBand(index).SetNoDataValue(no_data)
 
+    @stamps_history()
     def resample(
         self,
         cell_size: float,
@@ -13408,7 +13411,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Returns:
             NetCDFBase: A one-variable container holding this variable's data,
-            name, band dimensions, no-data sentinel and packing.
+            name, band dimensions, no-data sentinel, packing and CF history.
         """
         name = self._source_var_name or "data"
         var_arr = self.read_array(unpack=False, squeeze=True)
@@ -13432,6 +13435,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             dims=ExtraDimensions(dims=extra_dims),
         )
         NetCDFBase._carry_variable_attrs(container, name, self)
+        container._inherit_cf_history(self)
         return container
 
     def _write_netcdf(self, path: Path) -> None:
@@ -15753,40 +15757,3 @@ class NetCDF(NetCDFBase):
             str: A short multi-line container summary.
         """
         return _container_summary(self)
-
-
-# CF `history` provenance (#1706): stamp every NetCDFBase-level data-transforming op that
-# returns a cube, so a processing chain on a single-`Dataset` NetCDFBase records itself and is
-# written by `to_file`. These are defined on `NetCDFBase` itself (the netcdf.py transforms:
-# reductions, calculus, resampling, spatial, fill/interp); the cell-wise raster ops inherited
-# from `Dataset` (apply/clip/fillna/round/astype/map_blocks) are intentionally NOT stamped —
-# raster/GeoTIFF history is out of scope per #1706. Pure selection / reshape / relabel views
-# (sel/isel/squeeze/head/tail/sortby/rename_*) are excluded for the same reason a relabel is:
-# they subset or reorder rather than transform the values.
-for _cf_history_op in (
-    "crop",
-    "to_crs",
-    "resample",
-    "reduce",
-    "coarsen",
-    "rolling",
-    "rolling_exp",
-    "diff",
-    "cumsum",
-    "cumprod",
-    "shift",
-    "rank",
-    "interpolate_na",
-    "interp",
-    "anomaly",
-    "pad",
-    "bfill",
-    "ffill",
-    "dropna",
-):
-    setattr(
-        NetCDFBase,
-        _cf_history_op,
-        stamps_history()(getattr(NetCDFBase, _cf_history_op)),
-    )
-del _cf_history_op

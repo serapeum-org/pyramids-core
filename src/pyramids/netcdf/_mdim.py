@@ -28,6 +28,8 @@ from typing import Any
 import numpy as np
 from osgeo import gdal
 
+from pyramids.base._utils import _is_identity_packing, apply_unpack
+
 #: PROJECTION attribute of the CF geostationary (GOES / Himawari / MTG) fixed-grid CRS.
 GEOSTATIONARY_PROJECTION = "Geostationary_Satellite"
 
@@ -155,6 +157,45 @@ def no_data_value_of(md_arr: gdal.MDArray) -> float | int | None:
     else:
         value = md_arr.GetNoDataValueAsDouble()
     return value
+
+
+def is_packed(md_arr: gdal.MDArray) -> bool:
+    """Whether the array stores counts that a `scale_factor` / `add_offset` turns into values.
+
+    GDAL's netCDF driver keeps the two attributes out of the array's attribute list, so they
+    are reachable only through `GetScale` / `GetOffset`.
+
+    Args:
+        md_arr: The array to ask.
+
+    Returns:
+        bool: `False` for an array that declares neither, or a pair that changes nothing.
+    """
+    return not _is_identity_packing(md_arr.GetScale(), md_arr.GetOffset())
+
+
+def read_unpacked(md_arr: gdal.MDArray, **window: Any) -> np.typing.NDArray | None:
+    """Read an array in physical units, a packed one's gaps as `NaN`.
+
+    The sentinel of a packed array is a stored count, so scaling it with the rest would turn a
+    gap into a value: `-999` with a scale of 0.1 and an offset of 10 reads as `-89.9`.
+
+    Args:
+        md_arr: The array to read.
+        **window: `array_start_idx` / `count`, passed to `ReadAsArray` for a partial read.
+
+    Returns:
+        np.ndarray | None: The values as `float64` when the array is packed, and exactly as
+            stored when it is not. `None` when the array has no readable values.
+    """
+    stored = md_arr.ReadAsArray(**window)
+    result: np.typing.NDArray | None = stored
+    if stored is not None and is_packed(md_arr):
+        result = apply_unpack(stored, md_arr.GetScale(), md_arr.GetOffset())
+        fill = no_data_value_of(md_arr)
+        if fill is not None:
+            result = np.where(stored == fill, np.nan, result)
+    return result
 
 
 def copy_band_values_map(

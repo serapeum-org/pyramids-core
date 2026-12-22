@@ -26,7 +26,7 @@ from pyramids.base.vertical import (  # noqa: F401
     LAYER_COORDINATE_STANDARD_NAMES,
     LayerCoordinate,
 )
-from pyramids.netcdf._mdim import open_mdarray
+from pyramids.netcdf._mdim import open_mdarray, read_unpacked
 
 #: Default UGRID mesh-topology variable name used when a file/in-memory mesh has no
 #: explicit name (the de-facto convention written by Deltares D-Flow FM and others).
@@ -362,8 +362,9 @@ def read_mesh_variable(
         context: Short phrase naming the caller, used in the re-open error message.
 
     Returns:
-        The array as read (leading axis **not** squeezed), or ``None`` when the MDArray has
-        no readable values.
+        The array in physical units (leading axis **not** squeezed), or ``None`` when the MDArray
+        has no readable values. A CF-packed variable is unpacked to ``float64`` with its gaps as
+        ``NaN``; any other is returned as stored.
 
     Raises:
         ValueError: If the file cannot be re-opened, or the variable is no longer present.
@@ -377,7 +378,7 @@ def read_mesh_variable(
         if md is None:
             raise ValueError(f"Variable {var_name!r} is no longer present in {path!r}.")
         if window is None:
-            data: np.typing.NDArray | None = md.ReadAsArray()
+            data = read_unpacked(md)
         else:
             start, count = window
             sizes = [d.GetSize() for d in md.GetDimensions()]
@@ -385,7 +386,7 @@ def read_mesh_variable(
             start_idx[0] = start
             counts = list(sizes)
             counts[0] = 1 if count is None else count
-            data = md.ReadAsArray(array_start_idx=start_idx, count=counts)
+            data = read_unpacked(md, array_start_idx=start_idx, count=counts)
     finally:
         ds = None
     return data
@@ -607,7 +608,12 @@ class MeshVariable:
 
     @property
     def data(self) -> np.typing.NDArray | None:
-        """Return the data array, triggering lazy load if needed."""
+        """The values, read from the file on first access.
+
+        A variable the file packs with `scale_factor` / `add_offset` is in physical units, with
+        `NaN` for its gaps. Any other keeps the stored dtype and marks its gaps with
+        :attr:`nodata`.
+        """
         if self._data is None and self._loader is not None:
             self._data = self._loader()
         return self._data

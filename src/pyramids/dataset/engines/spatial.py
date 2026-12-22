@@ -19,6 +19,7 @@ from osgeo import gdal, osr
 from pyproj import Transformer
 
 from pyramids.base._bbox import split_antimeridian
+from pyramids.base._cf_history import stamps_history
 from pyramids.base._domain import (
     fits_dtype,
     free_no_data,
@@ -665,6 +666,7 @@ class _Spatial(_Engine["Dataset"]):
             # the pre-set answer and made clearing a CRS a no-op.
             self._ds._epsg_resolved = False  # type: ignore[attr-defined]
 
+    @stamps_history()
     def to_crs(
         self,
         crs: int | str | Any = None,
@@ -838,7 +840,8 @@ class _Spatial(_Engine["Dataset"]):
                 "`to_epsg=` is deprecated and will be removed in 0.90.0; use `crs=` "
                 "(it takes any CRS form, not just an EPSG code).",
                 DeprecationWarning,
-                stacklevel=2,
+                # The caller, past the frame `stamps_history` adds.
+                stacklevel=3,
             )
             crs = to_epsg
         if crs is None:
@@ -1131,6 +1134,7 @@ class _Spatial(_Engine["Dataset"]):
             )
         return vrt
 
+    @stamps_history()
     def resample(
         self,
         cell_size: int | float | tuple[float, float],

@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from pyramids.netcdf.ugrid.mesh1d2d import Mesh1d2d
     from pyramids.netcdf.ugrid.mesh3d import Mesh3d
 
-from pyramids.netcdf._mdim import open_mdarray
+from pyramids.netcdf._mdim import open_mdarray, read_unpacked
 from pyramids.netcdf.cf import (
     build_coordinate_attrs,
     grid_mapping_to_srs,
@@ -1575,12 +1575,12 @@ def parse_network1d(rg: gdal.Group, mesh_name: str = "network1d") -> Network | N
         length_arr = open_mdarray(rg, f"{mesh_name}_edge_length")
         result = Network(
             branch_ids=branch_ids,
-            geom_x=np.asarray(geom_x.ReadAsArray()),
-            geom_y=np.asarray(geom_y.ReadAsArray()),
+            geom_x=np.asarray(read_unpacked(geom_x)),
+            geom_y=np.asarray(read_unpacked(geom_y)),
             vertices_per_branch=np.asarray(counts.ReadAsArray()),
             edge_length=None
             if length_arr is None
-            else np.asarray(length_arr.ReadAsArray()),
+            else np.asarray(read_unpacked(length_arr)),
             # The writer emits the grid mapping, so its counterpart reads it: without this the
             # branch layer arrives CRS-less inside a dataset that has one, and
             # `Network.to_geodataframe()` yields an unprojected frame (issue #1752).
@@ -1882,7 +1882,7 @@ def _layer_coordinate_candidate(
     unit = arr.GetUnit() or (attr_units if isinstance(attr_units, str) else None)
     positive = attrs.get("positive")
     coordinate = LayerCoordinate(
-        values=np.asarray(arr.ReadAsArray()),
+        values=np.asarray(read_unpacked(arr)),
         # It matched a member of the tuple of names above, so it is a `str`.
         standard_name=str(standard_name),
         units=unit or None,

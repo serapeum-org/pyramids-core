@@ -1415,8 +1415,8 @@ stamps = mesh.time_stamp
 The rename exists because `NetCDFBase.get_time_values` uses that word for the **raw, undecoded** offsets, so
 `time_values` meant parsed on one class and raw on the other. Note that the two classes' `time_stamp` do not
 return the same element type: `NetCDFBase.time_stamp` gives formatted date strings, while `MeshDataset.time_stamp`
-gives `numpy.datetime64` / `cftime` objects (or positional integers for a file with no CF time units). Code
-written generically over both should normalise before comparing.
+gives `numpy.datetime64` / `cftime` objects, or plain numbers for a time axis that names no dates. Code written
+generically over both should normalise before comparing.
 
 **A mesh built from arrays names its dimensions.** `MeshDataset.from_arrays`, `from_mesh1d` and
 `variables.with_variable` used to leave `MeshVariable.dimensions` empty. They now set the names the file writer
@@ -1448,8 +1448,32 @@ on a mesh without layers one call still does it.
 
 **Plain numbers on a dated time axis drop the dates.** `selection.assign_coords(time=[0, 6, 12])` and a `reduce`
 grouped by numbers or names used to keep the file's time units, so `to_file` stored the numbers as dates near 1970.
-The units now go, and the written file has no time coordinate. Dates, including month labels such as `"2020-01"`, are
+The units now go, and the file stores the numbers as they are. Dates, including month labels such as `"2020-01"`, are
 stored as before.
+
+**A mesh keeps a time axis that names no dates.** A file whose `time` has no `units`, or has units such as `hours`
+that name no start date, used to answer the step positions `[0, 1, 2]`, and saving the mesh dropped the axis
+([#1888](https://github.com/serapeum-org/pyramids-core/issues/1888)). Its numbers are now the time stamps, on read and
+on save:
+
+- `time_stamp` gives `[0.0, 6.0, 12.0]`, and `selection.sel(time=6)` finds the second step. To pick a step by its
+  position, use `selection.isel(time=1)`.
+- `selection.differentiate`, `integrate` and the fits work per stored unit instead of per step.
+- A unit such as `hours` is not kept, so the saved file holds the numbers without it.
+
+**Dates stay dates on a mesh's time axis.** After `selection.assign_coords` with dates, `selection.pad` or
+`selection.groupby_bins`, `time_stamp` used to give nanoseconds since 1970, such as `1.5778368e+18`. It now gives
+`datetime64` values, as for a mesh read from a file. `assign_coords` also takes pandas and `cftime` dates.
+
+**A packed mesh file reads in physical units.** A variable stored with `scale_factor` / `add_offset` used to read as the
+stored counts ([#1887](https://github.com/serapeum-org/pyramids-core/issues/1887)). It now reads as `float64`, with
+`NaN` for the gaps. If you applied the scale and offset yourself, remove that step. `valid_min`, `valid_max` and
+`valid_range` describe the stored counts, so a packed variable no longer carries them.
+
+**`analysis.identical` on a mesh ignores the `history` attribute.** The operations `NetCDFBase` records, such as
+`reduce`, `rolling` and `to_crs`, now add a timestamped line to it on a mesh too, so the same steps run twice would
+otherwise compare as different. Not every operation is recorded: `analysis.combine`, `differentiate` and `integrate` are
+not.
 
 **`NetCDF` and `Container` are renamed (hard break, batched for 0.90.0).** The abstract base class `NetCDF` is
 renamed to **`NetCDFBase`**, and the concrete whole-file container `Container` is renamed to **`NetCDF`**.

@@ -14,6 +14,10 @@ write seams emit it. A value set by hand through
 :meth:`pyramids.netcdf.NetCDFBase.set_global_attribute` overrides the chain rather
 than being duplicated by it. Raster / GeoTIFF ``history`` is out of scope — the
 mixin lives only on the two classes that write CF NetCDFBase.
+
+:class:`pyramids.netcdf.ugrid.MeshDataset` records its operations too, without the mixin:
+its derivations carry the global attributes along, so the ``history`` attribute itself is
+the chain. It meets :class:`RecordsHistory`, which is all :func:`stamps_history` asks for.
 """
 
 from __future__ import annotations
@@ -21,7 +25,10 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol, TypeVar, cast, runtime_checkable
+
+#: The decorated method, returned with its own type so callers keep its signature.
+_Method = TypeVar("_Method", bound=Callable[..., Any])
 
 
 def _utc_stamp() -> str:
@@ -76,6 +83,17 @@ def history_as_text(value: Any) -> str | None:
         else str(value)
     )
     return text if text.strip() else None
+
+
+@runtime_checkable
+class RecordsHistory(Protocol):
+    """An object :func:`stamps_history` can add a line to."""
+
+    def _inherit_cf_history(self, parent: Any) -> None:
+        """Replace this object's history with ``parent``'s."""
+
+    def _stamp_history(self, action: str) -> None:
+        """Append one timestamped line for ``action``."""
 
 
 class CFHistoryMixin:
@@ -214,15 +232,38 @@ class CFHistoryMixin:
         return None
 
 
-def stamps_history(action: Callable[..., str] | str | None = None) -> Callable:
+def _history_receiver(owner: Any) -> RecordsHistory | None:
+    """The object whose chain a call on ``owner`` extends.
+
+    Args:
+        owner: The object the decorated method was called on.
+
+    Returns:
+        RecordsHistory | None: ``owner`` itself, or the dataset behind it when ``owner`` is an
+            engine accessor. ``None`` when neither keeps a history, as for a plain raster.
+    """
+    receiver = owner
+    if not isinstance(owner, RecordsHistory):
+        receiver = getattr(owner, "_ds", None)
+    return receiver if isinstance(receiver, RecordsHistory) else None
+
+
+def stamps_history(
+    action: Callable[..., str] | str | None = None,
+) -> Callable[[_Method], _Method]:
     """Decorate a mutating method so its result records one provenance line.
 
     After the wrapped method runs, the line is appended to whatever it returns:
-    a new :class:`CFHistoryMixin` result first inherits the receiver's chain and
+    a new :class:`RecordsHistory` result first inherits the receiver's chain and
     then gains the line; an in-place result (``self`` or ``None``) appends to the
-    receiver; a list/tuple of results stamps each :class:`CFHistoryMixin` element.
+    receiver; a list/tuple of results stamps each :class:`RecordsHistory` element.
     Anything else (e.g. a deferred ``dask`` ``Delayed``) is left untouched and the
     line is recorded on the receiver instead, so the chain is never lost.
+
+    The method may live on an engine accessor (``nc.selection.reduce``): the receiver is then
+    the dataset behind it. On a dataset that keeps no history, a plain raster, nothing is
+    recorded. Decorating both a method and one it forwards to still records a single line,
+    because a new result takes the receiver's chain afresh each time.
 
     Args:
         action: How to label the step. ``None`` uses the method name;
@@ -233,9 +274,9 @@ def stamps_history(action: Callable[..., str] | str | None = None) -> Callable:
         Callable: The method decorator.
     """
 
-    def decorator(method: Callable) -> Callable:
+    def decorator(method: _Method) -> _Method:
         @functools.wraps(method)
-        def wrapper(self: CFHistoryMixin, *args: Any, **kwargs: Any) -> Any:
+        def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
             result = method(self, *args, **kwargs)
             if callable(action):
                 label = action(self, args, kwargs)
@@ -243,26 +284,28 @@ def stamps_history(action: Callable[..., str] | str | None = None) -> Callable:
                 label = action
             else:
                 label = method.__name__
-            _record_history(self, result, label)
+            receiver = _history_receiver(self)
+            if receiver is not None:
+                _record_history(receiver, result, label)
             return result
 
-        return wrapper
+        return cast(_Method, wrapper)
 
     return decorator
 
 
-def _record_history(receiver: CFHistoryMixin, result: Any, label: str) -> None:
+def _record_history(receiver: RecordsHistory, result: Any, label: str) -> None:
     """Append ``label`` to the right object(s) for a mutating op's ``result``.
 
     See :func:`stamps_history` for the dispatch rules.
     """
-    if isinstance(result, CFHistoryMixin) and result is not receiver:
+    if isinstance(result, RecordsHistory) and result is not receiver:
         result._inherit_cf_history(receiver)
         result._stamp_history(label)
     elif isinstance(result, (list, tuple)):
         stamped_any = False
         for item in result:
-            if isinstance(item, CFHistoryMixin):
+            if isinstance(item, RecordsHistory):
                 item._inherit_cf_history(receiver)
                 item._stamp_history(label)
                 stamped_any = True

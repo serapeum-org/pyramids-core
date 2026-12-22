@@ -13,13 +13,16 @@ import re
 import numpy as np
 import pytest
 
+from pyramids.dataset import Dataset
 from pyramids.dataset.engines.analysis import _Analysis
 from pyramids.netcdf import GeoReference, NetCDFBase
+from pyramids.netcdf.ugrid import MeshDataset
 
 pytestmark = pytest.mark.core
 
 GEO = GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326)
 EXTERNAL = "2020-01-01T00:00:00Z: external step"
+CUBE = "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
 
 
 def _make_nc():
@@ -195,39 +198,148 @@ class TestDeleteAndEndToEnd:
         ), history.splitlines()[-1]
 
 
+def _make_cube():
+    """The `(time, pressure_level, lat, lon)` temperature of a file, on a 4-step time axis."""
+    return NetCDFBase.read_file(CUBE).get_variable("temperature")
+
+
+def _steps(cube) -> list[str]:
+    """The recorded step names of a cube, without their timestamps."""
+    return [line.split(": ", 1)[1] for line in cube.cf_history.splitlines()]
+
+
+class TestAVariableKeepsItsHistoryOnWrite:
+    """`to_file` rebuilds a variable as a container (#1860), which has to carry the history."""
+
+    def test_the_line_of_a_transformed_variable_reaches_the_file(self, tmp_path):
+        """The steps recorded on a variable are the ones its file declares.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        cube = _make_cube().diff("time").selection.reduce("time", "mean")
+
+        history = _written_history(tmp_path, cube, "variable.nc")
+
+        assert history == cube.cf_history
+        assert _steps(cube) == ["diff", "reduce"]
+
+    def test_an_untouched_variable_writes_no_history_key(self, tmp_path):
+        """A variable with no recorded step writes no `history`, as a container does.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        assert _written_history(tmp_path, _make_cube(), "plain.nc") is None
+
+
 class TestEveryNetcdfTransformIsStamped:
     """Every NetCDFBase-level data-transforming op records a provenance line (#1706)."""
 
-    NETCDF_OPS = [
-        "crop",
-        "to_crs",
-        "resample",
-        "reduce",
-        "coarsen",
-        "rolling",
-        "rolling_exp",
-        "diff",
-        "cumsum",
-        "cumprod",
-        "shift",
-        "rank",
-        "interpolate_na",
-        "interp",
-        "anomaly",
-        "pad",
-        "bfill",
-        "ffill",
-        "dropna",
-    ]
+    #: Each recorded op, the engine that carries it, and a call that works on `_make_cube()`.
+    NETCDF_OPS = {
+        "crop": ("selection", (), {"bbox": (-10.5, 39.5, -7.5, 44.5)}),
+        "to_crs": ("spatial", (3857,), {}),
+        "resample": ("spatial", (0.5,), {}),
+        "reduce": ("selection", ("time", "mean"), {}),
+        "coarsen": ("selection", ("time", 2), {}),
+        "rolling": ("selection", ("time", 2), {}),
+        "rolling_exp": ("selection", ("time", 0.5), {}),
+        "diff": ("selection", ("time",), {}),
+        "cumsum": ("selection", ("time",), {}),
+        "cumprod": ("selection", ("time",), {}),
+        "shift": ("selection", ("time", 1), {}),
+        "rank": ("selection", ("time",), {}),
+        "interpolate_na": ("selection", ("time",), {}),
+        "interp": ("selection", (), {"time": [3.0]}),
+        "anomaly": ("selection", ("time",), {}),
+        "pad": ("selection", (), {"time": (1, 1)}),
+        "bfill": ("selection", ("time",), {}),
+        "ffill": ("selection", ("time",), {}),
+        "dropna": ("selection", ("time",), {}),
+    }
 
-    @pytest.mark.parametrize("op", NETCDF_OPS)
-    def test_netcdf_transform_is_history_stamped(self, op):
-        """`NetCDFBase.<op>` is wrapped by the history-stamping decorator.
+    @pytest.mark.parametrize("route", ["flat", "engine"])
+    @pytest.mark.parametrize("op", sorted(NETCDF_OPS))
+    def test_a_transform_records_one_line_below_the_earlier_ones(self, op, route):
+        """Calling `op` adds exactly one line, flat or through its engine.
 
         Args:
-            op: The transforming method name defined on NetCDFBase.
+            op: The transforming method name.
+            route: `flat` for `cube.<op>`, `engine` for `cube.<engine>.<op>`.
+
+        Test scenario:
+            The engine route used to answer an empty history, dropping the lines of earlier
+            steps with it (#1889). Exactly one line also rules out a flat method and the engine
+            it forwards to both recording the same step.
         """
-        assert hasattr(getattr(NetCDFBase, op), "__wrapped__"), f"{op} must be stamped"
+        engine, args, kwargs = self.NETCDF_OPS[op]
+        cube = _make_cube()
+        cube._stamp_history("earlier")
+        owner = cube if route == "flat" else getattr(cube, engine)
+
+        result = getattr(owner, op)(*args, **kwargs)
+
+        assert _steps(result) == ["earlier", op], f"{route} {op}: {result.cf_history!r}"
+        assert _steps(cube) == ["earlier"], "the source must not gain the result's line"
+
+    @pytest.mark.parametrize("op", ["to_crs", "resample", "reduce"])
+    def test_a_transform_of_a_whole_file_is_recorded(self, op):
+        """A container-wide call records its line too, whatever does the work inside.
+
+        Args:
+            op: The transforming method name.
+
+        Test scenario:
+            `to_crs` and `resample` fan out over the variables from the flat method itself, so
+            recording them on the engine alone would miss a container.
+        """
+        _, args, kwargs = self.NETCDF_OPS[op]
+        container = NetCDFBase.read_file(CUBE)
+
+        assert _steps(getattr(container, op)(*args, **kwargs)) == [op], op
+
+    @pytest.mark.parametrize("kind", ["raster", "variable", "variable-engine", "mesh"])
+    def test_the_deprecation_notice_still_names_the_caller(self, kind):
+        """Recording wraps `to_crs` in one more frame, which the notice has to step over.
+
+        Args:
+            kind: Which `to_crs` to call with the deprecated `to_epsg=`.
+
+        Test scenario:
+            Python hides a `DeprecationWarning` that points inside a library, so a notice
+            attributed to the recorder is one nobody sees.
+        """
+        owner = {
+            "raster": lambda: (
+                Dataset.from_array(
+                    np.ones((4, 4), dtype="float32"), geo_ref=GEO, no_data_value=-9999.0
+                ).spatial
+            ),
+            "variable": _make_cube,
+            "variable-engine": lambda: _make_cube().spatial,
+            "mesh": lambda: (
+                MeshDataset.from_arrays(
+                    node_x=np.array([0.0, 1.0, 1.0]),
+                    node_y=np.array([0.0, 0.0, 1.0]),
+                    face_node_connectivity=np.array([[0, 1, 2]]),
+                ).spatial
+            ),
+        }[kind]()
+
+        with pytest.warns(DeprecationWarning, match="to_epsg") as caught:
+            owner.to_crs(to_epsg=3857)
+
+        assert caught[0].filename == __file__
+
+    def test_a_raster_through_the_shared_spatial_engine_is_left_alone(self):
+        """`to_crs` on a plain `Dataset` has no history to record, and must still work."""
+        raster = Dataset.from_array(
+            np.ones((4, 4), dtype="float32"), geo_ref=GEO, no_data_value=-9999.0
+        )
+
+        assert raster.spatial.to_crs(3857).epsg == 3857
+        assert not hasattr(raster, "cf_history")
 
     @pytest.mark.parametrize("op", ["clip", "fillna", "round", "astype", "apply"])
     def test_inherited_cellwise_raster_op_is_not_stamped(self, op):
