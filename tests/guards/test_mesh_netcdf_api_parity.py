@@ -1703,8 +1703,9 @@ class TestTheEngineSurfacesAgree:
         Test scenario:
             Scoped to members the two engines BOTH expose, so an engine that is deliberately
             richer on one side is not failed for it -- the same contract the flat sweep applies,
-            at the altitude the API now lives at. Facades taking only `*args`/`**kwargs` are
-            skipped for the reason `_is_facade` gives: there is nothing to compare.
+            at the altitude the API now lives at. A member in `ENGINE_BASELINE` must match its
+            record; for any other, a facade taking only `*args`/`**kwargs` is skipped for the
+            reason `_is_facade` gives: there is nothing to compare.
         """
         disagreements = _engine_disagreements(
             engine, getattr(netcdf_container, engine), getattr(mesh, engine)
