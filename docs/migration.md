@@ -1418,6 +1418,23 @@ return the same element type: `NetCDFBase.time_stamp` gives formatted date strin
 gives `numpy.datetime64` / `cftime` objects (or positional integers for a file with no CF time units). Code
 written generically over both should normalise before comparing.
 
+**A mesh built from arrays names its dimensions.** `MeshDataset.from_arrays`, `from_mesh1d` and
+`variables.with_variable` used to leave `MeshVariable.dimensions` empty. They now set the names the file writer
+uses ([#1856](https://github.com/serapeum-org/pyramids-core/issues/1856)):
+
+```python
+mesh = MeshDataset.from_arrays(..., data={"depth": np.zeros((3, n_face))})
+mesh["depth"].dimensions          # before: ()     after: ("time", "mesh2d_nFaces")
+```
+
+Which axis is time does not change. Three things that depended on the empty tuple do:
+
+- `selection.polyfit` and `selection.curvefit` name the element axis `mesh2d_nFaces` instead of `face`, as they
+  already did for a mesh read from a file.
+- `interop.to_xarray` calls the middle axis of a 3-D array `depth_dim1` instead of `depth_axis1`, matching the
+  written file.
+- If your array holds layers rather than time steps, set `mesh["depth"].dimensions` yourself, as before.
+
 **`NetCDF` and `Container` are renamed (hard break, batched for 0.90.0).** The abstract base class `NetCDF` is
 renamed to **`NetCDFBase`**, and the concrete whole-file container `Container` is renamed to **`NetCDF`**.
 `Variable` keeps its name. The entry points (`read_file` / `from_bytes` / `from_array` / `create` / ...) return
