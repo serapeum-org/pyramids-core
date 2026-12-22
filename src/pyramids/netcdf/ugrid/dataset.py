@@ -1430,7 +1430,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 axis = dimensions.index(name)
                 if axis == var.time_axis_index:
                     values = _stored_time_values(var)
-                elif axis == self._layer_axis(var):
+                elif axis == self._layer_axis(var) and name not in _FIT_AXIS_NAMES:
                     values = self._stored_layer_values(var, var.shape[axis])
         return values
 
@@ -2989,7 +2989,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         above — the element axis is supposed to be last — so no axis can be claimed as the
         layer axis without mistaking the element axis for it.
 
-        The axis a fit puts where time was, such as ``coefficient``, is not a layer axis either.
+        The axis a fit puts where time was, such as ``coefficient``, is passed over for a real
+        layer axis. It is answered when there is no other, because :meth:`isel_layer` and
+        :meth:`to_dataframe` are how one coefficient of a fit is reached.
 
         Args:
             var: The variable to inspect.
@@ -3009,12 +3011,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             # Time sits where the element axis belongs, so the layout is not one we can read.
             return None
         names = self._dimensions_of(var)
-        axes = [
-            axis
-            for axis in range(rank - 1)
-            if axis != var.time_axis_index and names[axis] not in _FIT_AXIS_NAMES
-        ]
-        return axes[0] if axes else None
+        axes = [axis for axis in range(rank - 1) if axis != var.time_axis_index]
+        layers = [axis for axis in axes if names[axis] not in _FIT_AXIS_NAMES]
+        found = layers or axes
+        return found[0] if found else None
 
     @property
     def volume_topology(self) -> VolumeTopology | None:

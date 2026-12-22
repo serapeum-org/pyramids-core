@@ -1441,6 +1441,16 @@ empty:
 
 If a 2-D array holds layers rather than time steps, set `mesh["depth"].dimensions` yourself, as before.
 
+**A fit of a layered mesh keeps its layers.** After `polyfit`, `curvefit`, `harmonic` or `mann_kendall` on a
+`(time, layer, face)` variable, `n_layer` used to give the number of coefficients and `isel_layer(k)` used to pick a
+coefficient. Both now mean the layers. To reach one coefficient, pick the layer first and call `isel_layer` again;
+on a mesh without layers one call still does it.
+
+**Plain numbers on a dated time axis drop the dates.** `selection.assign_coords(time=[0, 6, 12])` and a `reduce`
+grouped by numbers or names used to keep the file's time units, so `to_file` stored the numbers as dates near 1970.
+The units now go, and the written file has no time coordinate. Dates, including month labels such as `"2020-01"`, are
+stored as before.
+
 **`NetCDF` and `Container` are renamed (hard break, batched for 0.90.0).** The abstract base class `NetCDF` is
 renamed to **`NetCDFBase`**, and the concrete whole-file container `Container` is renamed to **`NetCDF`**.
 `Variable` keeps its name. The entry points (`read_file` / `from_bytes` / `from_array` / `create` / ...) return

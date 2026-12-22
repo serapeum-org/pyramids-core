@@ -360,10 +360,24 @@ class TestGetDimensionValues:
         assert fitted.get_dimension_values("coefficient") is None
         assert fitted.get_dimension_values("layer").tolist() == [-0.8, -0.5, -0.2]
         assert fitted.n_layer == 3
-        assert fitted.selection.isel_layer(0)["salt"].dimensions == (
-            "coefficient",
-            "mesh2d_nFaces",
-        )
+        bottom = fitted.selection.isel_layer(0)
+        assert bottom["salt"].dimensions == ("coefficient", "mesh2d_nFaces")
+        slope = bottom.selection.isel_layer(0)
+        assert slope["salt"].dimensions == ("mesh2d_nFaces",)
+
+    def test_an_unlayered_fit_is_still_addressable(self, built):
+        """With no layers to confuse it with, the fit axis can be tabulated and picked from."""
+        fitted = built.selection.polyfit(1)
+        frame = fitted.interop.to_dataframe()
+        assert len(frame) >= 4
+        slope = fitted.selection.isel_layer(0)["depth"]
+        assert slope.dimensions == ("mesh2d_nFaces",)
+        assert np.allclose(slope.data, 2.0)
+
+    def test_an_unlayered_fit_does_not_borrow_the_layer_coordinate(self, built):
+        """Two coefficients and two layer centres have nothing to do with each other."""
+        built._layer_coordinate = LayerCoordinate(values=np.array([-0.75, -0.25]))
+        assert built.selection.polyfit(1).get_dimension_values("coefficient") is None
 
     def test_labels_on_the_variable_come_first(self, layered):
         """`layer_values` wins over the file's coordinate, as it does in `sel_layer`."""
