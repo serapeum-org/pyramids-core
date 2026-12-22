@@ -4259,6 +4259,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         are with :meth:`set_coords`. A few model-specific names (WRF `XLONG` / `XLAT`, for
         one) are still recognised without it, with a `DeprecationWarning`.
 
+        Open the store the default way. With `open_as_multi_dimensional=False` pyramids sees
+        neither the `coordinates` attribute nor the packing of the arrays, so a curvilinear
+        variable can answer `None` there, and packed coordinates come back as counts.
+
         Returns:
             tuple[numpy.ndarray, numpy.ndarray] | None: The x (longitude) and y (latitude)
             arrays, each shaped `(rows, columns)` and holding cell centres. They are copies.
@@ -10828,7 +10832,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Returns:
             np.ndarray or None: The values in raster convention, or `None` if the variable
             is not found. A packed array comes back as `float64` with `NaN` where it holds
-            its fill value; an unpacked one is returned as stored.
+            its fill value; an unpacked one is returned as stored, and so is every array of
+            a store opened without the multidimensional API.
         """
         stored = self._read_variable(var)
         rg = self._working_group()
