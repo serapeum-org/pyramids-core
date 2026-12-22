@@ -177,7 +177,8 @@ def _blank_unplaced_cells(
     matplotlib's `pcolormesh` refuses a non-finite coordinate, so one missing longitude or
     latitude lost the picture. A gap in the data is drawn as a blank; this turns a gap in the
     coordinates into one. The cell takes the coordinates of the nearest cell that has them,
-    which only closes the mesh around it, and its data become `NaN`.
+    and its data become `NaN`. The cells beside it keep their centres, but matplotlib puts a
+    corner midway between centres, so their edges on that side shift a little.
 
     Args:
         arr: The data, shaped `(..., rows, cols)`.
@@ -1140,8 +1141,10 @@ def render_array(request: RenderRequest, **kwargs: Any) -> ArrayGlyph:
     # outside [-180, 180]. That is exactly what the pcolormesh mesh needs, but
     # overlaying web-mercator `basemap=` tiles on such a grid is an untested
     # combination (tile placement past 180 is unverified) — see review L2.
-    coords = _unwrap_geographic_longitude(coords, basemap_epsg)
+    # Gaps are filled first: the unwrap finds the seam by differencing neighbours, so a gap
+    # on the seam hides it and leaves the rest of that row 360 degrees off.
     arr, coords = _blank_unplaced_cells(arr, coords)
+    coords = _unwrap_geographic_longitude(coords, basemap_epsg)
 
     # cleopatra's `coords` and `extent` are mutually exclusive; drop
     # `extent` when curvilinear coords are present.

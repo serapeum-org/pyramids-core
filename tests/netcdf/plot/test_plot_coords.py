@@ -695,6 +695,33 @@ class TestCurvilinearCoordsEdges:
         assert drawn.mask.sum() == int(fill), f"blank cells: {drawn.mask}"
         assert bool(drawn.mask[2, 0]) is fill, "the blank is not the unplaced cell"
 
+    @pytest.mark.parametrize("column", [1, 2, 3, 4])
+    def test_a_gap_beside_the_seam_does_not_shift_its_row(self, column):
+        """A missing longitude next to the 0/360 jump leaves its neighbours in place.
+
+        Args:
+            column: The unplaced column; the longitude wraps between columns 2 and 3.
+
+        Test scenario:
+            The jump is found by differencing neighbours, which a gap interrupts, so the row
+            was drawn 360 degrees away from the others. Every cell that has a position has to
+            reach the renderer at the longitude it has when nothing is missing.
+        """
+        lon = np.tile([330.0, 340.0, 350.0, 0.0, 10.0, 20.0], (4, 1))
+        lat = np.tile(np.linspace(20.0, -10.0, 4)[:, None], (1, 6))
+        nc = NetCDFBase.from_array(
+            np.arange(24.0).reshape(4, 6),
+            geo_ref=GeoReference(top_left_corner=(0, 0), cell_size=1.0, epsg=4326),
+            variable_name="field",
+        )
+        whole = nc.plot(variable="field", axes=CoordinateSpec(coords=(lon, lat)))
+        gappy = lon.copy()
+        gappy[1, column] = np.nan
+        glyph = nc.plot(variable="field", axes=CoordinateSpec(coords=(gappy, lat)))
+        placed = np.isfinite(gappy)
+        assert_array_equal(glyph.coords[0][placed], whole.coords[0][placed])
+        assert np.abs(np.diff(glyph.coords[0], axis=-1)).max() < 180.0
+
     def test_kind_auto_no_curvilinear_uses_imshow_path(self):
         """`kind="auto"` on a regular grid leaves coords None (imshow path).
 
