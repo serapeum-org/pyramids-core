@@ -570,6 +570,27 @@ def info_print(args: argparse.Namespace, message: str) -> None:
         print(message)
 
 
+def warn_renamed_command(command_path: str, old: str, new: str, ref: str) -> None:
+    """Tell a CLI user on stderr that a subcommand was renamed, and to what.
+
+    A :class:`DeprecationWarning` is the wrong channel for an end user: Python hides it by
+    default, so a script calling the old spelling would keep working silently until the
+    alias is removed. stderr is the visible channel, and it does not pollute stdout that a
+    caller may be parsing.
+
+    Args:
+        command_path: The command group prefix the user types, e.g. ``"pyramids raster"``.
+        old: The deprecated subcommand the user typed, e.g. ``"warp"``.
+        new: What to use instead, as they would type it, e.g. ``"reproject"``.
+        ref: The issue/PR reference to cite, e.g. ``"#1883"``.
+    """
+    print(
+        f"warning: `{command_path} {old}` is deprecated and will be removed in a future "
+        f"release; use `{command_path} {new}` ({ref}).",
+        file=sys.stderr,
+    )
+
+
 # Output-extension -> OGR driver (alias or literal GDAL name, both accepted by
 # FeatureCollection.to_file via its Catalog). FeatureCollection.to_file defaults
 # to GeoJSON regardless of extension, so the CLI resolves the driver itself.

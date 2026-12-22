@@ -16,8 +16,8 @@ Commands registered here:
 - ``from-band-files`` — stack single-band rasters into one multi-band raster.
 - ``from-archive`` — stack the raster members of a zip / tar / gzip archive.
 - ``from-zarr`` — read a pyramids-written Zarr store (optional ``zarr`` dep).
-- ``create`` — allocate a new raster (optionally no-data filled).
-- ``create-empty`` — allocate a header-only raster (out-of-core sibling).
+- ``create`` — allocate a new raster (placement optional; sparse/out-of-core for ``.tif``).
+- ``create-empty`` — deprecated alias of ``create`` (warns and forwards; #1882).
 - ``empty-like`` — allocate a header-only raster aligned to a template.
 - ``dataset-like`` — stamp a template's georeference onto a ``.npy`` array.
 """
@@ -34,7 +34,12 @@ import numpy as np
 import pandas as pd
 
 from pyramids._cli_groups import add_group
-from pyramids._cli_shared import info_print, map_lookup_errors, refuse_existing
+from pyramids._cli_shared import (
+    info_print,
+    map_lookup_errors,
+    refuse_existing,
+    warn_renamed_command,
+)
 from pyramids.base._errors import OptionalPackageDoesNotExist
 from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
@@ -348,29 +353,25 @@ def _cmd_from_zarr(args: argparse.Namespace) -> int:
 
 
 def _cmd_create(args: argparse.Namespace) -> int:
-    """Handle ``pyramids create`` — allocate a new raster, optionally no-data filled.
+    """Handle ``pyramids raster create`` — allocate a new raster, optionally no-data filled.
+
+    Placement is optional: omit the geo flags and the raster keeps the identity transform
+    (``Dataset.create``'s own default). A ``.tif`` target is allocated sparse, tiled and
+    BigTIFF, so a large header-only raster costs O(1) RAM and no disk until written — the
+    out-of-core allocation the retired ``create-empty`` verb used to offer is just this.
 
     Args:
         args: Parsed args with ``output``, ``rows``, ``columns``, ``dtype``,
-            ``bands``, the geo-placement flags, ``no_data_value``, ``overwrite``.
+            ``bands``, the optional geo-placement flags, ``no_data_value``, ``overwrite``.
 
     Returns:
         int: ``0`` on success.
-
-    Raises:
-        ValueError: No geo-placement flag (``--geo`` or ``--top-left``/``--cell-size``)
-            was given — ``create`` requires a ``GeoReference``.
     """
     refuse_existing(args.output, args.overwrite)
-    placement_given = args.geo is not None or (
-        args.top_left is not None and args.cell_size is not None
-    )
     geo_ref = _build_geo_ref(args)
-    if geo_ref is None or not placement_given:
-        raise ValueError(
-            "create needs a placement: pass --geo, or --top-left with --cell-size."
-        )
-    kwargs: dict = {"geo_ref": geo_ref}
+    kwargs: dict = {}
+    if geo_ref is not None:
+        kwargs["geo_ref"] = geo_ref
     if args.no_data_value is not None:
         kwargs["no_data_value"] = _parse_nodata(args.no_data_value)
     with map_lookup_errors():
@@ -381,29 +382,23 @@ def _cmd_create(args: argparse.Namespace) -> int:
 
 
 def _cmd_create_empty(args: argparse.Namespace) -> int:
-    """Handle ``pyramids create-empty`` — allocate a header-only raster.
+    """Handle ``pyramids raster create-empty`` — deprecated alias of ``create``.
+
+    ``create-empty`` predates ``create`` gaining an optional placement and default
+    ``--bands`` / ``--dtype``; the two now allocate identically (a ``.tif`` target is sparse,
+    tiled and BigTIFF either way, so "header-only" was never a separate code path). Use
+    ``raster create``. This alias warns on stderr and forwards until it is removed; its only
+    spelling difference is ``--cols`` (``create`` spells it ``--columns``).
 
     Args:
-        args: Parsed args with ``output``, ``rows``, ``cols``, ``bands``, ``dtype``,
-            the optional geo-placement flags, ``no_data_value``, ``overwrite``.
+        args: The same args ``create`` takes, except ``--columns`` is spelled ``--cols``.
 
     Returns:
-        int: ``0`` on success.
+        int: Whatever ``create`` returns.
     """
-    refuse_existing(args.output, args.overwrite)
-    # create_empty is a deprecated alias of create; call the canonical factory directly
-    # (args.cols maps to create's `columns`).
-    kwargs: dict = {"bands": args.bands, "dtype": args.dtype}
-    geo_ref = _build_geo_ref(args)
-    if geo_ref is not None:
-        kwargs["geo_ref"] = geo_ref
-    if args.no_data_value is not None:
-        kwargs["no_data_value"] = _parse_nodata(args.no_data_value)
-    with map_lookup_errors():
-        ds = Dataset.create(args.rows, args.cols, **kwargs)
-    ds.io.to_file(args.output)
-    info_print(args, f"wrote {args.output}")
-    return 0
+    warn_renamed_command("pyramids raster", "create-empty", "create", "#1882")
+    args.columns = args.cols
+    return _cmd_create(args)
 
 
 def _cmd_empty_like(args: argparse.Namespace) -> int:
@@ -647,15 +642,18 @@ def _add_from_zarr(sub: argparse._SubParsersAction) -> None:
 def _add_create(sub: argparse._SubParsersAction) -> None:
     """Register ``create``."""
     parser = sub.add_parser(
-        "create", help="allocate a new raster, optionally no-data filled"
+        "create",
+        help="allocate a new raster (placement optional; sparse/out-of-core for .tif)",
     )
     parser.add_argument("output", help=_HELP_OUTPUT)
     parser.add_argument("--rows", type=int, required=True, help="number of rows")
     parser.add_argument("--columns", type=int, required=True, help="number of columns")
     parser.add_argument(
-        "--dtype", required=True, help="numpy dtype name (e.g. float32)"
+        "--dtype", default="float32", help="numpy dtype name (default: float32)"
     )
-    parser.add_argument("--bands", type=int, required=True, help="number of bands")
+    parser.add_argument(
+        "--bands", type=int, default=1, help="number of bands (default: 1)"
+    )
     _add_geo_ref_options(parser)
     parser.add_argument(
         "--no-data-value", dest="no_data_value", help="no-data value to stamp and fill"
@@ -665,10 +663,8 @@ def _add_create(sub: argparse._SubParsersAction) -> None:
 
 
 def _add_create_empty(sub: argparse._SubParsersAction) -> None:
-    """Register ``create-empty``."""
-    parser = sub.add_parser(
-        "create-empty", help="allocate a header-only raster (out-of-core sibling)"
-    )
+    """Register ``create-empty`` (deprecated alias of ``create``)."""
+    parser = sub.add_parser("create-empty", help="deprecated alias of `create`")
     parser.add_argument("output", help=_HELP_OUTPUT)
     parser.add_argument("--rows", type=int, required=True, help="number of rows")
     parser.add_argument("--cols", type=int, required=True, help="number of columns")
