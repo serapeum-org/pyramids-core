@@ -413,6 +413,7 @@ def clip_values(
     domain: np.ndarray,
     sentinel: Any = None,
     operation: str = "clip",
+    bound_names: tuple[str, str] = ("min", "max"),
 ) -> tuple[np.ndarray, Any]:
     """Bound the cells that hold data to ``[lower, upper]``; a gap stays a gap.
 
@@ -430,6 +431,10 @@ def clip_values(
         operation: The caller's own spelling, carried into the error messages. Both the
             raster and the mesh now say ``clip()``; a caller still on the deprecated
             ``clip_values`` alias reaches this through it.
+        bound_names: The names the two bounds are called in the error messages, as
+            ``(lower, upper)``. Defaults to the Python parameter spelling ``("min", "max")``;
+            a CLI caller passes its own flags, e.g. ``("--lower", "--upper")``, so the message
+            names what the user typed rather than the kernel's parameters.
 
     Returns:
         tuple: the clipped array (fresh), and the sentinel the result declares.
@@ -447,8 +452,11 @@ def clip_values(
         >>> out.tolist(), sentinel
         ([8.0, -9999.0], -9999.0)
     """
+    low_name, high_name = bound_names
     if lower is None and upper is None:
-        raise ValueError(f"{operation}() needs at least one of min and max.")
+        raise ValueError(
+            f"{operation}() needs at least one of {low_name} and {high_name}."
+        )
     for bound in (lower, upper):
         if bound is not None and (
             not isinstance(bound, Real) or isinstance(bound, (bool, np.bool_))
@@ -462,7 +470,8 @@ def clip_values(
             )
     if lower is not None and upper is not None and lower > upper:
         raise ValueError(
-            f"{operation}() needs min at or below max, got min={lower!r} above max={upper!r}."
+            f"{operation}() needs {low_name} at or below {high_name}, got "
+            f"{low_name}={lower!r} above {high_name}={upper!r}."
         )
     array = np.asarray(values)
     # Cast back after clipping, not only before it: a bound that arrives as a numpy scalar --
