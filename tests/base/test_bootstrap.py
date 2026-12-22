@@ -580,22 +580,35 @@ class TestGlobalSymbolVisibility:
             "import ctypes, pyramids, pyramids.lazy_support\n"
             "from osgeo import gdal\n"
             "from pyramids.base import _bootstrap\n"
-            "chosen = _bootstrap._resident_libgdal_path()\n"
+            "def release(path):\n"
+            "    lib = ctypes.CDLL(path)\n"
+            "    lib.GDALVersionInfo.restype = ctypes.c_char_p\n"
+            "    return lib.GDALVersionInfo(b'RELEASE_NAME').decode()\n"
             "mapped = _bootstrap._mapped_libgdal_paths()\n"
-            "lib = ctypes.CDLL(chosen)\n"
-            "lib.GDALVersionInfo.restype = ctypes.c_char_p\n"
-            "picked = lib.GDALVersionInfo(b'RELEASE_NAME').decode()\n"
-            "print(len(mapped), gdal.VersionInfo('RELEASE_NAME') == picked, picked)\n"
+            "chosen = _bootstrap._resident_libgdal_path()\n"
+            "releases = sorted({release(path) for path in mapped})\n"
+            "print(len(mapped), gdal.VersionInfo('RELEASE_NAME') == release(chosen), "
+            "len(releases), chosen)\n"
         )
         out = subprocess.run(
             [sys.executable, "-c", code], capture_output=True, text=True, check=False
         )
         assert out.returncode == 0, f"probe failed: stderr={out.stderr[-400:]}"
-        count, matches, version = out.stdout.strip().splitlines()[-1].split(maxsplit=2)
-        assert matches == "True", (
-            f"the selected libgdal reports {version!r}, which is not the GDAL core is bound to; "
-            f"{count} libgdal(s) were mapped, so the wrong one was picked"
+        mapped, matches, releases, chosen = (
+            out.stdout.strip().splitlines()[-1].split(maxsplit=3)
         )
+        assert int(mapped) >= 1, (
+            f"the facade import must leave at least one libgdal mapped, saw {mapped}"
+        )
+        assert matches == "True", (
+            f"the selected libgdal is not the GDAL core is bound to; {mapped} libgdal(s) mapped "
+            f"reporting {releases} distinct release(s); selected {chosen}"
+        )
+        if int(releases) < 2:
+            pytest.skip(
+                f"only {releases} GDAL release among {mapped} mapped libgdal(s) -- this leg "
+                "shares one build (conda), so the selection cannot be discriminated here"
+            )
 
     def test_core_native_dirs_names_the_bundled_native_layouts(self):
         """The owned-directory set is exactly where core ships its own GDAL natives.
@@ -652,10 +665,21 @@ class TestGlobalSymbolVisibility:
 
         Test scenario:
             `_resident_libgdal_path` has two further steps to fall back on, so a loader failure
-            here must degrade quietly. A `__file__` pointing at nothing reproduces that: the
-            `CDLL` call raises and the probe reports `None`.
+            here must degrade quietly. The loader is replaced with one that records the path it
+            was handed and then raises, which asserts the probe really did reach `CDLL` and
+            swallowed *its* error -- on Windows `os.RTLD_NOLOAD` does not exist, so without
+            supplying it the function would fail at the flag lookup instead and return `None` for
+            the wrong reason.
         """
+        asked: list[str] = []
+
+        def _refuse(path, *args, **kwargs):
+            asked.append(path)
+            raise OSError("cannot open shared object file")
+
         monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(os, "RTLD_NOLOAD", 0, raising=False)
+        monkeypatch.setattr(_bootstrap.ctypes, "CDLL", _refuse)
         monkeypatch.setitem(
             sys.modules,
             "osgeo._gdal",
@@ -663,6 +687,9 @@ class TestGlobalSymbolVisibility:
         )
         assert _bootstrap._linked_libgdal_path() is None, (
             "a loader error must be swallowed so the map-reading fallbacks still run"
+        )
+        assert asked == ["/nonexistent/_gdal.so"], (
+            f"the probe must have asked the loader for the binding itself, got {asked}"
         )
 
     @pytest.mark.skipif(
