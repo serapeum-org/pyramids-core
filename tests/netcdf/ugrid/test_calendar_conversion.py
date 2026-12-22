@@ -454,7 +454,7 @@ class TestInterpLikeCalendarMetadata:
         """
         source, _ = self._cross()
         target = self._undated(3)
-        with pytest.raises(ValueError, match="(?i)dated.*positional|positional.*dated"):
+        with pytest.raises(ValueError, match="(?i)dated.*plain numbers"):
             source.selection.interp_like(target)
 
     def test_a_same_calendar_interpolation_still_works(self):
@@ -522,14 +522,14 @@ class TestInterpLikeRefusesMixedScales:
         """Was [[0, 0], [0.0028, 0.0056], [0.0056, 0.0111]] - silently 3600x out."""
         subject = self._dated(3)
         target = self._positional(3)
-        with pytest.raises(ValueError, match="(?i)dated.*positional|positional.*dated"):
+        with pytest.raises(ValueError, match="(?i)dated.*plain numbers"):
             subject.selection.interp_like(target)
 
     def test_a_positional_source_onto_a_dated_target_is_refused(self):
         """The mirror case, equally meaningless."""
         subject = self._positional(3)
         target = self._dated(3)
-        with pytest.raises(ValueError, match="(?i)dated.*positional|positional.*dated"):
+        with pytest.raises(ValueError, match="(?i)dated.*plain numbers"):
             subject.selection.interp_like(target)
 
     def test_the_message_points_at_the_alternatives(self):

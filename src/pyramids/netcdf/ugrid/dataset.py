@@ -6143,7 +6143,7 @@ def _bin_by_frequency(coords: list, freq: str) -> tuple[list, list[np.typing.NDA
     Raises:
         ValueError: The coordinates are step positions, or pandas cannot read them as dates.
     """
-    # A mesh with no decoded time coordinate falls back to step positions. pandas reads plain
+    # A mesh whose time names no dates has plain numbers for stamps. pandas reads plain
     # numbers as nanoseconds since the epoch, so `[0, 1, 2]` parses happily and every step lands
     # in the same 1970 month -- the axis collapses to one bin instead of raising. Numbers carry
     # no calendar, so refuse them here, as the docstring says.
@@ -6155,7 +6155,7 @@ def _bin_by_frequency(coords: list, freq: str) -> tuple[list, list[np.typing.NDA
     if numeric:
         raise ValueError(
             f"reduce(groupby={freq!r}) needs date-like time coordinates; this dataset's are "
-            "step positions, which carry no calendar. Pass a per-step label sequence instead."
+            "plain numbers, which carry no calendar. Pass a per-step label sequence instead."
         )
     try:
         with warnings.catch_warnings():
@@ -6691,19 +6691,19 @@ def _interp_scale(source: Any, target: Any) -> tuple[np.ndarray, np.ndarray]:
         tuple: ``(source_scale, target_scale)`` as float arrays.
 
     Raises:
-        ValueError: One axis is dated and the other positional.
+        ValueError: One axis is dated and the other holds plain numbers.
     """
     source_dated, target_dated = _is_dated(source), _is_dated(target)
     if source_dated != target_dated:
         # One side counts seconds from its first stamp and the other counts steps, and there
         # is no defensible mapping between them: feeding both to the interpolator silently
         # answered an hourly source at "step 1" as though that were one second, out by 3600.
-        dated, positional = (
+        dated, numbered = (
             ("this dataset", "`other`") if source_dated else ("`other`", "this dataset")
         )
         raise ValueError(
-            f"interp_like: {dated} has a dated time axis while {positional} is positional "
-            f"(no CF time units), and a step index cannot be placed on a calendar. Give both "
+            f"interp_like: {dated} has a dated time axis while {numbered} has plain numbers "
+            f"(no CF time units), which cannot be placed on a calendar. Give both "
             f"sides real stamps, or use interp_time() to resample onto evenly spaced steps."
         )
     if source_dated:
@@ -7103,21 +7103,68 @@ def _stored_time_values(var: MeshVariable) -> np.typing.NDArray | None:
     return None if stamps is None else np.asarray(stamps)
 
 
-def _stamped_with_text(variables: dict[str, MeshVariable]) -> bool:
-    """Whether a temporal variable carries text on its time axis, such as season names.
+def _dates_to_write(
+    var: MeshVariable,
+) -> tuple[np.typing.NDArray, dict[str, Any]]:
+    """A dated variable's stamps as offsets from its CF units.
 
     Args:
-        variables: The dataset's data variables.
+        var: A variable that keeps CF time units beside its stamps.
 
     Returns:
-        bool: True when at least one stamp is a string.
+        tuple: The offsets, and the attributes that say how to read them.
+
+    Raises:
+        ValueError: Dates and numbers are mixed, or a stamp cannot be expressed in the units.
     """
-    return any(
-        isinstance(stamp, str)
-        for var in variables.values()
-        if var.has_time
-        for stamp in var.attributes.get("time_values") or ()
+    stamps = var.attributes["time_values"]
+    units = str(var.attributes[TIME_UNITS_ATTR])
+    calendar = str(var.attributes.get(TIME_CALENDAR_ATTR) or "standard")
+    if len({isinstance(stamp, Real) for stamp in stamps}) > 1:
+        # Numbers alone are nanoseconds since 1970, which `assign_coords` and `pad` leave in
+        # place of dates. Beside real dates they come from a file that names none, and `6.0`
+        # would be saved as 1970-01-01.
+        raise ValueError("some of its stamps are numbers and others are dates")
+    try:
+        offsets = [encode_cf_time(stamp, units, calendar) for stamp in stamps]
+    except (ValueError, TypeError, OverflowError) as error:
+        raise ValueError(
+            f"re-encoding the stamps against {units!r} failed ({error})"
+        ) from error
+    return (
+        np.asarray(offsets, dtype="float64"),
+        {"standard_name": "time", "units": units, TIME_CALENDAR_ATTR: calendar},
     )
+
+
+def _numbers_to_write(
+    var: MeshVariable,
+) -> tuple[np.typing.NDArray, dict[str, Any]]:
+    """An undated variable's stamps, written as they stand (#1888).
+
+    Args:
+        var: A variable whose stamps have no CF units beside them.
+
+    Returns:
+        tuple: The numbers, and no attributes: a unit would claim they are dates.
+
+    Raises:
+        ValueError: The stamps are labels, dates, not finite, or not one per step.
+    """
+    stamps = var.attributes["time_values"]
+    if any(isinstance(stamp, str) for stamp in stamps):
+        raise ValueError("its stamps are labels, not dates")
+    try:
+        numbers = _as_numbers(stamps)
+    except TypeError as error:
+        raise ValueError(
+            f"{error}, and there are no CF units to store dates in"
+        ) from error
+    if len(numbers) != var.n_time_steps:
+        raise ValueError(
+            f"there are {len(numbers)} stamps for {var.n_time_steps} steps"
+        )
+    return np.asarray(numbers), {}
 
 
 def _time_coordinate_to_write(
@@ -7125,9 +7172,8 @@ def _time_coordinate_to_write(
 ) -> tuple[np.typing.NDArray, dict[str, Any]] | None:
     """The numbers and the attributes a file's time coordinate gets.
 
-    Dates are encoded as offsets from the CF units kept beside them. Plain numbers are written
-    as they stand, without an attribute that would claim they are dates (#1888). Stamps that are
-    lost are reported, since the axis then reads back as positional indices.
+    Stamps that cannot be stored are reported rather than raised: the write goes on, but the
+    axis then reads back as positional indices, and nobody would know why.
 
     Args:
         variables: The dataset's data variables.
@@ -7140,45 +7186,21 @@ def _time_coordinate_to_write(
         for var in variables.values()
         if var.has_time and var.attributes.get("time_values") is not None
     ]
-    dated = next((var for var in stamped if var.attributes.get(TIME_UNITS_ATTR)), None)
-    result: tuple[np.typing.NDArray, dict[str, Any]] | None = None
-    lost = None
-    if dated is not None:
-        units = str(dated.attributes[TIME_UNITS_ATTR])
-        calendar = str(dated.attributes.get(TIME_CALENDAR_ATTR) or "standard")
-        try:
-            offsets = [
-                encode_cf_time(stamp, units, calendar)
-                for stamp in dated.attributes["time_values"]
-            ]
-            result = (
-                np.asarray(offsets, dtype="float64"),
-                {"standard_name": "time", "units": units, TIME_CALENDAR_ATTR: calendar},
-            )
-        except (ValueError, TypeError, OverflowError) as error:
-            # A stamp that will not re-encode leaves the axis bare rather than failing the
-            # write - but it says so, because the degradation this function exists to prevent
-            # is exactly "the dates came back as positional indices and nobody knows why".
-            lost = f"re-encoding the stamps against {units!r} failed ({error})"
-    elif stamped:
-        n_steps = stamped[0].n_time_steps
-        try:
-            numbers = _as_numbers(stamped[0].attributes["time_values"])
-            if len(numbers) == n_steps:
-                result = np.asarray(numbers), {}
-            else:
-                lost = f"there are {len(numbers)} stamps for {n_steps} steps"
-        except (ValueError, TypeError) as error:
-            lost = f"{error}, and there are no CF units to store dates in"
-            if _stamped_with_text(variables):
-                lost = "its stamps are labels, not dates"
-    if lost is not None:
+    dated = [var for var in stamped if var.attributes.get(TIME_UNITS_ATTR)]
+    result = None
+    try:
+        if dated:
+            result = _dates_to_write(dated[0])
+        elif stamped:
+            result = _numbers_to_write(stamped[0])
+    except ValueError as error:
         warnings.warn(
-            f"to_file(): could not write the time coordinate - {lost}. The mesh and its data "
+            f"to_file(): could not write the time coordinate - {error}. The mesh and its data "
             f"are written, but the time axis will read back as positional indices.",
             UserWarning,
-            # This function <- `_write_time_coordinate` <- `to_file` <- the caller.
-            stacklevel=4,
+            # This function <- `_write_time_coordinate` <- `_write_ugrid_netcdf` <-
+            # `_to_file_impl` <- `io.to_file` <- the caller.
+            stacklevel=6,
         )
     return result
 
@@ -7226,8 +7248,8 @@ def _write_time_coordinate(
                 f"its data are written, but the time axis will read back as positional "
                 f"indices.",
                 UserWarning,
-                # `_write_time_coordinate` <- `to_file` <- the caller.
-                stacklevel=3,
+                # This function <- `_write_ugrid_netcdf` <- `_to_file_impl` <- `io.to_file` <- the caller.
+                stacklevel=5,
             )
         return
     coordinate = _time_coordinate_to_write(variables)
@@ -7251,7 +7273,7 @@ def _write_time_coordinate(
                 f"and its data are written, but the time axis will read back as positional "
                 f"indices.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=5,
             )
             return
     write_attributes_to_md_array(array, attributes)
@@ -7262,8 +7284,8 @@ def _write_time_coordinate(
             f"to_file(): the driver refused the time coordinate write ({error}). The mesh and "
             f"its data are written, but the time axis will read back as positional indices.",
             UserWarning,
-            # `_write_time_coordinate` <- `to_file` <- the caller.
-            stacklevel=3,
+            # This function <- `_write_ugrid_netcdf` <- `_to_file_impl` <- `io.to_file` <- the caller.
+            stacklevel=5,
         )
         return
 

@@ -619,6 +619,24 @@ class TestATimeAxisThatNamesNoDates:
         for joined in (dated.concat(numbers), numbers.concat(dated)):
             assert joined.time_stamp == list(range(6)), "neither coordinate fits both"
 
+    def test_a_number_beside_date_units_is_not_saved_as_a_date(self, tmp_path):
+        """The units would turn `0.0` into 1970-01-01, whoever put the two together.
+
+        Args:
+            tmp_path: pytest temp directory.
+        """
+        path = str(tmp_path / "mixed.nc")
+        stamps = [np.datetime64("2020-01-01"), 0.0, 6.0]
+        mesh = _temporal_mesh(stamps, "days since 2020-01-01")
+
+        with pytest.warns(
+            UserWarning, match="some of its stamps are numbers"
+        ) as caught:
+            mesh.io.to_file(path)
+
+        assert MeshDataset.read_file(path).time_stamp == [0, 1, 2]
+        assert caught[0].filename == __file__, "the notice names the caller's line"
+
     def test_two_numeric_axes_are_joined(self, tmp_path):
         """Parts of the same kind keep their numbers, in the order they were joined."""
         first = MeshDataset.read_file(_stored_axis(tmp_path))
