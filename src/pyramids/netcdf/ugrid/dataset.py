@@ -41,7 +41,7 @@ from shapely.geometry import LineString
 
 from pyramids.base import _timeseries
 from pyramids.base._array_ops import array_equals, array_identical
-from pyramids.base._cf_history import CFHistoryMixin, _utc_stamp, history_as_text
+from pyramids.base._cf_history import _utc_stamp, history_as_text
 from pyramids.base._compute_backend import accepts_keyword, require_compute_backend
 from pyramids.base._errors import (
     AlignmentError,
@@ -265,7 +265,7 @@ _FIT_AXIS_NAMES = frozenset({"coefficient", "parameter", "harmonic", "statistic"
 _KEEP_LAYER_COORDINATE: Any = object()
 
 
-class MeshDataset(CFHistoryMixin, _MeshFacades):
+class MeshDataset(_MeshFacades):
     """An unstructured mesh with data variables -- the mesh equivalent of the raster
     :class:`~pyramids.dataset.Dataset` and the vector :class:`~pyramids.feature.FeatureCollection`.
 
@@ -1107,7 +1107,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         history = f"{earlier}\n{line}" if earlier else line
         self._global_attributes = {**self._global_attributes, "history": history}
 
-    def _inherit_cf_history(self, parent: CFHistoryMixin) -> None:
+    def _inherit_cf_history(self, parent: MeshDataset) -> None:
         """Take ``parent``'s history in place of this mesh's own.
 
         An operation built on another recorded one (`spatial.resample` on `selection.reduce`)

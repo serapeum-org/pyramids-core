@@ -4,9 +4,8 @@ CF readers that see a ``Conventions`` tag expect a companion ``history`` global
 attribute — a newest-last, timestamped log of the processing steps that produced
 the file (the ``NCO`` / ``CDO`` / xarray de-facto lineage standard). This module
 provides :class:`CFHistoryMixin`, which the CF-writing classes
-(:class:`pyramids.netcdf.NetCDFBase`,
-:class:`pyramids.dataset.collection.DatasetCollection` and
-:class:`pyramids.netcdf.ugrid.MeshDataset`) inherit so a chain of
+(:class:`pyramids.netcdf.NetCDFBase` and
+:class:`pyramids.dataset.collection.DatasetCollection`) inherit so a chain of
 mutating operations records itself and is stamped onto the written file.
 
 The chain is the single source of truth: it is seeded from an input file's own
@@ -14,8 +13,11 @@ The chain is the single source of truth: it is seeded from an input file's own
 write seams emit it. A value set by hand through
 :meth:`pyramids.netcdf.NetCDFBase.set_global_attribute` overrides the chain rather
 than being duplicated by it. Raster / GeoTIFF ``history`` is out of scope — the
-mixin lives only on the classes that write CF NetCDF. A mesh keeps no chain of its own:
-its operations carry the global attributes along, so the ``history`` attribute is the chain.
+mixin lives only on the two classes that write CF NetCDFBase.
+
+:class:`pyramids.netcdf.ugrid.MeshDataset` records its operations too, without the mixin:
+its derivations carry the global attributes along, so the ``history`` attribute itself is
+the chain. It meets :class:`RecordsHistory`, which is all :func:`stamps_history` asks for.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, TypeVar, cast
+from typing import Any, Protocol, TypeVar, cast, runtime_checkable
 
 #: The decorated method, returned with its own type so callers keep its signature.
 _Method = TypeVar("_Method", bound=Callable[..., Any])
@@ -81,6 +83,17 @@ def history_as_text(value: Any) -> str | None:
         else str(value)
     )
     return text if text.strip() else None
+
+
+@runtime_checkable
+class RecordsHistory(Protocol):
+    """An object :func:`stamps_history` can add a line to."""
+
+    def _inherit_cf_history(self, parent: Any) -> None:
+        """Replace this object's history with ``parent``'s."""
+
+    def _stamp_history(self, action: str) -> None:
+        """Append one timestamped line for ``action``."""
 
 
 class CFHistoryMixin:
@@ -219,20 +232,20 @@ class CFHistoryMixin:
         return None
 
 
-def _history_receiver(owner: Any) -> CFHistoryMixin | None:
+def _history_receiver(owner: Any) -> RecordsHistory | None:
     """The object whose chain a call on ``owner`` extends.
 
     Args:
         owner: The object the decorated method was called on.
 
     Returns:
-        CFHistoryMixin | None: ``owner`` itself, or the dataset behind it when ``owner`` is an
+        RecordsHistory | None: ``owner`` itself, or the dataset behind it when ``owner`` is an
             engine accessor. ``None`` when neither keeps a history, as for a plain raster.
     """
     receiver = owner
-    if not isinstance(owner, CFHistoryMixin):
+    if not isinstance(owner, RecordsHistory):
         receiver = getattr(owner, "_ds", None)
-    return receiver if isinstance(receiver, CFHistoryMixin) else None
+    return receiver if isinstance(receiver, RecordsHistory) else None
 
 
 def stamps_history(
@@ -241,9 +254,9 @@ def stamps_history(
     """Decorate a mutating method so its result records one provenance line.
 
     After the wrapped method runs, the line is appended to whatever it returns:
-    a new :class:`CFHistoryMixin` result first inherits the receiver's chain and
+    a new :class:`RecordsHistory` result first inherits the receiver's chain and
     then gains the line; an in-place result (``self`` or ``None``) appends to the
-    receiver; a list/tuple of results stamps each :class:`CFHistoryMixin` element.
+    receiver; a list/tuple of results stamps each :class:`RecordsHistory` element.
     Anything else (e.g. a deferred ``dask`` ``Delayed``) is left untouched and the
     line is recorded on the receiver instead, so the chain is never lost.
 
@@ -281,18 +294,18 @@ def stamps_history(
     return decorator
 
 
-def _record_history(receiver: CFHistoryMixin, result: Any, label: str) -> None:
+def _record_history(receiver: RecordsHistory, result: Any, label: str) -> None:
     """Append ``label`` to the right object(s) for a mutating op's ``result``.
 
     See :func:`stamps_history` for the dispatch rules.
     """
-    if isinstance(result, CFHistoryMixin) and result is not receiver:
+    if isinstance(result, RecordsHistory) and result is not receiver:
         result._inherit_cf_history(receiver)
         result._stamp_history(label)
     elif isinstance(result, (list, tuple)):
         stamped_any = False
         for item in result:
-            if isinstance(item, CFHistoryMixin):
+            if isinstance(item, RecordsHistory):
                 item._inherit_cf_history(receiver)
                 item._stamp_history(label)
                 stamped_any = True
