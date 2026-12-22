@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid.dataset import MeshDataset
@@ -659,3 +660,26 @@ class TestExtraDimension:
         assert dims["mesh2d_nFaces"].GetSize() == 3, (
             "the element dim must match n_elements"
         )
+
+
+class TestTheConnectivityFillValueIsStored:
+    """A padded face needs its `_FillValue` on disk, or a reader takes the padding for a node (#1856)."""
+
+    def test_the_fill_value_is_readable_from_the_file(self, tmp_path):
+        """GDAL reads back `-999` for a triangle padded to a quad's width.
+
+        Test scenario:
+            netCDF refuses a fill value once a variable holds data, so writing the values first left
+            an empty `_FillValue` attribute behind. GDAL then reported an arbitrary number (`0.0` and
+            `8.0` on two runs), and the kerchunk builder crashed on the empty attribute.
+        """
+        path = str(tmp_path / "mixed.nc")
+        MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0, 2.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0, 0.0]),
+            face_node_connectivity=np.array([[0, 1, 2, 3], [1, 4, 2, -1]]),
+        ).io.to_file(path)
+        group = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+        faces = group.OpenMDArray("mesh2d_face_nodes")
+        assert faces.GetNoDataValue() == -999
+        assert faces.ReadAsArray().tolist() == [[0, 1, 2, 3], [1, 4, 2, -999]]
