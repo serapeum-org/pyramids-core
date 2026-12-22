@@ -1396,6 +1396,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Returns:
             np.ndarray | None: The values in axis order. `None` for the element axis, for a time
                 or layer axis that carries no coordinate, and for a name the mesh does not have.
+                A stored time coordinate without CF units also answers `None`: the reader keeps
+                only stamps it can decode.
 
         Examples:
             - Six-hourly offsets, stored against a start date:
@@ -7072,10 +7074,11 @@ def _time_coordinate_name(variables: dict[str, MeshVariable]) -> str | None:
     assuming ``"time"``. A CF coordinate variable is conventionally named after its dimension,
     which is what makes this usable as the array name to open.
 
-    A variable that carries **no** dimension names — a driver may build one — still reports ``has_time`` and a ``time_index``, so the
-    axis exists and only its name is unknown. Those fall back to ``"time"``, the name the
-    writer registers the dimension under. Returning ``None`` for them meant the whole CF
-    coordinate write was skipped for any dataset a caller built in memory, silently.
+    A variable that carries **no** dimension names — a driver may build one — still reports
+    ``has_time`` and a ``time_index``, so the axis exists and only its name is unknown. Those fall
+    back to ``"time"``, the name the writer registers the dimension under. Returning ``None`` for
+    them meant the whole CF coordinate write was skipped for any dataset a caller built in memory,
+    silently.
 
     Args:
         variables: The data variables already built.

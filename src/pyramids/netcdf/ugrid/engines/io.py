@@ -22,8 +22,8 @@ engine so it does not re-emit the variables family's deprecation warning.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -36,6 +36,8 @@ from pyramids.netcdf.ugrid import vector_ops as _vector_ops
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pyramids.dataset import Dataset
     from pyramids.netcdf.ugrid.branches import Network
 
@@ -52,9 +54,9 @@ def _refuse_classic_netcdf(path: str | Path) -> None:
     Raises:
         ValueError: The file starts with the classic signature, `CDF`.
     """
-    source = Path(path)
-    if source.is_file():
-        with source.open("rb") as stream:
+    # `os.path.isfile`, not `Path.is_file`: a long signed URL makes the latter raise on Linux.
+    if os.path.isfile(path):
+        with open(path, "rb") as stream:
             signature = stream.read(3)
         if signature == b"CDF":
             raise ValueError(
