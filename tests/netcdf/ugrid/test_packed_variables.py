@@ -7,13 +7,16 @@ dropped the packing, so the physical values were gone. GDAL's own unscaled view 
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from osgeo import gdal
 
 from pyramids.base.vertical import LayerCoordinate
 from pyramids.netcdf.ugrid import MeshDataset, Network
-from pyramids.netcdf.ugrid.io import parse_network1d
+from pyramids.netcdf.ugrid.io import parse_network1d, parse_ugrid_topology
+from pyramids.netcdf.ugrid.mesh import Mesh2d
 
 pytestmark = pytest.mark.core
 
@@ -138,6 +141,15 @@ class TestTheCoordinatesAreUnpacked:
         assert mesh.node_y.tolist() == [0.0, 0.0, 1.0, 1.0], (
             "an unpacked one is untouched"
         )
+
+    def test_a_mesh_without_node_coordinates_is_refused(self, packed_file):
+        """The coordinates are the one part a mesh cannot be read without."""
+        source = gdal.OpenEx(packed_file, gdal.OF_MULTIDIM_RASTER)
+        root = source.GetRootGroup()
+        topology = replace(parse_ugrid_topology(root)[0], node_x_var="")
+
+        with pytest.raises(ValueError, match="Cannot read node coordinate arrays"):
+            Mesh2d._from_gdal_group(root, topology)
 
     def test_a_packed_layer_coordinate(self, stored_mesh, tmp_path):
         """Sigma levels are commonly stored as scaled integers."""

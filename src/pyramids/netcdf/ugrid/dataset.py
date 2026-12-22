@@ -7161,11 +7161,15 @@ def _time_coordinate_to_write(
             # is exactly "the dates came back as positional indices and nobody knows why".
             lost = f"re-encoding the stamps against {units!r} failed ({error})"
     elif stamped:
+        n_steps = stamped[0].n_time_steps
         try:
             numbers = _as_numbers(stamped[0].attributes["time_values"])
-            if len(numbers) == stamped[0].n_time_steps:
+            if len(numbers) == n_steps:
                 result = np.asarray(numbers), {}
-        except (ValueError, TypeError):
+            else:
+                lost = f"there are {len(numbers)} stamps for {n_steps} steps"
+        except (ValueError, TypeError) as error:
+            lost = f"{error}, and there are no CF units to store dates in"
             if _stamped_with_text(variables):
                 lost = "its stamps are labels, not dates"
     if lost is not None:

@@ -626,12 +626,29 @@ class TestATimeAxisThatNamesNoDates:
 
         assert first.concat(second).time_stamp == [0.0, 6.0, 12.0, 18.0, 24.0, 30.0]
 
-    def test_a_count_that_does_not_fit_the_axis_is_not_written(self, tmp_path):
-        """Two numbers for three steps are no coordinate, and the write still succeeds."""
-        path = str(tmp_path / "short.nc")
+    @pytest.mark.parametrize(
+        "stamps, reason",
+        [
+            ([0.0, 6.0], "2 stamps for 3 steps"),
+            ([0.0, 6.0, np.nan], "not all finite"),
+            ([np.datetime64(f"2020-01-0{day}") for day in (1, 2, 3)], "no CF units"),
+        ],
+        ids=["count", "gap", "dates"],
+    )
+    def test_stamps_that_cannot_be_written_are_reported(self, tmp_path, stamps, reason):
+        """The write succeeds without the coordinate, and says why.
+
+        Args:
+            tmp_path: pytest temp directory.
+            stamps: Stamps kept without any CF units.
+            reason: What the warning has to name.
+        """
+        path = str(tmp_path / "lost.nc")
         mesh = _temporal_mesh()
-        mesh["depth"].attributes = {"time_values": [0.0, 6.0]}
-        mesh.io.to_file(path)
+        mesh["depth"].attributes = {"time_values": stamps}
+
+        with pytest.warns(UserWarning, match=reason):
+            mesh.io.to_file(path)
 
         assert MeshDataset.read_file(path).time_stamp == [0, 1, 2]
 
