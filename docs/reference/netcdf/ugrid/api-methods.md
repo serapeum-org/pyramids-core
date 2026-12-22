@@ -30,14 +30,16 @@ grouped by category.
 | `nbytes` | **(D)** | Size of the data variables in bytes, without reading them |
 | `dimension_names` | **(D)** | Names of the dimensions the data variables span, or `None` |
 | `dimension_sizes` | **(D)** | Length of each of those dimensions |
+| `coords` | **(D)** | `{name: values}` for the dimensions that carry a coordinate |
 | `global_attributes` | **(D)** | File-level NetCDF attributes dict |
+| `cf_history` | **(D)** | The recorded processing steps, one per line, or `""` |
 | `n_node` | **(D)** | Number of mesh nodes |
 | `n_face` | **(D)** | Number of mesh faces |
 | `n_edge` | **(D)** | Number of mesh edges |
 | `variables` | **(D)** | Read-only `{name: MeshVariable}` mapping that also carries the editing verbs |
 | `data_vars` | **(D)** | *Deprecated* — copy of the `{name: MeshVariable}` mapping; use `variables` |
 | `metadata` | **(D)** | Full metadata summary (`MeshMetadata`) |
-| `time_stamp` | **(D)** | Parsed time coordinate values, or `None` |
+| `time_stamp` | **(D)** | Time stamps: dates, or plain numbers if the axis names none; `None` without one |
 | `time_values` | **(D)** | Deprecated alias for `time_stamp` |
 | `volume_topology` | **(D)** | Ragged vertical layering, or `None` |
 | `n_volume` | **(D)** | Total number of 3-D volumes, or `None` |
@@ -141,6 +143,7 @@ both paths.
 | `isin(test_values, variable_name)` | **(F)** | Boolean mask for set membership |
 | `where(cond, other, variable_name)` | **(F)** | Keep the elements a condition selects, mask the rest |
 | `apply(func, variable_name)` | **(F)** | Apply a function elementwise, keeping the shape |
+| `combine(other, func, variable_name)` | **(F)** | Combine a variable of two meshes, keeping their gaps |
 | `convert_units(target, variable_name)` | **(D)** | Convert values to target units (shared affine table) |
 
 ---
