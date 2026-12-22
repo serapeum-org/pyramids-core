@@ -76,7 +76,8 @@ interop = ["xarray>=2023.1.0"]
 # The ONLY core group that installs the plugin. pyramids-lazy is a backend plugin (discovered via
 # the `pyramids.compute_backend` entry point) exactly like pyramids-eo / pyramids-mesh — core's main
 # test envs install NO plugin and all heavy lazy testing lives in the pyramids-lazy repo. This small
-# `e2e` group exists only for the handful of smoke tests that need a real backend AND a core-only
+# `e2e` group exists for the lazy example notebooks (run by the `e2e` env in CI and by the `docs` env
+# when the site is built) and the handful of smoke tests that need a real backend AND a core-only
 # test dep the plugin must not carry: the lazy PLOT tests (need cleopatra) and the chunked xarray
 # INTEROP tests (need xarray). Released version only — they exercise netcdf lazy methods already on
 # PyPI, so this never gates on an unreleased plugin. The same-named `e2e` pixi feature maps here.
@@ -415,15 +416,16 @@ bare = { features = ["gdal", "dev"], solve-group = "bare" }
 dev = { features = ["gdal", "viz", "dev", "interop", "lazy", "stac", "parquet"], solve-group = "default" }
 lazy = { features = ["gdal", "viz", "dev", "lazy"], solve-group = "default" }
 parquet = { features = ["gdal", "viz", "dev", "interop", "lazy", "parquet"], solve-group = "default" }
-# e2e: the ONE core env that installs the plugin (the `e2e` group), for the small lazy-plot +
-# chunked-interop smoke tests that need a real backend plus cleopatra/xarray. Its own solve-group so
-# the plugin (and the dask it brings) never leaks into the plugin-free main envs above. Run as a
+# e2e: the ONE core test env that installs the plugin (the `e2e` group), for the small lazy-plot +
+# chunked-interop smoke tests and the lazy example notebooks (`docs` installs it for those too).
+# Its own solve-group so the plugin (and the dask it brings) never leaks into the plugin-free main envs above. Run as a
 # separate CI step; `-m e2e` selects it.
 e2e = { features = ["gdal", "viz", "dev", "interop", "lazy", "e2e"], solve-group = "e2e" }
 # `docs` also carries the notebook runtime features (viz/cleopatra, interop, lazy, stac,
-# parquet) so the mkdocs-deploy action can execute the example notebooks in CI and render
+# parquet, and e2e for the pyramids-lazy backend the lazy notebooks need) so the mkdocs-deploy
+# action can execute the example notebooks in CI and render
 # real outputs. See .github/workflows/github-pages-mkdocs.yml (notebooks-path).
-docs = { features = ["gdal", "docs", "viz", "interop", "lazy", "stac", "parquet"], solve-group = "docs" }
+docs = { features = ["gdal", "docs", "viz", "interop", "lazy", "stac", "parquet", "e2e"], solve-group = "docs" }
 # py3XX envs include `lazy` so the `interop-tests` step has the interop data stack
 # (zarr / dask / s3fs / fsspec) its interop tests need, run with real deps. `parquet`
 # (pyarrow) is left out on purpose: it would un-skip the core OGR-Parquet tests, which
