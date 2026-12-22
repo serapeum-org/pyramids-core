@@ -608,7 +608,7 @@ class MeshDataset(CFHistoryMixin, _MeshFacades):
         )
         # Decode the CF time coordinate onto the temporal variables, so `time_stamp` answers
         # real datetimes instead of positional indices wherever the file supplies the stamps
-        # (issue #1381). Inert for a file with no CF time units.
+        # (issue #1381), and the stored numbers where they name no dates (#1888).
         _decode_time_coordinate(rg, data_variables)
 
         global_attrs = _read_attributes(rg)
@@ -6678,7 +6678,7 @@ def _interp_scale(source: Any, target: Any) -> tuple[np.ndarray, np.ndarray]:
     to ``Y+1.0``. Measuring the target from the source's first stamp instead cannot work across
     calendars at all, because ``cftime`` refuses to subtract two dates on different calendars.
 
-    Two undated axes are positional on both sides, which is coherent — a step index means the
+    Two undated axes are plain numbers on both sides, which is coherent — a number means the
     same thing in each — so they are used as plain numbers. A **mixed** pair is refused: one
     side counting seconds and the other counting steps has no common scale, and answering
     anyway was wrong by whatever the step interval happens to be.

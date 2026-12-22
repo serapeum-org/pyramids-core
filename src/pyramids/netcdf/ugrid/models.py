@@ -608,7 +608,12 @@ class MeshVariable:
 
     @property
     def data(self) -> np.typing.NDArray | None:
-        """Return the data array, triggering lazy load if needed."""
+        """The values, read from the file on first access.
+
+        A variable the file packs with `scale_factor` / `add_offset` is in physical units, with
+        `NaN` for its gaps. Any other keeps the stored dtype and marks its gaps with
+        :attr:`nodata`.
+        """
         if self._data is None and self._loader is not None:
             self._data = self._loader()
         return self._data
