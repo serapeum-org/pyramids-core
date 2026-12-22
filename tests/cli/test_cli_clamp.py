@@ -157,8 +157,16 @@ class TestCollectionClip:
         ).io.to_file(str(folder / "g0.tif"))
         assert (
             main(
-                ["collection", "clip", str(folder / "*.tif"), str(tmp_path / "o"),
-                 "--lower", "6", "--upper", "2"]
+                [
+                    "collection",
+                    "clip",
+                    str(folder / "*.tif"),
+                    str(tmp_path / "o"),
+                    "--lower",
+                    "6",
+                    "--upper",
+                    "2",
+                ]
             )
             != 0
         )
@@ -337,8 +345,18 @@ class TestNcClip:
         out = str(tmp_path / "x.nc")
         assert (
             main(
-                ["nc", "clip", self._NC, out, "--var", "temperature",
-                 "--lower", "260", "--upper", "250"]
+                [
+                    "nc",
+                    "clip",
+                    self._NC,
+                    out,
+                    "--var",
+                    "temperature",
+                    "--lower",
+                    "260",
+                    "--upper",
+                    "250",
+                ]
             )
             != 0
         )

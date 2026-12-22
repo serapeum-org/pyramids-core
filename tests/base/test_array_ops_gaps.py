@@ -175,7 +175,9 @@ class TestClipValues:
 
     def test_default_bound_names_are_min_and_max(self):
         """With no `bound_names`, the crossed message keeps the Python `min`/`max` spelling."""
-        with pytest.raises(ValueError, match=r"needs min at or below max, got min=8\.0 above max=2\.0"):
+        with pytest.raises(
+            ValueError, match=r"needs min at or below max, got min=8\.0 above max=2\.0"
+        ):
             clip_values(np.array([1.0, 9.0]), 8.0, 2.0, domain=np.array([True, True]))
 
     def test_bound_names_rename_the_crossed_message(self):
