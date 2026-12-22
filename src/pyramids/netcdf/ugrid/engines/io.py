@@ -1,7 +1,8 @@
 """I/O engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.io``).
 
 Owns the serialisation / hand-off-to-disk family -- writing the mesh out (``to_file`` /
-``to_bytes`` / ``to_zarr``) and the bridges that turn it into a different data model
+``to_bytes`` / ``to_zarr``), indexing a file on disk
+(``to_kerchunk`` / ``combine_kerchunk``) and the bridges that turn it into a different data model
 (``to_dataset`` to a regular raster, ``rasterize_like`` onto an existing raster's grid, ``burn``
 of vector geometry onto the faces). It mirrors the raster ``Dataset`` / ``NetCDFBase`` write surface;
 the flat ``mesh.<name>`` methods remain as deprecating facades that delegate here.
@@ -21,21 +22,46 @@ engine so it does not re-emit the variables family's deprecation warning.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from pandas import DataFrame
 
+from pyramids.base._compute_backend import require_compute_backend
 from pyramids.netcdf.ugrid import interop_xarray as _interop
 from pyramids.netcdf.ugrid import regrid as _regrid
 from pyramids.netcdf.ugrid import vector_ops as _vector_ops
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from pyramids.dataset import Dataset
     from pyramids.netcdf.ugrid.branches import Network
+
+
+def _refuse_classic_netcdf(path: str | Path) -> None:
+    """Raise for a local file in the classic NetCDF format, which kerchunk cannot index.
+
+    The backend reads the file with h5py, whose error for one is `file signature not found`. UGRID
+    files are often classic, so the reason and the remedy are given instead. A URL is not probed.
+
+    Args:
+        path: The file about to be indexed.
+
+    Raises:
+        ValueError: The file starts with the classic signature, `CDF`.
+    """
+    source = Path(path)
+    if source.is_file():
+        with source.open("rb") as stream:
+            signature = stream.read(3)
+        if signature == b"CDF":
+            raise ValueError(
+                f"kerchunk indexes NetCDF-4 (HDF5) files, and this is a classic NetCDF file: "
+                f"{str(path)!r}. Read it with MeshDataset.read_file and write it with "
+                f"mesh.io.to_file, which writes NetCDF-4, then index that."
+            )
 
 
 class _MeshIO(_MeshEngine):
@@ -321,6 +347,117 @@ class _MeshIO(_MeshEngine):
             mesh_name=self._ds.mesh_name,
             crs_wkt=self._ds.crs_wkt,
             **kwargs,
+        )
+
+    def to_kerchunk(
+        self,
+        output_path: str | Path,
+        *,
+        inline_threshold: int = 500,
+        vlen_encode: str = "embed",
+    ) -> dict:
+        """Write a kerchunk JSON manifest for the file this mesh was read from.
+
+        The manifest holds the byte range of every chunk, so a Zarr reader can open the file in
+        pieces, from cloud storage for example, without converting it. It indexes the file on
+        disk: a selection or an edit made in memory is not in it. Requires the `pyramids-lazy`
+        backend.
+
+        Args:
+            output_path: Path where the manifest is written.
+            inline_threshold: Chunks smaller than this many bytes are embedded in the manifest
+                rather than referenced. Defaults to 500.
+            vlen_encode: How variable-length strings are handled. Defaults to `"embed"`.
+
+        Returns:
+            dict: The manifest that was written.
+
+        Raises:
+            ValueError: The mesh was built in memory, so there is no file to index; or its file
+                is classic NetCDF, which has no HDF5 chunks.
+            OptionalPackageDoesNotExist: `pyramids-lazy` is not installed.
+
+        Examples:
+            - Index one model result:
+
+                ```python
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.read_file("run_map.nc")  # doctest: +SKIP
+                >>> manifest = mesh.io.to_kerchunk("run_map.json")  # doctest: +SKIP
+
+                ```
+
+        See Also:
+            combine_kerchunk: One manifest over many files.
+            to_zarr: A converted copy, holding what is in memory.
+        """
+        source = self._ds.file_name
+        if source is None:
+            raise ValueError(
+                "to_kerchunk indexes the file a mesh was read from, and this mesh was built in "
+                "memory (`_file_name` is None). Write it with mesh.io.to_file and read that."
+            )
+        _refuse_classic_netcdf(source)
+        return require_compute_backend().to_kerchunk(
+            source,
+            output_path,
+            inline_threshold=inline_threshold,
+            vlen_encode=vlen_encode,
+        )
+
+    @staticmethod
+    def combine_kerchunk(
+        paths: Sequence[str | Path],
+        output_path: str | Path,
+        *,
+        concat_dims: Sequence[str] = ("time",),
+        identical_dims: Sequence[str] = (),
+        inline_threshold: int = 500,
+    ) -> dict:
+        """Write one kerchunk JSON manifest spanning many mesh files.
+
+        The files must share one topology: variables along `concat_dims` are joined, and the
+        rest, the mesh included, are taken from the first file. Only `paths` is read; the mesh
+        this is called on plays no part. Requires the `pyramids-lazy` backend.
+
+        Args:
+            paths: The files, in the order to join them.
+            output_path: Path where the manifest is written.
+            concat_dims: The dimension to join along. Defaults to `("time",)`.
+            identical_dims: Dimensions expected to match across the files. Defaults to none,
+                since a mesh has no `lat` and `lon` axes.
+            inline_threshold: Chunks smaller than this many bytes are embedded in the manifest
+                rather than referenced. Defaults to 500.
+
+        Returns:
+            dict: The manifest that was written.
+
+        Raises:
+            ValueError: One of the files is classic NetCDF, which has no HDF5 chunks.
+            OptionalPackageDoesNotExist: `pyramids-lazy` is not installed.
+
+        Examples:
+            - Join a month of daily results:
+
+                ```python
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> days = [f"day_{day:02d}.nc" for day in range(1, 31)]
+                >>> mesh = MeshDataset.read_file(days[0])  # doctest: +SKIP
+                >>> manifest = mesh.io.combine_kerchunk(days, "month.json")  # doctest: +SKIP
+
+                ```
+
+        See Also:
+            to_kerchunk: The manifest of one file.
+        """
+        for path in paths:
+            _refuse_classic_netcdf(path)
+        return require_compute_backend().combine_kerchunk(
+            paths,
+            output_path,
+            concat_dims=concat_dims,
+            identical_dims=identical_dims,
+            inline_threshold=inline_threshold,
         )
 
     def rasterize_like(
