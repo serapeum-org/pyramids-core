@@ -1461,6 +1461,10 @@ on save:
 - `selection.differentiate`, `integrate` and the fits work per stored unit instead of per step.
 - A unit such as `hours` is not kept, so the saved file holds the numbers without it.
 
+**Dates stay dates on a mesh's time axis.** After `selection.assign_coords` with dates, `selection.pad` or
+`selection.groupby_bins`, `time_stamp` used to give nanoseconds since 1970, such as `1.5778368e+18`. It now gives
+`datetime64` values, as for a mesh read from a file. `assign_coords` also takes pandas and `cftime` dates.
+
 **A packed mesh file reads in physical units.** A variable stored with `scale_factor` / `add_offset` used to read as the
 stored counts ([#1887](https://github.com/serapeum-org/pyramids-core/issues/1887)). It now reads as `float64`, with
 `NaN` for the gaps. If you applied the scale and offset yourself, remove that step. `valid_min`, `valid_max` and

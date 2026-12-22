@@ -4575,7 +4575,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         """
         self._require_temporal("assign_coords")
         given = list(stamps)
-        new = [float(v) for v in given]
+        new = _as_stamps(given)
         new_vars: dict[str, MeshVariable] = {}
         for name, var in self._data_variables.items():
             if not var.has_time:
@@ -4809,7 +4809,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             data = var.data
             if data is None:
                 raise ValueError(f"Variable {name!r} has no loaded data to bin.")
-            coord = np.asarray(_variable_time_coord(var), dtype="float64")
+            stamps = _variable_time_coord(var)
+            coord = np.asarray(stamps, dtype="float64")
             if isinstance(bins, int):
                 edges = np.linspace(coord.min(), coord.max(), bins + 1)
                 # The last bin has to include the final stamp; `np.digitize` is half-open, so
@@ -4832,13 +4833,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 else np.asarray(data, dtype="float64")
             )
             reduced = reduce_groups(masked, axis, groups, how, skipna, None, q)
-            centres = [
+            centres: list[Any] = [
                 float((edges[b] + edges[b + 1]) / 2.0) for b in range(len(edges) - 1)
             ]
             moved = var.with_data(
                 np.asarray(reduced),
                 active=None if var.active_has_time else _KEEP_ACTIVE,
             )
+            if _is_dated(stamps):
+                # The arithmetic ran on nanoseconds since 1970; the centres are dates again.
+                centres = [np.datetime64(round(centre), "ns") for centre in centres]
             moved.attributes = {**var.attributes, "time_values": centres}
             new_vars[name] = moved
         return self._rebuild(new_vars)
@@ -6370,7 +6374,26 @@ def _restore_variable_blocks(mesh: MeshDataset, blocks: dict[str, Any]) -> None:
             variable.dimensions = tuple(block["dimensions"])
 
 
-def _padded_stamps(coord: Any, before: int, after: int) -> list[float]:
+def _as_stamps(given: list) -> list:
+    """Stamps a caller gave, in the form a file's own take.
+
+    Args:
+        given: Dates of any kind, or numbers.
+
+    Returns:
+        list: `datetime64[ns]` for dates, `cftime` objects as they are, since a model calendar
+            has days `datetime64` cannot hold, and floats for numbers.
+    """
+    if not _is_dated(given):
+        result = [float(stamp) for stamp in given]
+    elif hasattr(given[0], "calendar"):
+        result = given
+    else:
+        result = list(np.asarray(given, dtype="datetime64[ns]"))
+    return result
+
+
+def _padded_stamps(coord: Any, before: int, after: int) -> list:
     """Extend a time coordinate by `before`/`after` steps, continuing its own spacing.
 
     Args:
@@ -6379,14 +6402,16 @@ def _padded_stamps(coord: Any, before: int, after: int) -> list[float]:
         after: Steps to append.
 
     Returns:
-        list[float]: The extended stamps.
+        list: The extended stamps, dates beside dates and floats beside numbers.
     """
-    stamps = [float(v) for v in coord]
+    stamps = _as_stamps(list(coord))
     # One step defines the spacing to continue; an irregular axis uses its first and last gap,
     # which is what `np.diff` reports at either end. A single-step axis has no spacing to read,
-    # so the new stamps step by 1.0 -- positional, like the rest of the mesh's fallbacks.
-    lead = stamps[1] - stamps[0] if len(stamps) > 1 else 1.0
-    tail = stamps[-1] - stamps[-2] if len(stamps) > 1 else 1.0
+    # so the new stamps step by 1.0 -- positional, like the rest of the mesh's fallbacks -- or
+    # by the smallest step a date takes.
+    one: Any = np.timedelta64(1, "ns") if _is_dated(stamps) else 1.0
+    lead = stamps[1] - stamps[0] if len(stamps) > 1 else one
+    tail = stamps[-1] - stamps[-2] if len(stamps) > 1 else one
     head = [stamps[0] - lead * (before - i) for i in range(before)]
     foot = [stamps[-1] + tail * (i + 1) for i in range(after)]
     return head + stamps + foot
@@ -6942,7 +6967,7 @@ def _concat_temporal_variable(
     axis = cast("int", var.time_axis_index)
     arrays: list[np.typing.NDArray] = []
     times: list[Any] = []
-    kinds: set[bool] = set()
+    is_number: set[bool] = set()
     has_times = True
     for part in parts:
         pv = part._data_variables[name]
@@ -6962,8 +6987,8 @@ def _concat_temporal_variable(
             has_times = False
         else:
             times.extend(list(part_times))
-            kinds.add(_is_dated(part_times))
-    if len(kinds) > 1:
+            is_number.update(isinstance(stamp, Real) for stamp in part_times)
+    if len(is_number) > 1:
         # One file's plain numbers beside another's dates: the units kept for the dates would
         # turn the numbers into dates too.
         has_times = False
@@ -6972,12 +6997,9 @@ def _concat_temporal_variable(
         new_var.attributes = {**var.attributes, "time_values": times}
     elif "time_values" in new_var.attributes:
         # Some part had no time coordinate, or one of another kind, so the joined axis has
-        # none; drop the stale, too-short `time_values` carried over by with_data.
-        new_var.attributes = {
-            key: value
-            for key, value in new_var.attributes.items()
-            if key != "time_values"
-        }
+        # none; drop the stale, too-short `time_values` carried over by with_data, and the units
+        # with them: beside step positions they would read as dates in 1970.
+        new_var.attributes = _without_time_metadata(new_var.attributes)
     return new_var
 
 
