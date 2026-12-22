@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4501,10 +4501,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids-raster-warp" class="md-nav__link">
+  <a href="#pyramids-raster-reproject" class="md-nav__link">
     <span class="md-ellipsis">
       
-        pyramids raster warp
+        pyramids raster reproject
       
     </span>
   </a>
@@ -9416,10 +9416,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids-raster-warp" class="md-nav__link">
+  <a href="#pyramids-raster-reproject" class="md-nav__link">
     <span class="md-ellipsis">
       
-        pyramids raster warp
+        pyramids raster reproject
       
     </span>
   </a>
@@ -10063,8 +10063,8 @@ suggestion.</p>
 <li><code>convert</code> — re-save a raster in another format</li>
 <li><code>convert-units</code> — transform band values to another unit</li>
 <li><code>count-domain-cells</code> — number of a band's valid (non-no-data) cells</li>
-<li><code>create</code> — allocate a new raster, optionally no-data filled</li>
-<li><code>create-empty</code> — allocate a header-only raster (out-of-core sibling)</li>
+<li><code>create</code> — allocate a new raster (placement optional; sparse/out-of-core for .tif)</li>
+<li><code>create-empty</code> — deprecated alias of <code>create</code> (warns and forwards; #1882)</li>
 <li><code>crop</code> — crop a raster by bbox or vector mask</li>
 <li><code>dataset-like</code> — stamp a template's georeference onto a .npy array</li>
 <li><code>domain-area</code> — ground area of a band's valid cells</li>
@@ -10093,7 +10093,8 @@ suggestion.</p>
 <li><code>shapes</code> — vectorize a raster to a vector file (one feature per cell)</li>
 <li><code>stats</code> — band statistics (min/max/mean/std)</li>
 <li><code>subdataset</code> — extract one subdataset of a container to a raster</li>
-<li><code>warp</code> — reproject a raster</li>
+<li><code>reproject</code> — reproject a raster to a target CRS</li>
+<li><code>warp</code> — deprecated alias of <code>reproject</code> (#1883)</li>
 <li><code>where</code> — keep the cells a condition selects and mask the rest</li>
 <li><code>zonal-stats</code> — statistics per polygon zone or raster category</li>
 <li><code>advanced</code> …</li>
@@ -10819,9 +10820,11 @@ left out of the clamping and re-marked afterwards, so a declared no-data cell is
 </tbody>
 </table>
 <h4 id="pyramids-raster-create"><a class="toclink" href="#pyramids-raster-create"><code>pyramids raster create</code></a><a class="headerlink" href="#pyramids-raster-create" title="Permanent link">#</a></h4>
-<p>allocate a new raster, optionally no-data filled</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pyramids raster create [-h] --rows ROWS --columns COLUMNS --dtype DTYPE --bands BANDS [--geo X DX RX Y RY DY] [--top-left X Y] [--cell-size CELL_SIZE] [--epsg EPSG] [--no-data-value NO_DATA_VALUE] [--overwrite] output
+<p>allocate a new raster (placement optional; sparse/out-of-core for .tif)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pyramids raster create [-h] --rows ROWS --columns COLUMNS [--dtype DTYPE] [--bands BANDS] [--geo X DX RX Y RY DY] [--top-left X Y] [--cell-size CELL_SIZE] [--epsg EPSG] [--no-data-value NO_DATA_VALUE] [--overwrite] output
 </code></pre></div>
+<p>Placement is optional: with no <code>--geo</code> / <code>--top-left</code> the raster keeps the identity transform. A <code>.tif</code> target is
+sparse, tiled and BigTIFF, so a large header-only raster costs O(1) RAM and no disk until written.</p>
 <table>
 <thead>
 <tr>
@@ -10859,13 +10862,13 @@ left out of the clamping and re-marked afterwards, so a declared no-data cell is
 </tr>
 <tr>
 <td><code>--dtype</code></td>
-<td><strong>required</strong></td>
-<td>numpy dtype name (e.g. float32)</td>
+<td>optional</td>
+<td>numpy dtype name (default: float32)</td>
 </tr>
 <tr>
 <td><code>--bands</code></td>
-<td><strong>required</strong></td>
-<td>number of bands</td>
+<td>optional</td>
+<td>number of bands (default: 1)</td>
 </tr>
 <tr>
 <td><code>--geo</code></td>
@@ -10900,7 +10903,7 @@ left out of the clamping and re-marked afterwards, so a declared no-data cell is
 </tbody>
 </table>
 <h4 id="pyramids-raster-create-empty"><a class="toclink" href="#pyramids-raster-create-empty"><code>pyramids raster create-empty</code></a><a class="headerlink" href="#pyramids-raster-create-empty" title="Permanent link">#</a></h4>
-<p>allocate a header-only raster (out-of-core sibling)</p>
+<p>deprecated alias of <code>create</code> (warns and forwards; #1882)</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pyramids raster create-empty [-h] --rows ROWS --cols COLS [--bands BANDS] [--dtype DTYPE] [--geo X DX RX Y RY DY] [--top-left X Y] [--cell-size CELL_SIZE] [--epsg EPSG] [--no-data-value NO_DATA_VALUE] [--overwrite] output
 </code></pre></div>
 <table>
@@ -12523,9 +12526,9 @@ left out of the clamping and re-marked afterwards, so a declared no-data cell is
 </tr>
 </tbody>
 </table>
-<h4 id="pyramids-raster-warp"><a class="toclink" href="#pyramids-raster-warp"><code>pyramids raster warp</code></a><a class="headerlink" href="#pyramids-raster-warp" title="Permanent link">#</a></h4>
-<p>reproject a raster</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>pyramids raster warp [-h] --crs CRS [--resampling RESAMPLING] [--overwrite] input output
+<h4 id="pyramids-raster-reproject"><a class="toclink" href="#pyramids-raster-reproject"><code>pyramids raster reproject</code></a><a class="headerlink" href="#pyramids-raster-reproject" title="Permanent link">#</a></h4>
+<p>reproject a raster to a target CRS (the deprecated <code>warp</code> alias forwards here)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>pyramids raster reproject [-h] --crs CRS [--resampling RESAMPLING] [--overwrite] input output
 </code></pre></div>
 <table>
 <thead>

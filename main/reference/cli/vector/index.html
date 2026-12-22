@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4100,10 +4100,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids-vector-warp" class="md-nav__link">
+  <a href="#pyramids-vector-reproject" class="md-nav__link">
     <span class="md-ellipsis">
       
-        pyramids vector warp
+        pyramids vector reproject
       
     </span>
   </a>
@@ -9065,10 +9065,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids-vector-warp" class="md-nav__link">
+  <a href="#pyramids-vector-reproject" class="md-nav__link">
     <span class="md-ellipsis">
       
-        pyramids vector warp
+        pyramids vector reproject
       
     </span>
   </a>
@@ -10210,7 +10210,8 @@ suggestion.</p>
 <li><code>clip</code> — spatially subset a vector</li>
 <li><code>convert</code> — re-save a vector in another format</li>
 <li><code>info</code> — print vector metadata</li>
-<li><code>warp</code> — reproject a vector</li>
+<li><code>reproject</code> — reproject a vector to a target CRS</li>
+<li><code>warp</code> — deprecated alias of <code>reproject</code> (#1883)</li>
 <li><code>advanced</code> …</li>
 <li><code>affine-transform</code> — apply a 2-D affine matrix</li>
 <li><code>build-area</code> — build polygonal areas from linework</li>
@@ -10508,9 +10509,9 @@ suggestion.</p>
 </tr>
 </tbody>
 </table>
-<h4 id="pyramids-vector-warp"><a class="toclink" href="#pyramids-vector-warp"><code>pyramids vector warp</code></a><a class="headerlink" href="#pyramids-vector-warp" title="Permanent link">#</a></h4>
-<p>reproject a vector</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids vector warp [-h] --crs CRS [--driver DRIVER] [--layer LAYER] [--overwrite] src dst
+<h4 id="pyramids-vector-reproject"><a class="toclink" href="#pyramids-vector-reproject"><code>pyramids vector reproject</code></a><a class="headerlink" href="#pyramids-vector-reproject" title="Permanent link">#</a></h4>
+<p>reproject a vector to a target CRS (the deprecated <code>warp</code> alias forwards here)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pyramids vector reproject [-h] --crs CRS [--driver DRIVER] [--layer LAYER] [--overwrite] src dst
 </code></pre></div>
 <table>
 <thead>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -9945,7 +9945,7 @@ subcommands, and <code>pyramids completion …</code> to refresh shell completio
 </tbody>
 </table>
 <p>Core verbs stay at each domain's root and are <strong>not</strong> prefixed with a subsystem: <code>vector info\|bounds\|convert\|
-warp\|clip</code>, <code>nc info\|groups\|get-group\|list-vars\|extract\|sel\|crop</code>, <code>mesh info\|extract\|convert</code>, and the
+reproject\|clip</code>, <code>nc info\|groups\|get-group\|list-vars\|extract\|sel\|crop</code>, <code>mesh info\|extract\|convert</code>, and the
 <code>collection</code> reductions/transforms (<code>info</code>, <code>reduce</code>, <code>resample</code>, <code>merge</code>, <code>reproject</code>, <code>crop</code>, <code>align</code>).</p>
 <p>Several verbs were also renamed to match the Python API as they moved (naming audit CLI-1/2/3/4/6):</p>
 <table>
@@ -10059,7 +10059,7 @@ mechanics, geometry micro-ops, low-level accessors) now live under <code>pyramid
 <code>completion</code>, <code>plugins</code>); an unknown subcommand prints a "did you mean …?" suggestion.</p>
 <p><strong><code>pyramids raster calc</code> refuses inputs that do not share the first input's grid.</strong> Hard change — it used to let the
 bound names broadcast against each other and wrote the answer on the first input's grid, a georeferenced result
-to a question the inputs never agreed on. Warp them onto a common grid first (<code>pyramids raster warp</code>). An input carrying
+to a question the inputs never agreed on. Reproject them onto a common grid first (<code>pyramids raster reproject</code>). An input carrying
 no CRS tag at all is compared on its pixel grid alone, so an untagged mask or QA layer sitting on the template's
 cells is still accepted.</p>
 <p><strong><code>pyramids raster calc</code> preserves a rotated or anisotropic geotransform.</strong> Bug fix, silent before. The output was
@@ -10068,6 +10068,59 @@ input at <code>(100, 2, 0.5, 200, 0.25, -3)</code> was written out as <code>(100
 its y-resolution changed. The whole geotransform is now copied. The output's no-data value is unchanged — still
 <code>-9999</code> whatever the inputs declare, falling back per dtype exactly as before when <code>-9999</code> is out of range (<code>255</code>
 for <code>uint8</code>, <code>65535</code> for <code>uint16</code>).</p>
+<p><strong>The CRS-reprojection verb is now spelled <code>reproject</code> in every domain (#1883).</strong> Soft change with a
+deprecation shim: <code>raster warp</code>, <code>vector warp</code>, and <code>mesh export crs</code> are renamed to <code>reproject</code>, matching
+<code>collection reproject</code> which already used it. The old spellings still work but print a one-line deprecation
+notice on stderr and forward to the new verb. <code>raster advanced warped-view</code> is unchanged — it is a distinct
+lazy/windowed variant, not the plain reproject.</p>
+<table>
+<thead>
+<tr>
+<th>old</th>
+<th>new</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pyramids raster warp …</code></td>
+<td><code>pyramids raster reproject …</code></td>
+</tr>
+<tr>
+<td><code>pyramids vector warp …</code></td>
+<td><code>pyramids vector reproject …</code></td>
+</tr>
+<tr>
+<td><code>pyramids mesh export crs …</code></td>
+<td><code>pyramids mesh export reproject …</code></td>
+</tr>
+</tbody>
+</table>
+<p>If you set per-command defaults in a <code>pyramids.yaml</code>, rename the config section too: defaults are keyed by the
+literal <code>&lt;group&gt;.&lt;command&gt;</code> path, so a section under the old verb (<code>vector: {warp: …}</code>, <code>mesh: {export: {crs:
+…}}</code>) keeps applying only to the deprecated alias. Move it under the new verb (<code>vector: {reproject: …}</code>) once you
+switch the command, or the default silently stops taking effect.</p>
+<p><strong><code>pyramids raster create-empty</code> is deprecated in favour of <code>raster create</code> (#1882).</strong> Soft change with a
+deprecation shim. <code>create-empty</code> only ever differed from <code>create</code> by allowing the placement to be omitted and
+defaulting <code>--bands</code>/<code>--dtype</code>; <code>Dataset.create</code> already allocates sparse/tiled/BigTIFF out-of-core for a <code>.tif</code>
+path, so there was never a separate "header-only" path. <code>create</code> now makes placement optional and defaults
+<code>--bands</code> to 1 and <code>--dtype</code> to <code>float32</code>, absorbing everything <code>create-empty</code> did; <code>create-empty</code> warns on
+stderr and forwards (its only spelling difference, <code>--cols</code>, maps to <code>--columns</code>).</p>
+<table>
+<thead>
+<tr>
+<th>old</th>
+<th>new</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pyramids raster create-empty --rows R --cols C …</code></td>
+<td><code>pyramids raster create --rows R --columns C …</code></td>
+</tr>
+</tbody>
+</table>
+<p>As with the reproject rename, a <code>pyramids.yaml</code> section keyed <code>raster: {create-empty: …}</code> only applies to the
+deprecated alias — move it under <code>raster: {create: …}</code> when you switch the command.</p>
 <h3 id="0470_2"><a class="toclink" href="#0470_2">0.47.0</a><a class="headerlink" href="#0470_2" title="Permanent link">#</a></h3>
 <p><strong><code>pyramids calc</code> refuses a first input with no CRS.</strong> The result cannot be georeferenced and pyramids will not
 stamp a default; set a CRS on the input first. <code>pyramids raster georeference</code> is unaffected — its GCPs and <code>--gcp-crs</code>

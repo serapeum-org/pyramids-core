@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4846,10 +4846,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids-mesh-export-crs" class="md-nav__link">
+  <a href="#pyramids-mesh-export-reproject" class="md-nav__link">
     <span class="md-ellipsis">
       
-        pyramids mesh export crs
+        pyramids mesh export reproject
       
     </span>
   </a>
@@ -9987,10 +9987,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#pyramids-mesh-export-crs" class="md-nav__link">
+  <a href="#pyramids-mesh-export-reproject" class="md-nav__link">
     <span class="md-ellipsis">
       
-        pyramids mesh export crs
+        pyramids mesh export reproject
       
     </span>
   </a>
@@ -10787,7 +10787,8 @@ listing and <code>pyramids mesh &lt;subsystem&gt; --help</code> for a subsystem.
 <li><code>attach-data</code> — attach a results-only file's variables to the mesh</li>
 <li><code>burn</code> — burn a vector layer onto the mesh faces</li>
 <li><code>bytes</code> — serialise the mesh to a UGRID NetCDF byte buffer</li>
-<li><code>crs</code> — reproject the mesh to a target CRS</li>
+<li><code>reproject</code> — reproject the mesh to a target CRS</li>
+<li><code>crs</code> — deprecated alias of <code>reproject</code> (#1883)</li>
 <li><code>dataframe</code> — write a tidy value table (CSV, or Parquet by extension)</li>
 <li><code>dataset</code> — rasterize a mesh variable to a regular-grid GeoTIFF</li>
 <li><code>file</code> — re-write a mesh (UGRID NetCDF or a driver)</li>
@@ -13833,9 +13834,9 @@ uncluttered; the capability is unchanged, only the path is one level deeper.</p>
 </tr>
 </tbody>
 </table>
-<h4 id="pyramids-mesh-export-crs"><a class="toclink" href="#pyramids-mesh-export-crs"><code>pyramids mesh export crs</code></a><a class="headerlink" href="#pyramids-mesh-export-crs" title="Permanent link">#</a></h4>
-<p>reproject the mesh to a target CRS</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>pyramids mesh export crs [-h] --epsg EPSG [--overwrite] file output
+<h4 id="pyramids-mesh-export-reproject"><a class="toclink" href="#pyramids-mesh-export-reproject"><code>pyramids mesh export reproject</code></a><a class="headerlink" href="#pyramids-mesh-export-reproject" title="Permanent link">#</a></h4>
+<p>reproject the mesh to a target CRS (the deprecated <code>crs</code> alias forwards here)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>pyramids mesh export reproject [-h] --epsg EPSG [--overwrite] file output
 </code></pre></div>
 <table>
 <thead>

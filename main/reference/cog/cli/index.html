@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -7992,12 +7992,12 @@ groups together, provides the global flags, and runs the dispatch loop.</p>
 <p>Command groups (all now <code>pyramids &lt;domain&gt; [&lt;subsystem&gt;] &lt;verb&gt;</code>):</p>
 <ul>
 <li>raster (<code>pyramids.cli_dataset</code>) — the full single-raster (<code>Dataset</code>) surface under
-  <code>pyramids raster …</code>: <code>info</code>, <code>bounds</code>, <code>clip</code>, <code>warp</code>, <code>merge</code>, <code>sample</code>, <code>convert</code>,
+  <code>pyramids raster …</code>: <code>info</code>, <code>bounds</code>, <code>clip</code>, <code>reproject</code>, <code>merge</code>, <code>sample</code>, <code>convert</code>,
   <code>georeference</code>, <code>orthorectify</code>, <code>edit-info</code>, <code>calc</code>, <code>shapes</code>, <code>rasterize</code>, <code>render</code>, the
   band/inspect/overview/read/io/export/plot verbs, and <code>raster cog create|validate|info</code>.
   (The old flat spellings — <code>pyramids info</code>, <code>pyramids warp</code>, … — were removed.)</li>
 <li>vector (<code>pyramids.cli_vector</code> + <code>cli_vector_{inspect,geom,overlay,tess,io}</code>) — the full
-  <code>FeatureCollection</code> surface: core (<code>info</code>/<code>bounds</code>/<code>convert</code>/<code>warp</code>/<code>clip</code>), inspection, unary geometry ops,
+  <code>FeatureCollection</code> surface: core (<code>info</code>/<code>bounds</code>/<code>convert</code>/<code>reproject</code>/<code>clip</code>), inspection, unary geometry ops,
   overlay/set ops + predicate <code>filter</code>, tessellation/binning/sampling, measurements, I/O export, and remote
   readers (each sub-module documents its own commands; <code>pyramids vector --help</code> lists them)</li>
 <li>NetCDFBase (<code>pyramids.cli_netcdf</code> + <code>cli_netcdf_{inspect,vars,select,cftime,io,plot}</code>) —
