@@ -22,16 +22,23 @@ FACES = np.array([[0, 1, 2], [0, 2, 3]])
 EXTERNAL = "2020-01-01T00:00:00Z: model run"
 
 
-def _mesh(values, *, nodata=-999.0, node_x=NODE_X, name="depth", location="face"):
+def _mesh(values, *, nodata=-999.0, node_x=NODE_X, name="depth"):
     """Two triangles carrying one variable."""
     mesh = MeshDataset.from_arrays(
         node_x=node_x,
         node_y=NODE_Y,
         face_node_connectivity=FACES,
         data={name: np.asarray(values)},
-        data_locations={name: location},
+        data_locations={name: "face"},
     )
     mesh[name].nodata = nodata
+    return mesh
+
+
+def _on_edges():
+    """Two values said to sit on edges, so that only the location differs from `_mesh`."""
+    mesh = _mesh([1.0, 1.0])
+    mesh["depth"].location = "edge"
     return mesh
 
 
@@ -130,11 +137,7 @@ class TestCombine:
                 "same mesh topology",
             ),
             (_mesh([[1.0, 1.0], [2.0, 2.0]]), ValueError, r"\(2,\).*\(2, 2\)"),
-            (
-                _mesh([1.0] * 4, location="node"),
-                ValueError,
-                "faces here.*nodes in the other",
-            ),
+            (_on_edges(), ValueError, "faces here.*edges in the other"),
             (_mesh([1.0, 1.0], name="bed"), KeyError, "depth"),
             (
                 np.array([1.0, 1.0]),
@@ -260,6 +263,16 @@ class TestCfHistory:
 
         assert _steps(mesh.selection.isel(time=0)) == ["model run", "diff"]
         assert _steps(mesh.selection.head(2)) == ["model run", "diff"]
+
+    def test_a_line_added_in_place_stays_on_that_mesh(self):
+        """A selection shares its source's attributes, which a line must not reach."""
+        mesh = _daily()
+        step = mesh.selection.isel(time=0)
+
+        step._stamp_history("edited")
+
+        assert _steps(step) == ["model run", "edited"]
+        assert mesh.cf_history == EXTERNAL
 
     def test_the_record_is_written_and_read_back(self, tmp_path):
         """The file carries the steps, and reading it continues from them.
