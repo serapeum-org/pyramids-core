@@ -50,6 +50,8 @@ from pyramids.netcdf.ugrid.models import (
     VOLUME_ROLE_VOLUME_OFFSET,
     MeshVariable,
     VolumeTopology,
+    _default_dimensions,
+    _location_dim,
 )
 
 __all__ = [
@@ -78,22 +80,6 @@ _ZARR_HINT = lazy_backend_hint("Zarr IO requires the optional 'zarr' dependency.
 _DASK_HINT = lazy_backend_hint(
     "A chunked mesh read requires the optional 'dask' dependency."
 )
-
-
-def _location_dim(mesh_name: str, location: str) -> str:
-    """Return the element dimension name for a mesh ``location``.
-
-    Mirrors the ``f"{mesh_name}_n{Location}s"`` dimension names
-    :func:`pyramids.netcdf.ugrid.io.write_ugrid_data_variable` writes.
-
-    Args:
-        mesh_name: Name of the mesh topology variable.
-        location: Mesh location -- ``"node"``, ``"face"`` or ``"edge"``.
-
-    Returns:
-        The element dimension name, e.g. ``"mesh2d_nFaces"``.
-    """
-    return f"{mesh_name}_n{location.capitalize()}s"
 
 
 def _connectivity_to_disk(conn: Connectivity) -> tuple[np.ndarray, dict[str, Any]]:
@@ -194,10 +180,8 @@ def _variable_dims(var: MeshVariable, mesh_name: str) -> tuple[str, ...]:
 
     Prefers the variable's own ``dimensions`` when they match its rank (file-read variables carry
     them), so a round trip preserves the exact dimension names -- and therefore
-    :attr:`MeshVariable.time_axis_index` / :attr:`~MeshVariable.has_time`. Otherwise it synthesises names:
-    the element axis last (keyed to the mesh ``location`` so same-mesh variables share it), a leading
-    ``"time"`` axis for a temporal variable, and generic names for any intervening layer axes. The
-    element axis is always last, honouring the mesh-variable invariant.
+    :attr:`MeshVariable.time_axis_index` / :attr:`~MeshVariable.has_time`. Otherwise it takes
+    the names :func:`~pyramids.netcdf.ugrid.models._default_dimensions` gives an array-built one.
 
     Args:
         var: The mesh variable to name dimensions for.
@@ -209,22 +193,9 @@ def _variable_dims(var: MeshVariable, mesh_name: str) -> tuple[str, ...]:
     data = var.data
     ndim = 0 if data is None else data.ndim
     if var.dimensions and len(var.dimensions) == ndim:
-        return tuple(var.dimensions)
-
-    elem_dim = _location_dim(mesh_name, var.location)
-    result: tuple[str, ...]
-    if ndim == 0:
-        # A 0-d variable has no axes to name. Handing back the element dimension made the
-        # export fail with "different number of dimensions on data and dims: 0 vs 1".
-        result = ()
-    elif ndim == 1:
-        result = (elem_dim,)
+        result = tuple(var.dimensions)
     else:
-        leading = [
-            "time" if axis == var.time_axis_index else f"{var.name}_axis{axis}"
-            for axis in range(ndim - 1)
-        ]
-        result = (*leading, elem_dim)
+        result = _default_dimensions(var.name, var.location, mesh_name, ndim)
     return result
 
 

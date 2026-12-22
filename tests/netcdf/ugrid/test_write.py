@@ -46,7 +46,7 @@ class TestWriteUgrid:
             back with the coefficient axis and values intact.
         """
         fit = self._temporal_ramp().selection.polyfit(1)
-        assert fit["v"].dimensions == ("coefficient", "face")
+        assert fit["v"].dimensions == ("coefficient", "mesh2d_nFaces")
         out = tmp_path / "polyfit.nc"
 
         fit.io.to_file(out)
@@ -62,7 +62,7 @@ class TestWriteUgrid:
     def test_to_file_round_trips_a_curvefit_parameter_dim(self, tmp_path):
         """The sibling case: `curvefit`'s non-time `parameter` axis also writes."""
         fit = self._temporal_ramp().selection.curvefit(lambda x, a, b: a * x + b)
-        assert fit["v"].dimensions == ("parameter", "face")
+        assert fit["v"].dimensions == ("parameter", "mesh2d_nFaces")
         out = tmp_path / "curvefit.nc"
 
         fit.io.to_file(out)

@@ -54,8 +54,9 @@ class TestDimensionNamesFollowTheLocation:
         assert moved["v"].dimensions == ("mesh2d_nEdges",)
 
     def test_a_variable_without_dimensions_is_left_alone(self):
-        moved = _dataset([10.0, 20.0], "face").analysis.to_location("node")
-        assert moved["v"].dimensions == ()
+        dataset = _dataset([10.0, 20.0], "face")
+        dataset["v"].dimensions = ()
+        assert dataset.analysis.to_location("node")["v"].dimensions == ()
 
     def test_the_values_are_the_element_averages(self, face_variable):
         moved = face_variable.analysis.to_location("node")

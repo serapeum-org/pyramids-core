@@ -497,6 +497,46 @@ class MeshGroup:
         return int(np.asarray(self.members).shape[0])
 
 
+def _location_dim(mesh_name: str, location: str) -> str:
+    """The on-disk element-dimension name for a mesh location.
+
+    Mirrors the ``f"{mesh_name}_n{Location}s"`` dimension names
+    :func:`pyramids.netcdf.ugrid.io.write_ugrid_data_variable` writes.
+
+    Args:
+        mesh_name: Name of the mesh topology variable.
+        location: Mesh location -- ``"node"``, ``"face"`` or ``"edge"``.
+
+    Returns:
+        The element dimension name, e.g. ``"mesh2d_nFaces"``.
+    """
+    return f"{mesh_name}_n{location.capitalize()}s"
+
+
+def _default_dimensions(
+    name: str, location: str, mesh_name: str, ndim: int
+) -> tuple[str, ...]:
+    """Dimension names for a variable built from an array, which declares none.
+
+    They are the names the UGRID writer gives the same axes on disk, so a constructed mesh and
+    the file it writes agree. The element axis is last. The first of several axes is time, which
+    is how :attr:`MeshVariable.time_axis_index` reads an unnamed variable, so naming the axes
+    does not change which one is time.
+
+    Args:
+        name: The variable name, used to label an axis that is neither time nor elements.
+        location: Mesh location -- `"node"`, `"face"` or `"edge"`.
+        mesh_name: Name of the mesh topology variable.
+        ndim: The number of axes to name.
+
+    Returns:
+        tuple[str, ...]: One name per axis; empty for a 0-d variable.
+    """
+    middle = tuple(f"{name}_dim{axis}" for axis in range(1, ndim - 1))
+    leading = ("time", *middle) if ndim > 1 else ()
+    return (*leading, _location_dim(mesh_name, location)) if ndim else ()
+
+
 @dataclass
 class MeshVariable:
     """Data variable defined on a mesh location.
@@ -571,8 +611,8 @@ class MeshVariable:
         `time…`/`…_time`/`…_time_…` per the CF/UGRID convention) rather than assuming any extra axis
         is time. The word-boundary match avoids substring false-positives like `runtime` / `lifetime`
         / `daytime`, and a non-temporal multi-dimensional variable such as `(n_layer, n_face)`
-        reports `None` (ARC-19). When `dimensions` is unknown — e.g. an array-built variable that
-        carries no dimension names — it falls back to the historical heuristic (leading axis of a
+        reports `None` (ARC-19). When `dimensions` is unknown — e.g. a driver built the variable
+        without naming its axes — it falls back to the historical heuristic (leading axis of a
         >1-D array).
 
         Returns:

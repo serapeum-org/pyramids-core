@@ -185,8 +185,8 @@ class TestFittedDimensionNames:
         )
 
     def test_names_are_synthesised_when_the_variable_carries_none(self):
-        """An array-built variable has no names, so they are invented - and none of them may
-        match the time-name patterns, or the fallback bug comes straight back."""
+        """A variable a driver built may have no names, so they are invented - and none of them
+        may match the time-name patterns, or the fallback bug comes straight back."""
         from pyramids.netcdf.ugrid.dataset import _fitted_dimensions
 
         ds = MeshDataset.from_arrays(
@@ -196,6 +196,7 @@ class TestFittedDimensionNames:
             data={"d": np.zeros((3, 2))},
             data_locations={"d": "face"},
         )
+        ds["d"].dimensions = ()
         names = _fitted_dimensions(ds["d"], 2, 0, "coefficient")
         assert names == ("coefficient", "face")
         assert not any(n.lower().startswith("time") for n in names)
@@ -521,11 +522,10 @@ class TestRoundTripWithoutHandSetDimensions:
         ], f"the stamps did not survive: {read.time_stamp!r}"
 
     def test_the_name_resolves_without_dimension_names(self):
-        """`_time_coordinate_name` needed `axis < len(dimensions)`, which an array-built
-        variable can never satisfy - though `has_time` and `time_index` both say there is an
-        axis."""
+        """`_time_coordinate_name` needed `axis < len(dimensions)`, which an unnamed variable
+        can never satisfy - though `has_time` and `time_index` both say there is an axis."""
         ds = self._from_arrays_with_stamps()
-        assert ds["depth"].dimensions == (), "from_arrays leaves this empty"
+        ds["depth"].dimensions = ()
         assert ds["depth"].has_time
         assert ds["depth"].time_axis_index == 0
         assert _time_coordinate_name(ds._data_variables) is not None

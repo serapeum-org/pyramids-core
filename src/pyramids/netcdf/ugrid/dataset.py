@@ -135,6 +135,7 @@ from pyramids.netcdf.ugrid.models import (
     MeshVariable,
     VolumeTopology,
     _consistent_active,
+    _default_dimensions,
     read_mesh_variable,
 )
 from pyramids.netcdf.ugrid.partitions import (
@@ -1840,6 +1841,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     location=loc,
                     mesh_name=mesh_name,
                     shape=arr.shape,
+                    dimensions=_default_dimensions(name, loc, mesh_name, arr.ndim),
                     _data=arr,
                 )
 
@@ -1956,6 +1958,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                     location=loc,
                     mesh_name=mesh_name,
                     shape=arr.shape,
+                    dimensions=_default_dimensions(name, loc, mesh_name, arr.ndim),
                     _data=arr,
                 )
 
@@ -2712,10 +2715,10 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         middle axis is the layer. A 2-D variable whose dimension names mark it non-temporal
         is therefore ``(layer, element)`` with layer axis 0.
 
-        Two cases answer ``None`` rather than guessing. A variable carrying no dimension
-        names at all (an array-built one) falls back to "the leading axis of a >1-D array is
-        time", so its 2-D form reads as ``(time, element)``; name the dimensions to have it
-        read as layers. And a variable whose time dimension is *last* contradicts the layout
+        Two cases answer ``None`` rather than guessing. A 2-D variable built from an array has
+        its leading axis named ``time``, and one carrying no names at all is read the same way,
+        so both are ``(time, element)``; name the dimensions to have it read as layers. And a
+        variable whose time dimension is *last* contradicts the layout
         above — the element axis is supposed to be last — so no axis can be claimed as the
         layer axis without mistaking the element axis for it.
 
@@ -6299,8 +6302,8 @@ def _fitted_dimensions(
 ) -> tuple[str, ...]:
     """Dimension names for a fit result, with the time axis replaced by ``axis_name``.
 
-    Names are synthesised when the source variable carries none, which an array-built variable
-    does not. That matters for correctness rather than tidiness: :attr:`MeshVariable.time_axis_index`
+    Names are synthesised when the source variable carries none, as one built by a driver may
+    not. That matters for correctness rather than tidiness: :attr:`MeshVariable.time_axis_index`
     falls back to "the leading axis of a >1-D array" when there are no names, so a
     ``(deg + 1, n_face)`` fit would otherwise report ``has_time == True`` and be reduced over
     its coefficient axis as though that were time.
@@ -6736,8 +6739,7 @@ def _time_coordinate_name(variables: dict[str, MeshVariable]) -> str | None:
     assuming ``"time"``. A CF coordinate variable is conventionally named after its dimension,
     which is what makes this usable as the array name to open.
 
-    A variable that carries **no** dimension names — which is every variable built through
-    :meth:`MeshDataset.from_arrays` — still reports ``has_time`` and a ``time_index``, so the
+    A variable that carries **no** dimension names — a driver may build one — still reports ``has_time`` and a ``time_index``, so the
     axis exists and only its name is unknown. Those fall back to ``"time"``, the name the
     writer registers the dimension under. Returning ``None`` for them meant the whole CF
     coordinate write was skipped for any dataset a caller built in memory, silently.

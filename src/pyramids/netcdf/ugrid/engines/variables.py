@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from pyramids.netcdf.ugrid.engines._base import _MeshEngine
-from pyramids.netcdf.ugrid.models import MeshVariable
+from pyramids.netcdf.ugrid.models import MeshVariable, _default_dimensions
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -322,6 +322,9 @@ class _MeshVariables(_MeshEngine, Mapping[str, MeshVariable]):
             mesh_name=self._ds.mesh_name,
             shape=arr.shape,
             nodata=nodata,
+            dimensions=_default_dimensions(
+                name, location, self._ds.mesh_name, arr.ndim
+            ),
             _data=arr,
         )
         new_vars = dict(self._ds._data_variables)
