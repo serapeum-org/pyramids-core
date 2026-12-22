@@ -49,7 +49,8 @@ suggestion.
 - `shapes` — vectorize a raster to a vector file (one feature per cell)
 - `stats` — band statistics (min/max/mean/std)
 - `subdataset` — extract one subdataset of a container to a raster
-- `warp` — reproject a raster
+- `reproject` — reproject a raster to a target CRS
+- `warp` — deprecated alias of `reproject` (#1883)
 - `where` — keep the cells a condition selects and mask the rest
 - `zonal-stats` — statistics per polygon zone or raster category
 - `advanced` …
@@ -965,12 +966,12 @@ pyramids raster subdataset [-h] [--overwrite] input key output
 |---|---|---|
 | `--overwrite` | optional | replace the output if it already exists |
 
-#### `pyramids raster warp`
+#### `pyramids raster reproject`
 
-reproject a raster
+reproject a raster to a target CRS (the deprecated `warp` alias forwards here)
 
 ```text
-pyramids raster warp [-h] --crs CRS [--resampling RESAMPLING] [--overwrite] input output
+pyramids raster reproject [-h] --crs CRS [--resampling RESAMPLING] [--overwrite] input output
 ```
 
 | argument | | description |

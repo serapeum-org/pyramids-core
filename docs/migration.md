@@ -1311,7 +1311,7 @@ The move is mechanical — prefix the domain group (and, in the big families, th
 | `pyramids tools` / `pyramids tool <name>` | `pyramids process tool list` / `pyramids process tool show <name>` |
 
 Core verbs stay at each domain's root and are **not** prefixed with a subsystem: `vector info\|bounds\|convert\|
-warp\|clip`, `nc info\|groups\|get-group\|list-vars\|extract\|sel\|crop`, `mesh info\|extract\|convert`, and the
+reproject\|clip`, `nc info\|groups\|get-group\|list-vars\|extract\|sel\|crop`, `mesh info\|extract\|convert`, and the
 `collection` reductions/transforms (`info`, `reduce`, `resample`, `merge`, `reproject`, `crop`, `align`).
 
 Several verbs were also renamed to match the Python API as they moved (naming audit CLI-1/2/3/4/6):
@@ -1359,7 +1359,7 @@ mechanics, geometry micro-ops, low-level accessors) now live under `pyramids <do
 
 **`pyramids raster calc` refuses inputs that do not share the first input's grid.** Hard change — it used to let the
 bound names broadcast against each other and wrote the answer on the first input's grid, a georeferenced result
-to a question the inputs never agreed on. Warp them onto a common grid first (`pyramids raster warp`). An input carrying
+to a question the inputs never agreed on. Reproject them onto a common grid first (`pyramids raster reproject`). An input carrying
 no CRS tag at all is compared on its pixel grid alone, so an untagged mask or QA layer sitting on the template's
 cells is still accepted.
 
@@ -1369,6 +1369,29 @@ input at `(100, 2, 0.5, 200, 0.25, -3)` was written out as `(100, 2, 0, 200, 0, 
 its y-resolution changed. The whole geotransform is now copied. The output's no-data value is unchanged — still
 `-9999` whatever the inputs declare, falling back per dtype exactly as before when `-9999` is out of range (`255`
 for `uint8`, `65535` for `uint16`).
+
+**The CRS-reprojection verb is now spelled `reproject` in every domain (#1883).** Soft change with a
+deprecation shim: `raster warp`, `vector warp`, and `mesh export crs` are renamed to `reproject`, matching
+`collection reproject` which already used it. The old spellings still work but print a one-line deprecation
+notice on stderr and forward to the new verb. `raster advanced warped-view` is unchanged — it is a distinct
+lazy/windowed variant, not the plain reproject.
+
+| old | new |
+|---|---|
+| `pyramids raster warp …` | `pyramids raster reproject …` |
+| `pyramids vector warp …` | `pyramids vector reproject …` |
+| `pyramids mesh export crs …` | `pyramids mesh export reproject …` |
+
+**`pyramids raster create-empty` is deprecated in favour of `raster create` (#1882).** Soft change with a
+deprecation shim. `create-empty` only ever differed from `create` by allowing the placement to be omitted and
+defaulting `--bands`/`--dtype`; `Dataset.create` already allocates sparse/tiled/BigTIFF out-of-core for a `.tif`
+path, so there was never a separate "header-only" path. `create` now makes placement optional and defaults
+`--bands` to 1 and `--dtype` to `float32`, absorbing everything `create-empty` did; `create-empty` warns on
+stderr and forwards (its only spelling difference, `--cols`, maps to `--columns`).
+
+| old | new |
+|---|---|
+| `pyramids raster create-empty --rows R --cols C …` | `pyramids raster create --rows R --columns C …` |
 
 ### 0.47.0
 

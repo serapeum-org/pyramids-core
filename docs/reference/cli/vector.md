@@ -10,7 +10,8 @@ suggestion.
 - `clip` — spatially subset a vector
 - `convert` — re-save a vector in another format
 - `info` — print vector metadata
-- `warp` — reproject a vector
+- `reproject` — reproject a vector to a target CRS
+- `warp` — deprecated alias of `reproject` (#1883)
 - `advanced` …
   - `affine-transform` — apply a 2-D affine matrix
   - `build-area` — build polygonal areas from linework
@@ -186,12 +187,12 @@ pyramids vector info [-h] [--layer LAYER] [--json] src
 | `--layer` | optional | layer name/index for multi-layer sources |
 | `--json` | optional | emit JSON |
 
-#### `pyramids vector warp`
+#### `pyramids vector reproject`
 
-reproject a vector
+reproject a vector to a target CRS (the deprecated `warp` alias forwards here)
 
 ```text
-pyramids vector warp [-h] --crs CRS [--driver DRIVER] [--layer LAYER] [--overwrite] src dst
+pyramids vector reproject [-h] --crs CRS [--driver DRIVER] [--layer LAYER] [--overwrite] src dst
 ```
 
 | argument | | description |

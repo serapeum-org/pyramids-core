@@ -33,6 +33,7 @@ from pyramids._cli_shared import (
     needs_parquet_extra,
     refuse_existing,
     resolve_vector_driver,
+    warn_renamed_command,
 )
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
@@ -259,7 +260,7 @@ def _cmd_mesh_to_location(args: argparse.Namespace) -> int:
 
 
 def _cmd_mesh_to_crs(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh export crs`` — reproject the mesh to a target CRS.
+    """Handle ``pyramids mesh export reproject`` — reproject the mesh to a target CRS.
 
     Args:
         args: Parsed args with ``file``, ``output``, ``epsg``, ``overwrite``.
@@ -273,6 +274,19 @@ def _cmd_mesh_to_crs(args: argparse.Namespace) -> int:
     reprojected.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
+
+
+def _cmd_mesh_crs_alias(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh export crs`` — deprecated alias of ``reproject``.
+
+    Args:
+        args: The same args ``reproject`` takes.
+
+    Returns:
+        int: Whatever ``reproject`` returns.
+    """
+    warn_renamed_command("pyramids mesh export", "crs", "reproject", "#1883")
+    return _cmd_mesh_to_crs(args)
 
 
 def _cmd_mesh_set_crs(args: argparse.Namespace) -> int:
@@ -616,14 +630,22 @@ def _add_to_crs(msub: argparse._SubParsersAction) -> None:
     Args:
         msub: The ``mesh`` sub-parser action.
     """
-    parser = msub.add_parser("crs", help="reproject the mesh to a target CRS")
-    parser.add_argument("file", help=_HELP_MESH_FILE)
-    parser.add_argument("output", help=_HELP_MESH_OUTPUT)
-    parser.add_argument(
-        "--epsg", type=int, required=True, help="target EPSG code (e.g. 4326)"
-    )
-    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
-    parser.set_defaults(func=_cmd_mesh_to_crs)
+
+    def _add_reproject_args(p: argparse.ArgumentParser) -> None:
+        p.add_argument("file", help=_HELP_MESH_FILE)
+        p.add_argument("output", help=_HELP_MESH_OUTPUT)
+        p.add_argument(
+            "--epsg", type=int, required=True, help="target EPSG code (e.g. 4326)"
+        )
+        p.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+
+    reproject = msub.add_parser("reproject", help="reproject the mesh to a target CRS")
+    _add_reproject_args(reproject)
+    reproject.set_defaults(func=_cmd_mesh_to_crs)
+
+    crs = msub.add_parser("crs", help="deprecated alias of `reproject`")
+    _add_reproject_args(crs)
+    crs.set_defaults(func=_cmd_mesh_crs_alias)
 
 
 def _add_set_crs(msub: argparse._SubParsersAction) -> None:

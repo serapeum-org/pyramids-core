@@ -118,7 +118,7 @@ def _cmd_warped_view(args: argparse.Namespace) -> int:
     """Handle `pyramids raster advanced warped-view` — write an on-the-fly reprojected raster.
 
     Builds the lazy warped VRT view via ``spatial.to_crs`` and materialises it
-    to the output path. Unlike ``warp`` this can also set an output ``--cell-size``
+    to the output path. Unlike ``reproject`` this can also set an output ``--cell-size``
     and crop to a target-CRS ``--bbox`` in one step.
 
     Args:
