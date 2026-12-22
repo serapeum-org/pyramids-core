@@ -313,6 +313,26 @@ def _core_native_dirs() -> tuple[PurePosixPath, ...]:
     )
 
 
+def _defining_object(address: int) -> str | None:
+    """Absolute path of the shared object that defines `address`, as `dladdr(3)` reports it.
+
+    Args:
+        address: an address inside the object, such as the one `dlsym` returned for a function.
+
+    Returns:
+        str | None: the path, or `None` when the loader cannot attribute the address or names it
+            non-absolutely -- the caller promises an absolute path, and a relative one could not
+            be re-opened later by `promote_gdal_symbols`.
+    """
+    found = None
+    info = _DlInfo()
+    resolved = ctypes.CDLL(None).dladdr(ctypes.c_void_p(address), ctypes.byref(info))
+    if resolved and info.dli_fname:
+        name = os.fsdecode(info.dli_fname)
+        found = name if name.startswith("/") else None
+    return found
+
+
 def _linked_libgdal_path() -> str | None:
     """Path of the `libgdal` the imported `osgeo._gdal` actually resolves GDAL symbols from.
 
@@ -330,20 +350,14 @@ def _linked_libgdal_path() -> str | None:
             or when the platform's loader does not answer.
     """
     found = None
-    if sys.platform.startswith("linux"):
-        binding = getattr(sys.modules.get("osgeo._gdal"), "__file__", None)
-        if binding is not None:
-            try:
-                handle = ctypes.CDLL(binding, mode=os.RTLD_NOLOAD)
-                address = ctypes.cast(handle.GDALAllRegister, ctypes.c_void_p).value
-                info = _DlInfo()
-                if address is not None and ctypes.CDLL(None).dladdr(
-                    ctypes.c_void_p(address), ctypes.byref(info)
-                ):
-                    name = os.fsdecode(info.dli_fname) if info.dli_fname else ""
-                    found = name if name.startswith("/") else None
-            except (AttributeError, OSError, ValueError):
-                found = None
+    binding = getattr(sys.modules.get("osgeo._gdal"), "__file__", None)
+    if sys.platform.startswith("linux") and binding is not None:
+        try:
+            handle = ctypes.CDLL(binding, mode=os.RTLD_NOLOAD)
+            address = ctypes.cast(handle.GDALAllRegister, ctypes.c_void_p).value
+            found = None if address is None else _defining_object(address)
+        except (AttributeError, OSError, ValueError):
+            found = None
     return found
 
 
