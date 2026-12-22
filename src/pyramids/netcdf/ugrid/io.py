@@ -1248,7 +1248,8 @@ def _write_connectivity_array(
         valid = out_data != file_fill
         out_data[valid] += conn.original_start_index
 
-    md_arr.Write(out_data)
+    # Attributes BEFORE the data, as in `write_ugrid_data_variable`: netCDF refuses a fill value
+    # once a variable holds data, which left an empty `_FillValue` on disk (#1856).
     write_attributes_to_md_array(
         md_arr,
         {
@@ -1257,6 +1258,7 @@ def _write_connectivity_array(
             "_FillValue": file_fill,
         },
     )
+    md_arr.Write(out_data)
 
 
 def _extra_dimension(rg: gdal.Group, dims: dict[str, Any], name: str, size: int) -> Any:

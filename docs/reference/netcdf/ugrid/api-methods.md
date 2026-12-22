@@ -26,6 +26,10 @@ grouped by category.
 | `bounds` | **(D)** | Bounding box as a one-row `GeoDataFrame` polygon |
 | `total_bounds` | **(D)** | Bounding box `[minx, miny, maxx, maxy]` as a NumPy array |
 | `top_left_corner` | **(D)** | North-west corner `[minx, maxy]` |
+| `file_name` | **(D)** | The file the mesh was read from, or `None` if built in memory or joined from several |
+| `nbytes` | **(D)** | Size of the data variables in bytes, without reading them |
+| `dimension_names` | **(D)** | Names of the dimensions the data variables span, or `None` |
+| `dimension_sizes` | **(D)** | Length of each of those dimensions |
 | `global_attributes` | **(D)** | File-level NetCDF attributes dict |
 | `n_node` | **(D)** | Number of mesh nodes |
 | `n_face` | **(D)** | Number of mesh faces |
@@ -66,6 +70,10 @@ grouped by category.
 | `to_dataframe(...)` | **(D)** | Convert to pandas DataFrame |
 | `to_xarray()` | **(F)** | Export as xarray.Dataset (UGRID-CF) |
 | `to_zarr(store, **kwargs)` | **(F)** | Write to zarr store via xarray |
+| `io.to_kerchunk(output_path, ...)` | `mesh.io` | Index the source file in a kerchunk JSON manifest |
+| `io.combine_kerchunk(paths, output_path, ...)` | `mesh.io` | One manifest over many files on one topology |
+| `refresh_metadata(open_options)` | **(D)** | Read the metadata again from the source file |
+| `get_dimension_values(name)` | **(D)** | Coordinate values of a time or layer dimension, or `None` |
 | `attach_data(path, driver, lazy)` | **(D)** | Attach variables from a results file |
 | `copy()` | **(D)** | Deep copy the dataset |
 | `info(buf, drivers)` | **(D)** | Print human-readable summary |

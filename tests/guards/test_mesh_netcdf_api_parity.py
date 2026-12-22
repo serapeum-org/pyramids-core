@@ -4,8 +4,8 @@
 
    **REDUCED BY #1645 -- THE FULL-API COMPARISON MUST BE RESTORED (#1840).**
 
-   #1840's first item is now done: the gap -- 153 members when #1850 classified it, 149 since
-   #1855 gave the mesh four of them -- is classified in `RECTANGULAR_ONLY`,
+   #1840's first item is now done: the gap -- 153 members when #1850 classified it, 149 once
+   #1855 gave the mesh four of them, 143 since #1856 gave it six more -- is classified in `RECTANGULAR_ONLY`,
    `SHOULD_EXIST_ON_MESH`, `RENAMED_ON_MESH`, `DEPRECATED_ON_NETCDF` and `UNDECIDED_ON_MESH`
    below, and `TestTheGapIsFullyClassified` makes it an obligation rather than a snapshot.
    `UNDECIDED_ON_MESH` is now empty: every entry was settled from a code fact, eight of them
@@ -20,11 +20,12 @@
 
    #1645 gutted ``dir()`` and this guard caught it, exactly as intended. The surfaces are now::
 
-       NetCDFBase  188 public      MeshDataset  71 public      shared  39   (was 113)
+       NetCDFBase  188 public      MeshDataset  77 public      shared  45   (was 113)
 
    Measured with `_public_members` below, not transcribed. The `65 / 34` this block carried
    until #1855 was the reading at #1645; it had already drifted to 67 / 35 by #1850, and
-   #1855 added `total_bounds`, `top_left_corner`, `plot` and `time_stamp` to the mesh.
+   #1855 added `total_bounds`, `top_left_corner`, `plot` and `time_stamp` to the mesh, and #1856
+   `file_name`, `nbytes`, `refresh_metadata` and the three dimension accessors.
 
    The cause is structural, not a bug in either class: the mesh's flat members were deprecated
    facades over its engines and went with the rest of the facades, while ``NetCDFBase``'s flat
@@ -759,7 +760,7 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "chunk": "ABSENT -- a real gap",
     "coarsen": "reachable today as `mesh.selection.coarsen`",
     "combine": "ABSENT -- a real gap",
-    "combine_kerchunk": "ABSENT -- a real gap",
+    "combine_kerchunk": "reachable today as `mesh.io.combine_kerchunk`",
     "convert_calendar": "reachable today as `mesh.selection.convert_calendar`",
     "coords": "ABSENT -- a real gap",
     "crop": "reachable today as `mesh.spatial.crop`",
@@ -770,15 +771,11 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "curvefit": "reachable today as `mesh.selection.curvefit`",
     "diff": "reachable today as `mesh.selection.diff`",
     "differentiate": "reachable today as `mesh.selection.differentiate`",
-    "dimension_names": "ABSENT -- a real gap",
-    "dimension_sizes": "ABSENT -- a real gap",
     "drop_dims": "reachable today as `mesh.selection.drop_dims`",
     "dropna": "reachable today as `mesh.selection.dropna`",
     "extract_series": "reachable today as `mesh.analysis.extract_series`",
     "ffill": "reachable today as `mesh.selection.ffill`",
-    "file_name": "ABSENT -- a real gap",
     "from_archive": "ABSENT -- a real gap",
-    "get_dimension_values": "ABSENT -- a real gap",
     "get_group": "ABSENT -- a real gap",
     "get_time_values": "ABSENT -- a real gap",
     "get_time_variable": "ABSENT -- a real gap",
@@ -798,13 +795,11 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "is_subset": "ABSENT -- a real gap",
     "isel": "reachable today as `mesh.selection.isel`",
     "mann_kendall": "reachable today as `mesh.selection.mann_kendall`",
-    "nbytes": "ABSENT -- a real gap",
     "pad": "reachable today as `mesh.selection.pad`",
     "polyfit": "reachable today as `mesh.selection.polyfit`",
     "rank": "reachable today as `mesh.selection.rank`",
     "read_array": "ABSENT -- a real gap",
     "reduce": "reachable today as `mesh.selection.reduce`",
-    "refresh_metadata": "ABSENT -- a real gap",
     "rename_dims": "reachable today as `mesh.selection.rename_dims`",
     "resample": "reachable today as `mesh.spatial.resample`",
     "reset_coords": "reachable today as `mesh.selection.reset_coords`",
@@ -827,7 +822,7 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "to_dict": "reachable today as `mesh.interop.to_dict`",
     "to_file": "reachable today as `mesh.io.to_file`",
     "to_geodataframe": "reachable today as `mesh.vector.to_geodataframe`",
-    "to_kerchunk": "ABSENT -- a real gap",
+    "to_kerchunk": "reachable today as `mesh.io.to_kerchunk`",
     "to_xarray": "reachable today as `mesh.interop.to_xarray`",
     "to_xyz": "reachable today as `mesh.io.to_xyz`",
     "update": "reachable today as `mesh.selection.update`",
@@ -1338,6 +1333,10 @@ PROPERTY_RETURN_DIVERGENCE: dict[str, str] = {
     "variables": "parallel engines: `_LazyVariableDict` vs `_MeshVariables`, by design",
     "vector": "parallel engines: `_Vector` vs `_MeshVector`, by design",
     "metadata": "parallel models: `NetCDFMetadata` vs `MeshMetadata`, by design",
+    "file_name": (
+        "REAL: `str` on NetCDFBase, `str | None` on the mesh. A raster always has a GDAL dataset "
+        "to name; a mesh built from arrays has no source file, and None says so (#1856)"
+    ),
     "crs": (
         "REAL: `str` on NetCDFBase, `CRS | None` on the mesh. A raster always has a projection "
         "string; a mesh may carry none. Not #1855's to change -- it would widen NetCDFBase"
