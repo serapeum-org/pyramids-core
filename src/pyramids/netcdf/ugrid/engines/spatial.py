@@ -307,7 +307,8 @@ class _MeshSpatial(_MeshEngine):
                 "`to_epsg=` is deprecated and will be removed in 0.90.0; use `crs=` "
                 "(it takes any CRS form, not just an EPSG code).",
                 DeprecationWarning,
-                stacklevel=2,
+                # The caller, past the frame `stamps_history` adds.
+                stacklevel=3,
             )
             crs = to_epsg
         if crs is None:

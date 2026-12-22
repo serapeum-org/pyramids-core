@@ -16,6 +16,7 @@ import pytest
 from pyramids.dataset import Dataset
 from pyramids.dataset.engines.analysis import _Analysis
 from pyramids.netcdf import GeoReference, NetCDFBase
+from pyramids.netcdf.ugrid import MeshDataset
 
 pytestmark = pytest.mark.core
 
@@ -297,6 +298,39 @@ class TestEveryNetcdfTransformIsStamped:
         container = NetCDFBase.read_file(CUBE)
 
         assert _steps(getattr(container, op)(*args, **kwargs)) == [op], op
+
+    @pytest.mark.parametrize("kind", ["raster", "variable", "variable-engine", "mesh"])
+    def test_the_deprecation_notice_still_names_the_caller(self, kind):
+        """Recording wraps `to_crs` in one more frame, which the notice has to step over.
+
+        Args:
+            kind: Which `to_crs` to call with the deprecated `to_epsg=`.
+
+        Test scenario:
+            Python hides a `DeprecationWarning` that points inside a library, so a notice
+            attributed to the recorder is one nobody sees.
+        """
+        owner = {
+            "raster": lambda: (
+                Dataset.from_array(
+                    np.ones((4, 4), dtype="float32"), geo_ref=GEO, no_data_value=-9999.0
+                ).spatial
+            ),
+            "variable": _make_cube,
+            "variable-engine": lambda: _make_cube().spatial,
+            "mesh": lambda: (
+                MeshDataset.from_arrays(
+                    node_x=np.array([0.0, 1.0, 1.0]),
+                    node_y=np.array([0.0, 0.0, 1.0]),
+                    face_node_connectivity=np.array([[0, 1, 2]]),
+                ).spatial
+            ),
+        }[kind]()
+
+        with pytest.warns(DeprecationWarning, match="to_epsg") as caught:
+            owner.to_crs(to_epsg=3857)
+
+        assert caught[0].filename == __file__
 
     def test_a_raster_through_the_shared_spatial_engine_is_left_alone(self):
         """`to_crs` on a plain `Dataset` has no history to record, and must still work."""
