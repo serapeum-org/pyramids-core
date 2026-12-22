@@ -4833,17 +4833,14 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 else np.asarray(data, dtype="float64")
             )
             reduced = reduce_groups(masked, axis, groups, how, skipna, None, q)
-            centres: list[Any] = [
-                float((edges[b] + edges[b + 1]) / 2.0) for b in range(len(edges) - 1)
-            ]
             moved = var.with_data(
                 np.asarray(reduced),
                 active=None if var.active_has_time else _KEEP_ACTIVE,
             )
-            if _is_dated(stamps):
-                # The arithmetic ran on nanoseconds since 1970; the centres are dates again.
-                centres = [np.datetime64(round(centre), "ns") for centre in centres]
-            moved.attributes = {**var.attributes, "time_values": centres}
+            moved.attributes = {
+                **var.attributes,
+                "time_values": _bin_centres(edges, dated=_is_dated(stamps)),
+            }
             new_vars[name] = moved
         return self._rebuild(new_vars)
 
@@ -6372,6 +6369,20 @@ def _restore_variable_blocks(mesh: MeshDataset, blocks: dict[str, Any]) -> None:
             variable.nodata = block["nodata"]
         if block.get("dimensions"):
             variable.dimensions = tuple(block["dimensions"])
+
+
+def _bin_centres(edges: np.typing.NDArray, dated: bool) -> list:
+    """The middle of each bin, as the kind of stamp the binned axis holds.
+
+    Args:
+        edges: The bin edges, one more than there are bins.
+        dated: Whether the axis holds dates, so the edges are nanoseconds since 1970.
+
+    Returns:
+        list: One `datetime64[ns]` or float per bin.
+    """
+    centres = [float(centre) for centre in (edges[:-1] + edges[1:]) / 2.0]
+    return [np.datetime64(round(c), "ns") for c in centres] if dated else centres
 
 
 def _as_stamps(given: list) -> list:
