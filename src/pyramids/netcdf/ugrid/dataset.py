@@ -72,7 +72,12 @@ from pyramids.base.georeference import GeoReference
 from pyramids.dataset import Dataset
 from pyramids.dataset.ops.units import convert_array
 from pyramids.feature.geometry import create_polygon
-from pyramids.netcdf._mdim import no_data_value_of, open_mdarray
+from pyramids.netcdf._mdim import (
+    is_packed,
+    no_data_value_of,
+    open_mdarray,
+    read_unpacked,
+)
 from pyramids.netcdf.cf import write_attributes_to_md_array, write_global_attributes
 
 # Imported, not copied: the minimum source steps each interp kind needs is the NetCDF side's
@@ -7197,7 +7202,7 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
         return
     calendar = str(attrs.get(TIME_CALENDAR_ATTR) or "standard")
     try:
-        values = array.ReadAsArray()
+        values = read_unpacked(array)
         stamps = decode_cf_time(np.asarray(values), units, calendar)
     except (RuntimeError, ValueError, TypeError, OverflowError):
         # A coordinate GDAL cannot read, or a units/calendar pair cftime rejects, leaves the
@@ -7212,6 +7217,10 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
             TIME_UNITS_ATTR: str(units),
             TIME_CALENDAR_ATTR: calendar,
         }
+
+
+#: CF attributes that bound a packed variable in its **stored** counts, not in physical units.
+_STORED_BOUNDS = ("valid_min", "valid_max", "valid_range")
 
 
 def _read_data_variables(
@@ -7255,6 +7264,12 @@ def _read_data_variables(
             dtype = np.dtype(_dtype_to_str(md_arr.GetDataType()))
         except (RuntimeError, TypeError):
             dtype = None
+        if is_packed(md_arr):
+            # The loader hands back physical values (`read_unpacked`), so what describes the
+            # stored counts goes: their dtype, their sentinel and the bounds CF gives in counts.
+            dtype = np.dtype("float64")
+            nodata = None if nodata is None else np.nan
+            attrs = {k: v for k, v in attrs.items() if k not in _STORED_BOUNDS}
 
         variables[var_name] = MeshVariable(
             name=var_name,
