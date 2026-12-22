@@ -404,7 +404,12 @@ def _resident_libgdal_path() -> str | None:
 
 
 def promote_gdal_symbols() -> bool:
-    """Publish the resident `libgdal`'s symbols to the process-global scope (Linux, on demand).
+    """Publish core's own `libgdal` symbols to the process-global scope (Linux, on demand).
+
+    Which libgdal is promoted matters as much as the promotion itself. A process running this
+    stack maps several, so the library is chosen by `_resident_libgdal_path`, which asks the
+    loader for the one `osgeo._gdal` is actually bound to -- promoting a sibling package's older
+    copy publishes a GDAL that does not export the symbols a core-built plugin needs (#1870).
 
     A GDAL driver plugin is `dlopen`-ed *by* libgdal. ELF has no flat-namespace fallback and
     CPython loads `osgeo._gdal` with `RTLD_LOCAL`, so libgdal's symbols stay private to that
@@ -430,7 +435,7 @@ def promote_gdal_symbols() -> bool:
     actually install the plugin.
 
     Returns:
-        bool: `True` when a resident libgdal was promoted. `False` on a non-Linux platform (macOS
+        bool: `True` when core's libgdal was promoted. `False` on a non-Linux platform (macOS
             host-resolves through its two-level namespace, Windows PE binds by DLL name), when
             `gdal_env_is_host_managed()` defers to a host (#1588), or when no libgdal is mapped.
 
@@ -442,6 +447,10 @@ def promote_gdal_symbols() -> bool:
             True
 
             ```
+
+    See Also:
+        _resident_libgdal_path: chooses which mapped libgdal this promotes.
+        gdal_env_is_host_managed: the #1588 switch that makes this decline.
     """
     promoted = False
     if sys.platform.startswith("linux") and not gdal_env_is_host_managed():
