@@ -97,6 +97,14 @@ class TestAConstructedMeshNamesItsDimensions:
         assert not step["salt"].has_time
         assert step.n_layer == 4
 
+    def test_a_variable_named_like_time_does_not_lend_its_middle_axis_the_name(self):
+        """`residence_time_dim1` would read as a time axis once the real one is gone."""
+        mesh = MeshDataset.from_arrays(
+            **SQUARE, data={"residence_time": np.zeros((3, 4, 2))}
+        )
+        assert mesh["residence_time"].dimensions == ("time", "dim1", "mesh2d_nFaces")
+        assert not mesh.selection.isel(time=0)["residence_time"].has_time
+
     def test_a_scalar_variable_has_no_axis_to_name(self):
         """A 0-d array gets no names rather than an element axis it does not have."""
         mesh = MeshDataset.from_arrays(**SQUARE, data={"total": np.array(3.0)})

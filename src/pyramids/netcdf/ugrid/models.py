@@ -513,6 +513,24 @@ def _location_dim(mesh_name: str, location: str) -> str:
     return f"{mesh_name}_n{location.capitalize()}s"
 
 
+def _names_time(dimension: str) -> bool:
+    """Whether a dimension name marks a time axis, by the CF/UGRID naming convention.
+
+    Args:
+        dimension: The dimension name.
+
+    Returns:
+        bool: True for `t`, `time`, `time...`, `..._time` and `..._time_...`.
+    """
+    lowered = dimension.lower()
+    return (
+        lowered in ("t", "time")
+        or lowered.startswith("time")
+        or lowered.endswith("_time")
+        or "_time_" in lowered
+    )
+
+
 def _default_dimensions(
     name: str, location: str, mesh_name: str, ndim: int
 ) -> tuple[str, ...]:
@@ -524,7 +542,8 @@ def _default_dimensions(
     does not change which one is time.
 
     Args:
-        name: The variable name, used to label an axis that is neither time nor elements.
+        name: The variable name, used to label an axis that is neither time nor elements unless
+            that would make the axis read as time.
         location: Mesh location -- `"node"`, `"face"` or `"edge"`.
         mesh_name: Name of the mesh topology variable.
         ndim: The number of axes to name.
@@ -532,7 +551,9 @@ def _default_dimensions(
     Returns:
         tuple[str, ...]: One name per axis; empty for a 0-d variable.
     """
-    middle = tuple(f"{name}_dim{axis}" for axis in range(1, ndim - 1))
+    # A variable called `residence_time` must not lend its name to an axis that is not time.
+    prefix = "" if _names_time(f"{name}_dim") else f"{name}_"
+    middle = tuple(f"{prefix}dim{axis}" for axis in range(1, ndim - 1))
     leading = ("time", *middle) if ndim > 1 else ()
     return (*leading, _location_dim(mesh_name, location)) if ndim else ()
 
@@ -620,13 +641,7 @@ class MeshVariable:
         """
         if self.dimensions:
             for axis, dim in enumerate(self.dimensions):
-                lowered = dim.lower()
-                if (
-                    lowered in ("t", "time")
-                    or lowered.startswith("time")
-                    or lowered.endswith("_time")
-                    or "_time_" in lowered
-                ):
+                if _names_time(dim):
                     return axis
             return None
         return 0 if len(self.shape) > 1 else None
