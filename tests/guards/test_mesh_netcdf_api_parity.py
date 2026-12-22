@@ -438,7 +438,10 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("func", "variable_name"),
     ),
     "analysis.astype": (("dtype", "no_data_value"), ("dtype", "variable_name")),
-    "analysis.clip": (("min", "max"), ("min", "max", "variable_name")),
+    "analysis.clip": (
+        ("min", "max", "bound_names"),
+        ("min", "max", "variable_name", "bound_names"),
+    ),
     "analysis.count_domain_cells": (("band",), ("variable_name",)),
     "analysis.domain_area": (("band", "unit"), ()),
     "analysis.extract": (
