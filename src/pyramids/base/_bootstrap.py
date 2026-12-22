@@ -282,28 +282,124 @@ def register_companion_dll_dirs(dirs: Iterable[Path]) -> None:
                 )
 
 
-def _resident_libgdal_path() -> str | None:
-    """Absolute path of the `libgdal` already mapped into this process, if any.
+class _DlInfo(ctypes.Structure):
+    """`Dl_info` as `dladdr(3)` fills it, for resolving which object defines an address."""
 
-    Read from `/proc/self/maps` rather than guessed from a soname, because the name is exactly
-    what cannot be relied on: an auditwheel-repaired wheel carries a content-hashed
-    `libgdal-<hash>.so.*` that changes between releases, while conda-forge ships a plain
-    `libgdal.so.<ver>`. The mapped path is the same object in both layouts.
+    _fields_ = (
+        ("dli_fname", ctypes.c_char_p),
+        ("dli_fbase", ctypes.c_void_p),
+        ("dli_sname", ctypes.c_char_p),
+        ("dli_saddr", ctypes.c_void_p),
+    )
+
+
+def _core_native_dirs() -> tuple[PurePosixPath, ...]:
+    """Directories this installation keeps its *own* GDAL natives in.
+
+    The same three layouts `_register_windows_dll_dirs` knows about: auditwheel/delvewheel place
+    them beside the package in `<site-packages>/pyramids_core.libs/`, the older convention used
+    `pyramids/.libs/`, and a source build vendors them under `pyramids/_vendor/`.
 
     Returns:
-        str | None: the path, or `None` on a platform without `/proc/self/maps` or when no
-            libgdal is mapped (nothing has imported `osgeo` yet).
+        tuple[PurePosixPath, ...]: the candidate directories, posix-spelled so they compare
+            against the paths read out of `/proc/self/maps` on any host.
+    """
+    pkg_dir = Path(__file__).resolve().parent.parent
+    return (
+        PurePosixPath(pkg_dir.parent.as_posix()) / "pyramids_core.libs",
+        PurePosixPath(pkg_dir.as_posix()) / ".libs",
+        PurePosixPath(pkg_dir.as_posix()) / "_vendor",
+    )
+
+
+def _linked_libgdal_path() -> str | None:
+    """Path of the `libgdal` the imported `osgeo._gdal` actually resolves GDAL symbols from.
+
+    This is the only question whose answer is right in *every* layout. `dlsym` on the binding's
+    own handle searches that object and its dependencies, so the address it returns for
+    `GDALAllRegister` belongs to whichever libgdal that binding links -- vendored wheel, shared
+    conda build or source tree alike -- and `dladdr(3)` names the file it came from. Selecting
+    by directory or by map order can only ever approximate that.
+
+    Reads `sys.modules` rather than importing `osgeo`: promotion must not be what first drags
+    GDAL into a process.
+
+    Returns:
+        str | None: the absolute path, or `None` off Linux, when `osgeo._gdal` is not imported,
+            or when the platform's loader does not answer.
     """
     found = None
+    if sys.platform.startswith("linux"):
+        binding = getattr(sys.modules.get("osgeo._gdal"), "__file__", None)
+        if binding is not None:
+            try:
+                handle = ctypes.CDLL(binding, mode=os.RTLD_NOLOAD)
+                address = ctypes.cast(handle.GDALAllRegister, ctypes.c_void_p).value
+                info = _DlInfo()
+                if address is not None and ctypes.CDLL(None).dladdr(
+                    ctypes.c_void_p(address), ctypes.byref(info)
+                ):
+                    name = os.fsdecode(info.dli_fname) if info.dli_fname else ""
+                    found = name if name.startswith("/") else None
+            except (AttributeError, OSError, ValueError):
+                found = None
+    return found
+
+
+def _mapped_libgdal_paths() -> list[str]:
+    """Every `libgdal` currently mapped into this process, in `/proc/self/maps` order.
+
+    Read from the map rather than guessed from a soname, because the name is exactly what cannot
+    be relied on: an auditwheel-repaired wheel carries a content-hashed `libgdal-<hash>.so.*`
+    that changes between releases, while conda-forge ships a plain `libgdal.so.<ver>`. The mapped
+    path is the same object in both layouts.
+
+    Returns:
+        list[str]: the distinct absolute paths; empty on a platform without `/proc/self/maps` or
+            when no libgdal is mapped (nothing has imported `osgeo` yet).
+    """
+    paths: list[str] = []
     try:
         with open("/proc/self/maps", encoding="utf-8") as maps:
             for line in maps:
                 path = line.rstrip("\n").partition(" /")[2]
                 if path and PurePosixPath("/" + path).name.startswith("libgdal"):
-                    found = "/" + path
-                    break
+                    candidate = "/" + path
+                    if candidate not in paths:
+                        paths.append(candidate)
     except OSError:
-        found = None
+        paths = []
+    return paths
+
+
+def _resident_libgdal_path() -> str | None:
+    """Absolute path of the `libgdal` whose symbols a core-built plugin has to bind against.
+
+    A process running this stack maps **more than one** libgdal: core's own, plus the separate,
+    older copy `pyogrio` vendors into its wheel (and `pyogrio` arrives as soon as anything
+    touches the vector path). Returning merely the first one in the map promoted whichever
+    happened to sit lowest in memory, so a plugin built against core's GDAL could be handed
+    pyogrio's and fail on a symbol that version never exported (#1870).
+
+    Resolution order, narrowest first:
+
+    1. the libgdal `osgeo._gdal` actually links, via `dladdr` -- correct in every layout;
+    2. failing that, a mapped libgdal under one of core's own native directories;
+    3. failing that, the first mapped libgdal -- a conda layout vendors nothing of its own and
+       the single shared `libgdal.so.<ver>` is the right answer.
+
+    Returns:
+        str | None: the path, or `None` when no libgdal is mapped or the platform has no
+            `/proc/self/maps`.
+    """
+    found = _linked_libgdal_path()
+    if found is None:
+        mapped = _mapped_libgdal_paths()
+        owned = tuple(f"{directory}/" for directory in _core_native_dirs())
+        found = next(
+            (path for path in mapped if path.startswith(owned)),
+            next(iter(mapped), None),
+        )
     return found
 
 

@@ -11,7 +11,7 @@ import os
 import subprocess
 import sys
 import sysconfig
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 from osgeo import gdal
@@ -470,7 +470,9 @@ class TestGlobalSymbolVisibility:
         Test scenario:
             The soname is the one thing that cannot be relied on -- a repaired wheel carries a
             content-hashed `libgdal-<hash>.so.*` while conda ships `libgdal.so.<ver>`. The
-            reader must pick either out of a maps file and ignore unrelated mappings.
+            reader must pick either out of a maps file and ignore unrelated mappings. The
+            linkage probe is switched off so the map really is what answers: on Linux it would
+            otherwise resolve the live libgdal and the synthetic map would never be consulted.
         """
         maps = tmp_path / "maps"
         maps.write_text(
@@ -481,10 +483,117 @@ class TestGlobalSymbolVisibility:
         monkeypatch.setattr(
             "builtins.open", lambda *a, **k: maps.open(encoding="utf-8")
         )
+        monkeypatch.setattr(_bootstrap, "_linked_libgdal_path", lambda: None)
         assert (
             _bootstrap._resident_libgdal_path()
             == "/opt/env/lib/libgdal-58beb45a.so.39.3.13.3"
         ), "the hashed wheel soname must be found in the process map"
+
+    def test_the_resident_path_prefers_cores_own_vendored_libgdal(
+        self, tmp_path, monkeypatch
+    ):
+        """With two libgdals mapped, the reader must return core's own, not the first in the map.
+
+        Test scenario:
+            The production process maps more than one libgdal: core's vendored copy and the
+            separate, older one `pyogrio` vendors into its own wheel (verified on PyPI as
+            `libgdal-253d08a6.so.38.3.12.4` against core's `libgdal-58beb45a.so.39.3.13.3`).
+            Importing the `pyramids.lazy_support` facade pulls pyogrio in, so by the time a
+            plugin host promotes, both are resident. Promoting pyogrio's publishes a GDAL that
+            does not export the symbols a plugin built against core's GDAL needs, and the plugin
+            stays unloadable. The map order here puts pyogrio's first, which is what a
+            first-match reader would wrongly select.
+        """
+        site = "/venv/lib/python3.12/site-packages"
+        core_libs = f"{site}/pyramids_core.libs"
+        core = f"{core_libs}/libgdal-58beb45a.so.39.3.13.3"
+        other = f"{site}/pyogrio.libs/libgdal-253d08a6.so.38.3.12.4"
+        maps = tmp_path / "maps"
+        maps.write_text(
+            "7f00-7f01 r--p 00000000 00:1b 1 /usr/lib/libc.so.6\n"
+            f"7f02-7f03 r-xp 00000000 00:1b 2 {other}\n"
+            f"7f04-7f05 r-xp 00000000 00:1b 3 {core}\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "builtins.open", lambda *a, **k: maps.open(encoding="utf-8")
+        )
+        monkeypatch.setattr(
+            _bootstrap, "_core_native_dirs", lambda: (PurePosixPath(core_libs),)
+        )
+        monkeypatch.setattr(_bootstrap, "_linked_libgdal_path", lambda: None)
+        assert _bootstrap._resident_libgdal_path() == core, (
+            "core's own vendored libgdal must win over an unrelated copy that maps earlier; "
+            "promoting pyogrio's older GDAL leaves a core-built plugin with undefined symbols"
+        )
+
+    def test_the_resident_path_falls_back_to_first_match_without_a_core_copy(
+        self, tmp_path, monkeypatch
+    ):
+        """Where core vendors nothing (conda), the single mapped libgdal is still returned.
+
+        Test scenario:
+            A conda-forge layout has no `pyramids_core.libs/`; core links the one shared
+            `libgdal.so.<ver>` the environment provides, and that copy is the right one. The
+            preference for core's own directory must therefore degrade to the previous
+            first-match behaviour rather than returning `None` and silently disabling promotion.
+        """
+        maps = tmp_path / "maps"
+        maps.write_text(
+            "7f00-7f01 r--p 00000000 00:1b 1 /usr/lib/libc.so.6\n"
+            "7f02-7f03 r-xp 00000000 00:1b 2 /opt/conda/lib/libgdal.so.39.3.13.3\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "builtins.open", lambda *a, **k: maps.open(encoding="utf-8")
+        )
+        monkeypatch.setattr(
+            _bootstrap, "_core_native_dirs", lambda: (PurePosixPath("/venv/absent"),)
+        )
+        monkeypatch.setattr(_bootstrap, "_linked_libgdal_path", lambda: None)
+        assert (
+            _bootstrap._resident_libgdal_path() == "/opt/conda/lib/libgdal.so.39.3.13.3"
+        ), (
+            "a conda layout vendors no core copy, so the one mapped libgdal must still be used"
+        )
+
+    @pytest.mark.skipif(
+        not sys.platform.startswith("linux"),
+        reason="the process map and dladdr are Linux-only",
+    )
+    def test_the_selected_libgdal_is_the_one_core_itself_uses(self):
+        """End to end: after the facade pulls pyogrio in, the pick still matches core's GDAL.
+
+        Test scenario:
+            This is the production shape of #1870 and the one the unit tests can only simulate.
+            Importing `pyramids.lazy_support` loads `pyogrio`, which on a PyPI layout maps a
+            second, older libgdal of its own. The selected library must still be the one
+            `osgeo._gdal` is bound to, and the oracle is its own version string: a wrongly
+            selected copy reports a different `RELEASE_NAME` (pyogrio ships 3.12.4 against
+            core's 3.13.3), which is exactly the mismatch that leaves a core-built plugin with
+            undefined symbols. On a conda layout only one libgdal is mapped and the assertion
+            degenerates to confirming it is still found -- so this runs on every Linux leg.
+        """
+        code = (
+            "import ctypes, pyramids, pyramids.lazy_support\n"
+            "from osgeo import gdal\n"
+            "from pyramids.base import _bootstrap\n"
+            "chosen = _bootstrap._resident_libgdal_path()\n"
+            "mapped = _bootstrap._mapped_libgdal_paths()\n"
+            "lib = ctypes.CDLL(chosen)\n"
+            "lib.GDALVersionInfo.restype = ctypes.c_char_p\n"
+            "picked = lib.GDALVersionInfo(b'RELEASE_NAME').decode()\n"
+            "print(len(mapped), gdal.VersionInfo('RELEASE_NAME') == picked, picked)\n"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=False
+        )
+        assert out.returncode == 0, f"probe failed: stderr={out.stderr[-400:]}"
+        count, matches, version = out.stdout.strip().splitlines()[-1].split(maxsplit=2)
+        assert matches == "True", (
+            f"the selected libgdal reports {version!r}, which is not the GDAL core is bound to; "
+            f"{count} libgdal(s) were mapped, so the wrong one was picked"
+        )
 
     def test_a_later_allregister_retries_plugins_that_had_not_loaded(self, tmp_path):
         """GDAL re-scans the driver path, so promoting then re-registering can rescue a plugin.
