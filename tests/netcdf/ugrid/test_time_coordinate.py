@@ -11,11 +11,13 @@ import warnings
 
 import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids.netcdf.ugrid import MeshDataset
 from pyramids.netcdf.ugrid.dataset import (
     TIME_CALENDAR_ATTR,
     TIME_UNITS_ATTR,
+    _as_numbers,
     _time_coordinate_name,
 )
 
@@ -541,3 +543,109 @@ class TestRoundTripWithoutHandSetDimensions:
         # exactly the state that used to return silently.
         with pytest.warns(UserWarning, match="no 'time' dimension was registered"):
             ugrid_dataset._write_time_coordinate(group, {}, variables)
+
+
+def _stored_axis(tmp_path, units=None) -> str:
+    """A file whose time axis is 0, 6, 12 in ``units`` that name no dates, or in none at all."""
+    path = str(tmp_path / "numbers.nc")
+    stamps = [np.datetime64("2020-01-01T00"), np.datetime64("2020-01-01T06")]
+    stamps.append(np.datetime64("2020-01-01T12"))
+    _temporal_mesh(stamps, "hours since 2020-01-01").io.to_file(path)
+    source = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    time = source.GetRootGroup().OpenMDArray("time")
+    time.DeleteAttribute("units")
+    if units is not None:
+        text = gdal.ExtendedDataType.CreateString()
+        time.CreateAttribute("units", [], text).Write(units)
+    return path
+
+
+def _stored_time(path) -> tuple[list[float], str]:
+    """The numbers and the units of a file's time array, read without pyramids."""
+    source = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER)
+    time = source.GetRootGroup().OpenMDArray("time")
+    return time.ReadAsArray().tolist(), time.GetUnit()
+
+
+class TestATimeAxisThatNamesNoDates:
+    """Plain numbers are a time coordinate too, on read and on write (#1888)."""
+
+    @pytest.mark.parametrize("units", [None, "hours"])
+    def test_the_stored_numbers_are_the_stamps(self, tmp_path, units):
+        """They used to be dropped for the positions 0, 1, 2.
+
+        Args:
+            tmp_path: pytest temp directory.
+            units: What the file declares; neither names a start date.
+        """
+        mesh = MeshDataset.read_file(_stored_axis(tmp_path, units))
+
+        assert mesh.time_stamp == [0.0, 6.0, 12.0]
+        assert mesh.get_dimension_values("time").tolist() == [0.0, 6.0, 12.0]
+        assert TIME_UNITS_ATTR not in mesh["depth"].attributes, "the axis is not dated"
+
+    def test_a_step_is_selected_by_its_number(self, tmp_path):
+        """`sel(time=6)` names the second step; it used to be refused as not found."""
+        mesh = MeshDataset.read_file(_stored_axis(tmp_path))
+
+        assert mesh.selection.sel(time=6)["depth"].data.tolist() == [3.0, 4.0]
+
+    def test_a_save_keeps_the_numbers_and_claims_no_units(self, tmp_path):
+        """A read and a write used to leave the file with no time coordinate."""
+        rewritten = tmp_path / "rewritten.nc"
+        MeshDataset.read_file(_stored_axis(tmp_path)).io.to_file(str(rewritten))
+
+        assert _stored_time(rewritten) == ([0.0, 6.0, 12.0], "")
+
+    def test_assigned_numbers_are_saved_as_numbers(self, tmp_path):
+        """`assign_coords` with numbers drops the dates, and the file holds what was given."""
+        path = tmp_path / "assigned.nc"
+        dated = _temporal_mesh(
+            [np.datetime64(f"2020-01-0{day}") for day in (1, 2, 3)],
+            "days since 2020-01-01",
+        )
+        dated.selection.assign_coords(time=[0, 6, 12]).io.to_file(str(path))
+
+        assert _stored_time(path) == ([0.0, 6.0, 12.0], "")
+
+    def test_numbers_and_dates_are_not_joined_into_one_axis(self, tmp_path):
+        """A joined axis would read the undated file's numbers as dates near the start date."""
+        dated = _temporal_mesh(
+            [np.datetime64(f"2020-01-0{day}") for day in (1, 2, 3)],
+            "days since 2020-01-01",
+        )
+        numbers = MeshDataset.read_file(_stored_axis(tmp_path))
+
+        for joined in (dated.concat(numbers), numbers.concat(dated)):
+            assert joined.time_stamp == list(range(6)), "neither coordinate fits both"
+
+    def test_two_numeric_axes_are_joined(self, tmp_path):
+        """Parts of the same kind keep their numbers, in the order they were joined."""
+        first = MeshDataset.read_file(_stored_axis(tmp_path))
+        second = first.selection.assign_coords(time=[18, 24, 30])
+
+        assert first.concat(second).time_stamp == [0.0, 6.0, 12.0, 18.0, 24.0, 30.0]
+
+    def test_a_count_that_does_not_fit_the_axis_is_not_written(self, tmp_path):
+        """Two numbers for three steps are no coordinate, and the write still succeeds."""
+        path = str(tmp_path / "short.nc")
+        mesh = _temporal_mesh()
+        mesh["depth"].attributes = {"time_values": [0.0, 6.0]}
+        mesh.io.to_file(path)
+
+        assert MeshDataset.read_file(path).time_stamp == [0, 1, 2]
+
+    @pytest.mark.parametrize("stamps", [["DJF", "MAM"], [np.datetime64("2020-01-01")]])
+    def test_a_stamp_that_is_not_a_number_is_refused(self, stamps):
+        """Labels and dates are not numbers, whatever `float` would make of them.
+
+        Args:
+            stamps: The stamps to convert.
+        """
+        with pytest.raises(TypeError, match="not all numbers"):
+            _as_numbers(stamps)
+
+    def test_a_stamp_that_is_not_finite_is_refused(self):
+        """`NaN` marks no position on an axis."""
+        with pytest.raises(ValueError, match="not all finite"):
+            _as_numbers([0.0, np.nan])

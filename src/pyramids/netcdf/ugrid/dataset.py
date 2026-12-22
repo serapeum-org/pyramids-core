@@ -18,6 +18,7 @@ import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from glob import glob
+from numbers import Real
 from pathlib import Path
 from types import MethodType
 from typing import TYPE_CHECKING, Any, TypeVar, cast, overload
@@ -1404,8 +1405,6 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         Returns:
             np.ndarray | None: The values in axis order. `None` for the element axis, for a time
                 or layer axis that carries no coordinate, and for a name the mesh does not have.
-                A stored time coordinate without CF units also answers `None`: the reader keeps
-                only stamps it can decode.
 
         Examples:
             - Six-hourly offsets, stored against a start date:
@@ -1556,8 +1555,9 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         !!! warning "The element type differs from `NetCDFBase.time_stamp`"
             Same name and same question, different element type. `NetCDFBase.time_stamp` gives
             formatted date **strings** (measured: `['2000-05-16']`); this gives decoded
-            `numpy.datetime64` / `cftime` objects for a file declaring CF time units, and
-            positional `int`s for one that does not. #1381 made the decoded objects deliberate on
+            `numpy.datetime64` / `cftime` objects for a file declaring CF time units, the stored
+            numbers for one whose time names no dates (#1888), and positional `int`s for one with
+            no time coordinate at all. #1381 made the decoded objects deliberate on
             the mesh side, so they are not converted to match. Code written generically over both
             classes has to normalise before comparing. `TestTimeStampDivergesByElementType` in
             `tests/guards/test_mesh_netcdf_api_parity.py` pins both sides.
@@ -2768,7 +2768,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 ``run_t10`` sorts before ``run_t2`` lexically, which a glob would otherwise
                 stack in that order.
                 Only a **dated** axis can be ordered this way. A file carrying no CF time
-                units reports positional indices, which say nothing about where it belongs, so
+                units reports plain numbers, which say nothing about where it belongs, so
                 it keeps its given position even with ``sort=True``: for a set of undated
                 files, pass an explicitly ordered sequence rather than a glob. In a mixed set
                 the dated files are ordered among themselves and placed back into the slots
@@ -2853,7 +2853,7 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if sort:
             # A run's filenames need not sort chronologically (`run_t10` sorts before
             # `run_t2`), so order by what the data says instead. Only a *dated* axis can be
-            # ordered: a file carrying no CF time units reports positional indices, which say
+            # ordered: a file carrying no CF time units reports plain numbers, which say
             # nothing about where it belongs.
             #
             # So the dated files are sorted *among themselves* and dropped back into the slots
@@ -6832,6 +6832,7 @@ def _concat_temporal_variable(
     axis = cast("int", var.time_axis_index)
     arrays: list[np.typing.NDArray] = []
     times: list[Any] = []
+    kinds: set[bool] = set()
     has_times = True
     for part in parts:
         pv = part._data_variables[name]
@@ -6851,12 +6852,17 @@ def _concat_temporal_variable(
             has_times = False
         else:
             times.extend(list(part_times))
+            kinds.add(_is_dated(part_times))
+    if len(kinds) > 1:
+        # One file's plain numbers beside another's dates: the units kept for the dates would
+        # turn the numbers into dates too.
+        has_times = False
     new_var = var.with_data(np.concatenate(arrays, axis=axis))
     if has_times:
         new_var.attributes = {**var.attributes, "time_values": times}
     elif "time_values" in new_var.attributes:
-        # Some part had no time coordinate, so the joined axis has none; drop the stale,
-        # too-short `time_values` carried over by with_data.
+        # Some part had no time coordinate, or one of another kind, so the joined axis has
+        # none; drop the stale, too-short `time_values` carried over by with_data.
         new_var.attributes = {
             key: value
             for key, value in new_var.attributes.items()
@@ -7005,6 +7011,65 @@ def _stamped_with_text(variables: dict[str, MeshVariable]) -> bool:
     )
 
 
+def _time_coordinate_to_write(
+    variables: dict[str, MeshVariable],
+) -> tuple[np.typing.NDArray, dict[str, Any]] | None:
+    """The numbers and the attributes a file's time coordinate gets.
+
+    Dates are encoded as offsets from the CF units kept beside them. Plain numbers are written
+    as they stand, without an attribute that would claim they are dates (#1888). Stamps that are
+    lost are reported, since the axis then reads back as positional indices.
+
+    Args:
+        variables: The dataset's data variables.
+
+    Returns:
+        tuple | None: The values and their attributes, or ``None`` to leave the axis bare.
+    """
+    stamped = [
+        var
+        for var in variables.values()
+        if var.has_time and var.attributes.get("time_values") is not None
+    ]
+    dated = next((var for var in stamped if var.attributes.get(TIME_UNITS_ATTR)), None)
+    result: tuple[np.typing.NDArray, dict[str, Any]] | None = None
+    lost = None
+    if dated is not None:
+        units = str(dated.attributes[TIME_UNITS_ATTR])
+        calendar = str(dated.attributes.get(TIME_CALENDAR_ATTR) or "standard")
+        try:
+            offsets = [
+                encode_cf_time(stamp, units, calendar)
+                for stamp in dated.attributes["time_values"]
+            ]
+            result = (
+                np.asarray(offsets, dtype="float64"),
+                {"standard_name": "time", "units": units, TIME_CALENDAR_ATTR: calendar},
+            )
+        except (ValueError, TypeError, OverflowError) as error:
+            # A stamp that will not re-encode leaves the axis bare rather than failing the
+            # write - but it says so, because the degradation this function exists to prevent
+            # is exactly "the dates came back as positional indices and nobody knows why".
+            lost = f"re-encoding the stamps against {units!r} failed ({error})"
+    elif stamped:
+        try:
+            numbers = _as_numbers(stamped[0].attributes["time_values"])
+            if len(numbers) == stamped[0].n_time_steps:
+                result = np.asarray(numbers), {}
+        except (ValueError, TypeError):
+            if _stamped_with_text(variables):
+                lost = "its stamps are labels, not dates"
+    if lost is not None:
+        warnings.warn(
+            f"to_file(): could not write the time coordinate - {lost}. The mesh and its data "
+            f"are written, but the time axis will read back as positional indices.",
+            UserWarning,
+            # This function <- `_write_time_coordinate` <- `to_file` <- the caller.
+            stacklevel=4,
+        )
+    return result
+
+
 def _write_time_coordinate(
     rg: gdal.Group, dims: dict[str, Any], variables: dict[str, MeshVariable]
 ) -> None:
@@ -7012,14 +7077,12 @@ def _write_time_coordinate(
 
     The writer created the ``time`` **dimension** but no ``time`` **array**, so a
     pyramids-written UGRID file carried no stamps at all and a read -> write -> read round trip
-    silently degraded real dates to positional indices. This writes the coordinate whenever a
-    temporal variable carries the units the reader decoded, re-encoding the stamps with
-    :func:`pyramids.netcdf.utils.encode_cf_time` so the numbers on disk match the declared
-    ``units``.
+    silently degraded real dates to positional indices. This writes the coordinate that
+    :func:`_time_coordinate_to_write` builds from the stamps.
 
-    Best-effort in the same way the reader is: a dataset whose time coordinate is positional
-    (no ``time_units``) writes no coordinate, exactly as before. Re-encoding failure is skipped
-    rather than raised, so writing a mesh never fails over its time metadata.
+    Best-effort in the same way the reader is: a dataset without stamps writes no coordinate,
+    and a failure is reported rather than raised, so writing a mesh never fails over its time
+    metadata.
 
     Args:
         rg: GDAL root group.
@@ -7054,49 +7117,10 @@ def _write_time_coordinate(
                 stacklevel=3,
             )
         return
-    source = next(
-        (
-            var
-            for var in variables.values()
-            if var.has_time
-            and var.attributes.get("time_values") is not None
-            and var.attributes.get(TIME_UNITS_ATTR)
-        ),
-        None,
-    )
-    if source is None:
-        if _stamped_with_text(variables):
-            warnings.warn(
-                "to_file(): could not write the time coordinate - its stamps are labels, not "
-                "dates. The mesh and its data are written, but the time axis will read back as "
-                "positional indices.",
-                UserWarning,
-                stacklevel=3,
-            )
+    coordinate = _time_coordinate_to_write(variables)
+    if coordinate is None:
         return
-    units = str(source.attributes[TIME_UNITS_ATTR])
-    calendar = str(source.attributes.get(TIME_CALENDAR_ATTR) or "standard")
-    try:
-        encoded = np.asarray(
-            [
-                encode_cf_time(stamp, units, calendar)
-                for stamp in source.attributes["time_values"]
-            ],
-            dtype="float64",
-        )
-    except (ValueError, TypeError, OverflowError) as error:
-        # A stamp that will not re-encode leaves the axis bare rather than failing the write -
-        # but it says so, because the degradation this function exists to prevent is exactly
-        # "the dates came back as positional indices and nobody knows why".
-        warnings.warn(
-            f"to_file(): could not write the time coordinate - re-encoding the stamps "
-            f"against {units!r} failed ({error}). The mesh and its data are written, but the "
-            f"time axis will read back as positional indices.",
-            UserWarning,
-            # `_write_time_coordinate` <- `to_file` <- the caller.
-            stacklevel=3,
-        )
-        return
+    encoded, attributes = coordinate
     # netCDF reserves the dimension's own name for its coordinate variable, so creating the
     # coordinate array can collide with one GDAL already materialised for the dimension
     # ("String match to name in use"). Reuse it when it is there, create it when it is not.
@@ -7117,10 +7141,7 @@ def _write_time_coordinate(
                 stacklevel=2,
             )
             return
-    write_attributes_to_md_array(
-        array,
-        {"standard_name": "time", "units": units, TIME_CALENDAR_ATTR: calendar},
-    )
+    write_attributes_to_md_array(array, attributes)
     try:
         array.Write(encoded)
     except RuntimeError as error:
@@ -7165,6 +7186,27 @@ def _time_coordinate_name(variables: dict[str, MeshVariable]) -> str | None:
     return result
 
 
+def _as_numbers(stamps: Any) -> list[float]:
+    """Time stamps that are plain numbers, as floats.
+
+    Args:
+        stamps: The stamps to convert.
+
+    Returns:
+        list[float]: One finite float per stamp.
+
+    Raises:
+        TypeError: A stamp is not a number, such as a date or a label.
+        ValueError: A stamp is not finite, so it marks no position on the axis.
+    """
+    if not all(isinstance(stamp, Real) for stamp in stamps):
+        raise TypeError("the time stamps are not all numbers")
+    numbers = [float(stamp) for stamp in stamps]
+    if not np.isfinite(numbers).all():
+        raise ValueError("the time stamps are not all finite")
+    return numbers
+
+
 def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) -> None:
     """Decode the file's CF time coordinate onto every temporal variable (issue #1381).
 
@@ -7176,8 +7218,11 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
     exist, so this reads the coordinate and stores the decoded stamps, units and calendar on
     each temporal variable's attributes.
 
-    Deliberately best-effort: a file with no such coordinate, or one whose ``units`` is not a CF
-    time unit, is left exactly as it read before. Decoding must not become a new way for
+    A coordinate whose ``units`` is not a CF time unit (none at all, or a bare ``hours``) names
+    no dates, so its numbers are the stamps as they stand (#1888).
+
+    Deliberately best-effort: a file with no such coordinate keeps positional indices, and so
+    does one that cannot be read or decoded. Decoding must not become a new way for
     :meth:`MeshDataset.read_file` to fail, so a malformed coordinate is skipped rather than
     raised on. Mutates ``variables`` in place.
 
@@ -7198,12 +7243,13 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
     # `read_cf_attributes` types every attribute as the broad GDAL value union; a CF time unit
     # is a string, so narrow it before handing it to the decoder.
     units = str(raw_units) if raw_units is not None else None
-    if not is_cf_time_units(units):
-        return
+    dated = is_cf_time_units(units)
     calendar = str(attrs.get(TIME_CALENDAR_ATTR) or "standard")
     try:
-        values = read_unpacked(array)
-        stamps = decode_cf_time(np.asarray(values), units, calendar)
+        values = np.asarray(read_unpacked(array))
+        stamps = (
+            decode_cf_time(values, units, calendar) if dated else _as_numbers(values)
+        )
     except (RuntimeError, ValueError, TypeError, OverflowError):
         # A coordinate GDAL cannot read, or a units/calendar pair cftime rejects, leaves the
         # positional fallback in place rather than failing the whole read.
@@ -7211,12 +7257,12 @@ def _decode_time_coordinate(rg: gdal.Group, variables: dict[str, MeshVariable]) 
     for var in variables.values():
         if not var.has_time or var.n_time_steps != len(stamps):
             continue
-        var.attributes = {
-            **var.attributes,
-            "time_values": list(stamps),
-            TIME_UNITS_ATTR: str(units),
-            TIME_CALENDAR_ATTR: calendar,
-        }
+        var.attributes = {**var.attributes, "time_values": list(stamps)}
+        if dated:
+            # Only a CF time unit is kept: beside anything else it would mark the numbers as
+            # dates for every member that asks whether the axis is dated.
+            var.attributes[TIME_UNITS_ATTR] = str(units)
+            var.attributes[TIME_CALENDAR_ATTR] = calendar
 
 
 #: CF attributes that bound a packed variable in its **stored** counts, not in physical units.
