@@ -14,6 +14,7 @@ import sysconfig
 import types
 from pathlib import Path, PurePosixPath
 
+import pyramids
 import pytest
 from osgeo import gdal
 
@@ -596,25 +597,27 @@ class TestGlobalSymbolVisibility:
             f"{count} libgdal(s) were mapped, so the wrong one was picked"
         )
 
-    def test_core_native_dirs_names_the_three_bundled_layouts(self):
-        """The owned-directory set covers every layout core ships its own natives in.
+    def test_core_native_dirs_names_the_bundled_native_layouts(self):
+        """The owned-directory set is exactly where core ships its own GDAL natives.
 
         Test scenario:
-            Selection step 2 can only prefer core's copy if it knows where core keeps it. The
-            three are the ones `_register_windows_dll_dirs` already relies on: auditwheel and
-            delvewheel put them beside the package in `<site-packages>/pyramids_core.libs/`, the
-            older convention used `pyramids/.libs/`, and a source build vendors `pyramids/_vendor/`.
+            Selection step 2 can only prefer core's copy if it knows where core keeps it, and the
+            answer is the two directories `_register_windows_dll_dirs` already iterates:
+            auditwheel and delvewheel put natives beside the package in
+            `<site-packages>/pyramids_core.libs/`, and the older convention used
+            `pyramids/.libs/`. `pyramids/_vendor/` is deliberately absent -- it carries the SWIG
+            Python bindings, never libgdal, so listing it would only add a candidate that cannot
+            match. The expected anchor is derived from the imported package rather than from
+            `__file__`, so this still fails if the module moves relative to the package.
         """
         dirs = _bootstrap._core_native_dirs()
         names = [directory.name for directory in dirs]
-        assert names == ["pyramids_core.libs", ".libs", "_vendor"], (
-            f"expected the three bundled-native layouts, got {names}"
+        assert names == ["pyramids_core.libs", ".libs"], (
+            f"expected the two bundled-native layouts, got {names}"
         )
-        package = PurePosixPath(
-            Path(_bootstrap.__file__).resolve().parent.parent.as_posix()
-        )
-        assert dirs[0] == package.parent / "pyramids_core.libs", (
-            f"the wheel layout dir must sit beside the package, got {dirs[0]}"
+        package = PurePosixPath(Path(pyramids.__path__[0]).resolve().as_posix())
+        assert dirs == (package.parent / "pyramids_core.libs", package / ".libs"), (
+            f"the candidates must be anchored on the pyramids package at {package}, got {dirs}"
         )
 
     def test_the_linkage_probe_declines_off_linux(self, monkeypatch):

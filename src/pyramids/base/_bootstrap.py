@@ -296,9 +296,11 @@ class _DlInfo(ctypes.Structure):
 def _core_native_dirs() -> tuple[PurePosixPath, ...]:
     """Directories this installation keeps its *own* GDAL natives in.
 
-    The same three layouts `_register_windows_dll_dirs` knows about: auditwheel/delvewheel place
-    them beside the package in `<site-packages>/pyramids_core.libs/`, the older convention used
-    `pyramids/.libs/`, and a source build vendors them under `pyramids/_vendor/`.
+    The two `_register_windows_dll_dirs` iterates: auditwheel and delvewheel place natives beside
+    the package in `<site-packages>/pyramids_core.libs/`, and the older convention used
+    `pyramids/.libs/`. `pyramids/_vendor/` is **not** among them -- it carries GDAL's SWIG Python
+    bindings, while auditwheel repairs the libraries themselves into `pyramids_core.libs/`, so a
+    `_vendor` candidate could never match the libgdal this selects.
 
     Returns:
         tuple[PurePosixPath, ...]: the candidate directories, posix-spelled so they compare
@@ -308,7 +310,6 @@ def _core_native_dirs() -> tuple[PurePosixPath, ...]:
     return (
         PurePosixPath(pkg_dir.parent.as_posix()) / "pyramids_core.libs",
         PurePosixPath(pkg_dir.as_posix()) / ".libs",
-        PurePosixPath(pkg_dir.as_posix()) / "_vendor",
     )
 
 
