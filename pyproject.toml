@@ -92,6 +92,11 @@ dev = [
     "coverage",
     "build>=1.0.0",
     "twine>=5.0.0",
+    # Security floor (transitive via twine -> readme_renderer): CVE-2026-144963 (TeX injection
+    # in the LaTeX writer via percent-encoded image URIs) and CVE-2026-144966 (XSS through the
+    # image directive's :alt: option) affect docutils <0.23.1. readme_renderer asks only for
+    # >=0.21.2, so the lock floated the vulnerable 0.23. Drop once readme_renderer floors it.
+    "docutils>=0.23.1",
     "pip",
     # Security floor: PYSEC-2026-4055/4056/4057 (extension-manager argument injection,
     # language-pack Plural-Forms RCE, trusted-output paste XSS).
