@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8331,6 +8331,26 @@ grouped by category.</p>
 <td>North-west corner <code>[minx, maxy]</code></td>
 </tr>
 <tr>
+<td><code>file_name</code></td>
+<td><strong>(D)</strong></td>
+<td>The file the mesh was read from, or <code>None</code> if built in memory or joined from several</td>
+</tr>
+<tr>
+<td><code>nbytes</code></td>
+<td><strong>(D)</strong></td>
+<td>Size of the data variables in bytes, without reading them</td>
+</tr>
+<tr>
+<td><code>dimension_names</code></td>
+<td><strong>(D)</strong></td>
+<td>Names of the dimensions the data variables span, or <code>None</code></td>
+</tr>
+<tr>
+<td><code>dimension_sizes</code></td>
+<td><strong>(D)</strong></td>
+<td>Length of each of those dimensions</td>
+</tr>
+<tr>
 <td><code>global_attributes</code></td>
 <td><strong>(D)</strong></td>
 <td>File-level NetCDF attributes dict</td>
@@ -8507,6 +8527,26 @@ grouped by category.</p>
 <td><code>to_zarr(store, **kwargs)</code></td>
 <td><strong>(F)</strong></td>
 <td>Write to zarr store via xarray</td>
+</tr>
+<tr>
+<td><code>io.to_kerchunk(output_path, ...)</code></td>
+<td><code>mesh.io</code></td>
+<td>Index the source file in a kerchunk JSON manifest</td>
+</tr>
+<tr>
+<td><code>io.combine_kerchunk(paths, output_path, ...)</code></td>
+<td><code>mesh.io</code></td>
+<td>One manifest over many files on one topology</td>
+</tr>
+<tr>
+<td><code>refresh_metadata(open_options)</code></td>
+<td><strong>(D)</strong></td>
+<td>Read the metadata again from the source file</td>
+</tr>
+<tr>
+<td><code>get_dimension_values(name)</code></td>
+<td><strong>(D)</strong></td>
+<td>Coordinate values of a time or layer dimension, or <code>None</code></td>
 </tr>
 <tr>
 <td><code>attach_data(path, driver, lazy)</code></td>

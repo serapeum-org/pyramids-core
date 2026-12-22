@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -8612,9 +8612,7 @@ default) writes it; <code>False</code> lets a composing writer (a coupled 1D2D o
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/pyramids/netcdf/ugrid/io.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1590">1590</a></span>
-<span class="normal"><a href="#__codelineno-0-1591">1591</a></span>
-<span class="normal"><a href="#__codelineno-0-1592">1592</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-1592">1592</a></span>
 <span class="normal"><a href="#__codelineno-0-1593">1593</a></span>
 <span class="normal"><a href="#__codelineno-0-1594">1594</a></span>
 <span class="normal"><a href="#__codelineno-0-1595">1595</a></span>
@@ -8677,72 +8675,74 @@ default) writes it; <code>False</code> lets a composing writer (a coupled 1D2D o
 <span class="normal"><a href="#__codelineno-0-1652">1652</a></span>
 <span class="normal"><a href="#__codelineno-0-1653">1653</a></span>
 <span class="normal"><a href="#__codelineno-0-1654">1654</a></span>
-<span class="normal"><a href="#__codelineno-0-1655">1655</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1590" name="__codelineno-0-1590"></a><span class="k">def</span><span class="w"> </span><span class="nf">write_ugrid_data_variable</span><span class="p">(</span>
-<a id="__codelineno-0-1591" name="__codelineno-0-1591"></a>    <span class="n">rg</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Group</span><span class="p">,</span>
-<a id="__codelineno-0-1592" name="__codelineno-0-1592"></a>    <span class="n">var</span><span class="p">:</span> <span class="n">MeshVariable</span><span class="p">,</span>
-<a id="__codelineno-0-1593" name="__codelineno-0-1593"></a>    <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-<a id="__codelineno-0-1594" name="__codelineno-0-1594"></a>    <span class="n">dims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
-<a id="__codelineno-0-1595" name="__codelineno-0-1595"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1596" name="__codelineno-0-1596"></a><span class="w">    </span><span class="sd">"""Write a single data variable to the GDAL group.</span>
-<a id="__codelineno-0-1597" name="__codelineno-0-1597"></a>
-<a id="__codelineno-0-1598" name="__codelineno-0-1598"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-1599" name="__codelineno-0-1599"></a><span class="sd">        rg: GDAL root group.</span>
-<a id="__codelineno-0-1600" name="__codelineno-0-1600"></a><span class="sd">        var: MeshVariable instance.</span>
-<a id="__codelineno-0-1601" name="__codelineno-0-1601"></a><span class="sd">        mesh_name: Name of the mesh topology variable.</span>
-<a id="__codelineno-0-1602" name="__codelineno-0-1602"></a><span class="sd">        dims: Dict mapping dimension names to GDAL dimension objects.</span>
-<a id="__codelineno-0-1603" name="__codelineno-0-1603"></a><span class="sd">    """</span>
-<a id="__codelineno-0-1604" name="__codelineno-0-1604"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">data</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1605" name="__codelineno-0-1605"></a>        <span class="k">return</span>
-<a id="__codelineno-0-1606" name="__codelineno-0-1606"></a>
-<a id="__codelineno-0-1607" name="__codelineno-0-1607"></a>    <span class="n">dim_list</span> <span class="o">=</span> <span class="n">_dimension_list</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">dims</span><span class="p">,</span> <span class="n">var</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+<span class="normal"><a href="#__codelineno-0-1655">1655</a></span>
+<span class="normal"><a href="#__codelineno-0-1656">1656</a></span>
+<span class="normal"><a href="#__codelineno-0-1657">1657</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-1592" name="__codelineno-0-1592"></a><span class="k">def</span><span class="w"> </span><span class="nf">write_ugrid_data_variable</span><span class="p">(</span>
+<a id="__codelineno-0-1593" name="__codelineno-0-1593"></a>    <span class="n">rg</span><span class="p">:</span> <span class="n">gdal</span><span class="o">.</span><span class="n">Group</span><span class="p">,</span>
+<a id="__codelineno-0-1594" name="__codelineno-0-1594"></a>    <span class="n">var</span><span class="p">:</span> <span class="n">MeshVariable</span><span class="p">,</span>
+<a id="__codelineno-0-1595" name="__codelineno-0-1595"></a>    <span class="n">mesh_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<a id="__codelineno-0-1596" name="__codelineno-0-1596"></a>    <span class="n">dims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
+<a id="__codelineno-0-1597" name="__codelineno-0-1597"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1598" name="__codelineno-0-1598"></a><span class="w">    </span><span class="sd">"""Write a single data variable to the GDAL group.</span>
+<a id="__codelineno-0-1599" name="__codelineno-0-1599"></a>
+<a id="__codelineno-0-1600" name="__codelineno-0-1600"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-1601" name="__codelineno-0-1601"></a><span class="sd">        rg: GDAL root group.</span>
+<a id="__codelineno-0-1602" name="__codelineno-0-1602"></a><span class="sd">        var: MeshVariable instance.</span>
+<a id="__codelineno-0-1603" name="__codelineno-0-1603"></a><span class="sd">        mesh_name: Name of the mesh topology variable.</span>
+<a id="__codelineno-0-1604" name="__codelineno-0-1604"></a><span class="sd">        dims: Dict mapping dimension names to GDAL dimension objects.</span>
+<a id="__codelineno-0-1605" name="__codelineno-0-1605"></a><span class="sd">    """</span>
+<a id="__codelineno-0-1606" name="__codelineno-0-1606"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">data</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1607" name="__codelineno-0-1607"></a>        <span class="k">return</span>
 <a id="__codelineno-0-1608" name="__codelineno-0-1608"></a>
-<a id="__codelineno-0-1609" name="__codelineno-0-1609"></a>    <span class="n">dtype_map</span> <span class="o">=</span> <span class="p">{</span>
-<a id="__codelineno-0-1610" name="__codelineno-0-1610"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"float64"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float64</span><span class="p">,</span>
-<a id="__codelineno-0-1611" name="__codelineno-0-1611"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"float32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float32</span><span class="p">,</span>
-<a id="__codelineno-0-1612" name="__codelineno-0-1612"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int64"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int64</span><span class="p">,</span>
-<a id="__codelineno-0-1613" name="__codelineno-0-1613"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int32</span><span class="p">,</span>
-<a id="__codelineno-0-1614" name="__codelineno-0-1614"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int16"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int16</span><span class="p">,</span>
-<a id="__codelineno-0-1615" name="__codelineno-0-1615"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int8"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int16</span><span class="p">,</span>
-<a id="__codelineno-0-1616" name="__codelineno-0-1616"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint8"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Byte</span><span class="p">,</span>
-<a id="__codelineno-0-1617" name="__codelineno-0-1617"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint16"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_UInt16</span><span class="p">,</span>
-<a id="__codelineno-0-1618" name="__codelineno-0-1618"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_UInt32</span><span class="p">,</span>
-<a id="__codelineno-0-1619" name="__codelineno-0-1619"></a>    <span class="p">}</span>
-<a id="__codelineno-0-1620" name="__codelineno-0-1620"></a>    <span class="n">gdal_dt</span> <span class="o">=</span> <span class="n">dtype_map</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float64</span><span class="p">)</span>
-<a id="__codelineno-0-1621" name="__codelineno-0-1621"></a>
-<a id="__codelineno-0-1622" name="__codelineno-0-1622"></a>    <span class="n">md_arr</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateMDArray</span><span class="p">(</span>
-<a id="__codelineno-0-1623" name="__codelineno-0-1623"></a>        <span class="n">var</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
-<a id="__codelineno-0-1624" name="__codelineno-0-1624"></a>        <span class="n">dim_list</span><span class="p">,</span>
-<a id="__codelineno-0-1625" name="__codelineno-0-1625"></a>        <span class="n">gdal</span><span class="o">.</span><span class="n">ExtendedDataType</span><span class="o">.</span><span class="n">Create</span><span class="p">(</span><span class="n">gdal_dt</span><span class="p">),</span>
-<a id="__codelineno-0-1626" name="__codelineno-0-1626"></a>    <span class="p">)</span>
-<a id="__codelineno-0-1627" name="__codelineno-0-1627"></a>    <span class="n">var_attrs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"mesh"</span><span class="p">:</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="s2">"location"</span><span class="p">:</span> <span class="n">var</span><span class="o">.</span><span class="n">location</span><span class="p">}</span>
-<a id="__codelineno-0-1628" name="__codelineno-0-1628"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">units</span><span class="p">:</span>
-<a id="__codelineno-0-1629" name="__codelineno-0-1629"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"units"</span><span class="p">]</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">units</span>
-<a id="__codelineno-0-1630" name="__codelineno-0-1630"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">standard_name</span><span class="p">:</span>
-<a id="__codelineno-0-1631" name="__codelineno-0-1631"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"standard_name"</span><span class="p">]</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">standard_name</span>
-<a id="__codelineno-0-1632" name="__codelineno-0-1632"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1633" name="__codelineno-0-1633"></a>        <span class="c1"># CF `ancillary_variables` points at the `&lt;var&gt;_active` companion carrying the mask, so</span>
-<a id="__codelineno-0-1634" name="__codelineno-0-1634"></a>        <span class="c1"># a third-party CF/UGRID reader can discover the link (the pyramids reader finds it by</span>
-<a id="__codelineno-0-1635" name="__codelineno-0-1635"></a>        <span class="c1"># name + role regardless). Written here, before the data, with the other attributes —</span>
-<a id="__codelineno-0-1636" name="__codelineno-0-1636"></a>        <span class="c1"># matching the xarray bridge and the documented on-disk contract (review L2).</span>
-<a id="__codelineno-0-1637" name="__codelineno-0-1637"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"ancillary_variables"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">var</span><span class="o">.</span><span class="n">name</span><span class="si">}{</span><span class="n">ACTIVE_MASK_SUFFIX</span><span class="si">}</span><span class="s2">"</span>
-<a id="__codelineno-0-1638" name="__codelineno-0-1638"></a>    <span class="c1"># Attributes BEFORE the data; the order here is load-bearing. NetCDFBase refuses to define a</span>
-<a id="__codelineno-0-1639" name="__codelineno-0-1639"></a>    <span class="c1"># fill value once a variable holds data ("NetCDFBase: Attempt to define fill value when data</span>
-<a id="__codelineno-0-1640" name="__codelineno-0-1640"></a>    <span class="c1"># already exists"), and `write_attributes_to_md_array` swallows the failure as a DEBUG</span>
-<a id="__codelineno-0-1641" name="__codelineno-0-1641"></a>    <span class="c1"># log -- so writing the data first silently dropped every `_FillValue`, and a `-999`</span>
-<a id="__codelineno-0-1642" name="__codelineno-0-1642"></a>    <span class="c1"># sentinel read back as ordinary data.</span>
-<a id="__codelineno-0-1643" name="__codelineno-0-1643"></a>    <span class="n">write_attributes_to_md_array</span><span class="p">(</span><span class="n">md_arr</span><span class="p">,</span> <span class="n">var_attrs</span><span class="p">)</span>
-<a id="__codelineno-0-1644" name="__codelineno-0-1644"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">nodata</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1645" name="__codelineno-0-1645"></a>        <span class="c1"># `_FillValue` has to carry the VARIABLE's type, which is why it does not go through</span>
-<a id="__codelineno-0-1646" name="__codelineno-0-1646"></a>        <span class="c1"># the shared attribute writer: that types every Python float as Float64, and netCDF</span>
-<a id="__codelineno-0-1647" name="__codelineno-0-1647"></a>        <span class="c1"># rejects a type mismatch. Measured on a -999 fill written as Float64: a Float64</span>
-<a id="__codelineno-0-1648" name="__codelineno-0-1648"></a>        <span class="c1"># variable kept it, Float32 and Int32 lost it entirely, and Int16 read back 0.0 -- a</span>
-<a id="__codelineno-0-1649" name="__codelineno-0-1649"></a>        <span class="c1"># wrong value the data could legitimately hold, which is worse than losing it.</span>
-<a id="__codelineno-0-1650" name="__codelineno-0-1650"></a>        <span class="n">fill_attr</span> <span class="o">=</span> <span class="n">md_arr</span><span class="o">.</span><span class="n">CreateAttribute</span><span class="p">(</span><span class="s2">"_FillValue"</span><span class="p">,</span> <span class="p">[],</span> <span class="n">md_arr</span><span class="o">.</span><span class="n">GetDataType</span><span class="p">())</span>
-<a id="__codelineno-0-1651" name="__codelineno-0-1651"></a>        <span class="n">fill_attr</span><span class="o">.</span><span class="n">Write</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">nodata</span><span class="p">)</span>
-<a id="__codelineno-0-1652" name="__codelineno-0-1652"></a>    <span class="n">md_arr</span><span class="o">.</span><span class="n">Write</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
-<a id="__codelineno-0-1653" name="__codelineno-0-1653"></a>
-<a id="__codelineno-0-1654" name="__codelineno-0-1654"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-1655" name="__codelineno-0-1655"></a>        <span class="n">_write_active_mask</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">dims</span><span class="p">)</span>
+<a id="__codelineno-0-1609" name="__codelineno-0-1609"></a>    <span class="n">dim_list</span> <span class="o">=</span> <span class="n">_dimension_list</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">dims</span><span class="p">,</span> <span class="n">var</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+<a id="__codelineno-0-1610" name="__codelineno-0-1610"></a>
+<a id="__codelineno-0-1611" name="__codelineno-0-1611"></a>    <span class="n">dtype_map</span> <span class="o">=</span> <span class="p">{</span>
+<a id="__codelineno-0-1612" name="__codelineno-0-1612"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"float64"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float64</span><span class="p">,</span>
+<a id="__codelineno-0-1613" name="__codelineno-0-1613"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"float32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float32</span><span class="p">,</span>
+<a id="__codelineno-0-1614" name="__codelineno-0-1614"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int64"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int64</span><span class="p">,</span>
+<a id="__codelineno-0-1615" name="__codelineno-0-1615"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int32</span><span class="p">,</span>
+<a id="__codelineno-0-1616" name="__codelineno-0-1616"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int16"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int16</span><span class="p">,</span>
+<a id="__codelineno-0-1617" name="__codelineno-0-1617"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"int8"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Int16</span><span class="p">,</span>
+<a id="__codelineno-0-1618" name="__codelineno-0-1618"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint8"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Byte</span><span class="p">,</span>
+<a id="__codelineno-0-1619" name="__codelineno-0-1619"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint16"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_UInt16</span><span class="p">,</span>
+<a id="__codelineno-0-1620" name="__codelineno-0-1620"></a>        <span class="n">np</span><span class="o">.</span><span class="n">dtype</span><span class="p">(</span><span class="s2">"uint32"</span><span class="p">):</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_UInt32</span><span class="p">,</span>
+<a id="__codelineno-0-1621" name="__codelineno-0-1621"></a>    <span class="p">}</span>
+<a id="__codelineno-0-1622" name="__codelineno-0-1622"></a>    <span class="n">gdal_dt</span> <span class="o">=</span> <span class="n">dtype_map</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">gdal</span><span class="o">.</span><span class="n">GDT_Float64</span><span class="p">)</span>
+<a id="__codelineno-0-1623" name="__codelineno-0-1623"></a>
+<a id="__codelineno-0-1624" name="__codelineno-0-1624"></a>    <span class="n">md_arr</span> <span class="o">=</span> <span class="n">rg</span><span class="o">.</span><span class="n">CreateMDArray</span><span class="p">(</span>
+<a id="__codelineno-0-1625" name="__codelineno-0-1625"></a>        <span class="n">var</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+<a id="__codelineno-0-1626" name="__codelineno-0-1626"></a>        <span class="n">dim_list</span><span class="p">,</span>
+<a id="__codelineno-0-1627" name="__codelineno-0-1627"></a>        <span class="n">gdal</span><span class="o">.</span><span class="n">ExtendedDataType</span><span class="o">.</span><span class="n">Create</span><span class="p">(</span><span class="n">gdal_dt</span><span class="p">),</span>
+<a id="__codelineno-0-1628" name="__codelineno-0-1628"></a>    <span class="p">)</span>
+<a id="__codelineno-0-1629" name="__codelineno-0-1629"></a>    <span class="n">var_attrs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"mesh"</span><span class="p">:</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="s2">"location"</span><span class="p">:</span> <span class="n">var</span><span class="o">.</span><span class="n">location</span><span class="p">}</span>
+<a id="__codelineno-0-1630" name="__codelineno-0-1630"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">units</span><span class="p">:</span>
+<a id="__codelineno-0-1631" name="__codelineno-0-1631"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"units"</span><span class="p">]</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">units</span>
+<a id="__codelineno-0-1632" name="__codelineno-0-1632"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">standard_name</span><span class="p">:</span>
+<a id="__codelineno-0-1633" name="__codelineno-0-1633"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"standard_name"</span><span class="p">]</span> <span class="o">=</span> <span class="n">var</span><span class="o">.</span><span class="n">standard_name</span>
+<a id="__codelineno-0-1634" name="__codelineno-0-1634"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1635" name="__codelineno-0-1635"></a>        <span class="c1"># CF `ancillary_variables` points at the `&lt;var&gt;_active` companion carrying the mask, so</span>
+<a id="__codelineno-0-1636" name="__codelineno-0-1636"></a>        <span class="c1"># a third-party CF/UGRID reader can discover the link (the pyramids reader finds it by</span>
+<a id="__codelineno-0-1637" name="__codelineno-0-1637"></a>        <span class="c1"># name + role regardless). Written here, before the data, with the other attributes —</span>
+<a id="__codelineno-0-1638" name="__codelineno-0-1638"></a>        <span class="c1"># matching the xarray bridge and the documented on-disk contract (review L2).</span>
+<a id="__codelineno-0-1639" name="__codelineno-0-1639"></a>        <span class="n">var_attrs</span><span class="p">[</span><span class="s2">"ancillary_variables"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">var</span><span class="o">.</span><span class="n">name</span><span class="si">}{</span><span class="n">ACTIVE_MASK_SUFFIX</span><span class="si">}</span><span class="s2">"</span>
+<a id="__codelineno-0-1640" name="__codelineno-0-1640"></a>    <span class="c1"># Attributes BEFORE the data; the order here is load-bearing. NetCDFBase refuses to define a</span>
+<a id="__codelineno-0-1641" name="__codelineno-0-1641"></a>    <span class="c1"># fill value once a variable holds data ("NetCDFBase: Attempt to define fill value when data</span>
+<a id="__codelineno-0-1642" name="__codelineno-0-1642"></a>    <span class="c1"># already exists"), and `write_attributes_to_md_array` swallows the failure as a DEBUG</span>
+<a id="__codelineno-0-1643" name="__codelineno-0-1643"></a>    <span class="c1"># log -- so writing the data first silently dropped every `_FillValue`, and a `-999`</span>
+<a id="__codelineno-0-1644" name="__codelineno-0-1644"></a>    <span class="c1"># sentinel read back as ordinary data.</span>
+<a id="__codelineno-0-1645" name="__codelineno-0-1645"></a>    <span class="n">write_attributes_to_md_array</span><span class="p">(</span><span class="n">md_arr</span><span class="p">,</span> <span class="n">var_attrs</span><span class="p">)</span>
+<a id="__codelineno-0-1646" name="__codelineno-0-1646"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">nodata</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1647" name="__codelineno-0-1647"></a>        <span class="c1"># `_FillValue` has to carry the VARIABLE's type, which is why it does not go through</span>
+<a id="__codelineno-0-1648" name="__codelineno-0-1648"></a>        <span class="c1"># the shared attribute writer: that types every Python float as Float64, and netCDF</span>
+<a id="__codelineno-0-1649" name="__codelineno-0-1649"></a>        <span class="c1"># rejects a type mismatch. Measured on a -999 fill written as Float64: a Float64</span>
+<a id="__codelineno-0-1650" name="__codelineno-0-1650"></a>        <span class="c1"># variable kept it, Float32 and Int32 lost it entirely, and Int16 read back 0.0 -- a</span>
+<a id="__codelineno-0-1651" name="__codelineno-0-1651"></a>        <span class="c1"># wrong value the data could legitimately hold, which is worse than losing it.</span>
+<a id="__codelineno-0-1652" name="__codelineno-0-1652"></a>        <span class="n">fill_attr</span> <span class="o">=</span> <span class="n">md_arr</span><span class="o">.</span><span class="n">CreateAttribute</span><span class="p">(</span><span class="s2">"_FillValue"</span><span class="p">,</span> <span class="p">[],</span> <span class="n">md_arr</span><span class="o">.</span><span class="n">GetDataType</span><span class="p">())</span>
+<a id="__codelineno-0-1653" name="__codelineno-0-1653"></a>        <span class="n">fill_attr</span><span class="o">.</span><span class="n">Write</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">nodata</span><span class="p">)</span>
+<a id="__codelineno-0-1654" name="__codelineno-0-1654"></a>    <span class="n">md_arr</span><span class="o">.</span><span class="n">Write</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+<a id="__codelineno-0-1655" name="__codelineno-0-1655"></a>
+<a id="__codelineno-0-1656" name="__codelineno-0-1656"></a>    <span class="k">if</span> <span class="n">var</span><span class="o">.</span><span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-0-1657" name="__codelineno-0-1657"></a>        <span class="n">_write_active_mask</span><span class="p">(</span><span class="n">rg</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">mesh_name</span><span class="p">,</span> <span class="n">dims</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -1156,6 +1156,17 @@
     <span class="md-ellipsis">
       
         Many files into one virtual cube — NetCDF.combine_kerchunk
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-unstructured-mesh-meshioto_kerchunk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An unstructured mesh — mesh.io.to_kerchunk
       
     </span>
   </a>
@@ -8031,6 +8042,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#an-unstructured-mesh-meshioto_kerchunk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An unstructured mesh — mesh.io.to_kerchunk
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-collection-datasetcollectionto_kerchunk" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8208,13 +8230,26 @@ described by one tiny sidecar JSON.</p>
 </code></pre></div>
 <p>Every variable whose dimensions include the concat dimension is stacked along it (its shape grows to the sum
 across files); variables without it (e.g. the <code>lat</code> / <code>lon</code> coordinates) are carried through unchanged.</p>
+<h3 id="an-unstructured-mesh-meshioto_kerchunk"><a class="toclink" href="#an-unstructured-mesh-meshioto_kerchunk">An unstructured mesh — <code>mesh.io.to_kerchunk</code></a><a class="headerlink" href="#an-unstructured-mesh-meshioto_kerchunk" title="Permanent link">#</a></h3>
+<p>A UGRID mesh file is indexed the same way, through the <code>io</code> accessor:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf.ugrid</span><span class="w"> </span><span class="kn">import</span> <span class="n">MeshDataset</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">mesh</span> <span class="o">=</span> <span class="n">MeshDataset</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"run_map.nc"</span><span class="p">)</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">manifest</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">to_kerchunk</span><span class="p">(</span><span class="s2">"run_map.kerchunk.json"</span><span class="p">)</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="c1"># Many files on one topology: data is stacked along time, the mesh is kept once</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">manifest</span> <span class="o">=</span> <span class="n">mesh</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">combine_kerchunk</span><span class="p">([</span><span class="s2">"day_01.nc"</span><span class="p">,</span> <span class="s2">"day_02.nc"</span><span class="p">],</span> <span class="s2">"run.kerchunk.json"</span><span class="p">)</span>
+</code></pre></div>
+<p>The file has to be NetCDF-4, because the manifest points at HDF5 chunks. Many UGRID files are in the older
+classic format, and those raise a <code>ValueError</code>. Rewrite one with <code>mesh.io.to_file("run_map_nc4.nc")</code>, which
+writes NetCDF-4, then read and index the new file.</p>
 <h3 id="a-collection-datasetcollectionto_kerchunk"><a class="toclink" href="#a-collection-datasetcollectionto_kerchunk">A collection — <code>DatasetCollection.to_kerchunk</code></a><a class="headerlink" href="#a-collection-datasetcollectionto_kerchunk" title="Permanent link">#</a></h3>
 <p>If you already manage a folder of co-registered files as a <code>DatasetCollection</code>, it can emit the combined
 manifest directly:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">DatasetCollection</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">collection</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">"/data/noah"</span><span class="p">)</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"noah_*.nc"</span><span class="p">)))</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">manifest</span> <span class="o">=</span> <span class="n">collection</span><span class="o">.</span><span class="n">to_kerchunk</span><span class="p">(</span><span class="s2">"noah_2024.kerchunk.json"</span><span class="p">,</span> <span class="n">concat_dim</span><span class="o">=</span><span class="s2">"time"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">DatasetCollection</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">collection</span> <span class="o">=</span> <span class="n">DatasetCollection</span><span class="o">.</span><span class="n">from_files</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">"/data/noah"</span><span class="p">)</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"noah_*.nc"</span><span class="p">)))</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">manifest</span> <span class="o">=</span> <span class="n">collection</span><span class="o">.</span><span class="n">to_kerchunk</span><span class="p">(</span><span class="s2">"noah_2024.kerchunk.json"</span><span class="p">,</span> <span class="n">concat_dim</span><span class="o">=</span><span class="s2">"time"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="how-the-manifest-is-built-and-why-it-is-zarr-v3-safe"><a class="toclink" href="#how-the-manifest-is-built-and-why-it-is-zarr-v3-safe">How the manifest is built (and why it is zarr-v3-safe)</a><a class="headerlink" href="#how-the-manifest-is-built-and-why-it-is-zarr-v3-safe" title="Permanent link">#</a></h2>
 <p>There are two distinct roles in the kerchunk workflow, and it helps to keep them separate:</p>
@@ -8232,22 +8267,22 @@ Zarr v3 during <em>generation</em> (see issue #530). The native builder side-ste
 automatically falls back to the kerchunk translator and emits a warning.</p>
 <h2 id="inspecting-a-manifest"><a class="toclink" href="#inspecting-a-manifest">Inspecting a manifest</a><a class="headerlink" href="#inspecting-a-manifest" title="Permanent link">#</a></h2>
 <p>Because the functions return the manifest as a plain dict, you can inspect it with no extra dependencies:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDF</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">manifest</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"noah_20240101.nc"</span><span class="p">)</span><span class="o">.</span><span class="n">to_kerchunk</span><span class="p">(</span><span class="s2">"noah.json"</span><span class="p">)</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">refs</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"refs"</span><span class="p">]</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="c1"># Which variables are described?</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">variables</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">key</span><span class="p">[:</span> <span class="o">-</span><span class="nb">len</span><span class="p">(</span><span class="s2">"/.zarray"</span><span class="p">)]</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">refs</span> <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"/.zarray"</span><span class="p">))</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">variables</span><span class="p">)</span>                                  <span class="c1"># ['bands', 'values', 'x', 'y', ...]</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="c1"># Where does a given chunk live?</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">refs</span><span class="p">[</span><span class="s2">"values/0.0.0"</span><span class="p">])</span>                       <span class="c1"># ['noah_20240101.nc', 14068, 2184]</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="c1"># Read a variable's Zarr metadata (it is a JSON string)</span>
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">refs</span><span class="p">[</span><span class="s2">"values/.zarray"</span><span class="p">])[</span><span class="s2">"shape"</span><span class="p">])</span>   <span class="c1"># [3, 13, 14]</span>
-<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">refs</span><span class="p">[</span><span class="s2">"values/.zattrs"</span><span class="p">]))</span>             <span class="c1"># {'_ARRAY_DIMENSIONS': ['bands', 'y', 'x'], ...}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyramids.netcdf</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetCDF</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">manifest</span> <span class="o">=</span> <span class="n">NetCDF</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"noah_20240101.nc"</span><span class="p">)</span><span class="o">.</span><span class="n">to_kerchunk</span><span class="p">(</span><span class="s2">"noah.json"</span><span class="p">)</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">refs</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"refs"</span><span class="p">]</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="c1"># Which variables are described?</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">variables</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">key</span><span class="p">[:</span> <span class="o">-</span><span class="nb">len</span><span class="p">(</span><span class="s2">"/.zarray"</span><span class="p">)]</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">refs</span> <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"/.zarray"</span><span class="p">))</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">variables</span><span class="p">)</span>                                  <span class="c1"># ['bands', 'values', 'x', 'y', ...]</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="c1"># Where does a given chunk live?</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">refs</span><span class="p">[</span><span class="s2">"values/0.0.0"</span><span class="p">])</span>                       <span class="c1"># ['noah_20240101.nc', 14068, 2184]</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="c1"># Read a variable's Zarr metadata (it is a JSON string)</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">refs</span><span class="p">[</span><span class="s2">"values/.zarray"</span><span class="p">])[</span><span class="s2">"shape"</span><span class="p">])</span>   <span class="c1"># [3, 13, 14]</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="nb">print</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">refs</span><span class="p">[</span><span class="s2">"values/.zattrs"</span><span class="p">]))</span>             <span class="c1"># {'_ARRAY_DIMENSIONS': ['bands', 'y', 'x'], ...}</span>
 </code></pre></div>
 <h2 id="consuming-a-manifest"><a class="toclink" href="#consuming-a-manifest">Consuming a manifest</a><a class="headerlink" href="#consuming-a-manifest" title="Permanent link">#</a></h2>
 <p>The manifest is a <em>Zarr reference store</em>, so it is opened by any Zarr-aware reader pointed at it through an
