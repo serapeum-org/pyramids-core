@@ -20,6 +20,7 @@ import numpy as np
 from pyproj import Transformer
 from shapely.geometry import box
 
+from pyramids.base._cf_history import stamps_history
 from pyramids.base._errors import CRSError
 from pyramids.base.crs import (
     crs_from_user_input,
@@ -70,6 +71,7 @@ class _MeshSpatial(_MeshEngine):
         if self._ds._topology_info is not None:
             self._ds._topology_info = replace(self._ds._topology_info, crs_wkt=wkt)
 
+    @stamps_history()
     def crop(
         self,
         mask: Any = None,
@@ -181,6 +183,7 @@ class _MeshSpatial(_MeshEngine):
             )
         return result
 
+    @stamps_history()
     def to_crs(
         self,
         crs: int | str | Any = None,
@@ -475,6 +478,7 @@ class _MeshSpatial(_MeshEngine):
             )
         return result
 
+    @stamps_history()
     def resample(
         self,
         freq: str,

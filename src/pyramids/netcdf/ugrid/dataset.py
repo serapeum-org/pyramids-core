@@ -41,6 +41,7 @@ from shapely.geometry import LineString
 
 from pyramids.base import _timeseries
 from pyramids.base._array_ops import array_equals, array_identical
+from pyramids.base._cf_history import CFHistoryMixin, _utc_stamp, history_as_text
 from pyramids.base._compute_backend import accepts_keyword, require_compute_backend
 from pyramids.base._errors import (
     AlignmentError,
@@ -264,7 +265,7 @@ _FIT_AXIS_NAMES = frozenset({"coefficient", "parameter", "harmonic", "statistic"
 _KEEP_LAYER_COORDINATE: Any = object()
 
 
-class MeshDataset(_MeshFacades):
+class MeshDataset(CFHistoryMixin, _MeshFacades):
     """An unstructured mesh with data variables -- the mesh equivalent of the raster
     :class:`~pyramids.dataset.Dataset` and the vector :class:`~pyramids.feature.FeatureCollection`.
 
@@ -916,7 +917,13 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
         if result:
             result = self._crs_identical(other)
         if result:
-            result = self._global_attributes == other._global_attributes
+            # Not `history`: its lines carry the time of day an operation ran, so the same steps
+            # taken twice would compare as different.
+            mine, theirs = (
+                {k: v for k, v in ds._global_attributes.items() if k != "history"}
+                for ds in (self, other)
+            )
+            result = mine == theirs
         if result:
             result = set(self._data_variables) == set(other._data_variables)
         if result:
@@ -1051,6 +1058,71 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
     def global_attributes(self) -> dict[str, Any]:
         """File-level NetCDF attributes."""
         return self._global_attributes
+
+    @property
+    def cf_history(self) -> str:
+        """The processing steps behind this mesh, one per line, `""` when none is recorded.
+
+        The text of the `history` global attribute. An operation that changes the values, such
+        as `selection.reduce` or `spatial.to_crs`, adds a timestamped line to its result, and
+        :meth:`~pyramids.netcdf.ugrid.engines.io._MeshIO.to_file` writes them. The operations
+        are the ones `NetCDFBase` records; a selection or a rename adds nothing.
+
+        Returns:
+            str: The file's own history followed by the steps taken since.
+
+        Examples:
+            - A mean over time, on a mesh that came with a history:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     data={"depth": np.array([[1.0], [2.0]])},
+                ... ).set_global_attribute("history", "2020-01-01T00:00:00Z: model run")
+                >>> mean = mesh.selection.reduce("mean")
+                >>> [line.split(": ")[1] for line in mean.cf_history.splitlines()]
+                ['model run', 'reduce']
+                >>> mesh.cf_history
+                '2020-01-01T00:00:00Z: model run'
+
+                ```
+        """
+        return history_as_text(self._global_attributes.get("history")) or ""
+
+    def _stamp_history(self, action: str) -> None:
+        """Append one timestamped line for ``action`` to the ``history`` attribute.
+
+        On a copy of the attributes: a derivation shares the mapping of the mesh it came from,
+        which must not gain the line.
+
+        Args:
+            action: A short description of the operation.
+        """
+        earlier = self.cf_history
+        line = f"{_utc_stamp()}: {action}"
+        history = f"{earlier}\n{line}" if earlier else line
+        self._global_attributes = {**self._global_attributes, "history": history}
+
+    def _inherit_cf_history(self, parent: CFHistoryMixin) -> None:
+        """Take ``parent``'s history in place of this mesh's own.
+
+        An operation built on another recorded one (`spatial.resample` on `selection.reduce`)
+        hands back a mesh that already holds the inner line. Starting again from the parent
+        leaves only the outer one.
+
+        Args:
+            parent: The mesh the operation was called on.
+        """
+        attributes = {
+            k: v for k, v in self._global_attributes.items() if k != "history"
+        }
+        if parent.cf_history:
+            attributes["history"] = parent.cf_history
+        self._global_attributes = attributes
 
     @property
     def n_node(self) -> int:
@@ -1439,6 +1511,43 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
                 elif axis == self._layer_axis(var) and name not in _FIT_AXIS_NAMES:
                     values = self._stored_layer_values(var, var.shape[axis])
         return values
+
+    @property
+    def coords(self) -> dict[str, np.typing.NDArray]:
+        """Every dimension's stored coordinate, as `{name: values}`.
+
+        The values are those of :meth:`get_dimension_values`, so a CF time axis stays the raw
+        offsets the file stores. As on `NetCDFBase.coords`, these are bare arrays, not xarray's
+        labelled ones, and a dimension without a coordinate is left out: the element axis always
+        is, since nodes, edges and faces are placed by `mesh.mesh.node_x` and its siblings.
+
+        Returns:
+            dict[str, np.ndarray]: The dimensions that carry a coordinate; empty when none does.
+
+        Examples:
+            - A six-hourly time axis:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     data={"depth": np.array([[1.0], [2.0]])},
+                ... )
+                >>> mesh.coords
+                {}
+                >>> hours = mesh.selection.assign_coords(time=[0.0, 6.0])
+                >>> {name: values.tolist() for name, values in hours.coords.items()}
+                {'time': [0.0, 6.0]}
+
+                ```
+        """
+        stored = {
+            name: self.get_dimension_values(name) for name in self.dimension_names or []
+        }
+        return {name: values for name, values in stored.items() if values is not None}
 
     def _stored_layer_values(
         self, var: MeshVariable, count: int

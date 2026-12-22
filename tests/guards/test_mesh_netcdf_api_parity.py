@@ -5,12 +5,11 @@
    **REDUCED BY #1645 -- THE FULL-API COMPARISON MUST BE RESTORED (#1840).**
 
    #1840's first item is now done: the gap -- 153 members when #1850 classified it, 149 once
-   #1855 gave the mesh four of them, 143 since #1856 gave it six more -- is classified in `RECTANGULAR_ONLY`,
+   #1855 gave the mesh four of them, 142 since #1856 and #1885 -- is classified in `RECTANGULAR_ONLY`,
    `SHOULD_EXIST_ON_MESH`, `RENAMED_ON_MESH`, `DEPRECATED_ON_NETCDF` and `UNDECIDED_ON_MESH`
    below, and `TestTheGapIsFullyClassified` makes it an obligation rather than a snapshot.
-   `UNDECIDED_ON_MESH` is now empty: every entry was settled from a code fact, eight of them
-   into `RECTANGULAR_ONLY`, leaving `is_subset` as the one open design question -- recorded as
-   a real gap, since it is absent whichever way that call goes. What is still open is the floor and the
+   `UNDECIDED_ON_MESH` is empty, and since #1885 no entry is an open gap: the last three were
+   built and the other nine are a second name or do not apply. What is still open is the floor and the
    comparison itself: `SHARED_MEMBERS` is pinned at `>= 30` rather than `>= 100`, and the
    sweep still compares the engine surfaces, not the full declared API.
 
@@ -20,12 +19,13 @@
 
    #1645 gutted ``dir()`` and this guard caught it, exactly as intended. The surfaces are now::
 
-       NetCDFBase  188 public      MeshDataset  77 public      shared  45   (was 113)
+       NetCDFBase  189 public      MeshDataset  79 public      shared  47   (was 113)
 
    Measured with `_public_members` below, not transcribed. The `65 / 34` this block carried
    until #1855 was the reading at #1645; it had already drifted to 67 / 35 by #1850, and
    #1855 added `total_bounds`, `top_left_corner`, `plot` and `time_stamp` to the mesh, and #1856
-   `file_name`, `nbytes`, `refresh_metadata` and the three dimension accessors.
+   `file_name`, `nbytes`, `refresh_metadata` and the three dimension accessors, and #1885
+   `coords` and `cf_history`.
 
    The cause is structural, not a bug in either class: the mesh's flat members were deprecated
    facades over its engines and went with the rest of the facades, while ``NetCDFBase``'s flat
@@ -46,9 +46,9 @@
      anticipated ("#1645 deletes them at 0.90.0").
    * ``TestTheEngineSurfacesAgree`` was added. The engine layer -- nine accessors on both classes
      -- is what they still genuinely share, so the parity question moves there for now. Its
-     ``ENGINE_BASELINE`` is 74 *measured* disagreements, each stored with the parameter names both
+     ``ENGINE_BASELINE`` is 75 *measured* disagreements, each stored with the parameter names both
      sides take, so a new one fails and so does an old one whose names or order change (#1863). It
-     asserts nothing about whether those 74 are acceptable.
+     asserts nothing about whether those 75 are acceptable.
 
    **The obligation this leaves:** #1840 has to classify the 154 flat members ``NetCDFBase``
    declares and the mesh does not -- each is either a real gap on the mesh (the ``data_vars`` story
@@ -443,6 +443,10 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("min", "max", "bound_names"),
         ("min", "max", "variable_name", "bound_names"),
     ),
+    "analysis.combine": (
+        ("other", "func", "band", "no_data_value"),
+        ("other", "func", "variable_name"),
+    ),
     "analysis.count_domain_cells": (("band",), ("variable_name",)),
     "analysis.domain_area": (("band", "unit"), ()),
     "analysis.extract": (
@@ -693,6 +697,7 @@ RECTANGULAR_ONLY: dict[str, str] = {
     "empty_like": "allocates an empty raster on the same grid",
     "expand_dims": "inserts a length-1 axis; the mesh's element axis is not reshapeable",
     "from_array": "builds a raster from a 2-D array; a mesh needs topology, see `from_arrays`",
+    "from_archive": "hands an archive's raster files to `from_band_files`; a zipped mesh reads by its path",
     "from_band_files": "stacks per-band raster files",
     "from_dataframe": "rasterizes a table onto a grid; a mesh has `from_geodataframe`",
     "from_features": "rasterizes vector features onto a grid",
@@ -706,8 +711,11 @@ RECTANGULAR_ONLY: dict[str, str] = {
     "gdal_env": "the GDAL environment of the handle; no handle on a mesh",
     "georef": "the georeferencing engine -- one of the four raster-only accessors",
     "geotransform": "the six-coefficient affine pixel->world map; a mesh stores explicit coordinates",
+    "get_group": "opens an HDF5 storage group; `mesh.groups` already means named sets of elements",
     "get_metadata": "reads a GDAL metadata domain; a mesh carries flat `global_attributes` instead",
+    "group_names": "lists HDF5 storage groups; `mesh.groups` already means named sets of elements",
     "is_md_array": "asks whether the GDAL handle is a multidim array",
+    "is_subset": "asks if the object is one variable of a container; that is a `MeshVariable` on a mesh",
     "iter_blocks": "iterates pixel tiles; a mesh has no tiling",
     "lat": "the 1-D latitude axis; a mesh has scattered coordinates, not an axis",
     "lon": "the 1-D longitude axis; a mesh has scattered coordinates, not an axis",
@@ -740,15 +748,14 @@ UNDECIDED_ON_MESH: dict[str, str] = {
     # Emptied once each entry was decided from a code fact rather than a guess. The six metadata
     # and per-variable members went to RECTANGULAR_ONLY: three read or write a GDAL metadata
     # domain, which a mesh does not have, and three ask for a per-variable spatial operation that
-    # cannot exist because topology is shared by every variable on the dataset. `is_subset` is the
-    # one member still awaiting a maintainer's call and is recorded as a real gap below, not here,
-    # because it is absent either way.
+    # cannot exist because topology is shared by every variable on the dataset. `is_subset` followed
+    # in #1885: one variable of a mesh is a `MeshVariable`, so a mesh is never a subset.
 }
 
 
 # Capabilities the mesh should expose. Most already exist on an engine -- #1645 removed the flat
 # facades, not the behaviour -- and the reason records where, so the staleness test can confirm it
-# is still there. "ABSENT -- a real gap" marks the ones with no implementation yet.
+# is still there. "ABSENT -- a real gap" marks one with no implementation yet; none is left.
 SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "animate": "reachable today as `mesh.glyph.animate`",
     "anomaly": "reachable today as `mesh.selection.anomaly`",
@@ -757,13 +764,10 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "assign_coords": "reachable today as `mesh.selection.assign_coords`",
     "bfill": "reachable today as `mesh.selection.bfill`",
     "broadcast_equals": "reachable today as `mesh.analysis.broadcast_equals`",
-    "cf_history": "ABSENT -- a real gap",
-    "chunk": "ABSENT -- a real gap",
     "coarsen": "reachable today as `mesh.selection.coarsen`",
-    "combine": "ABSENT -- a real gap",
+    "combine": "reachable today as `mesh.analysis.combine`",
     "combine_kerchunk": "reachable today as `mesh.io.combine_kerchunk`",
     "convert_calendar": "reachable today as `mesh.selection.convert_calendar`",
-    "coords": "ABSENT -- a real gap",
     "crop": "reachable today as `mesh.spatial.crop`",
     "cumprod": "reachable today as `mesh.selection.cumprod`",
     "cumsum": "reachable today as `mesh.selection.cumsum`",
@@ -776,12 +780,6 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "dropna": "reachable today as `mesh.selection.dropna`",
     "extract_series": "reachable today as `mesh.analysis.extract_series`",
     "ffill": "reachable today as `mesh.selection.ffill`",
-    "from_archive": "ABSENT -- a real gap",
-    "get_group": "ABSENT -- a real gap",
-    "get_time_values": "ABSENT -- a real gap",
-    "get_time_variable": "ABSENT -- a real gap",
-    "get_variable": "ABSENT -- a real gap",
-    "group_names": "ABSENT -- a real gap",
     "groupby_bins": "reachable today as `mesh.selection.groupby_bins`",
     "harmonic": "reachable today as `mesh.selection.harmonic`",
     "head": "reachable today as `mesh.selection.head`",
@@ -793,13 +791,11 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
     "interp_calendar": "reachable today as `mesh.selection.interp_calendar`",
     "interp_like": "reachable today as `mesh.selection.interp_like`",
     "interpolate_na": "reachable today as `mesh.selection.interpolate_na`",
-    "is_subset": "ABSENT -- a real gap",
     "isel": "reachable today as `mesh.selection.isel`",
     "mann_kendall": "reachable today as `mesh.selection.mann_kendall`",
     "pad": "reachable today as `mesh.selection.pad`",
     "polyfit": "reachable today as `mesh.selection.polyfit`",
     "rank": "reachable today as `mesh.selection.rank`",
-    "read_array": "ABSENT -- a real gap",
     "reduce": "reachable today as `mesh.selection.reduce`",
     "rename_dims": "reachable today as `mesh.selection.rename_dims`",
     "resample": "reachable today as `mesh.spatial.resample`",
@@ -843,11 +839,25 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
 # name, which is why these cannot use the "reachable today as" wording above -- that test asserts
 # the member keeps the SAME name on the engine. Tracked for alignment by #1855.
 RENAMED_ON_MESH: dict[str, tuple[str, str]] = {
-    # Emptied by #1855, which removed both renames rather than recording them: the mesh gained
-    # `total_bounds` as a real member, and its parsed time coordinate was renamed `time_stamp` to
-    # match the NetCDF side -- `time_values` survives only as a deprecated alias, because
-    # `NetCDFBase.get_time_values` returns the RAW offsets and one word meant two things.
-    # The table stays for the next rename, with the wording rule above.
+    # #1855 removed the first two renames by aligning the names. These five were checked for #1885:
+    # the capability is on the mesh, and a second name for it would add nothing.
+    "chunk": (
+        "open_mfdataset",
+        "`open_mfdataset(path, chunks=...)` reads one file lazily too",
+    ),
+    "get_time_values": (
+        "get_dimension_values",
+        "`get_dimension_values('time')` answers the same raw numbers",
+    ),
+    "get_time_variable": (
+        "time_stamp",
+        "the decoded stamps themselves, which format to any text",
+    ),
+    "get_variable": ("variables", "`mesh.variables[name]`, or `mesh[name]`"),
+    "read_array": (
+        "variables",
+        "`mesh.variables[name].data`, one step through its `isel(time=...)`",
+    ),
 }
 
 
@@ -1726,7 +1736,7 @@ class TestTheEngineBaselineRecordsHow:
 
     def test_the_baseline_holds_the_measured_count(self):
         """Growing or shrinking the baseline has to be a visible edit here too."""
-        assert len(ENGINE_BASELINE) == 74, f"now {len(ENGINE_BASELINE)} entries"
+        assert len(ENGINE_BASELINE) == 75, f"now {len(ENGINE_BASELINE)} entries"
 
     def test_the_recorded_pair_is_the_parameters_of_both_sides(self):
         """The pair is ordered `NetCDFBase` first, mesh second."""

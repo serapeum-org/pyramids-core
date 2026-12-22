@@ -4,8 +4,9 @@ CF readers that see a ``Conventions`` tag expect a companion ``history`` global
 attribute — a newest-last, timestamped log of the processing steps that produced
 the file (the ``NCO`` / ``CDO`` / xarray de-facto lineage standard). This module
 provides :class:`CFHistoryMixin`, which the CF-writing classes
-(:class:`pyramids.netcdf.NetCDFBase` and
-:class:`pyramids.dataset.collection.DatasetCollection`) inherit so a chain of
+(:class:`pyramids.netcdf.NetCDFBase`,
+:class:`pyramids.dataset.collection.DatasetCollection` and
+:class:`pyramids.netcdf.ugrid.MeshDataset`) inherit so a chain of
 mutating operations records itself and is stamped onto the written file.
 
 The chain is the single source of truth: it is seeded from an input file's own
@@ -13,7 +14,8 @@ The chain is the single source of truth: it is seeded from an input file's own
 write seams emit it. A value set by hand through
 :meth:`pyramids.netcdf.NetCDFBase.set_global_attribute` overrides the chain rather
 than being duplicated by it. Raster / GeoTIFF ``history`` is out of scope — the
-mixin lives only on the two classes that write CF NetCDFBase.
+mixin lives only on the classes that write CF NetCDF. A mesh keeps no chain of its own:
+its operations carry the global attributes along, so the ``history`` attribute is the chain.
 """
 
 from __future__ import annotations
