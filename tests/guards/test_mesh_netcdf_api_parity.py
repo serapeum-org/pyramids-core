@@ -1762,13 +1762,14 @@ class TestTheEngineBaselineRecordsHow:
         [
             (lambda self, bogus_parameter="x": None, ["selection.cumulative"]),
             (lambda self, *args, **kwargs: None, []),
+            (property(lambda self: None), []),
         ],
-        ids=["new-parameter", "facade"],
+        ids=["new-parameter", "facade", "property"],
     )
-    def test_an_unrecorded_member_is_reported_unless_it_is_a_facade(
+    def test_an_unrecorded_member_is_reported_if_it_can_be_compared(
         self, replacement, expected, netcdf_container, mesh, monkeypatch
     ):
-        """Without a record, a disagreement is reported and a `*args`/`**kwargs` facade is exempt.
+        """Without a record, a disagreement is reported; a facade or a property is exempt.
 
         Args:
             replacement: What `cumulative` becomes on the mesh engine.
