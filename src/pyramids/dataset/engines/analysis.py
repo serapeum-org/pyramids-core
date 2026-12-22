@@ -3363,7 +3363,12 @@ class _Analysis(_Engine["Dataset"]):
         # would leave `NetCDFBase._label_combined` unpacking it.
         return self._ds._combine_layout_source(None, None)
 
-    def clip(self, min: Any = None, max: Any = None) -> Dataset:
+    def clip(
+        self,
+        min: Any = None,
+        max: Any = None,
+        bound_names: tuple[str, str] = ("min", "max"),
+    ) -> Dataset:
         """Bound the values to `[min, max]`; a gap stays a gap.
 
         The gaps are left out of the clipping and re-marked afterwards. Clipping the stored
@@ -3373,6 +3378,8 @@ class _Analysis(_Engine["Dataset"]):
         Args:
             min: The lower bound, or `None` for none. Named as xarray names it.
             max: The upper bound, or `None` for none.
+            bound_names: The `(lower, upper)` names the bounds are given in the error messages,
+                defaulting to `("min", "max")`; a CLI caller passes `("--lower", "--upper")`.
 
         Returns:
             Dataset: A raster on this one's grid, carrying its band names and metadata. The
@@ -3450,6 +3457,7 @@ class _Analysis(_Engine["Dataset"]):
             domain=domain,
             sentinel=declared_gap(sentinels),
             operation="clip",
+            bound_names=bound_names,
         )
         return self._identified(self._rebuilt(clipped, declared))
 

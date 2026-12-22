@@ -187,7 +187,9 @@ def _cmd_nc_clip(args: argparse.Namespace) -> int:
             f"variable {args.var!r} is not exposable as a raster plane "
             f"(GDAL returned a labeled array); its values cannot be clamped."
         )
-    clamped = variable.analysis.clip(min=args.lower, max=args.upper)
+    clamped = variable.analysis.clip(
+        min=args.lower, max=args.upper, bound_names=("--lower", "--upper")
+    )
     # Put the clamped variable back and let the *container* write: writing the variable
     # alone would leave the file's other variables behind.
     nc.variables.set(args.var, clamped)

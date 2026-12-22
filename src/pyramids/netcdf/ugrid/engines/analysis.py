@@ -107,7 +107,11 @@ class _MeshAnalysis(_MeshEngine):
         return self._ds._rewrap(var, result, nodata=declared)
 
     def clip(
-        self, min: Any = None, max: Any = None, variable_name: str | None = None
+        self,
+        min: Any = None,
+        max: Any = None,
+        variable_name: str | None = None,
+        bound_names: tuple[str, str] = ("min", "max"),
     ) -> Any:
         """Bound variable values to `[min, max]`; a gap stays a gap.
 
@@ -124,6 +128,8 @@ class _MeshAnalysis(_MeshEngine):
                 `pyramids.dataset.engines.analysis._Analysis.clip`.
             max: The upper bound, or `None` for none.
             variable_name: Variable to act on (default: the only one).
+            bound_names: The `(lower, upper)` names the bounds are given in the error messages,
+                defaulting to `("min", "max")`; a CLI caller passes `("--lower", "--upper")`.
 
         Returns:
             MeshDataset: A new dataset with clamped values.
@@ -186,6 +192,7 @@ class _MeshAnalysis(_MeshEngine):
             domain=domain,
             sentinel=var.nodata,
             operation="clip",
+            bound_names=bound_names,
         )
         return self._ds._rewrap(var, result, nodata=declared)
 

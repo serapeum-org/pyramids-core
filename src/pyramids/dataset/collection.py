@@ -6408,6 +6408,7 @@ class DatasetCollection(CFHistoryMixin):
         *,
         inplace: bool = False,
         compute: bool = True,
+        bound_names: tuple[str, str] = ("min", "max"),
     ) -> DatasetCollection | None | Delayed:
         """Bound every timestep's values to `[min, max]`; a gap stays a gap.
 
@@ -6427,6 +6428,9 @@ class DatasetCollection(CFHistoryMixin):
             inplace: Replace this collection's rasters instead of returning a new
                 collection. Default is False.
             compute: Evaluate now. `False` returns a `dask` `Delayed`. Default is True.
+            bound_names: The `(lower, upper)` names the bounds are given in the error
+                messages, defaulting to `("min", "max")`; a CLI caller passes
+                `("--lower", "--upper")`.
 
         Returns:
             DatasetCollection | None | Delayed: A new collection, `None` when `inplace`,
@@ -6444,7 +6448,9 @@ class DatasetCollection(CFHistoryMixin):
                 ```
         """
         return self._apply_operator(
-            _named_op("analysis.clip", min, max), inplace=inplace, compute=compute
+            _named_op("analysis.clip", min, max, bound_names=bound_names),
+            inplace=inplace,
+            compute=compute,
         )
 
 

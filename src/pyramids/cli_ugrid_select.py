@@ -335,7 +335,10 @@ def _cmd_mesh_clip(args: argparse.Namespace) -> int:
     mesh = MeshDataset.read_file(args.file)
     with map_lookup_errors():
         result = mesh.analysis.clip(
-            min=args.lower, max=args.upper, variable_name=args.var
+            min=args.lower,
+            max=args.upper,
+            variable_name=args.var,
+            bound_names=("--lower", "--upper"),
         )
     return _write(args, result)
 
