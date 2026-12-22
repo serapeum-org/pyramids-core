@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime
 import functools
 import inspect
+import math
 import sys
 import tempfile
 import warnings
@@ -1185,6 +1186,261 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             n_edges=self.n_edge,
         )
         return result
+
+    def refresh_metadata(self, open_options: dict | None = None) -> MeshMetadata:
+        """Read the metadata again from the source file, and return it.
+
+        Use this when the file has changed under an open mesh. The global attributes and the
+        topology record are replaced by what the file says now, so an attribute set in memory is
+        lost. The mesh, the variables and the CRS are left as they are, which means the element
+        counts and the variable list in the result still describe this object; call
+        :meth:`read_file` to load changed geometry or data.
+
+        Args:
+            open_options: Options forwarded to :meth:`read_file`. A mesh read with an explicit
+                `driver=`, or with format options, needs them again here. Defaults to None.
+
+        Returns:
+            MeshMetadata: The refreshed metadata, which :attr:`metadata` now answers too.
+
+        Raises:
+            ValueError: The mesh was built in memory, so there is no file to read; or the file
+                no longer declares this mesh's topology.
+            FileNotFoundError: The source file is gone.
+
+        Examples:
+            - Another process adds a title to the file:
+
+                ```python
+                >>> import tempfile
+                >>> from pathlib import Path
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> source = MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc")
+                >>> with tempfile.TemporaryDirectory() as folder:
+                ...     path = Path(folder) / "mesh.nc"
+                ...     source.io.to_file(path)
+                ...     mesh = MeshDataset.read_file(path)
+                ...     source.set_global_attribute("title", "run 2").io.to_file(path)
+                ...     mesh.refresh_metadata().global_attributes["title"]
+                'run 2'
+
+                ```
+        """
+        if self._file_name is None:
+            raise ValueError(
+                "refresh_metadata reads the source file again, and this mesh was built in memory."
+            )
+        # A driver-read mesh may record no topology, and then its name here is only a default.
+        recorded = self._topology_info
+        fresh = type(self).read_file(
+            self._file_name,
+            mesh_name=recorded.mesh_name if recorded else None,
+            **(open_options or {}),
+        )
+        self._global_attributes = fresh._global_attributes
+        if fresh._topology_info is not None:
+            # `to_crs` and `set_crs` leave the file behind, so its CRS may not be this mesh's.
+            self._topology_info = replace(fresh._topology_info, crs_wkt=self._crs_wkt)
+        return self.metadata
+
+    @property
+    def file_name(self) -> str | None:
+        """The file this mesh was read from, or `None` for one built in memory.
+
+        The path is the one :meth:`read_file` was given. A mesh derived from a read one, such as a
+        selection or a reprojection, still reports it: it says where the data came from, not
+        that the file holds the same values.
+
+        Returns:
+            str | None: The source path, or `None`.
+
+        Examples:
+            - A mesh read from disk, and one built from arrays:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc").file_name[-8:]
+                'ugrid.nc'
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ... )
+                >>> mesh.file_name is None
+                True
+
+                ```
+        """
+        return self._file_name
+
+    @property
+    def nbytes(self) -> int:
+        """The size of every data variable in bytes, computed rather than read.
+
+        From each variable's shape and dtype, so sizing a mesh larger than memory reads nothing.
+        The topology (coordinates and connectivity) is not counted.
+
+        Returns:
+            int: The total, `0` for a mesh with no data variables.
+
+        Examples:
+            - 8916 float64 node values and 17270 int32 edge values:
+
+                ```python
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc").nbytes
+                140408
+
+                ```
+        """
+        return sum(
+            math.prod(var.shape) * var.dtype.itemsize
+            for var in self._data_variables.values()
+        )
+
+    def _dimensions_of(self, var: MeshVariable) -> tuple[str, ...]:
+        """One dimension name per axis of `var`, whether or not it declares them.
+
+        Args:
+            var: The variable to name the axes of.
+
+        Returns:
+            tuple[str, ...]: The declared names, or the default ones when the variable declares
+                none, or a number that does not match its rank.
+        """
+        rank = len(var.shape)
+        names = var.dimensions
+        if len(names) != rank:
+            names = _default_dimensions(var.name, var.location, self.mesh_name, rank)
+        return names
+
+    @property
+    def dimension_names(self) -> list[str] | None:
+        """The names of the dimensions the data variables span, sorted.
+
+        A dimension only the topology uses, such as the one holding the nodes of each face, is
+        not listed.
+
+        Returns:
+            list[str] | None: The names, or `None` for a mesh with no data variables.
+
+        Examples:
+            - A file with one node and one edge variable:
+
+                ```python
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc").dimension_names
+                ['mesh2d_nEdges', 'mesh2d_nNodes']
+
+                ```
+        """
+        names = {
+            dim
+            for var in self._data_variables.values()
+            for dim in self._dimensions_of(var)
+        }
+        return sorted(names) or None
+
+    @property
+    def dimension_sizes(self) -> dict[str, int]:
+        """The length of every dimension in :attr:`dimension_names`, in the same order.
+
+        Returns:
+            dict[str, int]: The length by dimension name; empty for a mesh with no data
+                variables.
+
+        Raises:
+            ValueError: Two variables give one dimension different lengths, which a mesh
+                assembled in memory can do and a file cannot.
+
+        Examples:
+            - A file with one node and one edge variable:
+
+                ```python
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> MeshDataset.read_file("tests/data/netcdf/ugrid/ugrid.nc").dimension_sizes
+                {'mesh2d_nEdges': 17270, 'mesh2d_nNodes': 8916}
+
+                ```
+        """
+        sizes: dict[str, int] = {}
+        for var in self._data_variables.values():
+            for dim, size in zip(self._dimensions_of(var), var.shape, strict=True):
+                if sizes.setdefault(dim, size) != size:
+                    raise ValueError(
+                        f"the variables disagree on the length of dimension {dim!r}: "
+                        f"{sizes[dim]}, but {size} for {var.name!r}."
+                    )
+        return dict(sorted(sizes.items()))
+
+    def get_dimension_values(self, name: str) -> np.typing.NDArray | None:
+        """The coordinate values of a dimension, or `None` if it has none.
+
+        A time axis answers its raw CF offsets, as the file stores them; :attr:`time_stamp`
+        gives the decoded dates. A layer axis answers the labels
+        :meth:`~pyramids.netcdf.ugrid.engines.selection._MeshSelection.sel_layer` matches
+        against. The values describe this mesh, so after a selection they are the ones it kept.
+
+        Args:
+            name: A dimension name, as listed by :attr:`dimension_names`.
+
+        Returns:
+            np.ndarray | None: The values in axis order. `None` for the element axis, for a time
+                or layer axis that carries no coordinate, and for a name the mesh does not have.
+
+        Examples:
+            - Six-hourly offsets, stored against a start date:
+
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2]]),
+                ...     data={"depth": np.array([[1.0], [2.0]])},
+                ... )
+                >>> mesh["depth"].attributes = {
+                ...     "time_values": [np.datetime64("2020-01-01T00"), np.datetime64("2020-01-01T06")],
+                ...     "time_units": "hours since 2020-01-01",
+                ... }
+                >>> mesh.get_dimension_values("time").tolist()
+                [0.0, 6.0]
+                >>> mesh.get_dimension_values("mesh2d_nFaces") is None
+                True
+
+                ```
+        """
+        values = None
+        for var in self._data_variables.values():
+            dimensions = self._dimensions_of(var)
+            if values is None and name in dimensions:
+                axis = dimensions.index(name)
+                if axis == var.time_axis_index:
+                    values = _stored_time_values(var)
+                elif axis == self._layer_axis(var):
+                    values = self._stored_layer_values(var, var.shape[axis])
+        return values
+
+    def _stored_layer_values(
+        self, var: MeshVariable, count: int
+    ) -> np.typing.NDArray | None:
+        """The labels of a variable's layer axis, from the variable or the file's coordinate.
+
+        Args:
+            var: The layered variable.
+            count: The length of its layer axis.
+
+        Returns:
+            np.ndarray | None: The labels, or `None` when neither source has `count` of them --
+                a coordinate on the layer centres does not label the interfaces around them.
+        """
+        labels = var.attributes.get("layer_values")
+        if labels is None and self._layer_coordinate is not None:
+            labels = self._layer_coordinate.values
+        result = None if labels is None else np.asarray(labels)
+        return result if result is not None and len(result) == count else None
 
     def _to_dataset_impl(
         self,
@@ -3490,6 +3746,8 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
             result = cls.read_file(name).copy()
         finally:
             gdal.Unlink(name)
+        # The buffer is gone, so its path names nothing a caller could open.
+        result._file_name = None
         return result
 
     def info(self, buf: Any = None, drivers: bool = False) -> None:
@@ -6608,6 +6866,27 @@ def _require_one_time_length(variables: dict[str, MeshVariable]) -> None:
             f"Apply the same along-time operation to every variable - call it without "
             f"variable_name - or write the variables to separate files."
         )
+
+
+def _stored_time_values(var: MeshVariable) -> np.typing.NDArray | None:
+    """A temporal variable's stamps as the numbers a file stores.
+
+    The reader keeps only the decoded stamps, so the offsets are encoded again from the units
+    kept beside them, as :func:`_write_time_coordinate` does.
+
+    Args:
+        var: A variable with a time axis.
+
+    Returns:
+        np.ndarray | None: The offsets; the stamps themselves when there are no units to encode
+            them against; `None` when the variable carries no stamps.
+    """
+    stamps = var.attributes.get("time_values")
+    units = var.attributes.get(TIME_UNITS_ATTR)
+    if stamps is not None and units:
+        calendar = str(var.attributes.get(TIME_CALENDAR_ATTR) or "standard")
+        stamps = [encode_cf_time(stamp, str(units), calendar) for stamp in stamps]
+    return None if stamps is None else np.asarray(stamps)
 
 
 def _write_time_coordinate(
