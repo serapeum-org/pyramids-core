@@ -328,6 +328,20 @@ class TestGroupedCliStructure:
             ("nc", "import", {"bytes"}),
             ("nc", "calc", {"curvefit"}),
             ("nc", "advanced", {"update", "broadcast-like"}),
+            # #1918 — raster analysis/spatial/bands/vector gaps.
+            (
+                "raster",
+                "",
+                {
+                    "normalize",
+                    "data-extent",
+                    "fill-domain",
+                    "extract-series",
+                    "streamlines",
+                    "change-no-data",
+                    "set-metadata",
+                },
+            ),
             # #1900 — raster terrain verbs matching the mesh terrain surface.
             ("raster", "", {"slope", "aspect", "hillshade"}),
             # #1904 — raster focal statistics + sieve matching the mesh CLI.

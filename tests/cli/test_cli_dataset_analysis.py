@@ -560,3 +560,85 @@ class TestRasterTerrainAndFocal:
         rc = main(["raster", "slope", ramp, out])
         assert rc != 0, "a second write without --overwrite must fail"
         assert "already exists" in capsys.readouterr().err
+
+
+class TestRasterGapParity:
+    """#1918 — raster normalize / data-extent / fill-domain / extract-series /
+    change-no-data / streamlines / set-metadata."""
+
+    def test_normalize_writes_a_raster(self, ramp, tmp_path):
+        """normalize rescales into 0..1 and writes a raster."""
+        out = str(tmp_path / "norm.tif")
+        assert main(["raster", "normalize", ramp, out]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_data_extent_prints_a_bbox(self, ramp, capsys):
+        """data-extent prints the map-space bbox of the data cells as JSON."""
+        assert main(["raster", "data-extent", ramp, "--json"]) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert "data_extent" in payload
+
+    def test_fill_domain_writes_a_raster(self, ramp, tmp_path):
+        """fill-domain fills every valid cell with a constant and writes a raster."""
+        out = str(tmp_path / "filled.tif")
+        assert main(["raster", "fill-domain", ramp, out, "--value", "5"]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_change_no_data_writes_a_raster(self, ramp, tmp_path):
+        """change-no-data replaces the sentinel and writes a raster."""
+        out = str(tmp_path / "cnd.tif")
+        assert main(["raster", "change-no-data", ramp, out, "--new-value", "0"]) == 0
+        assert Dataset.read_file(out) is not None
+
+    def test_extract_series_writes_csv(self, ramp, zones, tmp_path):
+        """extract-series reads a per-band series at (polygon) features into a CSV."""
+        out = str(tmp_path / "series.csv")
+        assert main(["raster", "extract-series", ramp, out, "--features", zones]) == 0
+        import pandas as pd
+
+        assert len(pd.read_csv(out)) >= 1
+
+    def test_set_metadata_in_place(self, ramp):
+        """set-metadata writes a named-domain metadata item into the raster in place."""
+        assert (
+            main(
+                [
+                    "raster",
+                    "set-metadata",
+                    ramp,
+                    "--item",
+                    "FOO=bar",
+                    "--domain",
+                    "MYDOM",
+                ]
+            )
+            == 0
+        )
+        assert Dataset.read_file(ramp).get_metadata(domain="MYDOM").get("FOO") == "bar"
+
+    def test_streamlines_traces_a_uv_field(self, tmp_path):
+        """streamlines traces a constant u/v field into line features."""
+        uv = str(tmp_path / "uv.tif")
+        Dataset.from_array(
+            np.stack(
+                [np.ones((8, 8), dtype="float32"), np.zeros((8, 8), dtype="float32")]
+            ),
+            geo_ref=_GEO,
+        ).io.to_file(uv)
+        out = str(tmp_path / "streams.geojson")
+        rc = main(
+            [
+                "raster",
+                "streamlines",
+                uv,
+                out,
+                "--duration",
+                "5",
+                "--seeds",
+                "10",
+                "--rng",
+                "0",
+            ]
+        )
+        assert rc == 0
+        assert FeatureCollection.read_file(out) is not None
