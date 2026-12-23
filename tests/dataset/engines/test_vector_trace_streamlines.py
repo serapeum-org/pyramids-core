@@ -777,8 +777,9 @@ class TestTraceStreamlinesNaN:
             f"the NaN barrier at x=10000 must stop the path, got {xs.max()}"
         )
 
-    def test_an_inf_cell_is_a_gap_too(self):
-        """An infinite cell is excluded from the domain, like a NaN.
+    @pytest.mark.parametrize("value", [np.inf, -np.inf], ids=["posinf", "neginf"])
+    def test_an_inf_cell_is_a_gap_too(self, value):
+        """An infinite cell of either sign is excluded from the domain, like a NaN.
 
         Test scenario:
             Round 2 M1. `~np.isnan` admits `inf`, so an infinite cell stayed in the domain,
@@ -786,6 +787,11 @@ class TestTraceStreamlinesNaN:
             divided by zero -- the same defect shape, from the same line, that round 1's M2
             was filed for. `_sample_bilinear` already used `np.isfinite` for positions, so
             the method had drawn this distinction correctly one level down.
+
+        Args:
+            value: The non-finite value to plant, positive or negative infinity. Coverage
+                cannot distinguish these -- `np.isfinite` is vectorised, not a branch -- so
+                both signs are asserted explicitly.
         """
         ds = _uniform_field(
             10.0,
@@ -796,7 +802,7 @@ class TestTraceStreamlinesNaN:
             shape=(20, 20),
         )
         arr = ds.io.read_array()
-        arr[0, 10, 10] = np.inf
+        arr[0, 10, 10] = value
         with_inf = Dataset.from_array(
             arr=arr,
             geo_ref=GeoReference(
