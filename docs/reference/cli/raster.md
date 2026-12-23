@@ -12,6 +12,7 @@ suggestion.
 - `bounds` — print the raster bounding box
 - `calc` — evaluate a band expression into a new raster
 - `cell-area` — per-cell ground area summary
+- `change-no-data` — replace the no-data sentinel across the bands
 - `clip` — clamp a raster's values to [lower, upper]
 - `aspect` — down-slope compass direction of a DEM
 - `cluster` — label connected cells within a value range
@@ -23,11 +24,14 @@ suggestion.
 - `create` — allocate a new raster (placement optional; sparse/out-of-core for .tif)
 - `create-empty` — deprecated alias of `create` (warns and forwards; #1882)
 - `crop` — crop a raster by bbox or vector mask
+- `data-extent` — map-space bounding box of a band's data cells
 - `dataset-like` — stamp a template's georeference onto a .npy array
 - `domain-area` — ground area of a band's valid cells
 - `edit-info` — edit a raster's CRS / nodata / tags in place
 - `empty-like` — allocate a header-only raster aligned to a template
 - `extract` — pull a raster's values (optionally at point locations)
+- `extract-series` — per-band series sampled at features (CSV)
+- `fill-domain` — fill every valid (domain) cell with a value
 - `fillna` — give every gap a constant value
 - `focal-mean` — moving-window neighbourhood mean
 - `focal-std` — moving-window neighbourhood standard deviation
@@ -39,6 +43,7 @@ suggestion.
 - `info` — print raster metadata
 - `match-histogram` — match a band onto a reference's distribution
 - `merge` — mosaic rasters into one file
+- `normalize` — rescale every band into 0..1
 - `orthorectify` — orthorectify a raster from its RPC sensor model
 - `pan-sharpen` — fuse a multispectral raster with a finer pan band
 - `percentile-stretch` — stretch a band between two percentiles into [0, 1]
@@ -50,10 +55,12 @@ suggestion.
 - `sample` — read band values at points
 - `select-bands` — subset bands into a new raster
 - `set-color-ramp` — attach an interpolated colour table and save a copy
+- `set-metadata` — set a named GDAL metadata domain's items in place
 - `shapes` — vectorize a raster to a vector file (one feature per cell)
 - `sieve` — drop pixel clumps below a size threshold
 - `slope` — surface slope of a DEM
 - `stats` — band statistics (min/max/mean/std)
+- `streamlines` — trace a u/v vector field into line features
 - `subdataset` — extract one subdataset of a container to a raster
 - `reproject` — reproject a raster to a target CRS
 - `resample` — resample a raster to a new cell size
@@ -1173,6 +1180,137 @@ pyramids raster slope [-h] [--band BAND] [--units {degrees,radians}] [--overwrit
 | `--band` | optional | zero-based band index (default: 0) |
 | `--units` | optional | slope units (default: degrees) (choices: `degrees`, `radians`) |
 | `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster normalize`
+
+rescale every band into 0..1
+
+```text
+pyramids raster normalize [-h] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster data-extent`
+
+print the map-space bounding box of a band's data cells
+
+```text
+pyramids raster data-extent [-h] [--band BAND] [--json] input
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | raster path to inspect |
+
+| option | | description |
+|---|---|---|
+| `--band` | optional | 0-based band index (default 0) |
+| `--json` | optional | emit JSON |
+
+#### `pyramids raster fill-domain`
+
+fill every valid (domain) cell with a value
+
+```text
+pyramids raster fill-domain [-h] --value VALUE [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--value` | **required** | value written into every valid (non-no-data) cell |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster extract-series`
+
+write a per-band series sampled at features to a CSV
+
+```text
+pyramids raster extract-series [-h] --features FEATURES [--reducer REDUCER] [--name NAME] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination CSV path |
+
+| option | | description |
+|---|---|---|
+| `--features` | **required** | point/polygon vector file to sample at |
+| `--reducer` | optional | per-polygon reducer (default: mean) |
+| `--name` | optional | name for the sampled series (default: value) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster streamlines`
+
+trace a u/v vector field into line features
+
+```text
+pyramids raster streamlines [-h] [--u-band U_BAND] [--v-band V_BAND] [--seeds SEEDS] --duration DURATION [--step STEP] [--rng RNG] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination vector path |
+
+| option | | description |
+|---|---|---|
+| `--u-band` | optional | u-component band index (default: 0) |
+| `--v-band` | optional | v-component band index (default: 1) |
+| `--seeds` | optional | number of random seed points (default: 200) |
+| `--duration` | **required** | how long each parcel is traced through the field |
+| `--step` | optional | integration step (default: derived) |
+| `--rng` | optional | random seed for reproducible seed placement |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster change-no-data`
+
+replace the no-data sentinel across the bands
+
+```text
+pyramids raster change-no-data [-h] --new-value NEW_VALUE [--old-value OLD_VALUE] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--new-value` | **required** | the new no-data value |
+| `--old-value` | optional | only change cells holding this value (default: the current sentinel) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster set-metadata`
+
+set a named GDAL metadata domain's items in place
+
+```text
+pyramids raster set-metadata [-h] --item KEY=VALUE --domain DOMAIN file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | raster path to edit in place |
+
+| option | | description |
+|---|---|---|
+| `--item` | **required** | a metadata item KEY=VALUE to set; repeat for each item |
+| `--domain` | **required** | the named GDAL metadata domain to write (the default domain is set by `raster edit-info`) |
 
 ## Subsystem `raster advanced`
 

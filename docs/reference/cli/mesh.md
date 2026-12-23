@@ -12,15 +12,18 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `active-mask` — a variable's active-cell mask
   - `argmax` — index of the maximum along time
   - `argmin` — index of the minimum along time
+  - `assign-coords` — replace the time stamps, keeping values
   - `bfill` — back-fill gaps along a dimension
   - `coarsen` — block-reduce the time axis by a window
   - `collapse-layer` — collapse a 3-D volume to a 2-D face field
   - `connected-components` — label the mesh's connected components
   - `cumprod` — running product along time
   - `cumsum` — running sum along time
+  - `cumulative` — running total or product along time
   - `cumulative-integrate` — running integral along the time axis
   - `differentiate` — derivative of a variable along the time axis
   - `diff` — n-th discrete difference along time
+  - `drop-dims` — drop variables spanning a dimension
   - `drop-duplicates` — keep the first of each repeated time stamp
   - `drop-isel` — drop time steps by position
   - `drop-sel` — drop time steps by coordinate value
@@ -28,21 +31,30 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `dropna` — drop time steps that carry missing values
   - `ffill` — forward-fill gaps along a dimension
   - `get` — describe a single data variable
+  - `groupby-bins` — bin the time axis and reduce each bin
   - `idxmax` — coordinate of the maximum along time
   - `idxmin` — coordinate of the minimum along time
   - `integrate` — integrate a variable over the time axis
+  - `interp` — interpolate time onto new values (xarray spelling)
   - `items` — describe every (name, variable) pair
   - `keys` — list the data-variable names
   - `masked-values` — a variable's no-data-masked values
+  - `pad` — extend the time axis with a constant fill
   - `rank` — rank each element's values along time (ties averaged)
+  - `reduce` — collapse the time axis with an aggregation
+  - `rename-dims` — relabel declared dimensions
   - `rename-variable` — rename a data variable
+  - `reset-coords` — demote aux coordinates to variables
   - `rolling` — moving-window reduction along a dimension
+  - `rolling-exp` — exponentially-weighted smoothing along time
+  - `set-coords` — promote variables to aux coordinates
   - `set-crs` — declare the mesh's CRS without reprojecting
   - `shift` — shift values along the time axis
   - `sortby` — sort the time axis by its coordinate
   - `sparse-adjacency` — the mesh adjacency matrix (summary / .npz)
   - `squeeze` — drop a length-1 time dimension
   - `thin` — keep every N-th time step
+  - `update` — write another mesh's variables in
   - `values` — describe every data variable
   - `with-variable` — add a data variable from a NumPy .npy array
 - `analysis` …
@@ -51,10 +63,12 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `binary-dilation` — grow a boolean face mask over its neighbours
   - `binary-erosion` — shrink a boolean face mask at its border
   - `cluster` — label connected faces whose values fall in a range
+  - `combine` — combine one variable of two meshes element by element
   - `contour` — trace iso-value contour lines to a vector
   - `count-domain-cells` — number of active mesh faces
   - `curvefit` — per-element fit of a named model along time (writes parameters)
   - `domain-area` — total area of the mesh domain
+  - `extract-series` — a variable's series at each feature, as CSV
   - `focal-mean` — k-ring neighbourhood mean
   - `focal-reduce` — k-ring neighbourhood aggregated with a named reducer
   - `focal-std` — k-ring neighbourhood standard deviation
@@ -71,6 +85,8 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
   - `sample-random` — draw spatially random samples from the domain
   - `sieve` — drop value-connected groups below a size
   - `slope` — per-face slope magnitude
+  - `stats` — min/max/mean/std of each data variable
+  - `weighted` — area-weighted statistic of a face variable
   - `zonal-stats` — per-zone statistics of a mesh variable
 - `attrs` …
   - `del-attr` — delete a global attribute into a new mesh file
@@ -94,6 +110,7 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
 - `inspect` …
   - `bounding-polygon` — write the mesh outline polygon
   - `circumcenters` — write triangle circumcenters as points
+  - `dim-values` — the coordinate values of a dimension
   - `exterior-edges` — write the boundary edges as a vector
   - `exterior-faces` — write the boundary faces as a vector
   - `mesh-names` — list the topology names in a file
@@ -121,7 +138,9 @@ listing and `pyramids mesh <subsystem> --help` for a subsystem. An unknown verb 
 - `read` …
   - `arrays` — build a mesh from node/face .npy arrays
   - `bytes` — open a mesh held as raw bytes
+  - `combine-partitions` — stitch MPI-partitioned meshes into one global mesh
   - `geodataframe` — build a mesh from a polygon vector layer
+  - `mesh1d` — build a 1D-network mesh from node/edge .npy arrays
   - `open-mf` — concatenate several mesh files into one dataset
   - `read-all` — write every topology in a file to its own NetCDF
   - `structured` — build a quad mesh from a raster (one quad per cell)
@@ -873,6 +892,239 @@ pyramids mesh advanced with-variable [-h] --name NAME --data DATA [--location LO
 | `--nodata` | optional | no-data value for the new variable |
 | `--overwrite` | optional | replace the output if it already exists |
 
+#### `pyramids mesh advanced reduce`
+
+collapse the time axis with an aggregation
+
+```text
+pyramids mesh advanced reduce [-h] [--overwrite] [--how HOW] [--groupby GROUPBY] [--q Q]
+                              [--min-count MIN_COUNT] [--no-skipna] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--how` | optional | aggregation (mean, sum, min, max, std, var, ...) |
+| `--groupby` | optional | reduce within groups: a per-step label sequence or a pandas offset alias |
+| `--q` | optional | quantile in [0, 1] when --how quantile |
+| `--min-count` | optional | minimum valid cells a reduced slice needs to carry a value (default: 0) |
+| `--no-skipna` | optional | include missing values in the reduction |
+
+#### `pyramids mesh advanced cumulative`
+
+running total or product along time
+
+```text
+pyramids mesh advanced cumulative [-h] [--overwrite] [--how {sum,prod}] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--how` | optional | `sum` for a running total (default) or `prod` for a running product |
+
+#### `pyramids mesh advanced interp`
+
+interpolate time onto new values (xarray spelling)
+
+```text
+pyramids mesh advanced interp [-h] [--overwrite] --time TIME [TIME ...] [--method METHOD] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--time` | **required** | target time coordinate(s) on the existing axis's scale |
+| `--method` | optional | interpolation method (default: linear) |
+
+#### `pyramids mesh advanced pad`
+
+extend the time axis with a constant fill
+
+```text
+pyramids mesh advanced pad [-h] [--overwrite] --width N [N ...] [--mode MODE] [--value VALUE] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--width` | **required** | steps to add: one value for both sides, or BEFORE AFTER |
+| `--mode` | optional | fill mode (only 'constant' is supported) |
+| `--value` | optional | constant fill (default: the variable's no-data value, else NaN) |
+
+#### `pyramids mesh advanced rolling-exp`
+
+exponentially-weighted smoothing along time
+
+```text
+pyramids mesh advanced rolling-exp [-h] [--overwrite] --alpha ALPHA [--how {mean,sum,std,var}] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--alpha` | **required** | smoothing factor in (0, 1] |
+| `--how` | optional | statistic per window (default: mean) (choices: `mean`, `sum`, `std`, `var`) |
+
+#### `pyramids mesh advanced groupby-bins`
+
+bin the time axis and reduce each bin
+
+```text
+pyramids mesh advanced groupby-bins [-h] [--overwrite] --bins EDGE [EDGE ...] [--how HOW]
+                                    [--right | --no-right] [--include-lowest | --no-include-lowest]
+                                    [--skipna | --no-skipna] [--q Q] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--bins` | **required** | a single bin count, or two-plus explicit edges |
+| `--how` | optional | aggregation per bin (mean, sum, min, max, ...) |
+| `--right` / `--no-right` | optional | include each bin's right edge (default: on) |
+| `--include-lowest` / `--no-include-lowest` | optional | include the first bin's left edge (default: on) |
+| `--skipna` / `--no-skipna` | optional | exclude gaps from each bin's reduction (default: on) |
+| `--q` | optional | quantile in [0, 1] when --how quantile |
+
+#### `pyramids mesh advanced assign-coords`
+
+replace the time stamps, keeping values
+
+```text
+pyramids mesh advanced assign-coords [-h] [--overwrite] --time TIME [TIME ...] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--time` | **required** | new stamps, as long as the existing time axis |
+
+#### `pyramids mesh advanced rename-dims`
+
+relabel declared dimensions
+
+```text
+pyramids mesh advanced rename-dims [-h] [--overwrite] --map OLD=NEW [OLD=NEW ...] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--map` | **required** | one or more OLD=NEW dimension renames |
+
+#### `pyramids mesh advanced drop-dims`
+
+drop variables spanning a dimension
+
+```text
+pyramids mesh advanced drop-dims [-h] [--overwrite] --dims DIMS [DIMS ...] [--errors {raise,ignore}] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--dims` | **required** | dimensions to drop |
+| `--errors` | optional | how to treat an unknown dimension (default: raise) (choices: `raise`, `ignore`) |
+
+#### `pyramids mesh advanced set-coords`
+
+promote variables to aux coordinates
+
+```text
+pyramids mesh advanced set-coords [-h] [--overwrite] --names NAMES [NAMES ...] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--names` | **required** | variables to promote |
+
+#### `pyramids mesh advanced reset-coords`
+
+demote aux coordinates to variables
+
+```text
+pyramids mesh advanced reset-coords [-h] [--overwrite] [--names [NAMES ...]] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--names` | optional | coordinates to demote (default: all) |
+
+#### `pyramids mesh advanced update`
+
+write another mesh's variables in
+
+```text
+pyramids mesh advanced update [-h] [--overwrite] --other OTHER file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination mesh path (.nc keeps it a UGRID NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+| `--other` | **required** | mesh whose variables are written into this one |
+
 ## Subsystem `mesh analysis`
 
 #### `pyramids mesh analysis aspect`
@@ -1387,6 +1639,86 @@ pyramids mesh analysis zonal-stats [-h] --var VAR [--stats STATS [STATS ...]] [-
 | `--json` | optional | emit JSON |
 | `--overwrite` | optional | replace the output if it already exists |
 
+#### `pyramids mesh analysis stats`
+
+min/max/mean/std of each data variable
+
+```text
+pyramids mesh analysis stats [-h] [--output OUTPUT] [--json] [--overwrite] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--output` | optional | write the table to this CSV path |
+| `--json` | optional | emit JSON |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids mesh analysis weighted`
+
+area-weighted statistic of a face variable
+
+```text
+pyramids mesh analysis weighted [-h] --var VAR [--how HOW] [--time-index TIME_INDEX] [--q Q] [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--var` | **required** | mesh variable to act on; defaults to the only data variable |
+| `--how` | optional | statistic: mean, sum, sum_of_weights, std, var, quantile (default: mean) |
+| `--time-index` | optional | time step for a temporal variable (default: 0) |
+| `--q` | optional | quantile in [0, 1] when --how quantile |
+| `--json` | optional | emit JSON |
+
+#### `pyramids mesh analysis combine`
+
+combine one variable of two meshes element by element
+
+```text
+pyramids mesh analysis combine [-h] --op {add,divide,maximum,minimum,multiply,subtract} [--var VAR]
+                               [--overwrite] file other output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `other` | required | second mesh, on the same topology |
+| `output` | required | destination mesh (NetCDF) path |
+
+| option | | description |
+|---|---|---|
+| `--op` | **required** | element-wise op (choices: `add`, `divide`, `maximum`, `minimum`, `multiply`, `subtract`) |
+| `--var` | optional | mesh variable to act on; defaults to the only data variable |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids mesh analysis extract-series`
+
+a variable's series at each feature, as CSV
+
+```text
+pyramids mesh analysis extract-series [-h] --features FEATURES --var VAR [--layout {long,wide}]
+                                      [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+| `output` | required | destination CSV path |
+
+| option | | description |
+|---|---|---|
+| `--features` | **required** | point vector file of the stations to read at |
+| `--var` | **required** | mesh variable to act on; defaults to the only data variable |
+| `--layout` | optional | CSV layout (default: long) (choices: `long`, `wide`) |
+| `--overwrite` | optional | replace the output if it already exists |
+
 ## Subsystem `mesh attrs`
 
 #### `pyramids mesh attrs del-attr`
@@ -1811,6 +2143,23 @@ pyramids mesh inspect summary [-h] [--variables VARIABLES [VARIABLES ...]] [--me
 | `--metrics` | optional | statistics to report (default: count min max mean std) |
 | `--no-skipna` | optional | count no-data cells instead of skipping them |
 | `--ddof` | optional | delta degrees of freedom for std (default: 0) |
+| `--json` | optional | emit JSON |
+
+#### `pyramids mesh inspect dim-values`
+
+the coordinate values of a dimension
+
+```text
+pyramids mesh inspect dim-values [-h] --dim DIM [--json] file
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | UGRID NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | dimension name, as listed by dimension_names |
 | `--json` | optional | emit JSON |
 
 ## Subsystem `mesh interp`
@@ -2287,6 +2636,52 @@ pyramids mesh read zarr [-h] [--overwrite] store output
 
 | option | | description |
 |---|---|---|
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids mesh read mesh1d`
+
+build a 1D-network mesh from node/edge .npy arrays
+
+```text
+pyramids mesh read mesh1d [-h] [--data NAME=PATH] [--data-location NAME=LOC] [--directed] [--epsg EPSG]
+                          [--mesh-name MESH_NAME] [--overwrite] node_x node_y edges output
+```
+
+| argument | | description |
+|---|---|---|
+| `node_x` | required | .npy of node x coordinates |
+| `node_y` | required | .npy of node y coordinates |
+| `edges` | required | .npy of edge-node connectivity (n_edge, 2) |
+| `output` | required | destination UGRID NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--data` | optional | a per-variable .npy of values (repeatable) |
+| `--data-location` | optional | mesh location for a --data variable: node / edge (repeatable) |
+| `--directed` | optional | treat edges as directed |
+| `--epsg` | optional | EPSG code of the mesh CRS (default: 4326) |
+| `--mesh-name` | optional | topology name to stamp on the mesh (default: mesh1d) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids mesh read combine-partitions`
+
+stitch MPI-partitioned meshes into one global mesh
+
+```text
+pyramids mesh read combine-partitions [-h] [--owner OWNER] [--global-id GLOBAL_ID] [--node-tol NODE_TOL]
+                                      [--overwrite] files [files ...] output
+```
+
+| argument | | description |
+|---|---|---|
+| `files` | required | the per-domain partition mesh files (>= 1) |
+| `output` | required | destination UGRID NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--owner` | optional | name of the owning-domain variable |
+| `--global-id` | optional | name of the global-id variable (fuses seam nodes/edges) |
+| `--node-tol` | optional | coordinate tolerance for fusing seam nodes |
 | `--overwrite` | optional | replace the output if it already exists |
 
 ## Subsystem `mesh select`

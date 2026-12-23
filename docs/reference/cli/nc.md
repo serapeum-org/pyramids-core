@@ -12,12 +12,15 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
 - `groups` — list root-level sub-group names
 - `info` — summarize a NetCDF file
 - `list-vars` — list variables/subdatasets
+- `reproject` — reproject every variable to a new CRS
+- `resample` — resample every variable to a new cell size
 - `sel` — select along time into a new NetCDF
 - `advanced` …
   - `argmax` — index of the maximum along a dimension
   - `argmin` — index of the minimum along a dimension
   - `assign-coords` — restamp existing band dimensions
   - `bfill` — back-fill gaps along a dimension
+  - `broadcast-like` — adopt another cube's band layout
   - `coarsen` — block-reduce a dimension by a window
   - `cumprod` — running product along a dimension
   - `cumsum` — running sum along a dimension
@@ -47,10 +50,12 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
   - `sortby` — sort one variable along a dimension by its coordinate
   - `squeeze` — drop length-one band dimensions
   - `transpose` — reorder dimensions (reverse when none given)
+  - `update` — write another cube's variables in, in place
   - `weighted` — weighted reduction over dimension(s)
 - `calc` …
   - `anomaly` — departure from a per-calendar-group climatology
   - `convert-calendar` — recast the time axis to a calendar
+  - `curvefit` — fit a named model per cell along a dimension
   - `harmonic` — harmonic (seasonal) decomposition per cell
   - `interp` — interpolate onto new coordinate values
   - `interp-calendar` — interpolate onto a target's time axis
@@ -66,6 +71,7 @@ and `pyramids nc <subsystem> --help` for a subsystem. An unknown verb prints a *
   - `kerchunk` — write a kerchunk reference manifest
   - `zarr` — write one variable to a Zarr store
 - `import` …
+  - `bytes` — open a NetCDF held as raw bytes in a file
   - `concat` — join cubes end to end along a dimension
   - `dataframe` — build a cube from a MultiIndex CSV
   - `dict` — build a cube from a JSON structure dump
@@ -230,6 +236,51 @@ pyramids nc list-vars [-h] [--json] file
 | option | | description |
 |---|---|---|
 | `--json` | optional | emit JSON |
+
+#### `pyramids nc reproject`
+
+reproject every variable to a new CRS
+
+Acts on the **whole container** — every variable is reprojected — unlike the per-variable
+`nc vars reproject-var`.
+
+```text
+pyramids nc reproject [-h] --crs CRS [--method METHOD] [--cell-size CELL_SIZE] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--crs` | **required** | target CRS: an EPSG code or a CRS string |
+| `--method` | optional | resampling method (default: the library default) |
+| `--cell-size` | optional | output cell size (default: derived from the reprojection) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc resample`
+
+resample every variable to a new cell size
+
+Acts on the **whole container** — every variable is resampled — unlike the per-variable
+`nc vars resample-var`.
+
+```text
+pyramids nc resample [-h] --cell-size CELL_SIZE [--method METHOD] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--cell-size` | **required** | the new cell size |
+| `--method` | optional | resampling method (default: the library default) |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids nc sel`
 
@@ -845,6 +896,42 @@ pyramids nc advanced transpose [-h] [--dims [DIMS ...]] [--overwrite] file outpu
 | `--dims` | optional | target dimension order |
 | `--overwrite` | optional | replace the output if it already exists |
 
+#### `pyramids nc advanced broadcast-like`
+
+adopt another cube's band layout
+
+```text
+pyramids nc advanced broadcast-like [-h] --other OTHER [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--other` | **required** | cube whose band layout to adopt |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids nc advanced update`
+
+write another cube's variables in, in place
+
+```text
+pyramids nc advanced update [-h] --other OTHER [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--other` | **required** | cube whose variables are written into this one |
+| `--overwrite` | optional | replace the output if it already exists |
+
 ## Subsystem `nc calc`
 
 #### `pyramids nc calc convert-calendar`
@@ -1023,6 +1110,29 @@ pyramids nc calc reduce [-h] --dim DIM [--how HOW] [--groupby GROUPBY] [--overwr
 | `--groupby` | optional | optional coordinate to group by first |
 | `--overwrite` | optional | replace the output if it already exists |
 
+#### `pyramids nc calc curvefit`
+
+fit a named model per cell along a dimension
+
+Fits a **named** model from the curve-model registry per cell along `--dim`. `--model` picks the
+model and `--p0` supplies one initial guess per model parameter.
+
+```text
+pyramids nc calc curvefit [-h] --dim DIM --model MODEL --p0 P0 [P0 ...] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | NetCDF path |
+| `output` | required | destination path (.nc keeps it a NetCDF) |
+
+| option | | description |
+|---|---|---|
+| `--dim` | **required** | the dimension to operate along |
+| `--model` | **required** | named model to fit (choices: `exponential`, `gaussian`, `linear`, `logistic`, `sine`) |
+| `--p0` | **required** | initial parameter guesses (one per model parameter) |
+| `--overwrite` | optional | replace the output if it already exists |
+
 ## Subsystem `nc export`
 
 Write the data out to a file or format.
@@ -1140,6 +1250,26 @@ pyramids nc export zarr [-h] --var VAR [--overwrite] file output
 ## Subsystem `nc import`
 
 Read / construct the data from another source.
+
+#### `pyramids nc import bytes`
+
+open a NetCDF held as raw bytes in a file
+
+Reads a file whose contents are the raw bytes of a NetCDF and writes it back out as a NetCDF.
+
+```text
+pyramids nc import bytes [-h] [--suffix SUFFIX] [--overwrite] file output
+```
+
+| argument | | description |
+|---|---|---|
+| `file` | required | source file of raw NetCDF bytes |
+| `output` | required | destination NetCDF path |
+
+| option | | description |
+|---|---|---|
+| `--suffix` | optional | format hint for the in-memory open (default: .nc) |
+| `--overwrite` | optional | replace the output if it already exists |
 
 #### `pyramids nc import concat`
 
