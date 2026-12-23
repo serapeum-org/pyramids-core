@@ -405,16 +405,16 @@ def _cmd_checksum(args: argparse.Namespace) -> int:
 
 
 def _parse_band_color(tokens: list[str]) -> dict[int, str]:
-    """Parse ``BAND=COLOR`` tokens into a ``{band: colour}`` mapping.
+    """Parse `BAND=COLOR` tokens into a `{band: colour}` mapping.
 
     Args:
-        tokens: ``--set`` tokens, each ``BAND=COLOR`` (e.g. ``0=gray``).
+        tokens: `--set` tokens, each `BAND=COLOR` (e.g. `0=gray`).
 
     Returns:
         dict[int, str]: Zero-based band index mapped to its colour interpretation.
 
     Raises:
-        ValueError: A token has no ``=`` or a non-integer band index.
+        ValueError: A token has no `=` or a non-integer band index.
     """
     mapping: dict[int, str] = {}
     for token in tokens:
@@ -431,13 +431,13 @@ def _parse_band_color(tokens: list[str]) -> dict[int, str]:
 
 
 def _cmd_xy(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster advanced xy`` — map (row, col) indices to (x, y) coords.
+    """Handle `pyramids raster advanced xy` — map (row, col) indices to (x, y) coords.
 
     Args:
-        args: Parsed args with ``file``, ``row``, ``col``, ``corner``, ``json``.
+        args: Parsed args with `file`, `row`, `col`, `corner`, `json`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     ds = Dataset.read_file(args.file)
     with map_lookup_errors():
@@ -451,13 +451,13 @@ def _cmd_xy(args: argparse.Namespace) -> int:
 
 
 def _cmd_rowcol(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster advanced rowcol`` — map (x, y) coords to (row, col) indices.
+    """Handle `pyramids raster advanced rowcol` — map (x, y) coords to (row, col) indices.
 
     Args:
-        args: Parsed args with ``file``, ``x``, ``y``, ``clip``, ``json``.
+        args: Parsed args with `file`, `x`, `y`, `clip`, `json`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     ds = Dataset.read_file(args.file)
     with map_lookup_errors():
@@ -471,13 +471,13 @@ def _cmd_rowcol(args: argparse.Namespace) -> int:
 
 
 def _cmd_cell_coords(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster advanced cell-coords`` — coordinates of each domain cell.
+    """Handle `pyramids raster advanced cell-coords` — coordinates of each domain cell.
 
     Args:
-        args: Parsed args with ``file``, ``location``, ``domain_only``, ``json``.
+        args: Parsed args with `file`, `location`, `domain_only`, `json`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     ds = Dataset.read_file(args.file)
     with map_lookup_errors():
@@ -489,16 +489,16 @@ def _cmd_cell_coords(args: argparse.Namespace) -> int:
 
 
 def _cmd_band_color(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster advanced band-color`` — read or set per-band colour.
+    """Handle `pyramids raster advanced band-color` — read or set per-band colour.
 
-    With ``--set BAND=COLOR`` the raster is edited in place; otherwise the current
+    With `--set BAND=COLOR` the raster is edited in place; otherwise the current
     per-band colour interpretation is printed.
 
     Args:
-        args: Parsed args with ``file``, ``set``, ``json``.
+        args: Parsed args with `file`, `set`, `json`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     if args.set:
         mapping = _parse_band_color(args.set)
@@ -514,16 +514,16 @@ def _cmd_band_color(args: argparse.Namespace) -> int:
 
 
 def _cmd_band_units(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster advanced band-units`` — read or relabel per-band units.
+    """Handle `pyramids raster advanced band-units` — read or relabel per-band units.
 
-    With ``--set U0 U1 ...`` the raster is edited in place (one unit per band);
+    With `--set U0 U1 ...` the raster is edited in place (one unit per band);
     otherwise the current per-band unit labels are printed.
 
     Args:
-        args: Parsed args with ``file``, ``set``, ``json``.
+        args: Parsed args with `file`, `set`, `json`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     if args.set is not None:
         ds = Dataset.read_file(args.file, read_only=False)
@@ -538,16 +538,16 @@ def _cmd_band_units(args: argparse.Namespace) -> int:
 
 
 def _cmd_color_table(args: argparse.Namespace) -> int:
-    """Handle ``pyramids raster advanced color-table`` — read or set the colour table.
+    """Handle `pyramids raster advanced color-table` — read or set the colour table.
 
-    With ``--from-csv PATH`` the table is read from CSV and written into the raster in
-    place; otherwise the current colour table is printed (or ``null`` when there is none).
+    With `--from-csv PATH` the table is read from CSV and written into the raster in
+    place; otherwise the current colour table is printed (or `null` when there is none).
 
     Args:
-        args: Parsed args with ``file``, ``from_csv``, ``json``.
+        args: Parsed args with `file`, `from_csv`, `json`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     if args.from_csv is not None:
         table = _read_table(args.from_csv)
