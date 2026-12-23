@@ -1010,8 +1010,11 @@ class _Vector(_Engine["Dataset"]):
                 cell, measured on the fastest time step.
             rng: Seed for the random starts, so a call can be repeated.
             wrap: Whether a path crossing the grid's longitude seam continues instead of
-                stopping. `None` decides from the data: a geographic CRS whose columns span
-                the globe wraps, anything else does not. A crossing path's longitudes are
+                stopping. `None` decides from the data: a geographic CRS whose columns close
+                the globe wraps, anything else does not. "Closes the globe" is measured
+                against the cell size -- the east edge must meet the west edge to within
+                half a cell -- so a near-global grid that is several cells short does not
+                wrap, whatever its resolution. A crossing path's longitudes are
                 returned **unwrapped** -- they keep counting past the seam, so a path
                 leaving a 0..360 grid at 359.5 reads 360.5 rather than 0.5. That keeps the
                 returned line continuous and its length, bounds and rendering correct; fold
@@ -1110,7 +1113,15 @@ class _Vector(_Engine["Dataset"]):
             crs, geographic, transform, domain
         )
         span = float(abs(cell_x)) * self._ds.columns
-        wrapping = (geographic and span >= 359.0) if wrap is None else bool(wrap)
+        # "Spans the globe" is measured in CELLS, not in a fixed number of degrees. An
+        # absolute threshold forgave more ground as the grid got finer -- one cell at
+        # 1 degree, four at 0.25, a hundred at 0.01 -- and a grid a full degree short of
+        # global still wrapped, so the stencil read columns `(cols-1, 0)` a degree of real
+        # longitude apart as adjacent and reported a velocity for ground the raster does
+        # not cover. Half a cell is the tolerance: a grid is global when its east edge
+        # meets its west edge to within the resolution it is stored at.
+        closes_the_globe = abs(span - 360.0) <= 0.5 * abs(cell_x)
+        wrapping = (geographic and closes_the_globe) if wrap is None else bool(wrap)
         # Scaled by the MAGNITUDE being compared, not only the span. `_integrate_paths`
         # accumulates `moment = moment + seconds_per_step`, whose rounding grows with
         # `moment` itself, so a CF epoch origin (`seconds since 1970-01-01`, which this

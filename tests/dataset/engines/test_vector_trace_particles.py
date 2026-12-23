@@ -260,6 +260,59 @@ class TestTraceParticlesDateLine:
             f"{out.geometry.iloc[0].length}"
         )
 
+    @pytest.mark.parametrize(
+        "columns, wraps",
+        [(1440, True), (1436, False), (1435, False)],
+        ids=["global", "four-cells-short", "five-cells-short"],
+    )
+    def test_wrap_auto_detection_measures_the_gap_in_cells(self, columns, wraps):
+        """A near-global grid wraps only when the gap is under half a cell.
+
+        Args:
+            columns: How many 0.25-degree columns the grid has.
+            wraps: Whether a path at the east edge should carry on round.
+
+        Test scenario:
+            Round 2 M3. The auto-detect compared the span against an absolute 359.0, so the
+            number of CELLS it forgave grew as the grid got finer: one at 1 degree, four at
+            0.25, a hundred at 0.01. On a 1436-column grid -- a full degree short of global
+            -- a path seeded at 178.0 carried past the 179.0 east edge to 186.3, and the
+            stencil read columns a degree of real longitude apart as adjacent, reporting a
+            velocity for ground the raster does not cover.
+        """
+        rows = 90
+        arr = np.stack(
+            [
+                np.full((rows, columns), 40.0),
+                np.full((rows, columns), 40.0),
+                np.zeros((rows, columns)),
+                np.zeros((rows, columns)),
+            ]
+        )
+        east_edge = -180.0 + 0.25 * columns
+        flow = Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(geo=(-180.0, 0.25, 0.0, 45.0, 0.0, -0.25), epsg=4326),
+            no_data_value=-9999.0,
+        )
+        out = flow.vector.trace_particles(
+            u_bands=[0, 1],
+            v_bands=[2, 3],
+            times=[0.0, 86400.0],
+            seeds=_seed(east_edge - 0.4, 30.0, 4326),
+            duration=86400.0,
+        )
+        xs = np.asarray(out.geometry.iloc[0].coords)[:, 0]
+        if wraps:
+            assert xs.max() > east_edge, (
+                f"a global grid must carry the path past {east_edge}, reached {xs.max()}"
+            )
+        else:
+            assert xs.max() <= east_edge + 1e-6, (
+                f"a grid {columns} columns wide ends at {east_edge} and must stop the path "
+                f"there, not carry it to {xs.max()}"
+            )
+
 
 class TestTraceParticlesValidation:
     """Tests for the time-axis arguments `trace_particles` refuses."""
