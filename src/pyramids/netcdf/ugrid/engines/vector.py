@@ -67,6 +67,8 @@ class _MeshVector(_MeshEngine):
                 # raising — pandas rejects a scalar `None` column ("must pass an index") (review L3).
                 if var_data is None:
                     var_data = np.full(len(geometries), np.nan)
+                else:
+                    var_data = self._ds._gap_free(var, var_data)
                 data_dict[variable_name] = var_data
 
         gdf = gpd.GeoDataFrame(data_dict, geometry=geometries)
@@ -280,7 +282,7 @@ class _MeshVector(_MeshEngine):
         var = self._ds._facade_variable("polygonize", variable_name)
         return _vector_ops.polygonize(
             mesh,
-            np.asarray(var.data),
+            self._ds._gap_free(var),
             decimals=decimals,
             crs=self._ds.crs,
         )

@@ -130,7 +130,14 @@ class TestFullLifecycle:
         subset = ds.spatial.crop(bbox=(xmin, ymin, mid_x, mid_y))
         assert subset.n_face > 0, "Subset should have faces"
 
-        raster = subset.io.to_dataset("mesh2d_node_z", cell_size=500.0)
+        # The file's own `mesh2d_node_z` holds no value anywhere, so it can only show an empty
+        # raster. A field built from the real coordinates has something to rasterize.
+        empty = subset.io.to_dataset("mesh2d_node_z", cell_size=500.0)
+        assert np.all(empty.io.read_array() == -9999.0)
+        filled = subset.variables.with_variable(
+            "eastings", subset.mesh.node_x, location="node"
+        )
+        raster = filled.io.to_dataset("eastings", cell_size=500.0)
         assert raster.rows > 0, f"Expected positive rows, got {raster.rows}"
         arr = raster.io.read_array()
         valid_count = np.sum(arr != -9999.0)

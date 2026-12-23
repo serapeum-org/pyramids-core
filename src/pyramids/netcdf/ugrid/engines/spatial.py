@@ -543,7 +543,7 @@ class _MeshSpatial(_MeshEngine):
             method=method,
             source_location=var.location,
         )
-        values = regridder.regrid(np.asarray(var.data))
+        values = regridder.regrid(self._ds._gap_free(var))
         # A target element the source does not cover comes back NaN, so the regridded variable
         # has to declare NaN as its no-data value -- otherwise `to_file` writes those NaNs with
         # no `_FillValue` and a reader cannot tell them from data.

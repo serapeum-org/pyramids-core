@@ -757,7 +757,7 @@ class _MeshAnalysis(_MeshEngine):
         var = self._ds._facade_variable("fill_na_spatial", variable_name)
         filled = _fill.fill_na_spatial(
             mesh,
-            np.asarray(var.data),
+            self._ds._gap_free(var),
             var.location,
             max_distance=max_distance,
         )
@@ -1543,7 +1543,8 @@ class _MeshAnalysis(_MeshEngine):
 
         Returns:
             tuple: ``(distances, values, face_indices)``, one entry per crossing in
-            along-line order. ``face_indices`` is not unique when the line re-enters a face.
+            along-line order. A crossed face without data reads as `NaN`. ``face_indices`` is
+            not unique when the line re-enters a face.
 
         Raises:
             ValueError: ``variable_name`` is ``None`` while the dataset holds no variable or
@@ -1554,7 +1555,7 @@ class _MeshAnalysis(_MeshEngine):
         var = self._ds._facade_variable("sample_line", variable_name)
         return _vector_ops.sample_line(
             mesh,
-            np.asarray(var.data),
+            self._ds._gap_free(var),
             line,
         )
 
@@ -1584,7 +1585,7 @@ class _MeshAnalysis(_MeshEngine):
         var = self._ds._facade_variable("sample_random", variable_name)
         result = _analysis.sample_random(
             mesh,
-            np.asarray(var.data),
+            self._ds._gap_free(var),
             n,
             seed,
         )
@@ -1929,7 +1930,7 @@ class _MeshAnalysis(_MeshEngine):
         var = self._ds._facade_variable("laplace_interpolate", variable_name)
         filled = _fill.laplace_interpolate(
             mesh,
-            np.asarray(var.data),
+            self._ds._gap_free(var),
             var.location,
             use_weights=use_weights,
             direct_solve=direct_solve,
@@ -2052,7 +2053,7 @@ class _MeshAnalysis(_MeshEngine):
             return self._ds._rebuild(dict(self._ds._data_variables))
         values = remap[location](
             mesh,
-            np.asarray(var.data),
+            self._ds._gap_free(var),
             source=var.location,
         )
         moved = var.with_data(np.asarray(values))

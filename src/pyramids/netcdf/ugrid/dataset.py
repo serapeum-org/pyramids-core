@@ -1590,13 +1590,16 @@ morphology, adjacency, active_mask (``mesh.topology``)."""
 
         grid_array, geotransform = mesh_to_grid(
             mesh=self._require_mesh2d("rasterising to a grid (to_dataset)"),
-            data=data,
+            data=self._gap_free(var, data),
             location=var.location,
             cell_size=cell_size,
             method=method,
             bounds=bounds,
             nodata=nodata,
         )
+
+        # A cell whose source is a gap is a gap in the grid, marked the grid's own way.
+        grid_array = np.where(np.isnan(grid_array), nodata, grid_array)
 
         # `crs_spec` rather than `self.epsg or 4326`: a mesh carrying a projected
         # WKT with no EPSG code has `epsg is None`, and the old default stamped

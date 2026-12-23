@@ -503,7 +503,7 @@ class _MeshIO(_MeshEngine):
         var = self._ds._facade_variable("rasterize_like", variable_name)
         return _regrid.rasterize_like(
             mesh,
-            np.asarray(var.data),
+            self._ds._gap_free(var),
             reference,
             location=var.location,
             method=method,

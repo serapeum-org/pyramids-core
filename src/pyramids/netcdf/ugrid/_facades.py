@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from pyramids.base._array_ops import nodata_mask
+from pyramids.base._reductions import gaps_as_nan
 from pyramids.netcdf.ugrid import analysis as _analysis
 from pyramids.netcdf.ugrid import regrid as _regrid
 from pyramids.netcdf.ugrid.messages import unknown_variable_message
@@ -256,6 +257,28 @@ class _MeshFacades:
                 f"{operation}: variable {variable_name!r} has no loaded data."
             )
         return var
+
+    @staticmethod
+    def _gap_free(var: MeshVariable, values: Any = None) -> np.ndarray:
+        """A variable's values with every gap as `NaN`, for a kernel that knows no other marker.
+
+        A kernel that averages, interpolates or hands values back has to be given its gaps as
+        `NaN`: read raw, a declared `-9999.0` is one more number, so it comes back as a
+        measurement or is blended into its neighbours (#1923).
+
+        Args:
+            var: The variable, for its declared no-data value.
+            values: The values to clean, when they are not the whole of `var.data`.
+
+        Returns:
+            np.ndarray: `float64` values with `NaN` gaps, or the array as stored when nothing in
+            it is a gap, so whole numbers and labels keep their type.
+        """
+        array = np.asarray(var.data if values is None else values)
+        gaps = nodata_mask(array, var.nodata)
+        return cast(
+            "np.ndarray", gaps_as_nan(array, var.nodata) if gaps.any() else array
+        )
 
     def _rewrap(
         self, var: MeshVariable, values: np.ndarray, *, nodata: Any = _KEEP
