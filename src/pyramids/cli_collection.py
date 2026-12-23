@@ -617,14 +617,14 @@ def _cmd_collection_from_stac(args: argparse.Namespace) -> int:
 def _write_raster(
     args: argparse.Namespace, build: Callable[[DatasetCollection], Any]
 ) -> int:
-    """Open the stack, build a single-raster result, and write it to ``args.output``.
+    """Open the stack, build a single-raster result, and write it to `args.output`.
 
     Args:
-        args: Parsed args carrying the open options, ``output`` and ``overwrite``.
-        build: A callable mapping the opened stack to a :class:`Dataset`.
+        args: Parsed args carrying the open options, `output` and `overwrite`.
+        build: A callable mapping the opened stack to a `Dataset`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     result = build(_open_collection(args))
@@ -639,12 +639,12 @@ def _write_stack(
     """Open the stack, build a per-timestep collection result, and write it to a directory.
 
     Args:
-        args: Parsed args carrying the open options, ``output``, ``driver`` and
-            ``overwrite``.
-        build: A callable mapping the opened stack to a :class:`DatasetCollection`.
+        args: Parsed args carrying the open options, `output`, `driver` and
+            `overwrite`.
+        build: A callable mapping the opened stack to a `DatasetCollection`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     _guard_output_dir(args.output, args.overwrite)
     result = build(_open_collection(args))
@@ -654,7 +654,7 @@ def _write_stack(
 
 
 def _cmd_collection_mann_kendall(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics mann-kendall`` — per-pixel trend test."""
+    """Handle `pyramids collection analytics mann-kendall` — per-pixel trend test."""
     return _write_raster(
         args,
         lambda c: c.mann_kendall(_resolve_times(args, c), alpha=args.alpha),
@@ -662,7 +662,7 @@ def _cmd_collection_mann_kendall(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_harmonic(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics harmonic`` — seasonal decomposition."""
+    """Handle `pyramids collection analytics harmonic` — seasonal decomposition."""
     return _write_raster(
         args,
         lambda c: c.harmonic(
@@ -672,7 +672,7 @@ def _cmd_collection_harmonic(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_anomaly(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics anomaly`` — climatological departure."""
+    """Handle `pyramids collection analytics anomaly` — climatological departure."""
     return _write_stack(
         args,
         lambda c: c.anomaly(
@@ -682,42 +682,42 @@ def _cmd_collection_anomaly(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_polyfit(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics polyfit`` — per-pixel polynomial trend."""
+    """Handle `pyramids collection analytics polyfit` — per-pixel polynomial trend."""
     return _write_raster(args, lambda c: c.polyfit(_resolve_times(args, c), args.deg))
 
 
 def _cmd_collection_rank(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics rank`` — rank each pixel over time."""
+    """Handle `pyramids collection analytics rank` — rank each pixel over time."""
     return _write_stack(args, lambda c: c.rank(pct=args.pct))
 
 
 def _cmd_collection_diff(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics diff`` — n-th discrete difference."""
+    """Handle `pyramids collection analytics diff` — n-th discrete difference."""
     return _write_stack(args, lambda c: c.diff(args.n))
 
 
 def _cmd_collection_cumsum(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics cumsum`` — running sum over time."""
+    """Handle `pyramids collection analytics cumsum` — running sum over time."""
     return _write_stack(args, lambda c: c.cumsum(skipna=args.skipna))
 
 
 def _cmd_collection_cumprod(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics cumprod`` — running product over time."""
+    """Handle `pyramids collection analytics cumprod` — running product over time."""
     return _write_stack(args, lambda c: c.cumprod(skipna=args.skipna))
 
 
 def _cmd_collection_ffill(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics ffill`` — forward-fill gaps over time."""
+    """Handle `pyramids collection analytics ffill` — forward-fill gaps over time."""
     return _write_stack(args, lambda c: c.ffill(limit=args.limit))
 
 
 def _cmd_collection_bfill(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics bfill`` — back-fill gaps over time."""
+    """Handle `pyramids collection analytics bfill` — back-fill gaps over time."""
     return _write_stack(args, lambda c: c.bfill(limit=args.limit))
 
 
 def _cmd_collection_interpolate_na(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics interpolate-na`` — fill gaps over time."""
+    """Handle `pyramids collection analytics interpolate-na` — fill gaps over time."""
     return _write_stack(
         args,
         lambda c: c.interpolate_na(
@@ -727,7 +727,7 @@ def _cmd_collection_interpolate_na(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_rolling(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics rolling`` — moving-window reduction."""
+    """Handle `pyramids collection analytics rolling` — moving-window reduction."""
     return _write_stack(
         args,
         lambda c: c.rolling(
@@ -737,36 +737,36 @@ def _cmd_collection_rolling(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_rolling_exp(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics rolling-exp`` — EW moving reduction."""
+    """Handle `pyramids collection analytics rolling-exp` — EW moving reduction."""
     return _write_stack(args, lambda c: c.rolling_exp(args.alpha, args.how))
 
 
 def _cmd_collection_differentiate(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics differentiate`` — derivative over time."""
+    """Handle `pyramids collection analytics differentiate` — derivative over time."""
     return _write_stack(args, lambda c: c.differentiate(_resolve_times(args, c)))
 
 
 def _cmd_collection_integrate(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics integrate`` — integral over time."""
+    """Handle `pyramids collection analytics integrate` — integral over time."""
     return _write_raster(args, lambda c: c.integrate(_resolve_times(args, c)))
 
 
 def _cmd_collection_cumulative_integrate(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics cumulative-integrate`` — running integral."""
+    """Handle `pyramids collection analytics cumulative-integrate` — running integral."""
     return _write_stack(args, lambda c: c.cumulative_integrate(_resolve_times(args, c)))
 
 
 def _coerce_time_tokens(tokens: Any) -> Any:
-    """Coerce raw time tokens to the types ``DatasetCollection.interp`` interpolates on.
+    """Coerce raw time tokens to the types `DatasetCollection.interp` interpolates on.
 
-    ``interp`` interpolates on a numeric scale, so a list of numbers is used as floats and
-    anything else (date strings, an existing datetime axis) as ``datetime64``.
+    `interp` interpolates on a numeric scale, so a list of numbers is used as floats and
+    anything else (date strings, an existing datetime axis) as `datetime64`.
 
     Args:
         tokens: A sequence of time tokens (strings, numbers, or datetime values).
 
     Returns:
-        Any: A list of floats, or a list of ``numpy.datetime64`` values.
+        Any: A list of floats, or a list of `numpy.datetime64` values.
     """
     try:
         return [float(token) for token in tokens]
@@ -775,7 +775,7 @@ def _coerce_time_tokens(tokens: Any) -> Any:
 
 
 def _cmd_collection_interp(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics interp`` — interpolate onto new times."""
+    """Handle `pyramids collection analytics interp` — interpolate onto new times."""
     new_times = _coerce_time_tokens(
         [t.strip() for t in args.new_times.split(",") if t.strip()]
     )
@@ -786,20 +786,20 @@ def _cmd_collection_interp(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_shift(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics shift`` — shift timesteps by ``--periods``."""
+    """Handle `pyramids collection analytics shift` — shift timesteps by `--periods`."""
     return _write_stack(
         args, lambda c: c.shift(args.periods, fill_value=args.fill_value)
     )
 
 
 def _cmd_collection_weighted(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics weighted`` — weighted reduction over time."""
+    """Handle `pyramids collection analytics weighted` — weighted reduction over time."""
     weights = [float(w) for w in args.weights.split(",") if w.strip()]
     return _write_raster(args, lambda c: c.weighted(weights, args.how))
 
 
 def _cmd_collection_pad(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics pad`` — pad the time axis with a constant."""
+    """Handle `pyramids collection analytics pad` — pad the time axis with a constant."""
     return _write_stack(
         args,
         lambda c: c.pad(args.before, args.after, constant_values=args.constant_values),
@@ -807,27 +807,27 @@ def _cmd_collection_pad(args: argparse.Namespace) -> int:
 
 
 def _cmd_collection_dropna(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics dropna`` — drop timesteps that hold gaps."""
+    """Handle `pyramids collection analytics dropna` — drop timesteps that hold gaps."""
     return _write_stack(args, lambda c: c.dropna(how=args.how))
 
 
 def _cmd_collection_argmax(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics argmax`` — index of the maximum over time."""
+    """Handle `pyramids collection analytics argmax` — index of the maximum over time."""
     return _write_raster(args, lambda c: c.argmax())
 
 
 def _cmd_collection_argmin(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics argmin`` — index of the minimum over time."""
+    """Handle `pyramids collection analytics argmin` — index of the minimum over time."""
     return _write_raster(args, lambda c: c.argmin())
 
 
 def _cmd_collection_idxmax(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics idxmax`` — time of the maximum per pixel."""
+    """Handle `pyramids collection analytics idxmax` — time of the maximum per pixel."""
     return _write_raster(args, lambda c: c.idxmax(_resolve_times(args, c)))
 
 
 def _cmd_collection_idxmin(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection analytics idxmin`` — time of the minimum per pixel."""
+    """Handle `pyramids collection analytics idxmin` — time of the minimum per pixel."""
     return _write_raster(args, lambda c: c.idxmin(_resolve_times(args, c)))
 
 
@@ -1209,7 +1209,7 @@ def _analytics_raster_parser(
     """Build an analytics parser that writes a single raster.
 
     Args:
-        group: The ``collection analytics`` subparsers action.
+        group: The `collection analytics` subparsers action.
         name: The verb name.
         help_: The verb's help string.
 
@@ -1229,7 +1229,7 @@ def _analytics_stack_parser(
     """Build an analytics parser that writes one raster per timestep to a directory.
 
     Args:
-        group: The ``collection analytics`` subparsers action.
+        group: The `collection analytics` subparsers action.
         name: The verb name.
         help_: The verb's help string.
 
@@ -1249,10 +1249,10 @@ def _analytics_stack_parser(
 
 
 def _add_analytics(csub: argparse._SubParsersAction) -> None:
-    """Register the ``collection analytics`` time-series verbs (#1899).
+    """Register the `collection analytics` time-series verbs (#1899).
 
     Args:
-        csub: The ``collection`` group's ``add_subparsers`` action.
+        csub: The `collection` group's `add_subparsers` action.
     """
     group = add_group(csub, "analytics", "time-series analytics over the stack")
 
