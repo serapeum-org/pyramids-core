@@ -1044,16 +1044,16 @@ def _cmd_curvefit(args: argparse.Namespace) -> int:
 
 
 def _cmd_mann_kendall(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh analysis mann-kendall`` — per-element trend test.
+    """Handle `pyramids mesh analysis mann-kendall` — per-element trend test.
 
-    Replaces the time axis with a 4-band ``statistic`` axis (`tau`, `p_value`,
+    Replaces the time axis with a 4-band `statistic` axis (`tau`, `p_value`,
     `direction`, `sens_slope`), matching the `nc` / `collection` siblings.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``var``, ``alpha``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `var`, `alpha`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
@@ -1065,16 +1065,16 @@ def _cmd_mann_kendall(args: argparse.Namespace) -> int:
 
 
 def _cmd_harmonic(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh analysis harmonic`` — per-element seasonal decomposition.
+    """Handle `pyramids mesh analysis harmonic` — per-element seasonal decomposition.
 
-    Replaces the time axis with a ``harmonic`` axis of length ``2 * n_harmonics + 1``.
+    Replaces the time axis with a `harmonic` axis of length `2 * n_harmonics + 1`.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``var``, ``n_harmonics``,
-            ``period``, ``overwrite``.
+        args: Parsed args with `file`, `output`, `var`, `n_harmonics`,
+            `period`, `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
@@ -1088,17 +1088,17 @@ def _cmd_harmonic(args: argparse.Namespace) -> int:
 
 
 def _cmd_anomaly(args: argparse.Namespace) -> int:
-    """Handle ``pyramids mesh analysis anomaly`` — per-element climatological departure.
+    """Handle `pyramids mesh analysis anomaly` — per-element climatological departure.
 
     Keeps the time axis; each step becomes its anomaly (or z-score) against the normal
     for its calendar group.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``var``, ``climatology``, ``z``,
-            ``overwrite``.
+        args: Parsed args with `file`, `output`, `var`, `climatology`, `z`,
+            `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
     mesh = MeshDataset.read_file(args.file)
@@ -1112,10 +1112,10 @@ def _cmd_anomaly(args: argparse.Namespace) -> int:
 
 
 def _register_trend(msub: argparse._SubParsersAction) -> None:
-    """Register the statistical trend verbs on the ``mesh analysis`` sub-command action.
+    """Register the statistical trend verbs on the `mesh analysis` sub-command action.
 
     Args:
-        msub: The ``mesh analysis`` group's ``add_subparsers`` action.
+        msub: The `mesh analysis` group's `add_subparsers` action.
     """
     mk = msub.add_parser(
         "mann-kendall", help="Mann-Kendall trend test with Sen's slope, per element"
