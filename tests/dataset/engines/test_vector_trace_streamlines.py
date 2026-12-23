@@ -644,12 +644,14 @@ class TestTraceStreamlinesRotatedGrid:
         )
         probe_x, probe_y = 10000.0, 20000.0
         expected_col, expected_row = world_to_pixel(ds.geotransform, probe_x, probe_y)
-        cols_f, rows_f = _world_to_fractional_cell(ds.geotransform, probe_x, probe_y)
-        assert float(cols_f) == pytest.approx(expected_col - 0.5, abs=1e-6), (
-            f"column must match the shared inverse: {cols_f} vs {expected_col - 0.5}"
+        cols_f, rows_f = _world_to_fractional_cell(
+            ds.geotransform, np.array([probe_x]), np.array([probe_y])
         )
-        assert float(rows_f) == pytest.approx(expected_row - 0.5, abs=1e-6), (
-            f"row must match the shared inverse: {rows_f} vs {expected_row - 0.5}"
+        assert cols_f[0] == pytest.approx(expected_col - 0.5, abs=1e-6), (
+            f"column must match the shared inverse: {cols_f[0]} vs {expected_col - 0.5}"
+        )
+        assert rows_f[0] == pytest.approx(expected_row - 0.5, abs=1e-6), (
+            f"row must match the shared inverse: {rows_f[0]} vs {expected_row - 0.5}"
         )
 
     def test_random_seeds_land_on_data_cells_of_a_rotated_grid(self):
@@ -786,19 +788,28 @@ class TestTraceStreamlinesNaN:
             the method had drawn this distinction correctly one level down.
         """
         ds = _uniform_field(
-            10.0, 0.0, epsg=32633, top_left=(0.0, 20000.0), cell_size=1000.0, shape=(20, 20)
+            10.0,
+            0.0,
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
         )
         arr = ds.io.read_array()
         arr[0, 10, 10] = np.inf
         with_inf = Dataset.from_array(
             arr=arr,
-            geo_ref=GeoReference(top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633
+            ),
             no_data_value=-9999.0,
         )
         out = with_inf.vector.trace_streamlines(
             seeds=_seed(2000.0, 10000.0, 32633), duration=600.0
         )
-        assert len(out) == 1, f"an inf cell must not sink the whole trace, got {len(out)}"
+        assert len(out) == 1, (
+            f"an inf cell must not sink the whole trace, got {len(out)}"
+        )
         spacing = float(np.diff(np.asarray(out.geometry.iloc[0].coords)[:, 0])[0])
         assert spacing == pytest.approx(500.0), (
             f"inf must not reach `fastest`; first spacing {spacing}"
@@ -975,7 +986,35 @@ class TestTraceStreamlinesAnisotropicCells:
         )
         assert len(out) == 1, f"a tall thin grid must still trace, got {len(out)} paths"
         ys = np.asarray(out.geometry.iloc[0].coords)[:, 1]
-        assert len(ys) >= 3, f"the path needs more than a single step, got {len(ys)} vertices"
+        assert len(ys) >= 3, (
+            f"the path needs more than a single step, got {len(ys)} vertices"
+        )
         assert float(np.diff(ys)[0]) == pytest.approx(5.0, abs=1e-6), (
             f"the step must be half the SHORTER cell extent (5 m), got {np.diff(ys)[0]}"
+        )
+
+
+class TestTraceStreamlinesSingularTransform:
+    """Tests that a non-invertible geotransform is refused, not worked around."""
+
+    def test_a_singular_geotransform_raises(self):
+        """A geotransform with a zero determinant raises the shared `ValueError`.
+
+        Test scenario:
+            Round 2 M2. `_world_to_fractional_cell` re-derived `GeoTransform.invert` and
+            dropped its `determinant == 0` guard, so a singular transform produced four
+            `RuntimeWarning`s and an empty collection instead of saying what was wrong.
+            `GeoReference(geo=...)` accepts such a transform, so the path is reachable
+            through the public API.
+        """
+        arr = np.stack([np.full((20, 20), 10.0), np.zeros((20, 20))])
+        ds = Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(geo=(0.0, 1.0, 1.0, 0.0, 1.0, 1.0), epsg=32633),
+            no_data_value=-9999.0,
+        )
+        with pytest.raises(ValueError, match="not invertible") as excinfo:
+            ds.vector.trace_streamlines(seeds=5, duration=60.0, rng=0)
+        assert "geotransform" in str(excinfo.value), (
+            f"unexpected message: {excinfo.value}"
         )

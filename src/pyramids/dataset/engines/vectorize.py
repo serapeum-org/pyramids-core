@@ -147,10 +147,10 @@ def _world_to_fractional_cell(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Map world coordinates to fractional cell positions, rotation included.
 
-    The full affine inverse, not a division by `gt[1]`/`gt[5]`: that shortcut ignores the
-    `gt[2]`/`gt[4]` rotation terms and reads the wrong cells on a rotated or sheared grid.
-    This is the same inversion `world_to_pixel` documents and `_Analysis.sample` applies,
-    written array-at-a-time because the tracer carries every parcel together.
+    A thin shift over `GeoTransform.invert`, which is already vectorised and already
+    raises on a singular transform. The only thing added here is the half-cell offset:
+    `invert` measures from each cell's top-left corner, the tracer measures from its
+    centre, so every component is its value less 0.5.
 
     Args:
         geotransform: The dataset's GDAL geotransform.
@@ -159,17 +159,14 @@ def _world_to_fractional_cell(
 
     Returns:
         Fractional column and row positions measured from each cell's CENTRE, so 0.0 is
-        the middle of the first cell. `world_to_pixel` measures from the cell edge, so
-        these are its values less 0.5.
+        the middle of the first cell. Always arrays, since `invert` answers a scalar with a
+        one-element array.
+
+    Raises:
+        ValueError: If the geotransform is not invertible, raised by `GeoTransform.invert`.
     """
-    x_origin, cell_x, row_rotation, y_origin, col_rotation, cell_y = geotransform
-    determinant = cell_x * cell_y - row_rotation * col_rotation
-    delta_x = x - x_origin
-    delta_y = y - y_origin
-    position = (
-        (cell_y * delta_x - row_rotation * delta_y) / determinant - 0.5,
-        (-col_rotation * delta_x + cell_x * delta_y) / determinant - 0.5,
-    )
+    cols, rows = GeoTransform(*geotransform).invert(x, y)
+    position = (np.asarray(cols) - 0.5, np.asarray(rows) - 0.5)
     return position
 
 
