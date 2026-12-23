@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from typing import cast
 
 import numpy as np
 
@@ -436,6 +437,51 @@ def _add_geolocate(sub: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=_cmd_geolocate)
 
 
+def _cmd_change_no_data(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster change-no-data` — replace the no-data sentinel across bands.
+
+    Args:
+        args: Parsed args with `input`, `output`, `new_value`, `old_value`, `overwrite`.
+
+    Returns:
+        int: `0` on success.
+    """
+    _refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    with map_lookup_errors():
+        result = cast(
+            Dataset, ds.bands.change_no_data_value(args.new_value, args.old_value)
+        )
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _add_change_no_data(sub: argparse._SubParsersAction) -> None:
+    """Register ``change-no-data``."""
+    parser = sub.add_parser(
+        "change-no-data", help="replace the no-data sentinel across the bands"
+    )
+    parser.add_argument("input", help=_HELP_SRC_RASTER)
+    parser.add_argument("output", help=_HELP_DST_RASTER)
+    parser.add_argument(
+        "--new-value",
+        dest="new_value",
+        type=float,
+        required=True,
+        help="the new no-data value",
+    )
+    parser.add_argument(
+        "--old-value",
+        dest="old_value",
+        type=float,
+        default=None,
+        help="only change cells holding this value (default: the current sentinel)",
+    )
+    parser.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    parser.set_defaults(func=_cmd_change_no_data)
+
+
 def add_dataset_bands_commands(
     sub: argparse._SubParsersAction, advanced: argparse._SubParsersAction | None = None
 ) -> None:
@@ -449,6 +495,7 @@ def add_dataset_bands_commands(
     """
     _add_add_band(sub)
     _add_select_bands(sub)
+    _add_change_no_data(sub)
     _add_get_band_by_color(advanced or sub)
     _add_create_mask_band(advanced or sub)
     _add_read_masks(advanced or sub)

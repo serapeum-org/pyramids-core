@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -150,3 +151,16 @@ class TestVectorClip:
                     "m.geojson",
                 ]
             )
+
+
+@pytest.mark.plot
+class TestVectorPlotParity:
+    """#1919 — vector plot (cleopatra, headless)."""
+
+    def test_plot_writes_png(self, tmp_path):
+        """plot renders features to a PNG under the headless Agg backend."""
+        src = str(Path(__file__).parents[1] / "data" / "coello_polygons.geojson")
+        out = str(tmp_path / "v.png")
+        assert main(["vector", "plot", src, out]) == 0
+        assert Path(out).exists()
+        assert Path(out).stat().st_size > 0

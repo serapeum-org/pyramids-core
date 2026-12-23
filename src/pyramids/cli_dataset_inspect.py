@@ -565,6 +565,32 @@ def _cmd_color_table(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_set_metadata(args: argparse.Namespace) -> int:
+    """Handle `pyramids raster set-metadata` — set a metadata domain's items in place.
+
+    Args:
+        args: Parsed args with `file`, `item` (KEY=VALUE tokens), `domain`.
+
+    Returns:
+        int: `0` on success.
+
+    Raises:
+        ValueError: An `--item` token is not of the form KEY=VALUE.
+    """
+    items: dict[str, str] = {}
+    for token in args.item:
+        key, sep, value = token.partition("=")
+        if not sep:
+            raise ValueError(f"--item expects KEY=VALUE, got {token!r}")
+        items[key] = value
+    ds = Dataset.read_file(args.file, read_only=False)
+    with map_lookup_errors():
+        ds.set_metadata(items, domain=args.domain)
+    ds.close()
+    info_print(args, f"set metadata on {args.file}")
+    return 0
+
+
 def add_dataset_inspect_commands(
     sub: argparse._SubParsersAction, advanced: argparse._SubParsersAction | None = None
 ) -> None:
@@ -623,6 +649,25 @@ def add_dataset_inspect_commands(
     )
     meta.add_argument("--json", action="store_true", help=_HELP_JSON)
     meta.set_defaults(func=_cmd_get_meta_data)
+
+    set_meta = sub.add_parser(
+        "set-metadata", help="set a GDAL metadata domain's items in place"
+    )
+    set_meta.add_argument("file", help=_HELP_INSPECT_RASTER)
+    set_meta.add_argument(
+        "--item",
+        action="append",
+        required=True,
+        metavar="KEY=VALUE",
+        help="a metadata item to set (repeatable)",
+    )
+    set_meta.add_argument(
+        "--domain",
+        required=True,
+        help="GDAL metadata domain to write (a named domain; the default domain is set by "
+        "`raster edit-info`)",
+    )
+    set_meta.set_defaults(func=_cmd_set_metadata)
 
     get_rat = (advanced or sub).add_parser(
         "get-attribute-table", help="a band's raster attribute table"

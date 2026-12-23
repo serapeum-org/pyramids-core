@@ -520,3 +520,179 @@ class TestMeshAnalyticsTail:
         assert (
             _dispatch(["mesh", "advanced", "bfill", src, str(tmp_path / "b.nc")]) == 0
         )
+
+
+class TestSelectionParity:
+    """#1914 — mesh `advanced` verbs mirroring the nc selection analytics tail."""
+
+    @pytest.fixture
+    def two_var(self, tmp_path) -> str:
+        """A written mesh with a temporal `depth` plus a static `zbed` face variable."""
+        path = str(tmp_path / "two.nc")
+        mesh = MeshDataset.from_arrays(
+            node_x=_NODE_X,
+            node_y=_NODE_Y,
+            face_node_connectivity=_FACES,
+            data={
+                "depth": np.array([[1.0, 2.0], [3.0, 4.0]]),
+                "zbed": np.array([5.0, 6.0]),
+            },
+            data_locations={"depth": "face", "zbed": "face"},
+        )
+        mesh["depth"].dimensions = ("time", "mesh2d_nFaces")
+        mesh["depth"].attributes = {
+            **mesh["depth"].attributes,
+            "time_values": [0, 1],
+        }
+        mesh.io.to_file(path)
+        return path
+
+    def test_reduce_collapses_time(self, plain, tmp_path):
+        """reduce collapses the time axis to one statistic, keeping the variable."""
+        out = str(tmp_path / "out.nc")
+        assert (
+            _dispatch(["mesh", "advanced", "reduce", plain, out, "--how", "mean"]) == 0
+        )
+        assert _reopen_has_depth(out)
+
+    def test_cumulative_runs_a_total(self, tmp_path):
+        """cumulative (sum) writes the running total, matching cumsum."""
+        src = str(tmp_path / "c.nc")
+        _temporal([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]).io.to_file(src)
+        out = str(tmp_path / "out.nc")
+        assert _dispatch(["mesh", "advanced", "cumulative", src, out]) == 0
+        col0 = np.asarray(MeshDataset.read_file(out)["depth"].data)[:, 0].tolist()
+        assert col0 == [1.0, 3.0, 6.0], f"got {col0}"
+
+    def test_interp_resamples_time(self, plain, tmp_path):
+        """interp (xarray spelling) resamples onto new time coordinates."""
+        out = str(tmp_path / "out.nc")
+        rc = _dispatch(
+            ["mesh", "advanced", "interp", plain, out, "--time", "0.5", "1.5"]
+        )
+        assert rc == 0
+        assert _reopen_has_depth(out)
+
+    def test_pad_extends_the_axis(self, plain, tmp_path):
+        """pad adds a constant-filled step to each end of the time axis."""
+        out = str(tmp_path / "out.nc")
+        rc = _dispatch(
+            ["mesh", "advanced", "pad", plain, out, "--width", "1", "--value", "0"]
+        )
+        assert rc == 0
+        steps = np.asarray(MeshDataset.read_file(out)["depth"].data).shape[0]
+        assert steps == 5, (
+            f"three steps padded by one each side should be five, got {steps}"
+        )
+
+    def test_rolling_exp_smooths(self, plain, tmp_path):
+        """rolling-exp writes an exponentially-weighted smoothing of each face series."""
+        out = str(tmp_path / "out.nc")
+        rc = _dispatch(
+            ["mesh", "advanced", "rolling-exp", plain, out, "--alpha", "0.5"]
+        )
+        assert rc == 0
+        assert _reopen_has_depth(out)
+
+    def test_groupby_bins_reduces_each_bin(self, plain, tmp_path):
+        """groupby-bins bins the time axis and reduces each bin to one step."""
+        out = str(tmp_path / "out.nc")
+        assert (
+            _dispatch(["mesh", "advanced", "groupby-bins", plain, out, "--bins", "2"])
+            == 0
+        )
+        assert _reopen_has_depth(out)
+
+    def test_assign_coords_restamps(self, plain, tmp_path):
+        """assign-coords replaces the time stamps without moving data."""
+        out = str(tmp_path / "out.nc")
+        rc = _dispatch(
+            [
+                "mesh",
+                "advanced",
+                "assign-coords",
+                plain,
+                out,
+                "--time",
+                "10",
+                "20",
+                "30",
+            ]
+        )
+        assert rc == 0
+        assert _reopen_has_depth(out)
+
+    def test_rename_dims_relabels(self, plain, tmp_path):
+        """rename-dims relabels a non-time dimension, keeping the variable."""
+        out = str(tmp_path / "out.nc")
+        rc = _dispatch(
+            [
+                "mesh",
+                "advanced",
+                "rename-dims",
+                plain,
+                out,
+                "--map",
+                "mesh2d_nFaces=cells",
+            ]
+        )
+        assert rc == 0
+        assert _reopen_has_depth(out)
+
+    def test_drop_dims_ignores_absent(self, plain, tmp_path):
+        """drop-dims with errors=ignore passes over an absent dimension, keeping depth."""
+        out = str(tmp_path / "out.nc")
+        rc = _dispatch(
+            [
+                "mesh",
+                "advanced",
+                "drop-dims",
+                plain,
+                out,
+                "--dims",
+                "nope",
+                "--errors",
+                "ignore",
+            ]
+        )
+        assert rc == 0
+        assert _reopen_has_depth(out)
+
+    def test_set_and_reset_coords(self, two_var, tmp_path):
+        """set-coords promotes a variable, reset-coords demotes it back; depth survives both."""
+        promoted = str(tmp_path / "promoted.nc")
+        assert (
+            _dispatch(
+                ["mesh", "advanced", "set-coords", two_var, promoted, "--names", "zbed"]
+            )
+            == 0
+        )
+        assert _reopen_has_depth(promoted)
+        demoted = str(tmp_path / "demoted.nc")
+        assert _dispatch(["mesh", "advanced", "reset-coords", promoted, demoted]) == 0
+        assert _reopen_has_depth(demoted)
+
+    def test_update_writes_variables_in(self, plain, tmp_path):
+        """update writes another mesh's variables into this one, in place."""
+        out = str(tmp_path / "out.nc")
+        assert (
+            _dispatch(["mesh", "advanced", "update", plain, out, "--other", plain]) == 0
+        )
+        assert _reopen_has_depth(out)
+
+    def test_pad_rejects_three_widths(self, plain, tmp_path):
+        """pad rejects a 3rd+ --width value instead of silently dropping it (review N2)."""
+        with pytest.raises(ValueError, match="width"):
+            _dispatch(
+                [
+                    "mesh",
+                    "advanced",
+                    "pad",
+                    plain,
+                    str(tmp_path / "o.nc"),
+                    "--width",
+                    "1",
+                    "2",
+                    "3",
+                ]
+            )

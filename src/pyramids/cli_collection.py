@@ -38,6 +38,7 @@ import numpy as np
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
 from pyramids._cli_shared import (
     ProgressReporter,
+    force_agg_backend,
     info_print,
     json_safe,
     map_lookup_errors,
@@ -1441,6 +1442,69 @@ def _add_analytics(csub: argparse._SubParsersAction) -> None:
     dn.set_defaults(func=_cmd_collection_dropna)
 
 
+def _cmd_collection_plot(args: argparse.Namespace) -> int:
+    """Handle ``pyramids collection plot`` — render the stack as an animation via cleopatra.
+
+    A collection's ``plot`` renders the stack of timestep slices as animation frames; the Agg
+    backend is forced first so a headless run never pops a GUI window.
+
+    Args:
+        args: Parsed args with the open-collection options plus ``output``, ``band``, ``fps``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    force_agg_backend()
+    collection = _open_collection(args)
+    glyph = collection.plot(band=args.band)
+    glyph.save_animation(args.output, fps=args.fps)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_collection_animate(args: argparse.Namespace) -> int:
+    """Handle ``pyramids collection animate`` — animate the stack's rasters (alias of plot).
+
+    Args:
+        args: Parsed args with the open-collection options plus ``output``, ``band``, ``fps``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    force_agg_backend()
+    collection = _open_collection(args)
+    glyph = collection.animate(band=args.band)
+    glyph.save_animation(args.output, fps=args.fps)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _add_plot(csub: argparse._SubParsersAction) -> None:
+    """Register the ``plot`` command."""
+    c = csub.add_parser("plot", help="render the stack as an animation via cleopatra")
+    _add_open_args(c)
+    c.add_argument("output", help="destination animation path (e.g. .gif)")
+    c.add_argument("--band", type=int, default=0, help="band to render (default: 0)")
+    c.add_argument("--fps", type=int, default=2, help="frames per second (default: 2)")
+    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.set_defaults(func=_cmd_collection_plot)
+
+
+def _add_animate(csub: argparse._SubParsersAction) -> None:
+    """Register the ``animate`` command."""
+    c = csub.add_parser("animate", help="animate the stack's rasters (alias of plot)")
+    _add_open_args(c)
+    c.add_argument("output", help="destination animation path (e.g. .gif)")
+    c.add_argument("--band", type=int, default=0, help="band to render (default: 0)")
+    c.add_argument("--fps", type=int, default=2, help="frames per second (default: 2)")
+    c.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    c.set_defaults(func=_cmd_collection_animate)
+
+
 def add_collection_commands(sub: argparse._SubParsersAction) -> None:
     """Register the ``collection`` command group on ``sub``.
 
@@ -1466,6 +1530,8 @@ def add_collection_commands(sub: argparse._SubParsersAction) -> None:
     _add_crop(csub)
     _add_clip(csub)
     _add_align(csub)
+    _add_plot(csub)
+    _add_animate(csub)
     _add_analytics(csub)
     import_sub = add_group(
         csub, "import", "build a collection from a remote source or saved STAC items"

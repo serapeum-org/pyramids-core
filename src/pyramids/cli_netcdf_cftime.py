@@ -19,6 +19,7 @@ from typing import cast
 from pyramids._cli_shared import info_print, refuse_existing
 from pyramids.dataset import Dataset
 from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf.ugrid.curve_models import CURVE_MODELS
 
 _HELP_NC_FILE = "NetCDF path"
 _HELP_OUTPUT = "destination path (.nc keeps it a NetCDF)"
@@ -734,6 +735,60 @@ def _cmd_nc_weighted(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_nc_curvefit(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc calc curvefit`` — fit a named model per cell along a dimension.
+
+    ``curvefit`` takes a Python callable with no command-line form, so ``--model`` selects a
+    named entry from the shared :data:`CURVE_MODELS` registry.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dim``, ``model``, ``p0``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    result = nc.curvefit(args.dim, CURVE_MODELS[args.model], args.p0)
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_update(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc advanced update`` — write another cube's variables in, in place.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``other``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    nc.update(NetCDFBase.read_file(args.other))
+    nc.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_nc_broadcast_like(args: argparse.Namespace) -> int:
+    """Handle ``pyramids nc advanced broadcast-like`` — adopt another cube's band layout.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``other``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    nc = NetCDFBase.read_file(args.file)
+    result = nc.broadcast_like(NetCDFBase.read_file(args.other))
+    result.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def add_nc_cftime_commands(
     ncsub: argparse._SubParsersAction,
     advanced: argparse._SubParsersAction | None = None,
@@ -1142,3 +1197,41 @@ def add_nc_cftime_commands(
     )
     nc_we.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     nc_we.set_defaults(func=_cmd_nc_weighted)
+
+    nc_cf = ncsub.add_parser(
+        "curvefit", help="fit a named model per cell along a dimension"
+    )
+    nc_cf.add_argument("file", help=_HELP_NC_FILE)
+    nc_cf.add_argument("output", help=_HELP_OUTPUT)
+    nc_cf.add_argument("--dim", required=True, help=_HELP_DIM)
+    nc_cf.add_argument(
+        "--model",
+        required=True,
+        choices=sorted(CURVE_MODELS),
+        help="named model to fit",
+    )
+    nc_cf.add_argument(
+        "--p0",
+        nargs="+",
+        type=float,
+        required=True,
+        help="initial parameter guesses (one per model parameter)",
+    )
+    nc_cf.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_cf.set_defaults(func=_cmd_nc_curvefit)
+
+    nc_up = adv.add_parser("update", help="write another cube's variables in, in place")
+    nc_up.add_argument("file", help=_HELP_NC_FILE)
+    nc_up.add_argument("output", help=_HELP_OUTPUT)
+    nc_up.add_argument(
+        "--other", required=True, help="cube whose variables are written into this one"
+    )
+    nc_up.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_up.set_defaults(func=_cmd_nc_update)
+
+    nc_bl = adv.add_parser("broadcast-like", help="adopt another cube's band layout")
+    nc_bl.add_argument("file", help=_HELP_NC_FILE)
+    nc_bl.add_argument("output", help=_HELP_OUTPUT)
+    nc_bl.add_argument("--other", required=True, help="cube whose band layout to adopt")
+    nc_bl.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    nc_bl.set_defaults(func=_cmd_nc_broadcast_like)
