@@ -328,6 +328,11 @@ class TestGroupedCliStructure:
             ("nc", "import", {"bytes"}),
             ("nc", "calc", {"curvefit"}),
             ("nc", "advanced", {"update", "broadcast-like"}),
+            # #1919 — vector geodesic/schema/plot + collection plot/animate.
+            ("vector", "tess", {"geodesic-azimuth", "geodesic-segmentize"}),
+            ("vector", "inspect", {"schema"}),
+            ("vector", "", {"plot"}),
+            ("collection", "", {"plot", "animate"}),
             # #1918 — raster analysis/spatial/bands/vector gaps.
             (
                 "raster",

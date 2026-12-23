@@ -14,6 +14,7 @@ import argparse
 from pyramids._cli_groups import SuggestingArgumentParser, add_group
 from pyramids._cli_shared import (
     emit,
+    force_agg_backend,
     info_print,
     json_safe,
     mark_format_support,
@@ -185,6 +186,31 @@ def _cmd_vector_clip(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_vector_plot(args: argparse.Namespace) -> int:
+    """Handle ``pyramids vector plot`` — render features to an image via cleopatra.
+
+    The Agg backend is forced before any plot import so a headless CLI/CI run never pops a
+    blocking GUI window.
+
+    Args:
+        args: Parsed args with ``src``, ``output``, ``column``, ``basemap``, ``title``,
+            ``dpi``, ``layer``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    force_agg_backend()
+    fc = FeatureCollection.read_file(args.src, layer=args.layer)
+    result = fc.plot(column=args.column, basemap=args.basemap, title=args.title)
+    figure = getattr(result, "fig", None)
+    if figure is None:
+        figure = result.get_figure() if hasattr(result, "get_figure") else result.figure
+    figure.savefig(args.output, dpi=args.dpi, bbox_inches="tight")
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     """Register the ``vector`` command group on ``sub``.
 
@@ -195,6 +221,25 @@ def add_vector_commands(sub: argparse._SubParsersAction) -> None:
     vsub = vector.add_subparsers(
         dest="command", required=True, parser_class=SuggestingArgumentParser
     )
+
+    v_plot = vsub.add_parser("plot", help="render features to an image via cleopatra")
+    v_plot.add_argument("src", help=_HELP_SRC_VECTOR)
+    v_plot.add_argument("output", help="destination image path (e.g. .png)")
+    v_plot.add_argument("--column", default=None, help="attribute column to colour by")
+    v_plot.add_argument(
+        "--basemap",
+        nargs="?",
+        const=True,
+        default=None,
+        help="draw a basemap (bare flag, or a named provider)",
+    )
+    v_plot.add_argument("--title", default=None, help="plot title")
+    v_plot.add_argument(
+        "--dpi", type=int, default=150, help="output DPI (default: 150)"
+    )
+    v_plot.add_argument("--layer", help=_HELP_LAYER)
+    v_plot.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    v_plot.set_defaults(func=_cmd_vector_plot)
 
     v_info = vsub.add_parser("info", help="print vector metadata")
     v_info.add_argument("src", help=_HELP_SRC_VECTOR)

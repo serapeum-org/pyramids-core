@@ -6,6 +6,7 @@ import glob as _glob
 import json
 import os
 import zipfile
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -763,3 +764,31 @@ class TestCoerceTimeTokens:
         assert all(isinstance(value, np.datetime64) for value in coerced), (
             f"date tokens must coerce to datetime64, got {coerced}"
         )
+
+
+@pytest.mark.plot
+class TestCollectionPlotParity:
+    """#1919 — collection plot / animate (cleopatra animation, headless)."""
+
+    @staticmethod
+    def _stack(tmp_path) -> str:
+        """Write three co-registered 3x3 rasters and return a glob matching them."""
+        for index in range(3):
+            Dataset.from_array(
+                np.full((3, 3), float(index), dtype="float32"),
+                no_data_value=-9999.0,
+                geo_ref=GeoReference(top_left_corner=(0, 3), cell_size=1.0, epsg=4326),
+            ).io.to_file(str(tmp_path / f"s{index}.tif"))
+        return str(tmp_path / "s*.tif")
+
+    def test_plot_writes_animation(self, tmp_path):
+        """plot renders the stack as an animation file."""
+        out = str(tmp_path / "anim.gif")
+        assert main(["collection", "plot", self._stack(tmp_path), out]) == 0
+        assert Path(out).exists() and Path(out).stat().st_size > 0
+
+    def test_animate_writes_animation(self, tmp_path):
+        """animate is the same rendering under the cross-class name."""
+        out = str(tmp_path / "anim2.gif")
+        assert main(["collection", "animate", self._stack(tmp_path), out]) == 0
+        assert Path(out).exists() and Path(out).stat().st_size > 0
