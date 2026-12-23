@@ -10,7 +10,11 @@ from geopandas import GeoDataFrame
 from shapely.geometry import Point
 
 from pyramids.dataset import Dataset, GeoReference
-from pyramids.dataset.engines.vectorize import _MAX_STEPS, _align_staggered
+from pyramids.dataset.engines.vectorize import (
+    _MAX_STEPS,
+    _align_staggered,
+    _time_bracket,
+)
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDFBase
 
@@ -562,3 +566,83 @@ class TestTraceParticlesPreReadArrays:
             "every path is a LineString"
         )
         assert out.crs.to_epsg() == 32633, f"the grid's CRS, got {out.crs.to_epsg()}"
+
+
+class TestTimeBracket:
+    """Tests for `_time_bracket`."""
+
+    @pytest.mark.parametrize(
+        "moment, expected",
+        [
+            (-5.0, (0, 0, 0.0)),
+            (0.0, (0, 1, 0.0)),
+            (2.5, (0, 1, 0.5)),
+            (5.0, (1, 2, 0.0)),
+            (7.5, (1, 2, 0.5)),
+            (10.0, (2, 2, 0.0)),
+            (15.0, (2, 2, 0.0)),
+        ],
+        ids=[
+            "before",
+            "at-first",
+            "between",
+            "at-middle",
+            "between-2",
+            "at-last",
+            "after",
+        ],
+    )
+    def test_a_moment_is_bracketed_by_the_steps_around_it(self, moment, expected):
+        """Each moment resolves to the two steps around it and the fraction between.
+
+        Args:
+            moment: The moment to locate.
+            expected: The `(lower, upper, weight)` it must produce.
+
+        Test scenario:
+            Round 1 M1 replaced `_blend_in_time` with this, and took that helper's
+            before-the-span test away with it, leaving the `upper <= 0` arm uncovered.
+            Outside the covered span both indices must be the nearer end with weight 0.0,
+            so a reader holds that end rather than extrapolating past the data.
+        """
+        assert _time_bracket(np.array([0.0, 5.0, 10.0]), moment) == expected, (
+            f"moment {moment} must bracket as {expected}, got "
+            f"{_time_bracket(np.array([0.0, 5.0, 10.0]), moment)}"
+        )
+
+
+class TestReadComponentWithoutSentinel:
+    """Tests reading pre-read arrays from a dataset that declares no sentinel."""
+
+    def test_arrays_are_masked_by_finiteness_alone(self):
+        """With no declared no-data value, only non-finite cells fall out of the domain.
+
+        Test scenario:
+            Round 1 M2 added the array arm of `_read_component`, whose `sentinel is None`
+            branch went unexercised: every fixture so far declares `-9999.0`. Here the
+            dataset declares none, so the mask comes from `np.isfinite` alone and a `-9999`
+            in the data is an ordinary measurement rather than a gap.
+        """
+        grid = Dataset.from_array(
+            arr=np.zeros((1, 4, 4)),
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 4000.0), cell_size=1000.0, epsg=32633
+            ),
+            no_data_value=None,
+        )
+        component = np.array(
+            [
+                [1.0, 2.0, 3.0, 4.0],
+                [5.0, np.nan, 7.0, 8.0],
+                [9.0, 10.0, -9999.0, 12.0],
+                [13.0, 14.0, 15.0, 16.0],
+            ]
+        )
+        values, mask = grid.vector._read_component(component)
+        assert not mask[1, 1], "a NaN must fall out of the domain"
+        assert mask[2, 2], (
+            "with no declared sentinel, -9999.0 is data, not a gap; "
+            f"mask says {mask[2, 2]}"
+        )
+        assert mask.sum() == 15, f"15 of 16 cells hold data, got {mask.sum()}"
+        assert values[2, 2] == -9999.0, f"the value is unchanged, got {values[2, 2]}"
