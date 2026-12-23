@@ -1325,6 +1325,29 @@ def _grid_lines(nc: NetCDFBase) -> list[str]:
     return lines
 
 
+def _open_classic_variable(
+    prefix: str, path: str | Path, name: str
+) -> gdal.Dataset | None:
+    """Open one variable through GDAL's classic driver, with the longitudes the file stores.
+
+    Left to its default the netCDF driver moves longitudes it judges to be past the antimeridian
+    by -360 degrees, both the values of a longitude variable and the origin of a grid on a 1-D
+    longitude axis. The multidimensional reader moves neither, so the two open modes put one cell
+    in two places (#1891). The driver decides while it opens the file, so the option need not
+    outlive the call, and the caller's own setting is put back.
+
+    Args:
+        prefix: The subdataset prefix, `"NETCDF"` for a netCDF file.
+        path: The file, or the `/vsimem/` path behind an in-memory one.
+        name: The variable.
+
+    Returns:
+        gdal.Dataset | None: The open variable, or `None` when GDAL reports failure that way.
+    """
+    with gdal.config_option("GDAL_NETCDF_CENTERLONG_180", "NO"):
+        return gdal.Open(f'{prefix}:"{path}":{name}')
+
+
 def _has_raster_plane(md_arr: gdal.MDArray) -> bool:
     """Whether GDAL can expose `md_arr` as a raster plane, decided without reading it.
 
@@ -11017,7 +11040,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # the #1050/#1053 fixes to _classic_geotransform/_geolocation_source).
         path = getattr(self, "_vsimem_path", None) or self.file_name
         try:
-            ds = gdal.Open(f'NETCDF:"{path}":{var}')
+            ds = _open_classic_variable("NETCDF", path, var)
             if ds is not None:
                 result = ds.ReadAsArray()
             ds = None
@@ -11960,7 +11983,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # Prefer the real /vsimem backing path over a cosmetic from_bytes `name=` that
             # shadows file_name, so a named in-memory classic read reopens the true source (#1057).
             path = getattr(self, "_vsimem_path", None) or self.file_name
-            src = gdal.Open(f'{prefix}:"{path}":{variable_name}')
+            src = _open_classic_variable(prefix, path, variable_name)
             if src is None:
                 raise ValueError(
                     f"Could not open variable '{variable_name}' via "
