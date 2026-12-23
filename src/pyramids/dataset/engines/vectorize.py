@@ -96,10 +96,11 @@ def _sample_bilinear(
         cols_f: Fractional column positions, measured the same way.
 
     Returns:
-        The two interpolated components and a mask that is True only where the whole
-        2x2 stencil lies inside the raster and holds data. Values where the mask is
-        False are arithmetic on clamped indices and carry no meaning -- a caller must
-        read the mask before the values.
+        The two interpolated components and a mask that is True only where the position is
+        finite and the whole 2x2 stencil lies inside the raster and holds data. Values
+        where the mask is False are arithmetic on clamped indices -- a non-finite position
+        is read at index 0 -- and carry no meaning: a caller must read the mask before the
+        values.
     """
     rows, cols = domain.shape
     # A NaN position reaches here when a previous step read a NaN cell: the mask below
@@ -373,8 +374,8 @@ class _Vector(_Engine["Dataset"]):
 
         Each step is fourth-order Runge-Kutta over bilinearly interpolated components, so
         a closed orbit stays closed; a first-order step would spiral out of one. A path
-        ends where its interpolation stencil reaches no-data or the edge of the raster and
-        keeps the vertices it already had; one left with fewer than two vertices is
+        ends where its interpolation stencil reaches a gap -- a no-data cell or a NaN -- or
+        the edge of the raster, and keeps the vertices it already had; one left with fewer than two vertices is
         dropped.
 
         On a **geographic** CRS the components are converted to degrees at each parcel's
@@ -390,13 +391,19 @@ class _Vector(_Engine["Dataset"]):
             u_band: The eastward component, in metres per second -- read as grid units per
                 second on a projected CRS, see above.
             v_band: The northward component, in metres per second, on the same terms.
-            seeds: Where paths start: a point `FeatureCollection` / `GeoDataFrame`, or how many to place at
-                random on cells that hold data.
+            seeds: Where paths start: a point `FeatureCollection` / `GeoDataFrame`, or how
+                many to place at random on cells that hold data (a `numpy` integer counts).
+                A frame's own declared CRS is adopted and reprojected into the raster's, the
+                rule `sample` follows; a frame declaring no CRS is read as-is, in the
+                raster's.
             duration: How long to follow each parcel, in seconds.
             step: Seconds between vertices. `None` moves the fastest parcel about half a
                 cell. The actual step is `duration` divided by a whole number of steps, so
                 a path that runs the whole way lands its last vertex on `duration` exactly;
-                one cut short by no-data or the raster edge ends at the time it stopped.
+                one cut short by a gap or the raster edge ends at the time it stopped.
+                No call integrates more than `_MAX_STEPS` steps: a step this method chose
+                is coarsened to that ceiling, while one the caller named is refused, since
+                silently coarsening it would make `timestamps` disagree with the request.
             rng: Seed for the random starts, so a call can be repeated.
 
         Returns:
@@ -409,8 +416,10 @@ class _Vector(_Engine["Dataset"]):
             ValueError: If `duration` or `step` is not positive, if `seeds` is a count
                 that is not positive, if `seeds` is a frame holding no point geometry, if
                 `u_band` or `v_band` is outside the dataset's bands, if the dataset has no
-                CRS to measure a parcel's travel in, or if the u/v pair is no-data
-                everywhere.
+                CRS to measure a parcel's travel in, if the u/v pair is no-data everywhere,
+                if the raster is smaller than 2x2 (bilinear interpolation needs that
+                stencil), or if an explicit `step` would need more than `_MAX_STEPS` steps
+                to cover `duration`.
 
         Examples:
             - Trace a uniform eastward field and read how far a parcel got:
