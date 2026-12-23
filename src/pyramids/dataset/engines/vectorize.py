@@ -489,16 +489,14 @@ class _Vector(_Engine["Dataset"]):
         v_raw, v_domain = self._ds.analysis._domain_read(v_band)
         u_arr = np.asarray(u_raw).astype("float64")
         v_arr = np.asarray(v_raw).astype("float64")
-        domain = u_domain & v_domain
         # A non-NaN sentinel is compared with `np.isclose`, which never matches NaN, so a
-        # float band's NaN cells stay inside the domain and poison the arithmetic -- NaN
-        # reaches `fastest`, and `int(np.ceil(duration / nan))` raises an error naming
-        # nothing the caller can act on. The histogram (analysis.py:6302) and `to_image`
-        # (:6667) add the same term for the same reason.
-        if np.issubdtype(u_arr.dtype, np.floating):
-            domain &= ~np.isnan(u_arr)
-        if np.issubdtype(v_arr.dtype, np.floating):
-            domain &= ~np.isnan(v_arr)
+        # band's NaN cells stay inside the domain and poison the arithmetic -- NaN reaches
+        # `fastest`, and `int(np.ceil(duration / nan))` raises an error naming nothing the
+        # caller can act on. The histogram (analysis.py:6302) and `to_image` (:6667) add
+        # the same term for the same reason. Unconditional because the two reads above are
+        # cast to float64 whatever the band's storage type, so an integer band simply
+        # yields an all-True term here.
+        domain = u_domain & v_domain & ~np.isnan(u_arr) & ~np.isnan(v_arr)
         if not domain.any():
             raise ValueError(
                 "every cell of the u/v pair is no-data; there is nothing to trace."
