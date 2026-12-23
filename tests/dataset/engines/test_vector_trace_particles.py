@@ -774,14 +774,19 @@ class TestTraceParticlesGridMismatch:
             "too many values to unpack".
         """
         stack = [np.full(shape, 10.0), np.full(shape, 10.0)]
+        # Only `trace_particles` may raise inside the block: the carrier and the seed frame
+        # are built first, so a failure in either cannot be mistaken for the refusal under
+        # test (python:S5778).
+        engine = self._carrier().vector
+        seeds = _seed(2000.0, 20000.0, 32633)
         with pytest.raises(
             ValueError, match="does not match the dataset grid"
         ) as excinfo:
-            self._carrier().vector.trace_particles(
+            engine.trace_particles(
                 u_bands=stack,
                 v_bands=[np.zeros(shape), np.zeros(shape)],
                 times=[0.0, 3600.0],
-                seeds=_seed(2000.0, 20000.0, 32633),
+                seeds=seeds,
                 duration=3600.0,
             )
         assert "(40, 40)" in str(excinfo.value), (
