@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import collections
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -170,6 +170,97 @@ def _world_to_fractional_cell(
     cols, rows = GeoTransform(*geotransform).invert(x, y)
     position = (np.asarray(cols) - 0.5, np.asarray(rows) - 0.5)
     return position
+
+
+def _integrate_paths(
+    velocity: Callable[
+        [np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray, np.ndarray]
+    ],
+    x_pos: np.ndarray,
+    y_pos: np.ndarray,
+    count: int,
+    seconds_per_step: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Carry every parcel forward with fourth-order Runge-Kutta, together.
+
+    One array-wide step per iteration rather than one parcel at a time, so a field with
+    200 seeds costs 200-wide arithmetic rather than 200 passes. A parcel stops when any
+    of the four stages, or the landing position, falls outside the usable domain; its
+    position is then frozen and its vertex count stops growing, which is how a path keeps
+    what it traced before it stopped.
+
+    Args:
+        velocity: Returns `(dx, dy, usable)` in CRS units per second at given positions.
+        x_pos: Starting x coordinates, one per parcel.
+        y_pos: Starting y coordinates, one per parcel.
+        count: How many steps to integrate.
+        seconds_per_step: The step, in seconds.
+
+    Returns:
+        tuple: `(track_x, track_y, vertices)` -- the position history as
+        `(parcel, step)` arrays, and how many leading vertices of each row are real.
+    """
+    _, _, alive = velocity(x_pos, y_pos)
+    history_x = [x_pos.copy()]
+    history_y = [y_pos.copy()]
+    vertices = np.ones(x_pos.size, dtype="int64")
+    half = seconds_per_step / 2
+    for _ in range(count):
+        k1_x, k1_y, ok_1 = velocity(x_pos, y_pos)
+        k2_x, k2_y, ok_2 = velocity(x_pos + k1_x * half, y_pos + k1_y * half)
+        k3_x, k3_y, ok_3 = velocity(x_pos + k2_x * half, y_pos + k2_y * half)
+        k4_x, k4_y, ok_4 = velocity(
+            x_pos + k3_x * seconds_per_step, y_pos + k3_y * seconds_per_step
+        )
+        next_x = x_pos + (k1_x + 2 * k2_x + 2 * k3_x + k4_x) * seconds_per_step / 6
+        next_y = y_pos + (k1_y + 2 * k2_y + 2 * k3_y + k4_y) * seconds_per_step / 6
+        _, _, ok_landing = velocity(next_x, next_y)
+        moved = alive & ok_1 & ok_2 & ok_3 & ok_4 & ok_landing
+        x_pos = np.where(moved, next_x, x_pos)
+        y_pos = np.where(moved, next_y, y_pos)
+        alive = moved
+        vertices = vertices + moved
+        history_x.append(x_pos.copy())
+        history_y.append(y_pos.copy())
+        if not alive.any():
+            # Every parcel has stopped; the remaining steps would append identical frozen
+            # positions that the per-path vertex counts already exclude.
+            break
+    tracks = (np.stack(history_x, axis=1), np.stack(history_y, axis=1), vertices)
+    return tracks
+
+
+def _paths_to_geometry(
+    track_x: np.ndarray,
+    track_y: np.ndarray,
+    vertices: np.ndarray,
+    seconds_per_step: float,
+) -> tuple[list[LineString], list[list[float]]]:
+    """Turn the integrated position history into lines and their vertex timestamps.
+
+    A parcel that could not take its first step has only its start, which is not a line,
+    so it is dropped rather than emitted as a one-point geometry.
+
+    Args:
+        track_x: Position history, `(parcel, step)`.
+        track_y: The matching y history.
+        vertices: How many leading entries of each row are real.
+        seconds_per_step: The step, in seconds, used to stamp each vertex.
+
+    Returns:
+        tuple: The `LineString`s, and one timestamp list per line -- seconds since that
+        path started, one value per vertex.
+    """
+    lines: list[LineString] = []
+    stamps: list[list[float]] = []
+    for index, kept in enumerate(vertices.tolist()):
+        if kept < 2:
+            continue
+        lines.append(
+            LineString(np.column_stack([track_x[index, :kept], track_y[index, :kept]]))
+        )
+        stamps.append([round(step * seconds_per_step, 9) for step in range(kept)])
+    return lines, stamps
 
 
 def _metres_per_degree(
@@ -655,46 +746,10 @@ class _Vector(_Engine["Dataset"]):
 
         x_pos = np.asarray(x_pos, dtype="float64")
         y_pos = np.asarray(y_pos, dtype="float64")
-        _, _, alive = velocity(x_pos, y_pos)
-        history_x = [x_pos.copy()]
-        history_y = [y_pos.copy()]
-        vertices = np.ones(x_pos.size, dtype="int64")
-        for _ in range(count):
-            k1_x, k1_y, ok_1 = velocity(x_pos, y_pos)
-            half = seconds_per_step / 2
-            k2_x, k2_y, ok_2 = velocity(x_pos + k1_x * half, y_pos + k1_y * half)
-            k3_x, k3_y, ok_3 = velocity(x_pos + k2_x * half, y_pos + k2_y * half)
-            k4_x, k4_y, ok_4 = velocity(
-                x_pos + k3_x * seconds_per_step, y_pos + k3_y * seconds_per_step
-            )
-            next_x = x_pos + (k1_x + 2 * k2_x + 2 * k3_x + k4_x) * seconds_per_step / 6
-            next_y = y_pos + (k1_y + 2 * k2_y + 2 * k3_y + k4_y) * seconds_per_step / 6
-            _, _, ok_landing = velocity(next_x, next_y)
-            moved = alive & ok_1 & ok_2 & ok_3 & ok_4 & ok_landing
-            x_pos = np.where(moved, next_x, x_pos)
-            y_pos = np.where(moved, next_y, y_pos)
-            alive = moved
-            vertices = vertices + moved
-            history_x.append(x_pos.copy())
-            history_y.append(y_pos.copy())
-            if not alive.any():
-                # Every parcel has stopped; the remaining steps would append identical
-                # frozen positions that the per-path vertex counts already exclude.
-                break
-
-        track_x = np.stack(history_x, axis=1)
-        track_y = np.stack(history_y, axis=1)
-        lines = []
-        stamps = []
-        for index, kept in enumerate(vertices.tolist()):
-            if kept < 2:
-                continue
-            lines.append(
-                LineString(
-                    np.column_stack([track_x[index, :kept], track_y[index, :kept]])
-                )
-            )
-            stamps.append([round(i * seconds_per_step, 9) for i in range(kept)])
+        track_x, track_y, vertices = _integrate_paths(
+            velocity, x_pos, y_pos, count, seconds_per_step
+        )
+        lines, stamps = _paths_to_geometry(track_x, track_y, vertices, seconds_per_step)
         traced = FeatureCollection(
             GeoDataFrame({"timestamps": stamps}, geometry=lines, crs=crs)
         )
