@@ -459,6 +459,20 @@ class TestRasterTerrainAndFocal:
     matching the mesh CLI; the maths is covered by the engine unit tests.
     """
 
+    def test_terrain_preserves_source_nodata(self, tmp_path):
+        """A source nodata other than -9999 survives the array re-wrap (review M1)."""
+        src = str(tmp_path / "dem.tif")
+        Dataset.from_array(
+            np.arange(64, dtype="float32").reshape(8, 8),
+            no_data_value=-32768.0,
+            geo_ref=GeoReference(top_left_corner=(0, 8), cell_size=1.0, epsg=4326),
+        ).io.to_file(src)
+        for verb in ("slope", "aspect", "hillshade", "focal-mean", "focal-std"):
+            out = str(tmp_path / f"{verb}.tif")
+            assert main(["raster", verb, src, out]) == 0, verb
+            nd = Dataset.read_file(out).no_data_value[0]
+            assert nd == -32768.0, f"{verb} dropped the source nodata: declared {nd}"
+
     def test_slope_writes_a_raster(self, ramp, tmp_path):
         """slope writes a single-band raster on the source grid."""
         out = str(tmp_path / "slope.tif")
