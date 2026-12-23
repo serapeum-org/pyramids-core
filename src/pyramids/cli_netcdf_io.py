@@ -255,19 +255,19 @@ def _cmd_nc_from_dict(args: argparse.Namespace) -> int:
 
 
 def _geo_ref_from_args(args: argparse.Namespace) -> GeoReference:
-    """Build the required :class:`GeoReference` from the placement flags.
+    """Build the required `GeoReference` from the placement flags.
 
-    Reads ``--geo`` (a six-term affine) or ``--top-left`` + ``--cell-size`` (a north-up
-    grid), plus ``--epsg``.
+    Reads `--geo` (a six-term affine) or `--top-left` + `--cell-size` (a north-up
+    grid), plus `--epsg`.
 
     Args:
-        args: Parsed args carrying ``geo``, ``top_left``, ``cell_size``, ``epsg``.
+        args: Parsed args carrying `geo`, `top_left`, `cell_size`, `epsg`.
 
     Returns:
         GeoReference: The reference for the new cube.
 
     Raises:
-        ValueError: Neither ``--geo`` nor ``--top-left`` + ``--cell-size`` was given.
+        ValueError: Neither `--geo` nor `--top-left` + `--cell-size` was given.
     """
     kwargs: dict = {}
     if args.epsg is not None:
@@ -285,22 +285,22 @@ def _geo_ref_from_args(args: argparse.Namespace) -> GeoReference:
 
 
 def _cmd_nc_from_array(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc import from-array`` — build a cube from a NumPy ``.npy`` array.
+    """Handle `pyramids nc import from-array` — build a cube from a NumPy `.npy` array.
 
-    Loads ``file`` as a NumPy array, places it with the georeference flags, and writes a
-    NetCDF via ``NetCDFBase.from_array``. A 3-D array gets a leading band dimension from
-    ``--dim-name`` / ``--dim-values`` when given.
+    Loads `file` as a NumPy array, places it with the georeference flags, and writes a
+    NetCDF via `NetCDFBase.from_array`. A 3-D array gets a leading band dimension from
+    `--dim-name` / `--dim-values` when given.
 
     Args:
-        args: Parsed args with ``file``, ``output``, ``variable``, ``dim_name``,
-            ``dim_values``, the geo-placement flags, and ``overwrite``.
+        args: Parsed args with `file`, `output`, `variable`, `dim_name`,
+            `dim_values`, the geo-placement flags, and `overwrite`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
 
     Raises:
-        ValueError: No placement flag was given (raised by ``_geo_ref_from_args``), or
-            the array/dims are invalid (raised by ``from_array``).
+        ValueError: No placement flag was given (raised by `_geo_ref_from_args`), or
+            the array/dims are invalid (raised by `from_array`).
     """
     refuse_existing(args.output, args.overwrite)
     array = np.load(args.file)
