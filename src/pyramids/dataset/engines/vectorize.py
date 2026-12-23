@@ -93,8 +93,15 @@ def _sample_bilinear(
         read the mask before the values.
     """
     rows, cols = domain.shape
-    row_0 = np.clip(np.floor(rows_f).astype(np.int64), 0, max(rows - 2, 0))
-    col_0 = np.clip(np.floor(cols_f).astype(np.int64), 0, max(cols - 2, 0))
+    # A NaN position reaches here when a previous step read a NaN cell: the mask below
+    # reports it unusable, but casting NaN to an integer index first emits a bare
+    # `RuntimeWarning: invalid value encountered in cast`. Send the non-finite ones to a
+    # valid index -- the mask discards their values either way.
+    finite = np.isfinite(rows_f) & np.isfinite(cols_f)
+    safe_rows = np.where(finite, rows_f, 0.0)
+    safe_cols = np.where(finite, cols_f, 0.0)
+    row_0 = np.clip(np.floor(safe_rows).astype(np.int64), 0, max(rows - 2, 0))
+    col_0 = np.clip(np.floor(safe_cols).astype(np.int64), 0, max(cols - 2, 0))
     inside = (
         (rows_f >= 0.0)
         & (cols_f >= 0.0)
@@ -110,7 +117,7 @@ def _sample_bilinear(
         d_row * d_col,
     )
     corners = ((0, 0), (0, 1), (1, 0), (1, 1))
-    usable = inside
+    usable = inside & finite
     for d_r, d_c in corners:
         usable = usable & domain[row_0 + d_r, col_0 + d_c]
     read = []
@@ -456,6 +463,15 @@ class _Vector(_Engine["Dataset"]):
         u_arr = np.asarray(u_raw).astype("float64")
         v_arr = np.asarray(v_raw).astype("float64")
         domain = u_domain & v_domain
+        # A non-NaN sentinel is compared with `np.isclose`, which never matches NaN, so a
+        # float band's NaN cells stay inside the domain and poison the arithmetic -- NaN
+        # reaches `fastest`, and `int(np.ceil(duration / nan))` raises an error naming
+        # nothing the caller can act on. The histogram (analysis.py:6302) and `to_image`
+        # (:6667) add the same term for the same reason.
+        if np.issubdtype(u_arr.dtype, np.floating):
+            domain &= ~np.isnan(u_arr)
+        if np.issubdtype(v_arr.dtype, np.floating):
+            domain &= ~np.isnan(v_arr)
         if not domain.any():
             raise ValueError(
                 "every cell of the u/v pair is no-data; there is nothing to trace."

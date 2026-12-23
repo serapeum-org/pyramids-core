@@ -638,3 +638,62 @@ class TestTraceStreamlinesRotatedGrid:
         assert float(rows_f) == pytest.approx(expected_row - 0.5, abs=1e-6), (
             f"row must match the shared inverse: {rows_f} vs {expected_row - 0.5}"
         )
+
+
+class TestTraceStreamlinesNaN:
+    """Tests that NaN inside a float band's declared domain is treated as a gap."""
+
+    def test_a_nan_cell_does_not_crash_the_default_step(self):
+        """A NaN inside the domain is a gap, not a crash.
+
+        Test scenario:
+            Round 1 M2. `is_no_data` compares a non-NaN sentinel with `np.isclose`, which
+            never matches NaN, so a float band holding NaN with a `-9999` sentinel keeps
+            those cells inside the domain. `fastest` then became NaN and
+            `int(np.ceil(duration / NaN))` raised `ValueError: cannot convert float NaN to
+            integer` -- a message naming nothing the caller can act on, from a line the
+            `Raises` contract does not mention. The histogram and `to_image` both fold
+            `~np.isnan` into their masks for exactly this reason.
+        """
+        ds = _uniform_field(
+            10.0, 0.0, epsg=32633, top_left=(0.0, 20000.0), cell_size=1000.0, shape=(20, 20)
+        )
+        arr = ds.io.read_array()
+        arr[0, 10, 10] = np.nan
+        with_nan = Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633),
+            no_data_value=-9999.0,
+        )
+        out = with_nan.vector.trace_streamlines(
+            seeds=_seed(2000.0, 10000.0, 32633), duration=600.0
+        )
+        assert len(out) == 1, f"a NaN cell must not stop the whole trace, got {len(out)}"
+        spacing = float(np.diff(np.asarray(out.geometry.iloc[0].coords)[:, 0])[0])
+        assert spacing == pytest.approx(500.0), (
+            f"NaN must not poison the default step; first spacing {spacing}"
+        )
+
+    def test_a_nan_barrier_terminates_a_path(self):
+        """A column of NaN ends a path the way a sentinel column does.
+
+        Test scenario:
+            Round 1 M2. Once NaN is part of the domain mask, a NaN gap terminates a path
+            for the documented reason instead of silently stopping it one cell early with
+            a bare `RuntimeWarning: invalid value encountered in cast`.
+        """
+        ds = _uniform_field(
+            10.0, 0.0, epsg=32633, top_left=(0.0, 20000.0), cell_size=1000.0, shape=(20, 20)
+        )
+        arr = ds.io.read_array()
+        arr[0, :, 10] = np.nan
+        with_nan = Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(top_left_corner=(0.0, 20000.0), cell_size=1000.0, epsg=32633),
+            no_data_value=-9999.0,
+        )
+        out = with_nan.vector.trace_streamlines(
+            seeds=_seed(2000.0, 10000.0, 32633), duration=86400.0
+        )
+        xs = np.asarray(out.geometry.iloc[0].coords)[:, 0]
+        assert xs.max() <= 10000.0, f"the NaN barrier at x=10000 must stop the path, got {xs.max()}"
