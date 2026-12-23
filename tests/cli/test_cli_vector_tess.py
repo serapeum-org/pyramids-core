@@ -560,7 +560,8 @@ class TestGeodesicParity:
         """
         assert run(["geodesic-azimuth", _POINTS, "--other", _POINTS, "--json"]) == 0
         payload = json.loads(capsys.readouterr().out)
-        assert isinstance(payload, list) and len(payload) >= 1
+        assert isinstance(payload, list)
+        assert len(payload) >= 1
 
     def test_geodesic_segmentize(self, tmp_path):
         """geodesic-segmentize densifies a line and writes it back."""

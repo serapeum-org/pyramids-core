@@ -162,4 +162,5 @@ class TestVectorPlotParity:
         src = str(Path(__file__).parents[1] / "data" / "coello_polygons.geojson")
         out = str(tmp_path / "v.png")
         assert main(["vector", "plot", src, out]) == 0
-        assert Path(out).exists() and Path(out).stat().st_size > 0
+        assert Path(out).exists()
+        assert Path(out).stat().st_size > 0

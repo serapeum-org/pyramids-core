@@ -323,9 +323,8 @@ class TestMeshMiscParity:
             _run(["mesh", "read", "mesh1d", str(nx), str(ny), str(edges), str(out)])
             == 0
         )
-        assert out.exists() and out.stat().st_size > 0, (
-            "the 1D mesh file must be written"
-        )
+        assert out.exists(), "the 1D mesh file must be written"
+        assert out.stat().st_size > 0, "the 1D mesh file must be non-empty"
 
     def test_combine_partitions_single(self, tmp_path):
         """combine-partitions on a single ghost-free partition keeps its field."""

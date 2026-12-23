@@ -1068,9 +1068,10 @@ class TestReducerParity:
         out = str(tmp_path / "stats.csv")
         assert _run(["mesh", "analysis", "stats", ramp_file, "--output", out]) == 0
         frame = pd.read_csv(out)
-        assert "variable" in frame.columns and {"min", "max", "mean", "std"} <= set(
-            frame.columns
-        ), f"got columns {list(frame.columns)}"
+        assert "variable" in frame.columns, f"got columns {list(frame.columns)}"
+        assert {"min", "max", "mean", "std"} <= set(frame.columns), (
+            f"got columns {list(frame.columns)}"
+        )
         assert float(frame.loc[frame["variable"] == "v", "mean"].iloc[0]) == 2.5
 
     def test_weighted_prints_a_value(self, ramp_file, capsys):

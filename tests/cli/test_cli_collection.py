@@ -785,10 +785,12 @@ class TestCollectionPlotParity:
         """plot renders the stack as an animation file."""
         out = str(tmp_path / "anim.gif")
         assert main(["collection", "plot", self._stack(tmp_path), out]) == 0
-        assert Path(out).exists() and Path(out).stat().st_size > 0
+        assert Path(out).exists()
+        assert Path(out).stat().st_size > 0
 
     def test_animate_writes_animation(self, tmp_path):
         """animate is the same rendering under the cross-class name."""
         out = str(tmp_path / "anim2.gif")
         assert main(["collection", "animate", self._stack(tmp_path), out]) == 0
-        assert Path(out).exists() and Path(out).stat().st_size > 0
+        assert Path(out).exists()
+        assert Path(out).stat().st_size > 0
