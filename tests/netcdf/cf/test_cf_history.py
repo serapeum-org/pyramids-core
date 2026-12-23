@@ -23,6 +23,7 @@ pytestmark = pytest.mark.core
 GEO = GeoReference(top_left_corner=(0.0, 0.0), cell_size=0.05, epsg=4326)
 EXTERNAL = "2020-01-01T00:00:00Z: external step"
 CUBE = "tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc"
+GROUPED = "tests/data/netcdf/none__35v__1d35__groups-nc4.nc"
 
 
 def _make_nc():
@@ -440,6 +441,13 @@ class TestAnUnrecordedOperationKeepsTheHistory:
 
         assert _steps(promoted) == ["earlier"]
         assert _steps(promoted.reset_coords("mask")) == ["earlier"]
+
+    def test_a_group_view_keeps_it(self):
+        """A view of one group shows the steps of the file it looks into."""
+        cube = NetCDFBase.read_file(GROUPED)
+        cube._stamp_history("earlier")
+
+        assert _steps(cube.get_group(cube.group_names[0])) == ["earlier"]
 
     def test_a_recorded_step_after_it_is_added_once(self):
         """The kept lines are not doubled when the next operation records its own."""
