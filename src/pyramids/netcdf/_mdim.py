@@ -26,7 +26,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
-from osgeo import gdal
+from osgeo import gdal, osr
 
 from pyramids.base._utils import _is_identity_packing, apply_unpack
 
@@ -313,6 +313,40 @@ def strip_netcdf_subdataset_prefix(path: str) -> str:
         closing = rest.rfind('"')
         return rest[1:closing] if closing > 0 else rest
     return rest.rsplit(":", 1)[0]
+
+
+def attach_srs(md_arr: gdal.MDArray, srs: osr.SpatialReference) -> None:
+    """Give an array its CRS, naming the dimensions its axes run along.
+
+    GDAL reads the mapping of an array's CRS as dimension numbers: which dimension the first CRS
+    axis runs along, then the second. A CRS attached as it comes is matched to dimensions 1 and
+    2 in an order that means something else, so the axes came out swapped for some ranks and
+    right for others, depending on whether the CRS puts northing or easting first (#1892).
+
+    The y and x dimensions are the ones typed so, wherever they stand. An array that does not
+    type both is taken to end in y, x, which is how every in-memory build lays one out.
+
+    Args:
+        md_arr: The array, edited in place.
+        srs: The CRS. It is copied, so the caller's own mapping is left alone.
+    """
+    attached = srs.Clone()
+    dims = md_arr.GetDimensions()
+    if len(dims) >= 2:
+        numbers = {dim.GetType(): number for number, dim in enumerate(dims, start=1)}
+        y = numbers.get(gdal.DIM_TYPE_HORIZONTAL_Y)
+        x = numbers.get(gdal.DIM_TYPE_HORIZONTAL_X)
+        if y is None or x is None:
+            y, x = len(dims) - 1, len(dims)
+        # In this order an entry says which CRS axis x runs along, then y; a vertical axis, if
+        # there is one, follows and has no dimension to name.
+        attached.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        order = attached.GetDataAxisToSRSAxisMapping()
+        along = [0] * len(order)
+        along[order[0] - 1] = x
+        along[order[1] - 1] = y
+        attached.SetDataAxisToSRSAxisMapping(along)
+    md_arr.SetSpatialRef(attached)
 
 
 def dataset_is_geostationary(dataset: gdal.Dataset) -> bool:

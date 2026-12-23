@@ -1325,6 +1325,29 @@ def _grid_lines(nc: NetCDFBase) -> list[str]:
     return lines
 
 
+def _open_classic_variable(
+    prefix: str, path: str | Path, name: str
+) -> gdal.Dataset | None:
+    """Open one variable through GDAL's classic driver, with the longitudes the file stores.
+
+    Left to its default the netCDF driver moves longitudes it judges to be past the antimeridian
+    by -360 degrees, both the values of a longitude variable and the origin of a grid on a 1-D
+    longitude axis. The multidimensional reader moves neither, so the two open modes put one cell
+    in two places (#1891). The driver decides while it opens the file, so the option need not
+    outlive the call, and the caller's own setting is put back.
+
+    Args:
+        prefix: The subdataset prefix, `"NETCDF"` for a netCDF file.
+        path: The file, or the `/vsimem/` path behind an in-memory one.
+        name: The variable.
+
+    Returns:
+        gdal.Dataset | None: The open variable, or `None` when GDAL reports failure that way.
+    """
+    with gdal.config_option("GDAL_NETCDF_CENTERLONG_180", "NO"):
+        return gdal.Open(f'{prefix}:"{path}":{name}')
+
+
 def _has_raster_plane(md_arr: gdal.MDArray) -> bool:
     """Whether GDAL can expose `md_arr` as a raster plane, decided without reading it.
 
@@ -6991,6 +7014,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # of one step read back as four, and a `sortby` came back unsorted. The flag makes
         # that path refuse in words, exactly as it already does for `where()`/`fillna()`.
         wrapped._rebuilt_in_memory = True
+        # A cut or a relabel records no step, but the steps before it still describe its cells.
+        # `to_crs` and `resample` come here with theirs already recorded, below the earlier ones.
+        if not wrapped._cf_history:
+            wrapped._inherit_cf_history(self)
         return wrapped
 
     def crop(self, *args, **kwargs) -> NetCDFBase:
@@ -8148,6 +8175,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self._carry_aux_dimension_coordinates(
             cast("NetCDFBase", result), aux_vars, operation
         )
+        cast("NetCDFBase", result)._inherit_cf_history(self)
         return cast("NetCDFBase", result)
 
     @staticmethod
@@ -8581,6 +8609,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         is a later cube holding the first cube's sentinel as a real measurement, which is
         then read as missing — change one of the sentinels before joining such cubes.
 
+        The result keeps the CF history of the first cube; the steps of the others are not in it.
+
         Callable either way: `NetCDFBase.concat([first, second], dim)` joins the list, and
         `first.concat([second], dim)` joins the receiver ahead of it. The two answer the
         same cube.
@@ -8657,6 +8687,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         one of them, coordinates included — two measurements a hundred hours apart are
         refused rather than fused into one step carrying the first's stamp. Use
         :meth:`concat` to put them end to end instead.
+
+        The result keeps the CF history of the first cube; the steps of the others are not in it.
 
         Args:
             objs: The cubes, containers or variables, all on the same grid. On an
@@ -9113,6 +9145,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 dims=ExtraDimensions(dims=extra, attrs=dim_attrs),
                 spatial_names=spatial_names,
             )
+            # Here, where every rebuild along a dimension starts, so an operation that records
+            # nothing keeps the steps before it. One that records takes them afresh.
+            result._inherit_cf_history(self)
         else:
             # A Dataset stores at most one (flattened) band axis, so collapse the
             # trailing band dimensions to a single (prod(sizes), rows, cols) store.
@@ -11017,7 +11052,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # the #1050/#1053 fixes to _classic_geotransform/_geolocation_source).
         path = getattr(self, "_vsimem_path", None) or self.file_name
         try:
-            ds = gdal.Open(f'NETCDF:"{path}":{var}')
+            ds = _open_classic_variable("NETCDF", path, var)
             if ds is not None:
                 result = ds.ReadAsArray()
             ds = None
@@ -11189,6 +11224,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # A group view's pickle recipe reopens the parent file, so it inherits the
         # parent's captured GDAL open options (#1025).
         view._open_options = self._open_options
+        self._hand_on_recorded_steps(view)
         return view
 
     def get_variable_names(self) -> list[str]:
@@ -11960,7 +11996,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # Prefer the real /vsimem backing path over a cosmetic from_bytes `name=` that
             # shadows file_name, so a named in-memory classic read reopens the true source (#1057).
             path = getattr(self, "_vsimem_path", None) or self.file_name
-            src = gdal.Open(f'{prefix}:"{path}":{variable_name}')
+            src = _open_classic_variable(prefix, path, variable_name)
             if src is None:
                 raise ValueError(
                     f"Could not open variable '{variable_name}' via "
@@ -12003,7 +12039,20 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # Record the raster built from the store, after every step above that may replace it, so a
         # streamed read is used only while this variable still reads as its store.
         cube._store_raster = cube._raster
+        self._hand_on_recorded_steps(cube)
         return cube
+
+    def _hand_on_recorded_steps(self, part: NetCDFBase) -> None:
+        """Give a variable or a group taken from this container the steps recorded on it.
+
+        Only steps taken in this session count: a part of a file nothing was done to does not
+        claim the file's own history, and taking it costs no look at the attribute.
+
+        Args:
+            part: The variable or group view, edited in place.
+        """
+        if self._cf_history:
+            part._inherit_cf_history(self)
 
     @staticmethod
     def _correct_flipped_geotransform(cube: NetCDFBase) -> None:
@@ -12596,7 +12645,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             updated = [*kept, *[ref for ref in add if ref not in kept]]
             if updated != current:
                 NetCDFBase._write_coordinate_refs(array, updated)
-        return NetCDF(dataset)
+        result = NetCDF(dataset)
+        result._inherit_cf_history(self)
+        return result
 
     @staticmethod
     def _write_coordinate_refs(array: gdal.MDArray, refs: list[str]) -> None:
@@ -12753,6 +12804,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         take the ones the other side has. Where both sides have agreeing coordinates, this
         variable's are kept, in its own units: hours `[0, 6]` plus days `[0, 0.25]` since one
         origin comes back as hours `[0, 6]`, the reverse as days `[0, 0.25]`, the same instants.
+
+        The CF history is this variable's as well. `other`'s steps are not in the result.
 
         When both carry band dimensions, their names and sizes must match, or the planes do not
         pair up and the call is refused. Their coordinate values may differ: two cuts of one
@@ -12954,7 +13007,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return layout
 
     def _label_combined(self, result: Any, source: Any) -> None:
-        """Copy the band layout onto the raster `_Analysis._combine` built.
+        """Copy the band layout and the history onto the raster `_Analysis._combine` built.
+
+        The result also takes this variable's CF history, the left operand's for two of them.
 
         Dimensions the operands disagree on keep their name and length and lose their
         coordinates, and the units carried for them in `_band_dim_time_attrs`, since neither
@@ -12972,6 +13027,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 disagreeing dimensions, and the partner to fill missing labels from, or `None`.
         """
         layout_source, disagreeing, partner = source
+        if isinstance(result, NetCDFBase):
+            result._inherit_cf_history(self)
         NetCDFBase._label_result_bands(result, layout_source)
         labelled = (
             (disagreeing or partner is not None)
@@ -13436,6 +13493,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         )
         NetCDFBase._carry_variable_attrs(container, name, self)
         container._inherit_cf_history(self)
+        # Only a change of form: what an untouched variable does not write, this does not either.
+        container._cf_history_inherited = self._cf_history_inherited
         return container
 
     def _write_netcdf(self, path: Path) -> None:
@@ -13624,6 +13683,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         result._scale = self._scale
         result._offset = self._offset
         NetCDFBase._copy_band_dim_metadata(result, self)
+        result._inherit_cf_history(self)
         return result
 
     @staticmethod
@@ -14498,6 +14558,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 if not (spans_dropped or src_arr.GetFullName() in coordinates):
                     remap.recreate(dst_sub, array_name, src_arr)
         rebuilt = NetCDF(dst_ds)
+        rebuilt._inherit_cf_history(self)
         return rebuilt if not self._group_path else rebuilt.get_group(self._group_path)
 
     @staticmethod
@@ -14884,6 +14945,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
         Creates or updates a single attribute on the root group.
 
+        `"history"` replaces the processing steps recorded so far. Steps recorded afterwards
+        are listed below it, in :attr:`cf_history` and in the saved file.
+
         Args:
             name: Attribute name (e.g. `"history"`,
                 `"Conventions"`).
@@ -14907,8 +14971,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # so the attribute is deleted first).
         write_single_attr(rg, name, value, overwrite=True)
         # A hand-set `history` takes precedence over the auto-stamped CF chain (#1706):
-        # record it as the override the write seams emit, so it is written verbatim and
-        # not duplicated by the accumulated lines.
+        # record it as the override the write seams emit, so it is written verbatim, not
+        # duplicated by the lines accumulated before it.
         if name == "history":
             self._set_history_override(str(value) if value is not None else None)
         self._invalidate_caches()

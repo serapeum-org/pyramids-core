@@ -10,7 +10,8 @@ mutating operations records itself and is stamped onto the written file.
 
 The chain is the single source of truth: it is seeded from an input file's own
 ``history`` on read, every mutating operation appends one line, and both NetCDFBase
-write seams emit it. A value set by hand through
+write seams emit it. An operation that records nothing, such as ``isel``, hands the
+chain on as it found it. A value set by hand through
 :meth:`pyramids.netcdf.NetCDFBase.set_global_attribute` overrides the chain rather
 than being duplicated by it. Raster / GeoTIFF ``history`` is out of scope — the
 mixin lives only on the two classes that write CF NetCDFBase.
@@ -111,6 +112,10 @@ class CFHistoryMixin:
     _cf_history: list[str]
     _cf_history_seed: str | None
     _cf_history_override: str | None
+    #: How many lines were stamped before the override was set: it stands in for those.
+    _cf_history_override_at: int = 0
+    #: Whether the chain was handed on from another object, and is not this store's own.
+    _cf_history_inherited: bool = False
 
     def _init_cf_history(self, seed: str | None = None) -> None:
         """Initialise the chain, optionally seeding it from an input file's history.
@@ -128,9 +133,15 @@ class CFHistoryMixin:
         self._cf_history_override = None
 
     def _combined_history(self) -> str | None:
-        """The verbatim seed with this session's stamped lines appended below it."""
+        """The verbatim seed with this session's stamped lines appended below it.
+
+        A hand-set override takes the place of the seed and of the lines stamped before it.
+        """
         seed: str | None = getattr(self, "_cf_history_seed", None)
         lines: list[str] = getattr(self, "_cf_history", []) or []
+        override: str | None = getattr(self, "_cf_history_override", None)
+        if override is not None:
+            seed, lines = override, lines[self._cf_history_override_at :]
         if seed and lines:
             return seed + "\n" + "\n".join(lines)
         if lines:
@@ -176,9 +187,11 @@ class CFHistoryMixin:
         self._cf_history = list(getattr(parent, "_cf_history", []) or [])
         self._cf_history_seed = getattr(parent, "_cf_history_seed", None)
         self._cf_history_override = getattr(parent, "_cf_history_override", None)
+        self._cf_history_override_at = parent._cf_history_override_at
         # The result's chain is now authoritative (it carries the parent's seed and
         # lines); mark it seeded so writing it never re-reads its own backing file.
         self._cf_history_seeded = True
+        self._cf_history_inherited = True
 
     def _drop_cf_history(self) -> None:
         """Clear all CF-history state so a deleted ``history`` is not resurrected on write.
@@ -192,42 +205,65 @@ class CFHistoryMixin:
         self._cf_history_seed = None
         self._cf_history_override = None
         self._cf_history_seeded = True
+        self._cf_history_inherited = False
 
     def _set_history_override(self, value: str | None) -> None:
         """Record a hand-set ``history`` that takes precedence over the chain.
+
+        :attr:`cf_history` answers with it, and lists the steps stamped afterwards below. The
+        chain it hides is kept, and is back when the override is cleared.
 
         Args:
             value: The exact string a caller set through
                 ``set_global_attribute("history", value)``. ``None`` clears it.
         """
         self._cf_history_override = value
+        self._cf_history_override_at = len(getattr(self, "_cf_history", None) or [])
 
     @property
     def cf_history(self) -> str:
-        """The full provenance chain (verbatim seed + stamped lines) as text, ``""`` if empty."""
+        """The full provenance chain (verbatim seed + stamped lines) as text, ``""`` if empty.
+
+        An operation that records no step of its own, such as `isel` or `v * 2`, keeps the lines
+        it was given. A `history` set by hand replaces them, and later steps are listed below it.
+
+        Examples:
+            - A selection after a recorded step still names that step:
+                ```python
+                >>> from pyramids.netcdf import NetCDFBase
+                >>> cube = NetCDFBase.read_file("tests/data/netcdf/cf__5v__1d4-4d1__y-asc.nc")
+                >>> first = cube.diff("time").isel(time=0)
+                >>> [line.split(": ")[1] for line in first.cf_history.splitlines()]
+                ['diff']
+
+                ```
+        """
         self._ensure_cf_history_seeded()
         return self._combined_history() or ""
 
     def _history_to_write(self) -> str | None:
         """The ``history`` value a writer should force onto the file, or ``None`` to leave it.
 
-        A hand-set override wins outright (it is not duplicated by the chain).
+        A hand-set override wins over the chain it was set on (it is not duplicated by
+        it), and the steps stamped after it follow below.
         Otherwise, when this session stamped at least one line, the combined
         chain (verbatim seed + new lines) is returned so the lineage is extended.
+        So is an inherited chain that is only a seed: the object was built in memory from
+        another, and its store has no ``history`` of its own for the writer to copy.
         With no override and no stamped line, ``None`` is returned so the writer
         leaves whatever it already copied untouched — a pristine cube keeps no
         ``history`` key, and an unmodified round-trip preserves the source's
         ``history`` **verbatim** rather than rewriting a normalised copy of it.
 
         Returns:
-            str | None: The override, else the combined chain when ops ran, else
-            ``None``.
+            str | None: The override with any later steps, else the combined chain when ops
+            ran or it was inherited, else ``None``.
         """
         self._ensure_cf_history_seeded()
         override: str | None = getattr(self, "_cf_history_override", None)
         if override is not None:
-            return override
-        if getattr(self, "_cf_history", None):
+            return self._combined_history() or ""
+        if getattr(self, "_cf_history", None) or self._cf_history_inherited:
             return self._combined_history()
         return None
 
