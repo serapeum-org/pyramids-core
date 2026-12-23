@@ -370,7 +370,7 @@ def _cmd_slope(args: argparse.Namespace) -> int:
     array = ds.terrain.slope(band=args.band, units=args.units)
     Dataset.from_array(
         np.asarray(array),
-        no_data_value=ds.no_data_value[0],
+        no_data_value=ds.no_data_value[args.band],
         geo_ref=_georef_like(ds),
     ).io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -391,7 +391,7 @@ def _cmd_aspect(args: argparse.Namespace) -> int:
     array = ds.terrain.aspect(band=args.band)
     Dataset.from_array(
         np.asarray(array),
-        no_data_value=ds.no_data_value[0],
+        no_data_value=ds.no_data_value[args.band],
         geo_ref=_georef_like(ds),
     ).io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -415,7 +415,7 @@ def _cmd_hillshade(args: argparse.Namespace) -> int:
     )
     Dataset.from_array(
         np.asarray(array),
-        no_data_value=ds.no_data_value[0],
+        no_data_value=ds.no_data_value[args.band],
         geo_ref=_georef_like(ds),
     ).io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -436,7 +436,7 @@ def _cmd_focal_mean(args: argparse.Namespace) -> int:
     array = ds.analysis.focal_mean(args.radius, band=args.band)
     Dataset.from_array(
         np.asarray(array),
-        no_data_value=ds.no_data_value[0],
+        no_data_value=ds.no_data_value[args.band],
         geo_ref=_georef_like(ds),
     ).io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
@@ -457,7 +457,7 @@ def _cmd_focal_std(args: argparse.Namespace) -> int:
     array = ds.analysis.focal_std(args.radius, band=args.band)
     Dataset.from_array(
         np.asarray(array),
-        no_data_value=ds.no_data_value[0],
+        no_data_value=ds.no_data_value[args.band],
         geo_ref=_georef_like(ds),
     ).io.to_file(args.output)
     info_print(args, f"wrote {args.output}")

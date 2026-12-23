@@ -473,6 +473,24 @@ class TestRasterTerrainAndFocal:
             nd = Dataset.read_file(out).no_data_value[0]
             assert nd == -32768.0, f"{verb} dropped the source nodata: declared {nd}"
 
+    def test_terrain_uses_selected_band_nodata(self, tmp_path):
+        """--band N declares band N's sentinel, not band 0's (review rr1 M1).
+
+        The engine fills gaps with the selected band's no-data value, so the
+        re-wrapped output must declare that same band's sentinel.
+        """
+        src = str(tmp_path / "mb.tif")
+        Dataset.from_array(
+            np.arange(32, dtype="float32").reshape(2, 4, 4),
+            no_data_value=[-9999.0, -32768.0],
+            geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+        ).io.to_file(src)
+        for verb in ("slope", "aspect", "hillshade", "focal-mean", "focal-std"):
+            out = str(tmp_path / f"{verb}.tif")
+            assert main(["raster", verb, src, out, "--band", "1"]) == 0, verb
+            nd = Dataset.read_file(out).no_data_value[0]
+            assert nd == -32768.0, f"{verb} --band 1 declared band 0's nodata: {nd}"
+
     def test_slope_writes_a_raster(self, ramp, tmp_path):
         """slope writes a single-band raster on the source grid."""
         out = str(tmp_path / "slope.tif")
