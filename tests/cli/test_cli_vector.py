@@ -158,7 +158,7 @@ class TestVectorPlotParity:
     """#1919 — vector plot (cleopatra, headless)."""
 
     def test_plot_writes_png(self, tmp_path):
-        """plot renders features to a PNG via cleopatra under the Agg backend."""
+        """plot renders features to a PNG under the headless Agg backend."""
         src = str(Path(__file__).parents[1] / "data" / "coello_polygons.geojson")
         out = str(tmp_path / "v.png")
         assert main(["vector", "plot", src, out]) == 0
