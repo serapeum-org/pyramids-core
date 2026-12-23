@@ -23,6 +23,7 @@ except ImportError:  # pragma: no cover - matplotlib is a viz-extra dependency
     plt = None
 _MATPLOTLIB_IMPORT = plt is not None
 
+from pyramids.dataset import Dataset, GeoReference
 from pyramids.netcdf.ugrid import _drivers
 from pyramids.netcdf.ugrid._drivers import MESH_DRIVER_API_VERSION
 from pyramids.netcdf.ugrid.connectivity import Connectivity
@@ -368,3 +369,50 @@ def mdarray_names(path) -> set:
     names = set(ds.GetRootGroup().GetMDArrayNames())
     ds = None
     return names
+
+
+def make_square_row(
+    values,
+    *,
+    epsg: int = 32631,
+    location: str = "face",
+    nodata: float | None = -9999.0,
+    x0: float = 0.0,
+    size: float = 1.0,
+    n: int | None = None,
+) -> MeshDataset:
+    """A row of square faces holding `values` as `depth`: the mesh twin of a one-row raster.
+
+    `values` may lead with a time axis. `n` is the number of squares, needed only when the
+    variable is not on the faces.
+    """
+    array = np.asarray(values, dtype="float64")
+    n = array.shape[-1] if n is None else n
+    mesh = MeshDataset.from_arrays(
+        node_x=np.tile(x0 + size * np.arange(n + 1.0), 2),
+        node_y=np.repeat([0.0, size], n + 1),
+        face_node_connectivity=np.array(
+            [[i, i + 1, i + n + 2, i + n + 1] for i in range(n)]
+        ),
+        data={"depth": array},
+        data_locations={"depth": location},
+        epsg=epsg,
+    )
+    mesh["depth"].nodata = nodata
+    return mesh
+
+
+def make_raster_row(
+    values,
+    *,
+    epsg: int = 32631,
+    nodata: float | None = -9999.0,
+    x0: float = 0.0,
+    size: float = 1.0,
+) -> Dataset:
+    """The one-row raster covering the same squares as `make_square_row`."""
+    return Dataset.from_array(
+        np.array([values], dtype="float64"),
+        no_data_value=nodata,
+        geo_ref=GeoReference(top_left_corner=(x0, size), cell_size=size, epsg=epsg),
+    )

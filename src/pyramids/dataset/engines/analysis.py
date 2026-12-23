@@ -37,7 +37,10 @@ from pyramids.base._array_ops import (
     declared_gap,
     fill_dtype,
     isin_values,
+    match_values,
+    normalize_values,
     round_values,
+    stretch_values,
 )
 from pyramids.base._array_ops import (
     fillna as fillna_kernel,
@@ -5933,15 +5936,7 @@ class _Analysis(_Engine["Dataset"]):
                 so stored sentinels are excluded from the range rather than
                 skewing it.
         """
-        array = np.asarray(array, dtype=float)
-        if not np.isfinite(array).any():
-            return np.full_like(array, np.nan)
-        array_min = np.nanmin(array)
-        array_max = np.nanmax(array)
-        span = array_max - array_min
-        if span == 0:
-            return np.where(np.isnan(array), np.nan, 0.0)
-        return np.asarray((array - array_min) / span)
+        return normalize_values(array)
 
     @staticmethod
     def _rescale(
@@ -6436,8 +6431,6 @@ class _Analysis(_Engine["Dataset"]):
                 ```
         """
         reference_band = band if reference_band is None else reference_band
-        if bins < 1:
-            raise ValueError(f"bins must be >= 1, got {bins}.")
         validate_band_index(band, self._ds.band_count)
         validate_band_index(reference_band, reference.band_count)
 
@@ -6454,38 +6447,9 @@ class _Analysis(_Engine["Dataset"]):
         ref_valid = self._finite_value_mask(
             ref, reference.analysis._physical_no_data(reference_band)
         )
-        if not source_valid.any() or not ref_valid.any():
-            raise ValueError(
-                "histogram matching needs finite samples in both the source and "
-                "reference bands after masking no-data / NaN."
-            )
-
-        source_values = source[source_valid]
-        if source_values.min() == source_values.max():
-            raise ValueError(
-                "histogram matching needs a source band with a range to remap; "
-                f"every valid pixel is {float(source_values.min())}."
-            )
-        # Match on the quantile functions rather than fixed-width bin centres: sampling
-        # each distribution at `bins + 1` evenly spaced probabilities (including 0 and 1)
-        # lets the output reach the reference's true min/max and span a continuous range,
-        # instead of being capped to `bins` bin-centre levels. `probs` is strictly
-        # increasing, so the inverse interpolation back to reference values never relies
-        # on numpy's unspecified behaviour for a non-increasing `xp`.
-        probs = np.linspace(0.0, 1.0, bins + 1)
-        source_quantiles = np.quantile(source_values, probs)
-        ref_quantiles = np.quantile(ref[ref_valid], probs)
-        probability = np.interp(source_values, source_quantiles, probs)
-        matched_values = np.interp(probability, probs, ref_quantiles)
-
-        # NaN-fill the unpacked float output and declare NaN its no-data, so the output's no-data
-        # can never collide with a valid remapped value. The stored sentinel could land inside the
-        # matched/stretched output range (e.g. a reference range straddling it) and alias a valid
-        # cell as a gap (#1564); NaN is a float raster's natural no-data, caught by `isfinite`.
-        fill = np.nan
-        out_values = np.full(source.shape, fill, dtype="float64")
-        out_values[source_valid] = matched_values
-        return self._single_band_float_like(out_values, nodata=fill)
+        # NaN is the output's declared no-data, so a gap can never collide with a remapped value.
+        matched = match_values(source, source_valid, ref, ref_valid, bins)
+        return self._single_band_float_like(matched, nodata=np.nan)
 
     def percentile_stretch(
         self, lower: float = 2.0, upper: float = 98.0, *, band: int = 0
@@ -6553,10 +6517,6 @@ class _Analysis(_Engine["Dataset"]):
 
                 ```
         """
-        if not 0.0 <= lower < upper <= 100.0:
-            raise ValueError(
-                f"require 0 <= lower < upper <= 100, got lower={lower}, upper={upper}."
-            )
         validate_band_index(band, self._ds.band_count)
 
         source = np.asarray(self._ds.io.read_array(band=band), dtype=float).reshape(
@@ -6567,26 +6527,9 @@ class _Analysis(_Engine["Dataset"]):
         # percentiles.
         source_nodata = self._physical_no_data(band)
         valid = self._finite_value_mask(source, source_nodata)
-        if not valid.any():
-            raise ValueError(
-                "percentile stretch needs finite samples after masking no-data / NaN."
-            )
-
-        low_value, high_value = np.percentile(source[valid], [lower, upper])
-        if high_value == low_value:
-            raise ValueError(
-                f"degenerate stretch: the {lower} and {upper} percentiles are "
-                f"both {low_value}."
-            )
-
-        stretched = np.clip((source - low_value) / (high_value - low_value), 0.0, 1.0)
-        # NaN-fill the unpacked float output and declare NaN its no-data, so the output's no-data
-        # can never collide with a valid stretched value. The stored sentinel could land inside the
-        # [0, 1] stretch range and alias a valid cell as a gap (#1564); NaN is a float raster's
-        # natural no-data, caught by `isfinite`.
-        fill = np.nan
-        out_values = np.where(valid, stretched, fill)
-        return self._single_band_float_like(out_values, nodata=fill)
+        # NaN is the output's declared no-data, so a gap can never collide with a stretched value.
+        stretched = stretch_values(source, valid, lower, upper)
+        return self._single_band_float_like(stretched, nodata=np.nan)
 
     def to_image(
         self,

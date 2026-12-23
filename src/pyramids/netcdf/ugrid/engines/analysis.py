@@ -1,8 +1,9 @@
 """Analysis engine for :class:`~pyramids.netcdf.ugrid.dataset.MeshDataset` (``mesh.analysis``).
 
-Owns the per-element analysis family -- the cell-wise transforms (``apply`` / ``combine`` /
-``astype`` / ``round`` / ``clip`` / ``fillna`` / ``where`` / ``isin`` / ``isnull`` /
-``notnull``), the
+Owns the per-element analysis family -- the cell-wise transforms (``apply`` / ``combine`` / ``calc`` /
+``astype`` / ``round`` / ``clip`` / ``fillna`` / ``fill_domain`` / ``where`` / ``isin`` /
+``isnull`` / ``notnull``), the rescalers (``normalize`` / ``percentile_stretch`` /
+``match_histogram``), the
 value comparisons (``equals`` / ``identical``), the focal (neighbourhood) aggregations
 (``focal_mean`` / ``focal_std`` / ``focal_apply``), the morphology / coverage helpers (``sieve`` /
 ``proximity`` / ``footprint``), the spatial fillers (``fill_na_spatial`` / ``laplace_interpolate``),
@@ -41,6 +42,7 @@ from pyramids.base import _array_ops
 from pyramids.base._errors import CRSError
 from pyramids.base._reductions import gaps_as_nan, reduce_by_label
 from pyramids.base.geodesy import _area_scale, geodesic_geometry_area
+from pyramids.dataset._calc import eval_calc
 from pyramids.netcdf.ugrid import analysis as _analysis
 from pyramids.netcdf.ugrid import fill as _fill
 from pyramids.netcdf.ugrid import focal as _focal
@@ -149,23 +151,14 @@ class _MeshAnalysis(_MeshEngine):
             apply: A function of one variable.
             broadcast_equals: Whether two meshes hold the same values.
         """
-        if not isinstance(other, _MeshFacades):
-            raise TypeError(
-                f"combine: expected another MeshDataset, got {type(other).__name__}."
-            )
+        self._require_mesh_operand("combine", other)
         if not callable(func):
             raise TypeError(
                 f"combine: func must be callable, got {type(func).__name__}."
             )
         mine = self._ds._facade_variable("combine", variable_name)
-        self._ds._assert_same_topology(other, "combine")
-        theirs = other._facade_variable("combine", mine.name)
+        theirs = self._matching_variable("combine", mine, other)
         left, right = np.asarray(mine.data), np.asarray(theirs.data)
-        if left.shape != right.shape or mine.location != theirs.location:
-            raise ValueError(
-                f"combine: variable {mine.name!r} is {left.shape} on the {mine.location}s "
-                f"here and {right.shape} on the {theirs.location}s in the other mesh."
-            )
         domain = _array_ops.notnull(left, mine.nodata) & _array_ops.notnull(
             right, theirs.nodata
         )
@@ -180,6 +173,385 @@ class _MeshAnalysis(_MeshEngine):
         )
         result[domain] = values
         return cast("MeshDataset", self._ds._rewrap(mine, result, nodata=np.nan))
+
+    @staticmethod
+    def _require_mesh_operand(operation: str, other: Any) -> None:
+        """Refuse a second operand that is not a mesh.
+
+        Args:
+            operation: The calling method's name, for the message.
+            other: The operand to check.
+
+        Raises:
+            TypeError: `other` is not a `MeshDataset`.
+        """
+        if not isinstance(other, _MeshFacades):
+            raise TypeError(
+                f"{operation}: expected another MeshDataset, got {type(other).__name__}."
+            )
+
+    def _matching_variable(self, operation: str, mine: Any, other: MeshDataset) -> Any:
+        """The variable of `other` that lines up element for element with `mine`.
+
+        Args:
+            operation: The calling method's name, for the messages.
+            mine: This mesh's variable.
+            other: The mesh to read its namesake from.
+
+        Returns:
+            MeshVariable: `other`'s variable of the same name, shape and location.
+
+        Raises:
+            AlignmentError: The meshes do not share a topology.
+            KeyError: `other` has no variable of that name.
+            ValueError: The variable has another shape or mesh location in `other`.
+        """
+        self._ds._assert_same_topology(other, operation)
+        theirs = other._facade_variable(operation, mine.name)
+        shape, other_shape = np.shape(mine.data), np.shape(theirs.data)
+        if shape != other_shape or mine.location != theirs.location:
+            raise ValueError(
+                f"{operation}: variable {mine.name!r} is {shape} on the {mine.location}s "
+                f"here and {other_shape} on the {theirs.location}s in the other mesh."
+            )
+        return theirs
+
+    def calc(
+        self,
+        expr: str,
+        *others: MeshDataset,
+        variable_name: str | None = None,
+        dtype: str | None = None,
+    ) -> MeshDataset:
+        """Evaluate a string expression over one variable of this mesh and of others.
+
+        The mesh form of the raster `calc`: this mesh is bound to `A` and each mesh in `others`
+        to `B`, `C`, ... The expression runs through the same whitelist, never `eval`, so only
+        arithmetic, single comparisons and a few `np.<func>` calls (`where`, `clip`, `log`,
+        `log10`, `exp`, `sqrt`, `abs`, `minimum`, `maximum`, `power`) are allowed.
+
+        An element that is a gap in any operand is a gap in the result, as in :meth:`combine`.
+        The raster `calc` differs: there the no-data value takes part in the arithmetic.
+
+        Args:
+            expr: The expression, e.g. `"(A - B) / B"`.
+            *others: More meshes on the same topology, at most 25.
+            variable_name: The variable to read, named alike in every mesh (default: the only
+                one).
+            dtype: Cast the result to this type. An integer type is refused while the result
+                has gaps, since it could not mark them.
+
+        Returns:
+            MeshDataset: This mesh with the variable replaced by the result, as floating point
+            with `NaN` for the gaps unless `dtype` says otherwise. A comparison gives `0.0` and
+            `1.0`.
+
+        Raises:
+            TypeError: An operand is not a mesh.
+            AlignmentError: The meshes do not share a topology.
+            KeyError: A mesh has no variable of that name.
+            ValueError: There are more than 26 inputs, the expression uses something it may not,
+                or the variable has another shape or location in one of the meshes.
+            SyntaxError: `expr` is not a valid expression.
+
+        Examples:
+            - The relative change between two runs:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> def run(depth):
+                ...     return MeshDataset.from_arrays(
+                ...         node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...         node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...         face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...         data={"depth": np.array(depth)},
+                ...     )
+                >>> change = run([3.0, np.nan]).analysis.calc("(A - B) / B", run([2.0, 1.0]))
+                >>> change["depth"].data.tolist()
+                [0.5, nan]
+
+                ```
+
+        See Also:
+            combine: A Python function of two meshes instead of an expression.
+            apply: A function of one variable.
+        """
+        for other in others:
+            self._require_mesh_operand("calc", other)
+        if len(others) > 25:
+            raise ValueError("calc supports at most 26 input meshes (bound A..Z).")
+        mine = self._ds._facade_variable("calc", variable_name)
+        operands = [
+            mine,
+            *(self._matching_variable("calc", mine, other) for other in others),
+        ]
+        arrays = [np.asarray(operand.data) for operand in operands]
+        domain = np.ones(arrays[0].shape, dtype=bool)
+        for operand, array in zip(operands, arrays):
+            domain &= _array_ops.notnull(array, operand.nodata)
+        # Only the elements every operand holds are handed over, so a sentinel is never
+        # multiplied as if it were a measurement.
+        values = np.asarray(
+            eval_calc(
+                expr,
+                {chr(ord("A") + i): array[domain] for i, array in enumerate(arrays)},
+            )
+        )
+        result = np.full(
+            domain.shape, np.nan, dtype=np.result_type(values.dtype, np.float32)
+        )
+        # A scalar expression such as `"1"` broadcasts over the domain here.
+        result[domain] = values
+        declared: Any = np.nan
+        if dtype is not None:
+            result, declared = _array_ops.astype_values(
+                result, dtype, domain=domain, sentinel=None, operation="calc"
+            )
+        return cast("MeshDataset", self._ds._rewrap(mine, result, nodata=declared))
+
+    def fill_domain(self, value: float, variable_name: str | None = None) -> Any:
+        """Set every element that holds data to one value; a gap stays a gap.
+
+        The opposite of :meth:`fillna`, which writes to the gaps.
+
+        Args:
+            value: The value to write. An integer variable widens to float when it cannot hold
+                it.
+            variable_name: Variable to act on (default: the only one).
+
+        Returns:
+            MeshDataset: A new dataset with the domain filled.
+
+        Examples:
+            - Mark the faces that have a value:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"depth": np.array([5.0, np.nan])},
+                ... )
+                >>> mesh.analysis.fill_domain(1.0)["depth"].data.tolist()
+                [1.0, nan]
+
+                ```
+
+        See Also:
+            fillna: Write to the gaps instead.
+        """
+        var = self._ds._facade_variable("fill_domain", variable_name)
+        values = np.asarray(var.data)
+        domain = _array_ops.notnull(values, var.nodata)
+        filled = values.astype(_array_ops.fill_dtype(values.dtype, value), copy=True)
+        filled[domain] = value
+        return self._ds._rewrap(var, filled)
+
+    def normalize(self, variable_name: str | None = None) -> np.typing.NDArray:
+        """Rescale a variable into `0.0`-`1.0` over its own range, leaving the gaps out.
+
+        Like the raster `normalize`, this answers the array rather than a dataset. A temporal
+        variable is rescaled over every step at once, so the steps stay comparable.
+
+        Args:
+            variable_name: Variable to act on (default: the only one).
+
+        Returns:
+            np.ndarray: The rescaled values, `NaN` in the gaps, and `0.0` throughout for a
+            constant variable.
+
+        Examples:
+            - Three values and a gap:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"z": np.array([1.0, 2.0, 3.0, np.nan])},
+                ...     data_locations={"z": "node"},
+                ... )
+                >>> mesh.analysis.normalize().tolist()
+                [0.0, 0.5, 1.0, nan]
+
+                ```
+
+        See Also:
+            percentile_stretch: Rescale between two percentiles, so outliers do not set the
+                range.
+        """
+        var = self._ds._facade_variable("normalize", variable_name)
+        return _array_ops.normalize_values(
+            gaps_as_nan(np.asarray(var.data), var.nodata)
+        )
+
+    def percentile_stretch(
+        self,
+        lower: float = 2.0,
+        upper: float = 98.0,
+        *,
+        variable_name: str | None = None,
+    ) -> Any:
+        """Rescale so two percentiles become `0` and `1`, clipping everything outside them.
+
+        Args:
+            lower: The percentile that becomes `0`. Defaults to 2.
+            upper: The percentile that becomes `1`. Defaults to 98.
+            variable_name: Variable to act on (default: the only one).
+
+        Returns:
+            MeshDataset: A new dataset with the stretched values, `NaN` in the gaps.
+
+        Raises:
+            ValueError: The percentiles do not satisfy `0 <= lower < upper <= 100`, the variable
+                holds no data, or both percentiles fall on the same value.
+
+        Examples:
+            - The lower half of the values fills the whole range:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...     node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...     data={"z": np.array([1.0, 2.0, 3.0, np.nan])},
+                ...     data_locations={"z": "node"},
+                ... )
+                >>> mesh.analysis.percentile_stretch(0, 50)["z"].data.tolist()
+                [0.0, 1.0, 1.0, nan]
+
+                ```
+
+        See Also:
+            normalize: Rescale over the full range.
+            match_histogram: Rescale onto another variable's distribution.
+        """
+        var = self._ds._facade_variable("percentile_stretch", variable_name)
+        values = gaps_as_nan(np.asarray(var.data), var.nodata)
+        stretched = _array_ops.stretch_values(values, np.isfinite(values), lower, upper)
+        return self._ds._rewrap(var, stretched, nodata=np.nan)
+
+    def match_histogram(
+        self,
+        reference: MeshDataset,
+        *,
+        variable_name: str | None = None,
+        reference_variable: str | None = None,
+        bins: int = 256,
+    ) -> Any:
+        """Remap a variable so its distribution matches a reference's.
+
+        Only the values are compared, so the two meshes need not share a topology.
+
+        Args:
+            reference: The mesh whose distribution is matched.
+            variable_name: Variable to remap (default: the only one).
+            reference_variable: Variable of `reference` to match (default: the one named like
+                the variable being remapped).
+            bins: How many quantile levels sample each distribution. Defaults to 256.
+
+        Returns:
+            MeshDataset: A new dataset with the remapped values, `NaN` in the gaps.
+
+        Raises:
+            TypeError: `reference` is not a mesh.
+            KeyError: Either mesh has no variable of the name asked for.
+            ValueError: `bins` is less than 1, either variable holds no data, or the variable
+                being remapped holds a single value throughout.
+
+        Examples:
+            - Three values spread over a wider reference:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> def field(values):
+                ...     return MeshDataset.from_arrays(
+                ...         node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+                ...         node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+                ...         face_node_connectivity=np.array([[0, 1, 2], [0, 2, 3]]),
+                ...         data={"z": np.array(values)},
+                ...         data_locations={"z": "node"},
+                ...     )
+                >>> matched = field([1.0, 2.0, 3.0, np.nan]).analysis.match_histogram(
+                ...     field([10.0, 20.0, 30.0, 40.0])
+                ... )
+                >>> matched["z"].data.tolist()
+                [10.0, 25.0, 40.0, nan]
+
+                ```
+
+        See Also:
+            percentile_stretch: Rescale between two percentiles of the variable itself.
+        """
+        self._require_mesh_operand("match_histogram", reference)
+        var = self._ds._facade_variable("match_histogram", variable_name)
+        other = reference._facade_variable(
+            "match_histogram",
+            var.name if reference_variable is None else reference_variable,
+        )
+        values = gaps_as_nan(np.asarray(var.data), var.nodata)
+        target = gaps_as_nan(np.asarray(other.data), other.nodata)
+        matched = _array_ops.match_values(
+            values, np.isfinite(values), target, np.isfinite(target), bins
+        )
+        return self._ds._rewrap(var, matched, nodata=np.nan)
+
+    def data_extent(self, variable_name: str | None = None) -> np.typing.NDArray | None:
+        """Bounding box of the faces a variable holds data on.
+
+        `total_bounds` is the box of the whole mesh; this is the box of its :meth:`footprint`.
+        As there, a dry face still counts: it holds a value.
+
+        Args:
+            variable_name: Face variable to act on (default: the only one).
+
+        Returns:
+            np.ndarray | None: `[minx, miny, maxx, maxy]`, or `None` when no face holds data.
+
+        Raises:
+            ValueError: The variable is not one value per face (select a step first).
+
+        Examples:
+            - Data on the left square only:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf.ugrid import MeshDataset
+                >>> mesh = MeshDataset.from_arrays(
+                ...     node_x=np.array([0.0, 1.0, 2.0, 0.0, 1.0, 2.0]),
+                ...     node_y=np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                ...     face_node_connectivity=np.array([[0, 1, 4, 3], [1, 2, 5, 4]]),
+                ...     data={"depth": np.array([5.0, np.nan])},
+                ... )
+                >>> mesh.analysis.data_extent().tolist()
+                [0.0, 0.0, 1.0, 1.0]
+
+                ```
+
+        See Also:
+            footprint: The outline itself rather than its box.
+        """
+        # Reads the nodes of the faces that hold data; a 1D mesh has no faces (#1652).
+        mesh = self._ds._require_mesh2d("data_extent")
+        var = self._ds._facade_variable("data_extent", variable_name)
+        values = np.asarray(var.data)
+        if var.location != "face" or values.shape != (mesh.n_face,):
+            raise ValueError(
+                f"data_extent: expected one value per face -- a 1-D array of {mesh.n_face}, "
+                f"got shape {values.shape} on the {var.location}s. Select a single step "
+                "first, e.g. with isel(time=...)."
+            )
+        faces = mesh.face_node_connectivity.as_masked()[
+            _array_ops.notnull(values, var.nodata)
+        ]
+        nodes = np.ma.compressed(faces)
+        extent = None
+        if nodes.size:
+            x, y = mesh.node_x[nodes], mesh.node_y[nodes]
+            extent = np.array([x.min(), y.min(), x.max(), y.max()], dtype="float64")
+        return extent
 
     def astype(self, dtype: Any, variable_name: str | None = None) -> Any:
         """Cast variable values to a different dtype.
