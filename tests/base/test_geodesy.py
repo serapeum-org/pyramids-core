@@ -19,6 +19,7 @@ from pyramids.base.geodesy import (
     geodesic_distance,
     geodesic_geometry_area,
     geodesic_geometry_length,
+    geodesic_points,
     ground_distance_in_crs,
 )
 
@@ -215,6 +216,79 @@ class TestGeodesicAzimuth:
     def test_projected_crs_contributes_its_datum_ellipsoid(self):
         """A projected CRS measures on its own datum (UTM 36N is WGS 84)."""
         assert geodesic_azimuth(0.0, 0.0, 1.0, 0.0, crs=32636) == pytest.approx(90.0)
+
+
+class TestGeodesicPoints:
+    """Densify a vertex sequence along the geodesic (issue #1895)."""
+
+    def test_amsterdam_los_angeles_densification(self):
+        """AMS->LAX at 100 km steps: 91 vertices reaching 64.55 N, gaps <= 100 km."""
+        lons, lats = geodesic_points(
+            [4.76, -118.41], [52.31, 33.94], max_step_m=100_000
+        )
+        assert lons.shape == lats.shape == (91,)
+        assert round(float(lats.max()), 2) == 64.55
+        geod = Geod(ellps="WGS84")
+        _, _, gaps = geod.inv(lons[:-1], lats[:-1], lons[1:], lats[1:])
+        assert float(np.max(gaps)) <= 100_000.0
+        assert float(np.max(gaps)) == pytest.approx(99750.0, abs=1.0)
+
+    def test_endpoints_are_kept_exactly(self):
+        """The original vertices survive unchanged at the ends."""
+        lons, lats = geodesic_points(
+            [4.76, -118.41], [52.31, 33.94], max_step_m=100_000
+        )
+        assert (lons[0], lats[0]) == (4.76, 52.31)
+        assert (lons[-1], lats[-1]) == (-118.41, 33.94)
+
+    def test_short_segment_keeps_only_its_endpoints(self):
+        """A leg already under the step gets no intermediate points."""
+        lons, lats = geodesic_points([0.0, 0.1], [0.0, 0.0], max_step_m=100_000)
+        assert lons.tolist() == [0.0, 0.1]
+        assert lats.tolist() == [0.0, 0.0]
+
+    def test_interior_vertices_are_preserved(self):
+        """Every original vertex of a multi-segment line is kept, in order."""
+        lons, lats = geodesic_points(
+            [0.0, 10.0, 10.0], [0.0, 0.0, 5.0], max_step_m=100_000
+        )
+        pts = set(zip(lons.round(6).tolist(), lats.round(6).tolist()))
+        assert {(0.0, 0.0), (10.0, 0.0), (10.0, 5.0)} <= pts
+
+    @pytest.mark.parametrize("step", [0.0, -1.0, -100_000.0])
+    def test_non_positive_step_raises(self, step: float):
+        """`max_step_m` must be a positive distance."""
+        with pytest.raises(ValueError, match="max_step_m"):
+            geodesic_points([0.0, 1.0], [0.0, 0.0], max_step_m=step)
+
+    def test_antimeridian_is_densified_without_splitting(self):
+        """Tokyo->SF crosses the antimeridian; the points follow the geodesic, which
+        bows far north, and the longitudes span both sides of +-180 (a planar map
+        would draw the join straight across the world -- the docstring says so)."""
+        lons, lats = geodesic_points(
+            [139.78, -122.38], [35.55, 37.62], max_step_m=200_000
+        )
+        assert lons.shape[0] > 2
+        assert float(lats.max()) >= 48.0
+        assert float(lons.min()) < -170.0 and float(lons.max()) > 170.0
+
+    def test_non_finite_coordinate_raises(self):
+        """A non-finite coordinate is refused, naming the argument."""
+        with pytest.raises(ValueError, match="lats"):
+            geodesic_points([0.0, 1.0], [0.0, float("inf")], max_step_m=100_000)
+
+    def test_mismatched_lengths_raise(self):
+        """`lons` and `lats` must describe the same vertices."""
+        with pytest.raises(ValueError, match="same length"):
+            geodesic_points([0.0, 1.0, 2.0], [0.0, 0.0], max_step_m=100_000)
+
+    def test_projected_crs_uses_its_datum(self):
+        """`crs` selects the ellipsoid; UTM 36N (WGS 84) matches the default."""
+        a_lon, a_lat = geodesic_points([0.0, 1.0], [0.0, 0.0], max_step_m=50_000)
+        b_lon, b_lat = geodesic_points(
+            [0.0, 1.0], [0.0, 0.0], max_step_m=50_000, crs=32636
+        )
+        assert np.allclose(a_lon, b_lon) and np.allclose(a_lat, b_lat)
 
 
 class TestGroundDistanceInCRS:

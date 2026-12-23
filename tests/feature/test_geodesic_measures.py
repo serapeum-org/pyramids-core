@@ -11,7 +11,8 @@ from __future__ import annotations
 import geopandas as gpd
 import numpy as np
 import pytest
-from shapely.geometry import LineString, Point, Polygon
+from pyproj import Geod
+from shapely.geometry import LineString, MultiLineString, Point, Polygon
 
 import pyramids.feature.collection as collection_module
 from pyramids.base._errors import CRSError, InvalidGeometryError
@@ -356,6 +357,94 @@ class TestGeodesicAzimuth:
         fc = FeatureCollection(gpd.GeoDataFrame(geometry=[Point(0, 0)]))
         with pytest.raises(CRSError, match="has no CRS"):
             fc.geodesic_azimuth(Point(1, 0))
+
+
+class TestGeodesicSegmentize:
+    """Densify lines along the geodesic, against the planar `segmentize` (#1895)."""
+
+    AMS = (4.76, 52.31)
+    LAX = (-118.41, 33.94)
+
+    def test_amsterdam_los_angeles(self):
+        """100 km steps give 91 vertices reaching 64.55 N, length still 8977.5 km."""
+        route = LineString([self.AMS, self.LAX])
+        fc = FeatureCollection(
+            gpd.GeoDataFrame({"route": ["AMS-LAX"]}, geometry=[route], crs=4326)
+        )
+        dense = fc.geodesic_segmentize(100_000)
+        coords = list(dense.geometry.iloc[0].coords)
+        assert len(coords) == 91
+        assert round(max(lat for _lon, lat in coords), 2) == 64.55
+        assert round(float(dense.geodesic_length(unit="km").iloc[0]), 1) == 8977.5
+
+    def test_attributes_and_crs_are_kept(self):
+        """The attribute columns and the CRS survive the densification."""
+        route = LineString([self.AMS, self.LAX])
+        fc = FeatureCollection(
+            gpd.GeoDataFrame({"route": ["AMS-LAX"]}, geometry=[route], crs=4326)
+        )
+        dense = fc.geodesic_segmentize(100_000)
+        assert dense["route"].iloc[0] == "AMS-LAX"
+        assert dense.crs == fc.crs
+
+    def test_no_gap_exceeds_the_step(self):
+        """No two neighbouring points are more than the step apart on the ground."""
+        fc = _fc([LineString([self.AMS, self.LAX])])
+        coords = np.asarray(fc.geodesic_segmentize(100_000).geometry.iloc[0].coords)
+        geod = Geod(ellps="WGS84")
+        _, _, gaps = geod.inv(
+            coords[:-1, 0], coords[:-1, 1], coords[1:, 0], coords[1:, 1]
+        )
+        assert float(np.max(gaps)) <= 100_000.0
+
+    def test_original_vertices_are_kept(self):
+        """Every original vertex of a multi-segment line survives, in order."""
+        route = LineString([(0.0, 0.0), (10.0, 0.0), (10.0, 5.0)])
+        dense = _fc([route]).geodesic_segmentize(100_000)
+        coords = {(round(x, 6), round(y, 6)) for x, y in dense.geometry.iloc[0].coords}
+        assert {(0.0, 0.0), (10.0, 0.0), (10.0, 5.0)} <= coords
+
+    def test_projected_collection_returns_in_its_own_crs(self):
+        """A projected collection densifies on the geodesic and comes back in 3035."""
+        route = LineString([(4.76, 52.31), (16.37, 48.21)])  # Amsterdam -> Vienna
+        projected = gpd.GeoDataFrame(geometry=[route], crs=4326).to_crs(3035)
+        fc = FeatureCollection(projected)
+        dense = fc.geodesic_segmentize(100_000)
+        assert dense.crs.to_epsg() == 3035
+        back = np.asarray(dense.to_crs(4326).geometry.iloc[0].coords)
+        assert back.shape[0] > 2
+        geod = Geod(ellps="WGS84")
+        _, _, gaps = geod.inv(back[:-1, 0], back[:-1, 1], back[1:, 0], back[1:, 1])
+        assert float(np.max(gaps)) <= 100_050.0
+
+    def test_multilinestring_each_part_densified(self):
+        """Each part of a MultiLineString is densified; the type is preserved."""
+        mls = MultiLineString([[(0, 0), (10, 0)], [(0, 5), (10, 5)]])
+        dense = _fc([mls]).geodesic_segmentize(100_000)
+        geometry = dense.geometry.iloc[0]
+        assert geometry.geom_type == "MultiLineString"
+        assert all(len(list(part.coords)) > 2 for part in geometry.geoms)
+
+    @pytest.mark.parametrize("step", [0, -100_000, float("nan"), float("inf")])
+    def test_non_positive_step_raises(self, step: float):
+        """`max_step_m` must be a positive finite distance."""
+        fc = _fc([LineString([(0, 0), (1, 0)])])
+        with pytest.raises(ValueError, match="max_step_m"):
+            fc.geodesic_segmentize(step)
+
+    def test_non_line_geometry_raises(self):
+        """Only lines can be densified; a point is refused."""
+        fc = _fc([Point(0, 0)])
+        with pytest.raises(InvalidGeometryError, match="line geometries"):
+            fc.geodesic_segmentize(100_000)
+
+    def test_no_crs_raises_crs_error(self):
+        """Without a CRS nothing says what the coordinates measure."""
+        fc = FeatureCollection(
+            gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 0)])])
+        )
+        with pytest.raises(CRSError, match="has no CRS"):
+            fc.geodesic_segmentize(100_000)
 
 
 class TestGradUnitGeodeticCRS:

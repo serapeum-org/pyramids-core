@@ -49,7 +49,7 @@ from geopandas import GeoDataFrame
 from osgeo import gdal, ogr
 from pyproj import CRS as _PyprojCRS
 from pyproj.exceptions import CRSError as _PyprojCRSError
-from shapely.geometry import box
+from shapely.geometry import LineString, MultiLineString, box
 from shapely.geometry.base import BaseGeometry
 
 from pyramids.base._errors import (
@@ -68,6 +68,7 @@ from pyramids.base.geodesy import geodesic_azimuth as _geodesic_azimuth
 from pyramids.base.geodesy import geodesic_distance as _geodesic_distance
 from pyramids.base.geodesy import geodesic_geometry_area as _geodesic_geometry_area
 from pyramids.base.geodesy import geodesic_geometry_length as _geodesic_geometry_length
+from pyramids.base.geodesy import geodesic_points as _geodesic_points_primitive
 from pyramids.feature import _analysis, _plot, _read, _write
 from pyramids.feature import geometry as _geom
 from pyramids.feature import tessellation as _tess
@@ -3429,6 +3430,143 @@ class FeatureCollection(GeoDataFrame):
             dtype=float,
             name="geodesic_azimuth",
         )
+
+    def geodesic_segmentize(self, max_step_m: float) -> FeatureCollection:
+        """Densify each line along the geodesic, keeping attributes and the CRS.
+
+        The geodesic counterpart of the inherited `segmentize`. That one steps
+        along a straight line in the CRS's own units, so a long route bows the
+        wrong way -- Amsterdam to Los Angeles stays near 52 N and comes out
+        ~1,210 km longer than the shortest path. This inserts points along the
+        geodesic instead, so the densified line traces the true ground path and
+        keeps its geodesic length. Only intermediate points are added; the
+        original vertices, the attribute columns and the CRS are all preserved.
+
+        A projected collection is reprojected to its datum's geographic
+        counterpart to compute the geodesic, then back, so the result comes home
+        in the collection's own CRS. Only `LineString` and `MultiLineString`
+        geometries are accepted -- densifying a point or an area is not a line
+        operation.
+
+        **Antimeridian.** A route crossing +-180 longitude (for example Tokyo to
+        San Francisco) gets geodesic points whose longitudes jump across the
+        antimeridian. They are correct on the globe, but a planar map that joins
+        them with a straight segment draws a line across the whole world.
+        Splitting the line there is map-drawing work and is left to the caller.
+
+        Args:
+            max_step_m: The largest allowed ground gap between neighbouring
+                vertices, in metres. Must be positive.
+
+        Returns:
+            FeatureCollection: A new collection, same length / index / columns /
+            CRS as this one, with each line densified along the geodesic.
+
+        Raises:
+            ValueError: `max_step_m` is not a positive finite number.
+            InvalidGeometryError: A geometry is not a line.
+            CRSError: This collection has no CRS, or its geographic counterpart
+                uses non-degree (grad) axes.
+
+        Examples:
+            - A straight-in-degrees route bows north once it follows the geodesic,
+              gaining vertices and reaching a higher latitude than its endpoints:
+                ```python
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import LineString
+                >>> from pyramids.feature import FeatureCollection
+                >>> route = LineString([(4.76, 52.31), (-118.41, 33.94)])
+                >>> fc = FeatureCollection(gpd.GeoDataFrame(geometry=[route], crs="EPSG:4326"))
+                >>> dense = fc.geodesic_segmentize(100_000)
+                >>> len(dense.geometry.iloc[0].coords)
+                91
+                >>> round(max(lat for _lon, lat in dense.geometry.iloc[0].coords), 2)
+                64.55
+
+                ```
+
+        See Also:
+            pyramids.base.geodesy.geodesic_points: The underlying primitive.
+            geodesic_length: The geodesic length the densified line preserves.
+        """
+        positive = (
+            isinstance(max_step_m, (int, float))
+            and not isinstance(max_step_m, bool)
+            and math.isfinite(max_step_m)
+            and max_step_m > 0.0
+        )
+        if not positive:
+            raise ValueError(
+                f"max_step_m must be a positive distance in metres, got {max_step_m!r}"
+            )
+        if self.crs is None:
+            raise CRSError(
+                "geodesic_segmentize: the FeatureCollection has no CRS, so nothing "
+                "says what its coordinates measure; set one first (e.g. "
+                "`fc.crs = 4326`)"
+            )
+        resolved = crs_from_user_input(self.crs)
+        geodetic, to_degrees = _geodetic_frame(resolved)
+        if not math.isclose(to_degrees, 1.0):
+            raise CRSError(
+                "geodesic_segmentize: the geographic CRS uses grad axes, which this "
+                "method does not support; reproject to a degree-based CRS first."
+            )
+        geographic = (
+            self.geometry if resolved.is_geographic else self.geometry.to_crs(geodetic)
+        )
+        densified = gpd.GeoSeries(
+            [
+                self._geodesic_densify(geometry, max_step_m, resolved)
+                for geometry in geographic
+            ],
+            index=self.index,
+            crs=geodetic,
+        )
+        if not resolved.is_geographic:
+            densified = densified.to_crs(resolved)
+        out = self.copy()
+        geom_col = out.geometry.name
+        out[geom_col] = densified.to_numpy()
+        return type(self)(out.set_geometry(geom_col, crs=resolved))
+
+    @staticmethod
+    def _geodesic_densify(geometry: Any, max_step_m: float, resolved: Any) -> Any:
+        """Densify one line geometry along the geodesic, in geographic degrees.
+
+        Args:
+            geometry: A `LineString` or `MultiLineString` in geographic degrees.
+            max_step_m: The largest allowed ground gap between vertices, in metres.
+            resolved: The collection's CRS, whose datum names the ellipsoid.
+
+        Returns:
+            The same geometry type, with geodesic intermediate points inserted.
+
+        Raises:
+            InvalidGeometryError: `geometry` is not a line.
+        """
+        if isinstance(geometry, LineString):
+            coords = np.asarray(geometry.coords, dtype=float)
+            lons, lats = _geodesic_points_primitive(
+                coords[:, 0], coords[:, 1], max_step_m=max_step_m, crs=resolved
+            )
+            result: Any = LineString(np.column_stack([lons, lats]))
+        elif isinstance(geometry, MultiLineString):
+            parts = []
+            for part in geometry.geoms:
+                coords = np.asarray(part.coords, dtype=float)
+                lons, lats = _geodesic_points_primitive(
+                    coords[:, 0], coords[:, 1], max_step_m=max_step_m, crs=resolved
+                )
+                parts.append(LineString(np.column_stack([lons, lats])))
+            result = MultiLineString(parts)
+        else:
+            raise InvalidGeometryError(
+                "geodesic_segmentize accepts only line geometries (LineString or "
+                f"MultiLineString); got {geometry.geom_type}. Densifying a point or "
+                "an area is not a line operation."
+            )
+        return result
 
     def _geodesic_targets(self, other: Any, resolved: Any, count: int) -> gpd.GeoSeries:
         """Resolve `other` into a point GeoSeries aligned with this collection.

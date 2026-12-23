@@ -494,6 +494,121 @@ def geodesic_azimuth(
     return result
 
 
+def geodesic_points(
+    lons: Any,
+    lats: Any,
+    *,
+    max_step_m: float,
+    crs: Any = 4326,
+) -> tuple[FloatArray, FloatArray]:
+    """Points along the geodesic through a vertex sequence, densified by step.
+
+    Walks each consecutive pair of vertices along the geodesic -- the shortest
+    path on the ellipsoid, the curve a flight route or a shipping lane follows --
+    and inserts enough intermediate points that no two neighbours are more than
+    `max_step_m` apart on the ground. The planar `segmentize` cannot do this: it
+    steps along a straight line in the CRS's own units, so Amsterdam to Los
+    Angeles stays near 52 N instead of arcing to 64 N, and comes out ~1,210 km
+    longer than the geodesic it should trace.
+
+    The original vertices are kept exactly; only intermediate points are added, so
+    a leg already shorter than `max_step_m` is returned unchanged. Inputs are
+    **geographic degrees**, whatever `crs` is -- `crs` selects only the ellipsoid,
+    as in :func:`geodesic_distance`.
+
+    **Antimeridian.** The geodesic between two points near +-180 longitude crosses
+    the antimeridian, so neighbouring output longitudes can jump from, say, 176 to
+    -161. The coordinates are correct on the sphere; a planar map that joins them
+    with a straight segment will draw a line across the whole world. Splitting the
+    line at the antimeridian is deliberately not done here -- it is map-drawing
+    work, and belongs to the caller or a separate request.
+
+    Args:
+        lons: Longitudes of the vertices, in degrees. A 1-D sequence of at least
+            one vertex.
+        lats: Latitudes of the vertices, in degrees, the same length as `lons`.
+        max_step_m: The largest allowed ground gap between neighbouring output
+            points, in metres. Must be positive.
+        crs: The CRS whose datum names the ellipsoid. Any form
+            :func:`pyramids.base.crs.crs_from_user_input` accepts. Default `4326`
+            (WGS 84); a projected CRS contributes its own datum's ellipsoid.
+
+    Returns:
+        tuple[FloatArray, FloatArray]: The densified `(lons, lats)`, starting and
+        ending on the first and last input vertices and including every original
+        vertex in order. A sequence of fewer than two vertices is returned as
+        given, since there is no segment to densify.
+
+    Raises:
+        ValueError: `max_step_m` is not a positive finite number, a coordinate is
+            not numeric or not finite, a latitude lies outside +-90, or `lons` and
+            `lats` differ in length or are not 1-D.
+        CRSError: `crs` cannot be resolved, or its datum names no ellipsoid.
+
+    Examples:
+        - A one-degree equatorial leg at a 60 km step gains its midpoint:
+            ```python
+            >>> from pyramids.base.geodesy import geodesic_points
+            >>> lons, lats = geodesic_points([0.0, 1.0], [0.0, 0.0], max_step_m=60_000)
+            >>> [round(float(v), 3) for v in lons]
+            [0.0, 0.5, 1.0]
+            >>> [round(float(v), 1) for v in lats]
+            [0.0, 0.0, 0.0]
+
+            ```
+        - A leg already shorter than the step keeps only its endpoints:
+            ```python
+            >>> from pyramids.base.geodesy import geodesic_points
+            >>> lons, lats = geodesic_points([0.0, 0.1], [0.0, 0.0], max_step_m=100_000)
+            >>> lons.tolist()
+            [0.0, 0.1]
+
+            ```
+
+    See Also:
+        geodesic_distance: The ground distance this densification keeps within
+            `max_step_m`.
+    """
+    step = _as_finite_scalar("max_step_m", max_step_m)
+    if step <= 0.0:
+        raise ValueError(
+            f"max_step_m must be a positive distance in metres, got {max_step_m!r}"
+        )
+    _, geod = _resolve_geod(crs)
+    xs = _as_degrees("lons", lons)
+    ys = _as_degrees("lats", lats, latitude=True)
+    if xs.shape != ys.shape:
+        raise ValueError(
+            f"lons and lats must be the same length; got {xs.size} and {ys.size}."
+        )
+    if xs.ndim != 1:
+        raise ValueError(
+            f"lons and lats must be 1-D sequences of vertices; got {xs.ndim} "
+            "dimensions."
+        )
+    if xs.size < 2:
+        out_lons, out_lats = xs.astype(float), ys.astype(float)
+    else:
+        acc_lon: list[float] = [float(xs[0])]
+        acc_lat: list[float] = [float(ys[0])]
+        for index in range(int(xs.size) - 1):
+            x1, y1 = float(xs[index]), float(ys[index])
+            x2, y2 = float(xs[index + 1]), float(ys[index + 1])
+            _, _, metres = geod.inv(x1, y1, x2, y2)
+            intervals = max(math.ceil(float(metres) / step), 1)
+            if intervals > 1:
+                # `npts` returns the equally spaced interior points only, so the
+                # original vertices are never moved or duplicated.
+                for mid_lon, mid_lat in geod.npts(x1, y1, x2, y2, intervals - 1):
+                    acc_lon.append(mid_lon)
+                    acc_lat.append(mid_lat)
+            acc_lon.append(x2)
+            acc_lat.append(y2)
+        out_lons = np.asarray(acc_lon, dtype=float)
+        out_lats = np.asarray(acc_lat, dtype=float)
+    return out_lons, out_lats
+
+
 def _as_finite_scalar(name: str, value: Any) -> float:
     """Coerce one scalar argument to a finite float, or refuse it.
 
@@ -908,5 +1023,6 @@ __all__ = [
     "geodesic_distance",
     "geodesic_geometry_area",
     "geodesic_geometry_length",
+    "geodesic_points",
     "ground_distance_in_crs",
 ]
