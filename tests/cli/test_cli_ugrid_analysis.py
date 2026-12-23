@@ -24,6 +24,7 @@ from pyramids._cli_groups import add_group
 from pyramids.cli_ugrid_analysis import add_ugrid_analysis_commands
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf.ugrid import MeshDataset
+from pyramids.netcdf.ugrid.dataset import TIME_CALENDAR_ATTR, TIME_UNITS_ATTR
 
 pytestmark = pytest.mark.core
 
@@ -1010,3 +1011,34 @@ class TestMeshTrendOps:
         assert _run(["mesh", "analysis", "mann-kendall", src, out]) == 0
         with pytest.raises(ValueError, match="already exists"):
             _run(["mesh", "analysis", "mann-kendall", src, out])
+
+    def test_anomaly_executes_against_a_monthly_climatology(self, tmp_path):
+        """anomaly runs end-to-end over a decodable monthly axis and keeps the time length.
+
+        The registration test above only parses the verb; this drives the handler body on a
+        24-step mesh carrying CF time units, so the file round-trip restores a decoded datetime
+        axis (the anomaly kernel refuses a plain-numeric one) and the month grouping resolves.
+        """
+        steps = 24
+        ds = MeshDataset.from_arrays(
+            node_x=_NODE_X,
+            node_y=_NODE_Y,
+            face_node_connectivity=_FACES,
+            data={"v": np.array([[float(i % 12)] * 4 for i in range(steps)])},
+            data_locations={"v": "face"},
+        )
+        ds["v"].dimensions = ("time", ds["v"].dimensions[-1])
+        ds["v"].attributes = {
+            **ds["v"].attributes,
+            "time_values": [float(i) for i in range(steps)],
+            TIME_UNITS_ATTR: "days since 2000-01-01",
+            TIME_CALENDAR_ATTR: "standard",
+        }
+        src = str(tmp_path / "anom_src.nc")
+        ds.io.to_file(src)
+        out = str(tmp_path / "anom.nc")
+        assert (
+            _run(["mesh", "analysis", "anomaly", src, out, "--climatology", "month"])
+            == 0
+        ), "anomaly should exit 0"
+        assert np.asarray(MeshDataset.read_file(out)["v"].data).shape == (steps, 4)
