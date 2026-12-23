@@ -194,25 +194,27 @@ def _cmd_nc_curvilinear_coords(args: argparse.Namespace) -> int:
             print(json.dumps({"variable": args.var, "curvilinear": False}))
         else:
             print(f"{args.var or '<default>'}: not curvilinear (regular 1-D-axis grid)")
-        return 0
-    lon, lat = coords
-    if args.output is not None:
-        refuse_existing(args.output, args.overwrite)
-        np.savez(args.output, lon=lon, lat=lat)
-        info_print(args, f"wrote {args.output}")
-    elif args.json:
-        print(
-            json.dumps(
-                {
-                    "variable": args.var,
-                    "curvilinear": True,
-                    "lon_shape": list(lon.shape),
-                    "lat_shape": list(lat.shape),
-                }
-            )
-        )
     else:
-        print(f"{args.var or '<default>'}: lon{tuple(lon.shape)} lat{tuple(lat.shape)}")
+        lon, lat = coords
+        if args.output is not None:
+            refuse_existing(args.output, args.overwrite)
+            np.savez(args.output, lon=lon, lat=lat)
+            info_print(args, f"wrote {args.output}")
+        elif args.json:
+            print(
+                json.dumps(
+                    {
+                        "variable": args.var,
+                        "curvilinear": True,
+                        "lon_shape": list(lon.shape),
+                        "lat_shape": list(lat.shape),
+                    }
+                )
+            )
+        else:
+            print(
+                f"{args.var or '<default>'}: lon{tuple(lon.shape)} lat{tuple(lat.shape)}"
+            )
     return 0
 
 

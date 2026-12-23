@@ -40,6 +40,7 @@ from pyramids.feature import FeatureCollection
 
 _HELP_SRC_RASTER = "source raster path"
 _HELP_DST_RASTER = "destination raster path"
+_HELP_DST_VECTOR = "destination vector path"
 _HELP_OVERWRITE = "replace the output if it already exists"
 _HELP_BAND = "zero-based band index (default: 0)"
 _HELP_JSON = "emit JSON"
@@ -898,7 +899,7 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         "contour", help="trace iso-value contours into a vector file"
     )
     contour.add_argument("input", help=_HELP_SRC_RASTER)
-    contour.add_argument("output", help="destination vector path")
+    contour.add_argument("output", help=_HELP_DST_VECTOR)
     levels = contour.add_mutually_exclusive_group(required=True)
     levels.add_argument(
         "--interval",
@@ -982,7 +983,7 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         "streamlines", help="trace a u/v vector field into line features"
     )
     streamlines.add_argument("input", help=_HELP_SRC_RASTER)
-    streamlines.add_argument("output", help="destination vector path")
+    streamlines.add_argument("output", help=_HELP_DST_VECTOR)
     streamlines.add_argument(
         "--u-band",
         dest="u_band",
@@ -1025,7 +1026,7 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
         "particles", help="trace a time-varying u/v vector field into line features"
     )
     particles.add_argument("input", help=_HELP_SRC_RASTER)
-    particles.add_argument("output", help="destination vector path")
+    particles.add_argument("output", help=_HELP_DST_VECTOR)
     particles.add_argument(
         "--u-bands",
         dest="u_bands",
