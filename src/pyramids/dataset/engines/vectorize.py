@@ -109,8 +109,10 @@ def _sample_bilinear(
     finite = np.isfinite(rows_f) & np.isfinite(cols_f)
     safe_rows = np.where(finite, rows_f, 0.0)
     safe_cols = np.where(finite, cols_f, 0.0)
-    row_0 = np.clip(np.floor(safe_rows).astype(np.int64), 0, max(rows - 2, 0))
-    col_0 = np.clip(np.floor(safe_cols).astype(np.int64), 0, max(cols - 2, 0))
+    # `trace_streamlines` refuses a raster smaller than 2x2, so `rows - 2` and
+    # `cols - 2` are never negative here and the clamp needs no `max(..., 0)` floor.
+    row_0 = np.clip(np.floor(safe_rows).astype(np.int64), 0, rows - 2)
+    col_0 = np.clip(np.floor(safe_cols).astype(np.int64), 0, cols - 2)
     inside = (
         (rows_f >= 0.0)
         & (cols_f >= 0.0)
@@ -357,7 +359,7 @@ class _Vector(_Engine["Dataset"]):
         u_band: int = 0,
         v_band: int = 1,
         *,
-        seeds: int | GeoDataFrame = 200,
+        seeds: int | FeatureCollection | GeoDataFrame = 200,
         duration: float,
         step: float | None = None,
         rng: int | None = None,
@@ -388,7 +390,7 @@ class _Vector(_Engine["Dataset"]):
             u_band: The eastward component, in metres per second -- read as grid units per
                 second on a projected CRS, see above.
             v_band: The northward component, in metres per second, on the same terms.
-            seeds: Where paths start: a point `GeoDataFrame`, or how many to place at
+            seeds: Where paths start: a point `FeatureCollection` / `GeoDataFrame`, or how many to place at
                 random on cells that hold data.
             duration: How long to follow each parcel, in seconds.
             step: Seconds between vertices. `None` moves the fastest parcel about half a
@@ -426,7 +428,7 @@ class _Vector(_Engine["Dataset"]):
                 >>> paths = ds.vector.trace_streamlines(seeds=4, duration=600.0, rng=0)
                 >>> paths.geometry.geom_type.unique().tolist()
                 ['LineString']
-                >>> round(paths.geometry.iloc[0].length)
+                >>> max(round(path.length) for path in paths.geometry)
                 6000
 
                 ```
@@ -461,7 +463,7 @@ class _Vector(_Engine["Dataset"]):
             raise ValueError(f"duration must be positive, got {duration!r}.")
         if step is not None and step <= 0:
             raise ValueError(f"step must be positive, got {step!r}.")
-        if isinstance(seeds, int) and seeds <= 0:
+        if isinstance(seeds, (int, np.integer)) and seeds <= 0:
             raise ValueError(f"seeds must be a positive count, got {seeds!r}.")
         validate_band_index(u_band, self._ds.band_count, name="u_band")
         validate_band_index(v_band, self._ds.band_count, name="v_band")
@@ -477,6 +479,12 @@ class _Vector(_Engine["Dataset"]):
         # back as `-99.99`, every gap is promoted to a real measurement, and the sentinel's
         # physical magnitude then sets the default step. `_domain_read` already solves
         # this -- reuse it rather than repeat it.
+        if self._ds.rows < 2 or self._ds.columns < 2:
+            raise ValueError(
+                "bilinear interpolation needs a 2x2 stencil, so tracing needs at least "
+                f"two rows and two columns; this raster is "
+                f"{self._ds.rows}x{self._ds.columns}."
+            )
         u_raw, u_domain = self._ds.analysis._domain_read(u_band)
         v_raw, v_domain = self._ds.analysis._domain_read(v_band)
         u_arr = np.asarray(u_raw).astype("float64")
@@ -576,7 +584,7 @@ class _Vector(_Engine["Dataset"]):
         # rather than overshooting it by a partial step.
         seconds_per_step = duration / count
 
-        if isinstance(seeds, int):
+        if isinstance(seeds, (int, np.integer)):
             generator = np.random.default_rng(rng)
             rows_valid, cols_valid = np.nonzero(domain)
             picked = generator.choice(

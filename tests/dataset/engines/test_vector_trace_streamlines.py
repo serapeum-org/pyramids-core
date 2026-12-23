@@ -18,6 +18,10 @@ from pyramids.dataset.engines.vectorize import (
 )
 from pyramids.feature import FeatureCollection
 
+# Core dependencies only (numpy, geopandas, shapely, osgeo), so this module belongs in
+# the bare-wheel gate, which selects positively with -m "core and not vfs and not live".
+pytestmark = pytest.mark.core
+
 
 def _uniform_field(
     u: float, v: float, *, epsg: int, top_left, cell_size: float, shape=(60, 60)
@@ -811,4 +815,60 @@ class TestTraceStreamlinesProjectedUnits:
         )
         assert displacement[3857] == pytest.approx(36000.0, abs=1.0), (
             f"EPSG:3857 must move the same 36,000 grid units, got {displacement[3857]}"
+        )
+
+
+class TestTraceStreamlinesSmallRasters:
+    """Tests the refusal of a raster too small for a bilinear stencil."""
+
+    @pytest.mark.parametrize(
+        "shape", [(1, 20), (20, 1), (1, 1)], ids=["one-row", "one-col", "one-cell"]
+    )
+    def test_a_raster_smaller_than_two_by_two_is_refused(self, shape):
+        """A raster without a 2x2 stencil raises `ValueError`, not `IndexError`.
+
+        Args:
+            shape: The degenerate raster shape under test.
+
+        Test scenario:
+            Round 1 L1. The `max(rows - 2, 0)` clamp was written for this and did not
+            achieve it: `row_0` was clamped to 0 but the stencil still read `row_0 + 1`,
+            so a 1x20 field raised a bare `IndexError: index 1 is out of bounds for axis
+            0 with size 1` -- numpy internals rather than the `ValueError` the `Raises`
+            contract leads a caller to expect.
+        """
+        arr = np.stack([np.full(shape, 10.0), np.zeros(shape)])
+        ds = Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, shape[0] * 1000.0), cell_size=1000.0, epsg=32633
+            ),
+            no_data_value=-9999.0,
+        )
+        with pytest.raises(ValueError, match="2x2 stencil") as excinfo:
+            ds.vector.trace_streamlines(duration=60.0)
+        assert f"{shape[0]}x{shape[1]}" in str(excinfo.value), (
+            f"the error should name the shape, got: {excinfo.value}"
+        )
+
+    def test_a_numpy_integer_seed_count_is_accepted(self):
+        """`seeds` accepts a numpy integer, not only a Python `int`.
+
+        Test scenario:
+            Round 1 N1. `isinstance(seeds, int)` is False for `np.int64`, so a count that
+            came out of numpy fell through to the frame branch and raised the
+            point-geometry error instead of seeding.
+        """
+        ds = _uniform_field(
+            10.0,
+            0.0,
+            epsg=32633,
+            top_left=(0.0, 20000.0),
+            cell_size=1000.0,
+            shape=(20, 20),
+        )
+        out = ds.vector.trace_streamlines(seeds=np.int64(5), duration=600.0, rng=0)
+        assert len(out) > 0, "a numpy integer count must seed paths"
+        assert (out.geometry.geom_type == "LineString").all(), (
+            "every path is a LineString"
         )
