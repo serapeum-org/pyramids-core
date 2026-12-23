@@ -89,6 +89,8 @@ def _sample_bilinear(
     domain: np.ndarray,
     rows_f: np.ndarray,
     cols_f: np.ndarray,
+    *,
+    wrap: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Bilinearly read two co-located bands at fractional cell positions.
 
@@ -111,18 +113,26 @@ def _sample_bilinear(
     # `RuntimeWarning: invalid value encountered in cast`. Send the non-finite ones to a
     # valid index -- the mask discards their values either way.
     finite = np.isfinite(rows_f) & np.isfinite(cols_f)
+    if wrap:
+        # On a global grid the column after the last is the first, so the east stencil
+        # closes instead of running out. Only the column axis wraps -- latitude has no
+        # equivalent, a parcel leaving the north edge really has left the data.
+        cols_f = np.where(finite, np.mod(cols_f, cols), cols_f)
     safe_rows = np.where(finite, rows_f, 0.0)
     safe_cols = np.where(finite, cols_f, 0.0)
     # `trace_streamlines` refuses a raster smaller than 2x2, so `rows - 2` and
     # `cols - 2` are never negative here and the clamp needs no `max(..., 0)` floor.
     row_0 = np.clip(np.floor(safe_rows).astype(np.int64), 0, rows - 2)
-    col_0 = np.clip(np.floor(safe_cols).astype(np.int64), 0, cols - 2)
-    inside = (
-        (rows_f >= 0.0)
-        & (cols_f >= 0.0)
-        & (rows_f <= rows - 1.0)
-        & (cols_f <= cols - 1.0)
-    )
+    if wrap:
+        # The column after the last IS the first on a global grid, so the stencil closes
+        # round rather than running out. Modular, not clamped: a clamp would read columns
+        # (cols-2, cols-1) at the antimeridian instead of (cols-1, 0).
+        col_0 = np.mod(np.floor(safe_cols).astype(np.int64), cols)
+    else:
+        col_0 = np.clip(np.floor(safe_cols).astype(np.int64), 0, cols - 2)
+    inside = (rows_f >= 0.0) & (rows_f <= rows - 1.0)
+    if not wrap:
+        inside = inside & (cols_f >= 0.0) & (cols_f <= cols - 1.0)
     d_row = rows_f - row_0
     d_col = cols_f - col_0
     weights = (
@@ -132,14 +142,17 @@ def _sample_bilinear(
         d_row * d_col,
     )
     corners = ((0, 0), (0, 1), (1, 0), (1, 1))
+    col_of = (
+        (lambda d_c: np.mod(col_0 + d_c, cols)) if wrap else (lambda d_c: col_0 + d_c)
+    )
     usable = inside & finite
     for d_r, d_c in corners:
-        usable = usable & domain[row_0 + d_r, col_0 + d_c]
+        usable = usable & domain[row_0 + d_r, col_of(d_c)]
     read = []
     for field in fields:
         total = np.zeros(rows_f.shape, dtype="float64")
         for weight, (d_r, d_c) in zip(weights, corners):
-            total = total + weight * field[row_0 + d_r, col_0 + d_c]
+            total = total + weight * field[row_0 + d_r, col_of(d_c)]
         read.append(total)
     return read[0], read[1], usable
 
@@ -277,6 +290,97 @@ def _paths_to_geometry(
         )
         stamps.append([round(step * seconds_per_step, 9) for step in range(kept)])
     return lines, stamps
+
+
+def _align_staggered(
+    u_arr: np.ndarray, v_arr: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Bring a staggered u/v pair onto the cells they share.
+
+    Arakawa-C output -- WRF among others -- stores the eastward component on the cell's
+    east/west faces and the northward one on its north/south faces, so `u` carries one
+    extra column and `v` one extra row. Averaging each component across the axis it is
+    staggered on moves both to the cell centres, which is where a bilinear read expects
+    them.
+
+    Args:
+        u_arr: The eastward component, `(rows, cols)` or one column wider.
+        v_arr: The northward component, `(rows, cols)` or one row taller.
+
+    Returns:
+        tuple: The two components on a common grid. A pair that already agrees is
+        returned unchanged.
+
+    Raises:
+        ValueError: If the shapes differ by anything other than the one-cell stagger.
+    """
+    if u_arr.shape == v_arr.shape:
+        aligned = (u_arr, v_arr)
+    elif (
+        u_arr.shape[-1] == v_arr.shape[-1] + 1
+        and v_arr.shape[-2] == u_arr.shape[-2] + 1
+    ):
+        aligned = (
+            0.5 * (u_arr[..., :, :-1] + u_arr[..., :, 1:]),
+            0.5 * (v_arr[..., :-1, :] + v_arr[..., 1:, :]),
+        )
+    else:
+        raise ValueError(
+            f"u and v must share a grid or differ by a single Arakawa-C stagger; got "
+            f"u{u_arr.shape} and v{v_arr.shape}."
+        )
+    return aligned
+
+
+def _blend_in_time(stack: np.ndarray, times: np.ndarray, moment: float) -> np.ndarray:
+    """Read a stack of time steps at one moment, interpolating linearly between them.
+
+    Every parcel steps together, so `moment` is a single scalar and the blend happens
+    once per Runge-Kutta stage over the whole grid rather than once per parcel.
+
+    Args:
+        stack: One 2-D field per time step, `(step, rows, cols)`.
+        times: When each step holds, ascending, in seconds.
+        moment: The moment to read, in the same units.
+
+    Returns:
+        The field at `moment`. Outside the first and last step the nearer end is held,
+        which only matters at the ends of a path -- the caller stops a parcel whose
+        moment leaves the covered span.
+    """
+    upper = int(np.searchsorted(times, moment, side="right"))
+    if upper <= 0:
+        blended = stack[0]
+    elif upper >= times.size:
+        blended = stack[-1]
+    else:
+        span = times[upper] - times[upper - 1]
+        weight = 0.0 if span == 0 else (moment - times[upper - 1]) / span
+        blended = (1.0 - weight) * stack[upper - 1] + weight * stack[upper]
+    return np.asarray(blended, dtype="float64")
+
+
+def _wrap_longitude(
+    x_pos: np.ndarray, geotransform: tuple[float, ...], columns: int
+) -> np.ndarray:
+    """Fold longitudes back inside a global grid's own span.
+
+    A parcel leaving the east edge of a grid that covers the whole globe has not left the
+    data -- it is at the west edge. Without this a path simply stops at the antimeridian,
+    which #1894 accepted and #1909 does not.
+
+    Args:
+        x_pos: Longitudes, in the grid's units.
+        geotransform: The dataset's geotransform.
+        columns: How many columns the grid has.
+
+    Returns:
+        The same longitudes folded into `[origin, origin + span)`.
+    """
+    x_origin, cell_x = geotransform[0], geotransform[1]
+    span = abs(cell_x) * columns
+    wrapped = x_origin + np.mod(np.asarray(x_pos, dtype="float64") - x_origin, span)
+    return wrapped
 
 
 def _metres_per_degree(
@@ -576,6 +680,399 @@ class _Vector(_Engine["Dataset"]):
             np.asarray(y_pos, dtype="float64"),
         )
         return placed
+
+    def _crs_scaling(
+        self,
+        crs: CRS,
+        geographic: bool,
+        transform: tuple[float, ...],
+        domain: np.ndarray,
+    ) -> tuple[float, float, float]:
+        """The ellipsoid terms and the cell's metric size a tracer needs.
+
+        Shared by `trace_streamlines` and `trace_particles` so the two cannot disagree
+        about how metres per second become ground movement.
+
+        Args:
+            crs: The dataset's CRS.
+            geographic: Whether that CRS is geographic.
+            transform: The dataset's geotransform.
+            domain: The data mask, read for its row count only.
+
+        Returns:
+            tuple: `(semi_major, eccentricity_squared, metres_per_cell_unit)`. The first
+            two are zero on a projected CRS, where they are unused.
+
+        Raises:
+            ValueError: If the CRS is geographic but declares no ellipsoid.
+        """
+        _, _, _, y_origin, _, cell_y = transform
+        if geographic:
+            ellipsoid = crs.ellipsoid
+            if (
+                ellipsoid is None
+            ):  # pragma: no cover - every real geographic CRS has one
+                raise ValueError(
+                    f"the CRS {crs.name!r} is geographic but declares no ellipsoid, so a "
+                    "speed in metres per second cannot be turned into degrees."
+                )
+            semi_major = ellipsoid.semi_major_metre
+            semi_minor = ellipsoid.semi_minor_metre
+            eccentricity_squared = 1.0 - (semi_minor * semi_minor) / (
+                semi_major * semi_major
+            )
+            # Metres per degree of LATITUDE is the stable choice for the cell's metric
+            # size: the longitude figure collapses to zero at a pole, which on a global
+            # grid would drive the default step to zero.
+            mid_latitude = y_origin + 0.5 * cell_y * domain.shape[0]
+            _, per_degree_latitude = _metres_per_degree(
+                np.asarray(mid_latitude, dtype="float64"),
+                semi_major,
+                eccentricity_squared,
+            )
+            scaling = (semi_major, eccentricity_squared, float(per_degree_latitude))
+        else:
+            scaling = (0.0, 0.0, float(crs.axis_info[0].unit_conversion_factor))
+        return scaling
+
+    def _check_particle_arguments(
+        self,
+        u_bands: Sequence[int],
+        v_bands: Sequence[int],
+        times: Sequence[float],
+        duration: float,
+        step: float | None,
+        seeds: int | FeatureCollection | GeoDataFrame,
+    ) -> int:
+        """Refuse the time-step arguments `trace_particles` cannot integrate.
+
+        The band and raster checks `trace_streamlines` already performs are reused on the
+        first step's pair; what is new here is the shape of the time axis.
+
+        Args:
+            u_bands: One eastward band index per time step.
+            v_bands: One northward band index per time step.
+            times: When each step holds, in seconds.
+            duration: Seconds to follow each parcel, either sign.
+            step: Seconds between vertices, or `None`.
+            seeds: A point frame, or how many random starts to place.
+
+        Returns:
+            int: How many time steps were given.
+
+        Raises:
+            ValueError: If the three sequences disagree in length, if fewer than two
+                steps are given, if `times` does not ascend, if `duration` is zero, or if
+                any check `trace_streamlines` applies fails.
+        """
+        steps = len(times)
+        if not (len(u_bands) == len(v_bands) == steps):
+            raise ValueError(
+                "u_bands, v_bands and times must be the same length; got "
+                f"{len(u_bands)}, {len(v_bands)} and {steps}."
+            )
+        if steps < 2:
+            raise ValueError(
+                f"tracing a changing flow needs at least two time steps, got {steps}; "
+                "use trace_streamlines for a steady flow."
+            )
+        moments = np.asarray(times, dtype="float64")
+        if not np.all(np.diff(moments) > 0):
+            raise ValueError(f"times must ascend, got {list(times)!r}.")
+        if duration == 0:
+            raise ValueError(
+                "duration must be non-zero; a negative value traces the flow backwards."
+            )
+        # Reuse the shared guards on one representative pair, then widen to every band.
+        self._check_trace_arguments(abs(duration), step, seeds, u_bands[0], v_bands[0])
+        for band in (*u_bands, *v_bands):
+            validate_band_index(band, self._ds.band_count, name="a flow band")
+        return steps
+
+    def _read_flow_stack(
+        self, u_bands: Sequence[int], v_bands: Sequence[int]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Read every time step's components, aligned and masked as one stack.
+
+        Args:
+            u_bands: One eastward band index per time step.
+            v_bands: One northward band index per time step.
+
+        Returns:
+            tuple: `(u_stack, v_stack, domain)` -- the components as `(step, rows, cols)`
+            and the cells that hold real data at EVERY step. A gap at any step is a gap
+            throughout, because a parcel may pass through that cell at any moment.
+
+        Raises:
+            ValueError: If the whole stack is no-data.
+        """
+        u_fields: list[np.ndarray] = []
+        v_fields: list[np.ndarray] = []
+        domain: np.ndarray | None = None
+        for u_band, v_band in zip(u_bands, v_bands):
+            u_raw, u_domain = self._ds.analysis._domain_read(u_band)
+            v_raw, v_domain = self._ds.analysis._domain_read(v_band)
+            u_arr, v_arr = _align_staggered(
+                np.asarray(u_raw).astype("float64"), np.asarray(v_raw).astype("float64")
+            )
+            step_domain, _ = _align_staggered(
+                u_domain.astype("float64"), v_domain.astype("float64")
+            )
+            finite = (step_domain >= 1.0) & np.isfinite(u_arr) & np.isfinite(v_arr)
+            domain = finite if domain is None else (domain & finite)
+            u_fields.append(u_arr)
+            v_fields.append(v_arr)
+        if domain is None or not domain.any():
+            raise ValueError(
+                "every cell of the u/v stack is no-data; there is nothing to trace."
+            )
+        return np.stack(u_fields), np.stack(v_fields), domain
+
+    def _particle_step(
+        self,
+        step: float | None,
+        duration: float,
+        u_stack: np.ndarray,
+        v_stack: np.ndarray,
+        domain: np.ndarray,
+        transform: tuple[float, ...],
+        metres_per_cell_unit: float,
+    ) -> float:
+        """Seconds per vertex: the caller's, or half a cell at the fastest moment.
+
+        Args:
+            step: The caller's step, or `None` to choose one.
+            duration: Seconds to follow each parcel, either sign.
+            u_stack: The eastward component per time step.
+            v_stack: The northward component per time step.
+            domain: True where every step holds data.
+            transform: The dataset's geotransform.
+            metres_per_cell_unit: Ground metres in one CRS unit.
+
+        Returns:
+            float: A positive step length. The sign of the travel comes from `duration`.
+        """
+        if step is not None:
+            chosen = float(step)
+        else:
+            speed = np.hypot(u_stack, v_stack)
+            fastest = float(speed[:, domain].max())
+            _, cell_x, row_rotation, _, col_rotation, cell_y = transform
+            cell_span = min(
+                float(np.hypot(cell_x, col_rotation)),
+                float(np.hypot(row_rotation, cell_y)),
+            )
+            chosen = (
+                abs(duration)
+                if fastest <= 0.0
+                else 0.5 * cell_span * metres_per_cell_unit / fastest
+            )
+        return chosen
+
+    def trace_particles(
+        self,
+        u_bands: Sequence[int],
+        v_bands: Sequence[int],
+        times: Sequence[float],
+        *,
+        seeds: int | FeatureCollection | GeoDataFrame = 200,
+        duration: float,
+        step: float | None = None,
+        rng: int | None = None,
+        wrap: bool | None = None,
+    ) -> FeatureCollection:
+        """Trace the path a particle takes through a flow that changes in time.
+
+        The unsteady counterpart of `trace_streamlines`: that method reads one pair of
+        bands and every parcel sees the same components however long it travels, while
+        this one reads a pair per time step and interpolates linearly between them as
+        well as between cells. The difference is not a refinement. An eastward flow
+        growing evenly from 0 to 10 m/s over an hour carries a parcel 0 km by the first
+        time step alone, 36 km by the last alone, and 18 km following the flow as it
+        changes.
+
+        Each step is fourth-order Runge-Kutta over the interpolated components, with the
+        stages taken at the moments the scheme requires -- `t`, `t + h/2`, `t + h` --
+        rather than all at one time. A path ends where its stencil reaches a gap or the
+        grid runs out, as in `trace_streamlines`, and additionally where `times` runs out.
+
+        On a geographic CRS the components become degrees at each parcel's own latitude;
+        on a projected CRS they are applied in grid units, exactly as `trace_streamlines`
+        documents.
+
+        Args:
+            u_bands: The eastward component at each time step, one band index per step.
+            v_bands: The northward component, the same length and order. A pair staggered
+                Arakawa-C style -- `u` one column wider, `v` one row taller -- is averaged
+                onto the shared cells first.
+            times: When each step holds, in seconds, ascending. A forward trace starts at
+                the first entry; a backward one starts at the last and walks down.
+            seeds: Where paths start: a point `FeatureCollection` / `GeoDataFrame`, or how
+                many to place at random on cells that hold data, capped at the number of
+                such cells (a `numpy` integer counts). A frame's declared CRS is adopted
+                and reprojected into the raster's, as in `trace_streamlines`.
+            duration: How long to follow each parcel, in seconds. **Negative follows the
+                flow backwards**, to show where something came from.
+            step: Seconds between vertices. `None` moves the fastest parcel about half a
+                cell, measured on the fastest time step.
+            rng: Seed for the random starts, so a call can be repeated.
+            wrap: Whether a path crossing the antimeridian continues on the other side.
+                `None` decides from the data: a geographic CRS whose columns span the
+                globe wraps, anything else does not.
+
+        Returns:
+            FeatureCollection: One `LineString` per path in the dataset's CRS, with a
+            `timestamps` column holding the seconds since that path started -- one value
+            per vertex, negative when tracing backwards. The same shape
+            `trace_streamlines` returns, which is what `WebMap.trips()` reads.
+
+        Raises:
+            ValueError: If `u_bands`, `v_bands` and `times` are not the same length or
+                hold fewer than two steps, if `times` does not ascend, if `duration` is
+                zero, if `step` is not positive, if `seeds` is a count that is not
+                positive or a frame holding no point geometry, if a band index is out of
+                range, if the dataset has no CRS, if the raster is smaller than 2x2, if
+                the u/v pair is no-data everywhere, or if an explicit `step` would need
+                more than 20,000 steps to cover `duration`.
+
+        Examples:
+            - A flow that doubles between two time steps carries a parcel the average:
+                ```python
+                >>> import numpy as np
+                >>> from geopandas import GeoDataFrame
+                >>> from shapely.geometry import Point
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> rows = cols = 40
+                >>> arr = np.stack([
+                ...     np.full((rows, cols), 5.0), np.full((rows, cols), 15.0),
+                ...     np.zeros((rows, cols)), np.zeros((rows, cols)),
+                ... ])
+                >>> flow = Dataset.from_array(
+                ...     arr=arr,
+                ...     geo_ref=GeoReference(
+                ...         top_left_corner=(0.0, 40000.0), cell_size=1000.0, epsg=32633
+                ...     ),
+                ...     no_data_value=-9999.0,
+                ... )
+                >>> seed = GeoDataFrame(geometry=[Point(2000.0, 20000.0)], crs="EPSG:32633")
+                >>> paths = flow.vector.trace_particles(
+                ...     u_bands=[0, 1], v_bands=[2, 3], times=[0.0, 3600.0],
+                ...     seeds=seed, duration=3600.0,
+                ... )
+                >>> coords = paths.geometry.iloc[0].coords
+                >>> round(coords[-1][0] - coords[0][0])
+                36000
+
+                ```
+            - Tracing backwards reports where a parcel came from:
+                ```python
+                >>> import numpy as np
+                >>> from geopandas import GeoDataFrame
+                >>> from shapely.geometry import Point
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> rows = cols = 40
+                >>> arr = np.stack([
+                ...     np.full((rows, cols), 10.0), np.full((rows, cols), 10.0),
+                ...     np.zeros((rows, cols)), np.zeros((rows, cols)),
+                ... ])
+                >>> flow = Dataset.from_array(
+                ...     arr=arr,
+                ...     geo_ref=GeoReference(
+                ...         top_left_corner=(0.0, 40000.0), cell_size=1000.0, epsg=32633
+                ...     ),
+                ...     no_data_value=-9999.0,
+                ... )
+                >>> seed = GeoDataFrame(geometry=[Point(38000.0, 20000.0)], crs="EPSG:32633")
+                >>> paths = flow.vector.trace_particles(
+                ...     u_bands=[0, 1], v_bands=[2, 3], times=[-3600.0, 0.0],
+                ...     seeds=seed, duration=-3600.0,
+                ... )
+                >>> coords = paths.geometry.iloc[0].coords
+                >>> round(coords[-1][0] - coords[0][0])
+                -36000
+                >>> list(paths["timestamps"].iloc[0])[-1]
+                -3600.0
+
+                ```
+
+        See Also:
+            - `pyramids.dataset.engines.vectorize._Vector.trace_streamlines`: the steady
+              case, when one pair of bands describes the whole flow.
+        """
+        steps = self._check_particle_arguments(
+            u_bands, v_bands, times, duration, step, seeds
+        )
+        moments = np.asarray(times, dtype="float64")
+
+        u_stack, v_stack, domain = self._read_flow_stack(u_bands, v_bands)
+        transform = self._ds.geotransform
+        _, cell_x, row_rotation, y_origin, col_rotation, cell_y = transform
+        crs = CRS.from_user_input(self._ds.crs)
+        geographic = crs.is_geographic
+        semi_major, eccentricity_squared, metres_per_cell_unit = self._crs_scaling(
+            crs, geographic, transform, domain
+        )
+        span = float(abs(cell_x)) * self._ds.columns
+        wrapping = (geographic and span >= 359.0) if wrap is None else bool(wrap)
+        covered_tolerance = 1e-9 * max(1.0, float(moments[-1] - moments[0]))
+
+        def velocity(x_pos: np.ndarray, y_pos: np.ndarray, moment: float = 0.0):
+            """Ground velocity in CRS units per second at a position and a moment."""
+            # A path is entitled to reach the final moment exactly. The last stage lands
+            # on `times[-1]` and accumulated float error puts it a few ulps beyond, which
+            # a bare `<=` refuses -- costing the whole last step. The tolerance is scaled
+            # to the covered span so it stays a rounding allowance, not a real extension.
+            reach = (
+                moments[0] - covered_tolerance
+                <= moment
+                <= moments[-1] + covered_tolerance
+            )
+            east_field = _blend_in_time(u_stack, moments, moment)
+            north_field = _blend_in_time(v_stack, moments, moment)
+            if wrapping:
+                x_pos = _wrap_longitude(x_pos, transform, self._ds.columns)
+            cols_f, rows_f = _world_to_fractional_cell(transform, x_pos, y_pos)
+            east, north, usable = _sample_bilinear(
+                (east_field, north_field), domain, rows_f, cols_f, wrap=wrapping
+            )
+            if geographic:
+                per_lon, per_lat = _metres_per_degree(
+                    y_pos, semi_major, eccentricity_squared
+                )
+                per_lon = np.where(np.abs(per_lon) < 1e-6, np.inf, per_lon)
+                moved = (east / per_lon, north / per_lat)
+            else:
+                moved = (east / metres_per_cell_unit, north / metres_per_cell_unit)
+            return moved[0], moved[1], usable & reach
+
+        seconds_per_step = self._particle_step(
+            step, duration, u_stack, v_stack, domain, transform, metres_per_cell_unit
+        )
+        count = max(1, int(np.ceil(abs(duration) / seconds_per_step)))
+        if count > _MAX_STEPS:
+            if step is not None:
+                raise ValueError(
+                    f"step={step!r} over duration={duration!r} would need {count} steps, "
+                    f"more than the {_MAX_STEPS} this method integrates; pass a larger step."
+                )
+            count = _MAX_STEPS
+        signed_step = duration / count
+
+        x_pos, y_pos = self._place_seeds(seeds, domain, transform, rng)
+        # Forwards starts at the first moment the flow describes; backwards starts at the
+        # last and walks down through it. Starting a backward trace at `times[0]` would
+        # step straight off the front of the covered span and return nothing at all.
+        start_time = float(moments[0] if duration > 0 else moments[-1])
+        track_x, track_y, vertices = _integrate_paths(
+            velocity, x_pos, y_pos, count, signed_step, start_time=start_time
+        )
+        if wrapping:
+            track_x = _wrap_longitude(track_x, transform, self._ds.columns)
+        lines, stamps = _paths_to_geometry(track_x, track_y, vertices, signed_step)
+        traced = FeatureCollection(
+            GeoDataFrame({"timestamps": stamps}, geometry=lines, crs=crs)
+        )
+        return traced
 
     def trace_streamlines(
         self,
