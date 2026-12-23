@@ -35,7 +35,11 @@ from pyramids.base._utils import (
 )
 from pyramids.base.remote import is_remote
 from pyramids.dataset.engines._base import _Engine
-from pyramids.netcdf._mdim import open_mdarray, strip_netcdf_subdataset_prefix
+from pyramids.netcdf._mdim import (
+    attach_srs,
+    open_mdarray,
+    strip_netcdf_subdataset_prefix,
+)
 from pyramids.netcdf.cf import (
     build_coordinate_attrs,
     srs_from_wkt,
@@ -2279,7 +2283,7 @@ def _apply_grid_mapping(
         data_arrays: Data-variable name to its MDArray.
     """
     for md_arr in data_arrays.values():
-        md_arr.SetSpatialRef(srs)
+        attach_srs(md_arr, srs)
 
 
 def _build_multidim(

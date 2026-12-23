@@ -48,7 +48,12 @@ from pyramids.dataset import DEFAULT_NO_DATA_VALUE, Dataset
 from pyramids.dataset._driver import MEMORY_DRIVER, resolve_output_driver
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.transform import GeoTransform
-from pyramids.netcdf._mdim import open_mdarray, scalar_no_data, unflatten_band_axes
+from pyramids.netcdf._mdim import (
+    attach_srs,
+    open_mdarray,
+    scalar_no_data,
+    unflatten_band_axes,
+)
 from pyramids.netcdf.array_options import (
     CFAttributes,
     Encoding,
@@ -247,9 +252,9 @@ class _Variables(_Engine["NetCDFBase"]):
         # (e.g. geostationary) through its WKT so set_variable / add_variable does
         # not silently erase the georeference (#706).
         if dataset.epsg:
-            md_arr.SetSpatialRef(sr_from_epsg(dataset.epsg))
+            attach_srs(md_arr, sr_from_epsg(dataset.epsg))
         elif dataset.crs:
-            md_arr.SetSpatialRef(sr_from_user_input(dataset.crs))
+            attach_srs(md_arr, sr_from_user_input(dataset.crs))
 
         # GDAL keeps `scale_factor` / `add_offset` in the MDArray's own slots rather
         # than in its attribute dictionary, so the attribute write below cannot carry
@@ -1886,7 +1891,7 @@ def _create_netcdf_from_array(
     if ndv_scalar is not None:
         md_arr.SetNoDataValueDouble(float(ndv_scalar))
     if srse is not None:
-        md_arr.SetSpatialRef(srse)
+        attach_srs(md_arr, srse)
     # Eager NumPy input writes in one call; a dask input streams block-by-block so
     # peak source memory is one block rather than the whole array (ARC-11). Both
     # produce byte-identical output. nodata + SRS are set above first — the netCDF
