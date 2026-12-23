@@ -356,6 +356,124 @@ def _cmd_contour(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_slope(args: argparse.Namespace) -> int:
+    """Handle ``pyramids raster slope`` — surface slope of a DEM.
+
+    Args:
+        args: Parsed args with ``input``, ``output``, ``band``, ``units``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.terrain.slope(band=args.band, units=args.units)
+    Dataset.from_array(np.asarray(array), geo_ref=_georef_like(ds)).io.to_file(
+        args.output
+    )
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_aspect(args: argparse.Namespace) -> int:
+    """Handle ``pyramids raster aspect`` — down-slope compass direction of a DEM.
+
+    Args:
+        args: Parsed args with ``input``, ``output``, ``band``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.terrain.aspect(band=args.band)
+    Dataset.from_array(np.asarray(array), geo_ref=_georef_like(ds)).io.to_file(
+        args.output
+    )
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_hillshade(args: argparse.Namespace) -> int:
+    """Handle ``pyramids raster hillshade`` — shaded relief of a DEM.
+
+    Args:
+        args: Parsed args with ``input``, ``output``, ``azimuth``, ``altitude``,
+            ``band``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.terrain.hillshade(
+        azimuth=args.azimuth, altitude=args.altitude, band=args.band
+    )
+    Dataset.from_array(np.asarray(array), geo_ref=_georef_like(ds)).io.to_file(
+        args.output
+    )
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_focal_mean(args: argparse.Namespace) -> int:
+    """Handle ``pyramids raster focal-mean`` — moving-window neighbourhood mean.
+
+    Args:
+        args: Parsed args with ``input``, ``output``, ``radius``, ``band``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.analysis.focal_mean(args.radius, band=args.band)
+    Dataset.from_array(np.asarray(array), geo_ref=_georef_like(ds)).io.to_file(
+        args.output
+    )
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_focal_std(args: argparse.Namespace) -> int:
+    """Handle ``pyramids raster focal-std`` — moving-window neighbourhood std.
+
+    Args:
+        args: Parsed args with ``input``, ``output``, ``radius``, ``band``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    array = ds.analysis.focal_std(args.radius, band=args.band)
+    Dataset.from_array(np.asarray(array), geo_ref=_georef_like(ds)).io.to_file(
+        args.output
+    )
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
+def _cmd_sieve(args: argparse.Namespace) -> int:
+    """Handle ``pyramids raster sieve`` — drop pixel clumps below a size threshold.
+
+    Args:
+        args: Parsed args with ``input``, ``output``, ``threshold``, ``band``,
+            ``connectedness``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    refuse_existing(args.output, args.overwrite)
+    ds = Dataset.read_file(args.input)
+    result = ds.analysis.sieve(
+        args.threshold, band=args.band, connectedness=args.connectedness
+    )
+    result.io.to_file(args.output)
+    info_print(args, f"wrote {args.output}")
+    return 0
+
+
 def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     """Register the raster-analysis commands on ``sub``.
 
@@ -408,6 +526,78 @@ def add_dataset_analysis_commands(sub: argparse._SubParsersAction) -> None:
     cluster.add_argument("--json", action="store_true", help=_HELP_JSON)
     cluster.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
     cluster.set_defaults(func=_cmd_cluster)
+
+    slope = sub.add_parser("slope", help="surface slope of a DEM")
+    slope.add_argument("input", help=_HELP_SRC_RASTER)
+    slope.add_argument("output", help=_HELP_DST_RASTER)
+    slope.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    slope.add_argument(
+        "--units",
+        default="degrees",
+        choices=("degrees", "radians"),
+        help="slope units (default: degrees)",
+    )
+    slope.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    slope.set_defaults(func=_cmd_slope)
+
+    aspect = sub.add_parser("aspect", help="down-slope compass direction of a DEM")
+    aspect.add_argument("input", help=_HELP_SRC_RASTER)
+    aspect.add_argument("output", help=_HELP_DST_RASTER)
+    aspect.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    aspect.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    aspect.set_defaults(func=_cmd_aspect)
+
+    hillshade = sub.add_parser("hillshade", help="shaded relief of a DEM")
+    hillshade.add_argument("input", help=_HELP_SRC_RASTER)
+    hillshade.add_argument("output", help=_HELP_DST_RASTER)
+    hillshade.add_argument(
+        "--azimuth", type=float, default=315.0, help="light azimuth in degrees"
+    )
+    hillshade.add_argument(
+        "--altitude", type=float, default=45.0, help="light altitude in degrees"
+    )
+    hillshade.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    hillshade.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    hillshade.set_defaults(func=_cmd_hillshade)
+
+    focal_mean = sub.add_parser("focal-mean", help="moving-window neighbourhood mean")
+    focal_mean.add_argument("input", help=_HELP_SRC_RASTER)
+    focal_mean.add_argument("output", help=_HELP_DST_RASTER)
+    focal_mean.add_argument(
+        "--radius", type=int, default=1, help="window radius in cells (default: 1)"
+    )
+    focal_mean.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    focal_mean.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    focal_mean.set_defaults(func=_cmd_focal_mean)
+
+    focal_std = sub.add_parser(
+        "focal-std", help="moving-window neighbourhood standard deviation"
+    )
+    focal_std.add_argument("input", help=_HELP_SRC_RASTER)
+    focal_std.add_argument("output", help=_HELP_DST_RASTER)
+    focal_std.add_argument(
+        "--radius", type=int, default=1, help="window radius in cells (default: 1)"
+    )
+    focal_std.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    focal_std.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    focal_std.set_defaults(func=_cmd_focal_std)
+
+    sieve = sub.add_parser("sieve", help="drop pixel clumps below a size threshold")
+    sieve.add_argument("input", help=_HELP_SRC_RASTER)
+    sieve.add_argument("output", help=_HELP_DST_RASTER)
+    sieve.add_argument(
+        "--threshold", type=int, required=True, help="minimum clump size in pixels"
+    )
+    sieve.add_argument("--band", type=int, default=0, help=_HELP_BAND)
+    sieve.add_argument(
+        "--connectedness",
+        type=int,
+        default=4,
+        choices=(4, 8),
+        help="pixel connectivity: 4 (default) or 8",
+    )
+    sieve.add_argument("--overwrite", action="store_true", help=_HELP_OVERWRITE)
+    sieve.set_defaults(func=_cmd_sieve)
 
     zonal = sub.add_parser(
         "zonal-stats", help="statistics per polygon zone or raster category"

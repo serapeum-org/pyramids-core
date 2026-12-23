@@ -13,6 +13,7 @@ suggestion.
 - `calc` — evaluate a band expression into a new raster
 - `cell-area` — per-cell ground area summary
 - `clip` — clamp a raster's values to [lower, upper]
+- `aspect` — down-slope compass direction of a DEM
 - `cluster` — label connected cells within a value range
 - `combine` — combine two aligned rasters cell by cell
 - `contour` — trace iso-value contours into a vector file
@@ -28,9 +29,12 @@ suggestion.
 - `empty-like` — allocate a header-only raster aligned to a template
 - `extract` — pull a raster's values (optionally at point locations)
 - `fillna` — give every gap a constant value
+- `focal-mean` — moving-window neighbourhood mean
+- `focal-std` — moving-window neighbourhood standard deviation
 - `footprint` — the covered extent of a band as polygons
 - `georeference` — warp a raster from ground-control points
 - `get-metadata` — a GDAL metadata domain's contents
+- `hillshade` — shaded relief of a DEM
 - `histogram` — a band's value histogram
 - `info` — print raster metadata
 - `match-histogram` — match a band onto a reference's distribution
@@ -47,6 +51,8 @@ suggestion.
 - `select-bands` — subset bands into a new raster
 - `set-color-ramp` — attach an interpolated colour table and save a copy
 - `shapes` — vectorize a raster to a vector file (one feature per cell)
+- `sieve` — drop pixel clumps below a size threshold
+- `slope` — surface slope of a DEM
 - `stats` — band statistics (min/max/mean/std)
 - `subdataset` — extract one subdataset of a container to a raster
 - `reproject` — reproject a raster to a target CRS
@@ -1025,6 +1031,121 @@ pyramids raster zonal-stats [-h] [--classes CLASSES] [--stats STATS [STATS ...]]
 | `--band` | optional | zero-based band index (default: 0) |
 | `--output` | optional | write the table to this CSV path |
 | `--json` | optional | emit JSON |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster aspect`
+
+down-slope compass direction of a DEM
+
+```text
+pyramids raster aspect [-h] [--band BAND] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--band` | optional | zero-based band index (default: 0) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster focal-mean`
+
+moving-window neighbourhood mean
+
+```text
+pyramids raster focal-mean [-h] [--radius RADIUS] [--band BAND] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--radius` | optional | window radius in cells (default: 1) |
+| `--band` | optional | zero-based band index (default: 0) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster focal-std`
+
+moving-window neighbourhood standard deviation
+
+```text
+pyramids raster focal-std [-h] [--radius RADIUS] [--band BAND] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--radius` | optional | window radius in cells (default: 1) |
+| `--band` | optional | zero-based band index (default: 0) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster hillshade`
+
+shaded relief of a DEM
+
+```text
+pyramids raster hillshade [-h] [--azimuth AZIMUTH] [--altitude ALTITUDE] [--band BAND] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--azimuth` | optional | light azimuth in degrees |
+| `--altitude` | optional | light altitude in degrees |
+| `--band` | optional | zero-based band index (default: 0) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster sieve`
+
+drop pixel clumps below a size threshold
+
+```text
+pyramids raster sieve [-h] --threshold THRESHOLD [--band BAND] [--connectedness {4,8}] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--threshold` | **required** | minimum clump size in pixels |
+| `--band` | optional | zero-based band index (default: 0) |
+| `--connectedness` | optional | pixel connectivity: 4 (default) or 8 (choices: `4`, `8`) |
+| `--overwrite` | optional | replace the output if it already exists |
+
+#### `pyramids raster slope`
+
+surface slope of a DEM
+
+```text
+pyramids raster slope [-h] [--band BAND] [--units {degrees,radians}] [--overwrite] input output
+```
+
+| argument | | description |
+|---|---|---|
+| `input` | required | source raster path |
+| `output` | required | destination raster path |
+
+| option | | description |
+|---|---|---|
+| `--band` | optional | zero-based band index (default: 0) |
+| `--units` | optional | slope units (default: degrees) (choices: `degrees`, `radians`) |
 | `--overwrite` | optional | replace the output if it already exists |
 
 ## Subsystem `raster advanced`

@@ -293,6 +293,10 @@ class TestGroupedCliStructure:
                     "idxmax",
                 },
             ),
+            # #1900 — raster terrain verbs matching the mesh terrain surface.
+            ("raster", "", {"slope", "aspect", "hillshade"}),
+            # #1904 — raster focal statistics + sieve matching the mesh CLI.
+            ("raster", "", {"focal-mean", "focal-std", "sieve"}),
             # #1899 — DatasetCollection time-series analytics, verb spellings shared
             # with the nc/mesh ops above.
             (
