@@ -491,6 +491,236 @@ def _cmd_mesh_dropna(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_mesh_reduce(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced reduce`` — collapse the time axis with an aggregation.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``how``, ``skipna``, ``q``, ``groupby``,
+            ``min_count``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(
+        args,
+        lambda mesh: mesh.selection.reduce(
+            args.how,
+            skipna=args.skipna,
+            q=args.q,
+            groupby=args.groupby,
+            min_count=args.min_count,
+        ),
+    )
+
+
+def _cmd_mesh_cumulative(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced cumulative`` — running total or product along time.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``how`` (``sum``/``prod``), ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+
+    def _transform(mesh: MeshDataset) -> MeshDataset:
+        accessor = mesh.selection.cumulative()
+        return accessor.prod() if args.how == "prod" else accessor.sum()
+
+    return _apply(args, _transform)
+
+
+def _cmd_mesh_interp(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced interp`` — interpolate time onto new values.
+
+    The xarray ``interp(time=...)`` spelling; forwards to the same place ``interp-time`` does.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``time``, ``method``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(
+        args, lambda mesh: mesh.selection.interp(method=args.method, time=args.time)
+    )
+
+
+def _cmd_mesh_pad(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced pad`` — extend the time axis with a constant fill.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``width``, ``mode``, ``value``,
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    width: int | tuple[int, int] = (
+        (int(args.width[0]), int(args.width[1]))
+        if len(args.width) == 2
+        else int(args.width[0])
+    )
+    return _apply(
+        args,
+        lambda mesh: mesh.selection.pad(
+            mode=args.mode, constant_values=args.value, time=width
+        ),
+    )
+
+
+def _cmd_mesh_rolling_exp(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced rolling-exp`` — exponentially-weighted smoothing.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``alpha``, ``how``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(
+        args, lambda mesh: mesh.selection.rolling_exp(args.alpha, how=args.how)
+    )
+
+
+def _cmd_mesh_groupby_bins(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced groupby-bins`` — bin the time axis and reduce each bin.
+
+    ``--bins`` is a single integer (that many equal-width bins) or two-plus explicit edges.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``bins``, ``how``, ``right``,
+            ``include_lowest``, ``skipna``, ``q``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    bins: int | list[float] = (
+        int(args.bins[0])
+        if len(args.bins) == 1
+        else [float(edge) for edge in args.bins]
+    )
+    return _apply(
+        args,
+        lambda mesh: mesh.selection.groupby_bins(
+            bins,
+            how=args.how,
+            right=args.right,
+            include_lowest=args.include_lowest,
+            skipna=args.skipna,
+            q=args.q,
+        ),
+    )
+
+
+def _cmd_mesh_assign_coords(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced assign-coords`` — replace the time stamps in place.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``time``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.assign_coords(time=args.time))
+
+
+def _parse_dim_renames(tokens: list[str]) -> dict[str, str]:
+    """Parse ``OLD=NEW`` dimension-rename tokens into a mapping.
+
+    Args:
+        tokens: One or more ``OLD=NEW`` strings.
+
+    Returns:
+        dict[str, str]: The ``{old: new}`` mapping.
+
+    Raises:
+        ValueError: A token is not of the form ``OLD=NEW``.
+    """
+    mapping: dict[str, str] = {}
+    for token in tokens:
+        if token.count("=") != 1 or token.startswith("=") or token.endswith("="):
+            raise ValueError(
+                f"--map expects OLD=NEW tokens, got {token!r}; e.g. --map face=element"
+            )
+        old, new = token.split("=")
+        mapping[old] = new
+    return mapping
+
+
+def _cmd_mesh_rename_dims(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced rename-dims`` — relabel declared dimensions.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``map`` (``OLD=NEW`` tokens),
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    names = _parse_dim_renames(args.map)
+    return _apply(args, lambda mesh: mesh.selection.rename_dims(names))
+
+
+def _cmd_mesh_drop_dims(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced drop-dims`` — drop variables spanning a dimension.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``dims``, ``errors``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(
+        args, lambda mesh: mesh.selection.drop_dims(args.dims, errors=args.errors)
+    )
+
+
+def _cmd_mesh_set_coords(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced set-coords`` — promote variables to aux coordinates.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``names``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.set_coords(args.names))
+
+
+def _cmd_mesh_reset_coords(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced reset-coords`` — demote aux coordinates to variables.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``names`` (``None`` means all),
+            ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+    return _apply(args, lambda mesh: mesh.selection.reset_coords(args.names))
+
+
+def _cmd_mesh_update(args: argparse.Namespace) -> int:
+    """Handle ``pyramids mesh advanced update`` — write another mesh's variables in.
+
+    ``MeshDataset.selection.update`` mutates in place and returns ``None``; the mutated mesh is
+    what gets written.
+
+    Args:
+        args: Parsed args with ``file``, ``output``, ``other``, ``overwrite``.
+
+    Returns:
+        int: ``0`` on success.
+    """
+
+    def _transform(mesh: MeshDataset) -> MeshDataset:
+        mesh.selection.update(MeshDataset.read_file(args.other))
+        return mesh
+
+    return _apply(args, _transform)
+
+
 def _add_writer_io(parser: argparse.ArgumentParser) -> None:
     """Add the ``file`` / ``output`` / ``--overwrite`` triad shared by every command.
 
@@ -840,3 +1070,183 @@ def add_ugrid_interp_commands(
     )
     m_dn.add_argument("--dim", default=None, help=_HELP_DIM)
     m_dn.set_defaults(func=_cmd_mesh_dropna)
+
+    m_rd = adv.add_parser("reduce", help="collapse the time axis with an aggregation")
+    _add_writer_io(m_rd)
+    m_rd.add_argument(
+        "--how", default="mean", help="aggregation (mean, sum, min, max, std, var, ...)"
+    )
+    m_rd.add_argument(
+        "--groupby",
+        default=None,
+        help="reduce within groups: a per-step label sequence or a pandas offset alias",
+    )
+    m_rd.add_argument(
+        "--q", type=float, default=None, help="quantile in [0, 1] when --how quantile"
+    )
+    m_rd.add_argument(
+        "--min-count",
+        dest="min_count",
+        type=int,
+        default=0,
+        help="minimum valid cells a reduced slice needs to carry a value (default: 0)",
+    )
+    m_rd.add_argument(
+        "--no-skipna", dest="skipna", action="store_false", help=_HELP_SKIPNA
+    )
+    m_rd.set_defaults(func=_cmd_mesh_reduce, skipna=True)
+
+    m_cm = adv.add_parser("cumulative", help="running total/product along time")
+    _add_writer_io(m_cm)
+    m_cm.add_argument(
+        "--how",
+        default="sum",
+        choices=("sum", "prod"),
+        help="'sum' for a running total (default) or 'prod' for a running product",
+    )
+    m_cm.set_defaults(func=_cmd_mesh_cumulative)
+
+    m_ip = adv.add_parser(
+        "interp", help="interpolate time onto new values (xarray spelling)"
+    )
+    _add_writer_io(m_ip)
+    m_ip.add_argument(
+        "--time",
+        nargs="+",
+        type=float,
+        required=True,
+        help="target time coordinate(s) on the existing axis's scale",
+    )
+    m_ip.add_argument(
+        "--method",
+        default="linear",
+        help="interpolation method (default: linear)",
+    )
+    m_ip.set_defaults(func=_cmd_mesh_interp)
+
+    m_pd = adv.add_parser("pad", help="extend the time axis with a constant fill")
+    _add_writer_io(m_pd)
+    m_pd.add_argument(
+        "--width",
+        nargs="+",
+        type=int,
+        required=True,
+        metavar="N",
+        help="steps to add: one value for both sides, or BEFORE AFTER",
+    )
+    m_pd.add_argument(
+        "--mode", default="constant", help="fill mode (only 'constant' is supported)"
+    )
+    m_pd.add_argument(
+        "--value",
+        type=float,
+        default=None,
+        help="constant fill (default: the variable's no-data value, else NaN)",
+    )
+    m_pd.set_defaults(func=_cmd_mesh_pad)
+
+    m_re = adv.add_parser(
+        "rolling-exp", help="exponentially-weighted smoothing along time"
+    )
+    _add_writer_io(m_re)
+    m_re.add_argument(
+        "--alpha", type=float, required=True, help="smoothing factor in (0, 1]"
+    )
+    m_re.add_argument(
+        "--how",
+        default="mean",
+        choices=("mean", "sum", "std", "var"),
+        help="statistic per window (default: mean)",
+    )
+    m_re.set_defaults(func=_cmd_mesh_rolling_exp)
+
+    m_gb = adv.add_parser("groupby-bins", help="bin the time axis and reduce each bin")
+    _add_writer_io(m_gb)
+    m_gb.add_argument(
+        "--bins",
+        nargs="+",
+        required=True,
+        type=float,
+        metavar="EDGE",
+        help="a single bin count, or two-plus explicit edges",
+    )
+    m_gb.add_argument(
+        "--how", default="mean", help="aggregation per bin (mean, sum, min, max, ...)"
+    )
+    m_gb.add_argument(
+        "--right",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="include each bin's right edge (default: on)",
+    )
+    m_gb.add_argument(
+        "--include-lowest",
+        dest="include_lowest",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="include the first bin's left edge (default: on)",
+    )
+    m_gb.add_argument(
+        "--skipna",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="exclude gaps from each bin's reduction (default: on)",
+    )
+    m_gb.add_argument(
+        "--q", type=float, default=None, help="quantile in [0, 1] when --how quantile"
+    )
+    m_gb.set_defaults(func=_cmd_mesh_groupby_bins)
+
+    m_ac = adv.add_parser(
+        "assign-coords", help="replace the time stamps, keeping values"
+    )
+    _add_writer_io(m_ac)
+    m_ac.add_argument(
+        "--time",
+        nargs="+",
+        type=float,
+        required=True,
+        help="new stamps, as long as the existing time axis",
+    )
+    m_ac.set_defaults(func=_cmd_mesh_assign_coords)
+
+    m_rn = adv.add_parser("rename-dims", help="relabel declared dimensions")
+    _add_writer_io(m_rn)
+    m_rn.add_argument(
+        "--map",
+        nargs="+",
+        required=True,
+        metavar="OLD=NEW",
+        help="one or more OLD=NEW dimension renames",
+    )
+    m_rn.set_defaults(func=_cmd_mesh_rename_dims)
+
+    m_dd = adv.add_parser("drop-dims", help="drop variables spanning a dimension")
+    _add_writer_io(m_dd)
+    m_dd.add_argument("--dims", nargs="+", required=True, help="dimensions to drop")
+    m_dd.add_argument(
+        "--errors",
+        choices=("raise", "ignore"),
+        default="raise",
+        help="how to treat an unknown dimension (default: raise)",
+    )
+    m_dd.set_defaults(func=_cmd_mesh_drop_dims)
+
+    m_sc = adv.add_parser("set-coords", help="promote variables to aux coordinates")
+    _add_writer_io(m_sc)
+    m_sc.add_argument("--names", nargs="+", required=True, help="variables to promote")
+    m_sc.set_defaults(func=_cmd_mesh_set_coords)
+
+    m_rc = adv.add_parser("reset-coords", help="demote aux coordinates to variables")
+    _add_writer_io(m_rc)
+    m_rc.add_argument(
+        "--names", nargs="*", default=None, help="coordinates to demote (default: all)"
+    )
+    m_rc.set_defaults(func=_cmd_mesh_reset_coords)
+
+    m_up = adv.add_parser("update", help="write another mesh's variables in")
+    _add_writer_io(m_up)
+    m_up.add_argument(
+        "--other", required=True, help="mesh whose variables are written into this one"
+    )
+    m_up.set_defaults(func=_cmd_mesh_update)

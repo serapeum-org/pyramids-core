@@ -295,6 +295,25 @@ class TestGroupedCliStructure:
             ),
             # #1907 — nc import from-array (the only CLI-shaped member of the issue).
             ("nc", "import", {"from-array"}),
+            # #1914 — mesh selection analytics parity with the nc advanced tier.
+            (
+                "mesh",
+                "advanced",
+                {
+                    "reduce",
+                    "cumulative",
+                    "interp",
+                    "pad",
+                    "rolling-exp",
+                    "groupby-bins",
+                    "assign-coords",
+                    "rename-dims",
+                    "drop-dims",
+                    "set-coords",
+                    "reset-coords",
+                    "update",
+                },
+            ),
             # #1900 — raster terrain verbs matching the mesh terrain surface.
             ("raster", "", {"slope", "aspect", "hillshade"}),
             # #1904 — raster focal statistics + sieve matching the mesh CLI.
