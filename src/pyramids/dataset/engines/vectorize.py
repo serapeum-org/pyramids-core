@@ -401,12 +401,14 @@ class _Vector(_Engine["Dataset"]):
                 raster's.
             duration: How long to follow each parcel, in seconds.
             step: Seconds between vertices. `None` moves the fastest parcel about half a
-                cell. The actual step is `duration` divided by a whole number of steps, so
-                a path that runs the whole way lands its last vertex on `duration` exactly;
-                one cut short by a gap or the raster edge ends at the time it stopped.
-                No call integrates more than 20,000 steps (`_MAX_STEPS`): a step this method chose
-                is coarsened to that ceiling, while one the caller named is refused, since
-                silently coarsening it would make `timestamps` disagree with the request.
+                cell -- half of the SHORTER of the two cell extents, so the step is safe on
+                an anisotropic grid rather than only in x. The actual step is `duration`
+                divided by a whole number of steps, so a path that runs the whole way lands
+                its last vertex on `duration` exactly; one cut short by a gap or by running
+                out of stencil ends at the time it stopped. No call integrates more than
+                20,000 steps (`_MAX_STEPS`): a step this method chose is coarsened to that
+                ceiling, while one the caller named is refused, since silently coarsening it
+                would make `timestamps` disagree with the request.
             rng: Seed for the random starts, so a call can be repeated.
 
         Returns:
@@ -423,6 +425,9 @@ class _Vector(_Engine["Dataset"]):
                 if the raster is smaller than 2x2 (bilinear interpolation needs that
                 stencil), or if an explicit `step` would need more than 20,000 steps to
                 cover `duration`.
+                `GeoTransform.invert` raises the same type, with
+                `geotransform (...) is not invertible.`, if the dataset's geotransform
+                has a zero determinant.
 
         Examples:
             - Trace a uniform eastward field and read how far a parcel got:
