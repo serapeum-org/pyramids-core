@@ -597,7 +597,7 @@ class _Vector(_Engine["Dataset"]):
         validate_band_index(v_band, self._ds.band_count, name="v_band")
         if not self._ds.crs:
             raise ValueError(
-                "trace_streamlines needs a CRS to convert metres per second into ground "
+                "tracing needs a CRS to convert metres per second into ground "
                 "movement; this dataset declares none."
             )
         if self._ds.rows < 2 or self._ds.columns < 2:
@@ -984,7 +984,7 @@ class _Vector(_Engine["Dataset"]):
                 more than 20,000 steps to cover `duration`.
 
         Examples:
-            - A flow that doubles between two time steps carries a parcel the average:
+            - A flow that triples between two time steps carries a parcel the average:
                 ```python
                 >>> import numpy as np
                 >>> from geopandas import GeoDataFrame
