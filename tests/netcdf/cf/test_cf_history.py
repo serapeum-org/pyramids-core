@@ -487,6 +487,33 @@ class TestAnUnrecordedOperationKeepsTheHistory:
         assert _steps(promoted) == ["earlier"]
         assert _steps(promoted.reset_coords("mask")) == ["earlier"]
 
+    @pytest.mark.parametrize(
+        "combine",
+        [
+            lambda a, b: NetCDFBase.concat([a, b], "time"),
+            lambda a, b: NetCDFBase.merge([a, b], compat="override"),
+            lambda a, b: a.get_variable("temperature") + b.get_variable("temperature"),
+        ],
+        ids=["concat", "merge", "+"],
+    )
+    @pytest.mark.parametrize("swapped", [False, True], ids=["a, b", "b, a"])
+    def test_two_cubes_give_the_history_of_the_first(self, combine, swapped):
+        """One history cannot tell two stories, so the second cube's steps are left out.
+
+        Args:
+            combine: Puts two cubes together.
+            swapped: Whether the cubes trade places.
+        """
+        cubes = {}
+        for step in ("first", "second"):
+            cubes[step] = NetCDFBase.read_file(CUBE).copy()
+            cubes[step]._stamp_history(step)
+        order = ["second", "first"] if swapped else ["first", "second"]
+
+        combined = combine(*(cubes[step] for step in order))
+
+        assert _steps(combined) == [order[0]]
+
     def test_a_group_view_keeps_it(self):
         """A view of one group shows the steps of the file it looks into."""
         cube = NetCDFBase.read_file(GROUPED)
