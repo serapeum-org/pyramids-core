@@ -15,6 +15,7 @@ from pyramids.base.geodesy import (
     _geod_of,
     _geodetic_frame,
     _length_scale,
+    geodesic_azimuth,
     geodesic_distance,
     geodesic_geometry_area,
     geodesic_geometry_length,
@@ -159,6 +160,61 @@ class TestGeodesicDistance:
         )
         with pytest.raises(CRSError, match="declares no ellipsoid"):
             geodesic_distance(0.0, 0.0, 1.0, 0.0, crs=4326)
+
+
+class TestGeodesicAzimuth:
+    """The forward bearing from the inverse geodesic problem, in [0, 360)."""
+
+    def test_square_track_bearings(self):
+        """East, north and west legs read 90, 0 and ~270 degrees (issue #1896)."""
+        lon = np.array([0.0, 1.0, 1.0, 0.0])
+        lat = np.array([0.0, 0.0, 1.0, 1.0])
+        result = geodesic_azimuth(lon[:-1], lat[:-1], lon[1:], lat[1:])
+        assert np.round(result, 4).tolist() == [90.0, 0.0, 270.0087]
+
+    def test_scalar_input_returns_float(self):
+        """Amsterdam to Los Angeles heads ~315.3 degrees, as a plain float."""
+        result = geodesic_azimuth(4.76, 52.31, -118.41, 33.94)
+        assert isinstance(result, float)
+        assert round(result, 1) == 315.3
+
+    def test_array_input_returns_array(self):
+        """Arrays in, array out, elementwise over the inputs."""
+        result = geodesic_azimuth([0.0, 0.0], [0.0, 0.0], [1.0, 0.0], [0.0, 1.0])
+        assert isinstance(result, np.ndarray)
+        assert result.shape == (2,)
+        assert result[0] == pytest.approx(90.0)
+        assert result[1] == pytest.approx(0.0)
+
+    def test_identical_points_are_nan(self):
+        """Two coincident points have no direction, so the bearing is NaN."""
+        assert np.isnan(geodesic_azimuth(12.5, 41.9, 12.5, 41.9))
+
+    def test_zero_length_leg_in_array_is_nan(self):
+        """A zero-length leg inside an array is NaN while the others stand."""
+        result = geodesic_azimuth([0.0, 5.0], [0.0, 5.0], [1.0, 5.0], [0.0, 5.0])
+        assert result[0] == pytest.approx(90.0)
+        assert np.isnan(result[1])
+
+    def test_range_is_zero_to_360(self):
+        """A due-west leg wraps to ~270, never a negative azimuth."""
+        result = geodesic_azimuth(1.0, 0.0, 0.0, 0.0)
+        assert 0.0 <= result < 360.0
+        assert result == pytest.approx(270.0, abs=0.01)
+
+    def test_mismatched_array_lengths_raise(self):
+        """PROJ pairs elementwise; unequal lengths are a ValueError, like distance."""
+        with pytest.raises(ValueError):
+            geodesic_azimuth([0.0, 0.0], [0.0], [1.0, 1.0], [0.0, 0.0])
+
+    def test_non_finite_coordinate_raises(self):
+        """A non-finite coordinate is refused, naming the argument."""
+        with pytest.raises(ValueError, match="lat1"):
+            geodesic_azimuth(0.0, float("nan"), 1.0, 0.0)
+
+    def test_projected_crs_contributes_its_datum_ellipsoid(self):
+        """A projected CRS measures on its own datum (UTM 36N is WGS 84)."""
+        assert geodesic_azimuth(0.0, 0.0, 1.0, 0.0, crs=32636) == pytest.approx(90.0)
 
 
 class TestGroundDistanceInCRS:

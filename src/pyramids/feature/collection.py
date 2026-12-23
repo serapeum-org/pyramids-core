@@ -64,6 +64,7 @@ from pyramids.base._plot_backends import (
 )
 from pyramids.base.crs import _pyproj_crs_via_gdal, crs_from_user_input
 from pyramids.base.geodesy import _geodetic_frame
+from pyramids.base.geodesy import geodesic_azimuth as _geodesic_azimuth
 from pyramids.base.geodesy import geodesic_distance as _geodesic_distance
 from pyramids.base.geodesy import geodesic_geometry_area as _geodesic_geometry_area
 from pyramids.base.geodesy import geodesic_geometry_length as _geodesic_geometry_length
@@ -3359,6 +3360,74 @@ class FeatureCollection(GeoDataFrame):
             index=self.index,
             dtype=float,
             name="geodesic_distance",
+        )
+
+    def geodesic_azimuth(self, other: Any) -> pd.Series:
+        """Forward bearing from each point to `other`, along the ellipsoid.
+
+        The direction counterpart of :meth:`geodesic_distance`: it returns the
+        initial compass bearing of the geodesic to `other`, in degrees clockwise
+        from north in `[0, 360)`. Speed needs nothing new -- divide
+        `geodesic_distance` by the time step -- so this is the missing half of a
+        track's velocity.
+
+        Only point geometries are accepted on both sides, exactly as
+        :meth:`geodesic_distance`: a bearing is defined between two points, not
+        between extended geometries. Two coincident points return `nan` rather
+        than a misleading `180.0`, so a stationary feature is distinguishable from
+        one heading due south.
+
+        Args:
+            other: A single shapely `Point`, or a `GeoSeries` / `GeoDataFrame` /
+                `FeatureCollection` of points with the same length as this
+                collection, compared elementwise in order.
+
+        Returns:
+            pd.Series: One bearing per feature, in degrees in `[0, 360)` -- `nan`
+            where a point coincides with its target -- indexed like this
+            collection.
+
+        Raises:
+            ValueError: `other` is a collection whose length differs from this
+                one's.
+            InvalidGeometryError: Either side holds a non-point geometry.
+            CRSError: This collection has no CRS, or its CRS has no geographic
+                counterpart.
+
+        Examples:
+            - Bearings from a point due east and due north of the origin:
+                ```python
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import Point
+                >>> from pyramids.feature import FeatureCollection
+                >>> fc = FeatureCollection(
+                ...     gpd.GeoDataFrame(geometry=[Point(0, 0), Point(0, 0)], crs="EPSG:4326")
+                ... )
+                >>> targets = gpd.GeoSeries([Point(1, 0), Point(0, 1)], crs="EPSG:4326")
+                >>> [round(float(v), 1) for v in fc.geodesic_azimuth(targets)]
+                [90.0, 0.0]
+
+                ```
+
+        See Also:
+            geodesic_distance: The distance half; divide it by a time step for speed.
+            pyramids.base.geodesy.geodesic_azimuth: The underlying primitive.
+        """
+        geometries, resolved = self._geodesic_geometries("geodesic_azimuth")
+        self._geodesic_points(geometries, "geodesic_azimuth")
+        targets = self._geodesic_targets(other, resolved, len(geometries))
+        azimuths = _geodesic_azimuth(
+            geometries.x.to_numpy(),
+            geometries.y.to_numpy(),
+            targets.x.to_numpy(),
+            targets.y.to_numpy(),
+            crs=resolved,
+        )
+        return pd.Series(
+            np.atleast_1d(azimuths),
+            index=self.index,
+            dtype=float,
+            name="geodesic_azimuth",
         )
 
     def _geodesic_targets(self, other: Any, resolved: Any, count: int) -> gpd.GeoSeries:

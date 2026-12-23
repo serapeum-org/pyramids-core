@@ -293,6 +293,71 @@ class TestGeodesicDistance:
             fc.geodesic_distance(target)
 
 
+class TestGeodesicAzimuth:
+    """Forward bearing from each point to a target, mirroring geodesic_distance."""
+
+    def test_bearing_to_a_single_point(self):
+        """A single target is measured against every feature; east is 90, north 0."""
+        fc = _fc([Point(0, 0), Point(0, 0)])
+        east = fc.geodesic_azimuth(Point(1, 0))
+        north = fc.geodesic_azimuth(Point(0, 1))
+        assert east.iloc[0] == pytest.approx(90.0)
+        assert north.iloc[1] == pytest.approx(0.0)
+
+    def test_amsterdam_to_los_angeles_bearing(self):
+        """The AMS->LAX heading is ~315.3 degrees (issue #1896)."""
+        fc = _fc([Point(4.76, 52.31)])
+        result = fc.geodesic_azimuth(Point(-118.41, 33.94))
+        assert round(float(result.iloc[0]), 1) == 315.3
+
+    def test_elementwise_against_a_geoseries(self):
+        """A collection of targets is compared elementwise, in order."""
+        fc = _fc([Point(0, 0), Point(0, 0)])
+        targets = gpd.GeoSeries([Point(1, 0), Point(0, 1)], crs="EPSG:4326")
+        result = fc.geodesic_azimuth(targets)
+        assert result.iloc[0] == pytest.approx(90.0)
+        assert result.iloc[1] == pytest.approx(0.0)
+
+    def test_identical_points_are_nan(self):
+        """A point has no bearing to itself."""
+        fc = _fc([Point(12.5, 41.9)])
+        assert np.isnan(fc.geodesic_azimuth(Point(12.5, 41.9)).iloc[0])
+
+    def test_length_mismatch_raises(self):
+        """Elementwise comparison needs matching lengths."""
+        fc = _fc([Point(0, 0), Point(0, 60)])
+        targets = gpd.GeoSeries([Point(1, 0)], crs="EPSG:4326")
+        with pytest.raises(ValueError, match="compared elementwise"):
+            fc.geodesic_azimuth(targets)
+
+    def test_non_point_source_raises(self):
+        """A line has no single point to measure from."""
+        fc = _fc([LineString([(0, 0), (1, 0)])])
+        with pytest.raises(InvalidGeometryError, match="only point geometries"):
+            fc.geodesic_azimuth(Point(0, 0))
+
+    def test_non_point_target_raises(self):
+        """Nor does a line target."""
+        fc = _fc([Point(0, 0)])
+        with pytest.raises(InvalidGeometryError, match="only point geometries"):
+            fc.geodesic_azimuth(LineString([(0, 0), (1, 0)]))
+
+    def test_index_is_preserved(self):
+        """The result is indexed like the collection."""
+        frame = gpd.GeoDataFrame(
+            geometry=[Point(0, 0), Point(0, 0)], crs="EPSG:4326", index=[7, 9]
+        )
+        result = FeatureCollection(frame).geodesic_azimuth(Point(1, 0))
+        assert list(result.index) == [7, 9]
+        assert result.loc[7] == pytest.approx(90.0)
+
+    def test_no_crs_raises_crs_error(self):
+        """Without a CRS nothing says what the coordinates measure."""
+        fc = FeatureCollection(gpd.GeoDataFrame(geometry=[Point(0, 0)]))
+        with pytest.raises(CRSError, match="has no CRS"):
+            fc.geodesic_azimuth(Point(1, 0))
+
+
 class TestGradUnitGeodeticCRS:
     """A grad-axis geodetic counterpart must not be read as degrees (M1 sibling).
 
