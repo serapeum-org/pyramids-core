@@ -446,6 +446,121 @@ class _Vector(_Engine["Dataset"]):
 
         return FeatureCollection(_feature_ogr.datasource_to_gdf(dst_ds))
 
+    def _check_trace_arguments(
+        self,
+        duration: float,
+        step: float | None,
+        seeds: int | FeatureCollection | GeoDataFrame,
+        u_band: int,
+        v_band: int,
+    ) -> None:
+        """Refuse the arguments and raster shapes `trace_streamlines` cannot integrate.
+
+        Separated from the method so the integration reads as one sequence rather than a
+        preamble of guards; each check states the value it rejected.
+
+        Args:
+            duration: Seconds to follow each parcel.
+            step: Seconds between vertices, or `None` to choose one.
+            seeds: A point frame, or how many random starts to place.
+            u_band: Index of the eastward component.
+            v_band: Index of the northward component.
+
+        Raises:
+            ValueError: If `duration` or `step` is not positive, if `seeds` is a count that
+                is not positive, if either band index is out of range, if the dataset has no
+                CRS, or if the raster is smaller than the 2x2 bilinear stencil.
+        """
+        if duration <= 0:
+            raise ValueError(f"duration must be positive, got {duration!r}.")
+        if step is not None and step <= 0:
+            raise ValueError(f"step must be positive, got {step!r}.")
+        if isinstance(seeds, (int, np.integer)) and seeds <= 0:
+            raise ValueError(f"seeds must be a positive count, got {seeds!r}.")
+        validate_band_index(u_band, self._ds.band_count, name="u_band")
+        validate_band_index(v_band, self._ds.band_count, name="v_band")
+        if not self._ds.crs:
+            raise ValueError(
+                "trace_streamlines needs a CRS to convert metres per second into ground "
+                "movement; this dataset declares none."
+            )
+        if self._ds.rows < 2 or self._ds.columns < 2:
+            raise ValueError(
+                "bilinear interpolation needs a 2x2 stencil, so tracing needs at least "
+                f"two rows and two columns; this raster is "
+                f"{self._ds.rows}x{self._ds.columns}."
+            )
+
+    def _place_seeds(
+        self,
+        seeds: int | FeatureCollection | GeoDataFrame,
+        domain: np.ndarray,
+        transform: tuple[float, ...],
+        rng: int | None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Resolve `seeds` into the world coordinates each path starts from.
+
+        Two shapes, and they need opposite treatment: a count is drawn from the cells that
+        hold data and mapped forward through the geotransform, while a frame already holds
+        map coordinates and needs its own CRS honoured instead.
+
+        Args:
+            seeds: A point frame, or how many random starts to place on data cells.
+            domain: True where a cell holds data; random starts are drawn from these.
+            transform: The dataset's geotransform, used for the forward map.
+            rng: Seed for the random draw, so a call can be repeated.
+
+        Returns:
+            tuple: The starting x and y coordinates, in the dataset's CRS.
+
+        Raises:
+            ValueError: If `seeds` is a frame that holds no point geometry.
+        """
+        if isinstance(seeds, (int, np.integer)):
+            generator = np.random.default_rng(rng)
+            rows_valid, cols_valid = np.nonzero(domain)
+            picked = generator.choice(
+                rows_valid.size, size=min(seeds, rows_valid.size), replace=False
+            )
+            # The forward map needs the rotation terms as much as the inverse does.
+            # `apply(center=True)` is the repo's own vectorised, rotation-aware version and
+            # documents `center` as "cell centres rather than the top-left corner".
+            x_pos, y_pos = GeoTransform(*transform).apply(
+                cols_valid[picked], rows_valid[picked], center=True
+            )
+        else:
+            frame = GeoDataFrame(seeds)
+            points = frame.geometry
+            if points.empty or not (points.geom_type == "Point").all():
+                raise ValueError(
+                    "seeds must be a frame of point geometries, or a positive count."
+                )
+            x_pos = points.x.to_numpy(dtype="float64")
+            y_pos = points.y.to_numpy(dtype="float64")
+            # Read the seeds in the CRS they declare, not in the raster's. Same policy and
+            # same helper as `sample` (#H2 of its own review round): adopt the frame's CRS
+            # when it has one, leave a CRS-less frame alone, and reproject into the raster's
+            # before any of these numbers are treated as map coordinates.
+            seeds_crs = self._ds.analysis._resolve_points_crs(frame, None)
+            target = require_crs_spec(
+                self._ds.epsg, self._ds.crs, "seeds given in another CRS"
+            )
+            if seeds_crs is not None and not crs_equal(seeds_crs, target):
+                reprojected_x, reprojected_y = reproject_coordinates(
+                    x_pos.tolist(),
+                    y_pos.tolist(),
+                    from_crs=seeds_crs,
+                    to_crs=target,
+                    precision=None,
+                )
+                x_pos = np.asarray(reprojected_x, dtype="float64")
+                y_pos = np.asarray(reprojected_y, dtype="float64")
+        placed = (
+            np.asarray(x_pos, dtype="float64"),
+            np.asarray(y_pos, dtype="float64"),
+        )
+        return placed
+
     def trace_streamlines(
         self,
         u_band: int = 0,
@@ -567,26 +682,7 @@ class _Vector(_Engine["Dataset"]):
             - `pyramids.dataset.engines.analysis._Analysis.plot_vector_field`: draws the
               same `u_band`/`v_band` pair as arrows or matplotlib streamlines.
         """
-        if duration <= 0:
-            raise ValueError(f"duration must be positive, got {duration!r}.")
-        if step is not None and step <= 0:
-            raise ValueError(f"step must be positive, got {step!r}.")
-        if isinstance(seeds, (int, np.integer)) and seeds <= 0:
-            raise ValueError(f"seeds must be a positive count, got {seeds!r}.")
-        validate_band_index(u_band, self._ds.band_count, name="u_band")
-        validate_band_index(v_band, self._ds.band_count, name="v_band")
-        if not self._ds.crs:
-            raise ValueError(
-                "trace_streamlines needs a CRS to convert metres per second into ground "
-                "movement; this dataset declares none."
-            )
-
-        if self._ds.rows < 2 or self._ds.columns < 2:
-            raise ValueError(
-                "bilinear interpolation needs a 2x2 stencil, so tracing needs at least "
-                f"two rows and two columns; this raster is "
-                f"{self._ds.rows}x{self._ds.columns}."
-            )
+        self._check_trace_arguments(duration, step, seeds, u_band, v_band)
         # The mask has to be judged where the sentinel lives. `read_array` answers in
         # physical units (#1124) while `no_data_value` is a stored value, so comparing the
         # two matches nothing on a packed band: a `-9999` sentinel at `scale=0.01` reads
@@ -703,49 +799,7 @@ class _Vector(_Engine["Dataset"]):
         # rather than overshooting it by a partial step.
         seconds_per_step = duration / count
 
-        if isinstance(seeds, (int, np.integer)):
-            generator = np.random.default_rng(rng)
-            rows_valid, cols_valid = np.nonzero(domain)
-            picked = generator.choice(
-                rows_valid.size, size=min(seeds, rows_valid.size), replace=False
-            )
-            # The forward map needs the rotation terms as much as the inverse does.
-            # `apply(center=True)` is the repo's own vectorised, rotation-aware version
-            # and documents `center` as "cell centres rather than the top-left corner".
-            x_pos, y_pos = GeoTransform(*transform).apply(
-                cols_valid[picked], rows_valid[picked], center=True
-            )
-        else:
-            frame = GeoDataFrame(seeds)
-            points = frame.geometry
-            if points.empty or not (points.geom_type == "Point").all():
-                raise ValueError(
-                    "seeds must be a frame of point geometries, or a positive count."
-                )
-            x_pos = points.x.to_numpy(dtype="float64")
-            y_pos = points.y.to_numpy(dtype="float64")
-            # Read the seeds in the CRS they declare, not in the raster's. Same policy and
-            # same helper as `sample` (#H2 of its own review round): adopt the frame's CRS
-            # when it has one, leave a CRS-less frame alone, and reproject into the
-            # raster's before any of these numbers are treated as map coordinates.
-            seeds_crs = self._ds.analysis._resolve_points_crs(frame, None)
-            if seeds_crs is not None:
-                target = require_crs_spec(
-                    self._ds.epsg, self._ds.crs, "seeds given in another CRS"
-                )
-                if not crs_equal(seeds_crs, target):
-                    reprojected_x, reprojected_y = reproject_coordinates(
-                        x_pos.tolist(),
-                        y_pos.tolist(),
-                        from_crs=seeds_crs,
-                        to_crs=target,
-                        precision=None,
-                    )
-                    x_pos = np.asarray(reprojected_x, dtype="float64")
-                    y_pos = np.asarray(reprojected_y, dtype="float64")
-
-        x_pos = np.asarray(x_pos, dtype="float64")
-        y_pos = np.asarray(y_pos, dtype="float64")
+        x_pos, y_pos = self._place_seeds(seeds, domain, transform, rng)
         track_x, track_y, vertices = _integrate_paths(
             velocity, x_pos, y_pos, count, seconds_per_step
         )
