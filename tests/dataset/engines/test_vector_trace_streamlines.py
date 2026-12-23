@@ -652,6 +652,52 @@ class TestTraceStreamlinesRotatedGrid:
             f"row must match the shared inverse: {rows_f} vs {expected_row - 0.5}"
         )
 
+    def test_random_seeds_land_on_data_cells_of_a_rotated_grid(self):
+        """Every random seed on a rotated grid starts inside the raster.
+
+        Test scenario:
+            Round 2 H1. Round 1's M1 fix corrected the affine *inverse* -- how the field is
+            read -- and left the *forward* map that places random seeds still dividing by
+            `gt[1]`/`gt[5]`. Cell (10, 10) was placed where `world_to_pixel` resolves to
+            pixel (12.4, 3.3), so seeds drawn from data cells landed outside the raster and
+            were dropped: 29 paths from 50 seeds, silently.
+
+            This test is END-TO-END on purpose. The sibling above exercises
+            `_world_to_fractional_cell` in isolation, which is exactly why a defect in the
+            other direction survived a whole review round.
+        """
+        angle = np.radians(30.0)
+        cell = 1000.0
+        geo = (
+            0.0,
+            cell * np.cos(angle),
+            -cell * np.sin(angle),
+            30000.0,
+            -cell * np.sin(angle),
+            -cell * np.cos(angle),
+        )
+        arr = np.stack([np.full((30, 30), 10.0), np.zeros((30, 30))])
+        ds = Dataset.from_array(
+            arr=arr, geo_ref=GeoReference(geo=geo, epsg=32633), no_data_value=-9999.0
+        )
+        out = ds.vector.trace_streamlines(seeds=30, duration=600.0, rng=0)
+        starts = np.asarray([path.coords[0] for path in out.geometry])
+        cols_f, rows_f = _world_to_fractional_cell(
+            ds.geotransform, starts[:, 0], starts[:, 1]
+        )
+        assert np.allclose(rows_f, np.round(rows_f), atol=1e-9), (
+            f"each path must start at a cell centre of the rotated grid, rows {rows_f[:4]}"
+        )
+        assert np.allclose(cols_f, np.round(cols_f), atol=1e-9), (
+            f"each path must start at a cell centre of the rotated grid, cols {cols_f[:4]}"
+        )
+        # 6 of the 30 drawn cells sit on the outermost row or column, which cannot carry a
+        # full 2x2 stencil, so they trace nothing by design. Before the fix 15 were lost --
+        # seeds placed by the rotation-blind forward map landed outside the raster.
+        assert len(out) == 24, (
+            f"expected the 24 interior seeds to trace, got {len(out)}"
+        )
+
 
 class TestTraceStreamlinesNaN:
     """Tests that NaN inside a float band's declared domain is treated as a gap."""

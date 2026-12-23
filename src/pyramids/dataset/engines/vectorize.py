@@ -42,6 +42,7 @@ from pyramids.dataset._driver import (
 )
 from pyramids.dataset.engines._base import _Engine, logger
 from pyramids.dataset.engines._validate import validate_band_index
+from pyramids.dataset.transform import GeoTransform
 from pyramids.dataset.window import Window
 
 # Search order for the nearest valid neighbour: the four orthogonals first
@@ -597,8 +598,12 @@ class _Vector(_Engine["Dataset"]):
             picked = generator.choice(
                 rows_valid.size, size=min(seeds, rows_valid.size), replace=False
             )
-            x_pos = x_origin + (cols_valid[picked] + 0.5) * cell_x
-            y_pos = y_origin + (rows_valid[picked] + 0.5) * cell_y
+            # The forward map needs the rotation terms as much as the inverse does.
+            # `apply(center=True)` is the repo's own vectorised, rotation-aware version
+            # and documents `center` as "cell centres rather than the top-left corner".
+            x_pos, y_pos = GeoTransform(*transform).apply(
+                cols_valid[picked], rows_valid[picked], center=True
+            )
         else:
             frame = GeoDataFrame(seeds)
             points = frame.geometry
