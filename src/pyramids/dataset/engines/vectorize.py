@@ -71,6 +71,15 @@ _CELL_ORDER = "_pyramids_cell_order"
 # rasters while bounding the pathological case.
 _AUTO_TILE_BYTES = 256 * 1024 * 1024
 
+# Ceiling on how many steps one `trace_streamlines` call may integrate. The default step
+# is half a cell divided by the field's fastest cell, so a single QC spike -- or any
+# outlier -- sets the step for every parcel: a 50x50 field of 1 m/s with one 500 m/s cell
+# asked for 49,000 steps over a day, for parcels that never move faster than 1 m/s. This
+# bounds that the way `_AUTO_TILE_BYTES` above bounds `to_geodataframe`'s whole-array
+# read. 20,000 steps is ~160 KB of coordinates per path, so 200 seeds stay inside a few
+# tens of MB.
+_MAX_STEPS = 20_000
+
 
 def _sample_bilinear(
     fields: tuple[np.ndarray, np.ndarray],
@@ -543,6 +552,16 @@ class _Vector(_Engine["Dataset"]):
         else:
             requested = step
         count = max(1, int(np.ceil(duration / requested)))
+        if count > _MAX_STEPS:
+            if step is not None:
+                raise ValueError(
+                    f"step={step!r} over duration={duration!r} would need {count} steps, "
+                    f"more than the {_MAX_STEPS} this method integrates; pass a larger step."
+                )
+            # The default step came from the fastest cell in the field, which an outlier
+            # can set for every parcel. Coarsen to the ceiling rather than refuse: the
+            # caller asked for no particular step, so the method owes them a result.
+            count = _MAX_STEPS
         # Divide the duration evenly so the final vertex lands on `duration` exactly
         # rather than overshooting it by a partial step.
         seconds_per_step = duration / count
@@ -608,6 +627,10 @@ class _Vector(_Engine["Dataset"]):
             vertices = vertices + moved
             history_x.append(x_pos.copy())
             history_y.append(y_pos.copy())
+            if not alive.any():
+                # Every parcel has stopped; the remaining steps would append identical
+                # frozen positions that the per-path vertex counts already exclude.
+                break
 
         track_x = np.stack(history_x, axis=1)
         track_y = np.stack(history_y, axis=1)

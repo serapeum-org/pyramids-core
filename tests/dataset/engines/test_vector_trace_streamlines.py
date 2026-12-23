@@ -12,6 +12,7 @@ from shapely.geometry import LineString, Point
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.dataset.engines._validate import world_to_pixel
 from pyramids.dataset.engines.vectorize import (
+    _MAX_STEPS,
     _sample_bilinear,
     _world_to_fractional_cell,
 )
@@ -697,3 +698,49 @@ class TestTraceStreamlinesNaN:
         )
         xs = np.asarray(out.geometry.iloc[0].coords)[:, 0]
         assert xs.max() <= 10000.0, f"the NaN barrier at x=10000 must stop the path, got {xs.max()}"
+
+
+class TestTraceStreamlinesStepBound:
+    """Tests that a single fast cell cannot make the step count unbounded."""
+
+    def test_a_single_fast_cell_does_not_explode_the_vertex_count(self):
+        """One outlier cell must not multiply every path's vertex count.
+
+        Test scenario:
+            Round 1 M3. The default step is half a cell divided by the *global* maximum
+            speed, so a QC spike sets the step for the whole field: a 50x50 raster of
+            1 m/s with one 500 m/s cell produced 49,001 vertices per path over a day, for
+            parcels that only ever move at 1 m/s. The cap keeps the step count bounded and
+            says so rather than silently returning ten million coordinates.
+        """
+        arr = np.stack([np.full((50, 50), 1.0), np.zeros((50, 50))])
+        arr[0, 25, 25] = 500.0
+        ds = Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(top_left_corner=(0.0, 50000.0), cell_size=1000.0, epsg=32633),
+            no_data_value=-9999.0,
+        )
+        out = ds.vector.trace_streamlines(
+            seeds=_seed(2000.0, 25000.0, 32633), duration=86400.0
+        )
+        vertices = len(out.geometry.iloc[0].coords)
+        assert vertices <= _MAX_STEPS + 1, (
+            f"the step count must stay bounded, got {vertices} vertices"
+        )
+
+    def test_an_explicit_step_is_still_honoured_past_the_cap(self):
+        """A caller who names a step gets it, cap or no cap.
+
+        Test scenario:
+            Round 1 M3. The cap guards the *default* step, which the method chooses. An
+            explicit `step` is the caller's own decision and is refused loudly if it would
+            exceed the cap rather than being silently coarsened.
+        """
+        ds = _uniform_field(
+            1.0, 0.0, epsg=32633, top_left=(0.0, 50000.0), cell_size=1000.0, shape=(50, 50)
+        )
+        with pytest.raises(ValueError, match="would need") as excinfo:
+            ds.vector.trace_streamlines(
+                seeds=_seed(2000.0, 25000.0, 32633), duration=86400.0, step=0.5
+            )
+        assert "step" in str(excinfo.value), f"unexpected message: {excinfo.value}"
