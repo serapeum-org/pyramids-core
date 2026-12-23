@@ -477,3 +477,62 @@ class TestTraceParticlesStepCeiling:
         assert vertices <= _MAX_STEPS + 1, (
             f"the chosen step count must stay bounded, got {vertices} vertices"
         )
+
+
+class TestTraceParticlesPartialGaps:
+    """Tests that a gap in either component stops a path."""
+
+    @staticmethod
+    def _patched(gap_in: str):
+        """A uniform eastward flow with a 20x20 sentinel patch in one component."""
+        shape = (40, 40)
+        u = np.full(shape, 10.0)
+        v = np.zeros(shape)
+        target = u if gap_in == "u" else v
+        target[10:30, 10:30] = -9999.0
+        arr = np.stack([u, u.copy(), v, v.copy()])
+        return Dataset.from_array(
+            arr=arr,
+            geo_ref=GeoReference(
+                top_left_corner=(0.0, 40000.0), cell_size=1000.0, epsg=32633
+            ),
+            no_data_value=-9999.0,
+        )
+
+    @pytest.mark.parametrize("gap_in", ["u", "v"], ids=["gap-in-u", "gap-in-v"])
+    def test_a_gap_in_either_component_stops_the_path(self, gap_in):
+        """A sentinel patch in `u` or in `v` ends a path at its edge.
+
+        Args:
+            gap_in: Which component carries the gap.
+
+        Test scenario:
+            Round 1 H1. `_read_flow_stack` bound the aligned `v` mask to `_` and dropped
+            it, so only `u`'s gaps were honoured. `_domain_read` returns physical values
+            with the sentinel still a real number, so `np.isfinite` does not catch it
+            either: a `-9999` in `v` became a real northward velocity and dragged the
+            parcel 10,500 m south through cells holding no data, while
+            `np.hypot(u_stack, v_stack)` reported `fastest = 9999 m/s` and pinned the run
+            to `_MAX_STEPS`. The released `trace_streamlines` ANDs both masks; these two
+            must not diverge again.
+        """
+        out = self._patched(gap_in).vector.trace_particles(
+            u_bands=[0, 1],
+            v_bands=[2, 3],
+            times=[0.0, 86400.0],
+            seeds=_seed(2000.0, 20000.0, 32633),
+            duration=86400.0,
+        )
+        coords = np.asarray(out.geometry.iloc[0].coords)
+        assert coords[:, 0].max() <= 10000.0, (
+            f"a {gap_in} gap starting at x=10000 must stop the path, "
+            f"reached {coords[:, 0].max()}"
+        )
+        assert abs(coords[:, 1] - coords[0, 1]).max() <= 1.0, (
+            f"a purely eastward flow must not drag the parcel north or south; "
+            f"drift {abs(coords[:, 1] - coords[0, 1]).max()}"
+        )
+        assert len(coords) < 100, (
+            f"the sentinel must not reach `fastest` and pin the run to the ceiling; "
+            f"got {len(coords)} vertices"
+        )

@@ -815,10 +815,20 @@ class _Vector(_Engine["Dataset"]):
             u_arr, v_arr = _align_staggered(
                 np.asarray(u_raw).astype("float64"), np.asarray(v_raw).astype("float64")
             )
-            step_domain, _ = _align_staggered(
+            # BOTH aligned masks, ANDed. Dropping the `v` one let a `-9999` in `v`
+            # integrate as a real northward velocity: `_domain_read` returns physical
+            # values with the sentinel still a number, so `isfinite` does not catch it,
+            # and `np.hypot` then reports it as the fastest cell in the field. This
+            # mirrors `trace_streamlines`, which ANDs `u_domain & v_domain`.
+            u_step_domain, v_step_domain = _align_staggered(
                 u_domain.astype("float64"), v_domain.astype("float64")
             )
-            finite = (step_domain >= 1.0) & np.isfinite(u_arr) & np.isfinite(v_arr)
+            finite = (
+                (u_step_domain >= 1.0)
+                & (v_step_domain >= 1.0)
+                & np.isfinite(u_arr)
+                & np.isfinite(v_arr)
+            )
             domain = finite if domain is None else (domain & finite)
             u_fields.append(u_arr)
             v_fields.append(v_arr)
