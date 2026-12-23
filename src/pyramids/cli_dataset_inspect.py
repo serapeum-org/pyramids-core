@@ -500,16 +500,16 @@ def _cmd_band_color(args: argparse.Namespace) -> int:
     Returns:
         int: `0` on success.
     """
-    if args.set:
+    if args.set is not None:
         mapping = _parse_band_color(args.set)
         ds = Dataset.read_file(args.file, read_only=False)
         with map_lookup_errors():
             ds.bands.band_color = mapping
         ds.close()
         info_print(args, f"set band colour(s) on {args.file}")
-        return 0
-    ds = Dataset.read_file(args.file)
-    print(json.dumps(json_sanitize(ds.bands.band_color)))
+    else:
+        ds = Dataset.read_file(args.file)
+        print(json.dumps(json_sanitize(ds.bands.band_color)))
     return 0
 
 
@@ -531,9 +531,9 @@ def _cmd_band_units(args: argparse.Namespace) -> int:
             ds.bands.band_units = args.set
         ds.close()
         info_print(args, f"set band unit(s) on {args.file}")
-        return 0
-    ds = Dataset.read_file(args.file)
-    print(json.dumps(json_sanitize({"band_units": list(ds.bands.band_units)})))
+    else:
+        ds = Dataset.read_file(args.file)
+        print(json.dumps(json_sanitize({"band_units": list(ds.bands.band_units)})))
     return 0
 
 
@@ -556,12 +556,12 @@ def _cmd_color_table(args: argparse.Namespace) -> int:
             ds.bands.color_table = table
         ds.close()
         info_print(args, f"set colour table on {args.file}")
-        return 0
-    ds = Dataset.read_file(args.file)
-    with map_lookup_errors():
-        table = ds.bands.color_table
-    records = None if table is None else table.to_dict(orient="records")
-    print(json.dumps(json_sanitize({"color_table": records})))
+    else:
+        ds = Dataset.read_file(args.file)
+        with map_lookup_errors():
+            table = ds.bands.color_table
+        records = None if table is None else table.to_dict(orient="records")
+        print(json.dumps(json_sanitize({"color_table": records})))
     return 0
 
 
