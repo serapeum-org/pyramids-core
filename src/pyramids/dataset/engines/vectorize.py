@@ -747,7 +747,7 @@ class _Vector(_Engine["Dataset"]):
         duration: float,
         step: float | None,
         seeds: int | FeatureCollection | GeoDataFrame,
-    ) -> int:
+    ) -> None:
         """Refuse the time-step arguments `trace_particles` cannot integrate.
 
         The band and raster checks `trace_streamlines` already performs are reused on the
@@ -760,9 +760,6 @@ class _Vector(_Engine["Dataset"]):
             duration: Seconds to follow each parcel, either sign.
             step: Seconds between vertices, or `None`.
             seeds: A point frame, or how many random starts to place.
-
-        Returns:
-            int: How many time steps were given.
 
         Raises:
             ValueError: If the three sequences disagree in length, if fewer than two
@@ -791,7 +788,6 @@ class _Vector(_Engine["Dataset"]):
         self._check_trace_arguments(abs(duration), step, seeds, u_bands[0], v_bands[0])
         for band in (*u_bands, *v_bands):
             validate_band_index(band, self._ds.band_count, name="a flow band")
-        return steps
 
     def _read_flow_stack(
         self, u_bands: Sequence[int], v_bands: Sequence[int]
@@ -1003,9 +999,7 @@ class _Vector(_Engine["Dataset"]):
             - `pyramids.dataset.engines.vectorize._Vector.trace_streamlines`: the steady
               case, when one pair of bands describes the whole flow.
         """
-        steps = self._check_particle_arguments(
-            u_bands, v_bands, times, duration, step, seeds
-        )
+        self._check_particle_arguments(u_bands, v_bands, times, duration, step, seeds)
         moments = np.asarray(times, dtype="float64")
 
         u_stack, v_stack, domain = self._read_flow_stack(u_bands, v_bands)
